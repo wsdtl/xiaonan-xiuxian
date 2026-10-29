@@ -561,6 +561,7 @@ function makeUnitCard(unit) {
   }
   card.appendChild(avatar);
   card.appendChild(el("div", "unit-name", unit.name));
+  card.appendChild(el("div", "unit-fate", ""));
   card.appendChild(el("div", "unit-cast", ""));
   const statuses = el("div", "unit-statuses");
   card.appendChild(statuses);
@@ -578,7 +579,9 @@ function resetVisual() {
   state.units.clear();
   state.formations.clear();
   state.payload.units.forEach(function (unit) {
-    state.units.set(unit.id, { health: unit.start.health, soul: unit.start.soul, spirit: unit.start.spirit, shield: unit.start.shield, statuses: (unit.statuses || []).map(function (s) { return Object.assign({}, s); }), dead: false });
+    const start = unit.start || {};
+    const dead = (Number(start.health) || 0) <= 0 || (Number(start.soul) || 0) <= 0;
+    state.units.set(unit.id, { health: start.health, soul: start.soul, spirit: start.spirit, shield: start.shield, statuses: (unit.statuses || []).map(function (s) { return Object.assign({}, s); }), dead: dead });
   });
   state.payload.formations.forEach(function (formation) {
     state.formations.set(formation.id, { capacity: formation.start_capacity, start: formation.start_capacity, broken: false });
@@ -604,6 +607,8 @@ function paintUnit(id) {
   const card = state.ui.stage.querySelector('[data-unit="' + id + '"]');
   if (!unit || !value || !card) return;
   card.classList.toggle("dead", value.dead);
+  const fate = card.querySelector(".unit-fate");
+  if (fate) fate.textContent = value.dead ? "阵亡" : "";
   ["health", "soul", "spirit", "shield"].forEach(function (resource) {
     const row = card.querySelector(".bar." + resource);
     if (!row) return;
@@ -626,7 +631,9 @@ function setResource(id, resource, value) {
   const unit = state.units.get(id);
   if (!unit) return;
   unit[resource] = Math.max(0, Number(value) || 0);
-  if (resource === "health" && unit.health <= 0) unit.dead = true;
+  if (resource === "health" || resource === "soul") {
+    unit.dead = unit.health <= 0 || unit.soul <= 0;
+  }
   paintUnit(id);
 }
 
@@ -797,6 +804,9 @@ function applyEvent(event, silent) {
     const after = Number.isFinite(Number(event.after)) ? Number(event.after) : unit[resource] + Number(event.value || 0);
     setResource(event.target, resource, after);
     if (event.type === "revive") {
+      if (Number.isFinite(Number(event.soul))) {
+        setResource(event.target, "soul", Number(event.soul));
+      }
       unit.dead = false;
       if (state.ui) {
         const card = state.ui.stage.querySelector('[data-unit="' + event.target + '"]');

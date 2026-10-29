@@ -410,9 +410,12 @@ class ExplorationService:
                 ],
                 "初始血气": _initial_resource(combatant, "血气"),
                 "初始精神": _initial_resource(combatant, "精神"),
+                "初始神魂": _initial_resource(combatant, "神魂"),
                 "血气": _initial_resource(combatant, "血气"),
                 "精神": _initial_resource(combatant, "精神"),
-                "存活": _initial_resource(combatant, "血气") > 0,
+                "神魂": _initial_resource(combatant, "神魂"),
+                "存活": _initial_resource(combatant, "血气") > 0
+                and _initial_resource(combatant, "神魂") > 0,
                 "武器经验": 0,
             }
         current = {value.id: value for value in combatants}
@@ -420,9 +423,10 @@ class ExplorationService:
         battle_report_ids: list[str] = []
         defeated_total = 0
         for battle_index in range(1, self.status().maximum_battles + 1):
+            party = list(current.values())
             living = [
                 value
-                for value in current.values()
+                for value in party
                 if (value.health or 0) > 0 and (value.soul or 0) > 0
             ]
             if not living:
@@ -464,7 +468,7 @@ class ExplorationService:
                 for group in enemy_groups
             )
             left = _attach_inventory(
-                living,
+                party,
                 virtual_inventory,
                 self._medicine.auto_medicine_threshold,
             )
@@ -488,8 +492,8 @@ class ExplorationService:
                         terrain=location.terrain,
                     ),
                     left_formations=tuple(formation_specs) if battle_index == 1 else (),
-                    left_groups=_living_groups(
-                        ally_groups, {value.id for value in living}
+                    left_groups=_party_groups(
+                        ally_groups, {value.id for value in party}
                     ),
                     right_groups=enemy_group_specs,
                 )
@@ -500,16 +504,16 @@ class ExplorationService:
                 for value in result.right_results
                 if value.id in enemy_by_id and not value.alive
             ]
-            living_by_id = {value.id: value for value in living}
+            party_by_id = {value.id: value for value in party}
             formal_left_by_id = {
                 value.id: value
                 for value in result.left_results
-                if value.id in living_by_id
+                if value.id in party_by_id
             }
-            if formal_left_by_id.keys() != living_by_id.keys():
+            if formal_left_by_id.keys() != party_by_id.keys():
                 raise ExplorationStateError("战斗结果缺少我方正式参战者")
             formal_left_results = tuple(
-                formal_left_by_id[combatant_id] for combatant_id in living_by_id
+                formal_left_by_id[combatant_id] for combatant_id in party_by_id
             )
             defeated_total += len(defeated)
             living_users = {
@@ -544,7 +548,10 @@ class ExplorationService:
             weapon_experience = sum(
                 value.reward.weapon_experience for value in defeated
             )
-            for before in living:
+            for value in formal_left_results:
+                if not value.alive:
+                    continue
+                before = party_by_id[value.id]
                 user_results[before.owner_id]["角色"].setdefault(
                     before.id,
                     {
@@ -555,7 +562,7 @@ class ExplorationService:
                 )["武器经验"] += weapon_experience
             current = {}
             for value in formal_left_results:
-                before = living_by_id[value.id]
+                before = party_by_id[value.id]
                 evolution = self._injury.evolve(
                     injury_states[value.id],
                     realm_id=combatant_realms[value.id],
@@ -569,6 +576,7 @@ class ExplorationService:
                     before,
                     health=value.health,
                     spirit=value.spirit,
+                    soul=value.soul,
                     shield=0,
                     statuses=(),
                     prepared_statuses=self._injury.prepared_statuses(evolution.state),
@@ -587,6 +595,7 @@ class ExplorationService:
                 )
                 record["血气"] = value.health
                 record["精神"] = value.spirit
+                record["神魂"] = value.soul
                 record["存活"] = value.alive
                 record["伤势"] = self._injury.serialize(evolution.state)
                 record["伤势版本"] = evolution.state.version
@@ -1430,29 +1439,29 @@ def _allocate_rewards(
     return result
 
 
-def _living_groups(
-    groups: Sequence[CombatGroupSpec], living_ids: set[str]
+def _party_groups(
+    groups: Sequence[CombatGroupSpec], party_ids: set[str]
 ) -> tuple[CombatGroupSpec, ...]:
-    """每场战斗的编组契约只保留本场仍存活的我方参战者。
+    """每场战斗的编组契约保留整支正式队伍，包括已经阵亡的成员。
 
-    同一场探险可能连打多场，上一场倒下的角色不会进入下一场；编组契约若还带着他们，
-    战斗核心会判「编组引用未知参战者」而整单失败。整组阵亡的编组直接去掉。
+    阵亡者仍然属于本场队伍，只是不行动、不计胜负；编组引用必须完整，
+    否则死亡成员会在下一场丢失，复活目标也就不存在了。
     """
 
-    alive_groups: list[CombatGroupSpec] = []
+    party_groups: list[CombatGroupSpec] = []
     for group in groups:
-        members = tuple(value for value in group.member_ids if value in living_ids)
+        members = tuple(value for value in group.member_ids if value in party_ids)
         if not members:
             continue
-        primaries = tuple(value for value in group.primary_ids if value in living_ids)
-        alive_groups.append(
+        primaries = tuple(value for value in group.primary_ids if value in party_ids)
+        party_groups.append(
             CombatGroupSpec(
                 group_id=group.group_id,
                 member_ids=members,
                 primary_ids=primaries or members,
             )
         )
-    return tuple(alive_groups)
+    return tuple(party_groups)
 
 
 def _battle_value(
@@ -1539,7 +1548,11 @@ def _combatant_result(value: CombatantResult) -> dict[str, object]:
 
 
 def _initial_resource(value: CombatantSpec, resource: str) -> float:
-    current = value.health if resource == "血气" else value.spirit
+    current = {
+        "血气": value.health,
+        "精神": value.spirit,
+        "神魂": value.soul,
+    }.get(resource)
     if current is not None:
         return float(current)
     return float(value.attributes.get(f"{resource}上限", 0))
@@ -1557,7 +1570,12 @@ def _normalize_user_results(
                 combatant = current.get(combatant_id)
                 record["血气"] = float(combatant.health or 0) if combatant else 0
                 record["精神"] = float(combatant.spirit or 0) if combatant else 0
-                record["存活"] = bool(combatant and (combatant.health or 0) > 0)
+                record["神魂"] = float(combatant.soul or 0) if combatant else 0
+                record["存活"] = bool(
+                    combatant
+                    and (combatant.health or 0) > 0
+                    and (combatant.soul or 0) > 0
+                )
         result[user_id] = {
             "用户编号": user_id,
             "人物": raw["人物"],

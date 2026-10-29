@@ -177,6 +177,10 @@ def _unit(participant: Mapping[str, Any]) -> dict[str, Any]:
             "shield": max(0.0, start_shield),
         },
         "statuses": statuses,
+        "alive": bool(
+            start_health > 0 and start_soul > 0
+        ),
+        "outcome": _text(participant.get("outcome")),
     }
 
 
@@ -459,7 +463,15 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
                 resource = _resource_key(values.get("资源"))
                 value = _number(values.get("实际数值"), 0.0)
                 if kind == "复活后":
-                    item = {"t": 0, "turn": turn, "type": "revive", "target": target, "resource": resource, "value": value}
+                    item = {
+                        "t": 0,
+                        "turn": turn,
+                        "type": "revive",
+                        "target": target,
+                        "resource": "health",
+                        "value": value,
+                        "soul": _number(values.get("神魂实际数值"), 0.0),
+                    }
                 elif resource == "shield" or kind == "获得护盾后":
                     item = {"t": 0, "turn": turn, "type": "shield", "source": source, "target": target, "value": value}
                 else:

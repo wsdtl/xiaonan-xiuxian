@@ -2969,7 +2969,17 @@ class AbilityRuntime(ChainRuntime):
             fighter.health = max(1.0, fighter.health_max * float(effect.get("血气百分比", 10)) / 100.0 * multiplier)
             fighter.spirit = fighter.spirit_max * float(effect.get("精神百分比", 0)) / 100.0
             fighter.soul = max(0.0, fighter.soul_max * float(effect.get("血气百分比", 10)) / 100.0 * multiplier)
-            self._dispatch_event(context, kind="复活后", source=source, target=fighter, amount=fighter.health, values={"实际数值": fighter.health})
+            self._dispatch_event(
+                context,
+                kind="复活后",
+                source=source,
+                target=fighter,
+                amount=fighter.health,
+                values={
+                    "实际数值": fighter.health,
+                    "神魂实际数值": fighter.soul,
+                },
+            )
             changed = True
         return changed
 

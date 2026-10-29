@@ -256,12 +256,21 @@ def _participant_reports(
     events_by_source: dict[str, list[BattleEvent]] = {}
     for event in outcome.events:
         events_by_source.setdefault(event.source_id, []).append(event)
+    outcome_by_id = {
+        value.id: value
+        for value in (*outcome.left_results, *outcome.right_results)
+    }
     return [
         _participant_report(
             value,
             number=index + 1,
             color=participant_colors[value.id],
-            outcome_label="平" if outcome.draw else "胜" if value.id in winner_ids else "负",
+            alive=outcome_by_id[value.id].alive,
+            outcome_label=(
+                "阵亡"
+                if not outcome_by_id[value.id].alive
+                else "平" if outcome.draw else "胜" if value.id in winner_ids else "负"
+            ),
             side=side_by_id[value.id],
             events=events_by_source.get(value.id, ()),
             catalog=catalog,
@@ -361,6 +370,7 @@ def _participant_report(
     *,
     number: int,
     color: str,
+    alive: bool,
     outcome_label: str,
     side: str,
     events: Sequence[BattleEvent],
@@ -422,6 +432,7 @@ def _participant_report(
         "combatant_type": str(participant.combatant_type or "参战者"),
         "color": color,
         "outcome": outcome_label,
+        "alive": alive,
         "resources": resources,
         "initial_resources": {
             "health": _round(participant.initial_health),
