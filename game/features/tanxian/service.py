@@ -109,7 +109,7 @@ class ExplorationFeature:
         return ExplorationEntry("progress", progress=result)
 
     async def exit(self, user_id: str, request_id: str) -> ExplorationEntry:
-        """结束探险：立即结算；已结算时重放同一份总结。"""
+        """结束探险：只结算当前进行中的探险；旧总结不重放。"""
 
         return ExplorationEntry(
             "settlement",

@@ -98,7 +98,11 @@ class HerbGatheringFeature:
             return HerbGatheringEntry("progress", progress=await self.progress(user_id))
         if action in {"结束", "结果"}:
             page = self._page_number(args)
-            result = await self.settle(user_id, request_id)
+            result = (
+                await self.settle(user_id, request_id)
+                if action == "结束"
+                else await self.latest_settlement(user_id)
+            )
             total_pages = 1 + len(result.users)
             if page < 1 or page > total_pages:
                 raise HerbGatheringFeatureError(f"页码必须在1至{total_pages}之间")
@@ -155,6 +159,12 @@ class HerbGatheringFeature:
     ) -> GatheringSettlement:
         try:
             return await self._gathering.settle(KIND, user_id, request_id, now=now)
+        except (GatheringError, ValueError) as exc:
+            raise HerbGatheringFeatureError(str(exc)) from exc
+
+    async def latest_settlement(self, user_id: str) -> GatheringSettlement:
+        try:
+            return await self._gathering.latest_settlement(KIND, user_id)
         except (GatheringError, ValueError) as exc:
             raise HerbGatheringFeatureError(str(exc)) from exc
 

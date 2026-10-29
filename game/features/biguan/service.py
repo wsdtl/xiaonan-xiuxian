@@ -97,7 +97,7 @@ class RetreatFeature:
         return RetreatEntry("progress", progress=result)
 
     async def exit(self, user_id: str, request_id: str) -> RetreatEntry:
-        """出关：立刻结算；已出关时重放同一份总结。"""
+        """出关：只结算当前进行中的闭关；旧总结不重放。"""
 
         return RetreatEntry(
             "settlement",

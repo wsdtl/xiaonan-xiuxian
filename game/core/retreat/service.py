@@ -487,12 +487,23 @@ class RetreatService:
         now: datetime | None = None,
     ) -> RetreatSettlement:
         normalized_user_id = _user_id(user_id)
-        owner, session_id, session = await self._session_for(normalized_user_id)
+        owner, session_id, session = await self._session_for(
+            normalized_user_id, require_active=False
+        )
         existing = await self._database.get(
             StateAddress(owner, SETTLEMENT_STATE, session_id)
         )
         if existing is not None:
-            return self._settlement(session_id, existing.value, replayed=True)
+            if await self._same_settlement_request(owner, session_id, request_id):
+                return self._settlement(session_id, existing.value, replayed=True)
+            raise RetreatStateError("本次闭关已经结算，当前没有进行中的闭关")
+        if not await self._player_state.session_active(
+            normalized_user_id,
+            state_id=self._state_id,
+            context_key="闭关编号",
+            session_id=session_id,
+        ):
+            raise RetreatStateError("当前没有进行中的闭关")
         if normalized_user_id != owner:
             raise RetreatLeaderRequiredError("本次闭关由领队统一带领出关")
         settled_at = _utc(now)
@@ -506,7 +517,7 @@ class RetreatService:
             spirit_rounds=min(1.0, completed * self._spirit_ratio),
             soul_rounds=min(1.0, completed * self._soul_ratio),
         )
-        await self._plan_retreat_settlements(draft)
+        await self._plan_retreat_settlements(draft, session_id)
         settlement_value = {
             "地点": session["地点"],
             "完成轮数": completed,
@@ -538,7 +549,20 @@ class RetreatService:
             session_id, settlement_value, replayed=receipt.replayed
         )
 
-    async def _plan_retreat_settlements(self, draft: _SettlementDraft) -> None:
+    async def _same_settlement_request(
+        self, owner: str, session_id: str, request_id: str
+    ) -> bool:
+        committed = await self._database.committed_transaction(owner, request_id)
+        if committed is None:
+            return False
+        return (
+            committed.receipt.business_type == "闭关出关"
+            and str(committed.payload.get("闭关编号") or "") == session_id
+        )
+
+    async def _plan_retreat_settlements(
+        self, draft: _SettlementDraft, session_id: str
+    ) -> None:
         """逐位参与者算闭关结算，写进四张表；不动别处。"""
         for participant in draft.participants:
             raw = _mapping(draft.raw_results.get(participant), f"闭关.用户结果.{participant}")
@@ -616,7 +640,17 @@ class RetreatService:
                 )
             ]
             draft.release_operations.append(
-                (await self._player_state.plan_finish_behavior(participant)).mutation
+                (
+                    await self._player_state.plan_finish_behavior(
+                        participant,
+                        context={
+                            "最近行动": {
+                                "类型": "闭关",
+                                "编号": session_id,
+                            }
+                        },
+                    )
+                ).mutation
             )
             draft.summaries.append(
                 {
@@ -731,7 +765,9 @@ class RetreatService:
             companion_count=roles - len(participants),
         )
 
-    async def _session_for(self, user_id: str) -> tuple[str, str, Mapping[str, object]]:
+    async def _session_for(
+        self, user_id: str, *, require_active: bool = True
+    ) -> tuple[str, str, Mapping[str, object]]:
         latest = await self._database.get(
             StateAddress(_user_id(user_id), LATEST_STATE, LATEST_KEY)
         )
@@ -745,6 +781,13 @@ class RetreatService:
         )
         if session is None:
             raise RetreatStateError("闭关会话不存在")
+        if require_active and not await self._player_state.session_active(
+            _user_id(user_id),
+            state_id=self._state_id,
+            context_key="闭关编号",
+            session_id=session_id,
+        ):
+            raise RetreatStateError("当前没有进行中的闭关")
         return owner, session_id, session.value
 
     def _settlement(

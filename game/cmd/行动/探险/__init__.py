@@ -72,7 +72,7 @@ async def exploration(user_id: str, message_context: MessageContext) -> None:
             "category": "行动",
             "summary": "结束当前探险并查看单屏总结",
             "usage": ("结束探险",),
-            "side_effect": "立即结算当前探险；已结束时重看同一份总结",
+            "side_effect": "立即结算当前进行中的探险；已结束后不重放旧总结",
             "order": 31,
         },
     },

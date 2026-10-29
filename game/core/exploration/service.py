@@ -842,12 +842,23 @@ class ExplorationService:
         *,
         now: datetime | None = None,
     ) -> ExplorationSettlement:
-        owner, session_id, session = await self._session_for(user_id)
+        owner, session_id, session = await self._session_for(
+            user_id, require_active=False
+        )
         existing = await self._database.get(
             StateAddress(owner, SETTLEMENT_STATE, session_id)
         )
         if existing is not None:
-            return self._settlement(session_id, existing.value, replayed=True)
+            if await self._same_settlement_request(owner, session_id, request_id):
+                return self._settlement(session_id, existing.value, replayed=True)
+            raise ExplorationStateError("本次探险已经结算，当前没有进行中的探险")
+        if not await self._player_state.session_active(
+            _user_id(user_id),
+            state_id=self._state_id,
+            context_key="探险编号",
+            session_id=session_id,
+        ):
+            raise ExplorationStateError("当前没有进行中的探险")
         if _user_id(user_id) != owner:
             raise ExplorationLeaderRequiredError("本次探险由领队统一结算")
         settled_at = _utc(now)
@@ -863,7 +874,9 @@ class ExplorationService:
             reward_operations,
             release_operations,
             summaries,
-        ) = await self._plan_participant_settlements(user_values, participants)
+        ) = await self._plan_participant_settlements(
+            user_values, participants, session_id
+        )
         settlement_value = {
             "地点": session["地点"],
             "场数": session["场数"],
@@ -989,7 +1002,7 @@ class ExplorationService:
                 battles, participants, _mapping(session.get("用户结果") or {}, "探险.用户结果")
             )
             result, reward, _released, summaries = await self._plan_participant_settlements(
-                values, participants
+                values, participants, session_id
             )
             defeated = sum(
                 _nonnegative_int(battle.get("战败敌人"), "战斗.战败敌人")
@@ -1011,7 +1024,17 @@ class ExplorationService:
         release: list[StateMutation] = []
         for participant in participants:
             release.append(
-                (await self._player_state.plan_finish_behavior(participant)).mutation
+                (
+                    await self._player_state.plan_finish_behavior(
+                        participant,
+                        context={
+                            "最近行动": {
+                                "类型": "探险",
+                                "编号": session_id,
+                            }
+                        },
+                    )
+                ).mutation
             )
         record = {
             "地点": session["地点"],
@@ -1051,6 +1074,7 @@ class ExplorationService:
         self,
         user_values: Mapping[str, object],
         participants: tuple[str, ...],
+        session_id: str,
     ) -> tuple[
         list[StateMutation],
         list[StateMutation],
@@ -1145,7 +1169,17 @@ class ExplorationService:
                     ).operations
                 )
             release_operations.append(
-                (await self._player_state.plan_finish_behavior(participant)).mutation
+                (
+                    await self._player_state.plan_finish_behavior(
+                        participant,
+                        context={
+                            "最近行动": {
+                                "类型": "探险",
+                                "编号": session_id,
+                            }
+                        },
+                    )
+                ).mutation
             )
             summaries.append(materialize(value))
 
@@ -1153,7 +1187,10 @@ class ExplorationService:
 
 
     async def latest_settlement(self, user_id: str) -> ExplorationSettlement | None:
-        owner, session_id = await self._latest(user_id)
+        try:
+            owner, session_id, _session = await self._session_for(user_id)
+        except ExplorationStateError:
+            return None
         snapshot = await self._database.get(
             StateAddress(owner, SETTLEMENT_STATE, session_id)
         )
@@ -1194,13 +1231,33 @@ class ExplorationService:
             companion_count=units - len(participants),
         )
 
-    async def _session_for(self, user_id: str) -> tuple[str, str, Mapping[str, object]]:
+    async def _same_settlement_request(
+        self, owner: str, session_id: str, request_id: str
+    ) -> bool:
+        committed = await self._database.committed_transaction(owner, request_id)
+        if committed is None:
+            return False
+        return (
+            committed.receipt.business_type == "普通探险结算"
+            and str(committed.payload.get("探险编号") or "") == session_id
+        )
+
+    async def _session_for(
+        self, user_id: str, *, require_active: bool = True
+    ) -> tuple[str, str, Mapping[str, object]]:
         owner, session_id = await self._latest(user_id)
         snapshot = await self._database.get(
             StateAddress(owner, SESSION_STATE, session_id)
         )
         if snapshot is None:
             raise ExplorationStateError("探险会话不存在")
+        if require_active and not await self._player_state.session_active(
+            _user_id(user_id),
+            state_id=self._state_id,
+            context_key="探险编号",
+            session_id=session_id,
+        ):
+            raise ExplorationStateError("当前没有进行中的探险")
         return owner, session_id, snapshot.value
 
     async def _latest(self, user_id: str) -> tuple[str, str]:

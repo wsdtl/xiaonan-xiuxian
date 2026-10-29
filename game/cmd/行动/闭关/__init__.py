@@ -73,7 +73,7 @@ async def retreat(user_id: str, message_context: MessageContext) -> None:
             "category": "行动",
             "summary": "结束当前闭关并查看出关总结",
             "usage": ("出关",),
-            "side_effect": "立即结算当前闭关；已出关时重看同一份总结",
+            "side_effect": "立即结算当前进行中的闭关；已结束后不重放旧总结",
             "order": 34,
         },
     },

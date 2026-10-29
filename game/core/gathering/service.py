@@ -410,12 +410,27 @@ class GatheringService:
     ) -> GatheringSettlement:
         mode = self._mode(kind)
         normalized_user_id = _user_id(user_id)
-        owner, session_id, session = await self._session_for(mode, normalized_user_id)
+        owner, session_id, session = await self._session_for(
+            mode, normalized_user_id, require_active=False
+        )
         existing = await self._database.get(
             StateAddress(owner, SETTLEMENT_STATE, session_id)
         )
         if existing is not None:
-            return self._settlement(session_id, existing.value, replayed=True)
+            if await self._same_settlement_request(
+                mode.kind, owner, session_id, request_id
+            ):
+                return self._settlement(session_id, existing.value, replayed=True)
+            raise GatheringStateError(
+                f"本次{mode.kind}已经结算，当前没有进行中的{mode.kind}"
+            )
+        if not await self._player_state.session_active(
+            normalized_user_id,
+            state_id=mode.state_id,
+            context_key="采集编号",
+            session_id=session_id,
+        ):
+            raise GatheringStateError(f"当前没有进行中的{mode.kind}")
         if normalized_user_id != owner:
             raise GatheringLeaderRequiredError(f"本次{mode.kind}由领队统一结束")
         settled_at = _utc(now)
@@ -444,7 +459,17 @@ class GatheringService:
             )
             operations.extend(inventory.operations)
             operations.append(
-                (await self._player_state.plan_finish_behavior(participant)).mutation
+                (
+                    await self._player_state.plan_finish_behavior(
+                        participant,
+                        context={
+                            "最近行动": {
+                                "类型": mode.kind,
+                                "编号": session_id,
+                            }
+                        },
+                    )
+                ).mutation
             )
             summaries.append(
                 {
@@ -611,8 +636,38 @@ class GatheringService:
             companion_count=units - len(participants),
         )
 
+    async def latest_settlement(
+        self, kind: str, user_id: str
+    ) -> GatheringSettlement:
+        """结果页只读：必须仍属于玩家最近一次结算，不能串到旧行动。"""
+
+        mode = self._mode(kind)
+        owner, session_id, _session = await self._session_for(
+            mode, _user_id(user_id), require_active=False
+        )
+        last = await self._player_state.last_action(_user_id(user_id))
+        if last is None or last.get("类型") != mode.kind or last.get("编号") != session_id:
+            raise GatheringStateError(f"当前没有可查看的{mode.kind}结果")
+        snapshot = await self._database.get(
+            StateAddress(owner, SETTLEMENT_STATE, session_id)
+        )
+        if snapshot is None:
+            raise GatheringStateError(f"当前没有可查看的{mode.kind}结果")
+        return self._settlement(session_id, snapshot.value, replayed=True)
+
+    async def _same_settlement_request(
+        self, kind: str, owner: str, session_id: str, request_id: str
+    ) -> bool:
+        committed = await self._database.committed_transaction(owner, request_id)
+        if committed is None:
+            return False
+        return (
+            committed.receipt.business_type == f"{kind}结束"
+            and str(committed.payload.get("采集编号") or "") == session_id
+        )
+
     async def _session_for(
-        self, mode: _Mode, user_id: str
+        self, mode: _Mode, user_id: str, *, require_active: bool = True
     ) -> tuple[str, str, Mapping[str, object]]:
         latest = await self._database.get(
             StateAddress(user_id, LATEST_STATE, mode.kind)
@@ -631,6 +686,13 @@ class GatheringService:
             raise GatheringStateError("采集会话不存在")
         if _text(session.value.get("玩法"), "采集.玩法") != mode.kind:
             raise GatheringStateError("采集会话玩法不匹配")
+        if require_active and not await self._player_state.session_active(
+            user_id,
+            state_id=mode.state_id,
+            context_key="采集编号",
+            session_id=session_id,
+        ):
+            raise GatheringStateError(f"当前没有进行中的{mode.kind}")
         return owner, session_id, session.value
 
     def _settlement(
