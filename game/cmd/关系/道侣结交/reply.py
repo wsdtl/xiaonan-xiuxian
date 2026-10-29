@@ -16,6 +16,7 @@ from game.features.daolv_jiejiao import (
     CompanionFarewellResult,
     CompanionGiftResult,
     CompanionInvitationResult,
+    CompanionRosterView,
     CompanionView,
 )
 from message import DocumentMessage, M
@@ -251,8 +252,48 @@ def farewell(
     )
 
 
+def roster(
+    copy: CompanionCopy, views: tuple[CompanionRosterView, ...]
+) -> DocumentMessage:
+    section = copy.text["道侣"]
+    icon = copy.icons["身份"]
+    builder = M.document().section(section["标题"], icon=icon)
+    if not views:
+        return builder.line(section["空"]).build()
+    for index, view in enumerate(views, start=1):
+        definition = view.definition
+        status = section["同行"] if view.is_active else section["暂别"]
+        parts = [
+            M.command(definition.name, f"查看 {definition.companion_id}"),
+            M.text(
+                f" · {definition.title} · {view.realm_name}{view.level}级"
+                f" · {section['好感']} {_affection(view.relation.current_affection)}"
+                f" · {section['所在地']} {definition.location_name}"
+                f" · {status}"
+            ),
+        ]
+        if view.can_invite:
+            parts.extend(
+                (
+                    M.text(" · "),
+                    M.command(section["邀约"], f"邀约 {definition.companion_id}"),
+                )
+            )
+        if view.is_active:
+            parts.extend(
+                (
+                    M.text(" · "),
+                    M.command(section["道侣存档"], "道侣存档"),
+                    M.text(" · "),
+                    M.command(section["暂别"], f"暂别 {definition.companion_id}"),
+                )
+            )
+        builder.item(index, *parts)
+    return builder.small(section["提示"]).build()
+
+
 def _affection(value: Decimal) -> str:
     return format(value, "f").rstrip("0").rstrip(".") or "0"
 
 
-__all__ = ["conversation", "error", "farewell", "gift", "invitation", "text", "view"]
+__all__ = ["conversation", "error", "farewell", "gift", "invitation", "roster", "text", "view"]

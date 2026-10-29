@@ -21,11 +21,13 @@ def setting(feature: MedicineFeature, result: AutoMedicineResult) -> DocumentMes
         M.document()
         .section(feature.copy("自动用药", "标题"), icon="game.seed")
         .line(
-            # 状态那行做成**分支按钮**：按这次设置的主体给分支（人药/侣药），点了回二选一菜单，只填入。
+            # 状态那行做成**分支按钮**：按这次设置的主体给分支，点了回二选一菜单，只填入。
             M.command(
                 "已开启" if result.enabled else "已关闭",
                 (
-                    ("侣药 开|侣药 关" if result.target == "道侣" else "人药 开|人药 关")
+                    "侣药 开|侣药 关"
+                    if result.target == "道侣"
+                    else "人药 开|人药 关"
                 ),
             )
         )

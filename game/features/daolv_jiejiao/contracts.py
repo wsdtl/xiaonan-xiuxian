@@ -59,6 +59,17 @@ class CompanionView:
 
 
 @dataclass(frozen=True)
+class CompanionRosterView:
+    definition: CompanionDefinition
+    relation: CompanionRelation
+    is_active: bool
+    level: int
+    realm_name: str
+    at_location: bool
+    can_invite: bool
+
+
+@dataclass(frozen=True)
 class CompanionConversation:
     view: CompanionView
     line: str

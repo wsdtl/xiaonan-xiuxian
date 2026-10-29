@@ -69,7 +69,7 @@ def test_gateway_executes_card_and_redirects(services) -> None:
     )
     assert isinstance(breakthrough, UseRedirect)
     assert [action.command for action in breakthrough.actions] == [
-        "帮助 人物突破",
+        "帮助 突破",
         "帮助 道侣突破",
     ]
 
@@ -89,7 +89,7 @@ def test_gateway_executes_card_and_redirects(services) -> None:
         gateway.plan(UseRequest(user_id, "use-gateway-medicine", "100001"))
     )
     assert isinstance(medicine, UsePlan)
-    assert [item.target for item in medicine.description.options] == ["人物", "道侣"]
+    assert medicine.description.options == ()
 
     special = asyncio.run(
         gateway.plan(UseRequest(user_id, "use-gateway-special", "160007"))

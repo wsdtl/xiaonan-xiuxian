@@ -42,7 +42,6 @@ from .contracts import (
     CharacterBreakthroughResult,
     CharacterCultivationConflictError,
     CharacterCultivationFeatureError,
-    CharacterCultivationView,
     CharacterEquipRequest,
     CharacterEquipResult,
     CharacterLawRequest,
@@ -106,7 +105,6 @@ class CharacterCultivationFeature:
             if isinstance(row, Mapping)
             and str(row.get("编号") or "").startswith("peiyang.")
         )
-        require_mapping(self._copy.get("人物"), "培养文本.人物")
         require_mapping(self._copy.get("装配"), "培养文本.装配")
         require_mapping(self._copy.get("突破"), "培养文本.突破")
         require_mapping(self._copy.get("覆炼"), "培养文本.覆炼")
@@ -124,19 +122,6 @@ class CharacterCultivationFeature:
         if not isinstance(value, str) or not value.strip():
             raise RuntimeError(f"培养展示缺少文本：{section}.{key}")
         return value.strip()
-
-    async def inspect(self, user_id: str) -> CharacterCultivationView:
-        self._require_initialized()
-        try:
-            profile = await self._character.profile(user_id)
-            return CharacterCultivationView(
-                profile,
-                self._growth.experience_required(profile.level),
-                self._forging.weapon_experience_required(profile.weapon.level),
-                breakthrough=await self.breakthrough_offer(user_id),
-            )
-        except (CharacterStateError, ValueError) as exc:
-            raise CharacterCultivationFeatureError(str(exc)) from exc
 
     async def breakthrough_offer(self, user_id: str) -> BreakthroughOffer:
         """能不能突破、下一境界是什么、本境界有哪些突破丹可用。

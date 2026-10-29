@@ -14,6 +14,7 @@ from .contracts import (
     CompanionInvitationRequest,
     CompanionInvitationResult,
     CompanionQueryError,
+    CompanionRosterView,
     CompanionView,
 )
 from .service import CompanionInteractionFeature
@@ -33,5 +34,6 @@ __all__ = [
     "CompanionInvitationRequest",
     "CompanionInvitationResult",
     "CompanionQueryError",
+    "CompanionRosterView",
     "CompanionView",
 ]

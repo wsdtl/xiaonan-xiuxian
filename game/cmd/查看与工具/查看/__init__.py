@@ -5,11 +5,10 @@ from __future__ import annotations
 from game.app import current_game_services
 from game.features.chakan_juese import CharacterOverviewError
 from game.features.chakan_wupin import ItemInspectionResult
-from game.features.daolv_jiejiao import CompanionAccessError
-from game.features.daolv_peiyang import CompanionCultivationFeatureError
 from launch.paths import public_url
 
 from ...command import GameCommand
+from ...companion_page import send_companion_page
 from . import reply
 from .site import router
 from ...reply_composer import send_game_reply
@@ -120,31 +119,9 @@ async def inspect_entity(user_id: str, message: str, manager: Any) -> None:
 async def _send_companion_page(user_id: str, companion_id: str, weizhi: Any) -> bool:
     """已结交道侣的完整个人页；没有实例就退回静态模板。"""
 
-    view = await weizhi.inspect_companion(user_id, companion_id)
-    if view is None:
-        return False
-    services = current_game_services()
-    try:
-        cultivation = await services.features.daolv_peiyang.inspect(user_id)
-    except CompanionCultivationFeatureError:
-        cultivation = None
-    actions: tuple[Any, ...] = ()
-    try:
-        interaction = await services.features.daolv_jiejiao.inspect(user_id, view.companion_id)
-    except CompanionAccessError:
-        interaction = None
-    if interaction is not None:
-        actions = services.features.daolv_jiejiao.actions("查看", interaction)
-    await send_game_reply(
-        reply.companion(
-            weizhi.copy(),
-            view,
-            actions or weizhi.nearby_cultivator_actions(1, False),
-            cultivation,
-        ),
-        title=f"查看 {view.name}",
-    )
-    return True
+    del weizhi
+    return await send_companion_page(user_id, companion_id)
+
 
 
 __all__ = ["router"]

@@ -69,15 +69,6 @@ class BreakthroughOffer:
 
 
 @dataclass(frozen=True)
-class CharacterCultivationView:
-    profile: CharacterProfile
-    next_experience: int
-    weapon_next_experience: int
-    #: 突破预览与候选丹药；没有下一境界时也在，用 `preview.reason` 说话。
-    breakthrough: BreakthroughOffer | None = None
-
-
-@dataclass(frozen=True)
 class CharacterEquipResult:
     profile: CharacterProfile
     category: str
@@ -126,7 +117,6 @@ __all__ = [
     "CharacterBreakthroughResult",
     "CharacterCultivationConflictError",
     "CharacterCultivationFeatureError",
-    "CharacterCultivationView",
     "CharacterEquipRequest",
     "CharacterEquipResult",
     "CharacterLawRequest",

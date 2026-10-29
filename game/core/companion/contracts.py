@@ -163,6 +163,18 @@ class ActiveCompanionInstance:
 
 
 @dataclass(frozen=True)
+class InvitedCompanion:
+    """已邀约道侣：静态身份、关系与当前培养实例。"""
+
+    definition: CompanionDefinition
+    relation: CompanionRelation
+    is_active: bool
+    instance: CompanionInstance | None
+    level: int
+    realm_name: str
+
+
+@dataclass(frozen=True)
 class CompanionGrowthPlan:
     companion_id: str
     level_before: int
@@ -339,5 +351,6 @@ __all__ = [
     "CompanionSeverancePlan",
     "CompanionStateError",
     "CompanionStatus",
+    "InvitedCompanion",
     "LocalCultivator",
 ]

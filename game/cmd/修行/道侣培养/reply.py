@@ -14,8 +14,9 @@ from game.features.daolv_peiyang import (
     CompanionBreakthroughResult,
     CompanionCultivationView,
 )
+from game.features.daolv_shiyong import DaolvShiyongResult
 
-from message import Status, Progress, DocumentMessage, M
+from message import Action, Status, Progress, DocumentMessage, M
 
 
 def _render_candidates(
@@ -157,4 +158,29 @@ def _progress(current: int, required: int, *, tone: str = "cultivation") -> Stat
     return M.progress(current, required, tone=tone, display="both")
 
 
-__all__ = ["breakthrough", "error", "view"]
+def use_redirect(feature: object, result: DaolvShiyongResult) -> DocumentMessage:
+    actions = tuple(
+        Action(f"daolv-use-{index}", action.label, action.command)
+        for index, action in enumerate(result.actions, start=1)
+    )
+    builder = (
+        M.document()
+        .section(result.title or "道侣使用", icon="game.cast")
+        .line(result.message)
+    )
+    if actions:
+        builder = builder.actions(actions)
+    return builder.build()
+
+
+def use_error(feature: object, message: str) -> DocumentMessage:
+    return error_document(
+        feature.copy("错误标题"),
+        "game.pin_doc",
+        feature.copy("错误状态"),
+        message,
+        tone="danger",
+    )
+
+
+__all__ = ["breakthrough", "error", "use_error", "use_redirect", "view"]

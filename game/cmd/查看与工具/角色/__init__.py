@@ -9,8 +9,10 @@ from game.features.chuangjian_renwu import (
     CreateCharacterFormatError,
     InvalidCreateCharacterError,
 )
+from game.features.daolv_peiyang import CompanionCultivationFeatureError
 
 from ...command import GameCommand
+from ...companion_page import send_companion_page
 from . import reply
 from ...reply_composer import send_game_reply
 from launch.adapter import MessageContext
@@ -81,6 +83,35 @@ async def show_character(user_id: str, manager: Any) -> None:
             bloodlines=xuemai.bloodlines(dna),
         )
     )
+
+
+@GameCommand.fullmatch(
+    cmd="道侣存档",
+    metadata={
+        "scope": "通用",
+        "guard_rule": "已创建",
+        "help": {
+            "category": "查看与工具",
+            "summary": "查看当前同行道侣的完整存档",
+            "usage": ("道侣存档",),
+            "side_effect": "只查看，不会改变人物或道侣状态",
+            "order": 21,
+        },
+    },
+)
+async def show_companion_archive(user_id: str, manager: Any) -> None:
+    feature = current_game_services().features.daolv_peiyang
+    try:
+        view = await feature.inspect(user_id)
+    except CompanionCultivationFeatureError:
+        await send_game_reply(reply.companion_missing(feature.copy("道侣", "未同行")))
+        return
+    if not await send_companion_page(
+        user_id,
+        view.definition.companion_id,
+        title=f"道侣存档 {view.definition.name}",
+    ):
+        await send_game_reply(reply.companion_missing(feature.copy("道侣", "未同行")))
 
 
 __all__ = []

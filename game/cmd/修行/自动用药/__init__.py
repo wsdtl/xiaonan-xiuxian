@@ -39,14 +39,14 @@ async def _setting(
 
 
 @GameCommand.command(
-    cmd=("人药", "人物自动用药"),
+    cmd=("自动用药", "人药"),
     metadata={
         "scope": "通用",
         "guard_rule": "已创建",
         "help": {
             "category": "修行",
             "summary": "单独设置人物的战斗自动用药开关",
-            "usage": ("人物自动用药 开", "人物自动用药 开或关",),
+            "usage": ("自动用药 开", "自动用药 开或关",),
             "side_effect": "只改变人物开关，不影响道侣",
             "order": 100,
         },

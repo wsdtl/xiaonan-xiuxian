@@ -862,14 +862,14 @@ class CharacterService:
     async def plan_medicine_setting(
         self, user_id: str, *, enabled: bool
     ) -> CharacterMedicineSettingPlan:
-        """生成只改变人物自动用药开关的状态变更。"""
+        """生成只改变自动用药开关的状态变更。"""
 
         if not isinstance(enabled, bool):
             raise CharacterCultivationError("自动用药开关必须是布尔值")
         user, snapshot, character = await self._medicine_state(user_id)
         if _state_bool(character.get("自动用药"), "人物.自动用药") == enabled:
             raise CharacterCultivationError(
-                f"人物自动用药已经{'开启' if enabled else '关闭'}"
+                f"自动用药已经{'开启' if enabled else '关闭'}"
             )
         character["自动用药"] = enabled
         return CharacterMedicineSettingPlan(

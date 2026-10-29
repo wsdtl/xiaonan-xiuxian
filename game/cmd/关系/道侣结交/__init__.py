@@ -1,4 +1,4 @@
-"""道侣交谈、赠礼、邀约和暂别命令。"""
+"""道侣列表、交谈、赠礼、邀约和暂别命令。"""
 
 from __future__ import annotations
 
@@ -15,6 +15,31 @@ from . import reply
 from ...reply_composer import send_game_reply
 from launch.adapter import MessageContext
 from typing import Any
+
+
+@GameCommand.fullmatch(
+    cmd="道侣",
+    metadata={
+        "scope": "通用",
+        "guard_rule": "已创建",
+        "help": {
+            "category": "关系",
+            "summary": "查看当前同行与已邀约过的道侣",
+            "usage": ("道侣",),
+            "side_effect": "只查看，不会改变关系或同行状态",
+            "order": 10,
+        },
+    },
+)
+async def companion_roster(user_id: str, manager: Any) -> None:
+    feature = current_game_services().features.daolv_jiejiao
+    copy = feature.copy()
+    try:
+        views = await feature.roster(user_id)
+    except (CompanionInteractionError, ValueError) as exc:
+        await send_game_reply(reply.error(copy, str(exc), feature.format_actions("格式查看")))
+        return
+    await send_game_reply(reply.roster(copy, views))
 
 
 @GameCommand.command(

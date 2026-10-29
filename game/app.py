@@ -63,6 +63,7 @@ from .features.chakan_wupin import ItemInspectionFeature
 from .features.chuangjian_renwu import CreateCharacterFeature
 from .features.daolv_jiejiao import CompanionInteractionFeature
 from .features.daolv_peiyang import CompanionCultivationFeature
+from .features.daolv_shiyong import DaolvShiyongFeature
 from .features.ditu import WorldMapFeature
 from .features.duiwu import TeamFeature
 from .features.fudan import MedicineFeature
@@ -95,6 +96,7 @@ from .features.zongmen_shengchan import SectProductionFeature
 from .features.zongmen_sheshi import SectFacilityFeature
 from .features.zongmen_tongxing import SectFollowFeature
 from .features.zongmen_wanzhen import WanzhenFeature
+from .startup.daolv_use_ports import build_daolv_use_ports
 from .startup.use_ports import build_use_ports
 from .features.zhuangpei import ZhuangpeiFeature
 from .features.shengjie import ShengjieFeature
@@ -170,6 +172,7 @@ class FeatureServices:
     daolv_jiejiao: CompanionInteractionFeature
     renwu_peiyang: CharacterCultivationFeature
     daolv_peiyang: CompanionCultivationFeature
+    daolv_shiyong: DaolvShiyongFeature
     tanxian: ExplorationFeature
     xuemai: XuemaiFeature
     hunpei: HunpeiFeature
@@ -928,6 +931,10 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         database,
     )
     daolv_peiyang.initialize()
+    daolv_shiyong = DaolvShiyongFeature(
+        data, item_catalog, build_daolv_use_ports(fudan, daolv_peiyang)
+    )
+    daolv_shiyong.initialize()
     duiwu = TeamFeature(data, team, character, location, player_state)
     duiwu.initialize()
     tanxian = ExplorationFeature(
@@ -960,9 +967,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         data,
         item_catalog,
         location,
-        build_use_ports(
-            renwu_peiyang, daolv_peiyang, xiantian_lingbao, fudan, buzhen
-        ),
+        build_use_ports(renwu_peiyang, xiantian_lingbao, fudan, buzhen),
     )
     shiyong.initialize()
     features = FeatureServices(
@@ -978,6 +983,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         daolv_jiejiao=daolv_jiejiao,
         renwu_peiyang=renwu_peiyang,
         daolv_peiyang=daolv_peiyang,
+        daolv_shiyong=daolv_shiyong,
         tanxian=tanxian,
         xuemai=xuemai,
         hunpei=hunpei,

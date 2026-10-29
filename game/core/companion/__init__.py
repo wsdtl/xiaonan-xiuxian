@@ -32,6 +32,7 @@ from .contracts import (
     CompanionSeverancePlan,
     CompanionStateError,
     CompanionStatus,
+    InvitedCompanion,
     LocalCultivator,
 )
 from .service import CompanionService
@@ -69,5 +70,6 @@ __all__ = [
     "CompanionSeverancePlan",
     "CompanionStateError",
     "CompanionStatus",
+    "InvitedCompanion",
     "LocalCultivator",
 ]

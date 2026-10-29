@@ -54,6 +54,7 @@ from .contracts import (
     CompanionInvitationRequest,
     CompanionInvitationResult,
     CompanionQueryError,
+    CompanionRosterView,
     CompanionView,
 )
 from .presentation import (
@@ -570,6 +571,46 @@ class CompanionInteractionFeature:
             is_active,
             can_invite,
         )
+
+    async def roster(self, user_id: str) -> tuple[CompanionRosterView, ...]:
+        """当前同行与已邀约道侣的只读列表；不要求玩家站在对方地点。"""
+
+        entries = await self._companion.invited(user_id)
+        active = await self._companion.active(user_id)
+        profile = await self._character.profile(user_id)
+        current = await self._location.current(user_id)
+        place = self._world.locate(LocationQuery(xy=current.xy))
+        invitation = self._companion.rules().invitation_affection
+        views: list[CompanionRosterView] = []
+        for entry in entries:
+            definition = entry.definition
+            relation = entry.relation
+            first_gender_allowed = (
+                bool(relation.first_invited_at)
+                or profile.gender != definition.gender
+            )
+            at_location = (
+                entry.is_active or place.location_name == definition.location_name
+            )
+            can_invite = (
+                definition.interactable
+                and relation.current_affection >= invitation
+                and active is None
+                and first_gender_allowed
+                and at_location
+            )
+            views.append(
+                CompanionRosterView(
+                    definition,
+                    relation,
+                    entry.is_active,
+                    entry.level,
+                    entry.realm_name,
+                    at_location,
+                    can_invite,
+                )
+            )
+        return tuple(views)
 
     async def _ensure_accessible(self, user_id: str, companion_id: str) -> None:
         definition = self._companion.definition(companion_id)

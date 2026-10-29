@@ -40,6 +40,15 @@ def character_exists() -> DocumentMessage:
     )
 
 
+def companion_missing(message: str) -> DocumentMessage:
+    return (
+        M.document()
+        .section("道侣存档", icon="game.role")
+        .line(M.status("无同行", tone="warning"), " ", message)
+        .build()
+    )
+
+
 def created(
     result: CreateCharacterResult, unit: str
 ) -> DocumentMessage:
@@ -71,6 +80,7 @@ def created(
 
 __all__ = [
     "character_exists",
+    "companion_missing",
     "create_error",
     "created",
     "invalid_create_format",

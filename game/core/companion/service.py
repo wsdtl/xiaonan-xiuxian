@@ -68,6 +68,7 @@ from .contracts import (
     CompanionSeverancePlan,
     CompanionStateError,
     CompanionStatus,
+    InvitedCompanion,
     LocalCultivator,
 )
 from game.core.data import boolean, boolean as _bool, strict_text as _text
@@ -285,13 +286,80 @@ class CompanionService:
             if len(ref.item) != 6 or len(ref.grade) != 2:
                 raise CompanionStateError(f"赠礼累计键无效：{key}")
             totals[str(key)] = _state_positive_int(raw, f"赠礼累计.{key}")
+        return self._relation_value(
+            definition.companion_id, value, totals, snapshot.version
+        )
+
+    def _relation_value(
+        self,
+        companion_id: str,
+        value: Mapping[str, object],
+        totals: Mapping[str, int],
+        version: int,
+    ) -> CompanionRelation:
         return CompanionRelation(
-            definition.companion_id,
+            companion_id,
             _state_affection(value.get("当前好感"), "道侣关系.当前好感"),
             MappingProxyType(dict(sorted(totals.items()))),
             _optional_text(value.get("首次圆满时间")),
             _optional_text(value.get("首次邀约时间")),
-            snapshot.version,
+            version,
+        )
+
+    async def invited(self, user_id: str) -> tuple[InvitedCompanion, ...]:
+        """当前同行与已邀约过的道侣；按同行优先、好感降序排列。"""
+
+        normalized_user_id = _user_id(user_id)
+        active = await self.active(normalized_user_id)
+        active_id = active.companion_id if active is not None else ""
+        snapshots = await self._database.list_for_user(normalized_user_id)
+        entries: list[InvitedCompanion] = []
+        for snapshot in snapshots:
+            if snapshot.address.state_type != RELATION_STATE:
+                continue
+            companion_id = snapshot.address.state_key
+            value = _state_mapping(
+                snapshot.value, f"{RELATION_STATE}/{companion_id}"
+            )
+            if not _optional_text(value.get("首次邀约时间")):
+                continue
+            definition = self.definition(companion_id)
+            totals_value = _state_mapping(value.get("赠礼累计"), "道侣关系.赠礼累计")
+            totals: dict[str, int] = {}
+            for key, raw in totals_value.items():
+                ref = parse_item_ref(str(key))
+                if len(ref.item) != 6 or len(ref.grade) != 2:
+                    raise CompanionStateError(f"赠礼累计键无效：{key}")
+                totals[str(key)] = _state_positive_int(raw, f"赠礼累计.{key}")
+            relation = self._relation_value(
+                companion_id, value, totals, snapshot.version
+            )
+            instance = await self.instance(normalized_user_id, companion_id)
+            if instance is None:
+                level = definition.level
+                realm_name = definition.realm_name
+            else:
+                level = instance.level
+                realm_name = self._growth.realm(instance.realm_id).name
+            entries.append(
+                InvitedCompanion(
+                    definition,
+                    relation,
+                    companion_id == active_id,
+                    instance,
+                    level,
+                    realm_name,
+                )
+            )
+        return tuple(
+            sorted(
+                entries,
+                key=lambda value: (
+                    0 if value.is_active else 1,
+                    -value.relation.current_affection,
+                    value.definition.name,
+                ),
+            )
         )
 
     async def active(self, user_id: str) -> ActiveCompanion | None:

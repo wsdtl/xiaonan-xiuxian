@@ -1,4 +1,4 @@
-"""人物培养回复构造。"""
+"""人物突破回复构造。"""
 
 from __future__ import annotations
 
@@ -12,10 +12,9 @@ from game.features.renwu_peiyang import (
     BreakthroughOffer,
     CharacterCultivationFeature,
     CharacterBreakthroughResult,
-    CharacterCultivationView,
 )
 
-from message import Status, Progress, DocumentMessage, M
+from message import DocumentMessage, M
 
 
 def _render_candidates(
@@ -63,54 +62,6 @@ def _render_candidates(
         ),
     )
     return True
-
-
-def view(feature: CharacterCultivationFeature, result: CharacterCultivationView) -> DocumentMessage:
-    profile = result.profile
-    builder = (
-        M.document()
-
-        .inline_section(
-            "修为",
-            M.text(f"{profile.realm_name}{profile.level}级 · 经验")
-            + (_progress(profile.experience, result.next_experience),),
-            icon="game.seed",
-        )
-    )
-    _render_candidates(feature, builder, result.breakthrough, title_key="可突破标题")
-    builder.section(feature.copy("人物", "修行构筑"), icon="game.gear")
-    equipped = {
-        (entry.category, entry.slot): entry for entry in profile.equipped_content
-    }
-    for category, total in profile.cultivation_slots:
-        values = [
-            equipped[(category, slot)]
-            for slot in range(1, total + 1)
-            if (category, slot) in equipped
-        ]
-        builder.field(
-            category, f"{len(values)}/{total}" + ("" if values else " · 尚未装配")
-        )
-        for value in values:
-            builder.field(
-                f"{category}{value.slot}",
-                M.text(value.grade_name or "")
-                + (M.command(value.name, f"查看 {value.name}"),),
-            )
-    weapon = profile.weapon
-    builder.section(feature.copy("人物", "本命武器"), icon="game.dagger")
-    builder.row(("名称", weapon.name), ("器阶", weapon.stage))
-    builder.row(
-        ("等级", weapon.level),
-        ("器律孔", f"{len(weapon.equipped_laws)}/{weapon.open_law_slots}"),
-    )
-    builder.field(
-        "经验",
-        _progress(weapon.experience, result.weapon_next_experience, tone="emphasis"),
-    )
-    for law in weapon.equipped_laws:
-        builder.item(law.slot, M.command(law.name, f"查看 {law.name}"))
-    return builder.build()
 
 
 def breakthrough(
@@ -163,10 +114,4 @@ def error(
     )
 
 
-def _progress(current: int, required: int, *, tone: str = "cultivation") -> Status | Progress:
-    if required <= 0:
-        return M.status("圆满", tone="mystic")
-    return M.progress(current, required, tone=tone, display="both")
-
-
-__all__ = ["breakthrough", "equipped", "error", "forged", "view"]
+__all__ = ["breakthrough", "equipped", "error", "forged"]

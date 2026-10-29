@@ -8,8 +8,10 @@ from game.features.daolv_peiyang import (
     CompanionCultivationConflictError,
     CompanionCultivationFeatureError,
 )
+from game.features.daolv_shiyong import DaolvShiyongError
 
 from ...command import GameCommand
+from ...use_reply import law as render_law, medicine as render_medicine
 from . import reply
 from ...reply_composer import send_game_reply
 from launch.adapter import MessageContext
@@ -52,6 +54,40 @@ async def breakthrough_companion(user_id: str, message: str, message_context: Me
             reply.error(feature, str(exc), feature.format_actions(), offer),
             title="道侣突破",
         )
+
+
+@GameCommand.command(
+    cmd="道侣使用",
+    metadata={
+        "scope": "通用",
+        "guard_rule": "空闲或活动中",
+        "help": {
+            "category": "修行",
+            "summary": "把丹药或器律用于当前同行道侣",
+            "usage": ("道侣使用 小还丹", "道侣使用 太白惊鸿 2"),
+            "side_effect": "恢复丹/战丹从共享纳戒消耗；器律覆入道侣本命武器孔位",
+            "order": 70,
+        },
+    },
+)
+async def use_on_companion(
+    user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
+    feature = current_game_services().features.daolv_shiyong
+    services = current_game_services()
+    try:
+        result = await feature.use(
+            user_id, message_context.request_id, message
+        )
+        if result.kind == "medicine":
+            document = render_medicine(services.features.fudan, result.medicine)
+        elif result.kind == "law":
+            document = render_law(services.features.daolv_peiyang, result.law)
+        else:
+            document = reply.use_redirect(feature, result)
+        await send_game_reply(document, title="道侣使用")
+    except DaolvShiyongError as exc:
+        await send_game_reply(reply.use_error(feature, str(exc)), title="道侣使用")
 
 
 __all__ = []
