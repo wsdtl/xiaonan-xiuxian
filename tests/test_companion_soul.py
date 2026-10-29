@@ -1,31 +1,17 @@
-"""旧道侣存档没有神魂字段时，战斗读侧要按定义兜底，不能一入场就判死。"""
+"""道侣神魂是当前存档的必填资源，不再为旧存档做读侧兜底。"""
 from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from game.core.character.contracts import CharacterCreateCommand
+from game.core.companion import CompanionStateError
 from game.core.companion.service import _instance_value
 from game.core.database.contracts import StateMutation, TransactionCommand
 
 
-def test_old_companion_instance_gets_soul_fallback(services) -> None:
-    user_id = "companion-soul-e2e"
-    asyncio.run(
-        services.core.character.create(
-            CharacterCreateCommand(
-                user_id, "create-companion-soul", "神魂测试", "男", (15, 17), ""
-            )
-        )
-    )
-    companion = services.core.companion
-    definition = companion.definition("500001")
-    instance = companion._new_instance(definition, None)
-    value = _instance_value(instance, services.core.forging)
-    value["属性"] = dict(value["属性"])
-    value["属性"]["神魂上限"] = 0
-    value["资源"] = dict(value["资源"])
-    value["资源"].pop("神魂", None)
-
+def _seed_instance(services, user_id: str, value: dict) -> None:
     async def seed() -> None:
         await services.core.database.commit(
             TransactionCommand(
@@ -65,8 +51,43 @@ def test_old_companion_instance_gets_soul_fallback(services) -> None:
         )
 
     asyncio.run(seed())
+
+
+def test_new_companion_instance_has_soul(services) -> None:
+    user_id = "companion-soul-new"
+    asyncio.run(
+        services.core.character.create(
+            CharacterCreateCommand(
+                user_id, "create-companion-soul", "神魂测试", "男", (15, 17), ""
+            )
+        )
+    )
+    companion = services.core.companion
+    instance = companion._new_instance(companion.definition("500001"), None)
+    assert instance.attributes["神魂上限"] > 0
+    assert instance.resources["神魂"] > 0
+    _seed_instance(services, user_id, _instance_value(instance, services.core.forging))
     spec = asyncio.run(companion.combatant(user_id))
-    assert spec is not None
-    assert spec.health > 0
-    assert spec.soul > 0
-    assert spec.attributes["神魂上限"] > 0
+    assert spec is not None and spec.soul > 0
+
+
+def test_old_companion_instance_without_soul_is_rejected(services) -> None:
+    user_id = "companion-soul-old"
+    asyncio.run(
+        services.core.character.create(
+            CharacterCreateCommand(
+                user_id, "create-companion-old", "旧存档", "男", (15, 17), ""
+            )
+        )
+    )
+    companion = services.core.companion
+    instance = companion._new_instance(companion.definition("500001"), None)
+    value = _instance_value(instance, services.core.forging)
+    value["属性"] = dict(value["属性"])
+    value["属性"]["神魂上限"] = 0
+    value["资源"] = dict(value["资源"])
+    value["资源"].pop("神魂", None)
+    _seed_instance(services, user_id, value)
+
+    with pytest.raises(CompanionStateError):
+        asyncio.run(companion.instance(user_id, "500001"))

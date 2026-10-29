@@ -413,12 +413,8 @@ class CompanionService:
         resources_value = _state_mapping(value.get("资源"), "道侣实例.资源")
         resources = {
             name: _state_number(resources_value.get(name), f"道侣实例.资源.{name}")
-            for name in ("血气", "精神")
+            for name in ("血气", "精神", "神魂")
         }
-        if "神魂" in resources_value:
-            resources["神魂"] = _state_number(
-                resources_value.get("神魂"), "道侣实例.资源.神魂"
-            )
         cultivation_value = _state_mapping(value.get("修行槽"), "道侣实例.修行槽")
         cultivation = {
             category: tuple(
@@ -519,15 +515,10 @@ class CompanionService:
         expired = await self.lifespan_full(user_id, instance.companion_id)
         attributes = dict(instance.attributes)
         resources = dict(instance.resources)
-        # 旧存档可能没有神魂上限（道侣数据后来才补上）；战斗读侧按定义兜底，不改存档。
         soul_maximum = float(attributes.get("神魂上限", 0) or 0)
         if soul_maximum <= 0:
-            soul_maximum = float(definition.attribute_overrides.get("神魂上限", 0) or 0)
-            if soul_maximum > 0:
-                attributes["神魂上限"] = soul_maximum
+            raise CompanionStateError("道侣神魂上限必须为正")
         soul = float(resources.get("神魂", 0) or 0)
-        if soul <= 0:
-            soul = soul_maximum
         if expired:
             growth = self._growth.cultivator_attribute_growth(
                 max(0, int(instance.level) - 1)
@@ -952,7 +943,15 @@ class CompanionService:
             before,
             weapon_level=advance.level_after,
             weapon_experience=advance.experience_after,
-            resources=MappingProxyType({"血气": health_after, "精神": spirit_after}),
+            resources=MappingProxyType(
+                {
+                    "血气": health_after,
+                    "精神": spirit_after,
+                    "神魂": _state_number(
+                        before.resources.get("神魂"), "道侣.神魂"
+                    ),
+                }
+            ),
             version=before.version + 1,
         )
         return CompanionBattlePlan(
@@ -1073,7 +1072,15 @@ class CompanionService:
             level=advance.level_after,
             experience=advance.experience_after,
             attributes=MappingProxyType(attributes),
-            resources=MappingProxyType({"血气": health, "精神": spirit}),
+            resources=MappingProxyType(
+                {
+                    "血气": health,
+                    "精神": spirit,
+                    "神魂": _state_number(
+                        before.resources.get("神魂"), "道侣.神魂"
+                    ),
+                }
+            ),
             version=before.version + 1,
         )
         return CompanionRetreatPlan(
@@ -1108,7 +1115,7 @@ class CompanionService:
                 attributes.get(f"{resource}上限"),
                 f"夺元后道侣{resource}",
             )
-            for resource in ("血气", "精神")
+            for resource in ("血气", "精神", "神魂")
         }
         after = replace(
             before,
