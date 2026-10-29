@@ -515,10 +515,10 @@ class CompanionService:
         expired = await self.lifespan_full(user_id, instance.companion_id)
         attributes = dict(instance.attributes)
         resources = dict(instance.resources)
-        soul_maximum = float(attributes.get("神魂上限", 0) or 0)
+        soul_maximum = float(attributes["神魂上限"])
         if soul_maximum <= 0:
             raise CompanionStateError("道侣神魂上限必须为正")
-        soul = float(resources.get("神魂", 0) or 0)
+        soul = float(resources["神魂"])
         if expired:
             growth = self._growth.cultivator_attribute_growth(
                 max(0, int(instance.level) - 1)
