@@ -38,11 +38,13 @@ async def inspect_entity(user_id: str, message: str, manager: Any) -> None:
 
     chakan = current_game_services().features.chakan_juese
     own_name = await chakan.own_name(user_id)
-    if query in {"自己", "我"} or (own_name and query == own_name):
+    if own_name and query == own_name:
         try:
             overview = await chakan.inspect(user_id)
         except CharacterOverviewError:
-            await send_game_reply(reply.overview_error(), title="查看 自己")
+            await send_game_reply(
+                reply.overview_error(), title=f"查看 {own_name}"
+            )
             return
         xuemai = current_game_services().features.xuemai
         dna = await xuemai.dna(user_id)
@@ -53,7 +55,7 @@ async def inspect_entity(user_id: str, message: str, manager: Any) -> None:
                 dna=dna,
                 bloodlines=xuemai.bloodlines(dna),
             ),
-            title="查看 自己",
+            title=f"查看 {own_name}",
         )
         return
 
@@ -76,11 +78,10 @@ async def inspect_entity(user_id: str, message: str, manager: Any) -> None:
             title=f"查看 {detail.name}" if detail else None,
         )
         return
-    #: 6 位、50 开头 = 我自己名下的道侣（实例化道侣），不要求在附近——就是原位置组件那条按编号看名下道侣的路子。
+    #: 已结交的道侣可以按编号或姓名进完整个人页；没有实例就继续走静态实体。
     weizhi = current_game_services().features.weizhi
-    if len(query) == 6 and query.isdigit() and query[:2] == "50":
-        if await _send_companion_page(user_id, query, weizhi):
-            return
+    if await _send_companion_page(user_id, query, weizhi):
+        return
 
     result = await current_game_services().features.chakan_wupin.inspect(query, user_id)
     actions: tuple[Any, ...] = ()
@@ -129,7 +130,7 @@ async def _send_companion_page(user_id: str, companion_id: str, weizhi: Any) -> 
         cultivation = None
     actions: tuple[Any, ...] = ()
     try:
-        interaction = await services.features.daolv_jiejiao.inspect(user_id, companion_id)
+        interaction = await services.features.daolv_jiejiao.inspect(user_id, view.companion_id)
     except CompanionAccessError:
         interaction = None
     if interaction is not None:

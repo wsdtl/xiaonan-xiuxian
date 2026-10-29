@@ -1,7 +1,8 @@
-"""探险总结不再直接挂战报链接，历史战报统一走战报命令。"""
+"""探险结算：有战报编号就给直接链接，历史仍走战报命令。"""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from game.core.exploration import ExplorationSettlement
@@ -25,13 +26,19 @@ def _settlement() -> ExplorationSettlement:
     )
 
 
-def test_settlement_has_no_direct_report_links(services) -> None:
+def test_settlement_lists_direct_report_links(services) -> None:
     feature = services.features.tanxian
-    message = settlement_summary(feature.copy(), feature, _settlement())
-    text = "\n".join(
-        "".join(getattr(span, "value", "") for span in line.content)
+    value = replace(
+        _settlement(),
+        battle_report_ids=("explore-session-01", "explore-session-02"),
+    )
+    message = settlement_summary(feature.copy(), feature, value)
+    urls = [
+        getattr(span, "url", "")
         for block in message.document.blocks
         for line in getattr(block, "lines", ())
-    )
-    assert "打开战报" not in text
-    assert "本轮战报" not in text
+        for span in line.content
+        if getattr(span, "url", "")
+    ]
+    assert any("explore-session-01" in url for url in urls)
+    assert any("explore-session-02" in url for url in urls)

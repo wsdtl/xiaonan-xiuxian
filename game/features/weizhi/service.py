@@ -429,20 +429,22 @@ class PositionFeature:
         )
 
     async def inspect_companion(self, user_id: str, companion_id: str) -> CompanionView | None:
-        """按道侣编号取「我」名下的实例视图；没有实例就是没结交。
+        """按道侣编号或姓名取「我」名下的实例视图；没有实例就是没结交。
 
         实例的读法本身就带鉴权：它拿的是我的 user_id，问别人的道侣自然没有实例。
         """
 
         try:
-            instance = await self._companion.instance(user_id, companion_id)
+            definition = self._companion.definition(companion_id)
+            instance = await self._companion.instance(
+                user_id, definition.companion_id
+            )
         except CompanionError:
             return None
         if instance is None:
             return None
-        definition = self._companion.definition(companion_id)
         return CompanionView(
-            companion_id=companion_id,
+            companion_id=definition.companion_id,
             name=definition.name,
             realm_name=definition.realm_name,
             level=instance.level,
