@@ -1,0 +1,99 @@
+"""闭关恢复神魂，并把伤势拆成可查看的一行一个。"""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime
+
+from game.cmd.行动.闭关 import reply
+from game.core.character.contracts import CharacterCreateCommand
+from game.core.database.contracts import StateAddress, StateMutation, TransactionCommand
+from game.core.retreat import (
+    RetreatCharacterSummary,
+    RetreatSettlement,
+    RetreatUserSummary,
+)
+from message.renderers.plain_text import render_plain_text
+
+
+def test_retreat_restores_soul(services) -> None:
+    user_id = "retreat-soul-e2e"
+    asyncio.run(
+        services.core.character.create(
+            CharacterCreateCommand(user_id, "create-retreat-soul", "闭关神魂", "男", (0, 0), "")
+        )
+    )
+
+    async def lower_soul() -> None:
+        snapshot = await services.core.database.get(
+            StateAddress(user_id, "character", "main")
+        )
+        assert snapshot is not None
+        value = dict(snapshot.value)
+        resources = dict(value["资源"])
+        resources["神魂"] = 10
+        value["资源"] = resources
+        await services.core.database.commit(
+            TransactionCommand(
+                user_id,
+                "lower-retreat-soul",
+                "测试",
+                (
+                    StateMutation(
+                        user_id, "character", "main", value, snapshot.version
+                    ),
+                ),
+                {},
+            )
+        )
+
+    asyncio.run(lower_soul())
+    plan = asyncio.run(
+        services.core.character.plan_retreat_settlement(
+            user_id,
+            experience=0,
+            health_recovery_ratio=0,
+            spirit_recovery_ratio=0,
+            soul_recovery_ratio=0.2,
+        )
+    )
+    assert plan.soul == 30
+
+
+def test_retreat_summary_splits_and_links_injuries(services) -> None:
+    copy = services.features.biguan.copy()
+    value = RetreatSettlement(
+        "retreat-summary",
+        "青州",
+        1,
+        6,
+        1,
+        (
+            RetreatUserSummary(
+                "retreat-summary-user",
+                "甲",
+                (
+                    RetreatCharacterSummary(
+                        "甲",
+                        False,
+                        1,
+                        1,
+                        1,
+                        80,
+                        70,
+                        (("裂伤", 1, 0),),
+                        (("淤伤", 2),),
+                        soul=30,
+                    ),
+                ),
+                (),
+            ),
+        ),
+        datetime.now(),
+        False,
+    )
+    message = reply.settlement_summary(copy, services.features.biguan, value)
+    text = render_plain_text(message.document)
+    assert "当前神魂" in text
+    assert "裂伤" in text
+    assert "淤伤" in text
+    assert "裂伤、淤伤" not in text

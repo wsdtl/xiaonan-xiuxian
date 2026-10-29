@@ -90,6 +90,7 @@ class RetreatCharacterSummary:
     spirit: float
     injury_changes: tuple[tuple[str, int, int], ...] = ()
     injuries: tuple[tuple[str, int], ...] = ()
+    soul: float | None = None
 
 
 @dataclass(frozen=True)

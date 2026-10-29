@@ -262,6 +262,7 @@ class CharacterRetreatPlan:
     level_after: int
     health: float
     spirit: float
+    soul: float
     operation: StateMutation
 
 

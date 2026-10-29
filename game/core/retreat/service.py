@@ -74,6 +74,7 @@ class _SettlementDraft:
     completed: int
     recovery_rounds: float
     spirit_rounds: float
+    soul_rounds: float
     result_operations: list[StateMutation] = field(default_factory=list)
     reward_operations: list[StateMutation] = field(default_factory=list)
     release_operations: list[StateMutation] = field(default_factory=list)
@@ -131,6 +132,7 @@ class RetreatService:
         self._experience_per_level = 0
         self._health_ratio = 0.0
         self._spirit_ratio = 0.0
+        self._soul_ratio = 0.0
 
     def initialize(self) -> RetreatStatus:
         if self._initialized:
@@ -193,6 +195,9 @@ class RetreatService:
         )
         self._spirit_ratio = _ratio(
             recovery.get("精神上限比例"), "闭关.每轮恢复.精神上限比例"
+        )
+        self._soul_ratio = _ratio(
+            recovery.get("神魂上限比例"), "闭关.每轮恢复.神魂上限比例"
         )
         insight = _mapping(self._rules.get("功法感悟"), "闭关.功法感悟")
         expected = {
@@ -499,6 +504,7 @@ class RetreatService:
             completed=completed,
             recovery_rounds=min(1.0, completed * self._health_ratio),
             spirit_rounds=min(1.0, completed * self._spirit_ratio),
+            soul_rounds=min(1.0, completed * self._soul_ratio),
         )
         await self._plan_retreat_settlements(draft)
         settlement_value = {
@@ -545,6 +551,7 @@ class RetreatService:
                 experience=player_experience,
                 health_recovery_ratio=draft.recovery_rounds,
                 spirit_recovery_ratio=draft.spirit_rounds,
+                soul_recovery_ratio=draft.soul_rounds,
             )
             draft.result_operations.append(player_plan.operation)
             player_treatment = await self._injury.plan_treatment(
@@ -566,6 +573,7 @@ class RetreatService:
                     "现等级": player_plan.level_after,
                     "血气": player_plan.health,
                     "精神": player_plan.spirit,
+                    "神魂": player_plan.soul,
                     "疗伤": _injury_changes(player_treatment.changes),
                     "剩余伤势": [
                         dict(value)
@@ -802,6 +810,11 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
                         allow_empty=True,
                     )
                 )
+            ),
+            (
+                None
+                if row.get("神魂") is None
+                else float(_number(row.get("神魂"), "闭关结算.角色.神魂"))
             ),
         )
         for row in (

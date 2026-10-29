@@ -1269,6 +1269,7 @@ class CharacterService:
         experience: int,
         health_recovery_ratio: float,
         spirit_recovery_ratio: float,
+        soul_recovery_ratio: float,
     ) -> CharacterRetreatPlan:
         """合并闭关经验与资源恢复，只修改人物主体。"""
 
@@ -1283,6 +1284,7 @@ class CharacterService:
         gained = _nonnegative_request_int(experience, "闭关人物经验")
         health_ratio = _request_ratio(health_recovery_ratio, "闭关血气恢复比例")
         spirit_ratio = _request_ratio(spirit_recovery_ratio, "闭关精神恢复比例")
+        soul_ratio = _request_ratio(soul_recovery_ratio, "闭关神魂恢复比例")
         try:
             advance = self._growth.advance_cultivator(
                 level=_state_positive_int(character.get("等级"), "人物.等级"),
@@ -1299,6 +1301,7 @@ class CharacterService:
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
         health_maximum = _number(attributes.get("血气上限"), "血气上限")
         spirit_maximum = _number(attributes.get("精神上限"), "精神上限")
+        soul_maximum = _number(attributes.get("神魂上限"), "神魂上限")
         health = bounded_number(
             _number(resources.get("血气"), "人物.血气") + health_maximum * health_ratio,
             health_maximum,
@@ -1309,7 +1312,12 @@ class CharacterService:
             spirit_maximum,
             "闭关后精神",
         )
-        resources.update({"血气": health, "精神": spirit})
+        soul = bounded_number(
+            _number(resources.get("神魂"), "人物.神魂") + soul_maximum * soul_ratio,
+            soul_maximum,
+            "闭关后神魂",
+        )
+        resources.update({"血气": health, "精神": spirit, "神魂": soul})
         character.update(
             {
                 "等级": advance.level_after,
@@ -1324,6 +1332,7 @@ class CharacterService:
             advance.level_after,
             health,
             spirit,
+            soul,
             StateMutation(
                 normalized_user_id,
                 "character",

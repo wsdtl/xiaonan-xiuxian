@@ -205,22 +205,25 @@ def settlement_summary(
                     M.text(_resource(character.spirit), tone="spirit"),
                 ),
             )
+            if character.soul is not None:
+                builder.field(
+                    text(copy, "用户", "神魂"),
+                    M.text(_resource(character.soul), tone="mystic"),
+                )
             if character.injury_changes:
-                builder.field(
-                    text(copy, "用户", "疗伤"),
-                    "、".join(
-                        f"{name} {before}→{after}"
-                        for name, before, after in character.injury_changes
-                    ),
-                )
+                builder.section(text(copy, "用户", "疗伤"), icon="game.blood_drop")
+                for name, before, after in character.injury_changes:
+                    builder.line(
+                        M.command(name, f"查看 {name}"),
+                        M.text(f" {before}→{after}"),
+                    )
             if character.injuries:
-                builder.field(
-                    text(copy, "用户", "剩余伤势"),
-                    "、".join(
-                        f"{name}×{stacks}"
-                        for name, stacks in character.injuries
-                    ),
-                )
+                builder.section(text(copy, "用户", "剩余伤势"), icon="game.blood_drop")
+                for name, stacks in character.injuries:
+                    builder.line(
+                        M.command(name, f"查看 {name}"),
+                        M.text(f" × {stacks}"),
+                    )
         if user.insights:
             entries = []
             for insight in user.insights:
