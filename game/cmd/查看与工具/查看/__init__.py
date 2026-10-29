@@ -5,6 +5,7 @@ from __future__ import annotations
 from game.app import current_game_services
 from game.features.chakan_juese import CharacterOverviewError
 from game.features.chakan_wupin import ItemInspectionResult
+from game.features.daolv_jiejiao import CompanionAccessError
 from launch.paths import public_url
 
 from ...command import GameCommand

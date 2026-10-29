@@ -10,7 +10,9 @@ from .character_overview import companion as companion_panel
 from .reply_composer import send_game_reply
 
 
-async def companion_document(user_id: str, companion_id: str) -> DocumentMessage | None:
+async def _companion_page(
+    user_id: str, companion_id: str
+) -> tuple[object, DocumentMessage] | None:
     services = current_game_services()
     weizhi = services.features.weizhi
     view = await weizhi.inspect_companion(user_id, companion_id)
@@ -31,16 +33,24 @@ async def companion_document(user_id: str, companion_id: str) -> DocumentMessage
         if interaction is not None
         else weizhi.nearby_cultivator_actions(1, False)
     )
-    return companion_panel(view, weizhi.copy().cultivator_icon, actions, cultivation)
+    return view, companion_panel(
+        view, weizhi.copy().cultivator_icon, actions, cultivation
+    )
+
+
+async def companion_document(user_id: str, companion_id: str) -> DocumentMessage | None:
+    page = await _companion_page(user_id, companion_id)
+    return page[1] if page is not None else None
 
 
 async def send_companion_page(
     user_id: str, companion_id: str, *, title: str = ""
 ) -> bool:
-    document = await companion_document(user_id, companion_id)
-    if document is None:
+    page = await _companion_page(user_id, companion_id)
+    if page is None:
         return False
-    await send_game_reply(document, title=title or None)
+    view, document = page
+    await send_game_reply(document, title=title or f"查看 {view.name}")
     return True
 
 

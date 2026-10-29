@@ -262,7 +262,7 @@ def roster(
         return builder.line(section["空"]).build()
     for index, view in enumerate(views, start=1):
         definition = view.definition
-        status = section["同行"] if view.is_active else section["暂别"]
+        status = section["同行"] if view.is_active else section["未同行"]
         parts = [
             M.command(definition.name, f"查看 {definition.companion_id}"),
             M.text(
