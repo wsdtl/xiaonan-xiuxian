@@ -1,0 +1,72 @@
+"""旧道侣存档没有神魂字段时，战斗读侧要按定义兜底，不能一入场就判死。"""
+from __future__ import annotations
+
+import asyncio
+
+from game.core.character.contracts import CharacterCreateCommand
+from game.core.companion.service import _instance_value
+from game.core.database.contracts import StateMutation, TransactionCommand
+
+
+def test_old_companion_instance_gets_soul_fallback(services) -> None:
+    user_id = "companion-soul-e2e"
+    asyncio.run(
+        services.core.character.create(
+            CharacterCreateCommand(
+                user_id, "create-companion-soul", "神魂测试", "男", (15, 17), ""
+            )
+        )
+    )
+    companion = services.core.companion
+    definition = companion.definition("500001")
+    instance = companion._new_instance(definition, None)
+    value = _instance_value(instance, services.core.forging)
+    value["属性"] = dict(value["属性"])
+    value["属性"]["神魂上限"] = 0
+    value["资源"] = dict(value["资源"])
+    value["资源"].pop("神魂", None)
+
+    async def seed() -> None:
+        await services.core.database.commit(
+            TransactionCommand(
+                user_id,
+                "seed-companion-soul",
+                "测试置备",
+                (
+                    StateMutation(
+                        user_id,
+                        "companion_relation",
+                        "500001",
+                        {
+                            "当前好感": "100",
+                            "赠礼累计": {},
+                            "首次圆满时间": "",
+                            "首次邀约时间": "2026-10-29T00:00:00+00:00",
+                        },
+                        0,
+                    ),
+                    StateMutation(
+                        user_id,
+                        "companion_active",
+                        "main",
+                        {"道侣编号": "500001"},
+                        0,
+                    ),
+                    StateMutation(
+                        user_id,
+                        "companion_instance",
+                        "500001",
+                        value,
+                        0,
+                    ),
+                ),
+                {},
+            )
+        )
+
+    asyncio.run(seed())
+    spec = asyncio.run(companion.combatant(user_id))
+    assert spec is not None
+    assert spec.health > 0
+    assert spec.soul > 0
+    assert spec.attributes["神魂上限"] > 0

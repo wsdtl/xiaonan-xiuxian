@@ -400,6 +400,16 @@ def _participant_report(
     resources = [
         _resource("health", participant.final_health, health_max, catalog),
     ]
+    soul_max = max(
+        0.0,
+        float(participant.attributes.get("神魂上限", 0.0)),
+        float(participant.initial_soul),
+        float(participant.final_soul),
+    )
+    if soul_max > 0 or participant.final_soul > 0:
+        resources.append(
+            _resource("soul", participant.final_soul, soul_max, catalog)
+        )
     if spirit_max > 0 or participant.final_spirit > 0:
         resources.append(_resource("spirit", participant.final_spirit, spirit_max, catalog))
     if shield_max > 0 or participant.final_shield > 0:

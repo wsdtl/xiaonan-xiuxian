@@ -420,7 +420,11 @@ class ExplorationService:
         battle_report_ids: list[str] = []
         defeated_total = 0
         for battle_index in range(1, self.status().maximum_battles + 1):
-            living = [value for value in current.values() if (value.health or 0) > 0]
+            living = [
+                value
+                for value in current.values()
+                if (value.health or 0) > 0 and (value.soul or 0) > 0
+            ]
             if not living:
                 break
             cultivator = bool(location.cultivator_tiers)

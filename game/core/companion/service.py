@@ -415,6 +415,10 @@ class CompanionService:
             name: _state_number(resources_value.get(name), f"道侣实例.资源.{name}")
             for name in ("血气", "精神")
         }
+        if "神魂" in resources_value:
+            resources["神魂"] = _state_number(
+                resources_value.get("神魂"), "道侣实例.资源.神魂"
+            )
         cultivation_value = _state_mapping(value.get("修行槽"), "道侣实例.修行槽")
         cultivation = {
             category: tuple(
@@ -515,6 +519,15 @@ class CompanionService:
         expired = await self.lifespan_full(user_id, instance.companion_id)
         attributes = dict(instance.attributes)
         resources = dict(instance.resources)
+        # 旧存档可能没有神魂上限（道侣数据后来才补上）；战斗读侧按定义兜底，不改存档。
+        soul_maximum = float(attributes.get("神魂上限", 0) or 0)
+        if soul_maximum <= 0:
+            soul_maximum = float(definition.attribute_overrides.get("神魂上限", 0) or 0)
+            if soul_maximum > 0:
+                attributes["神魂上限"] = soul_maximum
+        soul = float(resources.get("神魂", 0) or 0)
+        if soul <= 0:
+            soul = soul_maximum
         if expired:
             growth = self._growth.cultivator_attribute_growth(
                 max(0, int(instance.level) - 1)
@@ -542,7 +555,7 @@ class CompanionService:
             build=build,
             health=float(resources["血气"]),
             spirit=float(resources["精神"]),
-            soul=float(resources.get("神魂", attributes.get("神魂上限", 0))),
+            soul=soul,
             auto_medicine=instance.automatic_medicine,
             owner_id=user_id,
             controller_id=user_id,
@@ -1441,6 +1454,7 @@ class CompanionService:
                 {
                     "血气": attributes["血气上限"],
                     "精神": attributes["精神上限"],
+                    "神魂": attributes["神魂上限"],
                 }
             ),
             self.rules().automatic_medicine_default,
