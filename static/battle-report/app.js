@@ -148,6 +148,7 @@ function renderMode() {
   const main = document.getElementById("reportMain");
   if (!main) return;
   main.textContent = "";
+  root.classList.toggle("is-animation", state.mode === "animation");
   if (state.mode === "text") {
     state.playing = false;
     main.appendChild(renderText());
@@ -442,45 +443,33 @@ function buildUnits() {
   });
   ["left", "right"].forEach(function (side) {
     const sideGroups = groups.filter(function (group) { return group.side === side; });
-    for (let start = 0; start < sideGroups.length; start += 3) {
-      const row = el("div", "unit-row " + side);
-      sideGroups.slice(start, start + 3).forEach(function (group) {
-        const slot = el("div", "unit-slot " + group.side);
-        const pair = el("div", "unit-pair");
-        group.units.sort(function (a, b) {
-          return (a.kind === "player" ? 0 : 1) - (b.kind === "player" ? 0 : 1);
-        });
-        if (group.side === "left") group.units.reverse();
-        group.units.forEach(function (unit) { pair.appendChild(makeUnitCard(unit)); });
-        slot.appendChild(pair);
-        const formation = ownedFormations.get(group.units[0].group);
-        if (formation) slot.appendChild(makeFormationNode(formation));
-        row.appendChild(slot);
+    const columns = unitColumns(sideGroups.length);
+    grids[side].style.setProperty("--unit-columns", String(columns));
+    grids[side].classList.add(sideGroups.length <= 4 ? "density-low" : sideGroups.length <= 9 ? "density-mid" : "density-high");
+    sideGroups.forEach(function (group) {
+      const slot = el("div", "unit-slot " + group.side);
+      const pair = el("div", "unit-pair");
+      group.units.sort(function (a, b) {
+        return (a.kind === "player" ? 0 : 1) - (b.kind === "player" ? 0 : 1);
       });
-      grids[side].appendChild(row);
-    }
+      if (group.side === "left") group.units.reverse();
+      group.units.forEach(function (unit) { pair.appendChild(makeUnitCard(unit)); });
+      slot.appendChild(pair);
+      const formation = ownedFormations.get(group.units[0].group);
+      if (formation) slot.appendChild(makeFormationNode(formation));
+      grids[side].appendChild(slot);
+    });
   });
 }
 
-function splitRows(count) {
-  if (count <= 0) return [];
-  if (count <= 6) return count % 2 === 0 ? [count / 2, count / 2] : [Math.ceil(count / 2), Math.floor(count / 2)];
-  if (count <= 10) return [Math.ceil(count / 2), Math.floor(count / 2)];
-  if (count % 2 === 0) {
-    const rows = count <= 12 ? 3 : 4;
-    const base = Math.floor(count / rows);
-    const remainder = count - base * rows;
-    const values = Array.from({ length: rows }, function () { return base; });
-    if (remainder === 2 && rows === 4) { values[1] += 1; values[2] += 1; }
-    else if (remainder === 1) { values[Math.floor(rows / 2)] += 1; }
-    else if (remainder === 3) { values[0] += 1; values[1] += 1; values[2] += 1; }
-    return values;
-  }
-  const rest = count - 3;
-  if (rest <= 10) return [3, rest / 2, rest / 2];
-  const rows = Math.ceil(rest / 4);
-  const first = rest - 4 * (rows - 1);
-  return [3, first, ...Array.from({ length: rows - 1 }, function () { return 4; })];
+function unitColumns(count) {
+  if (count <= 1) return 1;
+  if (count <= 4) return 2;
+  if (count <= 9) return 3;
+  if (count <= 15) return 3;
+  if (count <= 24) return 4;
+  if (count <= 35) return 5;
+  return 6;
 }
 
 function flagSvg(side) {

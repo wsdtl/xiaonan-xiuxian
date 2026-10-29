@@ -310,3 +310,54 @@ button:focus-visible,.progress:focus-visible,a:focus-visible{outline:2px solid v
   #playButton{width:44px!important;height:44px!important;min-width:44px!important}
 }
 
+
+/* ── 播放器式三区外壳：标题 / 战场 1fr / 控制条 ───────── */
+.report-shell.is-animation{
+  height:100vh;height:100dvh;min-height:0;max-height:100dvh;
+  display:grid;grid-template-rows:auto minmax(0,1fr);
+  overflow:hidden;padding:clamp(8px,2vh,18px) clamp(8px,1.5vw,20px) max(8px,env(safe-area-inset-bottom));
+}
+.report-shell.is-animation .report-header{flex:0 0 auto;padding-bottom:clamp(6px,1.2vh,10px)}
+.report-shell.is-animation .report-main{min-height:0;padding-top:clamp(6px,1.2vh,12px);display:flex;flex-direction:column;overflow:hidden}
+.report-shell.is-animation .animation{height:100%;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:clamp(6px,1vh,10px)}
+.report-shell.is-animation .battle-stage{height:100%!important;min-height:0!important;max-height:none!important;flex:1 1 auto;overflow:hidden}
+.report-shell.is-animation .battle-grid{position:absolute!important;inset:0!important;height:100%!important;min-height:0!important;padding-top:clamp(32px,5.2vh,48px)!important;box-sizing:border-box}
+.report-shell.is-animation .control-bar{position:relative!important;left:auto!important;right:auto!important;bottom:auto!important;z-index:5!important;flex:0 0 auto!important;width:100%!important;max-width:100%!important;margin:0!important;box-sizing:border-box}
+.report-shell.is-animation .side-column{min-height:0}
+.report-shell.is-animation .unit-grid{
+  display:grid!important;flex:1 1 auto!important;min-height:0!important;height:100%!important;width:100%!important;
+  grid-template-columns:repeat(var(--unit-columns,3),minmax(0,1fr));
+  grid-auto-rows:minmax(0,1fr);align-items:center;justify-items:center;
+  gap:clamp(2px,.5vh,6px);overflow:hidden
+}
+.report-shell.is-animation .unit-slot{display:flex!important;flex-direction:row!important;align-items:center;justify-content:center;width:100%;height:100%;min-width:0;min-height:0;gap:clamp(1px,.3vw,4px)}
+.report-shell.is-animation .unit-slot.right{flex-direction:row-reverse!important}
+.report-shell.is-animation .unit-pair{flex:0 0 auto}
+.report-shell.is-animation .unit-flag{flex:0 0 auto}
+@media(max-width:980px){
+  .report-shell.is-animation{padding:6px 6px max(6px,env(safe-area-inset-bottom))}
+  .report-shell.is-animation .report-header{padding-bottom:4px}
+  .report-shell.is-animation .report-title h1{font-size:clamp(20px,6vw,25px)!important}
+  .report-shell.is-animation .report-sub{font-size:10px!important;line-height:1.4!important;gap:3px 7px!important}
+  .report-shell.is-animation .report-main{padding-top:4px}
+  .report-shell.is-animation .animation{gap:4px}
+  .report-shell.is-animation .battle-grid{padding:26px 3px 3px!important;display:flex!important;flex-direction:column!important;gap:1px!important}
+  .report-shell.is-animation .side-column{flex:1 1 0!important;height:auto!important;min-height:0!important;display:flex!important;flex-direction:column!important}
+  .report-shell.is-animation .side-title{display:none!important}
+  .report-shell.is-animation .center-column{flex:0 0 22px!important;height:22px!important;flex-direction:row!important}
+  .report-shell.is-animation .turn-badge{width:22px!important;height:22px!important;font-size:10px!important}
+  .report-shell.is-animation .unit-grid{display:grid!important;height:100%!important;min-height:0!important;gap:1px!important;overflow:hidden}
+  .report-shell.is-animation .control-bar{padding:5px 6px!important;gap:4px!important;border-radius:12px!important}
+  .report-shell.is-animation .control-bar button.icon-button{width:36px!important;height:36px!important;min-width:36px!important}
+  .report-shell.is-animation #playButton{width:38px!important;height:38px!important;min-width:38px!important}
+  .report-shell.is-animation .control-bar button.icon-button svg{width:18px!important;height:18px!important}
+  .report-shell.is-animation .speed-group button{padding:3px 4px!important;font-size:9px!important}
+  .report-shell.is-animation .progress{height:4px!important}
+  .report-shell.is-animation .control-time{font-size:9px!important;min-width:48px!important}
+}
+@media(max-height:620px){
+  .report-shell.is-animation .report-sub{display:none}
+  .report-shell.is-animation .report-header{padding-bottom:2px}
+  .report-shell.is-animation .center-column{display:none!important}
+}
+
