@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 from message import DocumentBuilder, DocumentMessage, M
 
 from game.features.chakan_juese import CharacterOverviewResult
+from game.features.weizhi import CompanionView
+
+from .actions import CommandAction, message_actions
 
 #: 资源名 -> 上限属性。展示层只决定“怎么画”，资源集合仍以 CharacterProfile.resources 为准。
 _RESOURCE_MAX_ATTRIBUTE = {
@@ -218,6 +223,65 @@ def overview(
         )
     )
     return builder.build()
+
+
+def companion(
+    view: CompanionView,
+    icon: str,
+    actions: Sequence[CommandAction] = (),
+    cultivation: object | None = None,
+) -> DocumentMessage:
+    """道侣面板与人物面板同构：身份/资源/属性/本命武器/修为构筑。"""
+
+    builder = (
+        M.document()
+        .section("身份", icon="game.role")
+        .row(("道侣", view.name), ("境界", view.realm_name), ("等级", view.level))
+        .field("经验", M.text(view.experience, tone="cultivation"))
+        .section("资源", icon="game.gem")
+    )
+    _resource_fields(
+        builder, tuple(view.resources.items()), dict(view.attributes)
+    )
+    attributes = tuple(
+        (str(name), value)
+        for name, value in view.attributes.items()
+        if name not in _RESOURCE_CAPS
+        and name not in _RESOURCE_MAX_ATTRIBUTE
+        and name not in _RESOURCE_ORDER
+    )
+    if attributes:
+        builder.section("属性", icon="game.swords")
+        _append_pairs(builder, attributes)
+    builder.section("本命武器", icon="game.dagger")
+    if view.weapon_name:
+        builder.field("名称", view.weapon_name)
+    builder.field("等级", view.weapon_level)
+    if cultivation is not None:
+        builder.section("修为", icon="game.seed")
+        builder.row(
+            ("境界", str(getattr(cultivation, "realm_name", ""))),
+            ("等级", str(getattr(getattr(cultivation, "instance", None), "level", ""))),
+        )
+        next_experience = int(getattr(cultivation, "next_experience", 0) or 0)
+        if next_experience:
+            builder.field(
+                "经验",
+                M.progress(view.experience, next_experience, tone="emphasis"),
+            )
+        names = getattr(cultivation, "cultivation_names", ()) or ()
+        if names:
+            builder.section("修行构筑", icon="game.gear")
+            for category, values in names:
+                builder.field(str(category), "、".join(str(value) for value in values))
+        builder.section("器律", icon="game.dagger")
+        builder.field(
+            "器律孔",
+            f"{len(getattr(cultivation, 'weapon_law_names', ()) or ())}/{int(getattr(cultivation, 'open_law_slots', 0) or 0)}",
+        )
+        for slot, law_name in getattr(cultivation, "weapon_law_names", ()) or ():
+            builder.item(int(slot), str(law_name))
+    return builder.actions(message_actions(actions)).build()
 
 
 def _append_pairs(builder: DocumentBuilder, values: tuple[tuple[str, int | float], ...]) -> None:

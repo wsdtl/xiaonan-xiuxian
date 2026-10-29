@@ -79,6 +79,12 @@ class CharacterOverviewFeature:
         # 判据「补 @ 不改动正文」就是防这件事的。
         return f"{profile.name} {realm} Lv.{profile.level}".strip()
 
+    async def own_name(self, user_id: str) -> str:
+        try:
+            return (await self._character.profile(user_id)).name
+        except Exception:
+            return ""
+
     async def inspect(self, user_id: str) -> CharacterOverviewResult:
         if not self._initialized:
             raise RuntimeError("查看角色玩法微服务尚未初始化")

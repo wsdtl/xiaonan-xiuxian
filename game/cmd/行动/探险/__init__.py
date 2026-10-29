@@ -1,4 +1,4 @@
-"""探险：玩家侧只保留「探险」与「结束探险 / 探险结束」。"""
+"""探险：玩家侧只保留「探险」与「结束探险」。"""
 from __future__ import annotations
 
 from game.app import current_game_services
@@ -64,14 +64,14 @@ async def exploration(user_id: str, message_context: MessageContext) -> None:
 
 
 @GameCommand.fullmatch(
-    cmd=("结束探险", "探险结束"),
+    cmd="结束探险",
     metadata={
         "scope": "专属",
         "guard_rule": "已创建",
         "help": {
             "category": "行动",
             "summary": "结束当前探险并查看单屏总结",
-            "usage": ("结束探险", "探险结束"),
+            "usage": ("结束探险",),
             "side_effect": "立即结算当前探险；已结束时重看同一份总结",
             "order": 31,
         },

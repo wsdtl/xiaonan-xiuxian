@@ -11,6 +11,7 @@ from game.features.weizhi import CharacterPublicProfile, CompanionView, Position
 from message import Action, DocumentMessage, M
 
 from ...actions import CommandAction, message_actions
+from ...character_overview import companion as companion_panel
 from ...character_overview import overview, overview_error
 
 from .items import (
@@ -356,48 +357,10 @@ def companion(
     actions: tuple[CommandAction, ...],
     cultivation: object | None = None,
 ) -> DocumentMessage:
-    """看「我名下」这个道侣现在的样子：属性/资源 + 修为/构筑/本命武器。"""
+    """道侣面板走与人物面板同一套渲染。"""
 
-    builder = M.document()
-    section = builder.section(view.name, icon=copy.cultivator_icon)
-    section.line(f"{view.realm_name} {view.level} 级 · 经验 {view.experience}")
-    for key, value in view.attributes.items():
-        section.field(str(key), str(value))
-    for key, value in view.resources.items():
-        section.field(str(key), str(value))
-    if view.weapon_name:
-        section.field(view.weapon_name, f"{view.weapon_level} 阶")
-    if cultivation is not None:
-        builder.section("修为", icon="game.seed")
-        builder.row(
-            ("境界", str(getattr(cultivation, "realm_name", ""))),
-            ("等级", str(getattr(getattr(cultivation, "instance", None), "level", ""))),
-        )
-        next_experience = int(getattr(cultivation, "next_experience", 0) or 0)
-        if next_experience:
-            builder.field(
-                "经验",
-                M.progress(view.experience, next_experience, tone="emphasis"),
-            )
-        names = getattr(cultivation, "cultivation_names", ()) or ()
-        if names:
-            builder.section("修行构筑", icon="game.gear")
-            for category, values in names:
-                builder.field(str(category), "、".join(str(value) for value in values))
-        builder.section("本命武器", icon="game.dagger")
-        builder.field("名称", view.weapon_name)
-        builder.row(
-            ("器阶", str(getattr(cultivation, "weapon_stage", ""))),
-            ("等级", str(view.weapon_level)),
-        )
-        builder.field(
-            "器律孔",
-            f"{len(getattr(cultivation, 'weapon_law_names', ()) or ())}/{int(getattr(cultivation, 'open_law_slots', 0) or 0)}",
-        )
-        for slot, law_name in getattr(cultivation, "weapon_law_names", ()) or ():
-            builder.item(int(slot), str(law_name))
-    builder.actions(message_actions(actions))
-    return builder.build()
+    return companion_panel(view, copy.cultivator_icon, actions, cultivation)
+
 
 def cultivator(
     copy: PositionCopy,

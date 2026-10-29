@@ -36,9 +36,11 @@ async def inspect_entity(user_id: str, message: str, manager: Any) -> None:
         await send_game_reply(reply.missing_query())
         return
 
-    if query in {"自己", "我"}:
+    chakan = current_game_services().features.chakan_juese
+    own_name = await chakan.own_name(user_id)
+    if query in {"自己", "我"} or (own_name and query == own_name):
         try:
-            overview = await current_game_services().features.chakan_juese.inspect(user_id)
+            overview = await chakan.inspect(user_id)
         except CharacterOverviewError:
             await send_game_reply(reply.overview_error(), title="查看 自己")
             return
