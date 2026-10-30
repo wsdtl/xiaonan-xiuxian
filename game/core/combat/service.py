@@ -155,21 +155,26 @@ class CombatService:
         return await asyncio.to_thread(self._execute_sync, request)
 
     def _execute_sync(self, request: CombatRequest) -> CombatResult:
+        if int(request.action_limit) < 1:
+            raise ValueError("战斗行动上限必须是正整数")
+        if not request.left_team or not request.right_team:
+            raise ValueError("战斗双方都必须有参战者")
         self._validate_groups(request)
+        self._validate_identities(request)
         left = tuple(self._runtime_snapshot(value) for value in request.left_team)
         right = tuple(self._runtime_snapshot(value) for value in request.right_team)
         medicine_definitions = self._medicine_definitions(request)
         field = self._prepared_field(request.field)
         left_formations = tuple(
             value
-            for spec in request.left_formations
-            for value in (self._prepared_formation(spec, side=0),)
+            for index, spec in enumerate(request.left_formations)
+            for value in (self._prepared_formation(spec, side=0, ordinal=index),)
             if value is not None
         )
         right_formations = tuple(
             value
-            for spec in request.right_formations
-            for value in (self._prepared_formation(spec, side=1),)
+            for index, spec in enumerate(request.right_formations)
+            for value in (self._prepared_formation(spec, side=1, ordinal=index),)
             if value is not None
         )
         result = self._simulate_runtime_teams(
@@ -220,7 +225,7 @@ class CombatService:
         )
 
     def _prepared_formation(
-        self, spec: CombatFormationSpec | None, *, side: int
+        self, spec: CombatFormationSpec | None, *, side: int, ordinal: int
     ) -> PreparedFormation | None:
         if spec is None:
             return None
@@ -251,6 +256,7 @@ class CombatService:
             stages,
             profile.detection,
             spec.owner_group,
+            instance_id=f"{side}:{spec.owner_group or 'unowned'}:{spec.formation_id}:{spec.position}:{ordinal}",
         )
 
     def _prepared_field(
@@ -360,6 +366,47 @@ class CombatService:
             growth_amplifier=float(value.growth_amplifier),
             five_elements=copy.deepcopy(dict(value.five_elements)),
         )
+
+    @staticmethod
+    def _validate_identities(request: CombatRequest) -> None:
+        """入口唯一性与阵法归属边界：不把问题留到战报映射阶段。"""
+
+        specs = (*request.left_team, *request.right_team)
+        ids = [str(value.id or "").strip() for value in specs]
+        if any(not value for value in ids):
+            raise ValueError("参战者编号不能为空")
+        if len(set(ids)) != len(ids):
+            raise ValueError("参战者编号不能重复")
+        for side, formations, team, groups in (
+            ("左方", request.left_formations, request.left_team, request.left_groups),
+            ("右方", request.right_formations, request.right_team, request.right_groups),
+        ):
+            owners: set[str] = set()
+            members_by_group: dict[str, list[CombatantSpec]] = {}
+            for member in team:
+                if member.group_id:
+                    members_by_group.setdefault(str(member.group_id), []).append(member)
+            for formation in formations:
+                owner = str(formation.owner_group or "").strip()
+                if groups and not owner:
+                    raise ValueError(f"{side}阵法必须声明主人编组")
+                if owner:
+                    if owner in owners:
+                        raise ValueError(f"{side}每个战斗单位只能有一座阵法：{owner}")
+                    owners.add(owner)
+                    members = members_by_group.get(owner) or []
+                    if not members:
+                        raise ValueError(f"{side}阵法主人编组不存在：{owner}")
+                    primaries = [value for value in members if value.group_role == "主战者"]
+                    if len(primaries) != 1:
+                        raise ValueError(f"{side}阵法主人编组必须恰好有一名主战者：{owner}")
+        instance_ids = [
+            f"{side}:{formation.owner_group or 'unowned'}:{formation.formation_id}:{formation.position}:{index}"
+            for side, formations in (("0", request.left_formations), ("1", request.right_formations))
+            for index, formation in enumerate(formations)
+        ]
+        if len(set(instance_ids)) != len(instance_ids):
+            raise ValueError("阵法实例编号不能重复")
 
     @staticmethod
     def _validate_groups(request: CombatRequest) -> None:

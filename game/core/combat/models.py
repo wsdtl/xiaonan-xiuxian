@@ -960,6 +960,8 @@ class PreparedFormation:
     stages: tuple[PreparedFormationStage, ...]
     detection: FormationDetection | None = None
     owner_group: str = ""
+    #: 战场内唯一的阵法实例编号；模板编号仍是 formation_id。
+    instance_id: str = ""
 
 
 @dataclass
@@ -1059,6 +1061,8 @@ class BattleContext(RuntimeExtensions):
     effect_history: list[dict[str, Any]] = dataclass_field(default_factory=list)
     action_intent: ActionIntent | None = None
     judgement_overrides: dict[str, list[dict[str, Any]]] = dataclass_field(default_factory=dict)
+    #: 已播报过倒下的单位；同一单位一次生命只发一次「死亡后」。
+    dead_reported: set[str] = dataclass_field(default_factory=set)
     # Runtime indexes are derived state. They are rebuilt when a transaction
     # restores team membership.
     fighters_by_id: dict[str, Fighter] = dataclass_field(default_factory=dict, init=False)

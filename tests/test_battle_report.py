@@ -426,3 +426,49 @@ def test_judgement_override_is_consumed_once() -> None:
     assert engine._judgement(context, "命中", 0.95, 0.5, who=who) is False
     assert context.judgement_overrides["命中"] == []
     assert engine._judgement(context, "命中", 0.95, 0.5, who=who) is True
+
+
+def test_basic_action_targets_exclude_actor() -> None:
+    from game.core.combat.animation import _action_for_turn
+
+    events = [
+        {"kind": "行动开始", "source": {"id": "A"}},
+        {"kind": "造成伤害后", "source": {"id": "A"}, "target": {"id": "B"}},
+        {"kind": "添加状态后", "source": {"id": "A"}, "target": {"id": "A"}},
+    ]
+    actor, skill, targets, _ = _action_for_turn(events)
+    assert (actor, skill, targets) == ("A", "普通攻击", ["B"])
+
+
+def test_all_miss_aoe_stays_aoe() -> None:
+    from game.core.combat.animation import _animation_kind
+
+    assert _animation_kind(
+        [
+            {"type": "miss", "target": "B"},
+            {"type": "miss", "target": "C"},
+        ],
+        "A",
+    ) == "aoe"
+
+
+def test_status_transfer_respects_removal_lock() -> None:
+    from types import SimpleNamespace
+
+    from game.core.combat.mechanics import AbilityRuntime
+
+    runtime = object.__new__(AbilityRuntime)
+    status = SimpleNamespace(name="锁定")
+    owner = SimpleNamespace(id="A", statuses=[status])
+    receiver = SimpleNamespace(id="B", statuses=[])
+    source = SimpleNamespace(id="A")
+    context = SimpleNamespace()
+    runtime._select_statuses = lambda *args: [(owner, status)]
+    runtime._select_targets = lambda *args: [receiver]
+    runtime._status_removal_denied = lambda *args: True
+    runtime._mark_listeners_dirty_for_status = lambda *args: None
+    assert not runtime._ability_transfer_status(
+        context, source, receiver, {"状态": {}}, 1.0
+    )
+    assert owner.statuses == [status]
+    assert receiver.statuses == []

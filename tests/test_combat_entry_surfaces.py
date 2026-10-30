@@ -1568,3 +1568,47 @@ def test_hosting_error_strips_composer_header() -> None:
 
     content = "> 张三 灵动 Lv.1\n> cmd 结算探险\n> ✨ 错误\n> > 当前无法结算探险\n> 发送「探险进度」看剩余场次；跑满后发送「探险结果」。"
     assert _reply_error([Reply(content)], "结算探险") == "✨ 错误 当前无法结算探险"
+
+
+def test_combat_rejects_duplicate_combatant_ids(services) -> None:
+    with pytest.raises(ValueError, match="参战者编号不能重复"):
+        _fight(
+            services,
+            left_team=(_spec("same"), _spec("same")),
+            right_team=(_spec("R"),),
+        )
+
+
+def test_formation_owner_is_one_per_group_and_requires_primary(services) -> None:
+    player = _spec("L", group_id="g", group_role="主战者")
+    companion = _spec("C", group_id="g", group_role="同行者")
+    with pytest.raises(ValueError, match="只能有一座阵法"):
+        _fight(
+            services,
+            left_team=(player, companion),
+            right_team=(_spec("R"),),
+            left_formations=(
+                CombatFormationSpec("530001", "黄品", owner_group="g"),
+                CombatFormationSpec("530002", "黄品", owner_group="g"),
+            ),
+        )
+    with pytest.raises(ValueError, match="恰好有一名主战者"):
+        _fight(
+            services,
+            left_team=(companion,),
+            right_team=(_spec("R"),),
+            left_formations=(CombatFormationSpec("530001", "黄品", owner_group="g"),),
+        )
+
+
+def test_formation_stops_when_player_dies_even_if_companion_lives(services) -> None:
+    player = _spec("L", group_id="g", group_role="主战者", health=0.0)
+    companion = _spec("C", group_id="g", group_role="同行者")
+    result = _fight(
+        services,
+        limit=30,
+        left_team=(player, companion),
+        right_team=(_spec("R"),),
+        left_formations=(CombatFormationSpec("530001", "黄品", owner_group="g"),),
+    )
+    assert result.formations[0].rotations == 0

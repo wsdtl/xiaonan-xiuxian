@@ -59,6 +59,7 @@
     ],
     "动画阵法字段": [
       "id",
+      "template_id",
       "side",
       "name",
       "grade",

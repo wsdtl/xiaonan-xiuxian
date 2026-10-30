@@ -77,7 +77,9 @@ def build_battle_report(
         for index, value in enumerate(participants)
     }
     participants_by_id = {value.id: value for value in participants}
-    formations_by_id = {value.formation_id: value for value in outcome.formations}
+    formations_by_id = {
+        (value.instance_id or value.formation_id): value for value in outcome.formations
+    }
     event_reports = _event_reports(
         outcome, participants_by_id, participant_colors, formations_by_id, catalog
     )
@@ -582,10 +584,12 @@ def _formation_report(
         event
         for event in events
         if event.kind == "阵法冲击后"
-        and str(event.values.get("阵法编号") or "") == formation.formation_id
+        and str(event.values.get("阵法编号") or "")
+        == (formation.instance_id or formation.formation_id)
     ]
     return {
-        "id": formation.formation_id,
+        "id": formation.instance_id or formation.formation_id,
+        "template_id": formation.formation_id,
         "name": formation.name,
         "grade": formation.grade,
         "side": "left" if formation.side == 0 else "right",

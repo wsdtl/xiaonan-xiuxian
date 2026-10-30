@@ -410,7 +410,8 @@ class BattleEngine(AbilityRuntime):
                 context.right if formation.side == 0 else context.left,
                 f"{formation.definition.name}以{formation.definition.grade}品展开",
                 values={
-                    "阵法编号": formation.definition.formation_id,
+                    "阵法编号": formation.definition.instance_id or formation.definition.formation_id,
+                    "阵法模板": formation.definition.formation_id,
                     "阵法名称": formation.definition.name,
                     "品级": formation.definition.grade,
                     "方位": formation.definition.position,
@@ -425,6 +426,8 @@ class BattleEngine(AbilityRuntime):
     def _formation_result(value: RuntimeFormation) -> CombatFormationResult:
         return CombatFormationResult(
             formation_id=value.definition.formation_id,
+            instance_id=value.definition.instance_id
+            or value.definition.formation_id,
             name=value.definition.name,
             grade=value.definition.grade,
             side=value.definition.side,
@@ -739,8 +742,12 @@ class BattleEngine(AbilityRuntime):
         owner = formation.definition.owner_group
         if not owner:
             return True
-        members = [value for value in context.fighters if value.group_id == owner]
-        return any(value.alive for value in members)
+        members = [
+            value
+            for value in context.fighters
+            if value.group_id == owner and value.group_role == "主战者"
+        ]
+        return bool(members) and any(value.alive for value in members)
 
     def _rotate_formations(self, context: BattleContext) -> None:
         """到期的阵法各轮转一次：定目标、摊算冲击、结算、播报。"""
@@ -903,7 +910,8 @@ class BattleEngine(AbilityRuntime):
                 context.right if formation.side == 0 else context.left,
                 f"{formation.definition.name}完成第{formation.rotations}次轮转",
                 values={
-                    "阵法编号": formation.definition.formation_id,
+                    "阵法编号": formation.definition.instance_id or formation.definition.formation_id,
+                    "阵法模板": formation.definition.formation_id,
                     "阵法名称": formation.definition.name,
                     "方位": formation.definition.position,
                     "主人": formation.definition.owner_group,
@@ -936,7 +944,7 @@ class BattleEngine(AbilityRuntime):
                     enemy_formations,
                     key=lambda value: (
                         value.definition.position,
-                        value.definition.formation_id,
+                        value.definition.instance_id or value.definition.formation_id,
                     ),
                 ),
             )
@@ -1000,11 +1008,16 @@ class BattleEngine(AbilityRuntime):
                         target_fighter,
                         split_impact,
                         {
-                            "阵法编号": formation.definition.formation_id,
+                            "阵法编号": formation.definition.instance_id
+                            or formation.definition.formation_id,
+                            "阵法模板": formation.definition.formation_id,
                             "阵法名称": formation.definition.name,
                             "方位": formation.definition.position,
                             "主人": formation.definition.owner_group,
-                            "冲击目标": target.definition.formation_id
+                            "冲击目标": (
+                                target.definition.instance_id
+                                or target.definition.formation_id
+                            )
                             if isinstance(target, RuntimeFormation)
                             else target.id,
                             "覆盖目标数": len(targets),
@@ -1098,7 +1111,10 @@ class BattleEngine(AbilityRuntime):
                     (
                         value
                         for value in active
-                        if value.definition.formation_id == event_values["冲击目标"]
+                        if (
+                            value.definition.instance_id
+                            or value.definition.formation_id
+                        ) == event_values["冲击目标"]
                     ),
                     None,
                 )
@@ -1140,7 +1156,8 @@ class BattleEngine(AbilityRuntime):
                 context.right if formation.side == 0 else context.left,
                 f"{formation.definition.name}阵基崩解",
                 values={
-                    "阵法编号": formation.definition.formation_id,
+                    "阵法编号": formation.definition.instance_id or formation.definition.formation_id,
+                    "阵法模板": formation.definition.formation_id,
                     "阵法名称": formation.definition.name,
                     "方位": formation.definition.position,
                     "主人": formation.definition.owner_group,
@@ -2266,7 +2283,8 @@ class BattleEngine(AbilityRuntime):
                 values=values,
                 tags=tags,
         )
-        if target_was_alive and not target.alive:
+        if target_was_alive and not target.alive and target.id not in context.dead_reported:
+            context.dead_reported.add(target.id)
             target.spirit = 0
             self._dispatch_event(
                 context,

@@ -224,6 +224,8 @@ class CombatFormationResult:
     rotations: int
     collapsed: bool
     owner_group: str = ""
+    #: 战场内唯一的阵法实例编号；模板编号仍是 formation_id。
+    instance_id: str = ""
 
 
 @dataclass(frozen=True)

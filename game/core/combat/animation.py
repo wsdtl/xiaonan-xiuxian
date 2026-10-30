@@ -195,6 +195,7 @@ def _formations(report: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[s
         mapping[number] = ref
         rows.append({
             "id": ref,
+            "template_id": _text(raw.get("template_id"), number),
             "side": _text(raw.get("side"), "left"),
             "name": _text(raw.get("name"), number),
             "grade": _text(raw.get("grade")),
@@ -270,10 +271,14 @@ def _action_for_turn(events: Sequence[Mapping[str, Any]]) -> tuple[str, str, lis
                 actor = source
                 break
     unique: list[str] = []
+    skill = skill or "普通攻击"
+    basic = skill in {"普通攻击", "追加攻击"}
     for value in targets:
+        if value == actor and basic:
+            continue
         if value not in unique and not value.startswith("战场环境:"):
             unique.append(value)
-    return actor, skill or "普通攻击", unique, ""
+    return actor, skill, unique, ""
 
 
 def _animation_kind(events: Sequence[dict[str, Any]], actor: str) -> str:
@@ -291,6 +296,9 @@ def _animation_kind(events: Sequence[dict[str, Any]], actor: str) -> str:
             return "drain"
         return "attack"
     if misses:
+        miss_targets = {event.get("target") for event in misses if event.get("target")}
+        if len(miss_targets) > 1:
+            return "aoe"
         return "attack"
     if heals:
         return "heal"
@@ -511,6 +519,21 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
         for item in mapped:
             if item["type"] == "action":
                 item["animation"] = _animation_kind(mapped, item["actor"])
+        # 同一主行动的事件不能全挤在同一毫秒：给非行动事件一个短时间窗，
+        # 让画面逐条推进；窗口不超过一次行动间隔，避免压到下一次行动。
+        non_action = [item for item in mapped if item["type"] != "action"]
+        if non_action:
+            span = min(
+                max(0, paced["行动"] - paced["事件"] - 50),
+                paced["事件"] * max(0, len(non_action) - 1),
+            )
+            for index, item in enumerate(non_action):
+                item["t"] = max(
+                    item["t"],
+                    action_t
+                    + paced["事件"]
+                    + (int(span * index / max(1, len(non_action) - 1))),
+                )
         for item in mapped:
             if "t" not in item or item["t"] <= 0:
                 item["t"] = max(last_t + paced["事件"], action_t)

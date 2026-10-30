@@ -679,6 +679,7 @@ class AbilityRuntime(ChainRuntime):
             "chain_queued": set(context.chain_queued),
             "battle_rule_serial": context.battle_rule_serial,
             "judgement_overrides": copy.deepcopy(context.judgement_overrides),
+            "dead_reported": set(context.dead_reported),
             "action_intent": copy.deepcopy(context.action_intent),
             "last_result": copy.deepcopy(context.last_result),
             "triggered_skill_depth": context.triggered_skill_depth,
@@ -827,6 +828,7 @@ class AbilityRuntime(ChainRuntime):
         context.chain_queued = set(snapshot["chain_queued"])
         context.battle_rule_serial = snapshot["battle_rule_serial"]
         context.judgement_overrides = copy.deepcopy(snapshot["judgement_overrides"])
+        context.dead_reported = set(snapshot["dead_reported"])
         context.action_intent = copy.deepcopy(snapshot["action_intent"])
         context.last_result = copy.deepcopy(snapshot["last_result"])
         context.triggered_skill_depth = snapshot["triggered_skill_depth"]
@@ -2673,11 +2675,18 @@ class AbilityRuntime(ChainRuntime):
         receivers = self._select_targets(context, source, target, effect.get("接收目标"))
         if not pairs or not receivers:
             return False
+        moved = False
         for owner, status in pairs:
+            # 状态转移也是一次「被移除」：锁定技必须能拒绝。
+            if self._status_removal_denied(context, owner, status, "转移", source):
+                continue
+            if status not in owner.statuses:
+                continue
             owner.statuses.remove(status)
             receivers[0].statuses.append(status)
             self._mark_listeners_dirty_for_status(context, status)
-        return True
+            moved = True
+        return moved
 
     def _ability_modify_action_progress(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, cost: bool=False, **_) -> bool:
         amount = max(0.0, float(effect.get("数值", 0)) * multiplier) / 100.0
@@ -2966,6 +2975,7 @@ class AbilityRuntime(ChainRuntime):
             if fighter.alive:
                 continue
             fighter.active = True
+            context.dead_reported.discard(fighter.id)
             fighter.health = max(1.0, fighter.health_max * float(effect.get("血气百分比", 10)) / 100.0 * multiplier)
             fighter.spirit = fighter.spirit_max * float(effect.get("精神百分比", 0)) / 100.0
             fighter.soul = max(0.0, fighter.soul_max * float(effect.get("血气百分比", 10)) / 100.0 * multiplier)
