@@ -1,15 +1,18 @@
-"""三库一致性备份 + 恢复演练。
+"""资产备份 + 恢复演练：game.db 与 assist_router.db。
 
-源库只读；备份写到 .runtime/backups/<时间戳>/；演练恢复到 _输出/临时/恢复演练-<时间戳>/。
-不写 database/。
+运行日志（runtime_log.db）是日志不是资产，默认不进备份；确实要留全量日志时加
+--含日志。备份写到 .runtime/backups/资产-<时间戳>/；演练恢复到
+_输出/验收/恢复演练-<时间戳>/。源库只读，不写 database/。
 
     .venv/Scripts/python.exe -X utf8 tools/维护/存档备份.py
+    .venv/Scripts/python.exe -X utf8 tools/维护/存档备份.py --含日志
 
-**退出码：0 = 三库备份与演练均通过；1 = 有失败。**
+**退出码：0 = 备份与演练均通过；1 = 有失败。**
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import pathlib
 import shutil
@@ -26,7 +29,7 @@ from assist_router.config import AssistRouterSettings  # noqa: E402
 from game.config import game_config  # noqa: E402
 
 STAMP = datetime.now().strftime("%Y%m%d-%H%M%S")
-BACKUP_ROOT = ROOT / ".runtime" / "backups" / f"三库-{STAMP}"
+BACKUP_ROOT = ROOT / ".runtime" / "backups" / f"资产-{STAMP}"
 DRILL_ROOT = ROOT / "_输出" / "验收" / f"恢复演练-{STAMP}"
 
 #: 每张表在备份与恢复演练后必须一致的行数。
@@ -36,12 +39,14 @@ TABLE_COUNTS = {
 }
 
 
-def _databases() -> dict[str, pathlib.Path]:
-    return {
+def _databases(include_logs: bool) -> dict[str, pathlib.Path]:
+    values = {
         "game": pathlib.Path(game_config.database.path),
-        "runtime_log": pathlib.Path(game_config.runtime_log.path),
         "assist_router": pathlib.Path(AssistRouterSettings().db_path),
     }
+    if include_logs:
+        values["runtime_log"] = pathlib.Path(game_config.runtime_log.path)
+    return values
 
 
 def _open_readonly(path: pathlib.Path) -> sqlite3.Connection:
@@ -111,23 +116,68 @@ def _drill(backup: pathlib.Path, source_name: str) -> dict[str, object]:
     return {"integrity": integrity, "bytes": target.stat().st_size}
 
 
+def _prune_backups(keep: int) -> None:
+    """只留最近 keep 份资产备份；旧的三库含日志副本，直接淘汰。"""
+
+    if keep < 1:
+        raise ValueError("保留份数必须是正整数")
+    parent = BACKUP_ROOT.parent
+    if not parent.is_dir():
+        return
+    pre = sorted(
+        [p for p in parent.iterdir() if p.is_dir() and p.name.startswith("清理前-")],
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    assets = [
+        p for p in parent.iterdir()
+        if p.is_dir()
+        and any(p.name.startswith(prefix) for prefix in ("资产-", "清理-", "三库-"))
+        and not p.name.startswith("清理前-")
+    ]
+    assets.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    for path in assets[keep:] + pre[1:]:
+        shutil.rmtree(path)
+
+
+def _prune_drills(keep: int) -> None:
+    if keep < 1:
+        raise ValueError("演练保留份数必须是正整数")
+    root = ROOT / "_输出" / "验收"
+    if not root.is_dir():
+        return
+    drills = [p for p in root.iterdir() if p.is_dir() and p.name.startswith("恢复演练-")]
+    drills.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    for path in drills[keep:]:
+        shutil.rmtree(path)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--不演练", action="store_true", help="只备份，不恢复演练")
+    parser.add_argument("--含日志", action="store_true", help="把 runtime_log.db 也纳入备份")
+    parser.add_argument("--保留", type=int, default=2, help="资产备份保留份数，默认 2")
+    parser.add_argument("--演练保留", type=int, default=1, help="恢复演练保留份数，默认 1")
     args = parser.parse_args()
+
     started = time.perf_counter()
-    databases = _databases()
-    receipt: dict[str, object] = {}
+    databases = _databases(args.含日志)
+    receipt: dict[str, object] = {
+        "时间": STAMP,
+        "含运行日志": bool(args.含日志),
+        "数据库": {},
+    }
     failures: list[str] = []
-    print("== 三库备份 ==")
+    print("== 资产备份 ==")
     for name, source in databases.items():
         try:
             target = BACKUP_ROOT / source.name
             _backup(source, target)
-            receipt[name] = {
+            digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            receipt["数据库"][name] = {  # type: ignore[index]
                 "源": str(source),
-                "备份": str(target),
                 "字节": target.stat().st_size,
+                "sha256": digest,
                 "行数": _player_counts(source) if name == "game" else _table_counts(source, TABLE_COUNTS.get(name, ())),
             }
             print(f"  [通过] {name:<12} {source.stat().st_size:>12,} -> {target}")
@@ -144,7 +194,7 @@ def main() -> int:
             try:
                 backup = BACKUP_ROOT / source.name
                 drill = _drill(backup, source.name)
-                expected = receipt[name]["行数"]  # type: ignore[index]
+                expected = receipt["数据库"][name]["行数"]  # type: ignore[index]
                 actual = (
                     _player_counts(DRILL_ROOT / source.name)
                     if name == "game"
@@ -152,18 +202,26 @@ def main() -> int:
                 )
                 if expected != actual:
                     raise RuntimeError(f"恢复后行数不一致：{expected} != {actual}")
-                receipt[name]["演练"] = {**drill, "行数": actual}  # type: ignore[index]
+                receipt["数据库"][name]["演练"] = {**drill, "行数": actual}  # type: ignore[index]
                 print(f"  [通过] {name:<12} integrity=ok 行数={actual}")
             except Exception as error:  # noqa: BLE001
                 failures.append(name)
                 print(f"  [失败] {name:<12} {type(error).__name__}: {error}")
     BACKUP_ROOT.mkdir(parents=True, exist_ok=True)
-    (BACKUP_ROOT / "回执.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding="utf-8")
+    (BACKUP_ROOT / "回执.json").write_text(
+        json.dumps(receipt, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    try:
+        _prune_backups(args.保留)
+        _prune_drills(args.演练保留)
+    except Exception as error:  # noqa: BLE001
+        failures.append("保留策略")
+        print(f"  [失败] 保留策略   {type(error).__name__}: {error}")
     wall = time.perf_counter() - started
     if failures:
         print(f"总账：失败 {len(failures)} 项 —— {'、'.join(failures)}（墙钟 {wall:.1f}s）")
         return 1
-    print(f"总账：三库备份与演练通过（墙钟 {wall:.1f}s）")
+    print(f"总账：资产备份与演练通过（墙钟 {wall:.1f}s）")
     return 0
 
 

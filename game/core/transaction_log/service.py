@@ -121,6 +121,15 @@ class TransactionLogService:
     def prune_receipts(self, scope: str, keep_per_user: int) -> int:
         return prune_receipts(scope, keep_per_user)
 
+    def prune_expired(self, *, now: float | None = None, batch_size: int = 5000) -> int:
+        return prune_expired(now=now, batch_size=batch_size)
+
+    def count_expired(self, *, now: float | None = None) -> int:
+        return count_expired(now=now)
+
+    def count_scopes(self) -> int:
+        return count_scopes()
+
 
 def read_receipt(scope: str, user_id: str, request_id: str):
     connection = log_connection()
@@ -189,13 +198,79 @@ def prune_receipts(scope: str, keep_per_user: int) -> int:
     return removed
 
 
+def count_expired(*, now: float | None = None) -> int:
+    """全库已过期的回执数；不按 scope 分。"""
+
+    timestamp = time.time() if now is None else float(now)
+    connection = log_connection()
+    try:
+        return int(
+            connection.execute(
+                "SELECT COUNT(*) FROM log_committed_transactions WHERE expires_at <= ?",
+                (timestamp,),
+            ).fetchone()[0]
+        )
+    finally:
+        connection.close()
+
+
+def count_scopes() -> int:
+    """全库 scope 数；scope 是存档库路径的摘要，测试临时库会各自留下一个。"""
+
+    connection = log_connection()
+    try:
+        return int(
+            connection.execute(
+                "SELECT COUNT(DISTINCT scope) FROM log_committed_transactions"
+            ).fetchone()[0]
+        )
+    finally:
+        connection.close()
+
+
+def prune_expired(*, now: float | None = None, batch_size: int = 5000) -> int:
+    """全库删过期回执，按批提交；返回删掉的条数。
+
+    旧实现只清当前 scope，测试/临时库留下的 scope 再也没人访问，TTL 形同虚设。
+    这里不按 scope 过滤，任何来源的过期行都删；有效行（expires_at > now）不动。
+    """
+
+    timestamp = time.time() if now is None else float(now)
+    if batch_size < 1:
+        raise ValueError("batch_size 必须是正整数")
+    connection = log_connection()
+    removed = 0
+    try:
+        # SQLite 的 DELETE ... LIMIT 受编译选项影响，用 rowid 子查询最稳。
+        while True:
+            cursor = connection.execute(
+                "DELETE FROM log_committed_transactions "
+                "WHERE rowid IN ("
+                " SELECT rowid FROM log_committed_transactions"
+                " WHERE expires_at <= ? LIMIT ?"
+                ")",
+                (timestamp, batch_size),
+            )
+            connection.commit()
+            done = int(cursor.rowcount or 0)
+            removed += done
+            if done < batch_size:
+                break
+    finally:
+        connection.close()
+    return removed
+
+
 __all__ = [
     "RECEIPT_TTL_SECONDS",
     "TransactionLogService",
     "TransactionLogStatus",
+    "count_expired",
     "count_receipts",
+    "count_scopes",
     "log_connection",
     "log_db_path",
+    "prune_expired",
     "prune_receipts",
     "read_receipt",
     "read_receipt_on",

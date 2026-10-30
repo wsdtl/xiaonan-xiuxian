@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-import game.core.database.battle_report_store as battle_log
+import game.config as game_config_module
 from game import app
 from launch.config import config as framework_config
 from launch.log import FILE_FORMAT, local_logger_id, logger
@@ -51,16 +51,19 @@ def _isolated_database(tmp_path_factory):
     """
 
     root = tmp_path_factory.mktemp("game-db")
-    app.game_config = replace(
-        app.game_config,
-        database=replace(app.game_config.database, path=root / "game.db"),
+    original = game_config_module.game_config
+    isolated = replace(
+        original,
+        database=replace(original.database, path=root / "game.db"),
+        runtime_log=replace(original.runtime_log, path=root / "runtime_log.db"),
     )
-    # 运行期观察库（消息流水与战报）走游戏配置；战报仓储在核心数据库模块里
-    # 按需导入路径函数，所以在这里替换函数即可隔离。
-    original = battle_log.runtime_log_database_path
-    battle_log.runtime_log_database_path = lambda: root / "runtime_log.db"
+    # 两处引用都要换：组合根用 app 自己的名字，路径函数按需从 game.config 读。
+    # 只改一处时，战报/事务回执仍会写进真实的 database/runtime_log.db。
+    game_config_module.game_config = isolated
+    app.game_config = isolated
     yield
-    battle_log.runtime_log_database_path = original
+    game_config_module.game_config = original
+    app.game_config = original
 
 @pytest.fixture
 def services():

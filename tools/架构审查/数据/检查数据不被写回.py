@@ -49,18 +49,28 @@ async def exercise() -> int:
     from dataclasses import replace
 
     import game.app as app
+    import game.config as game_config_module
     from game.cmd.command import registered_command_routes
     from game.features.chuangjian_renwu.contracts import CreateCharacterRequest
     from launch.adapter.local import dispatch
     from launch.adapter.local.handler import LocalEventHandler
 
-    app.game_config = replace(
-        app.game_config,
+    token = uuid.uuid4().hex[:6]
+    original = game_config_module.game_config
+    isolated = replace(
+        original,
         database=replace(
-            app.game_config.database,
-            path=SCRATCH / f"写回判据-{uuid.uuid4().hex[:6]}.db",
+            original.database,
+            path=SCRATCH / f"写回判据-{token}-game.db",
+        ),
+        runtime_log=replace(
+            original.runtime_log,
+            path=SCRATCH / f"写回判据-{token}-runtime_log.db",
         ),
     )
+    # 组合根与路径函数各持一个引用；只改 app 会漏掉 runtime_log。
+    game_config_module.game_config = isolated
+    app.game_config = isolated
     services = app.build_game_services(data_dir=DATA)
     app._services = services
     LocalEventHandler._build_command_index()
