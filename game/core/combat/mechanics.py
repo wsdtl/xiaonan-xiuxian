@@ -4037,7 +4037,8 @@ class AbilityRuntime(ChainRuntime):
         frame.facts["改写非法"] = reason
 
     def _judgement(self, context: BattleContext, kind: str, chance: float, roll: float | None=None, who: Fighter | None=None) -> bool:
-        overrides = context.judgement_overrides.get(kind) or context.judgement_overrides.get("任意") or []
+        source = context.judgement_overrides.get(kind) or context.judgement_overrides.get("任意") or []
+        overrides = list(source)
         if who is not None:
             # `限定` 为空 = 全局（战场环境）；非空才只吃「查到 who」的那些。
             overrides = [item for item in overrides if not item.get("限定") or who.id in item["限定"]]
@@ -4046,7 +4047,9 @@ class AbilityRuntime(ChainRuntime):
             mode = value["方式"]
             value["次数"] -= 1
             if value["次数"] <= 0:
-                overrides.pop(0)
+                # 必须从原始队列移除。此前的 `pop` 只摘了 who 过滤后的临时列表，
+                # 零次覆盖会永久留在 context 里，下一击继续“必定失败”。
+                source.remove(value)
             if mode == "必定成功":
                 return True
             if mode == "必定失败":

@@ -407,3 +407,22 @@ def test_miss_action_keeps_attack_animation() -> None:
     from game.core.combat.animation import _animation_kind
 
     assert _animation_kind([{"type": "miss"}], "actor") == "attack"
+
+
+def test_judgement_override_is_consumed_once() -> None:
+    import random
+    from types import SimpleNamespace
+
+    from game.core.combat.mechanics import AbilityRuntime
+
+    engine = object.__new__(AbilityRuntime)
+    context = SimpleNamespace(
+        judgement_overrides={
+            "命中": [{"方式": "必定失败", "次数": 1, "限定": []}]
+        },
+        rng=random.Random(1),
+    )
+    who = SimpleNamespace(id="player:1")
+    assert engine._judgement(context, "命中", 0.95, 0.5, who=who) is False
+    assert context.judgement_overrides["命中"] == []
+    assert engine._judgement(context, "命中", 0.95, 0.5, who=who) is True
