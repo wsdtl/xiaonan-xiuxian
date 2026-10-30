@@ -3235,8 +3235,20 @@ class AbilityRuntime(ChainRuntime):
         if isinstance(effect.get("目标"), Mapping):
             scope_ids = tuple(str(value.id) for value in self._select_targets(context, source, target, effect.get("目标")))
         kind = str(effect.get("判定") or "任意")
-        # 记下**这条覆盖是谁下的**：判定主链要拿它比对，否则会替对手也生效（实测敌方暴击被抬 3 次）。
-        context.judgement_overrides.setdefault(kind, []).append({"方式": str(effect.get("方式") or "必定成功"), "次数": max(1, int(effect.get("次数", 1))), "来源": source.id, "限定": scope_ids})
+        # 战场环境的无目标覆盖是真正的全局规则；普通能力的不带目标覆盖只作用于施术者自己。
+        field = context.field
+        global_override = bool(
+            field is not None
+            and source is field.source
+            and context.current_ability == field.stage.name
+        )
+        context.judgement_overrides.setdefault(kind, []).append({
+            "方式": str(effect.get("方式") or "必定成功"),
+            "次数": max(1, int(effect.get("次数", 1))),
+            "来源": source.id,
+            "限定": scope_ids,
+            "全局": global_override,
+        })
         return True
 
     def _ability_modify_battle_rule(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
@@ -4050,8 +4062,19 @@ class AbilityRuntime(ChainRuntime):
         source = context.judgement_overrides.get(kind) or context.judgement_overrides.get("任意") or []
         overrides = list(source)
         if who is not None:
-            # `限定` 为空 = 全局（战场环境）；非空才只吃「查到 who」的那些。
-            overrides = [item for item in overrides if not item.get("限定") or who.id in item["限定"]]
+            # `限定` 非空 = 只改这些人的判定；无目标覆盖默认只作用于施术者，
+            # 战场环境则显式标记为全局。
+            overrides = [
+                item
+                for item in overrides
+                if (not item.get("限定") or who.id in item["限定"])
+                and (
+                    item.get("限定")
+                    or item.get("全局")
+                    or not item.get("来源")
+                    or item["来源"] == who.id
+                )
+            ]
         if overrides:
             value = overrides[0]
             mode = value["方式"]

@@ -472,3 +472,33 @@ def test_status_transfer_respects_removal_lock() -> None:
     )
     assert owner.statuses == [status]
     assert receiver.statuses == []
+
+
+def test_judgement_override_does_not_cross_sources() -> None:
+    import random
+    from types import SimpleNamespace
+
+    from game.core.combat.mechanics import AbilityRuntime
+
+    engine = object.__new__(AbilityRuntime)
+    context = SimpleNamespace(
+        judgement_overrides={
+            "命中": [
+                {
+                    "方式": "必定失败",
+                    "次数": 1,
+                    "来源": "A",
+                    "限定": (),
+                    "全局": False,
+                }
+            ]
+        },
+        rng=random.Random(1),
+    )
+    assert engine._judgement(
+        context, "命中", 0.95, 0.5, who=SimpleNamespace(id="B")
+    ) is True
+    assert len(context.judgement_overrides["命中"]) == 1
+    assert engine._judgement(
+        context, "命中", 0.95, 0.5, who=SimpleNamespace(id="A")
+    ) is False
