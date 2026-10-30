@@ -61,4 +61,25 @@ async def web_public_off(user_id: str, message_context: MessageContext, manager:
     await _set_web_public(user_id, message_context.request_id, False)
 
 
+@GameCommand.fullmatch(
+    cmd='网页工具',
+    metadata={
+        'scope': '通用',
+        'guard_rule': '已创建',
+        'help': {
+            'category': '查看与工具',
+            'summary': '列出全部网页工具与全局公开开关',
+            'usage': ('网页工具',),
+            'side_effect': '只读；开关由网页资源公开/关闭修改',
+            'order': 84,
+        },
+    },
+    allow_long=True,
+)
+async def web_tools(user_id: str, message_context: MessageContext, manager: Any) -> None:
+    feature = current_game_services().features.wangye
+    enabled = await feature.is_public(user_id)
+    await send_game_reply(reply.tool_list(feature, enabled))
+
+
 __all__ = []
