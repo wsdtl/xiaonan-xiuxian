@@ -278,6 +278,7 @@ def _action_for_turn(events: Sequence[Mapping[str, Any]]) -> tuple[str, str, lis
 
 def _animation_kind(events: Sequence[dict[str, Any]], actor: str) -> str:
     damages = [event for event in events if event["type"] == "damage"]
+    misses = [event for event in events if event["type"] == "miss"]
     heals = [event for event in events if event["type"] == "heal"]
     shields = [event for event in events if event["type"] == "shield"]
     statuses = [event for event in events if event["type"] == "status_add"]
@@ -288,6 +289,8 @@ def _animation_kind(events: Sequence[dict[str, Any]], actor: str) -> str:
             return "combo"
         if any(event["target"] == actor for event in heals):
             return "drain"
+        return "attack"
+    if misses:
         return "attack"
     if heals:
         return "heal"

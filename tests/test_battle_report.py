@@ -401,3 +401,9 @@ def test_enemy_roster_carries_its_number() -> None:
         )
     finally:
         services.core.database.close()
+
+
+def test_miss_action_keeps_attack_animation() -> None:
+    from game.core.combat.animation import _animation_kind
+
+    assert _animation_kind([{"type": "miss"}], "actor") == "attack"

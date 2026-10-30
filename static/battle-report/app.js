@@ -684,7 +684,7 @@ function showCast(id, text) {
   setTimeout(function () { label.textContent = ""; card.classList.remove("casting"); }, 2400);
 }
 
-const MOTION_KINDS = ["attack", "aoe", "combo", "drain", "heal", "shield", "buff", "debuff", "control", "item", "other", "hit", "soul-hit", "status", "down"];
+const MOTION_KINDS = ["attack", "aoe", "combo", "drain", "heal", "shield", "buff", "debuff", "control", "item", "other", "hit", "soul-hit", "status", "miss", "down"];
 
 function playMotion(node, kind) {
   if (!node) return;
@@ -793,6 +793,15 @@ function applyEvent(event, silent) {
       card.classList.add("hurt");
     }
     if (!silent) floatOn(card, "-" + num(event.value), event.crit ? "crit" : (event.resource === "soul" ? "soul" : "dmg"));
+    return;
+  }
+  if (event.type === "miss") {
+    if (!silent) {
+      drawRay(event.source, event.target, "miss");
+      playUnitMotion(event.target, "miss");
+      const card = state.ui.stage.querySelector('[data-unit="' + event.target + '"]');
+      floatOn(card, "闪避", "miss");
+    }
     return;
   }
   if (event.type === "heal" || event.type === "shield" || event.type === "revive") {
