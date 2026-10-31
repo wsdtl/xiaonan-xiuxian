@@ -60,7 +60,7 @@ async def breakthrough_companion(user_id: str, message: str, message_context: Me
     cmd="道侣使用",
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "修行",
             "summary": "把丹药或器律用于当前同行道侣",

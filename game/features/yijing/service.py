@@ -232,6 +232,11 @@ class YijingFeature:
             if committed.receipt.business_type != "意境点阶":
                 raise YijingConflictError("请求编号已经用于其他操作")
             return await self.inspect(user_id)
+        guard = await self._player_state.authorize(
+            user_id, "自主空闲或休息且可行动"
+        )
+        if not guard.allowed:
+            raise YijingError(guard.reason)
         try:
             plan = await self._character.plan_yijing_point(user_id, content_id=content_id)
         except CharacterCultivationError as exc:
