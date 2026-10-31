@@ -28,7 +28,7 @@ COPY_DATASET = "我的战报页面文案"
 #: 一次调用要哪一份画面。与页面 `loadEndpoint` 的 `view` 参数一一对应（核心定的名单）。
 VIEWS = VIEW_PARTS
 
-#: 每类最多显示几条；多了没人看。
+#: 数据未接时的兜底上限；正常从「我的战报页面文案.每类上限」读。
 SECTION_LIMIT = 5
 
 #: 每类查询最多拉多少条：先拉够再切前 5，避免被另一类挤掉。
@@ -87,6 +87,7 @@ class BattleReportFeature:
         self._battle_log = battle_log
         self._data = data
         self._copy: Mapping[str, str] | None = None
+        self._section_limit = SECTION_LIMIT
         self._initialized = False
         if data is not None:
             raw_copy = dict(data.dataset(COPY_DATASET))
@@ -95,6 +96,11 @@ class BattleReportFeature:
                 str(key): str(value)
                 for key, value in dict(values).items()
             }
+            raw_limit = self._copy.get("每类上限", "")
+            if raw_limit:
+                self._section_limit = int(raw_limit)
+                if self._section_limit < 1:
+                    raise ValueError("我的战报每类上限必须是正整数")
 
     def copy(self) -> Mapping[str, str]:
         """命令文案；没接数据集的旧装配会拿到空表（命令侧会自行回退）。"""
@@ -133,9 +139,9 @@ class BattleReportFeature:
                 elif kind == "探险":
                     (personal if len(entry.participants) <= 1 else team).append(entry)
         return MyReportSections(
-            personal=_latest(personal),
-            team=_latest(team),
-            sect=_latest(sect),
+            personal=_latest(personal, self._section_limit),
+            team=_latest(team, self._section_limit),
+            sect=_latest(sect, self._section_limit),
         )
 
     async def view(
@@ -204,10 +210,10 @@ def _report_entry(row: object) -> MyReport:
     )
 
 
-def _latest(values: list[MyReport]) -> tuple[MyReport, ...]:
+def _latest(values: list[MyReport], limit: int) -> tuple[MyReport, ...]:
     return tuple(
         sorted(values, key=lambda entry: entry.finished_timestamp, reverse=True)[
-            :SECTION_LIMIT
+            :limit
         ]
     )
 

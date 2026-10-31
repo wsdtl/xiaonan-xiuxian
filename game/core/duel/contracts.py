@@ -21,6 +21,7 @@ class DuelChallenge:
     challenge_id: str
     user_id: str
     target_user_id: str
+    target_leader_user_id: str
     user_participants: tuple[str, ...]
     target_participants: tuple[str, ...]
     expires_at: datetime

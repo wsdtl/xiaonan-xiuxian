@@ -574,7 +574,6 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     duel = DuelService(
         data,
         database,
-        location,
         character,
         companion,
         player_state,

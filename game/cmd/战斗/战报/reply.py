@@ -41,7 +41,7 @@ def view(feature: BattleReportFeature, sections: MyReportSections) -> DocumentMe
         or sections.team
         or sections.sect
     ):
-        builder.line(M.status("空", tone="muted"), " ", _t(feature, "空"))
+        builder.line(M.status(_t(feature, "状态空"), tone="muted"), " ", _t(feature, "空"))
         return builder.build()
     for entries, label in (
         (sections.personal, "个人"),

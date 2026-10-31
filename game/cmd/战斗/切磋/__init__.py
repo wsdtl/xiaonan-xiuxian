@@ -49,8 +49,9 @@ async def start(user_id: str, message: str, message_context: MessageContext, man
         value = await feature.start(
             DuelStartCommand(user_id, target, message_context.request_id)
         )
+        target_leader_name = await feature.target_name(value.target_leader_user_id)
         await send_game_reply(
-            reply.challenge(feature, value, target_name),
+            reply.challenge(feature, value, target_name, target_leader_name),
             title=f"切磋 {target_name}",
         )
     except (DuelError, ValueError) as exc:
@@ -75,7 +76,7 @@ async def _reject(user_id: str, message_context: MessageContext, manager: Any) -
     feature = current_game_services().features.qiecuo
     try:
         await feature.reject(user_id, message_context.request_id)
-        await send_game_reply(reply.rejected())
+        await send_game_reply(reply.rejected(feature))
     except (DuelError, ValueError) as exc:
         await send_game_reply(reply.error(feature, str(exc), feature.format_actions()))
 
@@ -85,7 +86,7 @@ async def _withdraw(user_id: str, message_context: MessageContext, manager: Any)
     try:
         value = await feature.withdraw(user_id, message_context.request_id)
         target_name = await feature.target_name(value.target_user_id)
-        await send_game_reply(reply.withdrawn(target_name))
+        await send_game_reply(reply.withdrawn(feature, target_name))
     except (DuelError, ValueError) as exc:
         await send_game_reply(reply.error(feature, str(exc), feature.format_actions()))
 

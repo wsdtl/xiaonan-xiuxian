@@ -4,6 +4,7 @@ from collections.abc import Sequence, Mapping
 from game.core.database import (
     DatabaseMutation,
     DatabaseService,
+    IdempotencyConflictError,
     StateAddress,
     StateConflictError,
     StateMutation,
@@ -33,7 +34,6 @@ from game.core.action_group import ActionGroupError, ActionGroupService
 from game.core.character import CharacterService
 from game.core.companion import CompanionService
 from game.core.data import JsonDataError, JsonDataService, materialize, nonempty_text, positive_int
-from game.core.location import LocationService
 from game.core.player_state import PlayerStateService
 from game.core.formation import FormationService
 
@@ -49,7 +49,6 @@ class DuelService:
         self,
         data: JsonDataService,
         database: DatabaseService,
-        location: LocationService,
         character: CharacterService,
         companion: CompanionService,
         player_state: PlayerStateService,
@@ -60,7 +59,6 @@ class DuelService:
     ) -> None:
         self._data = data
         self._database = database
-        self._location = location
         self._character = character
         self._companion = companion
         self._player_state = player_state
@@ -99,14 +97,41 @@ class DuelService:
         request_id = _text(command.request_id, "请求编号")
         if user_id == target:
             raise DuelError("不能与自己切磋")
+        committed = await self._database.committed_transaction(user_id, request_id)
+        if committed is not None:
+            if committed.receipt.business_type != "发起切磋":
+                raise DuelError("请求编号已经用于其他操作")
+            payload = committed.payload
+            value = payload.get("邀约") if isinstance(payload, Mapping) else None
+            if not isinstance(value, Mapping):
+                raise DuelError("切磋回执格式不正确")
+            if str(value.get("目标") or "") != target:
+                raise DuelError("请求编号已经用于其他切磋")
+            challenge = _challenge(value, replayed=True)
+            pending = await self._database.get(
+                StateAddress(
+                    challenge.target_leader_user_id, CHALLENGE_STATE, "main"
+                )
+            )
+            if (
+                pending is None
+                or _expired(pending.value)
+                or str(pending.value.get("切磋编号") or "")
+                != challenge.challenge_id
+            ):
+                raise DuelError("这条切磋邀约已经结束，不能重复发起")
+            return challenge
+
         participants = await self._action_participants(user_id)
-        target_participants = await self._target_participants(target)
+        target_group = await self._target_group(target)
+        target_leader = target_group.leader_user_id
+        target_participants = target_group.participant_user_ids
         await self._validate_participants((*participants, *target_participants))
         if set(participants) & set(target_participants):
             raise DuelError("切磋双方不能包含同一玩家")
         challenge_id = _challenge_id(user_id, target, request_id)
         existing = await self._database.get(
-            StateAddress(target, CHALLENGE_STATE, "main")
+            StateAddress(target_leader, CHALLENGE_STATE, "main")
         )
         outgoing = await self._database.get(
             StateAddress(user_id, OUTGOING_STATE, "main")
@@ -115,7 +140,7 @@ class DuelService:
             StateAddress(user_id, CHALLENGE_STATE, "main")
         )
         target_outgoing = await self._database.get(
-            StateAddress(target, OUTGOING_STATE, "main")
+            StateAddress(target_leader, OUTGOING_STATE, "main")
         )
         if existing is not None and not _expired(existing.value):
             if str(existing.value.get("切磋编号")) == challenge_id:
@@ -133,6 +158,7 @@ class DuelService:
             "切磋编号": challenge_id,
             "发起者": user_id,
             "目标": target,
+            "目标领队": target_leader,
             "发起方": list(participants),
             "目标方": list(target_participants),
             "创建时间": now.isoformat(),
@@ -144,7 +170,7 @@ class DuelService:
             "发起切磋",
             (
                 StateMutation(
-                    target,
+                    target_leader,
                     CHALLENGE_STATE,
                     "main",
                     value,
@@ -158,26 +184,65 @@ class DuelService:
                     outgoing.version if outgoing else 0,
                 ),
             ),
+            payload={"邀约": value},
         )
-        return DuelChallenge(challenge_id, user_id, target, participants, target_participants, expires_at, False)
+        return DuelChallenge(
+            challenge_id,
+            user_id,
+            target,
+            target_leader,
+            participants,
+            target_participants,
+            expires_at,
+            False,
+        )
 
     async def accept(self, user_id: str, request_id: str) -> DuelResult:
         self._require_initialized()
-        target = _text(user_id, "接受者")
+        acceptor = _text(user_id, "接受者")
         request = _text(request_id, "请求编号")
-        pending = await self._database.get(StateAddress(target, CHALLENGE_STATE, "main"))
+        if self._battle_reports is None:
+            raise RuntimeError("切磋核心缺少非资产战报库")
+
+        committed = await self._database.committed_transaction(acceptor, request)
+        if committed is not None:
+            if committed.receipt.business_type != "接受切磋":
+                raise DuelError("请求编号已经用于其他操作")
+            payload = committed.payload
+            challenge_id = (
+                str(payload.get("切磋编号") or "") if isinstance(payload, Mapping) else ""
+            )
+            replayed = self._battle_reports.load(challenge_id)
+            if replayed is not None:
+                return _result(
+                    json.loads(str(getattr(replayed, "report_json", "") or "{}")),
+                    replayed=True,
+                )
+            raise DuelError("切磋已经接受，战报尚未落盘，请稍后查看战报")
+
+        pending = await self._database.get(
+            StateAddress(acceptor, CHALLENGE_STATE, "main")
+        )
         if pending is None or _expired(pending.value):
-            raise DuelError("没有待处理的切磋")
+            raise DuelError("没有待处理的切磋；若你是队员，请由队长接受或拒绝")
         value = pending.value
         challenge_id = _text(value.get("切磋编号"), "切磋编号")
         owner = _text(value.get("发起者"), "发起者")
-        if self._battle_reports is None:
-            raise RuntimeError("切磋核心缺少非资产战报库")
+        target = _text(value.get("目标"), "目标")
+        target_leader = _text(value.get("目标领队"), "目标领队")
+        if target_leader != acceptor:
+            raise DuelError("只有目标队伍的队长或宗主可以接受切磋")
         replayed = self._battle_reports.load(challenge_id)
         if replayed is not None:
-            return _result(json.loads(str(getattr(replayed, "report_json", "") or "{}")), replayed=True)
+            return _result(
+                json.loads(str(getattr(replayed, "report_json", "") or "{}")),
+                replayed=True,
+            )
+
         current_left = await self._action_participants(owner)
-        current_right = await self._target_participants(target)
+        current_right = await self._target_participants(acceptor)
+        if target not in current_right:
+            raise DuelError("目标已经不在接受者的队伍中，请重新发起切磋")
         users = (*current_left, *current_right)
         if len(set(users)) != len(users):
             raise DuelError("切磋双方不能包含同一玩家")
@@ -212,6 +277,7 @@ class DuelService:
             "切磋编号": challenge_id,
             "发起者": owner,
             "目标": target,
+            "目标领队": target_leader,
             "发起方": list(current_left),
             "目标方": list(current_right),
             "胜方": result.winner_side or "平局",
@@ -224,11 +290,13 @@ class DuelService:
             StateAddress(owner, OUTGOING_STATE, "main")
         )
         await self._commit(
-            target,
+            acceptor,
             request,
             "接受切磋",
             (
-                StateMutation(target, CHALLENGE_STATE, "main", None, pending.version),
+                StateMutation(
+                    acceptor, CHALLENGE_STATE, "main", None, pending.version
+                ),
                 StateMutation(
                     owner,
                     OUTGOING_STATE,
@@ -237,6 +305,7 @@ class DuelService:
                     outgoing.version if outgoing else 0,
                 ),
             ),
+            payload={"切磋编号": challenge_id},
         )
         # 战报是**非资产数据**：只登记进非资产库（按编号分享、到期即清理），不进玩家状态。
         self._battle_reports.save(
@@ -250,22 +319,36 @@ class DuelService:
         return _result(stored, replayed=False)
 
     async def reject(self, user_id: str, request_id: str) -> None:
-        target = _text(user_id, "拒绝者")
+        self._require_initialized()
+        leader = _text(user_id, "拒绝者")
+        request = _text(request_id, "请求编号")
+        committed = await self._database.committed_transaction(leader, request)
+        if committed is not None:
+            if committed.receipt.business_type != "拒绝切磋":
+                raise DuelError("请求编号已经用于其他操作")
+            return
         pending = await self._database.get(
-            StateAddress(target, CHALLENGE_STATE, "main")
+            StateAddress(leader, CHALLENGE_STATE, "main")
         )
         if pending is None or _expired(pending.value):
-            raise DuelError("没有待处理的切磋")
-        owner = _text(pending.value.get("发起者"), "发起者")
+            raise DuelError("没有待处理的切磋；若你是队员，请由队长接受或拒绝")
+        value = pending.value
+        target_leader = _text(value.get("目标领队"), "目标领队")
+        if target_leader != leader:
+            raise DuelError("只有目标队伍的队长或宗主可以拒绝切磋")
+        challenge_id = _text(value.get("切磋编号"), "切磋编号")
+        owner = _text(value.get("发起者"), "发起者")
         outgoing = await self._database.get(
             StateAddress(owner, OUTGOING_STATE, "main")
         )
         await self._commit(
-            target,
-            request_id,
+            leader,
+            request,
             "拒绝切磋",
             (
-                StateMutation(target, CHALLENGE_STATE, "main", None, pending.version),
+                StateMutation(
+                    leader, CHALLENGE_STATE, "main", None, pending.version
+                ),
                 StateMutation(
                     owner,
                     OUTGOING_STATE,
@@ -274,12 +357,24 @@ class DuelService:
                     outgoing.version if outgoing else 0,
                 ),
             ),
+            payload={"切磋编号": challenge_id, "目标": str(value.get("目标") or "")},
         )
 
     async def withdraw(
         self, user_id: str, request_id: str
     ) -> DuelChallenge:
+        self._require_initialized()
         owner = _text(user_id, "撤回者")
+        request = _text(request_id, "请求编号")
+        committed = await self._database.committed_transaction(owner, request)
+        if committed is not None:
+            if committed.receipt.business_type != "撤回切磋":
+                raise DuelError("请求编号已经用于其他操作")
+            payload = committed.payload
+            value = payload.get("邀约") if isinstance(payload, Mapping) else None
+            if not isinstance(value, Mapping):
+                raise DuelError("撤回回执格式不正确")
+            return _challenge(value, replayed=True)
         outgoing = await self._database.get(
             StateAddress(owner, OUTGOING_STATE, "main")
         )
@@ -287,26 +382,27 @@ class DuelService:
             raise DuelError("没有可撤回的切磋")
         value = outgoing.value
         challenge_id = _text(value.get("切磋编号"), "切磋编号")
-        target = _text(value.get("目标"), "目标")
+        target_leader = _text(value.get("目标领队"), "目标领队")
         pending = await self._database.get(
-            StateAddress(target, CHALLENGE_STATE, "main")
+            StateAddress(target_leader, CHALLENGE_STATE, "main")
         )
         if pending is not None and str(pending.value.get("切磋编号")) != challenge_id:
             pending = None
         await self._commit(
             owner,
-            request_id,
+            request,
             "撤回切磋",
             (
                 StateMutation(owner, OUTGOING_STATE, "main", None, outgoing.version),
                 StateMutation(
-                    target,
+                    target_leader,
                     CHALLENGE_STATE,
                     "main",
                     None,
                     pending.version if pending else 0,
                 ),
             ),
+            payload={"邀约": value},
         )
         return _challenge(value, replayed=False)
 
@@ -320,11 +416,16 @@ class DuelService:
                 raise DuelError("队伍同行与宗门同行不能同时存在") from exc
             raise DuelError(str(exc)) from exc
 
-    async def _target_participants(self, user_id: str) -> tuple[str, ...]:
+    async def _target_group(self, user_id: str):
         try:
-            group = await self._action_group.group_for_user(user_id)
+            return await self._action_group.group_for_user(user_id)
         except ActionGroupError as exc:
             raise DuelError(str(exc)) from exc
+
+    async def _target_participants(self, user_id: str) -> tuple[str, ...]:
+        group = await self._target_group(user_id)
+        if group.leader_user_id != user_id:
+            raise DuelError("只有目标队伍的队长或宗主可以接受或拒绝切磋")
         return group.participant_user_ids
 
     async def _validate_participants(self, users: tuple[str, ...]) -> None:
@@ -382,11 +483,29 @@ class DuelService:
             groups.append(CombatGroupSpec(group_id, tuple(members), tuple(members)))
         return tuple(combatants), tuple(groups)
 
-    async def _commit(self, user_id: str, request_id: str, business_type: str, operations: Sequence[DatabaseMutation]) -> None:
+    async def _commit(
+        self,
+        user_id: str,
+        request_id: str,
+        business_type: str,
+        operations: Sequence[DatabaseMutation],
+        *,
+        payload: Mapping[str, object] | None = None,
+    ) -> None:
         try:
-            await self._database.commit(TransactionCommand(user_id, request_id, business_type, tuple(operations), {}))
+            await self._database.commit(
+                TransactionCommand(
+                    user_id,
+                    request_id,
+                    business_type,
+                    tuple(operations),
+                    dict(payload or {}),
+                )
+            )
         except StateConflictError as exc:
             raise DuelError("切磋状态已经变化，请重试") from exc
+        except IdempotencyConflictError as exc:
+            raise DuelError("请求编号已经用于其他操作") from exc
 
     def _require_initialized(self) -> None:
         if not self._initialized:
@@ -402,7 +521,16 @@ def _seed(value: str) -> int:
 
 
 def _challenge(value: Mapping[str, object], *, replayed: bool) -> DuelChallenge:
-    return DuelChallenge(_text(value.get("切磋编号"), "切磋编号"), _text(value.get("发起者"), "发起者"), _text(value.get("目标"), "目标"), tuple(_texts(value.get("发起方"), "发起方")), tuple(_texts(value.get("目标方"), "目标方")), _utc(value.get("过期时间")), replayed)
+    return DuelChallenge(
+        _text(value.get("切磋编号"), "切磋编号"),
+        _text(value.get("发起者"), "发起者"),
+        _text(value.get("目标"), "目标"),
+        _text(value.get("目标领队"), "目标领队"),
+        tuple(_texts(value.get("发起方"), "发起方")),
+        tuple(_texts(value.get("目标方"), "目标方")),
+        _utc(value.get("过期时间")),
+        replayed,
+    )
 
 
 def _result(value: Mapping[str, object], *, replayed: bool) -> DuelResult:

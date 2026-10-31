@@ -74,10 +74,11 @@ class DuelFeature:
         return profiles[0].name
 
     def winner_label(self, winner: str, challenger_name: str, target_name: str) -> str:
+        side = self.text("结果", "一方")
         if winner == "left":
-            return f"{challenger_name}一方"
+            return f"{challenger_name}{side}"
         if winner == "right":
-            return f"{target_name}一方"
+            return f"{target_name}{side}"
         return self.text("结果", "平局")
 
     async def start(self, command: DuelStartCommand) -> DuelChallenge:
