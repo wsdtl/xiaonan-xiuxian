@@ -81,22 +81,17 @@ def preview(
         .field(text(copy, "预览", "灵石消耗"), f"{value.spirit_stone_cost} 黄品")
         .field(text(copy, "预览", "材料节省"), _saving(value))
     )
-    if value.beast_materials:
-        builder.section(text(copy, "预览", "兽宝"), icon="game.material")
-        _materials(builder, value.beast_materials, show_relation=False)
-    if value.mineral_materials:
-        builder.section(text(copy, "预览", "矿材"), icon="game.box")
-        _materials(builder, value.mineral_materials, show_relation=True)
+    if value.can_forge:
+        if value.beast_materials:
+            builder.section(text(copy, "预览", "兽宝"), icon="game.material")
+            _materials(builder, value.beast_materials, show_relation=False)
+        if value.mineral_materials:
+            builder.section(text(copy, "预览", "矿材"), icon="game.box")
+            _materials(builder, value.mineral_materials, show_relation=True)
     if value.missing_materials:
         builder.section(text(copy, "列表", "缺材"), icon="game.pin_doc")
         for index, missing in enumerate(value.missing_materials, start=1):
             builder.item(index, f"{missing.category} · {missing.trait} × {missing.quantity}")
-    builder.line(
-        M.status(
-            "材料齐备" if value.can_forge else "材料不足",
-            tone="positive" if value.can_forge else "danger",
-        )
-    )
     return builder.actions(message_actions(actions)).build()
 
 

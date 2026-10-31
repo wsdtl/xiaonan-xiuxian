@@ -83,12 +83,6 @@ def preview(copy: FormationCopy, value: FormationPreview, actions: tuple[Formati
         )
         if requirement.missing:
             builder.small(f"尚缺 {requirement.missing}")
-    builder.line(
-        M.status(
-            "材料齐备" if value.can_form else "材料不足",
-            tone="positive" if value.can_form else "danger",
-        )
-    )
     return builder.actions(message_actions(actions)).build()
 
 
