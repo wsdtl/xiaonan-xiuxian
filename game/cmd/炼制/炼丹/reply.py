@@ -110,13 +110,14 @@ def preview(
             f"{value.spirit_stone_cost} 黄品",
         )
         builder.field(text(copy, "预览", "材料节省"), _saving(value))
-    if value.beast_material is not None:
-        builder.section(text(copy, "预览", "药引"), icon="game.material")
-        _material(builder, 1, value.beast_material)
-    if value.herb_materials:
-        builder.section(text(copy, "预览", "辅材"), icon="game.material")
-        for index, material in enumerate(value.herb_materials, start=1):
-            _material(builder, index, material)
+    if value.can_refine:
+        if value.beast_material is not None:
+            builder.section(text(copy, "预览", "药引"), icon="game.material")
+            _material(builder, 1, value.beast_material)
+        if value.herb_materials:
+            builder.section(text(copy, "预览", "辅材"), icon="game.material")
+            for index, material in enumerate(value.herb_materials, start=1):
+                _material(builder, index, material)
     if value.missing_materials:
         builder.section(text(copy, "列表", "缺材"), icon="game.pin_doc")
         for index, missing in enumerate(value.missing_materials, start=1):
