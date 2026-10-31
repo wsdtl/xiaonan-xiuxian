@@ -69,11 +69,6 @@ def audit_saves(path: Path) -> tuple[int, list[str]]:
                             f"injury {subject}",
                             lambda subject=subject: services.core.injury.state(user_id, subject),
                         )
-                if "exploration_latest/main" in data:
-                    await attempt(
-                        "exploration.latest",
-                        lambda: services.core.exploration.latest_settlement(user_id),
-                    )
                 # 历史结算也按当前展示/回放口径解析，避免“当前能看、历史一翻就炸”。
                 for key, entry in data.items():
                     try:

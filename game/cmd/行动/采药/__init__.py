@@ -1,4 +1,4 @@
-"""采药：一个根命令 + 紧凑子命令。"""
+"""采药：采药与结束采药两条命令。"""
 from __future__ import annotations
 
 from typing import Any
@@ -39,12 +39,11 @@ async def _enter(
         )
     elif entry.kind == "settlement" and entry.settlement is not None:
         await send_game_reply(
-            reply.settlement_page(
+            reply.settlement(
                 feature.copy(),
                 feature,
                 entry.settlement,
-                entry.page,
-                feature.settlement_actions(entry.page, entry.total_pages),
+                feature.settlement_actions(),
             )
         )
 
@@ -67,44 +66,22 @@ async def herb_root(user_id: str, message_context: MessageContext) -> None:
     await _enter(user_id, "采药", message_context)
 
 
-@GameCommand.command(
-    cmd="采药结束",
+@GameCommand.fullmatch(
+    cmd=("结束采药", "采药结束"),
     metadata={
         "scope": "通用",
         "guard_rule": "已创建",
         "help": {
             "category": "行动",
-            "summary": "结束当前进行中的采药并查看总结",
-            "usage": ("采药结束 [页码]",),
+            "summary": "结束当前进行中的采药并查看单屏总结",
+            "usage": ("结束采药",),
             "side_effect": "立即结算当前进行中的采药；已结束后不重放旧总结",
             "order": 37,
         },
     },
 )
-async def herb_end(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
-) -> None:
-    await _enter(user_id, f"采药 结束 {message}".strip(), message_context)
-
-
-@GameCommand.command(
-    cmd="采药结果",
-    metadata={
-        "scope": "通用",
-        "guard_rule": "已创建",
-        "help": {
-            "category": "行动",
-            "summary": "查看最近一次采药结果",
-            "usage": ("采药结果 [页码]",),
-            "side_effect": "只读最近一次采药结果；开始其他行动后旧结果不可读",
-            "order": 38,
-        },
-    },
-)
-async def herb_result(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
-) -> None:
-    await _enter(user_id, f"采药 结果 {message}".strip(), message_context)
+async def herb_end(user_id: str, message_context: MessageContext) -> None:
+    await _enter(user_id, "采药 结束", message_context)
 
 
 @GameCommand.command(

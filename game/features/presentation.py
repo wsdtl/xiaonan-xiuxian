@@ -16,7 +16,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import Any
 
@@ -130,27 +130,6 @@ def project_dungeon_buttons(
     return project_unique_buttons(value, label=label, keys=DUNGEON_BUTTON_KEYS)
 
 
-def paged_settlement_actions(
-    project: Callable[..., tuple[object, ...]],
-    buttons: tuple[Button, ...],
-    *,
-    page: int,
-    total_pages: int,
-) -> tuple[object, ...]:
-    """「总结」页的分页按钮：按当前页决定开放「存在上一页 / 存在下一页」。
-
-    闭关 / 探险 / 采药 / 采矿四处逐字节相同，收在这里；`project` 是各玩法自己的
-    `actions`（它们的动作类型不同）。
-    """
-
-    conditions = set()
-    if page > 1:
-        conditions.add("存在上一页")
-    if page < total_pages:
-        conditions.add("存在下一页")
-    return project(buttons, "总结", conditions, {"上一页": page - 1, "下一页": page + 1})
-
-
 def validate_page_buttons(buttons: tuple[Button, ...], label: str) -> None:
     """按钮只许落在「开始 / 进度 / 总结」三页，且同一页面内编号唯一。"""
 
@@ -207,7 +186,6 @@ __all__ = [
     "format_item_ref",
     "ItemRefError",
     "parse_item_ref",
-    "paged_settlement_actions",
     "validate_page_buttons",
     "require_mapping",
     "require_sequence",

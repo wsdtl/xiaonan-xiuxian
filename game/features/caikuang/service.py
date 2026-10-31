@@ -22,7 +22,6 @@ from .contracts import (
     OreGatheringEntry,
     OreGatheringFeatureError,
 )
-from game.features.presentation import paged_settlement_actions
 from .presentation import actions, load_presentation
 
 KIND = "采矿"
@@ -65,7 +64,7 @@ class OreGatheringFeature:
             )
         except ActionGroupError as exc:
             message = (
-                "当前正在跟随领队，只有领队可以发起采矿（可看采矿进度，等领队统一结束）"
+                "当前正在跟随领队，只有领队可以发起采矿（可看采矿，等领队统一结束）"
                 if exc.code == "member_cannot_start"
                 else "同行状态刚刚发生变化"
             )
@@ -76,7 +75,7 @@ class OreGatheringFeature:
     async def enter(
         self, user_id: str, request_id: str, raw_message: str
     ) -> OreGatheringEntry:
-        """解析采矿根命令与紧凑子命令；分支合规只由本玩法判定。"""
+        """解析采矿/挖矿与结束命令；分支合规只由本玩法判定。"""
 
         text = str(raw_message or "").strip()
         if text.startswith("采矿"):
@@ -96,21 +95,11 @@ class OreGatheringFeature:
             if args:
                 raise self._invalid_command()
             return OreGatheringEntry("progress", progress=await self.progress(user_id))
-        if action in {"结束", "结果"}:
-            page = self._page_number(args)
-            result = (
-                await self.settle(user_id, request_id)
-                if action == "结束"
-                else await self.latest_settlement(user_id)
-            )
-            total_pages = 1 + len(result.users)
-            if page < 1 or page > total_pages:
-                raise OreGatheringFeatureError(f"页码必须在1至{total_pages}之间")
+        if action == "结束":
+            if args:
+                raise self._invalid_command()
             return OreGatheringEntry(
-                "settlement",
-                settlement=result,
-                page=page,
-                total_pages=total_pages,
+                "settlement", settlement=await self.settle(user_id, request_id)
             )
         raise self._invalid_command()
 
@@ -126,17 +115,6 @@ class OreGatheringFeature:
                 "started", started=await self.start(user_id, request_id)
             )
         return OreGatheringEntry("progress", progress=result)
-
-    def _page_number(self, args: str) -> int:
-        if not args:
-            return 1
-        try:
-            page = int(args)
-        except ValueError as exc:
-            raise self._invalid_command() from exc
-        if page < 1:
-            raise self._invalid_command()
-        return page
 
     def _invalid_command(self) -> OreGatheringFeatureError:
         text = self.copy().text
@@ -160,12 +138,6 @@ class OreGatheringFeature:
         except (GatheringError, ValueError) as exc:
             raise OreGatheringFeatureError(str(exc)) from exc
 
-    async def latest_settlement(self, user_id: str) -> GatheringSettlement:
-        try:
-            return await self._gathering.latest_settlement(KIND, user_id)
-        except (GatheringError, ValueError) as exc:
-            raise OreGatheringFeatureError(str(exc)) from exc
-
 
     def format_actions(self) -> tuple[object, ...]:
         """格式与提示类回执的动作：只给「查看帮助」——完整用法在帮助组件里。"""
@@ -177,10 +149,8 @@ class OreGatheringFeature:
     def progress_actions(self, can_end: bool) -> tuple[OreGatheringAction, ...]:
         return actions(self._buttons, "进度", {"可以结束"} if can_end else set())
 
-    def settlement_actions(
-        self, page: int, total_pages: int
-    ) -> tuple[OreGatheringAction, ...]:
-        return paged_settlement_actions(actions, self._buttons, page=page, total_pages=total_pages)
+    def settlement_actions(self) -> tuple[OreGatheringAction, ...]:
+        return actions(self._buttons, "总结", set())
 
     def item_name(self, item_id: str) -> str:
         """只取名字（不带品级），给「查看」这类联动当参数用。"""

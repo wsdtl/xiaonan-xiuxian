@@ -459,17 +459,7 @@ class GatheringService:
             )
             operations.extend(inventory.operations)
             operations.append(
-                (
-                    await self._player_state.plan_finish_behavior(
-                        participant,
-                        context={
-                            "最近行动": {
-                                "类型": mode.kind,
-                                "编号": session_id,
-                            }
-                        },
-                    )
-                ).mutation
+                (await self._player_state.plan_finish_behavior(participant)).mutation
             )
             summaries.append(
                 {
@@ -635,25 +625,6 @@ class GatheringService:
             # 重放也要带上道侣数：会话里存的是采集单位数，减参与人数就是道侣数。
             companion_count=units - len(participants),
         )
-
-    async def latest_settlement(
-        self, kind: str, user_id: str
-    ) -> GatheringSettlement:
-        """结果页只读：必须仍属于玩家最近一次结算，不能串到旧行动。"""
-
-        mode = self._mode(kind)
-        owner, session_id, _session = await self._session_for(
-            mode, _user_id(user_id), require_active=False
-        )
-        last = await self._player_state.last_action(_user_id(user_id))
-        if last is None or last.get("类型") != mode.kind or last.get("编号") != session_id:
-            raise GatheringStateError(f"当前没有可查看的{mode.kind}结果")
-        snapshot = await self._database.get(
-            StateAddress(owner, SETTLEMENT_STATE, session_id)
-        )
-        if snapshot is None:
-            raise GatheringStateError(f"当前没有可查看的{mode.kind}结果")
-        return self._settlement(session_id, snapshot.value, replayed=True)
 
     async def _same_settlement_request(
         self, kind: str, owner: str, session_id: str, request_id: str

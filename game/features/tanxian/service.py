@@ -101,11 +101,6 @@ class ExplorationFeature:
             return ExplorationEntry(
                 "started", started=await self.start(user_id, request_id)
             )
-        settled = await self._exploration.latest_settlement(user_id)
-        if settled is not None and settled.session_id == result.session_id:
-            return ExplorationEntry(
-                "started", started=await self.start(user_id, request_id)
-            )
         return ExplorationEntry("progress", progress=result)
 
     async def exit(self, user_id: str, request_id: str) -> ExplorationEntry:

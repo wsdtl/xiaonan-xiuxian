@@ -1036,17 +1036,7 @@ class ExplorationService:
         release: list[StateMutation] = []
         for participant in participants:
             release.append(
-                (
-                    await self._player_state.plan_finish_behavior(
-                        participant,
-                        context={
-                            "最近行动": {
-                                "类型": "探险",
-                                "编号": session_id,
-                            }
-                        },
-                    )
-                ).mutation
+                (await self._player_state.plan_finish_behavior(participant)).mutation
             )
         record = {
             "地点": session["地点"],
@@ -1181,36 +1171,12 @@ class ExplorationService:
                     ).operations
                 )
             release_operations.append(
-                (
-                    await self._player_state.plan_finish_behavior(
-                        participant,
-                        context={
-                            "最近行动": {
-                                "类型": "探险",
-                                "编号": session_id,
-                            }
-                        },
-                    )
-                ).mutation
+                (await self._player_state.plan_finish_behavior(participant)).mutation
             )
             summaries.append(materialize(value))
 
         return result_operations, reward_operations, release_operations, summaries
 
-
-    async def latest_settlement(self, user_id: str) -> ExplorationSettlement | None:
-        try:
-            owner, session_id, _session = await self._session_for(user_id)
-        except ExplorationStateError:
-            return None
-        snapshot = await self._database.get(
-            StateAddress(owner, SETTLEMENT_STATE, session_id)
-        )
-        return (
-            None
-            if snapshot is None
-            else self._settlement(session_id, snapshot.value, replayed=True)
-        )
 
     async def _start_replay(
         self, owner: str, request_id: str

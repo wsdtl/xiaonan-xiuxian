@@ -187,20 +187,6 @@ class PlayerStateService:
             return False
         return str(behavior.context.get(context_key) or "").strip() == session_id
 
-    async def last_action(self, user_id: str) -> Mapping[str, str] | None:
-        """最近一次结算写下的行动标记；只给结果页做归属校验。"""
-
-        snapshot = await self.current(user_id)
-        if snapshot is None:
-            return None
-        behavior = snapshot.states.get("行为")
-        value = behavior.context.get("最近行动") if behavior is not None else None
-        if not isinstance(value, Mapping):
-            return None
-        return {
-            str(key): str(item) for key, item in value.items() if str(item or "").strip()
-        }
-
     async def public_many(
         self, user_ids: tuple[str, ...]
     ) -> tuple[PublicPlayerState, ...]:
@@ -587,7 +573,6 @@ class PlayerStateService:
         *,
         expected_version: int | None = None,
         snapshot: PlayerStateSnapshot | None = None,
-        context: Mapping[str, Any] | None = None,
     ) -> StateTransitionPlan:
         """按当前行为的结束目标只生成状态变更。
 
@@ -608,7 +593,6 @@ class PlayerStateService:
                 request_id="plan-only",
                 state_type="行为",
                 target_state_id=str(target),
-                context=context or {},
                 expected_version=(
                     snapshot.version if expected_version is None else expected_version
                 ),

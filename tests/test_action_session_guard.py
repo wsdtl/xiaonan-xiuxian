@@ -52,7 +52,7 @@ def test_exploration_cannot_replay_old_settlement(services) -> None:
         asyncio.run(services.features.tanxian.exit(user_id, "exit-guard-explore"))
 
 
-def test_gathering_result_is_scoped_to_last_action(services) -> None:
+def test_gathering_cannot_replay_old_settlement(services) -> None:
     user_id = "guard-gathering"
     _create(services, user_id)
     started = asyncio.run(services.features.caiyao.start(user_id, "start-guard-gather"))
@@ -61,10 +61,14 @@ def test_gathering_result_is_scoped_to_last_action(services) -> None:
             user_id, "settle-guard-gather", now=started.maximum_ends_at
         )
     )
-    result = asyncio.run(services.features.caiyao.latest_settlement(user_id))
-    assert result.session_id == started.session_id
 
-    # 开始下一场采集后，上一场的结果页不能再被读出来。
-    asyncio.run(services.features.caiyao.start(user_id, "start-guard-gather-2"))
+    # 同一请求重试仍可回放；新请求不能再读旧总结。
+    asyncio.run(
+        services.features.caiyao.settle(
+            user_id, "settle-guard-gather", now=started.maximum_ends_at
+        )
+    )
     with pytest.raises(HerbGatheringFeatureError):
-        asyncio.run(services.features.caiyao.latest_settlement(user_id))
+        asyncio.run(
+            services.features.caiyao.enter(user_id, "end-guard-gather", "采药 结束")
+        )

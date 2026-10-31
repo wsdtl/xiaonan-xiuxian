@@ -40,8 +40,6 @@ class OreGatheringEntry:
     started: GatheringStarted | None = None
     progress: GatheringProgress | None = None
     settlement: GatheringSettlement | None = None
-    page: int = 1
-    total_pages: int = 1
 
 
 __all__ = [

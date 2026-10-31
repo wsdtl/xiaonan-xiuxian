@@ -1,4 +1,4 @@
-"""采矿：一个根命令 + 紧凑子命令。"""
+"""采矿：采矿/挖矿与结束两条命令。"""
 from __future__ import annotations
 
 from typing import Any
@@ -39,18 +39,17 @@ async def _enter(
         )
     elif entry.kind == "settlement" and entry.settlement is not None:
         await send_game_reply(
-            reply.settlement_page(
+            reply.settlement(
                 feature.copy(),
                 feature,
                 entry.settlement,
-                entry.page,
-                feature.settlement_actions(entry.page, entry.total_pages),
+                feature.settlement_actions(),
             )
         )
 
 
 @GameCommand.fullmatch(
-    cmd="采矿",
+    cmd=("采矿", "挖矿"),
     metadata={
         "scope": "通用",
         "guard_rule": "已创建",
@@ -67,44 +66,22 @@ async def ore_root(user_id: str, message_context: MessageContext) -> None:
     await _enter(user_id, "采矿", message_context)
 
 
-@GameCommand.command(
-    cmd="采矿结束",
+@GameCommand.fullmatch(
+    cmd=("结束采矿", "结束挖矿", "挖矿结束", "采矿结束"),
     metadata={
         "scope": "通用",
         "guard_rule": "已创建",
         "help": {
             "category": "行动",
-            "summary": "结束当前进行中的采矿并查看总结",
-            "usage": ("采矿结束 [页码]",),
+            "summary": "结束当前进行中的采矿并查看单屏总结",
+            "usage": ("结束采矿",),
             "side_effect": "立即结算当前进行中的采矿；已结束后不重放旧总结",
             "order": 40,
         },
     },
 )
-async def ore_end(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
-) -> None:
-    await _enter(user_id, f"采矿 结束 {message}".strip(), message_context)
-
-
-@GameCommand.command(
-    cmd="采矿结果",
-    metadata={
-        "scope": "通用",
-        "guard_rule": "已创建",
-        "help": {
-            "category": "行动",
-            "summary": "查看最近一次采矿结果",
-            "usage": ("采矿结果 [页码]",),
-            "side_effect": "只读最近一次采矿结果；开始其他行动后旧结果不可读",
-            "order": 41,
-        },
-    },
-)
-async def ore_result(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
-) -> None:
-    await _enter(user_id, f"采矿 结果 {message}".strip(), message_context)
+async def ore_end(user_id: str, message_context: MessageContext) -> None:
+    await _enter(user_id, "采矿 结束", message_context)
 
 
 @GameCommand.command(

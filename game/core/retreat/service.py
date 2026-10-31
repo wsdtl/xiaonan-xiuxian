@@ -640,17 +640,7 @@ class RetreatService:
                 )
             ]
             draft.release_operations.append(
-                (
-                    await self._player_state.plan_finish_behavior(
-                        participant,
-                        context={
-                            "最近行动": {
-                                "类型": "闭关",
-                                "编号": session_id,
-                            }
-                        },
-                    )
-                ).mutation
+                (await self._player_state.plan_finish_behavior(participant)).mutation
             )
             draft.summaries.append(
                 {

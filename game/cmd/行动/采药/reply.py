@@ -9,7 +9,7 @@ from ...presentation import error_document
 
 from game.features.caiyao import GatheredItem
 
-from message import DocumentBuilder, DocumentMessage, M
+from message import DocumentMessage, M
 
 from collections.abc import Mapping
 
@@ -17,7 +17,6 @@ from game.features.caiyao import (
     GatheringProgress,
     GatheringSettlement,
     GatheringStarted,
-    GatheringUserSummary,
     HerbGatheringAction,
     HerbGatheringCopy,
     HerbGatheringFeature,
@@ -133,78 +132,67 @@ def progress(
     )
 
 
-def settlement_page(
+def settlement(
     copy: HerbGatheringCopy,
     feature: HerbGatheringFeature,
     value: GatheringSettlement,
-    page: int,
     actions: tuple[HerbGatheringAction, ...],
 ) -> DocumentMessage:
-    total_pages = 1 + len(value.users)
-    if page == 1:
-        builder = (
-            M.document()
-
-            .inline_section(
-                "采集", M.status("已完成", tone="positive"), icon="game.success"
-            )
-            .section(value.place_name, icon="game.seed")
-            .field(text(copy, "总结", "地形"), value.terrain)
-            .row(
-                (
-                    text(copy, "总结", "轮次"),
-                    M.progress(
-                        value.completed_rounds,
-                        value.maximum_rounds,
-                        tone="wood",
-                        display="value",
-                    ),
+    builder = (
+        M.document()
+        .inline_section(
+            "采集", M.status("已完成", tone="positive"), icon="game.success"
+        )
+        .section(value.place_name, icon="game.seed")
+        .field(text(copy, "总结", "地形"), value.terrain)
+        .row(
+            (
+                text(copy, "总结", "轮次"),
+                M.progress(
+                    value.completed_rounds,
+                    value.maximum_rounds,
+                    tone="wood",
+                    display="value",
                 ),
-                (text(copy, "总结", "参与用户"), value.participant_count),
-            )
-            .field(
-                text(copy, "总结", "灵植总数"),
-                M.text(value.total_quantity, tone="wood"),
-            )
-            .small(text(copy, "总结", "用户页", {"当前页": page, "总页数": total_pages}))
+            ),
+            (text(copy, "总结", "参与用户"), value.participant_count),
         )
-    else:
-        builder = _user_page(copy, feature, value.users[page - 2], page, total_pages)
+        .field(
+            text(copy, "总结", "灵植总数"),
+            M.text(value.total_quantity, tone="wood"),
+        )
+    )
+    for user in value.users:
+        builder.section(
+            text(copy, "用户", "标题", {"人物": user.character_name}),
+            icon="game.role",
+        )
+        if user.treasure_activation is not None:
+            activation = user.treasure_activation
+            builder.line(
+                M.command(activation.name, f"查看 {activation.name}"),
+                " ",
+                activation.summary,
+            )
+        builder.section(text(copy, "用户", "道侣相助"), icon="game.role")
+        if user.assisting_companion_name:
+            builder.line(
+                M.command(
+                    user.assisting_companion_name,
+                    f"查看 {user.assisting_companion_name}",
+                )
+            )
+        else:
+            builder.line(
+                M.status("无", tone="muted"), " ", text(copy, "用户", "没有道侣")
+            )
+        builder.section(text(copy, "用户", "灵植"), icon="game.box")
+        if user.items:
+            for index, item in enumerate(user.items, start=1):
+                builder.item(index, *_item_parts(feature, item))
+        else:
+            builder.line(M.status("无", tone="muted"), " ", text(copy, "用户", "无"))
     return builder.actions(message_actions(actions)).build()
-
-
-def _user_page(
-    copy: HerbGatheringCopy,
-    feature: HerbGatheringFeature,
-    value: GatheringUserSummary,
-    page: int,
-    total_pages: int,
-) -> DocumentBuilder:
-    builder = M.document()
-    if value.treasure_activation is not None:
-        activation = value.treasure_activation
-        builder.section("灵宝", icon="game.box").line(
-            M.command(activation.name, f"查看 {activation.name}"),
-            " ",
-            activation.summary,
-        )
-    builder.section(text(copy, "用户", "道侣相助"), icon="game.role")
-    if value.assisting_companion_name:
-        builder.line(
-            M.command(
-                value.assisting_companion_name,
-                f"查看 {value.assisting_companion_name}",
-            )
-        )
-    else:
-        builder.line(M.status("无", tone="muted"), " ", text(copy, "用户", "没有道侣"))
-    builder.section(text(copy, "用户", "灵植"), icon="game.box")
-    if value.items:
-        for index, item in enumerate(value.items, start=1):
-            builder.item(index, *_item_parts(feature, item))
-    else:
-        builder.line(M.status("无", tone="muted"), " ", text(copy, "用户", "无"))
-    return builder.small(text(copy, "总结", "用户页", {"当前页": page, "总页数": total_pages}))
 
 
 def _item_parts(feature: HerbGatheringFeature, item: GatheredItem) -> tuple[object, ...]:
@@ -217,4 +205,4 @@ def _item_parts(feature: HerbGatheringFeature, item: GatheredItem) -> tuple[obje
     )
 
 
-__all__ = ["error", "progress", "settlement_page", "started", "text"]
+__all__ = ["error", "progress", "settlement", "started", "text"]
