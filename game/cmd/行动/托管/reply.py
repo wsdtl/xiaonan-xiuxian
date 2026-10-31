@@ -51,6 +51,11 @@ def result(copy: HostingCopy, value: HostingResult) -> DocumentMessage:
             .line(
                 M.status("未托管", tone="muted"), " ", _text(copy, "结果", "无当前托管")
             )
+            .line(
+                M.command("托管 探险 闭关", "托管 探险 闭关"),
+                "  或  ",
+                M.command("托管 采药 采矿", "托管 采药 采矿"),
+            )
             .build()
         )
     mode_key = _MODE_KEYS[session.mode]
@@ -68,6 +73,9 @@ def result(copy: HostingCopy, value: HostingResult) -> DocumentMessage:
     document.section(_text(copy, "结果", mode_key), icon=_text(copy, "图标", "状态"))
     document.field(_text(copy, "结果", "人数"), len(session.participant_user_ids))
     document.field(_text(copy, "结果", "计划"), " → ".join(session.activities))
+    if len(session.activities) > 1 and session.status not in {"已取消", "已到期"}:
+        next_index = (session.current_index + 1) % len(session.activities)
+        document.field("下一活动", session.activities[next_index])
     activity_label = (
         "最后活动"
         if session.status in {"已取消", "已到期"}
@@ -96,6 +104,7 @@ def result(copy: HostingCopy, value: HostingResult) -> DocumentMessage:
         _text(copy, "结果", "完成循环"),
         f"{session.cycle_count}{_text(copy, '结果', '循环单位')}",
     )
+    document.field("已执行步骤", session.execution_count)
     if session.last_error:
         # 暂停状态那一段做成**一枚分支按钮**：点一下回「继续托管／取消托管」二选一菜单，只填入。
         document.section(_text(copy, "结果", "暂停原因")).line(
