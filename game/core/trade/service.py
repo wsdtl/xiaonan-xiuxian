@@ -99,8 +99,6 @@ class TradeService:
             rules.get("购买数量上限"), "交易.购买数量上限"
         )
         self._page_size = _positive_int(rules.get("每页上限"), "交易.每页上限")
-        if self._page_size > 50:
-            raise JsonDataError("交易每页上限不能超过50")
 
         shops = self._data.entities("地点商店")
         for file_id, value in shops.items():
