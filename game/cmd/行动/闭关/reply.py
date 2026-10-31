@@ -21,6 +21,7 @@ from game.features.biguan import (
 )
 
 from ...actions import message_actions
+from ...character_overview import _resource_fields
 from ...presentation import duration, span
 
 
@@ -66,7 +67,14 @@ def started(
     if value.companion_count:
         builder.field(text(copy, "开始", "同行道侣"), value.companion_count)
     return (
-        builder.small(text(copy, "开始", "说明"))
+        builder.small(
+            text(
+                copy,
+                "开始",
+                "说明",
+                {"用时": span(value.started_at, value.maximum_ends_at)},
+            )
+        )
         .actions(message_actions(actions))
         .build()
     )
@@ -107,6 +115,18 @@ def progress(
         .row(
             (text(copy, "进度", "参与用户"), value.participant_count),
             (text(copy, "进度", "累计感悟"), value.group_insight_count),
+        )
+        .line(
+            text(
+                copy,
+                "进度",
+                "剩余轮次",
+                {
+                    "完成": value.completed_rounds,
+                    "总轮次": value.maximum_rounds,
+                    "剩余": value.maximum_rounds - value.completed_rounds,
+                },
+            )
         )
         .section(text(copy, "进度", "本人感悟"), icon="game.manual")
     )
@@ -186,7 +206,7 @@ def settlement_summary(
                 if character.level_before == character.level_after
                 else f"{character.level_before} → {character.level_after}"
             )
-            builder.section(f"{title} · {character.name}", icon="game.role").row(
+            builder.section(title, icon="game.role").row(
                 (
                     text(copy, "用户", "等级"),
                     level,
@@ -195,21 +215,20 @@ def settlement_summary(
                     text(copy, "用户", "经验"),
                     M.text(f"+{character.experience_gained}", tone="positive"),
                 ),
-            ).row(
-                (
-                    text(copy, "用户", "血气"),
-                    M.text(_resource(character.health), tone="health"),
-                ),
-                (
-                    text(copy, "用户", "精神"),
-                    M.text(_resource(character.spirit), tone="spirit"),
-                ),
             )
-            if character.soul is not None:
-                builder.field(
-                    text(copy, "用户", "神魂"),
-                    M.text(_resource(character.soul), tone="mystic"),
-                )
+            _resource_fields(
+                builder,
+                (
+                    ("血气", character.health),
+                    ("神魂", character.soul or 0),
+                    ("精神", character.spirit),
+                ),
+                {
+                    "血气上限": max(character.health_max, character.health),
+                    "神魂上限": max(character.soul_max, character.soul or 0),
+                    "精神上限": max(character.spirit_max, character.spirit),
+                },
+            )
             if character.injury_changes:
                 builder.section(text(copy, "用户", "疗伤"), icon="game.blood_drop")
                 for name, before, after in character.injury_changes:

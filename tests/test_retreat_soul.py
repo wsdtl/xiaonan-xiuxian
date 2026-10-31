@@ -93,7 +93,7 @@ def test_retreat_summary_splits_and_links_injuries(services) -> None:
     )
     message = reply.settlement_summary(copy, services.features.biguan, value)
     text = render_plain_text(message.document)
-    assert "当前神魂" in text
+    assert "神魂" in text
     assert "裂伤" in text
     assert "淤伤" in text
     assert "裂伤、淤伤" not in text

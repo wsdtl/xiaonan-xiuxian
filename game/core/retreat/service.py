@@ -344,6 +344,7 @@ class RetreatService:
                 )
             )
             profile = await self._character.profile(user_id)
+            profile_attributes = dict(profile.attributes)
             formal_count += 1
             activation: InnateTreasureActivation | None = None
             insight_attempts = 1
@@ -567,6 +568,9 @@ class RetreatService:
         for participant in draft.participants:
             raw = _mapping(draft.raw_results.get(participant), f"闭关.用户结果.{participant}")
             player = _mapping(raw.get("人物"), "闭关.人物")
+            profile_attributes = dict(
+                (await self._character.profile(participant)).attributes
+            )
             player_experience = (
                 _nonnegative_int(player.get("每轮经验"), "人物.每轮经验") * draft.completed
             )
@@ -598,6 +602,9 @@ class RetreatService:
                     "血气": player_plan.health,
                     "精神": player_plan.spirit,
                     "神魂": player_plan.soul,
+                    "血气上限": float(profile_attributes.get("血气上限", 0)),
+                    "精神上限": float(profile_attributes.get("精神上限", 0)),
+                    "神魂上限": float(profile_attributes.get("神魂上限", 0)),
                     "疗伤": _injury_changes(player_treatment.changes),
                     "剩余伤势": [
                         dict(value)
@@ -849,6 +856,9 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
                 if row.get("神魂") is None
                 else float(_number(row.get("神魂"), "闭关结算.角色.神魂"))
             ),
+            health_max=float(_number(row.get("血气上限", 0), "闭关结算.角色.血气上限")),
+            spirit_max=float(_number(row.get("精神上限", 0), "闭关结算.角色.精神上限")),
+            soul_max=float(_number(row.get("神魂上限", 0), "闭关结算.角色.神魂上限")),
         )
         for row in (
             _mapping(raw, "闭关结算.角色[]")
