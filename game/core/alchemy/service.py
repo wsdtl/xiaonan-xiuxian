@@ -300,9 +300,13 @@ class AlchemyService:
                 raise AlchemyConflictError("请求编号已经用于其他操作")
             return self._replayed_result(normalized, recipe, committed.payload)
         preview = await self.preview(normalized, recipe.recipe_id, grade_name, quantity)
-        if not preview.can_refine or preview.beast_material is None:
+        if not preview.can_refine:
             raise AlchemyMaterialError("纳戒中的兽宝、灵植或灵石不足以炼成该丹药")
-        materials = (preview.beast_material,) + preview.herb_materials
+        materials = tuple(
+            item
+            for item in (preview.beast_material,) + preview.herb_materials
+            if item is not None
+        )
         adjustments = [
             InventoryAdjustment(item.item_id, item.grade_id, -item.quantity)
             for item in materials
@@ -645,7 +649,9 @@ class AlchemyService:
             raise RuntimeError("炼丹核心微服务尚未初始化")
 
 
-def _material_payload(material: AlchemyMaterial) -> dict[str, object]:
+def _material_payload(material: AlchemyMaterial | None) -> dict[str, object] | None:
+    if material is None:
+        return None
     return {
         "编号": material.item_id,
         "品级": material.grade_id,
@@ -684,7 +690,9 @@ def _payload_material(
     asset: AssetService,
     data: JsonDataService,
     label: str,
-) -> AlchemyMaterial:
+) -> AlchemyMaterial | None:
+    if value is None:
+        return None
     raw = _mapping(value, f"炼丹事务.{label}")
     item_id = _payload_text(raw.get("编号"), f"炼丹事务.{label}.编号")
     grade = asset.grade(_payload_text(raw.get("品级"), f"炼丹事务.{label}.品级"))
