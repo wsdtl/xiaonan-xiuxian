@@ -124,12 +124,6 @@ class TransactionLogService:
     def prune_expired(self, *, now: float | None = None, batch_size: int = 5000) -> int:
         return prune_expired(now=now, batch_size=batch_size)
 
-    def count_expired(self, *, now: float | None = None) -> int:
-        return count_expired(now=now)
-
-    def count_scopes(self) -> int:
-        return count_scopes()
-
 
 def read_receipt(scope: str, user_id: str, request_id: str):
     connection = log_connection()
@@ -198,36 +192,6 @@ def prune_receipts(scope: str, keep_per_user: int) -> int:
     return removed
 
 
-def count_expired(*, now: float | None = None) -> int:
-    """全库已过期的回执数；不按 scope 分。"""
-
-    timestamp = time.time() if now is None else float(now)
-    connection = log_connection()
-    try:
-        return int(
-            connection.execute(
-                "SELECT COUNT(*) FROM log_committed_transactions WHERE expires_at <= ?",
-                (timestamp,),
-            ).fetchone()[0]
-        )
-    finally:
-        connection.close()
-
-
-def count_scopes() -> int:
-    """全库 scope 数；scope 是存档库路径的摘要，测试临时库会各自留下一个。"""
-
-    connection = log_connection()
-    try:
-        return int(
-            connection.execute(
-                "SELECT COUNT(DISTINCT scope) FROM log_committed_transactions"
-            ).fetchone()[0]
-        )
-    finally:
-        connection.close()
-
-
 def prune_expired(*, now: float | None = None, batch_size: int = 5000) -> int:
     """全库删过期回执，按批提交；返回删掉的条数。
 
@@ -265,9 +229,7 @@ __all__ = [
     "RECEIPT_TTL_SECONDS",
     "TransactionLogService",
     "TransactionLogStatus",
-    "count_expired",
     "count_receipts",
-    "count_scopes",
     "log_connection",
     "log_db_path",
     "prune_expired",

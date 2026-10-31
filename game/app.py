@@ -71,6 +71,7 @@ from .features.jiaoyi import TradeFeature
 from .features.liandan import AlchemyFeature
 from .features.lianqi import ForgingFeature
 from .features.lianzhen import FormationCraftFeature
+from .features.maintenance import MaintenanceFeature
 from .features.najie import NajieFeature
 from .features.qiecuo import DuelFeature
 from .features.renwu_peiyang import CharacterCultivationFeature
@@ -161,6 +162,7 @@ class FeatureServices:
     """具体玩法微服务；后续按 JSON 契约逐项加入。"""
 
     tiandao_houtai: MessageFlowStore
+    maintenance: MaintenanceFeature
     chuangjian_renwu: CreateCharacterFeature
     chakan_juese: CharacterOverviewFeature
     chakan_wupin: ItemInspectionFeature
@@ -970,8 +972,13 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         build_use_ports(renwu_peiyang, xiantian_lingbao, fudan, buzhen),
     )
     shiyong.initialize()
+    maintenance = MaintenanceFeature(
+        database, transaction_log, battle_reports, message_flows
+    )
+    maintenance.initialize()
     features = FeatureServices(
         tiandao_houtai=message_flows,
+        maintenance=maintenance,
         chuangjian_renwu=create_character,
         chakan_juese=chakan_juese,
         chakan_wupin=chakan_wupin,

@@ -181,6 +181,50 @@ def test_log_prune_keeps_only_current_scope(tmp_path):
     assert rows == [("keep",)]
 
 
+def test_maintenance_feature_is_wired_and_runs(services):
+    import asyncio
+
+    report = asyncio.run(services.features.maintenance.run_due())
+    assert report.receipts >= 0
+    assert report.activity_keys >= 0
+
+
+def test_maintenance_feature_prunes_activity_over_threshold(services):
+    import asyncio
+
+    from game.core.database import StateMutation, TransactionCommand
+
+    user_id = "maintenance-over-threshold"
+    operations = [
+        StateMutation(user_id, "character", "main", {"姓名": "维护测试"}, 0),
+        StateMutation(
+            user_id,
+            "retreat_latest",
+            "main",
+            {"发起者": user_id, "闭关编号": "keep"},
+            0,
+        ),
+        StateMutation(user_id, "retreat_session", "keep", {"序号": 0}, 0),
+    ]
+    operations.extend(
+        StateMutation(user_id, "retreat_session", f"old-{index}", {"序号": index}, 0)
+        for index in range(205)
+    )
+    asyncio.run(
+        services.core.database.commit(
+            TransactionCommand(user_id, "seed-maintenance", "测试", tuple(operations), {})
+        )
+    )
+    report = asyncio.run(services.features.maintenance.run_due())
+    assert report.activity_keys == 205
+    remaining = {
+        value.address.state_key
+        for value in asyncio.run(services.core.database.list_for_user(user_id))
+        if value.address.state_type == "retreat_session"
+    }
+    assert remaining == {"keep"}
+
+
 def test_backup_default_excludes_runtime_log():
     path = ROOT / "tools" / "维护" / "存档备份.py"
     spec = importlib.util.spec_from_file_location("backup_for_tests", path)
