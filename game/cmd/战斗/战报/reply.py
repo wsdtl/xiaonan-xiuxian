@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
+
+from launch.config import config
 from launch.paths import public_url
 from message import DocumentMessage, M
 
@@ -12,6 +16,20 @@ def _t(feature: BattleReportFeature, key: str) -> str:
     """取文案；数据集缺失时回退成键名，卡片不会空白。"""
 
     return str(feature.copy().get(key) or key)
+
+
+def _display_time(value: object) -> str:
+    """战报存储的是 UTC；卡片按项目时区显示到秒，日期本身作为链接。"""
+
+    try:
+        moment = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=UTC)
+        return moment.astimezone(ZoneInfo(config.project.timezone)).strftime(
+            "%Y-%m-%dT%H:%M:%S"
+        )
+    except (TypeError, ValueError):
+        return str(value)[:19]
 
 
 def view(feature: BattleReportFeature, sections: MyReportSections) -> DocumentMessage:
@@ -37,7 +55,7 @@ def view(feature: BattleReportFeature, sections: MyReportSections) -> DocumentMe
             builder.line(
                 _t(feature, "条目").format_map({"类型": entry.kind}),
                 M.link(
-                    str(entry.finished_at)[:19],
+                    _display_time(entry.finished_at),
                     public_url("battle", entry.report_id),
                 ),
             )
