@@ -111,6 +111,8 @@ class AlchemyFeature:
         item = str(getattr(ref, "item"))
         grade = str(getattr(ref, "grade") or "")
         if not grade:
+            # 先确认丹药存在；不存在时不能进入选品级。
+            await self.preview(user_id, item, "黄品", quantity)
             return AlchemyEntry("choose_grade", item=item)
         preview = await self.preview(user_id, item, grade, quantity)
         if not allow_refine or not preview.can_refine:

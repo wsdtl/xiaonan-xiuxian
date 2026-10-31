@@ -72,7 +72,10 @@ def recipe_list(
     name = value.facility.name if value.facility else "随身"
     builder = (
         M.document()
-        .section(f"{name} · {value.category}", icon="game.box")
+        .section(
+            f"{name} · {value.category} · 第{value.page}/{value.page_count}页",
+            icon="game.box",
+        )
     )
     for index, entry in enumerate(value.entries, start=1):
         builder.item(
@@ -83,9 +86,6 @@ def recipe_list(
             ),
             f" · 材料 {len(entry.recipe.materials)} 项",
         )
-    builder.small(
-        text(copy, "列表", "页码", {"当前页": value.page, "总页数": value.page_count})
-    )
     return builder.actions(message_actions(actions)).build()
 
 
@@ -106,8 +106,9 @@ def preview(
             ),
         )
         .field(text(copy, "预览", "灵石消耗"), f"{value.spirit_stone_cost} 黄品")
-        .field(text(copy, "预览", "材料节省"), _saving(value))
     )
+    if value.can_refine:
+        builder.field(text(copy, "预览", "材料节省"), _saving(value))
     if value.beast_material is not None:
         builder.section(text(copy, "预览", "药引"), icon="game.material")
         _material(builder, 1, value.beast_material)
