@@ -147,7 +147,7 @@ def test_activity_guard_allows_work_but_not_second_activity(services) -> None:
     )
     assert allowed.allowed, allowed.reason
     second = asyncio.run(
-        services.core.player_state.authorize(user_id, "自主空闲且可行动")
+        services.core.player_state.authorize(user_id, "空闲或托管")
     )
     assert not second.allowed
 

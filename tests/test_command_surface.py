@@ -17,7 +17,7 @@ def test_root_surface_has_no_old_entrypoints() -> None:
     create_app()
     for command in ("探险", "结束探险", "闭关", "出关", "采药", "结束采药", "采药结束", "采矿", "挖矿", "结束采矿", "结束挖矿", "挖矿结束", "采矿结束", "宗门战", "炼丹", "炼丹目录", "炼器", "炼器目录", "炼阵", "炼阵目录"):
         assert help_registry.find(command) is not None, command
-    for command in ("开始探险", "探险进度", "探险结果", "探始", "探终", "开始闭关", "闭关开始", "闭关进度", "闭关结束", "闭关结果", "闭始", "闭终", "采药进度", "采矿进度", "采药结果", "采矿结果", "开始采药", "开始采矿", "接战", "拒战", "锁阵", "开丹炉", "开炉", "阵法审查"):
+    for command in ("开始探险", "探险进度", "探险结果", "探始", "探终", "开始闭关", "闭关开始", "闭关进度", "闭关结束", "闭关结果", "闭始", "闭终", "采药进度", "采矿进度", "采药结果", "采矿结果", "药始", "药终", "矿始", "矿终", "开始采药", "开始采矿", "接战", "拒战", "锁阵", "开丹炉", "开炉", "阵法审查"):
         assert help_registry.find(command) is None, command
 
 
@@ -52,6 +52,12 @@ def test_retreat_buttons_and_hosting_use_only_two_commands() -> None:
     exploration = hosting["活动"]["探险"]
     assert exploration["开始命令"] == "探险"
     assert exploration["结束命令"] == "结束探险"
+    herb = hosting["活动"]["采药"]
+    assert herb["开始命令"] == "采药"
+    assert herb["结束命令"] == "结束采药"
+    ore = hosting["活动"]["采矿"]
+    assert ore["开始命令"] == "采矿"
+    assert ore["结束命令"] == "结束采矿"
 
 
 def test_exploration_buttons_use_registered_commands() -> None:

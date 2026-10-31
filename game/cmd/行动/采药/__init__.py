@@ -1,8 +1,6 @@
 """采药：采药与结束采药两条命令。"""
 from __future__ import annotations
 
-from typing import Any
-
 from game.app import current_game_services
 from game.features.caiyao import HerbGatheringFeatureError
 
@@ -51,6 +49,7 @@ async def _enter(
 @GameCommand.fullmatch(
     cmd="采药",
     metadata={
+        "hosting": {"activity": "采药", "phase": "start"},
         "scope": "通用",
         "guard_rule": "已创建",
         "help": {
@@ -69,6 +68,7 @@ async def herb_root(user_id: str, message_context: MessageContext) -> None:
 @GameCommand.fullmatch(
     cmd=("结束采药", "采药结束"),
     metadata={
+        "hosting": {"activity": "采药", "phase": "end"},
         "scope": "通用",
         "guard_rule": "已创建",
         "help": {
@@ -82,32 +82,6 @@ async def herb_root(user_id: str, message_context: MessageContext) -> None:
 )
 async def herb_end(user_id: str, message_context: MessageContext) -> None:
     await _enter(user_id, "采药 结束", message_context)
-
-
-@GameCommand.command(
-    cmd="药始",
-    metadata={
-        "hosting": {"activity": "采药", "phase": "start"},
-        "scope": "通用",
-        "guard_rule": "自主空闲且可行动",
-        "hidden": True,
-    },
-)
-async def herb_hosted_start(user_id: str, message_context: MessageContext, manager: Any) -> None:
-    await _enter(user_id, "采药 开始", message_context)
-
-
-@GameCommand.command(
-    cmd="药终",
-    metadata={
-        "hosting": {"activity": "采药", "phase": "end"},
-        "scope": "通用",
-        "guard_rule": "已创建",
-        "hidden": True,
-    },
-)
-async def herb_hosted_end(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
-    await _enter(user_id, f"采药 结束 {message}".strip(), message_context)
 
 
 __all__ = []
