@@ -48,17 +48,17 @@ def test_retreat_exit_without_session_is_rejected(services) -> None:
 
 
 @pytest.mark.parametrize(
-    "feature_name, error_type, command",
+    "feature_name, error_type",
     [
-        ("caiyao", HerbGatheringFeatureError, "采药 胡说"),
-        ("caikuang", OreGatheringFeatureError, "采矿 胡说"),
+        ("caiyao", HerbGatheringFeatureError),
+        ("caikuang", OreGatheringFeatureError),
     ],
 )
-def test_invalid_action_is_rejected_by_feature(
-    services, feature_name: str, error_type, command: str
+def test_gathering_exit_without_session_is_rejected(
+    services, feature_name: str, error_type
 ) -> None:
     user_id = f"entry-{feature_name}"
     _create(services, user_id, f"分支{feature_name}")
     feature = getattr(services.features, feature_name)
     with pytest.raises(error_type):
-        asyncio.run(feature.enter(user_id, f"req-{feature_name}", command))
+        asyncio.run(feature.exit(user_id, f"req-{feature_name}"))

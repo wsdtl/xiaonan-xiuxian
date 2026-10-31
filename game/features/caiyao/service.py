@@ -72,40 +72,11 @@ class HerbGatheringFeature:
         except (GatheringError, ValueError) as exc:
             raise HerbGatheringFeatureError(str(exc)) from exc
 
-    async def enter(
-        self, user_id: str, request_id: str, raw_message: str
-    ) -> HerbGatheringEntry:
-        """解析采药与结束采药；分支合规只由本玩法判定。"""
-
-        text = str(raw_message or "").strip()
-        if text.startswith("采药"):
-            text = text[2:].strip()
-        action, _, args = text.partition(" ")
-        action = action.strip()
-        args = args.strip()
-        if not action:
-            return await self._enter_default(user_id, request_id)
-        if action == "开始":
-            if args:
-                raise self._invalid_command()
-            return HerbGatheringEntry(
-                "started", started=await self.start(user_id, request_id)
-            )
-        if action == "进度":
-            if args:
-                raise self._invalid_command()
-            return HerbGatheringEntry("progress", progress=await self.progress(user_id))
-        if action == "结束":
-            if args:
-                raise self._invalid_command()
-            return HerbGatheringEntry(
-                "settlement", settlement=await self.settle(user_id, request_id)
-            )
-        raise self._invalid_command()
-
-    async def _enter_default(
+    async def enter_bare(
         self, user_id: str, request_id: str
     ) -> HerbGatheringEntry:
+        """采药：空闲开始，进行中看进度，已结束再开一轮。"""
+
         try:
             result = await self.progress(user_id)
         except HerbGatheringFeatureError:
@@ -118,10 +89,13 @@ class HerbGatheringFeature:
             )
         return HerbGatheringEntry("progress", progress=result)
 
-    def _invalid_command(self) -> HerbGatheringFeatureError:
-        text = self.copy().text
-        return HerbGatheringFeatureError(
-            str(text.get("错误", {}).get("写法", "写法错误"))
+    async def exit(
+        self, user_id: str, request_id: str
+    ) -> HerbGatheringEntry:
+        """结束采药：只结算当前进行中的会话。"""
+
+        return HerbGatheringEntry(
+            "settlement", settlement=await self.settle(user_id, request_id)
         )
 
     async def progress(

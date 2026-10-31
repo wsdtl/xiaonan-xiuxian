@@ -72,38 +72,11 @@ class OreGatheringFeature:
         except (GatheringError, ValueError) as exc:
             raise OreGatheringFeatureError(str(exc)) from exc
 
-    async def enter(
-        self, user_id: str, request_id: str, raw_message: str
+    async def enter_bare(
+        self, user_id: str, request_id: str
     ) -> OreGatheringEntry:
-        """解析采矿/挖矿与结束命令；分支合规只由本玩法判定。"""
+        """采矿：空闲开始，进行中看进度，已结束再开一轮。"""
 
-        text = str(raw_message or "").strip()
-        if text.startswith("采矿"):
-            text = text[2:].strip()
-        action, _, args = text.partition(" ")
-        action = action.strip()
-        args = args.strip()
-        if not action:
-            return await self._enter_default(user_id, request_id)
-        if action == "开始":
-            if args:
-                raise self._invalid_command()
-            return OreGatheringEntry(
-                "started", started=await self.start(user_id, request_id)
-            )
-        if action == "进度":
-            if args:
-                raise self._invalid_command()
-            return OreGatheringEntry("progress", progress=await self.progress(user_id))
-        if action == "结束":
-            if args:
-                raise self._invalid_command()
-            return OreGatheringEntry(
-                "settlement", settlement=await self.settle(user_id, request_id)
-            )
-        raise self._invalid_command()
-
-    async def _enter_default(self, user_id: str, request_id: str) -> OreGatheringEntry:
         try:
             result = await self.progress(user_id)
         except OreGatheringFeatureError:
@@ -116,10 +89,13 @@ class OreGatheringFeature:
             )
         return OreGatheringEntry("progress", progress=result)
 
-    def _invalid_command(self) -> OreGatheringFeatureError:
-        text = self.copy().text
-        return OreGatheringFeatureError(
-            str(text.get("错误", {}).get("写法", "写法错误"))
+    async def exit(
+        self, user_id: str, request_id: str
+    ) -> OreGatheringEntry:
+        """结束采矿：只结算当前进行中的会话。"""
+
+        return OreGatheringEntry(
+            "settlement", settlement=await self.settle(user_id, request_id)
         )
 
     async def progress(

@@ -69,6 +69,4 @@ def test_gathering_cannot_replay_old_settlement(services) -> None:
         )
     )
     with pytest.raises(HerbGatheringFeatureError):
-        asyncio.run(
-            services.features.caiyao.enter(user_id, "end-guard-gather", "采药 结束")
-        )
+        asyncio.run(services.features.caiyao.exit(user_id, "end-guard-gather"))
