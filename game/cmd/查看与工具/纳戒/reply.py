@@ -15,29 +15,29 @@ def _has_content(item: object) -> bool:
 
 
 def home(view: NajieHome) -> DocumentMessage:
-    builder = M.document()
+    builder = M.document().section("纳戒", icon="game.bag")
     empty = 0
+    leaves = []
     for category in view.categories:
-        # 空分项不做成可点条目：点进去只有一页空清单，等于白翻一页。
-        filled = tuple(item for item in category.subcategories if _has_content(item))
+        filled = tuple(
+            item for item in category.subcategories if _has_content(item)
+        )
         empty += len(category.subcategories) - len(filled)
-        if not filled:
-            continue
-        builder.section(category.name, icon=category.icon)
-        for start in range(0, len(filled), 3):
-            parts: list[object] = []
-            for index, subcategory in enumerate(filled[start : start + 3]):
-                if index:
-                    parts.append("　")
-                parts.append(
-                    M.command(
-                        f"{subcategory.name} {_subcategory_summary(subcategory.entry_count, subcategory.total_quantity)}",
-                        f"纳戒 {category.name} {subcategory.name}",
-                    )
+        leaves.extend(filled)
+    for start in range(0, len(leaves), 3):
+        parts: list[object] = []
+        for index, leaf in enumerate(leaves[start : start + 3]):
+            if index:
+                parts.append("　")
+            parts.append(
+                M.command(
+                    f"{leaf.name} {_subcategory_summary(leaf.entry_count, leaf.total_quantity)}",
+                    f"纳戒 {leaf.name}",
                 )
-            builder.line(*parts)
+            )
+        builder.line(*parts)
     if empty:
-        builder.closing(f"另有 {empty} 个分项暂无内容，拿到后会出现在这里。")
+        builder.closing(f"另有 {empty} 个分类暂无内容，拿到后会出现在这里。")
     return builder.build()
 
 
@@ -62,7 +62,7 @@ def page(view: NajiePage) -> DocumentMessage:
         if view.total_pages == 1
         else f"清单 · 第{view.page}/{view.total_pages}页"
     )
-    builder = M.document().section(section, icon=view.icon)
+    builder = M.document().section(f"{section} · {view.subcategory}", icon=view.icon)
     if view.total_pages == 1:
         builder.field(
             "合计",
@@ -85,7 +85,7 @@ def page(view: NajiePage) -> DocumentMessage:
             Action(
                 "najie.previous",
                 "上一页",
-                f"纳戒 {view.category} {view.subcategory} {view.page - 1}",
+                f"纳戒 {view.subcategory} {view.page - 1}",
                 behavior="callback",
                 style="secondary",
             )
@@ -95,23 +95,12 @@ def page(view: NajiePage) -> DocumentMessage:
             Action(
                 "najie.next",
                 "下一页",
-                f"纳戒 {view.category} {view.subcategory} {view.page + 1}",
+                f"纳戒 {view.subcategory} {view.page + 1}",
                 behavior="callback",
                 style="secondary",
             )
         )
-    actions.extend(
-        (
-            Action(
-                "najie.category",
-                f"返回{view.category}",
-                f"纳戒 {view.category}",
-                behavior="callback",
-                style="secondary",
-            ),
-            _home_action(),
-        )
-    )
+    actions.append(_home_action())
     return builder.actions(actions).build()
 
 

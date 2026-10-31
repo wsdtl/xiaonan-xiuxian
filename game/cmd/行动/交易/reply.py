@@ -59,7 +59,7 @@ def page(feature: TradeFeature, value: TradePage) -> DocumentMessage:
                 f"查看 {product.name}|购买 {product.grade_name}{product.name}",
                 submit=False,
             ),
-            f" · {product.unit_price}灵石 · {product.delivery}",
+            f" · {product.unit_price}灵石 · {product.category}",
         )
     actions: list[Action] = []
     if value.page > 1:
@@ -118,7 +118,7 @@ def purchased(feature: TradeFeature, value: TradePurchaseResult) -> DocumentMess
             ("剩余灵石", M.text(value.spirit_stones_after, tone="cultivation")),
         )
         .field(
-            feature.copy("购买", "余量", {"存入位置": value.product.delivery}),
+            feature.copy("购买", "余量", {"存入位置": value.product.category}),
             value.delivery_after,
         )
         .build()

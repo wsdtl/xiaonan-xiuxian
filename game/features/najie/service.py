@@ -53,17 +53,36 @@ class NajieFeature:
             return NajieViewResult("home", home=await self.home(user_id))
         if len(query) == 1:
             return NajieViewResult(
-                "category", category=await self.category(user_id, query[0])
+                "page", page=await self._leaf_page(user_id, query[0], 1)
             )
-        if len(query) in {2, 3}:
-            page = self._page_number(query[2]) if len(query) == 3 else 1
+        if len(query) == 2:
             return NajieViewResult(
                 "page",
-                page=await self.page(
-                    user_id, query[0], query[1], page
+                page=await self._leaf_page(
+                    user_id, query[0], self._page_number(query[1])
                 ),
             )
-        raise NajieQueryError("纳戒命令最多接收大类、小类和页码")
+        raise NajieQueryError("纳戒命令接受「纳戒 分类 [页码]」")
+
+    async def _leaf_page(
+        self, user_id: str, leaf_name: str, page: int
+    ) -> NajiePage:
+        snapshot = await self._snapshot(user_id)
+        normalized = str(leaf_name or "").strip()
+        for category in snapshot.categories:
+            for subcategory in category.subcategories:
+                if subcategory.name == normalized:
+                    return await self.page(
+                        user_id, category.name, subcategory.name, page
+                    )
+        available = "、".join(
+            subcategory.name
+            for category in snapshot.categories
+            for subcategory in category.subcategories
+        )
+        raise NajieQueryError(
+            f"纳戒中没有“{normalized or '<空>'}”这一类。可选分类：{available}"
+        )
 
     def _page_number(self, value: str) -> int:
         if not value.isdecimal() or int(value) < 1:
