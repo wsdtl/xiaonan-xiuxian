@@ -66,7 +66,14 @@ def started(
             (text(copy, "开始", "预计场数"), value.battle_count),
             (text(copy, "开始", "预计用时"), span(value.started_at, value.ends_at)),
         )
-        .small(text(copy, "开始", "说明"))
+        .small(
+            text(
+                copy,
+                "开始",
+                "说明",
+                {"用时": span(value.started_at, value.ends_at)},
+            )
+        )
         .actions(message_actions(actions))
         .build()
     )
@@ -149,7 +156,18 @@ def early_page(copy: ExplorationCopy, value: ExplorationSettlement) -> DocumentM
 
         .inline_section(
             text(copy, "总结", "提前"),
-            M.status(text(copy, "总结", "无战果"), tone="warning"),
+            M.status(
+                text(
+                    copy,
+                    "总结",
+                    "提前场数",
+                    {
+                        "场数": value.battle_count,
+                        "剩余": value.total_battles - value.battle_count,
+                    },
+                ),
+                tone="warning",
+            ),
             icon="game.pin_doc",
         )
         .section(value.location_name, icon="game.seed")
@@ -158,10 +176,12 @@ def early_page(copy: ExplorationCopy, value: ExplorationSettlement) -> DocumentM
                 copy,
                 "总结",
                 "提前说明",
-                {"场数": value.battle_count, "总场数": value.total_battles},
+                {
+                    "场数": value.battle_count,
+                    "剩余": value.total_battles - value.battle_count,
+                },
             )
         )
-        .small(text(copy, "总结", "再来一次"))
     )
     _append_reports(builder, copy, value)
     return builder.build()
@@ -185,7 +205,15 @@ def settlement_summary(
         .inline_section(
             text(copy, "总结", "标题"),
             M.status(
-                text(copy, "总结", "提前")
+                text(
+                    copy,
+                    "总结",
+                    "提前场数",
+                    {
+                        "场数": value.battle_count,
+                        "剩余": value.total_battles - value.battle_count,
+                    },
+                )
                 if value.early
                 else ("完成" if survived else "战败"),
                 tone=(
@@ -199,7 +227,8 @@ def settlement_summary(
         .section(value.location_name, icon="game.seed")
         .row(
             (text(copy, "总结", "战斗"), f"{value.battle_count}场"),
-            (text(copy, "总结", "战败敌人"), value.defeated_enemies),
+            (text(copy, "总结", "参与用户"), value.participant_count),
+            (text(copy, "总结", "杀敌"), value.defeated_enemies),
         )
         .field(
             text(copy, "总结", "结局"),
@@ -211,13 +240,12 @@ def settlement_summary(
             ),
         )
         .row(
-            (text(copy, "总结", "参与用户"), value.participant_count),
+            (text(copy, "总结", "总物品"), value.total_item_quantity),
             (
                 text(copy, "总结", "总灵石"),
                 M.text(value.total_spirit_stones, tone="cultivation"),
             ),
         )
-        .field(text(copy, "总结", "总物品"), value.total_item_quantity)
     )
     _append_reports(builder, copy, value)
     if value.early:
@@ -226,7 +254,10 @@ def settlement_summary(
                 copy,
                 "总结",
                 "提前说明",
-                {"场数": value.battle_count, "总场数": value.total_battles},
+                {
+                    "场数": value.battle_count,
+                    "剩余": value.total_battles - value.battle_count,
+                },
             )
         )
     if not survived:
@@ -243,12 +274,12 @@ def settlement_summary(
             )
         for character in user.characters:
             title = text(copy, "用户", "道侣" if character.companion else "人物")
-            builder.section(f"{title} · {character.name}", icon="game.role")
+            builder.section(title, icon="game.role")
             builder.row(
                 (
                     "状态",
                     M.status(
-                        "存活" if character.alive else "身死",
+                        "存活" if character.alive else text(copy, "用户", "频死"),
                         tone="positive" if character.alive else "danger",
                     ),
                 ),

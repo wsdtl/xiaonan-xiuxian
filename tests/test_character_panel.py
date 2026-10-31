@@ -25,7 +25,10 @@ def test_every_profile_resource_has_a_row(services) -> None:
     text = render_plain_text(message.document)
 
     for name, _value in result.character.resources:
+        if name == "护盾":
+            continue
         assert f"{name}:" in text, name
+    assert "护盾:" not in text
     assert "神魂上限" not in text
     assert "血气上限" not in text
     assert "精神上限" not in text

@@ -23,6 +23,8 @@ PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from launch.adapter.registry import qq_transport  # noqa: E402
+
 import game.app  # noqa: E402,F401 - 注册业务关闭/启动回调与微服务装配
 
 # 必须用 import_module：`launch/__init__.py` 导出了同名的 `lifespan`/`Scheduler`
@@ -168,11 +170,19 @@ def main() -> int:
     # 用真实 _mount_app 再跑一次：必须同时挂到静态资源与 QQ webhook 入口。
     # （探针那一轮替换了 _mount_app，所以不能在那里断言挂载结果。）
     real_paths = asyncio.run(observe_real_adapter_mount())
-    check(
-        "真实挂载包含 QQ webhook 入口",
-        "/qq/events" in real_paths,
-        f"paths={real_paths}",
-    )
+    transport = qq_transport()
+    if transport in ("webhook", "both"):
+        check(
+            "真实挂载包含 QQ webhook 入口",
+            "/qq/events" in real_paths,
+            f"paths={real_paths}",
+        )
+    else:
+        check(
+            "WebSocket 模式不挂 webhook 入口",
+            "/qq/events" not in real_paths,
+            f"paths={real_paths}",
+        )
     check(
         "真实挂载包含静态资源",
         "/static" in real_paths,

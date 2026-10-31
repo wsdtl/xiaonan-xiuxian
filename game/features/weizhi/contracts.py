@@ -122,6 +122,7 @@ class CompanionView:
     resources: Mapping[str, int | float]
     weapon_name: str
     weapon_level: int
+    weapon_experience: int = 0
 
 @dataclass(frozen=True)
 class NearbyCultivatorView:
