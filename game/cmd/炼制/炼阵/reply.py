@@ -34,15 +34,17 @@ def overview(copy: FormationCopy, value: FormationOverview, actions: tuple[Forma
     name = _facility(value)
     builder = (
         M.document()
-        .section(name, icon="game.swords")
-        .field(text(copy, "总览", "设施"), name)
+        .section(f"炼阵 · {name}", icon="game.swords")
         .line(text(copy, "总览", "引言", {"设施": name}))
         .section(text(copy, "总览", "阵法"), icon="game.box")
     )
     for index, entry in enumerate(value.entries, start=1):
         builder.item(
             index,
-            M.command(M.text(entry.formation.name), f"查看 {entry.formation.name}"),
+            M.command(
+                M.text(entry.formation.name),
+                f"查看 {entry.formation.name}|炼阵 {entry.formation.name}",
+            ),
         ).small(entry.formation.core)
     if value.page_count > 1:
         builder.small(
@@ -55,8 +57,7 @@ def preview(copy: FormationCopy, value: FormationPreview, actions: tuple[Formati
     name = _facility(value)
     builder = (
         M.document()
-        .section(name, icon="game.swords")
-        .field(text(copy, "预览", "设施"), name)
+        .section(f"炼阵 · {name}", icon="game.swords")
         .section(value.formation.name, icon="game.box")
         .row((text(copy, "预览", "品级"), value.grade_name))
         .row(
@@ -64,9 +65,13 @@ def preview(copy: FormationCopy, value: FormationPreview, actions: tuple[Formati
             (text(copy, "预览", "阵眼"), f"冲击 {value.impact:g}"),
         )
         .field(text(copy, "预览", "节点"), f"{value.nodes}位 · 传导 {value.transmission:g}")
-        .field(text(copy, "预览", "灵石消耗"), f"{value.spirit_stone_cost} 黄品")
-        .field(text(copy, "预览", "材料节省"), _saving(value))
     )
+    if value.can_form:
+        builder.field(
+            text(copy, "预览", "灵石消耗"),
+            f"{value.spirit_stone_cost} 黄品",
+        )
+        builder.field(text(copy, "预览", "材料节省"), _saving(value))
     if value.requirements:
         builder.section(text(copy, "预览", "材料"), icon="game.material")
     for index, requirement in enumerate(value.requirements, start=1):
@@ -92,13 +97,15 @@ def completed(copy: FormationCopy, value: FormationResult, actions: tuple[Format
     builder = (
         M.document()
         .inline_section("结果", M.status("完成", tone="positive"), icon="game.blue_diamond")
-        .section(name, icon="game.swords")
-        .field(text(copy, "完成", "设施"), name)
+        .section(f"炼阵 · {name}", icon="game.swords")
         .line(text(copy, "完成", "过程", {"设施": name}))
         .section(text(copy, "完成", "所得"), icon="game.box")
-        .field(
-            f"{preview_value.grade_name}{preview_value.formation.name}",
-            f"阵藏条目 {value.reserve_key} · 数量 {value.quantity_after}",
+        .line(
+            M.command(
+                f"{preview_value.grade_name}{preview_value.formation.name}",
+                f"查看 {preview_value.formation.name}",
+            ),
+            f" · 阵藏数量 {value.quantity_before}->{value.quantity_after}",
         )
     )
     if value.treasure_activation is not None:
