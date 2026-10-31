@@ -41,6 +41,7 @@ class ForgingEntry:
     preview: ForgingPreview | None = None
     result: ForgingResult | None = None
     laws: ForgingLawList | None = None
+    catalog: bool = False
 
 
 __all__ = [

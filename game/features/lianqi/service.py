@@ -81,7 +81,7 @@ class ForgingFeature:
                 "law_list", laws=await self.laws(user_id, query)
             )
         return ForgingEntry(
-            "preview", preview=await self.preview(user_id, query)
+            "preview", preview=await self.preview(user_id, query), catalog=True
         )
 
     def _direct(self, query: str) -> tuple[str, int]:

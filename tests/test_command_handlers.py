@@ -157,7 +157,7 @@ def test_forging_catalog_detail_checks_only_one_law(monkeypatch) -> None:
     feature = _ForgingFeature()
     sent = _capture(monkeypatch, module)
 
-    def preview(copy, value, actions):
+    def preview(copy, value, actions, *, catalog=False):
         return object()
 
     monkeypatch.setattr(module, "current_game_services", lambda: _services(feature, "lianqi"))

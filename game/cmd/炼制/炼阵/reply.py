@@ -32,9 +32,12 @@ def _saving(value: FormationPreview) -> str:
 
 def overview(copy: FormationCopy, value: FormationOverview, actions: tuple[FormationAction, ...]) -> DocumentMessage:
     name = _facility(value)
+    title = f"炼阵 · {name}"
+    if value.page_count > 1:
+        title += f" · 第{value.page}/{value.page_count}页"
     builder = (
         M.document()
-        .section(f"炼阵 · {name}", icon="game.swords")
+        .section(title, icon="game.swords")
         .line(text(copy, "总览", "引言", {"设施": name}))
         .section(text(copy, "总览", "阵法"), icon="game.box")
     )
@@ -46,10 +49,6 @@ def overview(copy: FormationCopy, value: FormationOverview, actions: tuple[Forma
                 f"查看 {entry.formation.name}|炼阵 {entry.formation.name}",
             ),
         ).small(entry.formation.core)
-    if value.page_count > 1:
-        builder.small(
-            text(copy, "列表", "页码", {"当前页": value.page, "总页数": value.page_count})
-        )
     return builder.actions(message_actions(actions)).build()
 
 
@@ -58,6 +57,7 @@ def preview(copy: FormationCopy, value: FormationPreview, actions: tuple[Formati
     builder = (
         M.document()
         .section(f"炼阵 · {name}", icon="game.swords")
+        .line(text(copy, "总览", "引言", {"设施": name}))
         .section(value.formation.name, icon="game.box")
         .row((text(copy, "预览", "品级"), value.grade_name))
         .row(
@@ -77,17 +77,8 @@ def preview(copy: FormationCopy, value: FormationPreview, actions: tuple[Formati
     for index, requirement in enumerate(value.requirements, start=1):
         builder.item(
             index,
-            requirement.category,
-            " · ",
-            M.progress(
-                requirement.selected,
-                requirement.required,
-                tone="mystic" if not requirement.missing else "warning",
-                display="value",
-            ),
+            f"{requirement.category} · {requirement.required}",
         )
-        if requirement.missing:
-            builder.small(f"尚缺 {requirement.missing}")
     return builder.actions(message_actions(actions)).build()
 
 

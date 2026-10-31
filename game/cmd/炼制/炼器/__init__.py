@@ -22,7 +22,10 @@ def _render(feature: Any, entry: Any) -> object:
         )
     if entry.kind == "preview" and entry.preview is not None:
         return reply.preview(
-            feature.copy(), entry.preview, feature.preview_actions(entry.preview)
+            feature.copy(),
+            entry.preview,
+            feature.preview_actions(entry.preview),
+            catalog=getattr(entry, "catalog", False),
         )
     if entry.kind == "completed" and entry.result is not None:
         return reply.completed(
