@@ -89,7 +89,13 @@ def overview(
         .section("身份", icon="game.role")
         .row(
             ("性别", character.gender),
-            ("种族", character.race or "人族"),
+            (
+                "种族",
+                M.command(
+                    character.race or "人族",
+                    f"种族 {character.race or '人族'}",
+                ),
+            ),
             ("身份", character.character_type),
         )
         .row(("境界", character.realm_name), ("等级", character.level))
@@ -263,8 +269,15 @@ def companion(
     builder = (
         M.document()
         .section("身份", icon="game.role")
-        .row(("道侣", view.name), ("境界", view.realm_name), ("等级", view.level))
-        .field("经验", M.text(view.experience, tone="cultivation"))
+        .row(
+            ("道侣", view.name),
+            (
+                "种族",
+                M.command(view.race or "人族", f"种族 {view.race or '人族'}"),
+            ),
+            ("境界", view.realm_name),
+        )
+        .row(("等级", view.level), ("经验", M.text(view.experience, tone="cultivation")))
         .section("资源", icon="game.gem")
     )
     _resource_fields(builder, tuple(view.resources.items()), dict(view.attributes))

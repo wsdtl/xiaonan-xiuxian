@@ -31,7 +31,7 @@ def page(copy: ZhongzuCopy, overview: RaceOverview, index: int) -> DocumentMessa
         # 而 QQ 不解析公式里的链接）。
         builder.line(
             M.command(race.name, f"种族 {race.name}"),
-            " · " + "/".join(race.tiers),
+            (" · " + "/".join(race.tiers)) if race.tiers else "",
         )
     # 整句提示用正文行：一是 small 会被推进公式（不渲染公式的客户端会露出 LaTeX 源码），
     # 二是 note 渲染成第 1 层无冒号的行，会被「空栏目」判据当成栏目标题。
@@ -57,12 +57,16 @@ def detail(copy: ZhongzuCopy, race: RaceEntry, baike_url: str = "") -> DocumentM
     """单个种族详情：基础事实 + 天生规则 + 说明，全部来自登记表。"""
 
     builder = M.document()
-    # 卡面不印编号（编号只在 help 里出现）。
-    builder.section(_text(copy, "详情", "基础"), icon="game.role").field(
-        _text(copy, "详情", "族系"), race.lineage
-    ).field(
-        _text(copy, "详情", "档次"), "/".join(race.tiers)
-    ).field(
+    # 卡面不印编号；标题就是族名。
+    builder.section(
+        _text(copy, "详情", "标题").format_map({"种族": race.name}),
+        icon="game.role",
+    )
+    if race.lineage:
+        builder.field(_text(copy, "详情", "族系"), race.lineage)
+    if race.tiers:
+        builder.field(_text(copy, "详情", "档次"), "/".join(race.tiers))
+    builder.field(
         _text(copy, "详情", "寿元"), M.text(f"×{race.lifespan:g}", tone="emphasis")
     )
     builder.section(_text(copy, "详情", "天生规则"), icon="game.manual")
