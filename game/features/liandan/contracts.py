@@ -42,6 +42,7 @@ class AlchemyEntry:
     preview: AlchemyPreview | None = None
     result: AlchemyResult | None = None
     recipes: AlchemyRecipeList | None = None
+    catalog: bool = False
 
 
 __all__ = [

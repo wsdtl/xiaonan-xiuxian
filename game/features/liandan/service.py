@@ -78,7 +78,7 @@ class AlchemyFeature:
                 "recipes", recipes=await self.recipes(user_id, parts[0], page)
             )
         return await self._finish(
-            user_id, "", parse_item_ref(query), 1, allow_refine=False
+            user_id, "", parse_item_ref(query), 1, allow_refine=False, catalog=True
         )
 
     def _direct(self, query: str) -> tuple[object, int]:
@@ -107,6 +107,7 @@ class AlchemyFeature:
         quantity: int,
         *,
         allow_refine: bool = True,
+        catalog: bool = False,
     ) -> AlchemyEntry:
         item = str(getattr(ref, "item"))
         grade = str(getattr(ref, "grade") or "")
@@ -116,7 +117,7 @@ class AlchemyFeature:
             return AlchemyEntry("choose_grade", item=item)
         preview = await self.preview(user_id, item, grade, quantity)
         if not allow_refine or not preview.can_refine:
-            return AlchemyEntry("preview", preview=preview)
+            return AlchemyEntry("preview", preview=preview, catalog=catalog)
         return AlchemyEntry(
             "completed",
             result=await self.refine(

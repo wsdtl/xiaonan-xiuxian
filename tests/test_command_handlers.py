@@ -141,7 +141,7 @@ def test_alchemy_catalog_detail_checks_only_one_recipe(monkeypatch) -> None:
     feature = _AlchemyFeature()
     sent = _capture(monkeypatch, module)
 
-    def preview(copy, value, actions):
+    def preview(copy, value, actions, *, catalog=False):
         return object()
 
     monkeypatch.setattr(module, "current_game_services", lambda: _services(feature, "liandan"))

@@ -25,7 +25,10 @@ def _render(feature: Any, entry: Any) -> object:
         return reply.choose_grade(feature.copy(), entry.item)
     if entry.kind == "preview" and entry.preview is not None:
         return reply.preview(
-            feature.copy(), entry.preview, feature.preview_actions(entry.preview)
+            feature.copy(),
+            entry.preview,
+            feature.preview_actions(entry.preview),
+            catalog=getattr(entry, "catalog", False),
         )
     if entry.kind == "completed" and entry.result is not None:
         return reply.completed(
@@ -84,7 +87,12 @@ async def alchemy_root(
         "help": {
             "category": "炼制",
             "summary": "只读查看丹方目录；不查库存、不炼药、不消耗",
-            "usage": ("炼丹目录", "炼丹目录 恢复丹", "炼丹目录 恢复丹 2", "炼丹目录 黄品聚气丹"),
+            "usage": (
+                "炼丹目录",
+                "炼丹目录 恢复丹",
+                "炼丹目录 战丹 2",
+                "炼丹目录 黄品聚气丹",
+            ),
             "side_effect": "目录列表只读；单条详情才查这一条的材料，不直接消耗",
             "order": 64,
         },

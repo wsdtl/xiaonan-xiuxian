@@ -90,6 +90,8 @@ def preview(
     copy: AlchemyCopy,
     value: AlchemyPreview,
     actions: tuple[AlchemyAction, ...],
+    *,
+    catalog: bool = False,
 ) -> DocumentMessage:
     name = _facility(value)
     builder = (
@@ -118,16 +120,16 @@ def preview(
             builder.section(text(copy, "预览", "辅材"), icon="game.material")
             for index, material in enumerate(value.herb_materials, start=1):
                 _material(builder, index, material)
+    if catalog:
+        builder.section(text(copy, "预览", "所需材料"), icon="game.material")
+        for raw in value.recipe.materials:
+            builder.line(
+                f"{raw.get('类别', '')} · {raw.get('最低品级', '')}及以上 × {raw.get('数量', '')}"
+            )
     if value.missing_materials:
         builder.section(text(copy, "列表", "缺材"), icon="game.pin_doc")
         for index, missing in enumerate(value.missing_materials, start=1):
             builder.item(index, f"{missing.role} · {missing.requirement} × {missing.quantity}")
-    builder.line(
-        M.status(
-            "材料齐备" if value.can_refine else "材料不足",
-            tone="positive" if value.can_refine else "danger",
-        )
-    )
     return builder.actions(message_actions(actions)).build()
 
 
