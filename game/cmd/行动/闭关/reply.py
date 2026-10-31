@@ -261,7 +261,7 @@ def settlement_summary(
                     builder.line(
                         f"第{insight.round_number}轮 "
                         f"{text(copy, '用户', insight.outcome or '复悟')} ",
-                        M.command(name, f"查看 {name}|使用 {name}"),
+                        M.command(name, f"查看|使用 {name}"),
                     )
         else:
             builder.field(text(copy, "用户", "功法"), text(copy, "用户", "无"))
