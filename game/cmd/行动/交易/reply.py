@@ -117,6 +117,7 @@ def purchased(feature: TradeFeature, value: TradePurchaseResult) -> DocumentMess
                 "购买",
                 "余量",
                 {
+                    "分类": value.product.category,
                     "前": max(0, value.delivery_after - value.quantity),
                     "后": value.delivery_after,
                 },

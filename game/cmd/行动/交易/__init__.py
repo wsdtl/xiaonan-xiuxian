@@ -16,14 +16,19 @@ from typing import Any
 
 
 @GameCommand.command(
-    cmd="当地商城",
+    cmd=("当地商城", "本地商城"),
     metadata={
         "scope": "专属",
         "guard_rule": "空闲或活动中",
         "help": {
             "category": "行动",
             "summary": "查看当前位置货架",
-            "usage": ("当地商城", "当地商城 类别", "当地商城 类别 页码"),
+            "usage": (
+                "当地商城",
+                "本地商城",
+                "当地商城 类别",
+                "当地商城 类别 页码",
+            ),
             "side_effect": "只读查询，不消耗灵石",
             "order": 55,
         },
@@ -34,7 +39,10 @@ async def inspect_trade(user_id: str, message: str, manager: Any) -> None:
     try:
         entry = await feature.enter_query(user_id, message)
     except TradeFeatureError as exc:
-        if str(exc).startswith("当前货架没有这一类商品"):
+        message = str(exc)
+        if "当前位置没有交易功能" in message:
+            message = feature.copy("错误", "本地无商城")
+        if message.startswith("当前货架没有这一类商品"):
             actions = tuple(
                 TradeAction(
                     f"trade.category.{index}",
@@ -52,7 +60,7 @@ async def inspect_trade(user_id: str, message: str, manager: Any) -> None:
         await send_game_reply(
             reply.error(
                 feature,
-                str(exc),
+                message,
                 actions,
                 command="当地商城",
             ),
