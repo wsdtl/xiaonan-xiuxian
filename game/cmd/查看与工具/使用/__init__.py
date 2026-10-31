@@ -25,7 +25,7 @@ def _copy_feature(plan: Any, target: str) -> Any:
     cmd="使用",
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "查看与工具",
             "summary": "使用一件物品：构筑入槽、灵宝执掌、阵法入槽、丹药服用或按提示转到专属入口",

@@ -16,7 +16,7 @@ from typing import Any
     cmd=("队伍", "组队"),
     metadata={
         "scope": "通用",
-        "guard_rule": "已创建",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "关系",
             "summary": "查看和管理玩家队伍",

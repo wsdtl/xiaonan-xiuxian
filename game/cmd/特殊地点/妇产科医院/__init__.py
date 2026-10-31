@@ -15,7 +15,7 @@ from ...reply_composer import send_game_reply
     cmd="生育",
     metadata={
         "scope": "专属",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "特殊地点",
             "summary": "在妇产科医院与当前同行道侣生育，消耗生育丹生成下一代",
@@ -45,7 +45,7 @@ async def birth(user_id: str, message: str, manager: Any) -> None:
     cmd="求子",
     metadata={
         "scope": "专属",
-        "guard_rule": "已创建",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "特殊地点",
             "summary": "在妇产科医院向附近的异性玩家求子：一男一女、求方需生育丹、双方都必须在医院，孩子归求方",

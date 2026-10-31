@@ -37,7 +37,7 @@ def _render(feature: Any, entry: Any) -> object:
     cmd="炼器",
     metadata={
         "scope": "专属",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "炼制",
             "summary": "查看炼器总览，或直接炼一份器律",

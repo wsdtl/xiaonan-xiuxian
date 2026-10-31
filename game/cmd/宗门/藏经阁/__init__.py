@@ -15,7 +15,7 @@ from typing import Any
     cmd="藏经阁",
     metadata={
         "scope": "专属",
-        "guard_rule": "空闲或托管",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "宗门",
             "summary": "在宗门园区藏经阁查阅、借阅本宗共享功法",

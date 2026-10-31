@@ -42,7 +42,7 @@ def _render(feature: Any, entry: Any) -> object:
     cmd="炼丹",
     metadata={
         "scope": "专属",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "炼制",
             "summary": "查看丹方总览，或直接炼一枚丹药",

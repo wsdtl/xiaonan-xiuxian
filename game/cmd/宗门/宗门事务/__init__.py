@@ -16,7 +16,7 @@ from typing import Any
     cmd="宗门",
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或托管",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "宗门",
             "summary": "创建和管理玩家宗门",

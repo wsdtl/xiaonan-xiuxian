@@ -17,7 +17,7 @@ from ...reply_composer import send_game_reply
     cmd="坐忘",
     metadata={
         "scope": "专属",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "特殊地点",
             "summary": "在坐忘台服下忘境丹，把六条意境抹去、道行退回重排",

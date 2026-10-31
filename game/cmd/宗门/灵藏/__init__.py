@@ -15,7 +15,7 @@ from typing import Any
     cmd="灵藏",
     metadata={
         "scope": "专属",
-        "guard_rule": "空闲或托管",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "宗门",
             "summary": "在宗门园区灵藏查看宗门基础资源，或向本宗捐入材料",

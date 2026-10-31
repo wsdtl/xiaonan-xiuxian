@@ -54,7 +54,7 @@ async def inspect_trade(user_id: str, message: str, manager: Any) -> None:
     cmd="购买",
     metadata={
         "scope": "专属",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "行动",
             "summary": "从当前位置货架购买商品",

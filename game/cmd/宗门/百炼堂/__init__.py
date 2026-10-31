@@ -11,7 +11,7 @@ from typing import Any
     cmd="百炼堂",
     metadata={
         "scope": "专属",
-        "guard_rule": "空闲或托管",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "宗门",
             "summary": "在百炼堂炼制本命武器器律（宗门园区）",

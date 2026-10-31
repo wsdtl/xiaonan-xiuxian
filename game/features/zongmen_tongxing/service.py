@@ -199,7 +199,7 @@ class SectFollowFeature:
         return profiles
 
     async def _require_mutable(self, user_id: str) -> None:
-        guard = await self._player_state.authorize(user_id, "空闲或托管")
+        guard = await self._player_state.authorize(user_id, "自主空闲或休息且可行动")
         if not guard.allowed:
             raise SectFollowFeatureError("actor_busy")
 

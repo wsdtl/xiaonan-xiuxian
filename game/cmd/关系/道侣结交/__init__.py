@@ -73,7 +73,7 @@ async def converse_companion(user_id: str, message: str, manager: Any) -> None:
     cmd="赠予",
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "关系",
             "summary": "向身边道侣赠送其喜欢的灵植",
@@ -110,7 +110,7 @@ async def gift_companion(user_id: str, message: str, message_context: MessageCon
     cmd="邀约",
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "关系",
             "summary": "邀约好感圆满的道侣同行",
@@ -144,7 +144,7 @@ async def invite_companion(user_id: str, message: str, message_context: MessageC
     cmd="暂别",
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "关系",
             "summary": "让当前同行道侣返回其原本所在地",
