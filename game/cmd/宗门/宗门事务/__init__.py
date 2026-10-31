@@ -1,4 +1,4 @@
-"""玩家宗门关系命令。"""
+"""宗门事务：玩家宗门关系命令。"""
 
 from __future__ import annotations
 
