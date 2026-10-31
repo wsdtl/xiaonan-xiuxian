@@ -168,7 +168,20 @@ def overview(
     )
     if primary_pairs:
         builder.section("属性", icon="game.swords")
-        _append_pairs(builder, primary_pairs)
+        basic = tuple(
+            (name, _display_stat(name, value))
+            for name, value in primary_pairs
+            if name in ("攻击", "防御", "速度")
+        )
+        if basic:
+            builder.row(*basic)
+        rest = tuple(
+            (name, value)
+            for name, value in primary_pairs
+            if name not in ("攻击", "防御", "速度")
+        )
+        if rest:
+            _append_pairs(builder, rest)
     secondary = tuple(
         item
         for item in character.attributes
