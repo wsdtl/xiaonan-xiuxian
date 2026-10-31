@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from game.app import current_game_services
-from game.features.jiaoyi import TradeFeatureError, TradePurchaseCommand
+from game.features.jiaoyi import TradeAction, TradeFeatureError, TradePurchaseCommand
 
 from game.features.presentation import ItemRefError, parse_item_and_grade
 
@@ -16,14 +16,14 @@ from typing import Any
 
 
 @GameCommand.command(
-    cmd="交易",
+    cmd="当地商城",
     metadata={
         "scope": "专属",
         "guard_rule": "空闲或活动中",
         "help": {
             "category": "行动",
             "summary": "查看当前位置货架",
-            "usage": ("交易", "交易 类别", "交易 类别 页码"),
+            "usage": ("当地商城", "当地商城 类别", "当地商城 类别 页码"),
             "side_effect": "只读查询，不消耗灵石",
             "order": 55,
         },
@@ -34,20 +34,35 @@ async def inspect_trade(user_id: str, message: str, manager: Any) -> None:
     try:
         entry = await feature.enter_query(user_id, message)
     except TradeFeatureError as exc:
+        if str(exc).startswith("当前货架没有这一类商品"):
+            actions = tuple(
+                TradeAction(
+                    f"trade.category.{index}",
+                    category.category,
+                    f"当地商城 {category.category}",
+                    "callback",
+                    "secondary",
+                )
+                for index, category in enumerate(
+                    (await feature.overview(user_id)).categories, start=1
+                )
+            )
+        else:
+            actions = feature.format_actions()
         await send_game_reply(
             reply.error(
                 feature,
                 str(exc),
-                feature.format_actions(),
-                command="交易",
+                actions,
+                command="当地商城",
             ),
-            title="交易",
+            title="当地商城",
         )
         return
     if entry.kind == "overview" and entry.overview is not None:
-        await send_game_reply(reply.overview(feature, entry.overview), title="交易")
+        await send_game_reply(reply.overview(feature, entry.overview), title="当地商城")
     elif entry.kind == "page" and entry.page is not None:
-        await send_game_reply(reply.page(feature, entry.page), title="交易")
+        await send_game_reply(reply.page(feature, entry.page), title="当地商城")
 
 
 @GameCommand.command(

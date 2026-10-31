@@ -22,17 +22,13 @@ def overview(feature: TradeFeature, value: TradeOverview) -> DocumentMessage:
             feature.copy("总览", "标题", {"地点": value.location_name}),
             icon="game.bag",
         )
-        .field(
-            feature.copy("总览", "货币"),
-            M.text(value.spirit_stones, tone="cultivation"),
-        )
     )
     for category in value.categories:
         builder.line(
-            M.command(category.category, f"交易 {category.category}"),
+            M.command(category.category, f"当地商城 {category.category}"),
             f" · {category.product_count}项",
         )
-    return builder.small(feature.copy("总览", "说明")).build()
+    return builder.build()
 
 
 def page(feature: TradeFeature, value: TradePage) -> DocumentMessage:
@@ -59,7 +55,7 @@ def page(feature: TradeFeature, value: TradePage) -> DocumentMessage:
                 f"查看 {product.name}|购买 {product.grade_name}{product.name}",
                 submit=False,
             ),
-            f" · {product.unit_price}灵石 · {product.category}",
+            f" · {product.unit_price}灵石",
         )
     actions: list[Action] = []
     if value.page > 1:
@@ -67,7 +63,7 @@ def page(feature: TradeFeature, value: TradePage) -> DocumentMessage:
             Action(
                 "trade.previous",
                 "上一页",
-                f"交易 {value.category} {value.page - 1}",
+                f"当地商城 {value.category} {value.page - 1}",
                 behavior="callback",
                 style="secondary",
             )
@@ -77,7 +73,7 @@ def page(feature: TradeFeature, value: TradePage) -> DocumentMessage:
             Action(
                 "trade.next",
                 "下一页",
-                f"交易 {value.category} {value.page + 1}",
+                f"当地商城 {value.category} {value.page + 1}",
                 behavior="callback",
                 style="secondary",
             )
@@ -85,8 +81,8 @@ def page(feature: TradeFeature, value: TradePage) -> DocumentMessage:
     actions.append(
         Action(
             "trade.home",
-            "返回交易",
-            "交易",
+            "返回当地商城",
+            "当地商城",
             behavior="callback",
             style="secondary",
         )
@@ -98,7 +94,6 @@ def purchased(feature: TradeFeature, value: TradePurchaseResult) -> DocumentMess
     return (
         M.document()
         .section(feature.copy("购买", "标题"), icon="game.bag")
-        .line(M.status("购买完成", tone="positive"))
         .line(
             *linked_name_line(
                 feature.copy(
@@ -117,9 +112,15 @@ def purchased(feature: TradeFeature, value: TradePurchaseResult) -> DocumentMess
             (feature.copy("购买", "花费"), M.text(value.total_price, tone="warning")),
             ("剩余灵石", M.text(value.spirit_stones_after, tone="cultivation")),
         )
-        .field(
-            feature.copy("购买", "余量", {"存入位置": value.product.category}),
-            value.delivery_after,
+        .line(
+            feature.copy(
+                "购买",
+                "余量",
+                {
+                    "前": max(0, value.delivery_after - value.quantity),
+                    "后": value.delivery_after,
+                },
+            )
         )
         .build()
     )
@@ -133,7 +134,6 @@ def error(
     command: str,
 ) -> DocumentMessage:
     builder = M.document().section(feature.copy("错误", "标题"), icon="game.pin_doc")
-    builder.line(M.status(feature.copy("错误", command), tone="danger"))
     format_lines(builder, sentence(message))
     hint = feature.copy("错误", "格式")
     # 正文已经是这句格式文案时别再补一遍：同一句话印两遍就是零信息。

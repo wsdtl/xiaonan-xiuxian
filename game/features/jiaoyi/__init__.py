@@ -8,10 +8,11 @@ from game.core.trade import (
     TradePurchaseResult,
 )
 
-from .contracts import TradeFeatureError
+from .contracts import TradeAction, TradeFeatureError
 from .service import TradeFeature
 
 __all__ = [
+    "TradeAction",
     "TradeFeature",
     "TradeFeatureError",
     "TradeOverview",
