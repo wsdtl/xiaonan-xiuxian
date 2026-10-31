@@ -136,7 +136,6 @@ def settlement(
     copy: OreGatheringCopy,
     feature: OreGatheringFeature,
     value: GatheringSettlement,
-    actions: tuple[OreGatheringAction, ...],
 ) -> DocumentMessage:
     builder = (
         M.document()
@@ -192,7 +191,7 @@ def settlement(
                 builder.item(index, *_item_parts(feature, item))
         else:
             builder.line(M.status("无", tone="muted"), " ", text(copy, "用户", "无"))
-    return builder.actions(message_actions(actions)).build()
+    return builder.build()
 
 
 def _item_parts(feature: OreGatheringFeature, item: GatheredItem) -> tuple[object, ...]:

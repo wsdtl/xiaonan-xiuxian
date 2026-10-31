@@ -49,6 +49,7 @@ async def _render(
 @GameCommand.fullmatch(
     cmd="闭关",
     metadata={
+        "hosting": {"activity": "闭关", "phase": "start"},
         "scope": "专属",
         "guard_rule": "已创建",
         "help": {
@@ -67,6 +68,7 @@ async def retreat(user_id: str, message_context: MessageContext) -> None:
 @GameCommand.fullmatch(
     cmd="出关",
     metadata={
+        "hosting": {"activity": "闭关", "phase": "end"},
         "scope": "专属",
         "guard_rule": "已创建",
         "help": {

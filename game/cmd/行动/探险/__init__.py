@@ -48,6 +48,7 @@ async def _render(
 @GameCommand.fullmatch(
     cmd="探险",
     metadata={
+        "hosting": {"activity": "探险", "phase": "start"},
         "scope": "专属",
         "guard_rule": "已创建",
         "help": {
@@ -64,8 +65,9 @@ async def exploration(user_id: str, message_context: MessageContext) -> None:
 
 
 @GameCommand.fullmatch(
-    cmd="结束探险",
+    cmd=("结束探险", "探险结束"),
     metadata={
+        "hosting": {"activity": "探险", "phase": "end"},
         "scope": "专属",
         "guard_rule": "已创建",
         "help": {

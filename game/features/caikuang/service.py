@@ -125,9 +125,6 @@ class OreGatheringFeature:
     def progress_actions(self, can_end: bool) -> tuple[OreGatheringAction, ...]:
         return actions(self._buttons, "进度", {"可以结束"} if can_end else set())
 
-    def settlement_actions(self) -> tuple[OreGatheringAction, ...]:
-        return actions(self._buttons, "总结", set())
-
     def item_name(self, item_id: str) -> str:
         """只取名字（不带品级），给「查看」这类联动当参数用。"""
         item = self._data.entity("基础物品", item_id)

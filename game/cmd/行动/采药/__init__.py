@@ -39,12 +39,7 @@ async def _render(
         )
     elif entry.kind == "settlement" and entry.settlement is not None:
         await send_game_reply(
-            reply.settlement(
-                feature.copy(),
-                feature,
-                entry.settlement,
-                feature.settlement_actions(),
-            )
+            reply.settlement(feature.copy(), feature, entry.settlement)
         )
 
 
