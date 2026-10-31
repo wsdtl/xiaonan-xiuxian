@@ -32,8 +32,14 @@ def fanben_result(feature: FanbenFeature, value: FanbenResult) -> DocumentMessag
         .section(value.name, icon="game.role")
         .line(M.status("返本完成", tone="positive"))
         .row(
-            ("原种族", value.race_before),
-            ("现种族", M.text(value.race_after, tone="emphasis")),
+            (
+                "原种族",
+                M.command(value.race_before, f"种族 {value.race_before}"),
+            ),
+            (
+                "现种族",
+                M.command(value.race_after, f"种族 {value.race_after}"),
+            ),
         )
         .small(
             feature.copy(
