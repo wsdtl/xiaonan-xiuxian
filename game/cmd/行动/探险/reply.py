@@ -23,6 +23,7 @@ from game.features.tanxian import (
 from launch.paths import public_url
 
 from ...actions import message_actions
+from ...character_overview import _resource_fields
 from ...presentation import duration, span
 
 
@@ -242,7 +243,8 @@ def settlement_summary(
             )
         for character in user.characters:
             title = text(copy, "用户", "道侣" if character.companion else "人物")
-            builder.section(f"{title} · {character.name}", icon="game.role").row(
+            builder.section(f"{title} · {character.name}", icon="game.role")
+            builder.row(
                 (
                     "状态",
                     M.status(
@@ -251,53 +253,69 @@ def settlement_summary(
                     ),
                 ),
                 (
-                    text(copy, "用户", "最终血气"),
-                    M.text(_resource(character.health), tone="health"),
+                    text(copy, "用户", "武器经验"),
+                    M.text(f"+{character.weapon_experience}", tone="positive"),
                 ),
-            ).field(
-                text(copy, "用户", "最终精神"),
-                M.text(_resource(character.spirit), tone="spirit"),
-            ).field(
-                text(copy, "用户", "武器经验"),
-                M.text(f"+{character.weapon_experience}", tone="positive"),
             )
-            if character.injury_changes:
-                builder.field(
-                    text(copy, "用户", "伤势变化"),
-                    "、".join(
-                        f"{name} {before}→{after}"
-                        for name, before, after in character.injury_changes
-                    ),
-                )
+            _resource_fields(
+                builder,
+                (
+                    ("血气", character.health),
+                    ("精神", character.spirit),
+                    ("神魂", character.soul),
+                ),
+                {
+                    "血气上限": character.health_max,
+                    "精神上限": character.spirit_max,
+                    "神魂上限": character.soul_max,
+                },
+            )
             if character.injuries:
-                builder.field(
-                    text(copy, "用户", "当前伤势"),
-                    "、".join(
-                        f"{name}×{stacks}"
-                        for name, stacks in character.injuries
-                    ),
+                builder.section(
+                    text(copy, "用户", "当前伤势"), icon="game.blood_drop"
                 )
-        if user.consumed:
-            builder.field(
-                text(copy, "用户", "消耗"),
-                "、".join(
-                    f"{feature.item_label(item_id, grade_id)} × {quantity}"
-                    for item_id, grade_id, quantity in user.consumed
-                ),
+                for name, stacks in character.injuries:
+                    builder.line(
+                        M.command(
+                            f"{name} × {stacks}",
+                            f"查看 {name}",
+                        )
+                    )
+            else:
+                builder.inline_section(
+                    text(copy, "用户", "当前伤势"),
+                    M.status("无", tone="positive"),
+                    icon="game.blood_drop",
+                )
+    consumed: dict[tuple[str, str], int] = {}
+    drops: dict[tuple[str, str], int] = {}
+    for user in value.users:
+        for item_id, grade_id, quantity in user.consumed:
+            key = (item_id, grade_id)
+            consumed[key] = consumed.get(key, 0) + quantity
+        for item_id, grade_id, quantity in user.drops:
+            key = (item_id, grade_id)
+            drops[key] = drops.get(key, 0) + quantity
+    if consumed:
+        builder.section(text(copy, "总结", "队伍消耗"), icon="game.bag")
+        for (item_id, grade_id), quantity in sorted(consumed.items()):
+            label = feature.item_label(item_id, grade_id)
+            builder.line(
+                M.command(label, f"查看 {label}"),
+                f" × {quantity}",
             )
-        if user.drops:
+    if drops or value.total_spirit_stones:
+        builder.section(text(copy, "总结", "队伍所得"), icon="game.bag")
+        if value.total_spirit_stones:
             builder.field(
-                text(copy, "用户", "所得"),
-                f"{text(copy, '用户', '灵石')} {user.spirit_stones}、"
-                + "、".join(
-                    f"{feature.item_label(item_id, grade_id)} × {quantity}"
-                    for item_id, grade_id, quantity in user.drops
-                ),
+                text(copy, "用户", "灵石"),
+                M.text(value.total_spirit_stones, tone="cultivation"),
             )
-        elif user.spirit_stones:
-            builder.field(
-                text(copy, "用户", "所得"),
-                f"{text(copy, '用户', '灵石')} {user.spirit_stones}",
+        for (item_id, grade_id), quantity in sorted(drops.items()):
+            label = feature.item_label(item_id, grade_id)
+            builder.line(
+                M.command(label, f"查看 {label}"),
+                f" × {quantity}",
             )
     return builder.build()
 

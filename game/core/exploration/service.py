@@ -414,6 +414,9 @@ class ExplorationService:
                 "血气": _initial_resource(combatant, "血气"),
                 "精神": _initial_resource(combatant, "精神"),
                 "神魂": _initial_resource(combatant, "神魂"),
+                "血气上限": float(combatant.attributes.get("血气上限", 0)),
+                "精神上限": float(combatant.attributes.get("精神上限", 0)),
+                "神魂上限": float(combatant.attributes.get("神魂上限", 0)),
                 "存活": _initial_resource(combatant, "血气") > 0
                 and _initial_resource(combatant, "神魂") > 0,
                 "武器经验": 0,
@@ -1542,6 +1545,10 @@ def _combatant_result(value: CombatantResult) -> dict[str, object]:
         "编组身份": value.group_role,
         "血气": value.health,
         "精神": value.spirit,
+        "神魂": value.soul,
+        "血气上限": float(value.attributes.get("血气上限", 0)),
+        "精神上限": float(value.attributes.get("精神上限", 0)),
+        "神魂上限": float(value.attributes.get("神魂上限", value.soul_max)),
         "存活": value.alive,
         "消耗": dict(value.consumed_items),
     }
@@ -1704,6 +1711,7 @@ def _user_summary(value: Mapping[str, object]) -> ExplorationUserSummary:
             bool(raw.get("道侣")),
             float(_number(raw.get("血气"), "角色.血气")),
             float(_number(raw.get("精神"), "角色.精神")),
+            float(_number(raw.get("神魂", 0), "角色.神魂")),
             bool(raw.get("存活")),
             _nonnegative_int(raw.get("武器经验"), "角色.武器经验"),
             tuple(
@@ -1731,6 +1739,9 @@ def _user_summary(value: Mapping[str, object]) -> ExplorationUserSummary:
                     )
                 )
             ),
+            health_max=float(_number(raw.get("血气上限", 0), "角色.血气上限")),
+            spirit_max=float(_number(raw.get("精神上限", 0), "角色.精神上限")),
+            soul_max=float(_number(raw.get("神魂上限", 0), "角色.神魂上限")),
         )
         for raw in (
             _mapping(item, "角色[]")
