@@ -40,7 +40,6 @@ def overview(
     builder = (
         M.document()
         .section(f"{name} · 炼丹", icon="game.box")
-        .field(text(copy, "总览", "设施"), name)
         .line(text(copy, "总览", "引言", {"设施": name}))
         .section(text(copy, "总览", "分类"), icon="game.bag")
     )
@@ -73,14 +72,15 @@ def recipe_list(
     name = value.facility.name if value.facility else "随身"
     builder = (
         M.document()
-        .section(name, icon="game.box")
-        .field(text(copy, "列表", "设施"), name)
-        .section(value.category, icon="game.bag")
+        .section(f"{name} · {value.category}", icon="game.box")
     )
     for index, entry in enumerate(value.entries, start=1):
         builder.item(
             index,
-            M.command(M.text(entry.recipe.medicine_name), f"查看 {entry.recipe.medicine_name}"),
+            M.command(
+                M.text(entry.recipe.medicine_name),
+                f"查看 {entry.recipe.medicine_name}|炼丹 {entry.recipe.medicine_name}",
+            ),
             f" · 材料 {len(entry.recipe.materials)} 项",
         )
     builder.small(
@@ -98,7 +98,6 @@ def preview(
     builder = (
         M.document()
         .section(name, icon="game.box")
-        .field(text(copy, "预览", "设施"), name)
         .section(value.recipe.medicine_name, icon="game.bag")
         .row(
             (
@@ -140,12 +139,14 @@ def completed(
         M.document()
         .inline_section("结果", M.status("完成", tone="positive"), icon="game.pill")
         .section(name, icon="game.box")
-        .field(text(copy, "完成", "设施"), name)
         .line(text(copy, "完成", "过程", {"设施": name}))
         .section(text(copy, "完成", "所得"), icon="game.bag")
-        .field(
-            f"{preview_value.medicine_grade_name}{preview_value.recipe.medicine_name}",
-            f"纳戒数量 {value.quantity_after}",
+        .line(
+            M.command(
+                f"{preview_value.medicine_grade_name}{preview_value.recipe.medicine_name}",
+                f"查看 {preview_value.recipe.medicine_name}",
+            ),
+            f" · 纳戒数量 {value.quantity_before}->{value.quantity_after}",
         )
     )
     if value.treasure_activation is not None:
