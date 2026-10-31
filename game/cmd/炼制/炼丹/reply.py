@@ -39,7 +39,7 @@ def overview(
     name = _facility(value)
     builder = (
         M.document()
-        .section(f"{name} · 炼丹", icon="game.box")
+        .section(f"炼丹 · {name}", icon="game.box")
         .line(text(copy, "总览", "引言", {"设施": name}))
         .section(text(copy, "总览", "分类"), icon="game.bag")
     )
@@ -70,7 +70,7 @@ def recipe_list(
     actions: tuple[AlchemyAction, ...],
 ) -> DocumentMessage:
     name = value.facility.name if value.facility else "随身"
-    title = f"{name} · 炼丹 · {value.category}"
+    title = f"炼丹 · {name} · {value.category}"
     if value.page_count > 1:
         title += f" · 第{value.page}/{value.page_count}页"
     builder = M.document().section(title, icon="game.box")
@@ -94,7 +94,7 @@ def preview(
     name = _facility(value)
     builder = (
         M.document()
-        .section(f"{name} · 炼丹", icon="game.box")
+        .section(f"炼丹 · {name}", icon="game.box")
         .line(text(copy, "总览", "引言", {"设施": name}))
     )
     if value.can_refine:
@@ -140,7 +140,7 @@ def completed(
     builder = (
         M.document()
         .inline_section("结果", M.status("完成", tone="positive"), icon="game.pill")
-        .section(f"{name} · 炼丹", icon="game.box")
+        .section(f"炼丹 · {name}", icon="game.box")
         .line(text(copy, "完成", "过程", {"设施": name}))
         .section(text(copy, "完成", "所得"), icon="game.bag")
         .line(
