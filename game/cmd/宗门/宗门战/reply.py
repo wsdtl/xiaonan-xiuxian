@@ -98,7 +98,7 @@ def history(feature: SectWarFeature, value: SectWarHistoryPage) -> DocumentMessa
         ).line(
             feature.text("查看", "战书"),
             "：",
-            M.command(M.text(entry.war_id), f"宗门战况 {entry.war_id}"),
+            M.command(M.text(entry.war_id), f"宗门战 战况 {entry.war_id}"),
         )
     # 只有一页就不报页码。
     if value.page_count > 1:

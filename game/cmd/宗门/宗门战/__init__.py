@@ -29,6 +29,11 @@ async def _view(user_id: str, message_context: MessageContext, raw: str) -> None
             await send_game_reply(reply.view(feature, await method(user_id, message_context.request_id)))
             return
         parts = raw.split()
+        if len(parts) == 2 and parts[0] == "战况":
+            await send_game_reply(
+                reply.view(feature, await feature.view(user_id, parts[1]))
+            )
+            return
         if len(parts) == 2 and parts[1].isdecimal() and int(parts[1]) > 0:
             value = await feature.challenge(user_id, parts[0], int(parts[1]), message_context.request_id)
             await send_game_reply(reply.view(feature, value))
@@ -67,6 +72,7 @@ async def _view(user_id: str, message_context: MessageContext, raw: str) -> None
                 "宗门战 接受",
                 "宗门战 拒绝",
                 "宗门战 撤回",
+                "宗门战 战况 战报编号",
             ),
             "side_effect": "约战扣本宗押注；接受后立即开战；不改变战报入口",
             "order": 1,
