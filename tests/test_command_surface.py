@@ -15,9 +15,9 @@ def _load(relative: str):
 
 def test_root_surface_has_no_old_entrypoints() -> None:
     create_app()
-    for command in ("探险", "结束探险", "闭关", "出关", "采药", "采矿", "宗门战", "炼丹", "炼丹目录", "炼器", "炼器目录", "炼阵", "炼阵目录"):
+    for command in ("探险", "结束探险", "闭关", "出关", "采药", "采药结束", "采药结果", "采矿", "采矿结束", "采矿结果", "宗门战", "炼丹", "炼丹目录", "炼器", "炼器目录", "炼阵", "炼阵目录"):
         assert help_registry.find(command) is not None, command
-    for command in ("开始探险", "探险进度", "探险结果", "探始", "探终", "开始闭关", "闭关开始", "闭关进度", "闭关结束", "闭关结果", "闭始", "闭终", "开始采药", "开始采矿", "接战", "拒战", "锁阵", "开丹炉", "开炉", "阵法审查"):
+    for command in ("开始探险", "探险进度", "探险结果", "探始", "探终", "开始闭关", "闭关开始", "闭关进度", "闭关结束", "闭关结果", "闭始", "闭终", "采药进度", "采矿进度", "开始采药", "开始采矿", "接战", "拒战", "锁阵", "开丹炉", "开炉", "阵法审查"):
         assert help_registry.find(command) is None, command
 
 
@@ -60,3 +60,14 @@ def test_exploration_buttons_use_registered_commands() -> None:
     assert commands <= {"探险", "结束探险", "帮助 探险"}
     assert "探险" in commands
     assert "结束探险" in commands
+
+
+def test_gathering_buttons_use_three_root_commands() -> None:
+    for name in ("采药", "采矿"):
+        buttons = _load(f"data/玩法/行动/{name}/展示/按钮.json")
+        commands = {str(row["命令"]) for row in buttons}
+        assert f"{name}" in commands
+        assert f"{name}结束" in commands
+        assert f"{name}结果 {{上一页}}" in commands
+        assert f"{name}结果 {{下一页}}" in commands
+        assert not any("进度" in command for command in commands)
