@@ -50,7 +50,6 @@ _STATE_TYPES = frozenset(
         "cultivation_reserve",
         "law_reserve",
         "formation_reserve",
-        "knowledge",
     }
 )
 _CULTIVATION_RESERVE_CATEGORIES = frozenset({"真意", "气机"})
@@ -1029,7 +1028,7 @@ class AssetService:
             return self._law_entry(snapshot, category, content_id, value)
         if state_type == "formation_reserve":
             return self._formation_entry(snapshot, category, content_id, value)
-        return self._knowledge_entry(snapshot, category, content_id)
+        raise AssetStateError(f"纳戒未登记状态类型：{state_type}")
 
     def _inventory_entry(
         self,
@@ -1178,24 +1177,6 @@ class AssetService:
                 (str(field), str(raw))
                 for field, raw in _mapping(value.get("灵宝效果", {}), "阵藏.灵宝效果").items()
             ),
-        )
-
-    def _knowledge_entry(
-        self, snapshot: StateSnapshot, category: str, content_id: str
-    ) -> AssetEntry:
-        number_category, _ = self._number_identity(content_id)
-        if not number_category.endswith("丹药"):
-            raise AssetStateError(f"所学包含非丹药编号：{content_id}")
-        _expect_key(snapshot, content_id)
-        name = _entity_name(self._data, "丹药", content_id)
-        subcategory = self._match_subcategory(category, "编号类别", number_category)
-        return AssetEntry(
-            category,
-            subcategory,
-            content_id,
-            snapshot.address.state_key,
-            name,
-            updated_at=snapshot.updated_at,
         )
 
     def _load_prefixes(self) -> None:

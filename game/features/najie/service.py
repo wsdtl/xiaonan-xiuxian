@@ -70,8 +70,6 @@ class NajieFeature:
         snapshot = await self._snapshot(user_id)
         normalized = str(leaf_name or "").strip()
         for category in snapshot.categories:
-            if category.name == "所学":
-                continue
             for subcategory in category.subcategories:
                 if subcategory.name == normalized:
                     return await self.page(
@@ -80,7 +78,6 @@ class NajieFeature:
         available = "、".join(
             subcategory.name
             for category in snapshot.categories
-            if category.name != "所学"
             for subcategory in category.subcategories
         )
         raise NajieQueryError(
@@ -98,8 +95,6 @@ class NajieFeature:
             tuple(
                 _category_summary(snapshot, category)
                 for category in snapshot.categories
-                # 丹药已合并为同一实体，所学只是旧的处方知识，不再作为纳戒分类展示。
-                if category.name != "所学"
             )
         )
 
