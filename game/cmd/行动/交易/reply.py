@@ -23,12 +23,19 @@ def overview(feature: TradeFeature, value: TradeOverview) -> DocumentMessage:
             icon="game.bag",
         )
     )
-    for category in value.categories:
-        builder.line(
-            M.command(category.category, f"当地商城 {category.category}"),
-            f" · {category.product_count}项",
+    actions: list[Action] = []
+    for index, category in enumerate(value.categories, start=1):
+        builder.line(category.category, f" · {category.product_count}项")
+        actions.append(
+            Action(
+                f"trade.category.{index}",
+                category.category,
+                f"当地商城 {category.category}",
+                behavior="callback",
+                style="secondary",
+            )
         )
-    return builder.build()
+    return builder.actions(actions).build()
 
 
 def page(feature: TradeFeature, value: TradePage) -> DocumentMessage:
