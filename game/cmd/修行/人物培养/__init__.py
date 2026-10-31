@@ -20,13 +20,13 @@ from typing import Any
     cmd=("突破", "人物突破"),
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "修行",
             "summary": "消耗对应突破丹为人物突破境界",
             "usage": ("突破 小还丹", "突破 丹药编号或名称",),
             "side_effect": "消耗纳戒中最低品级的一枚对应突破丹；须当前境界已满级且该境界还没突破过，突破抬高意境阶上限时会顺带发道行",
-            "order": 30,
+            "order": 32,
         },
     },
 )

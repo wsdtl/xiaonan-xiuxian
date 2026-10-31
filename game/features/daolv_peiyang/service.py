@@ -84,7 +84,9 @@ class CompanionCultivationFeature:
             if not ready:
                 raise RuntimeError(f"{label}必须先于道侣培养玩法启动")
         dataset = self._data.dataset("培养展示")
-        self._copy = require_mapping(dataset.get("文本"), "玩法/培养/展示/文本.json")
+        self._copy = require_mapping(
+            dataset.get("文本"), "玩法/修行/人物培养/展示/文本.json"
+        )
         require_mapping(self._copy.get("道侣"), "培养文本.道侣")
         require_mapping(self._copy.get("突破"), "培养文本.突破")
         require_mapping(self._copy.get("覆炼"), "培养文本.覆炼")
@@ -180,6 +182,28 @@ class CompanionCultivationFeature:
     ) -> CompanionBreakthroughResult:
         self._require_initialized()
         medicine = self._resolve_item(request.medicine, "丹药")
+        committed = await self._database.committed_transaction(
+            request.user_id, request.request_id
+        )
+        if committed is not None:
+            if committed.receipt.business_type != "道侣突破":
+                raise CompanionCultivationConflictError("请求编号已经用于其他操作")
+            payload = require_mapping(committed.payload, "道侣突破回执")
+            if str(payload.get("丹药编号") or "") != medicine.item_id:
+                raise CompanionCultivationConflictError("请求编号已经用于其他突破")
+            try:
+                active = await self._companion.active_instance(request.user_id)
+                if str(payload.get("道侣编号") or "") != active.instance.companion_id:
+                    raise CompanionCultivationConflictError("同行道侣已经发生变化")
+                view = await self.inspect(request.user_id)
+            except CompanionStateError as exc:
+                raise CompanionCultivationFeatureError(str(exc)) from exc
+            return CompanionBreakthroughResult(
+                view,
+                medicine.name,
+                str(payload.get("丹药品级") or ""),
+                True,
+            )
         try:
             stack = await self._lowest_inventory_stack(
                 request.user_id, medicine.item_id
@@ -197,7 +221,11 @@ class CompanionCultivationFeature:
                     request.request_id,
                     "道侣突破",
                     inventory_plan.operations + plan.operations,
-                    {"道侣编号": plan.companion_id, "丹药编号": medicine.item_id},
+                    {
+                        "道侣编号": plan.companion_id,
+                        "丹药编号": medicine.item_id,
+                        "丹药品级": stack.grade.name,
+                    },
                 )
             )
             view = await self.inspect(request.user_id)
@@ -221,6 +249,31 @@ class CompanionCultivationFeature:
     async def forge_law(self, request: CompanionLawRequest) -> CompanionLawResult:
         self._require_initialized()
         law_id = self._resolve_entity("器律", request.law)
+        committed = await self._database.committed_transaction(
+            request.user_id, request.request_id
+        )
+        if committed is not None:
+            if committed.receipt.business_type != "道侣覆炼":
+                raise CompanionCultivationConflictError("请求编号已经用于其他操作")
+            payload = require_mapping(committed.payload, "道侣覆炼回执")
+            if (
+                str(payload.get("器律编号") or "") != law_id
+                or int(payload.get("孔位") or 0) != request.slot
+            ):
+                raise CompanionCultivationConflictError("请求编号已经用于其他覆炼")
+            try:
+                active = await self._companion.active_instance(request.user_id)
+                if str(payload.get("道侣编号") or "") != active.instance.companion_id:
+                    raise CompanionCultivationConflictError("同行道侣已经发生变化")
+                view = await self.inspect(request.user_id)
+            except CompanionStateError as exc:
+                raise CompanionCultivationFeatureError(str(exc)) from exc
+            law_name = str(payload.get("器律名称") or "").strip()
+            if not law_name:
+                law_name = str(
+                    self._data.entity("器律", law_id).get("名称") or law_id
+                )
+            return CompanionLawResult(view, law_name, request.slot, True)
         try:
             plan = await self._companion.plan_weapon_law(
                 request.user_id, law_id=law_id, slot=request.slot
@@ -237,6 +290,7 @@ class CompanionCultivationFeature:
                     {
                         "道侣编号": plan.companion_id,
                         "器律编号": law_id,
+                        "器律名称": plan.law_name,
                         "孔位": request.slot,
                     },
                 )

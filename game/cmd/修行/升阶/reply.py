@@ -91,7 +91,7 @@ def error(copy: Mapping[str, str], message: str, command: str) -> DocumentMessag
         M.document()
         .section(_text(copy, "标题"), icon="game.pin_doc")
         .line(M.text(message, tone="danger"))
-        .small(f"写法：{command}")
+        .small(command)
         .build()
     )
 

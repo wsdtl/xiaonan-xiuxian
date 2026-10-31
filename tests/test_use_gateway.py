@@ -51,6 +51,22 @@ def _seed_card(services, user_id: str) -> None:
     )
 
 
+def test_gateway_replays_card_execution(services) -> None:
+    user_id = "use-gateway-replay"
+    _seed_card(services, user_id)
+    gateway = services.features.shiyong
+    plan = asyncio.run(
+        gateway.plan(
+            UseRequest(user_id, "use-gateway-replay-card", "400001", grade="01")
+        )
+    )
+    assert isinstance(plan, UsePlan)
+    first = asyncio.run(gateway.execute(plan, "", 1))
+    second = asyncio.run(gateway.execute(plan, "", 1))
+    assert first.result.replayed is False
+    assert second.result.replayed is True
+
+
 def test_gateway_executes_card_and_redirects(services) -> None:
     user_id = "use-gateway-e2e"
     _seed_card(services, user_id)

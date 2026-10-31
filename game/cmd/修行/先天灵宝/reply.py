@@ -22,23 +22,29 @@ def view(feature: InnateTreasureFeature, result: InnateTreasureView) -> Document
     builder = M.document()
     if result.active is None:
         builder.section(feature.copy("当前执掌"), icon="game.seed").line(
-            M.status("未执掌", tone="muted"), " ", feature.copy("未执掌")
+            M.status(feature.copy("状态未执掌"), tone="muted"),
+            " ",
+            feature.copy("未执掌"),
         )
     else:
         builder.section(feature.copy("当前执掌"), icon="game.seed").line(
-            M.status("已执掌", tone="positive")
+            M.status(feature.copy("状态已执掌"), tone="positive")
         )
-        _append_treasure(builder, result.active)
+        _append_treasure(builder, result.active, feature)
     builder.section(feature.copy("灵宝谱"), icon="game.bag")
     if not result.owned:
-        builder.line(M.status("空", tone="muted"), " ", feature.copy("未得"))
+        builder.line(
+            M.status(feature.copy("状态空"), tone="muted"),
+            " ",
+            feature.copy("未得"),
+        )
     else:
         for index, treasure in enumerate(result.owned, start=1):
             builder.item(
                 index,
                 M.command(
                     M.text(treasure.name),
-                    f"查看 {treasure.name}",
+                    f"查看 {treasure.treasure_id}",
                 ),
                 f" · {treasure.authority}",
             )
@@ -60,7 +66,7 @@ def catalog(feature: InnateTreasureFeature, result: InnateTreasureView) -> Docum
     for index, treasure in enumerate(result.owned, start=1):
         builder.item(
             index,
-            M.command(M.text(treasure.name), f"查看 {treasure.name}"),
+            M.command(M.text(treasure.name), f"查看 {treasure.treasure_id}"),
         )
         builder.small(f"· {feature.copy('谱行权柄')}：{treasure.authority}")
         builder.small(f"· {feature.copy('谱行加成')}：{_effect(treasure)}")
@@ -87,17 +93,19 @@ def error(
     )
 
 
-def _append_treasure(builder: DocumentBuilder, treasure: InnateTreasure) -> None:
+def _append_treasure(
+    builder: DocumentBuilder, treasure: InnateTreasure, feature: InnateTreasureFeature
+) -> None:
     builder.field(
-        "名称",
+        feature.copy("名称"),
         M.command(
             M.text(treasure.name),
-            f"查看 {treasure.name}",
+            f"查看 {treasure.treasure_id}",
         ),
     )
-    builder.field("权柄", treasure.authority)
-    builder.field("说明", treasure.description)
-    builder.field("规则权柄", _effect(treasure))
+    builder.field(feature.copy("权柄"), treasure.authority)
+    builder.field(feature.copy("说明"), treasure.description)
+    builder.field(feature.copy("效果"), _effect(treasure))
 
 
 def _effect(treasure: InnateTreasure) -> str:

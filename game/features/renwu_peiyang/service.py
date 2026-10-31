@@ -210,6 +210,35 @@ class CharacterCultivationFeature:
     async def equip(self, request: CharacterEquipRequest) -> CharacterEquipResult:
         self._require_initialized()
         content_id = self._resolve_entity(request.category, request.content)
+        committed = await self._database.committed_transaction(
+            request.user_id, request.request_id
+        )
+        if committed is not None:
+            if committed.receipt.business_type != "人物装配":
+                raise CharacterCultivationConflictError("请求编号已经用于其他操作")
+            payload = require_mapping(committed.payload, "人物装配回执")
+            if (
+                str(payload.get("类别") or "") != request.category
+                or str(payload.get("编号") or "") != content_id
+                or str(payload.get("品级") or "") != request.grade
+                or int(payload.get("槽位") or 0) != request.slot
+            ):
+                raise CharacterCultivationConflictError("请求编号已经用于其他装配")
+            try:
+                profile = await self._character.profile(request.user_id)
+            except CharacterStateError as exc:
+                raise CharacterCultivationFeatureError(str(exc)) from exc
+            content_name = str(payload.get("名称") or "").strip()
+            if not content_name:
+                content_name = self._entity_name(request.category, content_id)
+            return CharacterEquipResult(
+                profile,
+                request.category,
+                request.slot,
+                content_name,
+                True,
+                _activation_from(payload.get("灵宝")),
+            )
         try:
             plan = await self._character.plan_equip(
                 request.user_id,
@@ -255,6 +284,8 @@ class CharacterCultivationFeature:
                         "编号": plan.content_id,
                         "品级": plan.grade_id,
                         "槽位": plan.slot,
+                        "名称": plan.content_name,
+                        "灵宝": _activation_value(activation),
                     },
                 )
             )
@@ -277,6 +308,27 @@ class CharacterCultivationFeature:
     ) -> CharacterBreakthroughResult:
         self._require_initialized()
         medicine_id = self._resolve_medicine(request.medicine)
+        committed = await self._database.committed_transaction(
+            request.user_id, request.request_id
+        )
+        if committed is not None:
+            if committed.receipt.business_type != "人物突破":
+                raise CharacterCultivationConflictError("请求编号已经用于其他操作")
+            payload = require_mapping(committed.payload, "人物突破回执")
+            if str(payload.get("丹药编号") or "") != medicine_id:
+                raise CharacterCultivationConflictError("请求编号已经用于其他突破")
+            try:
+                profile = await self._character.profile(request.user_id)
+            except CharacterStateError as exc:
+                raise CharacterCultivationFeatureError(str(exc)) from exc
+            return CharacterBreakthroughResult(
+                profile,
+                self._medicine_name(medicine_id),
+                str(payload.get("丹药品级") or ""),
+                str(payload.get("突破后境界") or profile.realm_name),
+                True,
+                _activation_from(payload.get("灵宝")),
+            )
         try:
             stack = await self._lowest_inventory_stack(
                 request.user_id, medicine_id
@@ -313,7 +365,12 @@ class CharacterCultivationFeature:
                     request.request_id,
                     "人物突破",
                     inventory_plan.operations + (character_plan.operation,),
-                    {"丹药编号": medicine_id},
+                    {
+                        "丹药编号": medicine_id,
+                        "丹药品级": stack.grade.name,
+                        "突破后境界": character_plan.realm_name_after,
+                        "灵宝": _activation_value(activation),
+                    },
                 )
             )
             profile = await self._character.profile(request.user_id)
@@ -342,6 +399,26 @@ class CharacterCultivationFeature:
     async def forge_law(self, request: CharacterLawRequest) -> CharacterLawResult:
         self._require_initialized()
         law_id = self._resolve_entity("器律", request.law)
+        committed = await self._database.committed_transaction(
+            request.user_id, request.request_id
+        )
+        if committed is not None:
+            if committed.receipt.business_type != "人物覆炼":
+                raise CharacterCultivationConflictError("请求编号已经用于其他操作")
+            payload = require_mapping(committed.payload, "人物覆炼回执")
+            if (
+                str(payload.get("器律编号") or "") != law_id
+                or int(payload.get("孔位") or 0) != request.slot
+            ):
+                raise CharacterCultivationConflictError("请求编号已经用于其他覆炼")
+            try:
+                profile = await self._character.profile(request.user_id)
+            except CharacterStateError as exc:
+                raise CharacterCultivationFeatureError(str(exc)) from exc
+            law_name = str(payload.get("器律名称") or "").strip()
+            if not law_name:
+                law_name = self._entity_name("器律", law_id)
+            return CharacterLawResult(profile, law_name, request.slot, True)
         try:
             character_plan = await self._character.plan_weapon_law(
                 request.user_id, law_id=law_id, slot=request.slot
@@ -355,7 +432,11 @@ class CharacterCultivationFeature:
                     request.request_id,
                     "人物覆炼",
                     (reserve_plan.operation, character_plan.operation),
-                    {"器律编号": law_id, "孔位": request.slot},
+                    {
+                        "器律编号": law_id,
+                        "器律名称": character_plan.law_name,
+                        "孔位": request.slot,
+                    },
                 )
             )
             profile = await self._character.profile(request.user_id)
@@ -390,6 +471,13 @@ class CharacterCultivationFeature:
         name = value.get("名称")
         return str(name).strip() if name else medicine_id
 
+    def _entity_name(self, section: str, entity_id: str) -> str:
+        try:
+            value = self._data.entity(section, entity_id)
+        except JsonDataError:
+            return entity_id
+        return str(value.get("名称") or entity_id).strip()
+
     def _resolve_entity(self, section: str, identifier: str) -> str:
         query = str(identifier or "").strip()
         if not query:
@@ -419,6 +507,29 @@ class CharacterCultivationFeature:
     def _require_initialized(self) -> None:
         if not self._initialized:
             raise RuntimeError("人物培养玩法微服务尚未初始化")
+
+
+def _activation_value(value: InnateTreasureActivation | None) -> Mapping[str, str] | None:
+    if value is None:
+        return None
+    return {
+        "编号": value.treasure_id,
+        "名称": value.name,
+        "权柄": value.authority,
+        "说明": value.summary,
+    }
+
+
+def _activation_from(value: object) -> InnateTreasureActivation | None:
+    if not isinstance(value, Mapping):
+        return None
+    treasure_id = str(value.get("编号") or "").strip()
+    name = str(value.get("名称") or "").strip()
+    authority = str(value.get("权柄") or "").strip()
+    summary = str(value.get("说明") or "").strip()
+    if not all((treasure_id, name, authority, summary)):
+        return None
+    return InnateTreasureActivation(treasure_id, name, authority, summary)
 
 
 __all__ = ["CharacterCultivationFeature"]

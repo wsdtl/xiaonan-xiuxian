@@ -200,12 +200,38 @@ class XuemaiFeature:
         candidates = [r for r in rows if not r.get("已传位")]
         picked = [r for r in candidates if target in (str(r.get("编号") or ""), str(r.get("族谱名") or ""))]
         if not picked:
-            raise GenealogyQueryError("没有这个新生儿")
+            raise GenealogyQueryError(self.copy().text["传位"]["未找到"])
         if len(picked) > 1:
-            raise GenealogyQueryError("有多个同名的新生儿，请报编号")
+            raise GenealogyQueryError(self.copy().text["传位"]["多个同名"])
         child_row = picked[0]
         retired_code = str(profile.name or user_id)
         new_generation = generation + 1
+        request_id = "传位:%s:%s" % (user_id, child_row.get("编号") or "")
+        committed = await self._database.committed_transaction(user_id, request_id)
+        if committed is not None:
+            if committed.receipt.business_type != "血脉传位":
+                raise XuemaiError("请求编号已经用于其他操作")
+            payload = committed.payload
+            if not isinstance(payload, Mapping):
+                raise XuemaiError("传位回执格式不正确")
+            dna = str(payload.get("DNA") or "")
+            replay_child_code = str(payload.get("新壳") or "")
+            if replay_child_code != str(child_row.get("编号") or ""):
+                raise XuemaiError("请求编号已经用于其他传位")
+            return SuccessionResult(
+                retired_code=str(payload.get("旧壳") or retired_code),
+                retired_name=str(payload.get("旧名") or profile.name or user_id),
+                new_code=replay_child_code,
+                new_name=str(
+                    payload.get("新名") or child_row.get("族谱名") or ""
+                ),
+                new_sex=str(
+                    payload.get("新性别") or child_row.get("性别") or ""
+                ),
+                generation=int(payload.get("代次") or new_generation),
+                dna=dna,
+                bloodlines=self.bloodlines(dna or "000000000000"),
+            )
         # 「已传位」标在【旧壳】那一行：当前壳的族谱条目就是它自己。
         # 只增不改：旧壳那一行不再动别的字段，新生儿那一行也不被标已传位。
         current_code = ""
@@ -254,12 +280,16 @@ class XuemaiFeature:
         await self._database.commit(
             TransactionCommand(
                 user_id=user_id,
-                request_id="传位:%s:%s" % (user_id, child_row.get("编号") or ""),
+                request_id=request_id,
                 business_type="血脉传位",
                 operations=tuple(operations),
                 payload={
                     "代次": new_generation,
+                    "旧壳": retired_code,
+                    "旧名": str(profile.name or user_id),
                     "新壳": str(child_row.get("编号") or ""),
+                    "新名": str(child_row.get("族谱名") or ""),
+                    "新性别": str(child_row.get("性别") or ""),
                     "DNA": child_dna,
                 },
             )

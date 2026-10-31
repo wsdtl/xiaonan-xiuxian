@@ -35,7 +35,7 @@ async def xuemai(user_id: str, message: str, manager: Any) -> None:
     param = command_input.parse(message)
     if param.subcommand not in _SUBCOMMANDS:
         await send_game_reply(
-            reply.error(copy, "血脉的用法：血脉 族谱"), title="血脉"
+            reply.error(copy, copy.text["命令"]["格式"]), title="血脉"
         )
         return
     try:
@@ -48,7 +48,7 @@ async def xuemai(user_id: str, message: str, manager: Any) -> None:
     cmd=("传位",),
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "修行",
             "summary": "把这一壳传位给一个新生儿，结束这一代，开始下一代",

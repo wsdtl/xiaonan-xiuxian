@@ -116,6 +116,18 @@ class YijingFeature:
             raise JsonDataError(f"坐忘展示缺少文本：{section}.{key}")
         return value.format_map(values or {})
 
+    def page_copy(
+        self, key: str, values: Mapping[str, object] | None = None
+    ) -> str:
+        """聊天侧也读取同一份「页面」文案；代码里不另写一套。"""
+
+        if self._page is None:
+            raise RuntimeError("意境玩法尚未初始化")
+        value = self._page.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise JsonDataError(f"意境展示缺少页面文案：{key}")
+        return value.format_map(values or {})
+
     async def page(self, user_id: str) -> dict:
         """**意境页面的数据口**：六路全表＋阶价阶梯＋道行余额＋当前境界的阶上限；文案从展示数据集取。
 

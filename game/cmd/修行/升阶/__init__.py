@@ -17,7 +17,7 @@ from launch.adapter import MessageContext
     cmd="升阶",
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "修行",
             "summary": "把一件基础材料升到更高品级",
@@ -53,7 +53,7 @@ async def upgrade(
             reply.error(
                 feature.copy(),
                 str(exc),
-                "升阶 <来源品级><物品> <目标品级> [数量]",
+                feature.copy().get("写法", ""),
             ),
             title="升阶",
         )
@@ -94,7 +94,7 @@ async def plan(
         )
     except ShengjieError as exc:
         await send_game_reply(
-            reply.error(feature.copy(), str(exc), "升阶方案 <类别> ..."),
+            reply.error(feature.copy(), str(exc), feature.copy().get("方案写法", "")),
             title="升阶方案",
         )
 

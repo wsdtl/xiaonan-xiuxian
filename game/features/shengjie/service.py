@@ -73,6 +73,15 @@ class ShengjieFeature:
         self._require_initialized()
         return self._copy
 
+    def _text(self, key: str) -> str:
+        value = self.copy().get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise RuntimeError(f"升阶展示缺少文本：{key}")
+        return value
+
+    def _format(self, key: str, values: dict[str, object]) -> str:
+        return self._text(key).format_map(values)
+
     async def enter_upgrade(
         self, user_id: str, request_id: str, raw_message: str
     ) -> ShengjieResult:
@@ -80,9 +89,7 @@ class ShengjieFeature:
 
         parts = str(raw_message or "").split()
         if len(parts) not in (2, 3):
-            raise ShengjieError(
-                "写法：升阶 <来源品级><物品> <目标品级> [数量]"
-            )
+            raise ShengjieError(self._text("写法"))
         quantity = self._quantity(parts[2]) if len(parts) == 3 else 1
         return await self.upgrade_from_text(
             user_id, request_id, parts[0], parts[1], quantity
@@ -93,16 +100,11 @@ class ShengjieFeature:
 
         parts = str(raw_message or "").split()
         if not parts:
-            raise ShengjieError(
-                "写法：升阶方案 炼丹|炼器 <名称> [数量]，或 "
-                "升阶方案 灵植|灵矿|兽宝 [编号] <目标品级> [数量]"
-            )
+            raise ShengjieError(self._text("方案写法"))
         kind = parts[0]
         if kind in ("炼丹", "炼器", "炼阵"):
             if len(parts) not in (2, 3):
-                raise ShengjieError(
-                    "写法：升阶方案 炼丹|炼器|炼阵 <名称> [数量]"
-                )
+                raise ShengjieError(self._text("方案类别写法"))
             quantity = self._quantity(parts[2]) if len(parts) == 3 else 1
             return await self.plan_crafting(user_id, kind, parts[1], quantity)
         if kind in ("灵植", "灵矿", "兽宝"):
@@ -111,23 +113,19 @@ class ShengjieFeature:
             elif len(parts) == 4:
                 item_text, target_text, quantity_text = parts[1], parts[2], parts[3]
             else:
-                raise ShengjieError(
-                    "写法：升阶方案 灵植|灵矿|兽宝 [编号] <目标品级> [数量]"
-                )
+                raise ShengjieError(self._text("方案材料写法"))
             return await self.plan_material(
                 user_id, kind, item_text, target_text, self._quantity(quantity_text)
             )
-        raise ShengjieError(
-            "升阶方案目前支持炼丹、炼器、炼阵、灵植、灵矿、兽宝"
-        )
+        raise ShengjieError(self._text("方案支持"))
 
     def _quantity(self, text: str) -> int:
         try:
             value = int(text)
         except ValueError as exc:
-            raise ShengjieError("数量必须是正整数") from exc
+            raise ShengjieError(self._text("数量写法")) from exc
         if value < 1:
-            raise ShengjieError("数量必须是正整数")
+            raise ShengjieError(self._text("数量写法"))
         return value
 
     async def upgrade_from_text(
@@ -198,7 +196,7 @@ class ShengjieFeature:
                 )
             )
         except StateConflictError as exc:
-            raise ShengjieError("库存已经变化，请重新升阶") from exc
+            raise ShengjieError(self._text("库存变化")) from exc
         except IdempotencyConflictError as exc:
             raise ShengjieError("请求编号已经用于其他操作") from exc
         return ShengjieResult(
@@ -237,7 +235,7 @@ class ShengjieFeature:
                 )
                 command = f"炼阵 {grade.name}{name}"
             else:
-                raise ShengjieError("升阶方案目前支持炼丹、炼器、炼阵")
+                raise ShengjieError(self._text("方案支持"))
         except (AlchemyError, ForgingError, FormationError, JsonDataError) as exc:
             raise ShengjieError(str(exc)) from exc
         try:
@@ -269,7 +267,7 @@ class ShengjieFeature:
     def resolve_item_id(self, text: str, category: str = "") -> str:
         wanted = str(text or "").strip()
         if not wanted:
-            raise ShengjieError("缺少基础物品")
+            raise ShengjieError(self._text("缺少基础物品"))
         if wanted.isdigit():
             return wanted
         matches = [
@@ -282,9 +280,9 @@ class ShengjieFeature:
             )
         ]
         if not matches:
-            raise ShengjieError(f"未找到基础物品：{wanted}")
+            raise ShengjieError(self._format("未找到基础物品", {"名称": wanted}))
         if len(matches) > 1:
-            raise ShengjieError(f"同名基础物品不止一个：{wanted}")
+            raise ShengjieError(self._format("同名基础物品", {"名称": wanted}))
         return matches[0]
 
     def _formation_grade_and_name(self, text: str):
@@ -297,7 +295,7 @@ class ShengjieFeature:
         except ItemRefError as exc:
             raise ShengjieError(str(exc)) from exc
         if not ref.grade:
-            raise ShengjieError("阵法要带品级，例如：升阶方案 炼阵 黄品叠翠盘根阵")
+            raise ShengjieError(self._text("阵法写法"))
         return self._asset.grade(ref.grade), ref.item
 
     def _resolve_source(self, text: str) -> tuple[str, str]:
@@ -313,18 +311,20 @@ class ShengjieFeature:
         except ItemRefError as exc:
             raise ShengjieError(str(exc)) from exc
         if not ref.grade:
-            raise ShengjieError("写法要带来源品级，例如：升阶 黄品岩露黄精 圣品")
+            raise ShengjieError(self._text("来源写法"))
         grade = self._asset.grade(ref.grade)
         return self.resolve_item_id(ref.item), grade.grade_id
 
     def _resolve_target(self, text: str):
         normalized = str(text or "").strip()
         if not normalized:
-            raise ShengjieError("缺少目标品级")
+            raise ShengjieError(self._text("缺少目标品级"))
         try:
             return self._asset.grade(normalized)
         except (AssetStateError, JsonDataError, ValueError) as exc:
-            raise ShengjieError(f"未知目标品级：{normalized}") from exc
+            raise ShengjieError(
+                self._format("未知目标品级", {"名称": normalized})
+            ) from exc
 
     def _result_from_payload(
         self, payload: Mapping[str, object], *, replayed: bool

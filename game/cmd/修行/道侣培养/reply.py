@@ -12,11 +12,10 @@ from game.features.daolv_peiyang import (
     CompanionBreakthroughOffer,
     CompanionCultivationFeature,
     CompanionBreakthroughResult,
-    CompanionCultivationView,
 )
 from game.features.daolv_shiyong import DaolvShiyongResult
 
-from message import Action, Status, Progress, DocumentMessage, M
+from message import Action, DocumentMessage, M
 
 
 def _render_candidates(
@@ -62,52 +61,6 @@ def _render_candidates(
     return True
 
 
-def view(feature: CompanionCultivationFeature, result: CompanionCultivationView) -> DocumentMessage:
-    definition = result.definition
-    instance = result.instance
-    title = feature.copy("道侣", "标题").format_map({"名称": definition.name})
-    builder = (
-        M.document()
-
-        .section("修为", icon="game.seed")
-        .row(
-            (feature.copy("道侣", "境界"), result.realm_name),
-            (feature.copy("道侣", "等级"), instance.level),
-        )
-        .field(
-            feature.copy("道侣", "经验"),
-            _progress(instance.experience, result.next_experience),
-        )
-    )
-    _render_candidates(feature, builder, result.breakthrough, title_key="可突破标题")
-    builder.section(feature.copy("道侣", "修行构筑"), icon="game.gear")
-    for category, names in result.cultivation_names:
-        content = M.text(category + "：")
-        for index, name in enumerate(names):
-            if index:
-                content += M.text("、")
-            content += (M.command(name, f"查看 {name}"),)
-        builder.line(content)
-    builder.section(feature.copy("道侣", "本命武器"), icon="game.dagger")
-    builder.field("名称", instance.weapon_name)
-    builder.row(("器阶", result.weapon_stage), ("等级", instance.weapon_level))
-    builder.field(
-        "器律孔",
-        f"{sum(law is not None for law in instance.weapon_laws)}/{result.open_law_slots}",
-    )
-    builder.field(
-        "经验",
-        _progress(
-            instance.weapon_experience,
-            result.weapon_next_experience,
-            tone="emphasis",
-        ),
-    )
-    for slot, law_name in result.weapon_law_names:
-        builder.item(slot, law_name)
-    return builder.build()
-
-
 def breakthrough(
     feature: CompanionCultivationFeature, result: CompanionBreakthroughResult
 ) -> DocumentMessage:
@@ -150,12 +103,6 @@ def error(
         actions=actions,
         render=add_candidates if offer is not None else None,
     )
-
-
-def _progress(current: int, required: int, *, tone: str = "cultivation") -> Status | Progress:
-    if required <= 0:
-        return M.status("圆满", tone="mystic")
-    return M.progress(current, required, tone=tone, display="both")
 
 
 def use_redirect(feature: object, result: DaolvShiyongResult) -> DocumentMessage:

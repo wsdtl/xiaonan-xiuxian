@@ -22,7 +22,7 @@ from typing import Any
     cmd="道侣突破",
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "修行",
             "summary": "消耗突破丹为当前同行道侣独立突破",
@@ -66,7 +66,7 @@ async def breakthrough_companion(user_id: str, message: str, message_context: Me
             "summary": "把丹药或器律用于当前同行道侣",
             "usage": ("道侣使用 小还丹", "道侣使用 太白惊鸿 2"),
             "side_effect": "恢复丹/战丹从共享纳戒消耗；器律覆入道侣本命武器孔位",
-            "order": 70,
+            "order": 72,
         },
     },
 )
