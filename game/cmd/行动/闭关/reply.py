@@ -260,10 +260,8 @@ def settlement_summary(
                     )
                     builder.line(
                         f"第{insight.round_number}轮 "
-                        f"{text(copy, '用户', insight.outcome or '复悟')}" 
-                        f" {name}",
-                        " · ",
-                        M.command(text(copy, "用户", "查看"), f"查看 {name}"),
+                        f"{text(copy, '用户', insight.outcome or '复悟')} ",
+                        M.command(name, f"查看 {name}"),
                         " · ",
                         M.command(text(copy, "用户", "使用"), f"使用 {name}"),
                     )
