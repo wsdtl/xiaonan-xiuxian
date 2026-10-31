@@ -180,32 +180,46 @@ def settlement(
             M.text(value.total_quantity, tone="wood"),
         )
     )
+    user_count = len(value.users)
     for user in value.users:
+        # 单人详列；小队每人只报数量；宗门大队伍只留总账。
+        if user_count > 4:
+            break
         title = text(copy, "用户", "人物")
-        if len(value.users) > 1:
+        if user_count > 1:
             title = f"{title} · {user.character_name}"
         builder.section(title, icon="game.role")
-        if user.treasure_activation is not None:
-            activation = user.treasure_activation
-            builder.line(
-                M.command(activation.name, f"查看 {activation.name}"),
-                " ",
-                activation.summary,
-            )
-        if user.assisting_companion_name:
-            builder.section(text(copy, "用户", "道侣相助"), icon="game.role")
-            builder.line(
-                M.command(
-                    user.assisting_companion_name,
-                    f"查看 {user.assisting_companion_name}",
+        if user_count == 1:
+            if user.treasure_activation is not None:
+                activation = user.treasure_activation
+                builder.line(
+                    M.command(activation.name, f"查看 {activation.name}"),
+                    " ",
+                    activation.summary,
                 )
-            )
-        builder.section(text(copy, "用户", "灵植"), icon="game.box")
-        if user.items:
-            for index, item in enumerate(user.items, start=1):
-                builder.item(index, *_item_parts(feature, item))
+            if user.assisting_companion_name:
+                builder.section(text(copy, "用户", "道侣相助"), icon="game.role")
+                builder.line(
+                    M.command(
+                        user.assisting_companion_name,
+                        f"查看 {user.assisting_companion_name}",
+                    )
+                )
+            builder.section(text(copy, "用户", "灵植"), icon="game.box")
+            if user.items:
+                for index, item in enumerate(user.items, start=1):
+                    builder.item(index, *_item_parts(feature, item))
+            else:
+                builder.line(
+                    M.status("无", tone="muted"),
+                    " ",
+                    text(copy, "用户", "无"),
+                )
         else:
-            builder.line(M.status("无", tone="muted"), " ", text(copy, "用户", "无"))
+            builder.field(
+                text(copy, "用户", "数量"),
+                sum(item.quantity for item in user.items),
+            )
     return builder.build()
 
 
