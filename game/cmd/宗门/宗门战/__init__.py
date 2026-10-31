@@ -42,7 +42,12 @@ async def _view(user_id: str, message_context: MessageContext, raw: str) -> None
             await send_game_reply(reply.view(feature, value))
             return
         await send_game_reply(
-            reply.error(feature, feature.text("错误", "约战写法"), feature.format_actions("约战格式"))
+            reply.error(
+                feature,
+                feature.text("错误", "约战写法"),
+                feature.format_actions("约战格式"),
+                command=feature.text("错误", "约战命令"),
+            )
         )
     except SectWarError as exc:
         await send_game_reply(reply.error(feature, feature.error(exc), feature.format_actions("约战格式")))

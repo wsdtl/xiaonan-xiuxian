@@ -123,6 +123,17 @@ class SectWarFeature:
             raise RuntimeError(f"宗门战展示缺少文本：{section}.{key}") from exc
         return template.format_map(values or {})
 
+    def text_list(self, section: str, key: str) -> tuple[str, ...]:
+        if self._text is None:
+            raise RuntimeError("宗门战玩法尚未初始化")
+        try:
+            value = self._text[section][key]
+        except KeyError as exc:
+            raise RuntimeError(f"宗门战展示缺少文本：{section}.{key}") from exc
+        return tuple(
+            line.strip() for line in str(value).splitlines() if line.strip()
+        )
+
     async def _pass(self, awaitable: Awaitable[Any]) -> Any:
         """宗门公共资产的异常（如「宗门灵石不足」）在这一层翻译成宗门战自己的错误类型。
 

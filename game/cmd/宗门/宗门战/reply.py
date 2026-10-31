@@ -17,13 +17,14 @@ from ...actions import message_actions
 
 
 def intro(feature: SectWarFeature) -> DocumentMessage:
-    return (
+    builder = (
         M.document()
         .section(feature.text("介绍", "标题"), icon="game.swords")
         .line(feature.text("介绍", "说明"))
-        .line(feature.text("介绍", "写法"))
-        .build()
     )
+    for command in feature.text_list("介绍", "命令"):
+        builder.line(M.command(command, command))
+    return builder.build()
 
 
 def view(feature: SectWarFeature, value: SectWarView) -> DocumentMessage:
@@ -106,9 +107,18 @@ def history(feature: SectWarFeature, value: SectWarHistoryPage) -> DocumentMessa
 
 
 def error(
-    feature: SectWarFeature, message: str, actions: Sequence[CommandAction] = ()
+    feature: SectWarFeature,
+    message: str,
+    actions: Sequence[CommandAction] = (),
+    *,
+    command: str = "",
 ) -> DocumentMessage:
     """失败回执：标题与状态词取自展示数据集，动作由玩法层给。"""
+
+    def render(builder: object) -> None:
+        if command:
+            builder.line(M.command(command, command))
+            builder.small(feature.text("错误", "格式"))
 
     return error_document(
         feature.text("错误", "标题"),
@@ -117,7 +127,8 @@ def error(
         message,
         tone="danger",
         actions=actions,
-        hint=feature.text("错误", "格式"),
+        hint="" if command else feature.text("错误", "格式"),
+        render=render if command else None,
     )
 
 
