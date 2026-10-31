@@ -187,7 +187,6 @@ def settlement_summary(
             ),
             (text(copy, "总结", "参与用户"), value.participant_count),
         )
-        .field(text(copy, "总结", "感悟次数"), insight_count)
     )
     character_total = sum(len(user.characters) for user in value.users)
     for user in value.users:
@@ -247,17 +246,31 @@ def settlement_summary(
                         M.command(name, f"查看 {name}"),
                         M.text(f" × {stacks}"),
                     )
-        if user.insights:
-            entries = []
-            for insight in user.insights:
-                entries.append(
-                    f"第{insight.round_number}轮 "
-                    f"{text(copy, '用户', insight.outcome or '复悟')} "
-                    f"{feature.cultivation_label(insight.content_id, insight.grade_id)}"
+            if 1 < character_total <= 4:
+                builder.field(
+                    text(copy, "用户", "功法"), len(user.insights)
                 )
-            builder.field(text(copy, "用户", "功法"), "、".join(entries))
+    if character_total <= 1:
+        if insight_count:
+            builder.section(text(copy, "总结", "感悟次数"), icon="game.manual")
+            for user in value.users:
+                for insight in user.insights:
+                    name = feature.cultivation_label(
+                        insight.content_id, insight.grade_id
+                    )
+                    builder.line(
+                        f"第{insight.round_number}轮 "
+                        f"{text(copy, '用户', insight.outcome or '复悟')}" 
+                        f" {name}",
+                        " · ",
+                        M.command(text(copy, "用户", "查看"), f"查看 {name}"),
+                        " · ",
+                        M.command(text(copy, "用户", "使用"), f"使用 {name}"),
+                    )
         else:
             builder.field(text(copy, "用户", "功法"), text(copy, "用户", "无"))
+    elif character_total > 4:
+        builder.field(text(copy, "总结", "感悟次数"), insight_count)
     return builder.build()
 
 
