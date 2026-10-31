@@ -266,6 +266,20 @@ class LocationService:
         destination = self._world.locate(
             LocationQuery(xy=_xy(command.destination_xy))
         ).xy
+        committed = await self._database.committed_transaction(user_id, request_id)
+        if committed is not None:
+            if committed.receipt.business_type != "人物行路":
+                raise LocationConflictError("请求编号已经用于其他操作")
+            payload = _mapping(committed.payload, "人物行路回执")
+            if (
+                _payload_xy(payload.get("起点"), "人物行路回执.起点") != expected
+                or _payload_xy(payload.get("终点"), "人物行路回执.终点")
+                != destination
+            ):
+                raise LocationConflictError("请求编号已经用于其他行路")
+            return LocationMoveResult(
+                user_id, expected, destination, expected != destination, True
+            )
         current = await self.current(user_id)
         if current.space_type != "地表":
             raise LocationConflictError("非地表空间不能执行世界行路")
@@ -319,6 +333,27 @@ class LocationService:
         destination = self._world.locate(
             LocationQuery(xy=_xy(command.destination_xy))
         ).xy
+        committed = await self._database.committed_transaction(owner, request_id)
+        if committed is not None:
+            expected_type = "集体行路" if len(participants) > 1 else "人物行路"
+            if committed.receipt.business_type != expected_type:
+                raise LocationConflictError("请求编号已经用于其他操作")
+            payload = _mapping(committed.payload, "同行行路回执")
+            if (
+                _payload_xy(payload.get("起点"), "同行行路回执.起点") != expected
+                or _payload_xy(payload.get("终点"), "同行行路回执.终点")
+                != destination
+                or tuple(payload.get("同行玩家") or ()) != participants
+            ):
+                raise LocationConflictError("请求编号已经用于其他行路")
+            return GroupLocationMoveResult(
+                owner,
+                participants,
+                expected,
+                destination,
+                expected != destination,
+                True,
+            )
         currents = await asyncio.gather(
             *(self.current(user_id) for user_id in participants)
         )
@@ -358,6 +393,35 @@ class LocationService:
             receipt.replayed,
         )
 
+    async def committed_move_many(
+        self,
+        owner_user_id: str,
+        request_id: str,
+        participant_user_ids: tuple[str, ...],
+    ) -> GroupLocationMoveResult | None:
+        """只读已提交的同行行路回执；供行路玩法在重新规划前回放。"""
+
+        owner = _text(owner_user_id, "owner_user_id")
+        request = _text(request_id, "request_id")
+        participants = tuple(
+            _text(value, "participant_user_id")
+            for value in participant_user_ids
+        )
+        committed = await self._database.committed_transaction(owner, request)
+        if committed is None:
+            return None
+        expected_type = "集体行路" if len(participants) > 1 else "人物行路"
+        if committed.receipt.business_type != expected_type:
+            raise LocationConflictError("请求编号已经用于其他操作")
+        payload = _mapping(committed.payload, "同行行路回执")
+        origin = _payload_xy(payload.get("起点"), "同行行路回执.起点")
+        destination = _payload_xy(payload.get("终点"), "同行行路回执.终点")
+        if tuple(payload.get("同行玩家") or ()) != participants:
+            raise LocationConflictError("请求编号已经用于其他行路")
+        return GroupLocationMoveResult(
+            owner, participants, origin, destination, origin != destination, True
+        )
+
     def _require_initialized(self) -> None:
         if not self._initialized:
             raise RuntimeError("玩家位置核心微服务尚未初始化")
@@ -385,6 +449,13 @@ def _text(value: object, label: str) -> str:
     if not normalized or normalized != value:
         raise ValueError(f"{label}必须是无首尾空白的非空字符串")
     return normalized
+
+
+def _payload_xy(value: object, label: str) -> tuple[int, int]:
+    try:
+        return _xy(value)
+    except (TypeError, ValueError) as exc:
+        raise LocationConflictError(f"{label}无效") from exc
 
 
 def _xy(value: object) -> tuple[int, int]:

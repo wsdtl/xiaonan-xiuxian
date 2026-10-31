@@ -84,6 +84,29 @@ class TravelFeature:
                 raise TravelQueryError(
                     f"{profile.name if profile else '有参与修士'}当前不能行路：{guard.reason}"
                 )
+        try:
+            replayed = await self._location.committed_move_many(
+                request.user_id, request.request_id, participants
+            )
+        except LocationConflictError as exc:
+            raise TravelConflictError(str(exc)) from exc
+        if replayed is not None:
+            try:
+                plan = self._world.plan_journey(
+                    JourneyQuery(
+                        origin_xy=replayed.origin_xy,
+                        destination=LocationQuery(xy=replayed.destination_xy),
+                        realm_id=character.realm_id,
+                    )
+                )
+            except (JsonDataError, ValueError) as exc:
+                raise TravelQueryError(str(exc)) from exc
+            return TravelResult(
+                plan=plan,
+                participant_user_ids=participants,
+                replayed=True,
+                altitude_unit=self._world.altitude_unit,
+            )
         current = await self._location.current(request.user_id)
         if current.space_type != "地表":
             raise TravelQueryError("当前身处特殊空间，不能直接行路")
