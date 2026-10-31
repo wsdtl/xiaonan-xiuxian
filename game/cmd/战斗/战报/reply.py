@@ -35,10 +35,10 @@ def view(feature: BattleReportFeature, sections: MyReportSections) -> DocumentMe
         builder.section(_t(feature, label), icon="game.swords")
         for entry in entries:
             builder.line(
-                _t(feature, "条目").format_map(
-                    {"类型": entry.kind, "时间": entry.finished_at}
+                _t(feature, "条目").format_map({"类型": entry.kind}),
+                M.link(
+                    str(entry.finished_at)[:19],
+                    public_url("battle", entry.report_id),
                 ),
-                " · ",
-                M.link(_t(feature, "打开"), public_url("battle", entry.report_id)),
             )
     return builder.build()
