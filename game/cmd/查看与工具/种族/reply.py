@@ -27,10 +27,10 @@ def page(copy: ZhongzuCopy, overview: RaceOverview, index: int) -> DocumentMessa
             {"总数": overview.total, "页数": len(overview.lineages)}
         ))
     races = tuple(lineage.races)
-    for start in range(0, len(races), 2):
+    for start in range(0, len(races), 3):
         parts: list[object] = []
-        for index, race in enumerate(races[start : start + 2]):
-            if index:
+        for slot, race in enumerate(races[start : start + 3]):
+            if slot:
                 parts.append("　　")
             parts.append(M.command(race.name, f"种族 {race.name}"))
             if race.tiers:
@@ -88,7 +88,6 @@ def _append_baike(builder, base_url: str, number: str) -> None:
     if not base_url or not number:
         return
     url = f"{base_url}?q={number}"
-    builder.line(M.link("在百科里打开", url))
     builder.action(Action("baike.open", "打开百科", url, behavior="link"))
 
 
