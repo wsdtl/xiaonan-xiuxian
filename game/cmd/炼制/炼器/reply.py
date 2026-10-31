@@ -79,6 +79,7 @@ def preview(
     actions: tuple[ForgingAction, ...],
     *,
     catalog: bool = False,
+    material_names: Mapping[str, str] | None = None,
 ) -> DocumentMessage:
     name = _facility(value)
     builder = (
@@ -102,9 +103,12 @@ def preview(
             _materials(builder, value.mineral_materials, show_relation=True)
     if catalog:
         builder.section(text(copy, "预览", "所需材料"), icon="game.material")
+        names = material_names or {}
         for raw in value.law.materials:
+            item_id = str(raw.get("编号") or "")
+            label = names.get(item_id) or item_id
             builder.line(
-                f"{raw.get('类别', '')} · {raw.get('最低品级', '')}及以上 × {raw.get('数量', '')}"
+                f"{label} · {raw.get('最低品级', '')}及以上 × {raw.get('数量', '')}"
             )
     elif value.missing_materials:
         builder.section(text(copy, "列表", "缺材"), icon="game.pin_doc")

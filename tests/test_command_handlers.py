@@ -54,6 +54,10 @@ class _ForgingFeature:
         self.preview_calls.append(identifier)
         return object()
 
+    @staticmethod
+    def material_name(item_id):
+        return item_id
+
     async def enter_catalog(self, user_id, message):
         preview = await self.preview(user_id, message)
         return SimpleNamespace(kind="preview", preview=preview)
@@ -157,7 +161,7 @@ def test_forging_catalog_detail_checks_only_one_law(monkeypatch) -> None:
     feature = _ForgingFeature()
     sent = _capture(monkeypatch, module)
 
-    def preview(copy, value, actions, *, catalog=False):
+    def preview(copy, value, actions, *, catalog=False, material_names=None):
         return object()
 
     monkeypatch.setattr(module, "current_game_services", lambda: _services(feature, "lianqi"))

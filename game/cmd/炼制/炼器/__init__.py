@@ -21,11 +21,20 @@ def _render(feature: Any, entry: Any) -> object:
             feature.copy(), entry.overview, feature.overview_actions()
         )
     if entry.kind == "preview" and entry.preview is not None:
+        law = getattr(entry.preview, "law", None)
+        names = {
+            str(raw.get("编号") or ""): feature.material_name(
+                str(raw.get("编号") or "")
+            )
+            for raw in (getattr(law, "materials", ()) or ())
+            if raw.get("编号")
+        }
         return reply.preview(
             feature.copy(),
             entry.preview,
             feature.preview_actions(entry.preview),
             catalog=getattr(entry, "catalog", False),
+            material_names=names,
         )
     if entry.kind == "completed" and entry.result is not None:
         return reply.completed(

@@ -100,6 +100,9 @@ class ForgingFeature:
     async def laws(self, user_id: str, stage: str) -> ForgingLawList:
         return await self._call(self._forging.list_laws(user_id, stage))
 
+    def material_name(self, item_id: str) -> str:
+        return self._forging.material_name(item_id)
+
     async def preview(self, user_id: str, identifier: str, quantity: int = 1) -> ForgingPreview:
         return await self._call(self._forging.preview(user_id, identifier, quantity))
 

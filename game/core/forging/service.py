@@ -168,6 +168,10 @@ class ForgingService:
         self._require_initialized()
         return self._resolve_law(identifier).name
 
+    def material_name(self, item_id: str) -> str:
+        self._require_initialized()
+        return _entity_name(self._data, _text(item_id, "材料编号"))
+
     def requirements(self, identifier: str, quantity: int = 1) -> tuple[MaterialRequirement, ...]:
         """把一件器律的材料表按数量展开成升阶要求。"""
 
