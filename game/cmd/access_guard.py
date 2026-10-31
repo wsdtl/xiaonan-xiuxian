@@ -47,18 +47,27 @@ async def game_access_guard(context: CommandGuardContext) -> CommandGuardDecisio
             and snapshot.states["控制"].name == "托管中"
             and isinstance(hosting_metadata, dict)
         ):
+            phase = str(hosting_metadata.get("phase") or "")
             allowed = await services.core.hosting.authorize_execution(
                 user_id=user_id,
                 request_id=context.message_context.request_id,
                 activity=str(hosting_metadata.get("activity") or ""),
-                phase=str(hosting_metadata.get("phase") or ""),
+                phase=phase,
             )
-            if context.adapter != "local" or not allowed:
-                reason = "当前活动由托管计划统一控制，可查看托管状态或取消托管"
-                return CommandGuardDecision.block(
-                    _blocked_message(reason), reason=reason
-                )
-            return CommandGuardDecision.allow()
+            # 托管计划自己发起的步骤放行；玩家手动发“开始/进度”命令时，
+            # 只有当前行为已经在该活动里才允许——那是查进度，不是另起一局。
+            # 手动“结束”仍只允许计划发起，避免绕过托管提前结算。
+            viewing = (
+                phase == "start"
+                and snapshot.states["行为"].state_id
+                != services.core.player_state.status().initial_states["行为"]
+            )
+            if allowed or viewing:
+                return CommandGuardDecision.allow()
+            reason = "当前活动由托管计划统一控制，可查看托管状态或取消托管"
+            return CommandGuardDecision.block(
+                _blocked_message(reason), reason=reason
+            )
         result = await services.core.player_state.authorize(user_id, rule_name)
     except Exception as error:  # noqa: BLE001 - guard failures must fail closed
         # 失败即拒绝是对的，但不能像以前那样把异常吞掉：库里一旦读不出状态，服务端

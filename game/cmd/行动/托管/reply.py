@@ -55,15 +55,15 @@ def result(copy: HostingCopy, value: HostingResult) -> DocumentMessage:
         )
     mode_key = _MODE_KEYS[session.mode]
     # 状态不放在 inline_section 里（那里走 _rich，塞不进按钮）：挪到独立一行，做成**分支按钮**。
+    label = (
+        _text(copy, "结果", "最近托管")
+        if value.action == "查看" and not value.active
+        else _text(copy, "结果", value.action)
+    )
     document.section(_text(copy, "结果", "标题"), icon=_text(copy, "图标", "结果")).line(
-        M.command(
-            (
-                _text(copy, "结果", "最近托管")
-                if value.action == "查看" and not value.active
-                else _text(copy, "结果", value.action)
-            ),
-            "继续托管|取消托管",
-        )
+        M.command(label, "继续托管|取消托管")
+        if value.active
+        else M.text(label)
     )
     document.section(_text(copy, "结果", mode_key), icon=_text(copy, "图标", "状态"))
     document.field(_text(copy, "结果", "人数"), len(session.participant_user_ids))

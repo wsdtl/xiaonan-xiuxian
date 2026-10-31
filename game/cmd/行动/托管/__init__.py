@@ -68,7 +68,7 @@ async def resume_hosting(user_id: str, message_context: MessageContext, manager:
 
 
 @GameCommand.fullmatch(
-    cmd="取消托管",
+    cmd=("取消托管", "结束托管"),
     metadata={
         "scope": "通用",
         "guard_rule": "已创建",
