@@ -75,15 +75,6 @@ class TravelFeature:
             value.user_id: value
             for value in await self._character.public_profiles(participants)
         }
-        for user_id in participants:
-            guard = await self._player_state.authorize(
-                user_id, "空闲或活动中"
-            )
-            if not guard.allowed:
-                profile = participant_profiles.get(user_id)
-                raise TravelQueryError(
-                    f"{profile.name if profile else '有参与修士'}当前不能行路：{guard.reason}"
-                )
         try:
             replayed = await self._location.committed_move_many(
                 request.user_id, request.request_id, participants
@@ -107,6 +98,15 @@ class TravelFeature:
                 replayed=True,
                 altitude_unit=self._world.altitude_unit,
             )
+        for user_id in participants:
+            guard = await self._player_state.authorize(
+                user_id, "自主空闲或休息且可行动"
+            )
+            if not guard.allowed:
+                profile = participant_profiles.get(user_id)
+                raise TravelQueryError(
+                    f"{profile.name if profile else '有参与修士'}当前不能行路：{guard.reason}"
+                )
         current = await self._location.current(request.user_id)
         if current.space_type != "地表":
             raise TravelQueryError("当前身处特殊空间，不能直接行路")
