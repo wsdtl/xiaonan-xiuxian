@@ -14,7 +14,12 @@ def missing_destination() -> DocumentMessage:
     return (
         M.document()
         .section("行路", icon="game.compass")
-        .line(M.status("缺少地点", tone="warning"), " 去 地点名，或：去 x y")
+        .line(M.status("缺少地点", tone="warning"))
+        .line(
+            M.command("去 地点名", "去 "),
+            "  或  ",
+            M.command("去 x y", "去 "),
+        )
         .line(M.command("查看全境地图", "地图"))
         .build()
     )
@@ -25,6 +30,7 @@ def query_error(message: str) -> DocumentMessage:
         M.document()
         .section("行路", icon="game.compass")
         .line(M.status("无法抵达", tone="danger"), " ", message)
+        .line(M.command("查看全境地图", "地图"))
         .build()
     )
 
