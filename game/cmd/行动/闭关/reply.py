@@ -189,6 +189,7 @@ def settlement_summary(
         )
         .field(text(copy, "总结", "感悟次数"), insight_count)
     )
+    character_total = sum(len(user.characters) for user in value.users)
     for user in value.users:
         if user.treasure_activation is not None:
             activation = user.treasure_activation
@@ -206,7 +207,10 @@ def settlement_summary(
                 if character.level_before == character.level_after
                 else f"{character.level_before} → {character.level_after}"
             )
-            builder.section(title, icon="game.role").row(
+            section_title = (
+                title if character_total <= 1 else f"{title} · {character.name}"
+            )
+            builder.section(section_title, icon="game.role").row(
                 (
                     text(copy, "用户", "等级"),
                     level,

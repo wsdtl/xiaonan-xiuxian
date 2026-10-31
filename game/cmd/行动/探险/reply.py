@@ -262,6 +262,7 @@ def settlement_summary(
         )
     if not survived:
         builder.line(text(copy, "总结", "战败处理"))
+    character_total = sum(len(user.characters) for user in value.users)
     for user in value.users:
         if user.treasure_activation is not None:
             activation = user.treasure_activation
@@ -274,7 +275,10 @@ def settlement_summary(
             )
         for character in user.characters:
             title = text(copy, "用户", "道侣" if character.companion else "人物")
-            builder.section(title, icon="game.role")
+            builder.section(
+                title if character_total <= 1 else f"{title} · {character.name}",
+                icon="game.role",
+            )
             builder.row(
                 (
                     "状态",
