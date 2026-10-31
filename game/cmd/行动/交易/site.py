@@ -15,7 +15,6 @@ from ...site import PAGE_CSP, PAGE_HEADERS, failure, to_jsonable
 
 
 router = APIRouter(prefix='/jiaoyi')
-CATEGORIES = ('真意', '气机')
 
 
 @router.get('', response_class=HTMLResponse, include_in_schema=False)
@@ -32,7 +31,7 @@ async def jiaoyi_page() -> HTMLResponse:
 
 
 @router.get('/data')
-async def jiaoyi_data(scope: str = '', category: str = '真意', page: int = 1) -> JSONResponse:
+async def jiaoyi_data(scope: str = '', category: str = '', page: int = 1) -> JSONResponse:
     services = current_game_services()
     scopes = await services.features.wangye.scopes()
     if not scopes:
@@ -58,20 +57,29 @@ async def jiaoyi_data(scope: str = '', category: str = '真意', page: int = 1) 
         # 总览那节的货币名（「灵石」）：概览行要用，页面不许自己造这个词。
         '货币': feature.copy('总览', '货币'),
     }
-    chosen = category if category in CATEGORIES else CATEGORIES[0]
     body: dict[str, object] = {
         'scopes': [{'id': 'user:' + item.user_id, 'name': item.name} for item in scopes],
         'scope': 'user:' + user_id,
         'ui': ui,
-        'categories': list(CATEGORIES),
-        'category': chosen,
+        'categories': [],
+        'category': '',
         'overview': None,
         'page': None,
         'notice': '',
     }
     try:
-        body['overview'] = to_jsonable(await feature.overview(user_id))
-        body['page'] = to_jsonable(await feature.page(user_id, chosen, max(1, int(page))))
+        overview = await feature.overview(user_id)
+        categories = [item.category for item in overview.categories]
+        chosen = category if category in categories else (categories[0] if categories else '')
+        body['overview'] = to_jsonable(overview)
+        body['categories'] = categories
+        body['category'] = chosen
+        if chosen:
+            body['page'] = to_jsonable(
+                await feature.page(user_id, chosen, max(1, int(page)))
+            )
+        else:
+            body['notice'] = feature.copy('页面', '空')
     except Exception as exc:
         body['notice'] = str(exc)
     return JSONResponse(body, headers=PAGE_HEADERS)

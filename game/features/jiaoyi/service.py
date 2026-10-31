@@ -39,7 +39,7 @@ class TradeFeature:
         copy = self._data.dataset("交易展示").get("文本")
         if not isinstance(copy, Mapping):
             raise JsonDataError("交易展示缺少文本.json")
-        for section in ("总览", "列表", "购买", "错误"):
+        for section in ("页面", "总览", "列表", "购买", "错误"):
             if not isinstance(copy.get(section), Mapping):
                 raise JsonDataError(f"交易展示缺少文本.{section}")
         self._copy = copy

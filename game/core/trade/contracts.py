@@ -50,6 +50,7 @@ class TradePage:
     category: str
     page: int
     total_pages: int
+    page_size: int
     total_products: int
     products: tuple[TradeProduct, ...]
 

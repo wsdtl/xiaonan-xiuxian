@@ -67,7 +67,7 @@ async def inspect_trade(user_id: str, message: str, manager: Any) -> None:
 async def purchase_trade(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
     feature = current_game_services().features.jiaoyi
     try:
-        # 统一语法：<品级><物品> [数量]；旧的「物品 品级」仍受理（见 game/cmd/item_ref.py）。
+        # 统一语法：<品级><物品> [数量]。
         item, grade, quantity = parse_item_and_grade(str(message or "").split())
     except ItemRefError:
         await send_game_reply(

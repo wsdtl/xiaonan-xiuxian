@@ -159,17 +159,14 @@ def split_quantity(parts: Sequence[str]) -> tuple[list[str], int]:
 def parse_item_and_grade(parts: Sequence[str]) -> tuple[str, str, int]:
     """解成 (物品, 品级, 数量)。
 
-    一段＝新语法 `<品级><物品>`；两段＝旧语法 `<物品> <品级>`（仍受理）。
-    品级可以没有（物品名本身不写品级时）。
+    只接受 `<品级><物品> [数量]`；品级可以没有（物品名本身不写品级时）。
     """
 
     words, quantity = split_quantity(parts)
-    if len(words) == 1:
-        ref = parse_item_ref(words[0])
-        return ref.item, ref.grade, quantity
-    if len(words) == 2:
-        return words[0], words[1], quantity
-    raise ItemRefError("格式：<品级><物品> [数量]，例：玄品枯海锁元 3")
+    if len(words) != 1:
+        raise ItemRefError("格式：<品级><物品> [数量]，例：玄品枯海锁元 3")
+    ref = parse_item_ref(words[0])
+    return ref.item, ref.grade, quantity
 
 
 __all__ = [

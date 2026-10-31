@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from game.core.character.contracts import CharacterCreateCommand
 from game.core.trade import TradePurchaseCommand
+from game.features.presentation import ItemRefError, parse_item_and_grade
 
 
 def test_pool_shelves_are_dynamic_and_deliver_to_cultivation(services) -> None:
@@ -21,6 +24,7 @@ def test_pool_shelves_are_dynamic_and_deliver_to_cultivation(services) -> None:
 
     page = asyncio.run(services.core.trade.page(user_id, "真意"))
     assert page.total_products > 0
+    assert page.page_size == 50
     product = page.products[0]
     assert product.delivery == "修行资粮"
     assert product.unit_price == 3000
@@ -35,6 +39,12 @@ def test_pool_shelves_are_dynamic_and_deliver_to_cultivation(services) -> None:
     assert result.product.category == "真意"
     assert result.delivery_after >= 1
     assert before - after == result.total_price
+
+
+def test_purchase_parser_only_accepts_grade_prefix() -> None:
+    assert parse_item_and_grade(["玄品枯海锁元", "3"]) == ("枯海锁元", "玄品", 3)
+    with pytest.raises(ItemRefError):
+        parse_item_and_grade(["枯海锁元", "玄品"])
 
 
 def test_individual_shelf_can_deliver_to_inventory(services) -> None:

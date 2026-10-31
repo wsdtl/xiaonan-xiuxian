@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id);
 let UI = {};
 let ITEMS = [];
-let CATEGORY = '真意';
+let CATEGORY = '';
 let PAGE = 1;
 const REMEMBER = 'jiaoyi.scope';
 
@@ -47,12 +47,15 @@ async function load(scope, category, page) {
   if (category) CATEGORY = category;
   if (page) PAGE = page;
   say('读取中…');
-  const params = new URLSearchParams({ category: CATEGORY, page: String(PAGE) });
+  const params = new URLSearchParams({ page: String(PAGE) });
+  if (CATEGORY) params.set('category', CATEGORY);
   if (scope) params.set('scope', scope);
   let data;
   try { data = await (await fetch('/jiaoyi/data?' + params)).json(); } catch (error) { say('读不到数据：' + error); return; }
   if (data.error) { say(data.error); return; }
   UI = data.ui || {};
+  const categories = data.categories || [];
+  CATEGORY = data.category || (categories.includes(CATEGORY) ? CATEGORY : (categories[0] || ''));
   // 后端 `TradePage` 的商品在 `products`：以前读 `entries/items`，货架永远是空的。
   ITEMS = (data.page && data.page.products) || [];
   $('title').textContent = UI['标题'] || '货架';

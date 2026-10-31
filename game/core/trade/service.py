@@ -181,6 +181,7 @@ class TradeService:
             normalized_category,
             current_page,
             total_pages,
+            self._page_size,
             len(products),
             products[start : start + self._page_size],
         )
