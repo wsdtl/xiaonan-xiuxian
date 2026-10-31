@@ -41,7 +41,9 @@ def page(
     notice: str = "",
 ) -> DocumentMessage:
     title = (
-        f"{value.sect_name} · 同行" if value.sect_name else _text(copy, "查看", "标题")
+        f"{value.sect_name} · {_text(copy, '查看', '同行标签')}"
+        if value.sect_name
+        else _text(copy, "查看", "标题")
     )
     builder = M.document()
     if notice:

@@ -22,9 +22,6 @@ def _parse_grade(identifier: str, grades: tuple[str, ...]) -> tuple[str, str]:
     return (grades[0] if grades else "黄品"), identifier
 
 
-_FACILITY_PAGE = {"炼器": "百炼堂", "炼丹": "丹鼎阁", "炼阵": "演阵台"}
-
-
 async def dispatch(
     facility: str, user_id: str, query: str, request_id: str, manager: Any
 ) -> None:
@@ -101,7 +98,7 @@ async def dispatch(
             reply.error(
                 feature.copy(),
                 str(exc),
-                feature.format_actions(_FACILITY_PAGE[facility]),
+                feature.format_actions(feature.copy()["通用"][f"页面{facility}"]),
             )
         )
 
