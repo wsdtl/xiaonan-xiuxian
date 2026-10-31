@@ -18,7 +18,10 @@ def overview(feature: TradeFeature, value: TradeOverview) -> DocumentMessage:
     builder = (
         M.document()
 
-        .section(feature.copy("总览", "货架"), icon="game.bag")
+        .section(
+            feature.copy("总览", "标题", {"地点": value.location_name}),
+            icon="game.bag",
+        )
         .field(
             feature.copy("总览", "货币"),
             M.text(value.spirit_stones, tone="cultivation"),
@@ -37,7 +40,9 @@ def page(feature: TradeFeature, value: TradePage) -> DocumentMessage:
         M.document()
 
         .section(
-            feature.copy("列表", "页码", {"当前页": value.page, "总页数": value.total_pages}),
+            feature.copy("列表", "标题", {"地点": value.location_name, "类别": value.category})
+            + " · "
+            + feature.copy("列表", "页码", {"当前页": value.page, "总页数": value.total_pages}),
             icon="game.bag",
         )
         .field("商品", M.text(value.total_products, tone="emphasis"))
@@ -51,10 +56,10 @@ def page(feature: TradeFeature, value: TradePage) -> DocumentMessage:
             index,
             M.command(
                 M.text(f"{product.grade_name}{product.name}"),
-                f"查看 {product.name} | 购买 {product.grade_name}{product.name}",
+                f"查看 {product.name}|购买 {product.grade_name}{product.name}",
                 submit=False,
             ),
-            f" · {product.unit_price}灵石",
+            f" · {product.unit_price}灵石 · {product.delivery}",
         )
     actions: list[Action] = []
     if value.page > 1:
