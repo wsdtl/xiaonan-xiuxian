@@ -69,7 +69,14 @@ def started(
     if value.companion_count:
         builder.field(text(copy, "开始", "同行道侣"), value.companion_count)
     return (
-        builder.small(text(copy, "开始", "说明"))
+        builder.small(
+            text(
+                copy,
+                "开始",
+                "说明",
+                {"用时": span(value.started_at, value.maximum_ends_at)},
+            )
+        )
         .actions(message_actions(actions))
         .build()
     )
@@ -101,6 +108,18 @@ def progress(
         .row(
             (text(copy, "进度", "参与用户"), value.participant_count),
             (text(copy, "进度", "累计数量"), value.group_quantity),
+        )
+        .line(
+            text(
+                copy,
+                "进度",
+                "剩余轮次",
+                {
+                    "完成": value.completed_rounds,
+                    "总轮次": value.maximum_rounds,
+                    "剩余": value.maximum_rounds - value.completed_rounds,
+                },
+            )
         )
         .section(text(copy, "进度", "本人所得"), icon="game.box")
     )
@@ -162,10 +181,10 @@ def settlement(
         )
     )
     for user in value.users:
-        builder.section(
-            text(copy, "用户", "标题", {"人物": user.character_name}),
-            icon="game.role",
-        )
+        title = text(copy, "用户", "人物")
+        if len(value.users) > 1:
+            title = f"{title} · {user.character_name}"
+        builder.section(title, icon="game.role")
         if user.treasure_activation is not None:
             activation = user.treasure_activation
             builder.line(
@@ -173,17 +192,13 @@ def settlement(
                 " ",
                 activation.summary,
             )
-        builder.section(text(copy, "用户", "道侣相助"), icon="game.role")
         if user.assisting_companion_name:
+            builder.section(text(copy, "用户", "道侣相助"), icon="game.role")
             builder.line(
                 M.command(
                     user.assisting_companion_name,
                     f"查看 {user.assisting_companion_name}",
                 )
-            )
-        else:
-            builder.line(
-                M.status("无", tone="muted"), " ", text(copy, "用户", "没有道侣")
             )
         builder.section(text(copy, "用户", "灵植"), icon="game.box")
         if user.items:
@@ -198,7 +213,7 @@ def _item_parts(feature: HerbGatheringFeature, item: GatheredItem) -> tuple[obje
     return (
         M.command(
             M.text(feature.item_label(item.item_id, item.grade_id)),
-            f"查看 {feature.item_name(item.item_id)}",
+            f"查看|使用 {feature.item_name(item.item_id)}",
         ),
         f" × {item.quantity}",
     )
