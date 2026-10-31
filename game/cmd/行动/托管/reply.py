@@ -110,8 +110,6 @@ def result(copy: HostingCopy, value: HostingResult) -> DocumentMessage:
         document.section(_text(copy, "结果", "暂停原因")).line(
             M.command("继续托管", "继续托管|取消托管"), " ", session.last_error
         )
-    elif session.last_message:
-        document.section(_text(copy, "结果", "最近提示")).line(session.last_message)
     return document.build()
 
 
