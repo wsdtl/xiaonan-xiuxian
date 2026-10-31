@@ -153,42 +153,48 @@ def _formation_view(feature: object, value: object) -> dict[str, object]:
     通用文案取自展示数据集——页面只照印，不自己翻译英文键（原来是整份 JSON 甩给页面）。
     """
 
-    groups = feature.copy().get('通用', {})
-    pick = (lambda key: str(groups.get(key) or '')) if isinstance(groups, Mapping) else (lambda key: '')
+    common = feature.copy().get('通用', {})
+    page = feature.copy().get('页面', {})
+    pick = (lambda key: str(common.get(key) or '')) if isinstance(common, Mapping) else (lambda key: '')
+    page_pick = (
+        (lambda key: str(page.get(key) or key))
+        if isinstance(page, Mapping)
+        else (lambda key: key)
+    )
     assessment = value.assessment
     formation = assessment.formation
     detection = assessment.detection
     detection_text = (
         f'{detection.field}｜{detection.relation}｜冲击 +{detection.coefficient * 100:g}%'
         if detection is not None
-        else '无'
+        else page_pick('无')
     )
     multipliers = '，'.join(
         f'{name} ×{value:g}'
         for name, value in assessment.supplement_multipliers
-    ) or '无'
+    ) or page_pick('无')
     return {
-        '标题': f'{value.facility.name} · {formation.name}',
+        '标题': page_pick('标题'),
         '字段': [
-            {'键': '阵法', '值': str(formation.formation_id)},
-            {'键': '品级', '值': str(assessment.grade_name)},
-            {'键': '阵核', '值': '、'.join(assessment.core_names) or '—'},
-            {'键': '承载', '值': f'{assessment.capacity:g}'},
-            {'键': '冲击', '值': f'{assessment.impact:g}'},
-            {'键': '节点', '值': f'{assessment.nodes}位 · 传导 {assessment.transmission:g}'},
-            {'键': '辅材倍数', '值': multipliers},
-            {'键': '检测', '值': detection_text},
-            {'键': '难度', '值': detection.difficulty if detection is not None else '—'},
+            {'键': page_pick('阵法'), '值': str(formation.formation_id)},
+            {'键': page_pick('品级'), '值': str(assessment.grade_name)},
+            {'键': page_pick('阵核'), '值': '、'.join(assessment.core_names) or page_pick('未知')},
+            {'键': page_pick('承载'), '值': f'{assessment.capacity:g}'},
+            {'键': page_pick('冲击'), '值': f'{assessment.impact:g}'},
+            {'键': page_pick('节点'), '值': f'{assessment.nodes}位 · 传导 {assessment.transmission:g}'},
+            {'键': page_pick('辅材倍数'), '值': multipliers},
+            {'键': page_pick('检测'), '值': detection_text},
+            {'键': page_pick('难度'), '值': detection.difficulty if detection is not None else page_pick('未知')},
             {'键': pick('职位'), '值': str(value.role)},
             {'键': pick('材料来源'), '值': str(value.material_source)},
         ],
         '材料': [
             {
-                '类别': str(material.category),
-                '名称': str(material.name),
-                '编号': str(material.item_id),
-                '品级': str(material.grade_name),
-                '数量': int(material.quantity),
+                page_pick('类别'): str(material.category),
+                page_pick('名称'): str(material.name),
+                page_pick('编号'): str(material.item_id),
+                page_pick('品级'): str(material.grade_name),
+                page_pick('数量'): int(material.quantity),
             }
             for material in assessment.materials
             if material is not None

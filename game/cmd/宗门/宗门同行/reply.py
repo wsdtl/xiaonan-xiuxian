@@ -47,7 +47,10 @@ def page(
     if notice:
         builder.inline_section(
             _text(copy, "查看", "状态"),
-            (M.status("完成", tone="positive"), *M.text(f" {notice}")),
+            (
+                M.status(_text(copy, "查看", "状态完成"), tone="positive"),
+                *M.text(f" {notice}"),
+            ),
             icon=_text(copy, "图标", "结果"),
         )
     builder.inline_section(
@@ -60,7 +63,11 @@ def page(
     )
     if value.members:
         leader = next(
-            (member.name for member in value.members if member.role == "宗主"),
+            (
+                member.name
+                for member in value.members
+                if member.role == _text(copy, "查看", "角色宗主")
+            ),
             value.leader_name,
         )
         builder.section(
@@ -72,11 +79,16 @@ def page(
                     {"当前": len(value.members), "上限": value.maximum_members}
                 ),
             ),
-            ("领队", M.command(leader, f"查看 {leader}")),
+            (
+                _text(copy, "查看", "角色领队"),
+                M.command(leader, f"查看 {leader}"),
+            ),
         )
         names = tuple(member.name for member in value.members if member.name != leader)
         if names:
-            content = M.text(f"同行（{len(names)}）：")
+            content = M.text(
+                f"{_text(copy, '查看', '同行标签')}（{len(names)}）："
+            )
             for index, name in enumerate(names):
                 if index:
                     content += M.text("、")
@@ -99,7 +111,9 @@ def error(
 ) -> DocumentMessage:
     # 统一走 error_document：无 ` / ` 的文案渲染结果与原来相同。
     return error_document(
-        _text(copy, "查看", "标题"), _text(copy, "图标", "结果"), "同行失败",
+        _text(copy, "查看", "标题"),
+        _text(copy, "图标", "结果"),
+        _text(copy, "错误", "同行失败"),
         _text(copy, "错误", _ERROR_KEYS.get(code, "同行变化")), tone="danger",
         actions=actions,
         hint=_text(copy, "错误", "格式"),
@@ -114,7 +128,7 @@ def format_error(
     return error_document(
         _text(copy, "查看", "标题"),
         _text(copy, "图标", "结果"),
-        "格式有误",
+        _text(copy, "错误", "格式有误"),
         _text(copy, "错误", "写法"),
         tone="warning",
         actions=actions,

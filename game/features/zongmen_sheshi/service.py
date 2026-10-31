@@ -43,6 +43,8 @@ class SectFacilityFeature:
         self._data = data
         self._facilities = facilities
         self._copy: Mapping[str, Mapping[str, str]] | None = None
+        self._sources: dict[str, str] = {}
+        self._alchemy_categories: tuple[str, ...] = ()
 
     def initialize(self) -> None:
         if self._copy is not None:
@@ -78,7 +80,46 @@ class SectFacilityFeature:
             (str(row["页面"]), str(row["编号"]), str(row["名称"]), str(row["命令"]), str(row["行为"]), str(row["样式"]))
             for row in buttons
         )
+        source_rule = self._data.dataset("材料来源").get("材料来源", {}).get("来源")
+        if not isinstance(source_rule, Mapping):
+            raise JsonDataError("材料来源必须是对象")
+        sources: dict[str, str] = {}
+        for canonical, aliases in source_rule.items():
+            if not isinstance(aliases, Sequence) or isinstance(aliases, (str, bytes)):
+                raise JsonDataError(f"材料来源别名必须是数组：{canonical}")
+            for alias in aliases:
+                normalized = str(alias or "").strip()
+                if not normalized:
+                    raise JsonDataError(f"材料来源别名不能为空：{canonical}")
+                sources[normalized] = str(canonical)
+        self._sources = sources
+        paging = self._data.dataset("炼丹展示").get("炼丹-分页")
+        if not isinstance(paging, Mapping):
+            raise JsonDataError("炼丹展示缺少炼丹-分页")
+        categories = paging.get("分类顺序")
+        if not isinstance(categories, Sequence) or isinstance(categories, (str, bytes)):
+            raise JsonDataError("炼丹分页.分类顺序必须是数组")
+        self._alchemy_categories = tuple(
+            str(value or "").strip() for value in categories
+        )
+        if any(not value for value in self._alchemy_categories):
+            raise JsonDataError("炼丹分页.分类顺序不能包含空值")
         self._copy = raw
+
+    def source_aliases(self) -> tuple[str, ...]:
+        return tuple(self._sources)
+
+    def is_source(self, value: str) -> bool:
+        return str(value or "").strip() in self._sources
+
+    def normalize_source(self, value: str) -> str:
+        normalized = str(value or "").strip()
+        if normalized not in self._sources:
+            raise SectFacilityFeatureError("材料来源只能是个人或宗门")
+        return self._sources[normalized]
+
+    def alchemy_categories(self) -> tuple[str, ...]:
+        return self._alchemy_categories
 
     def grades(self, facility: str = "炼阵") -> tuple[str, ...]:
         """这一设施支持哪些品级（黄品/玄品/…）：核心自己声明的，页面照印不自己造。

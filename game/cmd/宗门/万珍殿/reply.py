@@ -34,9 +34,9 @@ def page(copy: WanzhenCopy, value: WanzhenPage, actions: Sequence[CommandAction]
     )
     # 计数为 0 时下面那句「空」已经把同一件事说过了，不必再说一遍。
     if value.total_entries:
-        builder.field("珍物", value.total_entries)
+        builder.field(_text(copy, "珍物"), value.total_entries)
     if not value.entries:
-        builder.line(M.status("空", tone="muted"), " ", _text(copy, "空"))
+        builder.line(M.status(_text(copy, "空状态"), tone="muted"), " ", _text(copy, "空"))
     for index, entry in enumerate(value.entries, start=1):
         grade = entry.grade_name or ""
         # 玩家口径：物品[灵宝]，品级只做前缀；没有灵宝就只写物品名。
@@ -49,7 +49,7 @@ def page(copy: WanzhenCopy, value: WanzhenPage, actions: Sequence[CommandAction]
         )
         if entry.materials:
             builder.small(
-                "实际投入："
+                _text(copy, "实际投入")
                 + "、".join(f"{key}{amount}" for key, amount in entry.materials)
             )
     if value.page_count > 1:
@@ -65,7 +65,7 @@ def transferred(copy: WanzhenCopy, value: WanzhenTransferResult) -> DocumentMess
 
         .section(value.action, icon="game.success")
         .line(
-            M.status("完成", tone="positive"),
+            M.status(_text(copy, "完成"), tone="positive"),
             " ",
             *linked_name_line(
                 _text(copy, key, {**values, "name": "\u0000"}),
@@ -78,7 +78,12 @@ def transferred(copy: WanzhenCopy, value: WanzhenTransferResult) -> DocumentMess
 
 def error(copy: WanzhenCopy, message: str) -> DocumentMessage:
     # 形状统一走 error_document（game/cmd/presentation.py），行为与原来一致。
-    return error_document(        _text(copy, "错误"), "game.pin_doc", "操作失败", sentence(message), tone="danger"
+    return error_document(
+        _text(copy, "错误"),
+        "game.pin_doc",
+        _text(copy, "操作失败"),
+        sentence(message),
+        tone="danger",
     )
 
 

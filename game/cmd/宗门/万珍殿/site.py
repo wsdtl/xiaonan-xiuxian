@@ -14,14 +14,7 @@ from launch.paths import static_path
 from ...site import PAGE_CSP, PAGE_HEADERS, failure
 
 router = APIRouter(prefix='/wanzhen')
-#: 五类成品与各自的子类（与「万珍殿 捐入」命令认的写法一一对应）。
-CATEGORIES = (
-    ('丹药', ('恢复丹', '战丹', '突破丹', '特殊丹')),
-    ('真意', ('真意',)),
-    ('气机', ('气机',)),
-    ('器律', ('灵器器律', '法器器律', '法宝器律', '后天灵宝器律')),
-    ('阵法', ('黄品阵法', '玄品阵法', '地品阵法', '天品阵法', '圣品阵法')),
-)
+
 
 
 @router.get('', response_class=HTMLResponse, include_in_schema=False)
@@ -91,9 +84,10 @@ async def wanzhen_data(scope: str = '') -> JSONResponse:
         '灵宝': pick('页面灵宝'),
         '无灵宝': pick('页面无灵宝'),
     }
+    categories = feature.categories()
     everything = await _entries(services, user_id)
     items: list[dict[str, object]] = []
-    for name, subs in CATEGORIES:
+    for name, subs in categories:
         for row in everything:
             if str(row['subcategory']) in subs:
                 items.append({'category': name, **row})
@@ -104,7 +98,7 @@ async def wanzhen_data(scope: str = '') -> JSONResponse:
         # 每类带上自己的条数：空类在页面上标成 0，不再看着像一个正常分类。
         'categories': [
             {'name': name, 'count': sum(1 for item in items if item['category'] == name)}
-            for name, _subs in CATEGORIES
+            for name, _subs in categories
         ],
         'items': items,
         'vault': '',
@@ -112,8 +106,12 @@ async def wanzhen_data(scope: str = '') -> JSONResponse:
     }
     try:
         listed = await feature.page(user_id, '全部', 1)
-        value['vault'] = '第 %s 页 / 共 %s 页，条目 %s 件' % (
-            getattr(listed, 'page', 1), getattr(listed, 'page_count', 1), getattr(listed, 'total', 0),
+        page_text = str(getattr(feature.copy(), 'text', {}).get('页码') or '')
+        value['vault'] = page_text.format_map(
+            {
+                '当前页': getattr(listed, 'page', 1),
+                '总页数': getattr(listed, 'page_count', 1),
+            }
         )
     except Exception as exc:
         value['notice'] = str(exc)

@@ -29,25 +29,26 @@ def viewed(
     builder = (
         M.document()
 
-        .section("生产", icon="game.pin")
+        .section(common["生产"], icon="game.pin")
         .field(
-            "周期",
+            common["周期"],
             common["周期"].format_map({"时长": duration(value.facility.period_seconds)}),
         )
     )
     if not value.started:
-        builder.line(M.status("未开始", tone="muted"), " ", common["未开始"])
+        builder.line(M.status(common["未开始"], tone="muted"), " ", common["未开始"])
     else:
-        builder.line(M.status("生产中", tone="positive"))
+        builder.line(M.status(common["生产中"], tone="positive"))
         builder.field(
-            "可收取",
+            common["可收取"],
             M.text(
                 common["待结算"].format_map({"轮数": value.pending_cycles}),
                 tone="emphasis",
             ),
         )
         builder.field(
-            "下一轮", common["剩余"].format_map({"时长": duration(value.next_cycle_seconds)})
+            common["下一轮"],
+            common["剩余"].format_map({"时长": duration(value.next_cycle_seconds)}),
         )
         if value.pending_cycles == 0:
             builder.small(common["无待结算"])
@@ -67,7 +68,7 @@ def started(
         M.document()
 
         .section(text["开启"], icon="game.success")
-        .line(M.status("生产已开启", tone="positive"))
+        .line(M.status(common["生产已开启"], tone="positive"))
         .small(
             common["开启说明"].format_map({"时长": duration(value.view.facility.period_seconds)})
         )
@@ -87,12 +88,15 @@ def collected(
         M.document()
 
         .section(text["收取"], icon="game.success")
-        .line(M.status("收取完成", tone="positive"))
-        .field("收取轮次", common["结算轮数"].format_map({"轮数": value.settled_cycles}))
+        .line(M.status(common["收取完成"], tone="positive"))
+        .field(
+            common["收取轮次"],
+            common["结算轮数"].format_map({"轮数": value.settled_cycles}),
+        )
     )
     if value.spirit_stones:
         builder.field(
-            "灵石",
+            common["灵石标签"],
             M.text(value.spirit_stones, tone="cultivation"),
         )
     for index, output in enumerate(value.outputs, start=1):
@@ -105,11 +109,13 @@ def collected(
             f" × {output.quantity}",
         )
     if not value.outputs and not value.spirit_stones:
-        builder.line(M.status("无产出", tone="muted"), " ", common["没有产出"])
+        builder.line(M.status(common["无产出"], tone="muted"), " ", common["没有产出"])
     if value.view.facility.terrain_options:
         builder.field(common["地形"], _terrain(common, value.view.terrain))
-    builder.field("灵藏灵石", M.text(value.spirit_stones_after, tone="cultivation"))
-    builder.small("每 30 分钟一轮，可连续收取；在宗门洞天内由宗主或长老开启")
+    builder.field(
+        common["灵藏灵石"], M.text(value.spirit_stones_after, tone="cultivation")
+    )
+    builder.small(common["轮次说明"])
     return builder.actions(message_actions(actions)).build()
 
 
@@ -130,7 +136,7 @@ def placed(
         .line(
             # 地形状态做成一枚分支按钮：点一下回「选地形／清地形」二选一菜单，只填入。
             M.command(
-                "地形已定" if selected else "已回全随机",
+                common["地形已定"] if selected else common["已回全随机"],
                 "灵田 选地形|灵田 清地形",
             ),
         )
@@ -178,7 +184,12 @@ def terrains(
 
 def error(copy: Mapping[str, Mapping[str, str]], message: str) -> DocumentMessage:
     # 形状统一走 error_document（game/cmd/presentation.py），行为与原来一致。
-    return error_document(        copy["通用"]["错误"], "game.pin_doc", "生产失败", sentence(message), tone="danger"
+    return error_document(
+        copy["通用"]["错误"],
+        "game.pin_doc",
+        copy["通用"]["生产失败"],
+        sentence(message),
+        tone="danger",
     )
 
 

@@ -1,8 +1,6 @@
 """演阵台：宗门园区的炼阵地点。"""
 from __future__ import annotations
 
-from game.app import current_game_services
-
 from ...command import GameCommand
 from .. import refining_common
 from .site import router
@@ -14,7 +12,7 @@ from typing import Any
     cmd="演阵台",
     metadata={
         "scope": "专属",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "空闲或托管",
         "help": {
             "category": "宗门",
             "summary": "在演阵台炼制一次性阵法（宗门园区）",

@@ -1,8 +1,6 @@
 """百炼堂：宗门园区的炼器地点。"""
 from __future__ import annotations
 
-from game.app import current_game_services
-
 from ...command import GameCommand
 from .. import refining_common
 from launch.adapter import MessageContext
@@ -13,7 +11,7 @@ from typing import Any
     cmd="百炼堂",
     metadata={
         "scope": "专属",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "空闲或托管",
         "help": {
             "category": "宗门",
             "summary": "在百炼堂炼制本命武器器律（宗门园区）",

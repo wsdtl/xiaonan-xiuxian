@@ -16,7 +16,7 @@ from typing import Any
     cmd="宗门同行",
     metadata={
         "scope": "通用",
-        "guard_rule": "已创建",
+        "guard_rule": "空闲或托管",
         "help": {
             "category": "宗门",
             "summary": "召集或加入本宗同行",
@@ -29,7 +29,7 @@ from typing import Any
                 "宗门同行 解散",
             ),
             "side_effect": "同行成员随宗主共同去、探险、闭关、采药和采矿；加入要求宗主已召集、与宗主同处、本人不在队伍中，同行上限 15 人",
-            "order": 36,
+            "order": 37,
         },
     },
 )

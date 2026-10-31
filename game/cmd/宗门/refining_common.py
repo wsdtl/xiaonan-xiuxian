@@ -9,23 +9,17 @@ from . import refining_reply as reply
 from ..reply_composer import send_game_reply
 from typing import Any
 
-_SOURCES = {"个人", "自备", "纳戒", "个人纳戒", "宗门", "灵藏", "宗门灵藏"}
-_FORGING_STAGES = {"灵器", "法器", "法宝", "后天灵宝"}
-_ALCHEMY_CATEGORIES = {"恢复丹", "战丹", "突破丹", "特殊丹"}
-_GRADES = ("黄品", "玄品", "地品", "天品", "圣品")
-
-
-def _parse_grade(identifier: str) -> tuple[str, str]:
+def _parse_grade(identifier: str, grades: tuple[str, ...]) -> tuple[str, str]:
     parts = identifier.split()
     if parts:
         token = parts[0]
-        for name in _GRADES:
+        for name in grades:
             short = name.removesuffix("品")
             for prefix in (name, short):
                 if token.startswith(prefix):
                     rest = token[len(prefix):]
                     return name, " ".join(([rest] if rest else []) + parts[1:]).strip()
-    return "黄品", identifier
+    return (grades[0] if grades else "黄品"), identifier
 
 
 _FACILITY_PAGE = {"炼器": "百炼堂", "炼丹": "丹鼎阁", "炼阵": "演阵台"}
@@ -35,14 +29,14 @@ async def dispatch(
     facility: str, user_id: str, query: str, request_id: str, manager: Any
 ) -> None:
     feature = current_game_services().features.zongmen_sheshi
-    source, parts = _source(query)
+    source, parts = _source(query, feature)
     try:
         if facility == "炼器":
             if not parts:
                 value = await feature.page(facility, user_id, source)
                 await send_game_reply(reply.page(feature.copy(), value))
                 return
-            if parts[0] in _FORGING_STAGES and len(parts) <= 2:
+            if parts[0] in feature.grades("炼器") and len(parts) <= 2:
                 page = int(parts[1]) if len(parts) == 2 else 1
                 value = await feature.page(facility, user_id, source, parts[0], page)
                 await send_game_reply(reply.page(feature.copy(), value))
@@ -60,12 +54,14 @@ async def dispatch(
                 value = await feature.page(facility, user_id, source)
                 await send_game_reply(reply.page(feature.copy(), value))
                 return
-            if parts[0] in _ALCHEMY_CATEGORIES and len(parts) <= 2:
+            if parts[0] in feature.alchemy_categories() and len(parts) <= 2:
                 page = int(parts[1]) if len(parts) == 2 else 1
                 value = await feature.page(facility, user_id, source, parts[0], page)
                 await send_game_reply(reply.page(feature.copy(), value))
                 return
-            grade, identifier = _parse_grade(" ".join(parts))
+            grade, identifier = _parse_grade(
+                " ".join(parts), feature.grades("炼丹")
+            )
             preview = await feature.preview(facility, user_id, source, identifier, grade)
             if preview.assessment.can_refine:
                 value = await feature.craft(
@@ -84,13 +80,10 @@ async def dispatch(
             value = await feature.page(facility, user_id, source, page=int(action))
             await send_game_reply(reply.page(feature.copy(), value))
             return
-        grade, identifier = _parse_grade(action)
+        grade, identifier = _parse_grade(action, feature.grades("炼阵"))
         investments = _investments(parts[1:], feature.copy()["错误"]["圣品投入"])
         if investments and grade != "圣品":
-            raise ValueError(
-                "黄品、玄品、地品、天品按固定配方炼制，不能追加兽宝、灵矿、灵植三数；"
-                "圣品才可追加"
-            )
+            raise ValueError(feature.copy()["错误"]["圣品追加"])
         preview = await feature.preview(
             facility, user_id, source, identifier, grade, investments
         )
@@ -113,11 +106,11 @@ async def dispatch(
         )
 
 
-def _source(query: str) -> tuple[str, list[str]]:
+def _source(query: str, feature: object) -> tuple[str, list[str]]:
     parts = query.split()
-    if parts and parts[0] in _SOURCES:
-        return parts[0], parts[1:]
-    return "个人", parts
+    if parts and feature.is_source(parts[0]):
+        return feature.normalize_source(parts[0]), parts[1:]
+    return "个人纳戒", parts
 
 
 def _investments(

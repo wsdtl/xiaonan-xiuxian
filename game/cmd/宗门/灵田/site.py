@@ -17,8 +17,7 @@ from ...presentation import duration
 from ...site import PAGE_CSP, PAGE_HEADERS, failure
 
 router = APIRouter(prefix='/lingtian')
-#: 这座设施的常用命令（与命令组认的写法一致，页面直接把它们摆出来）。
-USUAL = ('灵田', '灵田 开启', '灵田 收取', '灵田 清地形')
+
 
 
 @router.get('', response_class=HTMLResponse, include_in_schema=False)
@@ -39,7 +38,7 @@ async def lingtian_data(scope: str = '') -> JSONResponse:
     services = current_game_services()
     scopes = await services.features.wangye.scopes()
     if not scopes:
-        return JSONResponse({'scopes': [], 'ui': {}, 'terrains': [], 'terrain': '', 'notice': '', 'usual': list(USUAL)}, headers=PAGE_HEADERS)
+        return JSONResponse({'scopes': [], 'ui': {}, 'terrains': [], 'terrain': '', 'notice': '', 'usual': []}, headers=PAGE_HEADERS)
     picked = scope.strip() or ('user:' + scopes[0].user_id)
     user_id = picked.removeprefix('user:')
     if user_id not in {item.user_id for item in scopes}:
@@ -49,6 +48,11 @@ async def lingtian_data(scope: str = '') -> JSONResponse:
     groups = feature.copy()
     group = groups.get('灵田', {}) if isinstance(groups, Mapping) else {}
     pick = (lambda key: str(group.get(key) or '')) if isinstance(group, Mapping) else (lambda key: '')
+    usual = tuple(
+        str(value).strip()
+        for value in (group.get('页面常用命令') or ())
+        if str(value).strip()
+    )
     # 「通用」那一节数据里早有：灵田开没开、地形数量提示、当前地形的写法。
     common = groups.get('通用', {}) if isinstance(groups, Mapping) else {}
     pick_common = (
@@ -77,7 +81,7 @@ async def lingtian_data(scope: str = '') -> JSONResponse:
         'terrains': list(feature.terrain_options('灵田')),
         'terrain': '',
         'notice': '',
-        'usual': list(USUAL),
+        'usual': list(usual),
     }
     # 地形数量的提示用数据模板填；字数由这一处算，页面不自己拼句子。
     value['terrain_hint'] = ui['地形数量'].format_map({'数量': len(value['terrains'])})

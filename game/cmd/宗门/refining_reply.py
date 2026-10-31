@@ -66,7 +66,7 @@ def preview(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMessag
         assessment = value.assessment
         title = assessment.law.name
         rows = [
-            ("器阶", assessment.law.stage),
+            (common["器阶"], assessment.law.stage),
         ]
         materials = [*assessment.beast_materials, *assessment.mineral_materials]
     elif value.facility.facility_type == "炼丹":
@@ -75,7 +75,7 @@ def preview(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMessag
         title = assessment.recipe.medicine_name
         rows = [
             (
-                "成丹",
+                common["成丹"],
                 f"{assessment.medicine_grade_name}{assessment.recipe.medicine_name}",
             ),
         ]
@@ -87,10 +87,10 @@ def preview(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMessag
         assessment = value.assessment
         title = assessment.formation.name
         rows = [
-            ("品级", assessment.grade_name),
-            ("阵基", f"承载 {assessment.capacity:g}"),
-            ("阵眼", f"冲击 {assessment.impact:g}"),
-            ("节点", f"{assessment.nodes}位 · 传导 {assessment.transmission:g}"),
+            (common["品级"], assessment.grade_name),
+            (common["阵基"], f"承载 {assessment.capacity:g}"),
+            (common["阵眼"], f"冲击 {assessment.impact:g}"),
+            (common["节点"], f"{assessment.nodes}位 · 传导 {assessment.transmission:g}"),
         ]
         materials = list(assessment.materials)
     builder = (
@@ -104,11 +104,13 @@ def preview(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMessag
         builder.field(label, content)
     # 没有材料就整个栏目都不开：空栏目白占玩家的地方。
     if materials:
-        builder.section("材料", icon="game.material")
+        builder.section(common["材料"], icon="game.material")
     for index, material in enumerate(materials, start=1):
         if material is None:
             continue
-        category = getattr(material, "category", getattr(material, "role", "材料"))
+        category = getattr(
+            material, "category", getattr(material, "role", common["材料"])
+        )
         builder.item(
             index,
             f"{category} · ",
@@ -118,7 +120,7 @@ def preview(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMessag
             ),
             f" × {material.quantity}",
         )
-    builder.section("费用", icon="game.coin")
+    builder.section(common["费用"], icon="game.coin")
     builder.field(
         common["灵石消耗"].split("{数量}")[0],
         M.text(value.spirit_stone_cost, tone="warning"),
@@ -138,8 +140,11 @@ def completed(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMess
         M.document()
 
         .section(text["完成"], icon="game.box")
-        .line(M.status("炼制完成", tone="positive"))
-        .row(("产出", value.product_name), ("品级或器阶", value.grade_or_stage))
+        .line(M.status(common["炼制完成"], tone="positive"))
+        .row(
+            (common["产出"], value.product_name),
+            (common["品级或器阶"], value.grade_or_stage),
+        )
         .field(common["材料来源"], value.material_source)
         .field(
             common["灵石消耗"].split("{数量}")[0],
@@ -191,7 +196,7 @@ def error(
     return error_document(
         copy["错误"].get("标题", "宗门洞天"),
         "game.pin_doc",
-        "炼制失败",
+        copy["通用"]["炼制失败"],
         message,
         tone="danger",
         actions=actions,

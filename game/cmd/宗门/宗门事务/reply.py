@@ -59,7 +59,10 @@ def page(
     if notice:
         builder.inline_section(
             _text(copy, "查看", "状态"),
-            (M.status("完成", tone="positive"), *M.text(f" {notice}")),
+            (
+                M.status(_text(copy, "查看", "状态完成"), tone="positive"),
+                *M.text(f" {notice}"),
+            ),
             icon=_text(copy, "图标", "结果"),
         )
     if value.page == "未加入":
@@ -72,23 +75,30 @@ def page(
         builder.section(
             _text(copy, "查看", "待处理邀请"), icon=_text(copy, "图标", "邀请")
         ).line(
-            M.status("待处理", tone="warning"),
+            M.status(_text(copy, "查看", "状态待处理"), tone="warning"),
             " ",
             _text(copy, "格式", "邀请来源").format_map(
                 {"姓名": value.invitation_inviter_name, "宗门": value.invitation_name}
             ),
         ).small(_text(copy, "格式", "邀请时限").format_map({"分钟": value.invitation_minutes}))
     else:
-        builder.section("园区", icon=_text(copy, "图标", "宗门")).field(
+        builder.section(
+            _text(copy, "查看", "园区"), icon=_text(copy, "图标", "宗门")
+        ).field(
             _text(copy, "查看", "入口"), value.entrance
         ).field(_text(copy, "查看", "园区"), _text(copy, "格式", "园区"))
         builder.section(_text(copy, "查看", "成员"), icon=_text(copy, "图标", "成员"))
-        for role in ("宗主", "长老", "弟子"):
+        leader_role = _text(copy, "查看", "角色宗主")
+        for role in (
+            leader_role,
+            _text(copy, "查看", "角色长老"),
+            _text(copy, "查看", "角色弟子"),
+        ):
             names = tuple(
                 member.name for member in value.members if member.role == role
             )
             if names:
-                label = role if role == "宗主" else f"{role}（{len(names)}）"
+                label = role if role == leader_role else f"{role}（{len(names)}）"
                 content = M.text(label + "：")
                 for index, name in enumerate(names):
                     if index:
@@ -141,7 +151,9 @@ def operation(
 def error(copy: SectCopy, code: str) -> DocumentMessage:
     # 统一走 error_document：无 ` / ` 的文案渲染结果与原来相同。
     return error_document(
-        _text(copy, "查看", "标题"), _text(copy, "图标", "结果"), "操作失败",
+        _text(copy, "查看", "标题"),
+        _text(copy, "图标", "结果"),
+        _text(copy, "错误", "操作失败"),
         _text(copy, "错误", _ERROR_KEYS.get(code, "宗门变化")), tone="danger"
     )
 
@@ -154,7 +166,7 @@ def format_error(
     return error_document(
         _text(copy, "查看", "标题"),
         _text(copy, "图标", "结果"),
-        "格式有误",
+        _text(copy, "错误", "格式有误"),
         _text(copy, "错误", "写法"),
         tone="warning",
         actions=actions,

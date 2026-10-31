@@ -33,11 +33,11 @@ def view(feature: SectWarFeature, value: SectWarView) -> DocumentMessage:
         M.document()
 
         .inline_section(
-            "状态",
+            feature.text("查看", "状态"),
             M.status(status, tone=_status_tone(value.status)),
             icon="game.swords",
         )
-        .section("对阵", icon="game.role")
+        .section(feature.text("查看", "对阵"), icon="game.role")
         .field(
             feature.text("查看", "双方"),
             feature.text(
@@ -77,14 +77,16 @@ def view(feature: SectWarFeature, value: SectWarView) -> DocumentMessage:
 
 def history(feature: SectWarFeature, value: SectWarHistoryPage) -> DocumentMessage:
     builder = M.document().section(
-        "战录", icon="game.swords"
+        feature.text("查看", "战录"), icon="game.swords"
     )
     # 总数为 0 时下面那句「记录为空」已经把同一件事说过了，不必再说一遍。
     if value.total:
         builder.field(feature.text("查看", "总数"), value.total)
     if not value.entries:
         builder.line(
-            M.status("空", tone="muted"), " ", feature.text("结果", "记录为空")
+            M.status(feature.text("查看", "空状态"), tone="muted"),
+            " ",
+            feature.text("结果", "记录为空"),
         )
     for index, entry in enumerate(value.entries, start=1):
         builder.item(

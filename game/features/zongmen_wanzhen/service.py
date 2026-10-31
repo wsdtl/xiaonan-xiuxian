@@ -72,6 +72,7 @@ class WanzhenFeature:
         self._buttons: tuple[Mapping[str, str], ...] = ()
         self._page_limit = 0
         self._guard_rule = ""
+        self._categories: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     def initialize(self) -> None:
         if self._copy is not None:
@@ -90,6 +91,25 @@ class WanzhenFeature:
             raise JsonDataError("万珍殿存入允许类别必须与成品类别一致")
         self._guard_rule = store_guard
         self._page_limit = _positive_int(rule.get("每页上限"), "万珍殿.每页上限")
+        raw_categories = self._data.dataset("万珍殿分类").get("分类")
+        if not isinstance(raw_categories, Sequence) or isinstance(
+            raw_categories, (str, bytes)
+        ):
+            raise JsonDataError("万珍殿分类必须是字典列表")
+        categories: list[tuple[str, tuple[str, ...]]] = []
+        for raw_category in raw_categories:
+            category_row = require_mapping(raw_category, "万珍殿分类[]")
+            name = str(category_row.get("名称") or "").strip()
+            subcategories = category_row.get("子类")
+            if not name or not isinstance(subcategories, Sequence) or isinstance(
+                subcategories, (str, bytes)
+            ):
+                raise JsonDataError("万珍殿分类名称与子类必须完整")
+            sub = tuple(str(value or "").strip() for value in subcategories)
+            if any(not value for value in sub):
+                raise JsonDataError("万珍殿子类不能为空")
+            categories.append((name, sub))
+        self._categories = tuple(categories)
         raw_copy = require_mapping(self._data.dataset("万珍殿页面文案").get("文本"), "万珍殿展示")
         self._copy = WanzhenCopy(
             MappingProxyType({str(key): str(value) for key, value in raw_copy.items()})
@@ -102,6 +122,9 @@ class WanzhenFeature:
         if self._copy is None:
             raise RuntimeError("万珍殿玩法尚未初始化")
         return self._copy
+
+    def categories(self) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        return self._categories
 
     def _line(
         self,
@@ -164,7 +187,7 @@ class WanzhenFeature:
         self, user_id: str, request_id: str, raw: str
     ) -> WanzhenEntry:
         parts = str(raw or "").split()
-        categories = {"丹药", "真意", "气机", "器律", "阵法"}
+        categories = {name for name, _sub in self._categories}
         if not parts or parts[0] not in categories:
             raise WanzhenFeatureError("格式：万珍殿 捐入 类别 内容 ...")
         category = parts[0]
@@ -273,7 +296,7 @@ class WanzhenFeature:
     ) -> WanzhenPage:
         await self._require_cave(user_id)
         normalized = str(category or "全部").strip()
-        allowed = ("全部", *self._assets.status().product_categories)
+        allowed = ("全部", *(name for name, _sub in self._categories))
         if normalized not in allowed:
             raise WanzhenFeatureError(f"万珍殿不支持分类：{normalized or '<空>'}")
         page_number = _positive_int(page, "万珍殿页码", WanzhenFeatureError)
