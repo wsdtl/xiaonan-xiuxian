@@ -21,6 +21,15 @@ _RESOURCE_MAX_ATTRIBUTE = {
 _RESOURCE_ORDER = ("血气", "神魂", "精神", "护盾")
 _RESOURCE_TONE = {"血气": "health", "神魂": "spirit", "精神": "spirit", "护盾": "spirit"}
 _RESOURCE_CAPS = frozenset(_RESOURCE_MAX_ATTRIBUTE.values())
+_COMPANION_PRIMARY = (
+    "攻击",
+    "防御",
+    "速度",
+    "命中率",
+    "闪避率",
+    "暴击率",
+    "暴击伤害",
+)
 
 
 def _resource_fields(
@@ -243,16 +252,26 @@ def companion(
     _resource_fields(
         builder, tuple(view.resources.items()), dict(view.attributes)
     )
-    attributes = tuple(
+    primary = tuple(
+        (name, view.attributes[name])
+        for name in _COMPANION_PRIMARY
+        if name in view.attributes
+    )
+    if primary:
+        builder.section("属性", icon="game.swords")
+        _append_pairs(builder, primary)
+    secondary = tuple(
         (str(name), value)
         for name, value in view.attributes.items()
         if name not in _RESOURCE_CAPS
         and name not in _RESOURCE_MAX_ATTRIBUTE
         and name not in _RESOURCE_ORDER
+        and name not in _COMPANION_PRIMARY
+        and value not in (0, 100, 100.0)
     )
-    if attributes:
-        builder.section("属性", icon="game.swords")
-        _append_pairs(builder, attributes)
+    if secondary:
+        builder.section("加成", icon="game.spark")
+        _append_pairs(builder, secondary)
     builder.section("本命武器", icon="game.dagger")
     if view.weapon_name:
         builder.field("名称", view.weapon_name)
