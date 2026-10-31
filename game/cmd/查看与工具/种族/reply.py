@@ -27,12 +27,15 @@ def page(copy: ZhongzuCopy, overview: RaceOverview, index: int) -> DocumentMessa
             {"总数": overview.total, "页数": len(overview.lineages)}
         ))
     races = tuple(lineage.races)
+    column_width = max((len(race.name) for race in races), default=0)
     for start in range(0, len(races), 3):
         parts: list[object] = []
         for slot, race in enumerate(races[start : start + 3]):
             if slot:
                 parts.append("　　")
             parts.append(M.command(race.name, f"种族 {race.name}"))
+            if column_width > len(race.name):
+                parts.append("　" * (column_width - len(race.name)))
             if race.tiers:
                 parts.append(" · " + "/".join(race.tiers))
         builder.line(*parts)
