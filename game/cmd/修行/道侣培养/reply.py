@@ -130,4 +130,4 @@ def use_error(feature: object, message: str) -> DocumentMessage:
     )
 
 
-__all__ = ["breakthrough", "error", "use_error", "use_redirect", "view"]
+__all__ = ["breakthrough", "error", "use_error", "use_redirect"]

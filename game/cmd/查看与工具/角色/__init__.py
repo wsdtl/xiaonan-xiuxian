@@ -95,7 +95,7 @@ async def show_character(user_id: str, manager: Any) -> None:
             "summary": "查看当前同行道侣的完整存档",
             "usage": ("道侣存档",),
             "side_effect": "只查看，不会改变人物或道侣状态",
-            "order": 21,
+            "order": 22,
         },
     },
 )

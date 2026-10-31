@@ -52,7 +52,7 @@ async def hosting_command(user_id: str, message: str, message_context: MessageCo
             "summary": "由原队长或宗主恢复暂停的托管计划",
             "usage": ("继续托管",),
             "side_effect": "从暂停的当前步骤重新执行，不跳过失败活动",
-            "order": 42,
+            "order": 43,
         },
     },
 )
@@ -77,7 +77,7 @@ async def resume_hosting(user_id: str, message_context: MessageContext, manager:
             "summary": "结束本人或当前同行的托管",
             "usage": ("取消托管",),
             "side_effect": "单人恢复自主；领队会统一取消当前托管会话",
-            "order": 43,
+            "order": 44,
         },
     },
 )

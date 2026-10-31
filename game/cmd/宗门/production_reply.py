@@ -25,7 +25,6 @@ def viewed(
     actions: tuple[SectProductionAction, ...],
 ) -> DocumentMessage:
     common = copy["通用"]
-    text = copy[value.facility.kind]
     builder = (
         M.document()
 
@@ -127,7 +126,6 @@ def placed(
     """地形选定或清空后的回执。"""
 
     common = copy["通用"]
-    text = copy[value.facility.kind]
     selected = bool(value.terrain)
     builder = (
         M.document()
@@ -157,7 +155,6 @@ def terrains(
     """列出可选地形，每条都是可以直接点的选地形命令。"""
 
     common = copy["通用"]
-    text = copy[value.facility.kind]
     builder = (
         M.document()
 

@@ -3,12 +3,7 @@
 from __future__ import annotations
 
 from game.app import current_game_services
-from game.features.daolv_jiejiao import (
-    CompanionFarewellRequest,
-    CompanionGiftRequest,
-    CompanionInteractionError,
-    CompanionInvitationRequest,
-)
+from game.features.daolv_jiejiao import CompanionInteractionError
 
 from ...command import GameCommand
 from . import reply

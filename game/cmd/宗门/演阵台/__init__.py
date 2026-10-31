@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from ...command import GameCommand
 from .. import refining_common
-from .site import router
+from .site import router  # noqa: F401 - 供包级路由发现
 from launch.adapter import MessageContext
 from typing import Any
 

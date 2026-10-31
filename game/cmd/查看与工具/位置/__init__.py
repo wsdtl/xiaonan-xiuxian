@@ -20,7 +20,7 @@ from typing import Any
             "summary": "查看当前地点、地势与此地开放功能",
             "usage": ("位置",),
             "side_effect": "只查看，不会改变人物状态",
-            "order": 20,
+            "order": 21,
         },
     },
 )
