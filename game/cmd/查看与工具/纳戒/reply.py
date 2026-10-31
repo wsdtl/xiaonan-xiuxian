@@ -16,19 +16,17 @@ def _has_content(item: object) -> bool:
 
 def home(view: NajieHome) -> DocumentMessage:
     builder = M.document().section("纳戒", icon="game.bag")
-    empty = 0
-    leaves = []
-    for category in view.categories:
-        filled = tuple(
-            item for item in category.subcategories if _has_content(item)
-        )
-        empty += len(category.subcategories) - len(filled)
-        leaves.extend(filled)
-    for start in range(0, len(leaves), 3):
+    leaves = [
+        leaf
+        for category in view.categories
+        for leaf in category.subcategories
+    ]
+    # 全部叶子都列出来；空类也显示 0，避免玩家以为分类不存在。
+    for start in range(0, len(leaves), 2):
         parts: list[object] = []
-        for index, leaf in enumerate(leaves[start : start + 3]):
+        for index, leaf in enumerate(leaves[start : start + 2]):
             if index:
-                parts.append("　")
+                parts.append("　　")
             parts.append(
                 M.command(
                     f"{leaf.name} {_subcategory_summary(leaf.entry_count, leaf.total_quantity)}",
@@ -36,8 +34,6 @@ def home(view: NajieHome) -> DocumentMessage:
                 )
             )
         builder.line(*parts)
-    if empty:
-        builder.closing(f"另有 {empty} 个分类暂无内容，拿到后会出现在这里。")
     return builder.build()
 
 
