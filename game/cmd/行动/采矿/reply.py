@@ -194,6 +194,11 @@ def settlement(
             builder.line(
                 M.command(user.character_name, f"查看 {user.character_name}")
             )
+            builder.line(
+                text(copy, "用户", "数量"),
+                " ",
+                sum(item.quantity for item in user.items),
+            )
             if user.treasure_activation is not None:
                 activation = user.treasure_activation
                 builder.line(
