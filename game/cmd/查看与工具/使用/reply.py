@@ -25,7 +25,7 @@ def redirect(value: UseRedirect) -> DocumentMessage:
     )
     for action in value.actions:
         builder.item(action.label, M.command(action.label, action.command))
-    closing = "点一条查看帮助。" if value.actions else "请按提示走对应入口。"
+    closing = "点一条继续。" if value.actions else "请按提示走对应入口。"
     return builder.closing(closing).build()
 
 
