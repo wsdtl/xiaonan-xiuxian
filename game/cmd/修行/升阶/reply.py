@@ -87,13 +87,14 @@ def plan(
 
 
 def error(copy: Mapping[str, str], message: str, command: str) -> DocumentMessage:
-    return (
+    builder = (
         M.document()
         .section(_text(copy, "标题"), icon="game.pin_doc")
         .line(M.text(message, tone="danger"))
-        .small(command)
-        .build()
     )
+    if command and command not in message:
+        builder.small(command)
+    return builder.build()
 
 
 __all__ = ["error", "plan", "upgraded"]
