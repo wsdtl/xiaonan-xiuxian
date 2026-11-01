@@ -1215,7 +1215,7 @@ class ExplorationService:
             companion_count=(
                 _nonnegative_int(raw.get("同行道侣数"), "探险.同行道侣数")
                 if "同行道侣数" in raw
-                else units - len(participants)
+                else _companion_count_from_results(raw)
             ),
             character_count=len(participants),
         )
@@ -1838,6 +1838,27 @@ def _number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ExplorationStateError(f"{label}必须是数值")
     return value
+
+
+def _companion_count_from_results(raw: Mapping[str, object]) -> int:
+    """旧会话没有显式道侣数时，从已规划的角色明细里数，不用单位数相减。"""
+
+    results = raw.get("用户结果")
+    if not isinstance(results, Mapping):
+        return 0
+    total = 0
+    for result in results.values():
+        if not isinstance(result, Mapping):
+            continue
+        roles = result.get("角色")
+        if not isinstance(roles, Mapping):
+            continue
+        total += sum(
+            1
+            for role in roles.values()
+            if isinstance(role, Mapping) and bool(role.get("道侣"))
+        )
+    return total
 
 
 __all__ = [

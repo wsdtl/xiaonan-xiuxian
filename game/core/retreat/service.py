@@ -767,7 +767,7 @@ class RetreatService:
             companion_count=(
                 _nonnegative_int(raw.get("同行道侣数"), "闭关.同行道侣数")
                 if "同行道侣数" in raw
-                else roles - len(participants)
+                else _companion_count_from_results(raw)
             ),
             character_count=len(participants),
         )
@@ -1028,6 +1028,19 @@ def _ratio(value: object, label: str) -> float:
 
 def _boolean(value: object, label: str) -> bool:
     return boolean(value, label, error=RetreatStateError)
+
+
+def _companion_count_from_results(raw: Mapping[str, object]) -> int:
+    """旧会话没有显式道侣数时，从用户结果的“道侣”明细里数。"""
+
+    results = raw.get("用户结果")
+    if not isinstance(results, Mapping):
+        return 0
+    return sum(
+        1
+        for result in results.values()
+        if isinstance(result, Mapping) and "道侣" in result
+    )
 
 
 __all__ = ["RetreatService"]

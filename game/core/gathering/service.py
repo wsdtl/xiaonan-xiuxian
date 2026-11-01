@@ -631,7 +631,7 @@ class GatheringService:
             companion_count=(
                 _nonnegative_int(raw.get("同行道侣数"), "采集.同行道侣数")
                 if "同行道侣数" in raw
-                else units - len(participants)
+                else _companion_count_from_results(raw)
             ),
             character_count=len(participants),
         )
@@ -925,6 +925,19 @@ def _scaled_quantity(value: int, multiplier: float, source: random.Random) -> in
     if fraction and source.random() < fraction:
         quantity += 1
     return max(1, quantity)
+
+
+def _companion_count_from_results(raw: Mapping[str, object]) -> int:
+    """旧会话没有显式道侣数时，从用户结果的“道侣相助”里数。"""
+
+    results = raw.get("用户结果")
+    if not isinstance(results, Mapping):
+        return 0
+    return sum(
+        1
+        for result in results.values()
+        if isinstance(result, Mapping) and bool(result.get("道侣相助"))
+    )
 
 
 __all__ = ["GatheringService"]
