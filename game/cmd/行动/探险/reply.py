@@ -237,6 +237,7 @@ def settlement_summary(
         .row(
             (text(copy, "总结", "战斗"), f"{value.battle_count}场"),
             (text(copy, "总结", "参与用户"), value.participant_count),
+            (text(copy, "开始", "同行道侣"), value.companion_count),
             (text(copy, "总结", "杀敌"), value.defeated_enemies),
         )
         .field(

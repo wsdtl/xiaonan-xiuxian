@@ -120,6 +120,17 @@ class RetreatSettlement:
     settled_at: datetime
     replayed: bool
 
+    @property
+    def companion_count(self) -> int:
+        """本次结算实际带入的同行道侣数，按角色标记统计。"""
+
+        return sum(
+            1
+            for user in self.users
+            for character in user.characters
+            if character.companion
+        )
+
 
 __all__ = [
     "RetreatCharacterSummary",

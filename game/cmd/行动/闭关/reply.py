@@ -183,6 +183,7 @@ def settlement_summary(
                 ),
             ),
             (text(copy, "总结", "参与用户"), value.participant_count),
+            (text(copy, "开始", "同行道侣"), value.companion_count),
         )
     )
     user_count = len(value.users)
