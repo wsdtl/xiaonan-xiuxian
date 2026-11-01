@@ -107,11 +107,10 @@ def progress(
         )
         .row(
             (text(copy, "进度", "参与用户"), value.participant_count),
-            (text(copy, "进度", "累计数量"), value.group_quantity),
+            (text(copy, "开始", "同行道侣"), value.companion_count),
         )
+        .field(text(copy, "进度", "累计数量"), value.group_quantity)
     )
-    if value.companion_count:
-        builder.field(text(copy, "开始", "同行道侣"), value.companion_count)
     builder = (
         builder.line(
             text(

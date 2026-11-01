@@ -196,7 +196,7 @@ class GatheringService:
             len({(value.space_type, value.space_id, value.xy) for value in locations})
             != 1
         ):
-            raise GatheringConflictError("参与修士必须位于同一空间和坐标")
+            raise GatheringConflictError("参与用户必须位于同一空间和坐标")
         location = self._world.locate(LocationQuery(xy=locations[0].xy))
         pool_names = _pool_names(location, mode.resource_category)
         if not pool_names:
@@ -290,7 +290,7 @@ class GatheringService:
             if not guard.allowed:
                 name = draft.public_profiles.get(user_id)
                 raise GatheringConflictError(
-                    f"{name.name if name else '有参与修士'}无法开始{draft.mode.kind}：{guard.reason}"
+                    f"{name.name if name else '有参与用户'}无法开始{draft.mode.kind}：{guard.reason}"
                 )
             draft.transitions.append(
                 await self._player_state.plan_transition(

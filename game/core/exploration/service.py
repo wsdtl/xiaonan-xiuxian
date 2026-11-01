@@ -213,7 +213,7 @@ class ExplorationService:
             len({(value.space_type, value.space_id, value.xy) for value in locations})
             != 1
         ):
-            raise ExplorationConflictError("参与修士必须位于同一空间和坐标")
+            raise ExplorationConflictError("参与用户必须位于同一空间和坐标")
         location = self._world.locate(LocationQuery(xy=locations[0].xy))
         if not location.location_key or "探险" not in location.available_functions:
             raise ExplorationConflictError("当前位置不能进行普通探险")
@@ -262,7 +262,7 @@ class ExplorationService:
             if not guard.allowed:
                 name = public_profiles.get(user_id)
                 raise ExplorationConflictError(
-                    f"{name.name if name else '有参与修士'}无法开始探险：{guard.reason}"
+                    f"{name.name if name else '有参与用户'}无法开始探险：{guard.reason}"
                 )
             transition_plans.append(
                 await self._player_state.plan_transition(

@@ -68,7 +68,7 @@ class AutoTravelService:
         for value in participants:
             check = await self._player_state.authorize(value, guard)
             if not check.allowed:
-                name = names.get(value, "有参与修士")
+                name = names.get(value, "有参与用户")
                 raise AutoTravelError(f"{name}当前不能{function}：{check.reason}")
 
         profile = await self._character.profile(user_id)

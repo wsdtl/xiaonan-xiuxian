@@ -257,7 +257,7 @@ class RetreatService:
             len({(value.space_type, value.space_id, value.xy) for value in locations})
             != 1
         ):
-            raise RetreatConflictError("参与修士必须位于同一空间和坐标")
+            raise RetreatConflictError("参与用户必须位于同一空间和坐标")
         location = self._world.locate(LocationQuery(xy=locations[0].xy))
         if not location.location_key or "闭关" not in location.available_functions:
             raise RetreatConflictError("当前位置不能闭关")
