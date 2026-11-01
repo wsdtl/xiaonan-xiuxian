@@ -271,6 +271,7 @@ class GatheringService:
             maximum_ends_at,
             receipt.replayed,
             companion_count=companion_count,
+            character_count=len(participants),
         )
 
     async def _plan_gathering_participants(self, draft: _GatheringDraft) -> int:
@@ -626,8 +627,13 @@ class GatheringService:
             _parse_time(raw.get("开始时间"), "采集.开始时间"),
             _parse_time(raw.get("最晚结束时间"), "采集.最晚结束时间"),
             True,
-            # 重放也要带上道侣数：会话里存的是采集单位数，减参与人数就是道侣数。
-            companion_count=units - len(participants),
+            # 旧会话没有显式道侣数时才退回单位差；新会话直接读落盘值。
+            companion_count=(
+                _nonnegative_int(raw.get("同行道侣数"), "采集.同行道侣数")
+                if "同行道侣数" in raw
+                else units - len(participants)
+            ),
+            character_count=len(participants),
         )
 
     async def _same_settlement_request(

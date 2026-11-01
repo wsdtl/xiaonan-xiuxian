@@ -64,8 +64,10 @@ class GatheringStarted:
     started_at: datetime
     maximum_ends_at: datetime
     replayed: bool
-    #: 同行道侣数（正式名单里「并肩」的那部分）；人物数 = 正式单位数 − 道侣数。
+    #: 同行道侣数（正式名单里「并肩」的那部分）。
     companion_count: int = 0
+    #: 人物数：参与用户对应的主角人数，规划时显式给出，不在展示层相减。
+    character_count: int = 0
 
 
 @dataclass(frozen=True)

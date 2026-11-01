@@ -52,10 +52,10 @@ def started(
         .field(text(copy, "开始", "地形"), value.terrain)
         .row(
             (text(copy, "开始", "参与用户"), value.participant_count),
-            # 人物与道侣分开数：采集单位里含相助道侣，减掉才是人物。
+            # 人物数由领域层显式给出，不在展示层用采集单位相减。
             (
                 text(copy, "开始", "采集人物"),
-                value.gathering_unit_count - value.companion_count,
+                value.character_count,
             ),
         )
         .row(

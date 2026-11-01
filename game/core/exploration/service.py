@@ -777,6 +777,7 @@ class ExplorationService:
             ends_at,
             receipt.replayed,
             companion_count=companion_count,
+            character_count=len(participants),
         )
 
     async def progress(
@@ -1210,8 +1211,13 @@ class ExplorationService:
             _parse_time(raw.get("开始时间"), "探险.开始时间"),
             _parse_time(raw.get("结束时间"), "探险.结束时间"),
             True,
-            # 重放也要带上道侣数：会话里存的是单位数，减参与人数就是道侣数。
-            companion_count=units - len(participants),
+            # 旧会话没有显式道侣数时才退回单位差；新会话直接读落盘值。
+            companion_count=(
+                _nonnegative_int(raw.get("同行道侣数"), "探险.同行道侣数")
+                if "同行道侣数" in raw
+                else units - len(participants)
+            ),
+            character_count=len(participants),
         )
 
     async def _same_settlement_request(

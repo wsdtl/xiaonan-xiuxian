@@ -320,6 +320,7 @@ class RetreatService:
             maximum_ends_at,
             receipt.replayed,
             companion_count=companion_count,
+            character_count=len(participants),
         )
 
     async def _plan_retreat_participants(self, draft: _RetreatDraft) -> int:
@@ -762,8 +763,13 @@ class RetreatService:
             _parse_time(raw.get("开始时间"), "闭关.开始时间"),
             _parse_time(raw.get("最晚出关时间"), "闭关.最晚出关时间"),
             True,
-            # 重放也要带上道侣数：会话里存的是正式角色数，减参与人数就是道侣数。
-            companion_count=roles - len(participants),
+            # 旧会话没有显式道侣数时才退回单位差；新会话直接读落盘值。
+            companion_count=(
+                _nonnegative_int(raw.get("同行道侣数"), "闭关.同行道侣数")
+                if "同行道侣数" in raw
+                else roles - len(participants)
+            ),
+            character_count=len(participants),
         )
 
     async def _session_for(

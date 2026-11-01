@@ -56,10 +56,10 @@ def started(
         .section(value.location_name, icon="game.role")
         .row(
             (text(copy, "开始", "参与用户"), value.participant_count),
-            # 人物与道侣分开数：正式角色数里含道侣，减掉才是人物。
+            # 人物数由领域层显式给出，不在展示层用正式角色数相减。
             (
                 text(copy, "开始", "共修人物"),
-                value.formal_character_count - value.companion_count,
+                value.character_count,
             ),
         )
         .row(
