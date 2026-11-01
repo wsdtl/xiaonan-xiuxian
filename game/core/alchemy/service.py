@@ -593,7 +593,7 @@ class AlchemyService:
         if recipe is None:
             recipe = self._recipes.get(self._recipe_by_medicine.get(query, ""))
         if recipe is None:
-            raise AlchemyError(f"未找到唯一丹药：{query or '<空>'}")
+            raise AlchemyError(f"丹药[{query or '<空>'}]目前不存在")
         return recipe
 
     def _load_recipes(self) -> dict[str, AlchemyRecipe]:
