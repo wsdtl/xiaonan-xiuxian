@@ -118,18 +118,9 @@ def error_document(
 
     from message import M
 
-    short_status = status
-    for prefix in ("切磋", "宗门战", "炼丹", "炼器", "炼阵", "探险", "交易", "托管", "闭关", "采药", "采矿", "服丹"):
-        if short_status.startswith(prefix) and len(short_status) > len(prefix):
-            short_status = short_status[len(prefix):]
-            break
-    if status_in_title and short_status and short_status not in title:
-        heading = f"{title}: {short_status}"
-    else:
-        heading = title
-    builder = M.document().section(heading, icon=icon)
-    if not status_in_title and status:
-        builder.line(M.status(status, tone=tone))
+    # 所有错误卡统一标题，具体原因放正文；不再按组件起私有标题。
+    heading = "命令状态: 失败"
+    builder = M.document().section(heading, icon="game.pin_doc")
     format_lines(builder, message)
     # 泛化的「发查看帮助」尾注统一不再显示：具体帮助按钮就在卡底，正文不再重复。
     if hint and (

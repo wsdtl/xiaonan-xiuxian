@@ -43,7 +43,9 @@ _ERROR_KEYS = {
 def result(copy: HostingCopy, value: HostingResult) -> DocumentMessage:
     session = value.session
     document = M.document()
-    if session is None:
+    if session is None or (value.action == "查看" and not value.active):
+        command_one = _text(copy, "结果", "命令一")
+        command_two = _text(copy, "结果", "命令二")
         return (
             document.section(
                 _text(copy, "结果", "标题"), icon=_text(copy, "图标", "状态")
@@ -51,10 +53,10 @@ def result(copy: HostingCopy, value: HostingResult) -> DocumentMessage:
             .line(
                 M.status("未托管", tone="muted"), " ", _text(copy, "结果", "无当前托管")
             )
-            .line(
-                M.command("托管 探险 闭关", "托管 探险 闭关"),
+            .closing(
+                M.command(command_one, command_one),
                 "  或  ",
-                M.command("托管 采药 采矿", "托管 采药 采矿"),
+                M.command(command_two, command_two),
             )
             .build()
         )
