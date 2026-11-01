@@ -252,7 +252,7 @@ def settlement_summary(
                             M.command(name, f"查看 {name}"),
                             M.text(f" × {stacks}"),
                         )
-                if 1 < character_total <= 4:
+                if not character.companion and 1 < character_total <= 4:
                     builder.field(
                         text(copy, "用户", "功法"), len(user.insights)
                     )
