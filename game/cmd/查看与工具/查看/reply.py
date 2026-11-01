@@ -81,7 +81,7 @@ def inspection(
     reply = M.document()
     # 构筑正文统一从说明字段进入详情区；其他实体仍使用短引言加结构化详情。
     description = _player_description(detail)
-    if detail.section in {"功法", "真意", "气机", "器律"}:
+    if detail.section in {"功法", "真意", "气机", "器律", "伤势"}:
         description = ""
     if description:
         reply.section(title, icon=icon)

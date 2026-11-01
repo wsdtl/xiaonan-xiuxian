@@ -294,9 +294,10 @@ def companion(
         builder.section("修行构筑", icon="game.gear")
         for category, values in names:
             values = list(values)
-            if values:
-                parts: list[object] = [str(category) + ": "]
-                for index, value in enumerate(values):
+            for start in range(0, len(values), 2):
+                chunk = values[start : start + 2]
+                parts: list[object] = [str(category) + ": " if start == 0 else "　"]
+                for index, value in enumerate(chunk):
                     if index:
                         parts.append("、")
                     parts.append(M.command(str(value), f"查看 {value}"))

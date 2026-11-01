@@ -108,6 +108,7 @@ def error_document(
     hint: object = "",
     actions: object = (),
     render: object = None,
+    status_in_title: bool = True,
 ) -> object:
     """失败回执的统一形状：一节标题 + 一行状态 + 逐行铺开的说明。
 
@@ -117,8 +118,15 @@ def error_document(
 
     from message import M
 
-    builder = M.document().section(title, icon=icon)
-    builder.line(M.status(status, tone=tone))
+    short_status = status
+    for prefix in ("切磋", "宗门战", "炼丹", "炼器", "炼阵", "探险", "交易", "托管", "闭关", "采药", "采矿"):
+        if short_status.startswith(prefix) and len(short_status) > len(prefix):
+            short_status = short_status[len(prefix):]
+            break
+    heading = f"{title}: {short_status}" if status_in_title else title
+    builder = M.document().section(heading, icon=icon)
+    if not status_in_title:
+        builder.line(M.status(status, tone=tone))
     format_lines(builder, message)
     # 尾注：撞墙时补一句「要查写法就发查看帮助」。正文已经是这句就别印两遍（同一句话印两遍就是零信息）。
     if hint and str(hint) not in str(message):

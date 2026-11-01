@@ -88,16 +88,10 @@ def result(
     winner = feature.winner_label(value.winner, challenger_name, target_name)
     return (
         M.document()
-        .inline_section(
-            text("结果", "状态栏"),
-            M.status(text("结果", "已结束"), tone="positive"),
-            icon="game.swords",
-        )
-        .inline_section(
-            text("结果", "标题"),
-            M.status(text("结果", "战果"), tone="positive"),
-            icon="game.seed",
-        )
+        .section(text("结果", "状态栏"), icon="game.swords")
+        .line(M.status(text("结果", "已结束", {"胜方": winner}), tone="positive"))
+        .section(text("结果", "标题"), icon="game.seed")
+        .line(M.status(text("结果", "战果"), tone="positive"))
         .line(text("结果", "胜方", {"胜方": winner}))
         .row(
             (challenger_name, len(value.user_participants)),
@@ -140,8 +134,6 @@ def withdrawn(feature: DuelFeature, target_name: str) -> DocumentMessage:
             M.status(text("撤回", "状态"), tone="muted"),
             icon="game.seed",
         )
-        .section(text("撤回", "状态栏"), icon="game.role")
-        .line(text("撤回", "说明", {"目标": target_name}))
         .build()
     )
 
@@ -152,10 +144,11 @@ def error(
     return error_document(
         feature.text("错误", "标题"),
         "game.pin_doc",
-        feature.text("错误", "失败"),
+        feature.text("错误", "失败").removeprefix("切磋"),
         sentence(message),
         tone="danger",
         actions=actions,
+        status_in_title=True,
     )
 
 

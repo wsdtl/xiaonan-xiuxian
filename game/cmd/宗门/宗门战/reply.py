@@ -22,8 +22,7 @@ def intro(feature: SectWarFeature) -> DocumentMessage:
         .section(feature.text("介绍", "标题"), icon="game.swords")
         .line(feature.text("介绍", "说明"))
     )
-    for command in feature.text_list("介绍", "命令"):
-        builder.line(M.command(command, command))
+    builder.line(M.command("查看帮助", "帮助 宗门战"))
     return builder.build()
 
 
@@ -125,12 +124,13 @@ def error(
     return error_document(
         feature.text("错误", "标题"),
         "game.pin_doc",
-        feature.text("错误", "失败"),
+        feature.text("错误", "失败").removeprefix("宗门战"),
         message,
         tone="danger",
         actions=actions,
         hint="" if command else feature.text("错误", "格式"),
         render=render if command else None,
+        status_in_title=True,
     )
 
 

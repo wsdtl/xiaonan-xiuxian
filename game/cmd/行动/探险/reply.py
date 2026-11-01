@@ -116,17 +116,30 @@ def progress(
         )
         .line(
             M.status(
-                "可结算" if value.can_settle else "等待中",
-                tone="positive" if value.can_settle else "warning",
+                ("可结算" if value.can_settle else "等待结算")
+                if value.ended
+                else "进行中",
+                tone="positive" if value.ended and value.can_settle else "warning",
             ),
             " ",
             text(
                 copy,
                 "进度",
-                ("已经结束" if value.can_settle else "等待领队"),
+                ("已完成" if value.can_settle else "等待结算"),
+                {
+                    "总场数": value.total_battles,
+                },
             )
             if value.ended
-            else text(copy, "进度", "尚未结束"),
+            else text(
+                copy,
+                "进度",
+                "已打",
+                {
+                    "已打": value.unlocked_battles,
+                    "未开始": max(0, value.total_battles - value.unlocked_battles),
+                },
+            ),
         )
     )
     return builder.actions(message_actions(actions)).build()
