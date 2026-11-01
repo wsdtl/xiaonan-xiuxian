@@ -56,11 +56,7 @@ def started(
         .section(value.location_name, icon="game.role")
         .row(
             (text(copy, "开始", "参与用户"), value.participant_count),
-            # 人物数由领域层显式给出，不在展示层用正式角色数相减。
-            (
-                text(copy, "开始", "共修人物"),
-                value.character_count,
-            ),
+            (text(copy, "开始", "同行道侣"), value.companion_count),
         )
         .row(
             (text(copy, "开始", "轮次"), value.maximum_rounds),
@@ -70,8 +66,6 @@ def started(
             ),
         )
     )
-    if value.companion_count:
-        builder.field(text(copy, "开始", "同行道侣"), value.companion_count)
     return (
         builder.small(
             text(

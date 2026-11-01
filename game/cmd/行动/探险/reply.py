@@ -52,15 +52,9 @@ def started(
         .section(value.location_name, icon="game.compass")
         .row(
             (text(copy, "开始", "参与用户"), value.participant_count),
-            # 人物数由领域层显式给出，不在展示层用单位数相减。
-            (
-                text(copy, "开始", "出战人物"),
-                value.character_count,
-            ),
+            (text(copy, "开始", "同行道侣"), value.companion_count),
         )
     )
-    if value.companion_count:
-        builder.field(text(copy, "开始", "同行道侣"), value.companion_count)
     return (
         builder.row(
             (text(copy, "开始", "预计场数"), value.battle_count),
