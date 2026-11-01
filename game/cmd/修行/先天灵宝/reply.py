@@ -22,9 +22,7 @@ def view(feature: InnateTreasureFeature, result: InnateTreasureView) -> Document
     builder = M.document()
     if result.active is None:
         builder.section(feature.copy("当前执掌"), icon="game.seed").line(
-            M.status(feature.copy("状态未执掌"), tone="muted"),
-            " ",
-            feature.copy("未执掌"),
+            M.status(feature.copy("未执掌"), tone="muted")
         )
     else:
         builder.section(feature.copy("当前执掌"), icon="game.seed").line(
