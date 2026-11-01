@@ -702,6 +702,8 @@ class RetreatService:
                     "现等级": companion_plan.level_after,
                     "血气": companion_plan.health,
                     "精神": companion_plan.spirit,
+                    "神魂": companion_plan.soul,
+                    "神魂上限": companion_plan.soul_max,
                     "疗伤": _injury_changes(companion_treatment.changes),
                     "剩余伤势": [
                         dict(value)

@@ -192,6 +192,8 @@ class CompanionRetreatPlan:
     level_after: int
     health: float
     spirit: float
+    soul: float
+    soul_max: float
     operation: StateMutation
 
 

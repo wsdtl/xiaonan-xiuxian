@@ -1066,6 +1066,8 @@ class CompanionService:
             spirit_maximum,
             "闭关后道侣精神",
         )
+        soul = _state_number(before.resources.get("神魂"), "道侣.神魂")
+        soul_maximum = _state_number(attributes.get("神魂上限"), "道侣.神魂上限")
         after = replace(
             before,
             level=advance.level_after,
@@ -1089,6 +1091,8 @@ class CompanionService:
             advance.level_after,
             health,
             spirit,
+            soul,
+            soul_maximum,
             StateMutation(
                 _user_id(user_id),
                 INSTANCE_STATE,
