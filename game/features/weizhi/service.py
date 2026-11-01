@@ -474,7 +474,6 @@ class PositionFeature:
             return NearbyWorldLocations(())
         map_view = self._world.map_view()
         origin_altitude = self._world.locate(LocationQuery(xy=current.xy)).altitude
-        radius_squared = self._location_radius_meters**2
         values: list[tuple[int, object]] = []
         for location in map_view.locations:
             if location.xy == current.xy:
@@ -485,8 +484,7 @@ class PositionFeature:
             distance_squared = (
                 horizontal_squared + (location.altitude - origin_altitude) ** 2
             )
-            if distance_squared <= radius_squared:
-                values.append((distance_squared, location))
+            values.append((distance_squared, location))
         values.sort(key=lambda entry: (entry[0], entry[1].xy, entry[1].name))
         return NearbyWorldLocations(
             tuple(
