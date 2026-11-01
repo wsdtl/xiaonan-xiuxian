@@ -88,10 +88,12 @@ def result(
     winner = feature.winner_label(value.winner, challenger_name, target_name)
     return (
         M.document()
-        .section(text("结果", "状态栏"), icon="game.swords")
-        .line(M.status(text("结果", "已结束", {"胜方": winner}), tone="positive"))
+        .inline_section(
+            text("结果", "状态栏"),
+            M.status(text("结果", "已结束"), tone="positive"),
+            icon="game.swords",
+        )
         .section(text("结果", "标题"), icon="game.seed")
-        .line(M.status(text("结果", "战果"), tone="positive"))
         .line(text("结果", "胜方", {"胜方": winner}))
         .row(
             (challenger_name, len(value.user_participants)),
