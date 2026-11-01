@@ -86,10 +86,16 @@ def plan(
     return builder.build()
 
 
-def error(copy: Mapping[str, str], message: str, command: str) -> DocumentMessage:
+def error(
+    copy: Mapping[str, str],
+    message: str,
+    command: str,
+    *,
+    title: str = "",
+) -> DocumentMessage:
     builder = (
         M.document()
-        .section(_text(copy, "标题"), icon="game.pin_doc")
+        .section(title or _text(copy, "标题"), icon="game.pin_doc")
         .line(M.text(message, tone="danger"))
     )
     if command and command not in message:

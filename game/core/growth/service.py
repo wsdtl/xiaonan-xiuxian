@@ -6,6 +6,7 @@ import math
 import random
 import secrets
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 
 from game.core.data import (
     ContractSet,
@@ -150,6 +151,28 @@ class GrowthService:
             experience=experience,
             gained=gained,
             maximum_level=current_realm.maximum_level,
+        )
+
+    def advance_breakthrough(
+        self, *, level: int, experience: int, realm_id: str
+    ) -> ExperienceAdvance:
+        """突破到新境界：等级至少落在新境界下限，差级按正常成长补足。"""
+
+        advance = self.advance_cultivator(
+            level=level,
+            experience=experience,
+            realm_id=realm_id,
+            gained=0,
+        )
+        realm = self.realm(realm_id)
+        if advance.level_after >= realm.minimum_level:
+            return advance
+        extra_levels = realm.minimum_level - advance.level_after
+        return replace(
+            advance,
+            level_after=realm.minimum_level,
+            levels_gained=advance.levels_gained + extra_levels,
+            capped=realm.minimum_level >= realm.maximum_level,
         )
 
     def cultivator_attribute_growth(

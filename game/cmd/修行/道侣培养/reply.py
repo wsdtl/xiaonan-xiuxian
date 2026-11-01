@@ -95,9 +95,9 @@ def error(
         _render_candidates(feature, builder, offer, title_key="失败候选")
 
     return error_document(
-        feature.copy("道侣培养", "标题"),
+        feature.copy("错误", "标题"),
         "game.pin_doc",
-        feature.copy("道侣培养", "失败"),
+        feature.copy("错误", "失败"),
         message,
         tone="danger",
         actions=actions,

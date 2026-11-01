@@ -1834,11 +1834,10 @@ class CharacterService:
         attributes = _add_numbers(
             _state_mapping(character.get("属性"), "人物.属性"), permanent
         )
-        advance = self._growth.advance_cultivator(
+        advance = self._growth.advance_breakthrough(
             level=level_before,
             experience=_state_nonnegative_int(character.get("经验"), "人物.经验"),
             realm_id=next_realm.realm_id,
-            gained=0,
         )
         attributes = _add_numbers(
             attributes,

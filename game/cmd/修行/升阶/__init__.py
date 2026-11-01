@@ -94,7 +94,12 @@ async def plan(
         )
     except ShengjieError as exc:
         await send_game_reply(
-            reply.error(feature.copy(), str(exc), feature.copy().get("方案写法", "")),
+            reply.error(
+                feature.copy(),
+                str(exc),
+                feature.copy().get("方案写法", ""),
+                title=feature.copy().get("方案", "升阶方案"),
+            ),
             title="升阶方案",
         )
 

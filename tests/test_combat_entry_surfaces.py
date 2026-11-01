@@ -1612,3 +1612,44 @@ def test_formation_stops_when_player_dies_even_if_companion_lives(services) -> N
         left_formations=(CombatFormationSpec("530001", "黄品", owner_group="g"),),
     )
     assert result.formations[0].rotations == 0
+
+
+def test_breakthrough_lands_on_next_realm_minimum_level(services) -> None:
+    """突破后等级必须落在新境界区间：灵动 5 级 → 炼气至少 6 级。"""
+
+    from game.core.asset.contracts import InventoryAdjustment
+    from game.core.character.contracts import CharacterCreateCommand
+    from game.core.database.contracts import TransactionCommand
+    from game.core.world.contracts import LocationQuery
+
+    user_id = "P:突破等级"
+    birth = services.world.locate(LocationQuery(location_name="溪隐台")).xy
+    asyncio.run(
+        services.character.create(
+            CharacterCreateCommand(user_id, "create-level", "破境者", "男", birth)
+        )
+    )
+    advance = asyncio.run(
+        services.character.plan_absorb_experience(user_id, experience=10**9)
+    )
+    asyncio.run(
+        services.database.commit(
+            TransactionCommand(user_id, "seed-level-exp", "测试", (advance.operation,), {})
+        )
+    )
+    pill = asyncio.run(
+        services.asset.plan_inventory_changes(
+            user_id, (InventoryAdjustment("140001", "01", 1),)
+        )
+    )
+    asyncio.run(
+        services.database.commit(
+            TransactionCommand(user_id, "seed-level-pill", "测试", pill.operations, {})
+        )
+    )
+    plan = asyncio.run(
+        services.character.plan_breakthrough(user_id, medicine_id="140001")
+    )
+    assert plan.realm_after == "510002"
+    assert plan.operation.value["等级"] == 6
+

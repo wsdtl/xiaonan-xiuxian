@@ -709,11 +709,10 @@ class CompanionService:
             for record in before.breakthrough_records
         ):
             raise CompanionCultivationError("该道侣已经完成此次境界突破")
-        advance = self._growth.advance_cultivator(
+        advance = self._growth.advance_breakthrough(
             level=before.level,
             experience=before.experience,
             realm_id=next_realm.realm_id,
-            gained=0,
         )
         attributes = _add_numbers(before.attributes, permanent)
         attributes = _add_numbers(
