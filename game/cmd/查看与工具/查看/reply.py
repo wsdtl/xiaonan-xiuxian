@@ -100,7 +100,7 @@ def inspection(
         for preview in previews:
             reply.section("丹效", icon=icon)
             if flavor:
-                reply.line(flavor)
+                reply.line(f"说明：{flavor}")
             if not detail.fields.get("无品级"):
                 label = f"品级：{preview.name}"
                 if preview.quantity:
