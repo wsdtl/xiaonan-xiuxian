@@ -16,7 +16,7 @@ from game.core.combat import (
     render_listeners,
     render_status,
 )
-from game.core.formation import FormationService
+from game.core.formation import FormationError, FormationService
 from game.core.item_catalog import (
     ItemCatalogService,
     ItemDetail,
@@ -169,7 +169,7 @@ class ItemInspectionFeature:
                     assessment = self._formation.assess(
                         detail.item_id, grade.name, ()
                     )
-                except Exception:  # noqa: BLE001 - 预览失败不挡详情
+                except (FormationError, JsonDataError, KeyError):
                     assessment = None
                 if assessment is not None:
                     extra = (
@@ -311,7 +311,7 @@ class ItemInspectionFeature:
         for section in sections:
             try:
                 table = self._data.entities(section)
-            except Exception:  # noqa: BLE001 - 这一节不存在就跳过（与调用方原来的口径一致）
+            except JsonDataError:
                 continue
             for content_id, value in table.items():
                 name = str(value.get("名称") or "").strip()

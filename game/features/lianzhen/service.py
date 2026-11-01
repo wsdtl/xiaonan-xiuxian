@@ -15,7 +15,7 @@ from game.core.formation import (
 )
 from .contracts import FormationCopy, FormationCraftFeatureError, FormationEntry
 
-from game.core.asset import AssetService
+from game.core.asset import AssetService, ItemRefError
 from game.core.data import JsonDataService
 from game.features.presentation import parse_item_ref
 
@@ -115,12 +115,12 @@ class FormationCraftFeature:
         if len(parts) == 1 and parts[0]:
             try:
                 ref = parse_item_ref(parts[0])
-            except Exception:
+            except ItemRefError:
                 ref = None
             if ref is not None and (ref.grade or ref.item):
                 try:
                     grade = self.grade_prefix(ref.grade or "01")
-                except Exception:
+                except (FormationError, ValueError):
                     grade = ""
                 if grade:
                     investments = None
@@ -142,7 +142,7 @@ class FormationCraftFeature:
             else:
                 raise ValueError
             grade = self.grade_prefix(grade_word)
-        except Exception as exc:
+        except (FormationError, ValueError, KeyError) as exc:
             raise ValueError("炼阵格式") from exc
         investments = None
         if tail:
@@ -168,7 +168,7 @@ class FormationCraftFeature:
                 try:
                     self.grade_prefix(candidate)
                     return candidate, head[length:]
-                except Exception:
+                except (FormationError, ValueError):
                     continue
         return "", head
 

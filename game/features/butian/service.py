@@ -10,7 +10,11 @@ from game.core.asset import (
 from collections.abc import Mapping
 
 from game.core.character import CharacterCultivationError, CharacterService
-from game.core.companion import CompanionCultivationError, CompanionService
+from game.core.companion import (
+    CompanionCultivationError,
+    CompanionError,
+    CompanionService,
+)
 from ..presentation import copy_text as shared_copy_text
 from game.core.data import JsonDataError, JsonDataService, nonempty_text as _text
 from game.core.database import (
@@ -148,7 +152,7 @@ class ButianFeature:
         targets = [await self._target('人物', profile.realm_name, user_id, candidates)]
         try:
             instance = await self._companion.active_instance(user_id)
-        except Exception:
+        except CompanionError:
             instance = None
         if instance is not None:
             name = self._companion.definition(instance.instance.companion_id).name
@@ -194,7 +198,7 @@ class ButianFeature:
                     plan = await self._companion.plan_breakthrough_correction(
                         user_id, source_medicine_id=entry.content_id
                     )
-            except Exception as exc:
+            except (CharacterCultivationError, CompanionCultivationError) as exc:
                 reason = str(exc)
                 continue
             legal.append({'id': entry.content_id, 'grade': entry.grade_id})

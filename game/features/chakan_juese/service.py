@@ -71,7 +71,7 @@ class CharacterOverviewFeature:
 
         try:
             profile = await self._character.profile(user_id)
-        except Exception:  # noqa: BLE001 - 没建档不该挡住回复
+        except (CharacterNotFoundError, CharacterStateError):
             return "未建档"
         realm = str(getattr(profile, "realm_name", "") or "").strip()
         # 人物头正文：昵称 境界 Lv.等级。第一行那个 QQ at 由适配层补
@@ -82,7 +82,7 @@ class CharacterOverviewFeature:
     async def own_name(self, user_id: str) -> str:
         try:
             return (await self._character.profile(user_id)).name
-        except Exception:
+        except (CharacterNotFoundError, CharacterStateError):
             return ""
 
     async def inspect(self, user_id: str) -> CharacterOverviewResult:
