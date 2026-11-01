@@ -67,7 +67,7 @@ def render_rich_text(value: RichText) -> str:
 
 def _title(value: RichText | str, icon: str) -> str:
     text = value if isinstance(value, str) else _render_rich(value)
-    return f"{icon_for(icon)} {text}".strip()
+    return f"{icon_for(icon, title=text)} {text}".strip()
 
 
 def _render_line(value: ContentLine) -> str:

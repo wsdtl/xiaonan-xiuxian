@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
 _ICON_KEY = re.compile(r"^[a-z][a-z0-9_.-]*$")
@@ -52,6 +52,16 @@ _icon_values: dict[str, str] = {
 }
 _icon_sources: dict[str, str] = {key: _BASE_SOURCE for key in _icon_values}
 SECTION_ICONS: Mapping[str, str] = MappingProxyType(_icon_values)
+_TITLE_RESOLVER: Callable[[str, str], str] | None = None
+
+
+def register_title_icon_resolver(
+    resolver: Callable[[str, str], str] | None,
+) -> None:
+    """注册标题级图标解析器；消息层不反向依赖任何游戏包。"""
+
+    global _TITLE_RESOLVER
+    _TITLE_RESOLVER = resolver
 
 
 def register_icons(source: object, icons: Mapping[object, object]) -> None:
@@ -87,10 +97,12 @@ def register_icons(source: object, icons: Mapping[object, object]) -> None:
         _icon_sources[key] = source_name
 
 
-def icon_for(key: object) -> str:
-    """按分类 key 返回图标；未知 key 立即暴露配置错误。"""
+def icon_for(key: object, *, title: str = "") -> str:
+    """按分类 key 返回图标；有标题解析器时先按标题归并。"""
 
     value = str(key or "").strip()
+    if _TITLE_RESOLVER is not None and str(title or "").strip():
+        value = str(_TITLE_RESOLVER(str(title), value)).strip()
     if not value:
         return ""
     try:

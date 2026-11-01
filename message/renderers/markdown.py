@@ -134,7 +134,7 @@ def render_rich_markdown(
 
 def _title(value: RichText, icon: str, command_renderer: CommandRenderer | None) -> str:
     title = _render_rich(value, command_renderer)
-    display_icon = icon_for(icon)
+    display_icon = icon_for(icon, title=title)
     return f"{display_icon} {title}".strip()
 
 

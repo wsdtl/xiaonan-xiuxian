@@ -1,7 +1,12 @@
 """所有业务与驱动器共同遵守的消息语义协议。"""
 
 from .builder import DocumentBuilder, M
-from .icons import SECTION_ICONS, icon_for, register_icons
+from .icons import (
+    SECTION_ICONS,
+    icon_for,
+    register_icons,
+    register_title_icon_resolver,
+)
 from .render import coerce_message, render_local_message
 from .schema import (
     Action,
@@ -38,6 +43,7 @@ __all__ = (
     "M",
     "Message",
     "Progress",
+    "register_title_icon_resolver",
     "RenderedMessage",
     "Status",
     "coerce_message",

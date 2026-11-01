@@ -100,7 +100,7 @@ def conversation(
     return (
         M.document()
 
-        .section(definition.title, icon=copy.icons["交谈"])
+        .section(definition.name, icon="game.heart")
         .small(f"“{result.line}”")
         .small(definition.dialogue.preference)
         .actions(message_actions(actions))
@@ -117,7 +117,7 @@ def gift(
     builder = M.document()
     if not result.accepted:
         return (
-            builder.section(definition.title, icon=copy.icons["赠礼"])
+            builder.section(definition.name, icon="game.heart")
             .line(M.status("婉拒", tone="warning"))
             .line(
                 text(copy, "赠礼", "婉拒", {"名称": definition.name, "物品": result.item.name})
@@ -130,11 +130,11 @@ def gift(
     if result.grade is None:
         raise RuntimeError("已接受的道侣赠礼缺少品级结果")
     if result.replayed:
-        builder.section(definition.title, icon=copy.icons["赠礼"]).line(
+        builder.section(definition.name, icon="game.heart").line(
             M.status("已处理", tone="info"), " ", text(copy, "赠礼", "已处理")
         )
     else:
-        builder.section(definition.title, icon=copy.icons["赠礼"]).line(
+        builder.section(definition.name, icon="game.heart").line(
             M.status("已收下", tone="positive"),
             " ",
             text(
@@ -206,7 +206,7 @@ def invitation(
     builder = (
         M.document()
 
-        .section(definition.title, icon=copy.icons["邀约"])
+        .section(definition.name, icon="game.heart")
         .small(f"“{result.dialogue}”")
     )
     if result.already_active:
@@ -237,7 +237,7 @@ def farewell(
     return (
         M.document()
 
-        .section(definition.title, icon=copy.icons["暂别"])
+        .section(definition.name, icon="game.heart")
         .line(M.status("已经暂别", tone="muted"))
         .small(f"“{result.dialogue}”")
         .small(

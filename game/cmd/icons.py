@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
-from message import register_icons
+from message import register_icons, register_title_icon_resolver
+
+from .title_icons import resolve_title_icon
 
 
 GAME_ICONS: dict[str, str] = {
@@ -181,6 +183,7 @@ def register() -> None:
     """把游戏图标登记进公共词表；重复调用内容一致时幂等。"""
 
     register_icons("game.xiaonan", GAME_ICONS)
+    register_title_icon_resolver(resolve_title_icon)
 
 
 __all__ = ["GAME_ICONS", "register"]

@@ -1279,7 +1279,7 @@ def test_message_header_and_command_title_are_compact() -> None:
         [
             "> 张三 灵动 Lv.1",
             "> 🌱 查看 人物",
-            "> 🌱 人物",
+            "> 🧑 人物",
             "> > 姓名: 张三 | 境界: 灵动",
         ]
     )
