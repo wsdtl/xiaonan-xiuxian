@@ -1653,3 +1653,16 @@ def test_breakthrough_lands_on_next_realm_minimum_level(services) -> None:
     assert plan.realm_after == "510002"
     assert plan.operation.value["等级"] == 6
 
+
+def test_breakthrough_advance_covers_first_two_realm_boundaries(services) -> None:
+    """人物与道侣共用的突破推进：两个境界交界都落到新境界下限。"""
+
+    first = services.growth.advance_breakthrough(
+        level=5, experience=0, realm_id="510002"
+    )
+    second = services.growth.advance_breakthrough(
+        level=10, experience=0, realm_id="510003"
+    )
+    assert (first.level_after, first.levels_gained) == (6, 1)
+    assert (second.level_after, second.levels_gained) == (11, 1)
+
