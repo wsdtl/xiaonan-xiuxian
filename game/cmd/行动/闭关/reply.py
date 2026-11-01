@@ -285,29 +285,22 @@ def settlement_summary(
             gained = sum(
                 character.experience_gained for character in user.characters
             )
-            parts: list[object] = [
-                M.command(main.name, f"查看 {main.name}"),
-                " · ",
-                f"{text(copy, '用户', '等级')} {level}",
-                " · ",
-                M.text(f"{text(copy, '用户', '经验')} +{gained}", tone="positive"),
-            ]
+            builder.line(M.command(main.name, f"查看 {main.name}"))
             companions = [
                 character.name
                 for character in user.characters
                 if character.companion
             ]
             if companions:
-                parts.extend(
-                    [
-                        "（",
-                        text(copy, "用户", "道侣"),
-                        "：",
-                        M.command(companions[0], f"查看 {companions[0]}"),
-                        "）",
-                    ]
+                builder.line(
+                    text(copy, "用户", "道侣"),
+                    "：",
+                    M.command(companions[0], f"查看 {companions[0]}"),
                 )
-            builder.line(*parts)
+            builder.line(
+                f"{text(copy, '用户', '等级')} {level} · "
+                f"{text(copy, '用户', '经验')} +{gained}"
+            )
     else:
         builder.field(
             text(copy, "总结", "总修为"),

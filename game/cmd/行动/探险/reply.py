@@ -344,9 +344,19 @@ def settlement_summary(
                 (character for character in user.characters if not character.companion),
                 user.characters[0],
             )
-            parts: list[object] = [
-                M.command(main.name, f"查看 {main.name}"),
-                " · ",
+            builder.line(M.command(main.name, f"查看 {main.name}"))
+            companions = [
+                character.name
+                for character in user.characters
+                if character.companion
+            ]
+            if companions:
+                builder.line(
+                    text(copy, "用户", "道侣"),
+                    "：",
+                    M.command(companions[0], f"查看 {companions[0]}"),
+                )
+            builder.line(
                 M.status(
                     "存活" if main.alive else text(copy, "用户", "频死"),
                     tone="positive" if main.alive else "danger",
@@ -355,23 +365,7 @@ def settlement_summary(
                 text(copy, "用户", "武器经验"),
                 " ",
                 M.text(f"+{main.weapon_experience}", tone="positive"),
-            ]
-            companions = [
-                character.name
-                for character in user.characters
-                if character.companion
-            ]
-            if companions:
-                parts.extend(
-                    [
-                        "（",
-                        text(copy, "用户", "道侣"),
-                        "：",
-                        M.command(companions[0], f"查看 {companions[0]}"),
-                        "）",
-                    ]
-                )
-            builder.line(*parts)
+            )
     consumed: dict[tuple[str, str], int] = {}
     drops: dict[tuple[str, str], int] = {}
     for user in value.users:

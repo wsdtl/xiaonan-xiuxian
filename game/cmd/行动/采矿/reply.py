@@ -213,27 +213,23 @@ def settlement(
     elif user_count <= 3:
         builder.section(text(copy, "用户", "人物"), icon="game.role")
         for user in value.users:
-            parts: list[object] = [
-                M.command(user.character_name, f"查看 {user.character_name}"),
-                " · ",
+            builder.line(
+                M.command(user.character_name, f"查看 {user.character_name}")
+            )
+            if user.assisting_companion_name:
+                builder.line(
+                    text(copy, "用户", "道侣相助"),
+                    "：",
+                    M.command(
+                        user.assisting_companion_name,
+                        f"查看 {user.assisting_companion_name}",
+                    ),
+                )
+            builder.line(
                 text(copy, "用户", "数量"),
                 " ",
                 sum(item.quantity for item in user.items),
-            ]
-            if user.assisting_companion_name:
-                parts.extend(
-                    [
-                        "（",
-                        text(copy, "用户", "道侣相助"),
-                        "：",
-                        M.command(
-                            user.assisting_companion_name,
-                            f"查看 {user.assisting_companion_name}",
-                        ),
-                        "）",
-                    ]
-                )
-            builder.line(*parts)
+            )
     return builder.build()
 
 
