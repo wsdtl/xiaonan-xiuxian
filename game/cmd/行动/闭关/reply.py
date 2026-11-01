@@ -23,6 +23,7 @@ from game.features.biguan import (
 from ...actions import message_actions
 from ...character_overview import _resource_fields
 from ...presentation import duration, span
+from ..roster import RosterEntry, compact_roster, roster_row
 
 
 def text(copy: RetreatCopy, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
@@ -55,8 +56,12 @@ def started(
         .inline_section("闭关状态", M.status("进行中", tone="positive"), icon="game.seed")
         .section(value.location_name, icon="game.role")
         .row(
-            (text(copy, "开始", "参与用户"), value.participant_count),
-            (text(copy, "开始", "同行道侣"), value.companion_count),
+            *roster_row(
+                text(copy, "开始", "参与用户"),
+                text(copy, "开始", "同行道侣"),
+                value.participant_count,
+                value.companion_count,
+            )
         )
         .row(
             (text(copy, "开始", "轮次"), value.maximum_rounds),
@@ -172,8 +177,12 @@ def settlement_summary(
         )
         .section(value.location_name, icon="game.seed")
         .row(
-            (text(copy, "总结", "参与用户"), value.participant_count),
-            (text(copy, "开始", "同行道侣"), value.companion_count),
+            *roster_row(
+                text(copy, "总结", "参与用户"),
+                text(copy, "开始", "同行道侣"),
+                value.participant_count,
+                value.companion_count,
+            )
         )
         .field(
             text(copy, "总结", "轮次"),
@@ -271,7 +280,7 @@ def settlement_summary(
                         M.command(name, f"查看|使用 {name}"),
                     )
     elif user_count <= 3:
-        builder.section(text(copy, "用户", "人物"), icon="game.role")
+        entries = []
         for user in value.users:
             main = next(
                 (character for character in user.characters if not character.companion),
@@ -285,22 +294,27 @@ def settlement_summary(
             gained = sum(
                 character.experience_gained for character in user.characters
             )
-            builder.line(M.command(main.name, f"查看 {main.name}"))
             companions = [
                 character.name
                 for character in user.characters
                 if character.companion
             ]
-            if companions:
-                builder.line(
-                    text(copy, "用户", "道侣"),
-                    "：",
-                    M.command(companions[0], f"查看 {companions[0]}"),
+            entries.append(
+                RosterEntry(
+                    name=main.name,
+                    companion=companions[0] if companions else "",
+                    detail=(
+                        f"{text(copy, '用户', '等级')} {level} · "
+                        f"{text(copy, '用户', '经验')} +{gained}",
+                    ),
                 )
-            builder.line(
-                f"{text(copy, '用户', '等级')} {level} · "
-                f"{text(copy, '用户', '经验')} +{gained}"
             )
+        compact_roster(
+            builder,
+            text(copy, "用户", "人物"),
+            text(copy, "用户", "道侣"),
+            tuple(entries),
+        )
     else:
         builder.field(
             text(copy, "总结", "总修为"),

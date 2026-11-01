@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from game.core.database import StateMutation
-from game.core.unit_resources import UnitResources
+from game.core.growth.contracts import UnitResources
 from game.core.medicine import PreparedBattleMedicine
 
 

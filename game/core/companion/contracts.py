@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 from game.core.database import StateMutation
 from game.core.medicine import PreparedBattleMedicine
-from game.core.unit_resources import UnitResources
+from game.core.growth.contracts import UnitResources
 
 
 class CompanionError(RuntimeError):

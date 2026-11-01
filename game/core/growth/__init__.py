@@ -7,6 +7,7 @@ from .contracts import (
     GrowthStatus,
     RandomCultivationBuild,
     RealmDefinition,
+    UnitResources,
 )
 from .service import GrowthService
 
@@ -18,4 +19,5 @@ __all__ = [
     "GrowthStatus",
     "RandomCultivationBuild",
     "RealmDefinition",
+    "UnitResources",
 ]

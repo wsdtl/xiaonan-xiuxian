@@ -12,7 +12,7 @@ from game.core.database import (
     TransactionCommand,
 )
 from game.core.asset import AssetGrade, AssetService, AssetStateError
-from game.core.unit_resources import UnitResources
+from game.core.growth.contracts import UnitResources
 from game.core.asset.ref import ItemRefError, parse_item_ref
 
 import copy

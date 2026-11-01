@@ -24,6 +24,7 @@ from game.features.caiyao import (
 
 from ...actions import message_actions
 from ...presentation import duration, span
+from ..roster import RosterEntry, compact_roster, roster_row
 
 
 def text(copy: HerbGatheringCopy, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
@@ -57,8 +58,12 @@ def started(
         .section(value.place_name, icon="game.box")
         .field(text(copy, "开始", "地形"), value.terrain)
         .row(
-            (text(copy, "开始", "参与用户"), value.participant_count),
-            (text(copy, "开始", "同行道侣"), value.companion_count),
+            *roster_row(
+                text(copy, "开始", "参与用户"),
+                text(copy, "开始", "同行道侣"),
+                value.participant_count,
+                value.companion_count,
+            )
         )
         .row(
             (text(copy, "开始", "轮次"), value.maximum_rounds),
@@ -158,8 +163,12 @@ def settlement(
         .section(value.place_name, icon="game.seed")
         .field(text(copy, "总结", "地形"), value.terrain)
         .row(
-            (text(copy, "总结", "参与用户"), value.participant_count),
-            (text(copy, "开始", "同行道侣"), value.companion_count),
+            *roster_row(
+                text(copy, "总结", "参与用户"),
+                text(copy, "开始", "同行道侣"),
+                value.participant_count,
+                value.companion_count,
+            )
         )
         .field(
             text(copy, "总结", "轮次"),
@@ -208,25 +217,23 @@ def settlement(
                     text(copy, "用户", "无"),
                 )
     elif user_count <= 3:
-        builder.section(text(copy, "用户", "人物"), icon="game.role")
-        for user in value.users:
-            builder.line(
-                M.command(user.character_name, f"查看 {user.character_name}")
-            )
-            if user.assisting_companion_name:
-                builder.line(
-                    text(copy, "用户", "道侣相助"),
-                    "：",
-                    M.command(
-                        user.assisting_companion_name,
-                        f"查看 {user.assisting_companion_name}",
+        compact_roster(
+            builder,
+            text(copy, "用户", "人物"),
+            text(copy, "用户", "道侣相助"),
+            tuple(
+                RosterEntry(
+                    name=user.character_name,
+                    companion=user.assisting_companion_name,
+                    detail=(
+                        text(copy, "用户", "数量"),
+                        " ",
+                        sum(item.quantity for item in user.items),
                     ),
                 )
-            builder.line(
-                text(copy, "用户", "数量"),
-                " ",
-                sum(item.quantity for item in user.items),
-            )
+                for user in value.users
+            ),
+        )
     return builder.build()
 
 

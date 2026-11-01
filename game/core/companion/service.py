@@ -31,7 +31,7 @@ from game.core.database import DatabaseService, StateAddress, StateMutation
 from game.core.forging import ForgingService
 from game.core.growth import GrowthError, GrowthService
 from game.core.medicine import PreparedBattleMedicine
-from game.core.unit_resources import UnitResources
+from game.core.growth.contracts import UnitResources
 from game.core.world import (
     WORLD_CONTRACT_DATASET,
     WORLD_CONTRACT_PATH,

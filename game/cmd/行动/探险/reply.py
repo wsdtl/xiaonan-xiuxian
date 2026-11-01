@@ -25,6 +25,7 @@ from launch.paths import public_url
 from ...actions import message_actions
 from ...character_overview import _resource_fields
 from ...presentation import duration, span
+from ..roster import RosterEntry, compact_roster, roster_row
 
 
 def text(copy: ExplorationCopy, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
@@ -51,8 +52,12 @@ def started(
         .inline_section("探险状态", M.status("进行中", tone="positive"), icon="game.seed")
         .section(value.location_name, icon="game.compass")
         .row(
-            (text(copy, "开始", "参与用户"), value.participant_count),
-            (text(copy, "开始", "同行道侣"), value.companion_count),
+            *roster_row(
+                text(copy, "开始", "参与用户"),
+                text(copy, "开始", "同行道侣"),
+                value.participant_count,
+                value.companion_count,
+            )
         )
     )
     return (
@@ -236,8 +241,12 @@ def settlement_summary(
         )
         .section(value.location_name, icon="game.seed")
         .row(
-            (text(copy, "总结", "参与用户"), value.participant_count),
-            (text(copy, "开始", "同行道侣"), value.companion_count),
+            *roster_row(
+                text(copy, "总结", "参与用户"),
+                text(copy, "开始", "同行道侣"),
+                value.participant_count,
+                value.companion_count,
+            )
         )
         .row(
             (text(copy, "总结", "战斗"), f"{value.battle_count}场"),
@@ -338,34 +347,39 @@ def settlement_summary(
                         icon="game.blood_drop",
                     )
     elif user_count <= 3:
-        builder.section(text(copy, "用户", "人物"), icon="game.role")
+        entries = []
         for user in value.users:
             main = next(
                 (character for character in user.characters if not character.companion),
                 user.characters[0],
             )
-            builder.line(M.command(main.name, f"查看 {main.name}"))
             companions = [
                 character.name
                 for character in user.characters
                 if character.companion
             ]
-            if companions:
-                builder.line(
-                    text(copy, "用户", "道侣"),
-                    "：",
-                    M.command(companions[0], f"查看 {companions[0]}"),
+            entries.append(
+                RosterEntry(
+                    name=main.name,
+                    companion=companions[0] if companions else "",
+                    detail=(
+                        M.status(
+                            "存活" if main.alive else text(copy, "用户", "频死"),
+                            tone="positive" if main.alive else "danger",
+                        ),
+                        " · ",
+                        text(copy, "用户", "武器经验"),
+                        " ",
+                        M.text(f"+{main.weapon_experience}", tone="positive"),
+                    ),
                 )
-            builder.line(
-                M.status(
-                    "存活" if main.alive else text(copy, "用户", "频死"),
-                    tone="positive" if main.alive else "danger",
-                ),
-                " · ",
-                text(copy, "用户", "武器经验"),
-                " ",
-                M.text(f"+{main.weapon_experience}", tone="positive"),
             )
+        compact_roster(
+            builder,
+            text(copy, "用户", "人物"),
+            text(copy, "用户", "道侣"),
+            tuple(entries),
+        )
     consumed: dict[tuple[str, str], int] = {}
     drops: dict[tuple[str, str], int] = {}
     for user in value.users:
