@@ -799,6 +799,31 @@ class ExplorationService:
         if current >= ends:
             unlocked = total
         battles = await self._battles(owner, session_id, unlocked)
+        companion_count = _nonnegative_int(
+            session.get("同行道侣数"), "探险.同行道侣数"
+        )
+        if battles:
+            roles = battles[-1].get("角色")
+            alive_roles = (
+                [
+                    value
+                    for value in roles
+                    if isinstance(value, Mapping) and value.get("存活")
+                ]
+                if isinstance(roles, Sequence) and not isinstance(roles, (str, bytes))
+                else []
+            )
+            surviving_users = sum(
+                1 for value in alive_roles if not value.get("道侣")
+            )
+            surviving_companions = sum(
+                1 for value in alive_roles if value.get("道侣")
+            )
+        else:
+            surviving_users = len(
+                _texts(session.get("参与用户"), "探险.参与用户")
+            )
+            surviving_companions = companion_count
         return ExplorationProgress(
             session_id=session_id,
             location_name=_text(session.get("地点"), "探险.地点"),
@@ -806,11 +831,7 @@ class ExplorationService:
             total_battles=total,
             remaining_seconds=max(0, math.ceil((ends - current).total_seconds())),
             ended=current >= ends,
-            surviving_allies=(
-                _nonnegative_int(battles[-1].get("我方存活"), "战斗.我方存活")
-                if battles
-                else _positive_int(session.get("初始正式单位数"), "初始正式单位数")
-            ),
+            surviving_allies=surviving_users + surviving_companions,
             defeated_enemies=sum(
                 _nonnegative_int(value.get("战败敌人"), "战斗.战败敌人")
                 for value in battles
@@ -824,9 +845,9 @@ class ExplorationService:
                 for value in battles
             ),
             can_settle=_user_id(user_id) == owner,
-            companion_count=_nonnegative_int(
-                session.get("同行道侣数"), "探险.同行道侣数"
-            ),
+            companion_count=companion_count,
+            surviving_users=surviving_users,
+            surviving_companions=surviving_companions,
             remaining_battles=max(0, total - unlocked),
         )
 

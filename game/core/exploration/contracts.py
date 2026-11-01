@@ -75,6 +75,9 @@ class ExplorationProgress:
     item_quantity: int
     can_settle: bool
     companion_count: int = 0
+    #: 当前存活按「用户 / 道侣」显式拆开，展示层不再拿总数拆。
+    surviving_users: int = 0
+    surviving_companions: int = 0
     remaining_battles: int = 0
 
 

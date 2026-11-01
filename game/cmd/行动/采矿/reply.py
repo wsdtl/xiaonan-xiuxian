@@ -162,17 +162,17 @@ def settlement(
         .section(value.place_name, icon="game.seed")
         .field(text(copy, "总结", "地形"), value.terrain)
         .row(
-            (
-                text(copy, "总结", "轮次"),
-                M.progress(
-                    value.completed_rounds,
-                    value.maximum_rounds,
-                    tone="metal",
-                    display="value",
-                ),
-            ),
             (text(copy, "总结", "参与用户"), value.participant_count),
             (text(copy, "开始", "同行道侣"), value.companion_count),
+        )
+        .field(
+            text(copy, "总结", "轮次"),
+            M.progress(
+                value.completed_rounds,
+                value.maximum_rounds,
+                tone="metal",
+                display="value",
+            ),
         )
         .field(
             text(copy, "总结", "灵矿总数"),

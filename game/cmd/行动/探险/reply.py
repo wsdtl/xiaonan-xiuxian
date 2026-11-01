@@ -98,14 +98,17 @@ def progress(
             ),
         )
         .row(
-            (text(copy, "进度", "我方存活"), value.surviving_allies),
-            (text(copy, "进度", "战败敌人"), value.defeated_enemies),
+            (text(copy, "进度", "用户存活"), value.surviving_users),
+            (text(copy, "进度", "道侣存活"), value.surviving_companions),
         )
         .row(
+            (text(copy, "进度", "战败敌人"), value.defeated_enemies),
             (
                 text(copy, "进度", "累计灵石"),
                 M.text(value.spirit_stones, tone="cultivation"),
             ),
+        )
+        .row(
             (text(copy, "进度", "累计物品"), value.item_quantity),
         )
         .line(
@@ -136,8 +139,6 @@ def progress(
             ),
         )
     )
-    if value.companion_count:
-        builder.field(text(copy, "开始", "同行道侣"), value.companion_count)
     return builder.actions(message_actions(actions)).build()
 
 
@@ -235,9 +236,11 @@ def settlement_summary(
         )
         .section(value.location_name, icon="game.seed")
         .row(
-            (text(copy, "总结", "战斗"), f"{value.battle_count}场"),
             (text(copy, "总结", "参与用户"), value.participant_count),
             (text(copy, "开始", "同行道侣"), value.companion_count),
+        )
+        .row(
+            (text(copy, "总结", "战斗"), f"{value.battle_count}场"),
             (text(copy, "总结", "杀敌"), value.defeated_enemies),
         )
         .field(
@@ -274,7 +277,7 @@ def settlement_summary(
         builder.line(text(copy, "总结", "战败处理"))
     user_count = len(value.users)
     character_total = sum(len(user.characters) for user in value.users)
-    if user_count == 1:
+    if user_count == 1 or (not survived and user_count <= 3):
         for user in value.users:
             if user.treasure_activation is not None:
                 activation = user.treasure_activation

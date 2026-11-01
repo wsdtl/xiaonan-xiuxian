@@ -173,17 +173,17 @@ def settlement_summary(
         )
         .section(value.location_name, icon="game.seed")
         .row(
-            (
-                text(copy, "总结", "轮次"),
-                M.progress(
-                    value.completed_rounds,
-                    value.maximum_rounds,
-                    tone="cultivation",
-                    display="value",
-                ),
-            ),
             (text(copy, "总结", "参与用户"), value.participant_count),
             (text(copy, "开始", "同行道侣"), value.companion_count),
+        )
+        .field(
+            text(copy, "总结", "轮次"),
+            M.progress(
+                value.completed_rounds,
+                value.maximum_rounds,
+                tone="cultivation",
+                display="value",
+            ),
         )
     )
     user_count = len(value.users)
