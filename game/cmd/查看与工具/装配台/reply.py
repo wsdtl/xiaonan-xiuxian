@@ -15,7 +15,7 @@ def scheme(title: str, value: ZhuangpeiResult) -> DocumentMessage:
     for index, line in enumerate(value.lines or ("所有槽位为空",), start=1):
         label, separator, body = line.partition("：")
         if separator:
-            builder.item(index, label, "：", body)
+            builder.item(index, body, f"（{label}）")
         else:
             builder.item(index, line)
     if value.replayed:
