@@ -94,13 +94,20 @@ def number(value: object, label: str, error: type[Exception] = JsonDataError) ->
 
 
 def sequence(
-    value: object, label: str, error: type[Exception] = JsonDataError
+    value: object,
+    label: str,
+    error: type[Exception] = JsonDataError,
+    *,
+    allow_empty: bool = True,
 ) -> tuple[Any, ...]:
     """取数组，返回 `tuple`。字符串与字节串不算数组。"""
 
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise error(f"{label}必须是数组")
-    return tuple(value)
+    result = tuple(value)
+    if not result and not allow_empty:
+        raise error(f"{label}不能为空")
+    return result
 
 
 

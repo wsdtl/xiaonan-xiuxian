@@ -13,9 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from game.core.activity_shared import (
     parse_time as shared_parse_time,
-    utc as shared_utc,
     participants as shared_participants,
-    payload_activation as shared_payload_activation,
 )
 from game.core.asset import AssetService, InventoryAdjustment
 from game.core.character import CharacterService
@@ -41,6 +39,7 @@ from game.core.database import (
 from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureService,
+    activation_from_payload as shared_payload_activation,
     activation_payload,
 )
 from game.core.location import LocationService
@@ -846,7 +845,10 @@ def _stable_seed(kind: str, owner: str, request_id: str) -> int:
 
 
 def _utc(value: datetime | None) -> datetime:
-    return shared_utc(value, label="采集")
+    current = value or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        raise ValueError("采集时间必须包含时区")
+    return current.astimezone(timezone.utc)
 
 
 def _parse_time(value: object, label: str) -> datetime:

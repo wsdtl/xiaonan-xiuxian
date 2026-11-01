@@ -7,7 +7,6 @@ from collections.abc import Mapping, Sequence
 from math import ceil
 from types import MappingProxyType
 
-from game.core.activity_shared import payload_activation as shared_payload_activation
 from game.core.asset import (
     AssetEntry,
     AssetService,
@@ -45,6 +44,7 @@ from game.core.database import (
 from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureService,
+    activation_from_payload as shared_payload_activation,
     activation_payload,
 )
 from game.core.location import LocationService

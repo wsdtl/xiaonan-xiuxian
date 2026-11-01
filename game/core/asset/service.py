@@ -6,8 +6,7 @@ import random
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 
-from game.core.activity_shared import sequence as shared_sequence
-from game.core.data import JsonDataError, JsonDataService, mapping, nonempty_text, positive_int
+from game.core.data import JsonDataError, JsonDataService, mapping, nonempty_text, positive_int, sequence
 from game.core.database import (
     DatabaseService,
     StateAddress,
@@ -1453,7 +1452,7 @@ def _mapping(value: object, label: str) -> Mapping[str, object]:
 def _sequence(
     value: object, label: str, *, allow_empty: bool = False
 ) -> tuple[object, ...]:
-    return shared_sequence(value, label, AssetStateError, allow_empty=allow_empty)
+    return sequence(value, label, AssetStateError, allow_empty=allow_empty)
 
 
 def _text(value: object, label: str) -> str:

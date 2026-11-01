@@ -19,7 +19,6 @@ from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
 
 from game.core.action_group import ActionGroup, ActionGroupError, ActionGroupService
-from game.core.activity_shared import utc as shared_utc
 from game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -902,7 +901,10 @@ def _mode(value: object) -> str:
 
 
 def _utc(value: datetime | None) -> datetime:
-    return shared_utc(value, label="托管")
+    current = value or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        raise ValueError("托管时间必须包含时区")
+    return current.astimezone(timezone.utc)
 
 
 def _parse_time(value: object, label: str) -> datetime:

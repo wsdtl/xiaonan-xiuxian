@@ -8,7 +8,28 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
+
 from .contracts import InnateTreasure, InnateTreasureActivation, InnateTreasureEffect
+
+
+def activation_from_payload(
+    value: object,
+    label: str,
+    mapping: Callable[[object, str], Mapping[str, object]],
+    text: Callable[[object, str], str],
+) -> InnateTreasureActivation | None:
+    """从结算载荷还原激活结果；字段契约归先天灵宝自己，六个服务不再各抄一份。"""
+
+    if value is None:
+        return None
+    raw = mapping(value, f"{label}.先天灵宝")
+    return InnateTreasureActivation(
+        text(raw.get("编号"), f"{label}.先天灵宝.编号"),
+        text(raw.get("名称"), f"{label}.先天灵宝.名称"),
+        text(raw.get("权柄"), f"{label}.先天灵宝.权柄"),
+        text(raw.get("结果"), f"{label}.先天灵宝.结果"),
+    )
 
 
 def activation_payload(
@@ -49,4 +70,4 @@ def treasure_line(treasure: InnateTreasure) -> str:
     return (treasure.name + " · " + summary) if summary else treasure.name
 
 
-__all__ = ["activation_payload", "effect_text", "treasure_line"]
+__all__ = ["activation_from_payload", "activation_payload", "effect_text", "treasure_line"]

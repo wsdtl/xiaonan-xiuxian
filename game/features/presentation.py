@@ -36,6 +36,25 @@ POSITIONED_BUTTON_KEYS = ("位置", "编号", "名称", "命令", "行为", "样
 Button = Mapping[str, str]
 
 
+def copy_text(
+    copy: Mapping[str, Mapping[str, str]] | None,
+    section: str,
+    key: str,
+    values: Mapping[str, object] | None,
+    label: str,
+    error: type[Exception] = JsonDataError,
+) -> str:
+    """读取玩法展示文本并格式化；只放各玩法逐字节相同的读取骨架。"""
+
+    if copy is None:
+        raise RuntimeError(f"{label}玩法尚未初始化")
+    group = copy.get(section)
+    value = group.get(key) if isinstance(group, Mapping) else None
+    if not isinstance(value, str):
+        raise error(f"{label}展示缺少文本：{section}.{key}")
+    return value.format_map(values or {})
+
+
 def require_sequence(value: object, label: str) -> Sequence[Any]:
     """要求 `value` 是列表；字符串与字节串不算列表。"""
 

@@ -18,10 +18,7 @@ from game.core.activity import (
 )
 from game.core.activity_shared import (
     parse_time as shared_parse_time,
-    utc as shared_utc,
     participants as shared_participants,
-    payload_activation as shared_payload_activation,
-    sequence as shared_sequence,
 )
 from game.core.asset import (
     AssetService,
@@ -51,6 +48,7 @@ from game.core.data import (
     materialize,
     nonnegative_int,
     positive_int,
+    sequence,
     strict_text,
     nonempty_text,
 )
@@ -69,6 +67,7 @@ from game.core.injury import PLAYER_KEY, InjuryService, companion_subject
 from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureService,
+    activation_from_payload as shared_payload_activation,
 )
 from game.core.location import LocationService
 from game.core.medicine import MedicineService, RecoveryMedicineStack
@@ -1798,7 +1797,11 @@ def _stable_seed(user_id: str, request_id: str) -> int:
 
 
 def _utc(value: datetime | None) -> datetime:
-    return shared_utc(value)
+    if value is None:
+        return datetime.now(timezone.utc)
+    if value.tzinfo is None:
+        raise ValueError("时间必须包含时区")
+    return value.astimezone(timezone.utc)
 
 
 def _parse_time(value: object, label: str) -> datetime:
@@ -1812,7 +1815,7 @@ def _mapping(value: object, label: str) -> Mapping[str, object]:
 def _sequence(
     value: object, label: str, *, allow_empty: bool = False
 ) -> tuple[object, ...]:
-    return shared_sequence(value, label, ExplorationStateError, allow_empty=allow_empty)
+    return sequence(value, label, ExplorationStateError, allow_empty=allow_empty)
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:

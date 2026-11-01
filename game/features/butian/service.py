@@ -11,7 +11,7 @@ from collections.abc import Mapping
 
 from game.core.character import CharacterCultivationError, CharacterService
 from game.core.companion import CompanionCultivationError, CompanionService
-from game.core.activity_shared import copy_text as shared_copy_text
+from ..presentation import copy_text as shared_copy_text
 from game.core.data import JsonDataError, JsonDataService, nonempty_text as _text
 from game.core.database import (
     DatabaseService,
