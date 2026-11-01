@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 
 import pytest
 
@@ -91,3 +92,36 @@ def test_old_companion_instance_without_soul_is_rejected(services) -> None:
 
     with pytest.raises(CompanionStateError):
         asyncio.run(companion.instance(user_id, "500001"))
+
+
+
+def test_companion_retreat_settlement_keeps_soul(services) -> None:
+    user_id = "companion-soul-retreat"
+    asyncio.run(
+        services.core.character.create(
+            CharacterCreateCommand(
+                user_id, "create-companion-retreat", "神魂闭关", "男", (15, 17), ""
+            )
+        )
+    )
+    companion = services.core.companion
+    instance = companion._new_instance(companion.definition("500001"), None)
+    _seed_instance(services, user_id, _instance_value(instance, services.core.forging))
+
+    started = asyncio.run(
+        services.features.biguan.start(user_id, "start-companion-soul")
+    )
+    settlement = asyncio.run(
+        services.features.biguan.settle(
+            user_id,
+            "settle-companion-soul",
+            now=started.maximum_ends_at + timedelta(seconds=1),
+        )
+    )
+    row = next(
+        character
+        for character in settlement.users[0].characters
+        if character.companion
+    )
+    assert row.soul is not None and row.soul > 0
+    assert row.soul_max > 0
