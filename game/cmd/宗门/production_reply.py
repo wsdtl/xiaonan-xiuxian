@@ -52,7 +52,7 @@ def viewed(
         if value.pending_cycles == 0:
             builder.small(common["无待结算"])
     if value.facility.terrain_options:
-        builder.field(common["地形"], _terrain(common, value.terrain))
+        builder.field(common["地形"], _terrain(common, value.terrain, value.facility.kind))
     return builder.actions(message_actions(actions)).build()
 
 
@@ -110,7 +110,7 @@ def collected(
     if not value.outputs and not value.spirit_stones:
         builder.line(M.status(common["无产出"], tone="muted"), " ", common["没有产出"])
     if value.view.facility.terrain_options:
-        builder.field(common["地形"], _terrain(common, value.view.terrain))
+        builder.field(common["地形"], _terrain(common, value.view.terrain, value.view.facility.kind))
     builder.field(
         common["灵藏灵石"], M.text(value.spirit_stones_after, tone="cultivation")
     )
@@ -143,7 +143,7 @@ def placed(
         builder.line(common["地形已选"].format_map({"地形": _terrain_name(value.terrain)}))
     else:
         builder.line(common["地形已清"])
-    builder.field(common["地形"], _terrain(common, value.terrain))
+    builder.field(common["地形"], _terrain(common, value.terrain, value.facility.kind))
     return builder.actions(message_actions(actions)).build()
 
 
@@ -194,9 +194,12 @@ def _terrain_name(pool: str) -> str:
     return str(pool).removeprefix(_TERRAIN_PREFIX)
 
 
-def _terrain(common: Mapping[str, str], pool: str) -> RichText:
+def _terrain(common: Mapping[str, str], pool: str, kind: str = "") -> RichText:
     if not pool:
-        return M.text(common["未选地形"], tone="muted")
+        text = common["未选地形"]
+        if kind == "灵脉":
+            text = text.replace("灵植", "灵矿")
+        return M.text(text, tone="muted")
     return M.text(
         common["已选地形"].format_map({"地形": _terrain_name(pool)}), tone="wood"
     )
