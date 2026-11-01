@@ -260,6 +260,10 @@ def settlement_summary(
                     builder.field(
                         text(copy, "用户", "功法"), len(user.insights)
                     )
+                elif not character.companion and not insight_count:
+                    builder.field(
+                        text(copy, "用户", "功法"), text(copy, "用户", "无")
+                    )
         if insight_count:
             builder.section(text(copy, "总结", "感悟次数"), icon="game.manual")
             for user in value.users:
@@ -272,8 +276,6 @@ def settlement_summary(
                         f"{text(copy, '用户', insight.outcome or '复悟')} ",
                         M.command(name, f"查看|使用 {name}"),
                     )
-        else:
-            builder.field(text(copy, "用户", "功法"), text(copy, "用户", "无"))
     elif user_count <= 3:
         builder.section(text(copy, "用户", "人物"), icon="game.role")
         for user in value.users:
