@@ -123,7 +123,10 @@ def error_document(
         if short_status.startswith(prefix) and len(short_status) > len(prefix):
             short_status = short_status[len(prefix):]
             break
-    heading = f"{title}: {short_status}" if status_in_title else title
+    if status_in_title and short_status and short_status not in title:
+        heading = f"{title}: {short_status}"
+    else:
+        heading = title
     builder = M.document().section(heading, icon=icon)
     if not status_in_title:
         builder.line(M.status(status, tone=tone))
