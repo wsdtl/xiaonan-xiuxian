@@ -11,6 +11,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from game.core.activity_shared import (
+    parse_time as shared_parse_time,
+    participants as shared_participants,
+    payload_activation as shared_payload_activation,
+)
 from game.core.asset import AssetService, InventoryAdjustment
 from game.core.character import CharacterService
 from game.core.companion import CompanionService
@@ -826,26 +831,11 @@ def _apply_treasure_bonus(
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    if value is None:
-        return None
-    raw = _mapping(value, "采集结算.先天灵宝")
-    return InnateTreasureActivation(
-        _text(raw.get("编号"), "采集结算.先天灵宝.编号"),
-        _text(raw.get("名称"), "采集结算.先天灵宝.名称"),
-        _text(raw.get("权柄"), "采集结算.先天灵宝.权柄"),
-        _text(raw.get("结果"), "采集结算.先天灵宝.结果"),
-    )
+    return shared_payload_activation(value, "采集结算", _mapping, _text)
 
 
 def _participants(owner: str, values: tuple[str, ...], maximum: int) -> tuple[str, ...]:
-    normalized = tuple(_user_id(value) for value in values) or (owner,)
-    if normalized[0] != owner:
-        raise ValueError("发起者必须位于参与用户首位")
-    if len(normalized) != len(set(normalized)):
-        raise ValueError("参与用户不能重复")
-    if len(normalized) > maximum:
-        raise ValueError(f"一次采集最多{maximum}名用户")
-    return normalized
+    return shared_participants(owner, values, maximum, "采集", _user_id)
 
 
 def _stable_seed(kind: str, owner: str, request_id: str) -> int:
@@ -862,13 +852,7 @@ def _utc(value: datetime | None) -> datetime:
 
 
 def _parse_time(value: object, label: str) -> datetime:
-    try:
-        parsed = datetime.fromisoformat(_text(value, label))
-    except ValueError as exc:
-        raise GatheringStateError(f"{label}不是合法时间") from exc
-    if parsed.tzinfo is None:
-        raise GatheringStateError(f"{label}必须包含时区")
-    return parsed.astimezone(timezone.utc)
+    return shared_parse_time(value, label, _text, GatheringStateError)
 
 
 def _mapping(value: object, label: str) -> Mapping[str, object]:

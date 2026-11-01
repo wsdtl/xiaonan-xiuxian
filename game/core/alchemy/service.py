@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from math import ceil
 from types import MappingProxyType
 
+from game.core.activity_shared import payload_activation as shared_payload_activation
 from game.core.asset import (
     AssetEntry,
     AssetService,
@@ -663,15 +664,7 @@ def _material_payload(material: AlchemyMaterial | None) -> dict[str, object] | N
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    if value is None:
-        return None
-    raw = _mapping(value, "炼丹事务.先天灵宝")
-    return InnateTreasureActivation(
-        _payload_text(raw.get("编号"), "炼丹事务.先天灵宝.编号"),
-        _payload_text(raw.get("名称"), "炼丹事务.先天灵宝.名称"),
-        _payload_text(raw.get("权柄"), "炼丹事务.先天灵宝.权柄"),
-        _payload_text(raw.get("结果"), "炼丹事务.先天灵宝.结果"),
-    )
+    return shared_payload_activation(value, "炼丹事务", _mapping, _payload_text)
 
 
 def _payload_materials(
