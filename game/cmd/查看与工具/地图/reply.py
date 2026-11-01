@@ -98,7 +98,7 @@ def region(overview: WorldMapOverview, name: str, url: str) -> DocumentMessage:
 def unknown_region(overview: WorldMapOverview, name: str, url: str) -> DocumentMessage:
     """州名不认识时的提示卡：把现有大区域列出来，照样可点。"""
 
-    builder = M.document().section("未找到区域", icon="game.pin_doc")
+    builder = M.document().section("命令状态: 失败", icon="game.pin_doc")
     builder.line(
         M.status("未找到", tone="warning"),
         f" 没有登记过[{name}]这个大型区域",
