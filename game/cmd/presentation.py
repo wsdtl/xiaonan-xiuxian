@@ -131,6 +131,9 @@ def error_document(
     if not status_in_title:
         builder.line(M.status(status, tone=tone))
     format_lines(builder, message)
+    # 泛化的「发查看帮助」尾注统一不再显示：具体帮助按钮就在卡底，正文不再重复。
+    if hint and "查看帮助" in str(hint):
+        hint = ""
     # 尾注：撞墙时补一句「要查写法就发查看帮助」。正文已经是这句就别印两遍（同一句话印两遍就是零信息）。
     if hint and str(hint) not in str(message):
         builder.small(hint)

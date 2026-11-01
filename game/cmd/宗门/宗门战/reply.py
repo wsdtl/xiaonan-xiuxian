@@ -22,8 +22,9 @@ def intro(feature: SectWarFeature) -> DocumentMessage:
         .section(feature.text("介绍", "标题"), icon="game.swords")
         .line(feature.text("介绍", "说明"))
     )
-    builder.line(M.command("查看帮助", "帮助 宗门战"))
-    return builder.build()
+    return builder.actions(
+        message_actions(feature.format_actions("约战格式"))
+    ).build()
 
 
 def view(feature: SectWarFeature, value: SectWarView) -> DocumentMessage:
@@ -119,7 +120,6 @@ def error(
     def render(builder: object) -> None:
         if command:
             builder.line(M.command(command, command))
-            builder.small(feature.text("错误", "格式"))
 
     return error_document(
         feature.text("错误", "标题"),

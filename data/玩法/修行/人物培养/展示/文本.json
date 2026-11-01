@@ -2,14 +2,14 @@
   "按钮": [
     {
       "编号": "peiyang.format_help",
-      "名称": "查看帮助",
+      "名称": "帮助 突破",
       "命令": "帮助 突破",
       "样式": "primary",
       "行为": "callback"
     },
     {
       "编号": "daolv_peiyang.format_help",
-      "名称": "查看帮助",
+      "名称": "帮助 道侣突破",
       "命令": "帮助 道侣突破",
       "样式": "primary",
       "行为": "callback"
