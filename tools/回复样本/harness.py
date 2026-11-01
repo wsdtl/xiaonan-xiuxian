@@ -24,7 +24,7 @@ def copy_db() -> pathlib.Path:
     return dst
 
 
-async def build():
+async def build(guards: bool = True):
     db = copy_db()
     log = BASE / "runtime_log.db"
     for p in (log, pathlib.Path(str(log) + "-wal"), pathlib.Path(str(log) + "-shm")):
@@ -39,6 +39,10 @@ async def build():
     app._services = services
     from main import create_app
     create_app()
+    if guards:
+        from game.cmd.access_guard import register_game_access_guard
+
+        register_game_access_guard()
     LocalEventHandler._build_command_index()
     return services
 
