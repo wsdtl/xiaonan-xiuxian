@@ -57,6 +57,7 @@ def _render_candidates(
         footer=feature.copy("突破", "候选共").format_map(
             {"数量": len(offer.candidates)}
         ),
+        footer_in_closing=True,
     )
     return True
 
@@ -74,8 +75,8 @@ def breakthrough(
     )
     return (
         M.document()
-        .section("突破", icon="game.spark")
-        .line(M.status("突破完成", tone="positive"), " ", text)
+        .section("突破状态：成功", icon="game.spark")
+        .line(text)
         .build()
     )
 

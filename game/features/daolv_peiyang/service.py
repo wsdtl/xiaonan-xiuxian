@@ -335,7 +335,7 @@ class CompanionCultivationFeature:
             )
             if len(matches) != 1:
                 raise CompanionCultivationFeatureError(
-                    f"未找到唯一{section}：{query}"
+                    f"{section}[{query}]目前不存在"
                 ) from None
             return matches[0]
         return query

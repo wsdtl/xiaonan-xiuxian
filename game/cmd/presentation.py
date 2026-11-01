@@ -45,6 +45,7 @@ def candidate_lines(
     title: str,
     entries: Sequence[tuple[str, str, str]],
     footer: str,
+    footer_in_closing: bool = False,
 ) -> None:
     """把「候选丹药」一节铺进卡片：丹名是无边框按钮（名字只作显示、句柄用编号）。
 
@@ -57,7 +58,10 @@ def candidate_lines(
     builder.section(title, icon="game.success")
     for name, command, detail in entries:
         builder.line(M.command(name, command), " ", M.text(detail, tone="muted"))
-    builder.small(footer)
+    if footer_in_closing:
+        builder.closing(footer)
+    else:
+        builder.small(footer)
 
 
 def sentence(value: object) -> str:

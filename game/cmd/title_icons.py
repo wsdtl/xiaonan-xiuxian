@@ -98,6 +98,7 @@ EXACT: dict[str, str] = {
     "修行构筑": "game.gear",
     "天生规则": "game.manual",
     "突破": "game.spark",
+    "突破状态": "game.spark",
     "升阶": "game.box",
     "升阶方案": "game.box",
     # 血脉、伤势、灵宝

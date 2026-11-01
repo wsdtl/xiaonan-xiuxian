@@ -1279,7 +1279,7 @@ def test_message_header_and_command_title_are_compact() -> None:
         [
             "> 张三 灵动 Lv.1",
             "> 🌱 查看 人物",
-            "> 🧑 人物",
+            "> 🧑 **人物**",
             "> > 姓名: 张三 | 境界: 灵动",
         ]
     )
@@ -1304,7 +1304,7 @@ def test_closing_line_is_quoted_and_must_be_last() -> None:
     )
     assert render_markdown(document.document) == "\n".join(
         [
-            "> 📦 基础物品",
+            "> 📦 **基础物品**",
             "> > 恢复丹 5种/166份",
             "> ",
             "> 另有 15 个分项暂无内容，拿到后会出现在这里。",
