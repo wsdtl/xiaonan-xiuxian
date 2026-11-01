@@ -190,6 +190,9 @@ def settlement(
             title = f"{title} · {user.character_name}"
         builder.section(title, icon="game.role")
         if user_count == 1:
+            builder.line(
+                M.command(user.character_name, f"查看 {user.character_name}")
+            )
             if user.treasure_activation is not None:
                 activation = user.treasure_activation
                 builder.line(

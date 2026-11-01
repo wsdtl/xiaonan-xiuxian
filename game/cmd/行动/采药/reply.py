@@ -34,8 +34,14 @@ def error(
     copy: HerbGatheringCopy, message: str, actions: Sequence[CommandAction] = ()
 ) -> DocumentMessage:
     # 形状统一走 error_document（game/cmd/presentation.py），行为与原来一致。
-    return error_document(        text(copy, "错误", "标题"), "game.pin_doc", "采药失败", message, tone="danger",
+    return error_document(
+        f"{text(copy, '错误', '标题')}: 采药失败",
+        "game.pin_doc",
+        "",
+        message,
+        tone="danger",
         actions=actions,
+        status_in_title=False,
     )
 
 
@@ -132,23 +138,14 @@ def progress(
         )
     if value.settled:
         note = text(copy, "进度", "已经结束")
+        builder.line(M.status("已完成", tone="positive"), " ", note)
     elif value.can_end:
         note = text(copy, "进度", "可以结束")
+        builder = builder.closing(M.text("可结束"), " ", note)
     else:
         note = text(copy, "进度", "等待领队")
-    tone = "positive" if value.settled or value.can_end else "warning"
-    return (
-        builder.line(
-            M.status(
-                "已完成" if value.settled else "可结束" if value.can_end else "等待中",
-                tone=tone,
-            ),
-            " ",
-            note,
-        )
-        .actions(message_actions(actions))
-        .build()
-    )
+        builder.line(M.status("等待中", tone="warning"), " ", note)
+    return builder.actions(message_actions(actions)).build()
 
 
 def settlement(
@@ -190,6 +187,9 @@ def settlement(
             title = f"{title} · {user.character_name}"
         builder.section(title, icon="game.role")
         if user_count == 1:
+            builder.line(
+                M.command(user.character_name, f"查看 {user.character_name}")
+            )
             if user.treasure_activation is not None:
                 activation = user.treasure_activation
                 builder.line(
