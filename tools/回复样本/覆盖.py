@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from 清单 import commands
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = Path(__file__).with_name("入口覆盖.md")
+COMPONENTS = (
+    "查看", "探险", "切磋", "宗门战", "战报", "闭关", "采药", "采矿",
+    "交易", "纳戒", "行路", "种族", "托管", "炼丹", "炼器", "炼阵", "地图",
+)
+
+rows = commands()
+lines = ["# 命令入口覆盖", "", f"共 {len(rows)} 个命令入口。", "", "| 命令 | 文件 | 状态 |", "|---|---|---|"]
+covered = 0
+for command, path in rows:
+    parent = Path(path).parent.name
+    hit = parent if parent in COMPONENTS else ""
+    status = f"已有组件样本（{hit}），待核入口" if hit else "待补"
+    if hit:
+        covered += 1
+    lines.append(f"| {command} | {path} | {status} |")
+lines += ["", f"已有组件样本覆盖 {covered} 个入口，待补 {len(rows) - covered} 个。"]
+OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+print("WROTE", OUT, len(rows), covered)
