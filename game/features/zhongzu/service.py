@@ -15,7 +15,7 @@ from .contracts import RaceEntry, RaceLineage, RaceOverview, ZhongzuCopy
 COPY_SECTIONS: tuple[tuple[str, set[str]], ...] = (
     ("总览", {"标题", "引言", "页码", "提示"}),
     ("详情", {"标题", "基础", "编号", "档次", "寿元", "天生规则", "本相代价", "规则分隔"}),
-    ("错误", {"未找到", "页码有误"}),
+    ("错误", {"未找到", "未找到标题", "页码有误"}),
 )
 
 #: 风味句按**族系**取，种族名同名键是特例（人族用的就是这一手）。
