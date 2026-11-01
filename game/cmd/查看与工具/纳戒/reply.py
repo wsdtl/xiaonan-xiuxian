@@ -71,8 +71,6 @@ def page(view: NajiePage) -> DocumentMessage:
         builder.row(("种类", f"{view.entry_count}种"), ("本页", current_range))
         if view.total_quantity != view.entry_count:
             builder.field("总数", f"{view.total_quantity}份")
-    if not view.entries:
-        builder.line(M.status("空", tone="muted"), f" 尚无{view.subcategory}。")
     for index, entry in enumerate(view.entries, start=view.start_index):
         builder.item(index, *_entry_parts(entry))
     actions: list[Action] = []
@@ -101,8 +99,7 @@ def page(view: NajiePage) -> DocumentMessage:
 
 
 def error(message: str) -> DocumentMessage:
-    builder = M.document().section("提示", icon="game.pin_doc")
-    builder.line(M.status("查询失败", tone="danger"))
+    builder = M.document().section("查询失败", icon="game.pin_doc")
     format_lines(builder, message)
     builder.action(_home_action())
     return builder.build()

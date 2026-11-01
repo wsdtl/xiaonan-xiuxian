@@ -5,7 +5,7 @@ from __future__ import annotations
 from game.features.xinglu import LocationView
 
 from game.features.xinglu import TravelResult
-from message import DocumentMessage, M
+from message import Action, DocumentMessage, M
 
 from ...actions import CommandAction, message_actions
 
@@ -20,7 +20,9 @@ def missing_destination() -> DocumentMessage:
             "  或  ",
             M.command("去 x y", "去 "),
         )
-        .line(M.command("查看全境地图", "地图"))
+        .actions(
+            (Action("map.open", "查看全境地图", "地图", behavior="callback"),)
+        )
         .build()
     )
 
@@ -30,7 +32,9 @@ def query_error(message: str) -> DocumentMessage:
         M.document()
         .section("行路", icon="game.compass")
         .line(M.status("无法抵达", tone="danger"), " ", message)
-        .line(M.command("查看全境地图", "地图"))
+        .actions(
+            (Action("map.open", "查看全境地图", "地图", behavior="callback"),)
+        )
         .build()
     )
 

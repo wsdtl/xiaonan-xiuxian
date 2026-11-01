@@ -39,9 +39,8 @@ def page(copy: ZhongzuCopy, overview: RaceOverview, index: int) -> DocumentMessa
             if race.tiers:
                 parts.append(" · " + "/".join(race.tiers))
         builder.line(*parts)
-    # 整句提示用正文行：一是 small 会被推进公式（不渲染公式的客户端会露出 LaTeX 源码），
-    # 二是 note 渲染成第 1 层无冒号的行，会被「空栏目」判据当成栏目标题。
-    builder.line(_text(copy, "总览", "提示"))
+    # 提示下放到 closing，正文不再重复“怎么查”。
+    builder = builder.closing(_text(copy, "总览", "提示"))
     total = len(overview.lineages)
     actions: list[Action] = []
     if index > 1:
@@ -99,8 +98,8 @@ def missing(copy: ZhongzuCopy, query: str) -> DocumentMessage:
 
     return (
         M.document()
-        .section(_text(copy, "详情", "基础"), icon="game.pin_doc")
-        .line(M.status("未找到", tone="danger"), " ", _text(copy, "错误", "未找到").format_map({"查询": query}))
+        .section(_text(copy, "错误", "未找到标题"), icon="game.pin_doc")
+        .line(_text(copy, "错误", "未找到"))
         .build()
     )
 
