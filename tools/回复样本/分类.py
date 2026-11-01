@@ -21,7 +21,7 @@ ADMIN = {"天道后台", "网页工具", "网页资源公开", "网页资源关�
 rows = []
 for command, path in commands():
     parent = Path(path).parent.name
-    if parent in SAMPLE_COMPONENTS:
+    if parent in SAMPLE_COMPONENTS or command == "道侣":
         status = "已有样本"
     elif command in ADMIN:
         status = "后台/工具"

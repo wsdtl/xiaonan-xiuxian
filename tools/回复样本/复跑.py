@@ -21,7 +21,7 @@ def normalize(text: str) -> str:
 
 
 def components() -> list[Path]:
-    return sorted(SAMPLES.glob("[0-9][0-9]-*.md"))
+    return sorted(SAMPLES.glob("*.md"))
 
 
 def compare(component: Path) -> bool:
