@@ -151,9 +151,7 @@ def progress(
         note = ""
     elif value.can_end:
         note = text(copy, "进度", "可以出关")
-        builder = builder.closing(
-            M.status("可出关", tone="positive"), " ", note
-        )
+        builder = builder.closing(M.text("可出关"), " ", note)
     else:
         note = text(copy, "进度", "等待领队")
         builder.line(M.status("等待中", tone="warning"), " ", note)
