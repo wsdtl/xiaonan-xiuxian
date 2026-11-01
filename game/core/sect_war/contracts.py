@@ -32,6 +32,8 @@ class SectWarView:
     attacker_locked: bool = False
     defender_locked: bool = False
     report_id: str = ""
+    attacker_companion_count: int = 0
+    defender_companion_count: int = 0
 
 
 @dataclass(frozen=True)

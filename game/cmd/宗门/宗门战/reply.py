@@ -51,8 +51,14 @@ def view(feature: SectWarFeature, value: SectWarView) -> DocumentMessage:
     )
     if value.attacker_count or value.defender_count:
         builder.row(
-            (value.attacker_name, value.attacker_count),
-            (value.defender_name, value.defender_count),
+            (
+                feature.text("查看", "参与用户"),
+                f"{value.attacker_count} 对 {value.defender_count}",
+            ),
+            (
+                feature.text("查看", "同行道侣"),
+                f"{value.attacker_companion_count} 对 {value.defender_companion_count}",
+            ),
         )
     if value.status == "战斗中" and value.ends_at is not None:
         # 细节：别的活动卡片都印剩余时间，宗门战也得印——不然玩家不知道要等多久。

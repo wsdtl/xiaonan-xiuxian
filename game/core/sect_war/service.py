@@ -245,10 +245,20 @@ class SectWarService:
             raise SectWarError("participant_limit")
         left_ids = tuple(attacker_follow.member_user_ids)
         right_ids = tuple(defender_follow.member_user_ids)
+        left_companions = 0
+        right_companions = 0
+        for user_id in left_ids:
+            if await self._companion.active(user_id) is not None:
+                left_companions += 1
+        for user_id in right_ids:
+            if await self._companion.active(user_id) is not None:
+                right_companions += 1
         wager = _stored_nonnegative(value.get("押注"), "宗门战.押注")
         value["乙方押注"] = wager
         value["甲方成员"] = list(left_ids)
         value["乙方成员"] = list(right_ids)
+        value["甲方道侣数"] = left_companions
+        value["乙方道侣数"] = right_companions
         value["甲方锁定"] = True
         value["乙方锁定"] = True
         try:
@@ -931,20 +941,26 @@ class SectWarService:
         attacker = await self._sect.sect(str(raw.get("甲方")))
         defender = await self._sect.sect(str(raw.get("乙方")))
         return SectWarView(
-            str(raw.get("宗门战编号")),
-            str(raw.get("甲方")),
-            str(raw.get("乙方")),
-            attacker.name if attacker else "",
-            defender.name if defender else "",
-            str(raw.get("状态")),
-            int(raw.get("押注") or 0),
-            len(raw.get("甲方成员", [])),
-            len(raw.get("乙方成员", [])),
-            _time(raw.get("结束时间")) if raw.get("结束时间") else None,
-            str(raw.get("胜方") or ""),
-            bool(raw.get("甲方锁定")),
-            bool(raw.get("乙方锁定")),
-            str(raw.get("战报编号") or ""),
+            war_id=str(raw.get("宗门战编号")),
+            attacker_sect_id=str(raw.get("甲方")),
+            defender_sect_id=str(raw.get("乙方")),
+            attacker_name=attacker.name if attacker else "",
+            defender_name=defender.name if defender else "",
+            status=str(raw.get("状态")),
+            wager=int(raw.get("押注") or 0),
+            attacker_count=len(raw.get("甲方成员", [])),
+            defender_count=len(raw.get("乙方成员", [])),
+            ends_at=_time(raw.get("结束时间")) if raw.get("结束时间") else None,
+            winner=str(raw.get("胜方") or ""),
+            attacker_locked=bool(raw.get("甲方锁定")),
+            defender_locked=bool(raw.get("乙方锁定")),
+            report_id=str(raw.get("战报编号") or ""),
+            attacker_companion_count=_stored_nonnegative(
+                raw.get("甲方道侣数", 0), "宗门战.甲方道侣数"
+            ),
+            defender_companion_count=_stored_nonnegative(
+                raw.get("乙方道侣数", 0), "宗门战.乙方道侣数"
+            ),
         )
 
     async def _commit(self, user_id: str, request_id: str, business: str, operations: Sequence[DatabaseMutation], payload: Mapping[str, object]) -> None:
