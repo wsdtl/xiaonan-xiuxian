@@ -16,7 +16,11 @@ from game.core.data import (
     nonempty_text as _text,
     positive_int as _positive_int,
 )
-from game.core.innate_treasure import InnateTreasureService, effect_text
+from game.core.innate_treasure import (
+    InnateTreasureError,
+    InnateTreasureService,
+    effect_text,
+)
 from game.core.location import LocationService
 from game.core.player_state import PlayerStateService
 from game.core.sect import SectService
@@ -332,7 +336,7 @@ class WanzhenFeature:
                 continue
             try:
                 names[identifier] = self._innate_treasure.resolve(identifier).name
-            except Exception:  # noqa: BLE001 - 名字只是展示，查不到就用编号
+            except (InnateTreasureError, KeyError, JsonDataError):
                 names[identifier] = identifier
         return names
 
@@ -442,7 +446,7 @@ class WanzhenFeature:
                     treasure_effect = effect_text(
                         self._innate_treasure.resolve(identifier).effect
                     )
-                except Exception:  # noqa: BLE001 - 加成只是展示，查不到就留空
+                except (InnateTreasureError, KeyError, JsonDataError):
                     treasure_effect = ""
             products.append(
                 WanzhenOwnProduct(
