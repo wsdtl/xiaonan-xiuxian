@@ -17,11 +17,12 @@ ALIASES = {
     "道侣",
 }
 ADMIN = {"天道后台", "网页工具", "网页资源公开", "网页资源关闭"}
+NAMED_SAMPLES = {"道侣", "宗门"}
 
 rows = []
 for command, path in commands():
     parent = Path(path).parent.name
-    if parent in SAMPLE_COMPONENTS or command == "道侣":
+    if parent in SAMPLE_COMPONENTS or command in NAMED_SAMPLES:
         status = "已有样本"
     elif command in ADMIN:
         status = "后台/工具"
