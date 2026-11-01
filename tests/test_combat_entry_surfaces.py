@@ -1666,3 +1666,34 @@ def test_breakthrough_advance_covers_first_two_realm_boundaries(services) -> Non
     assert (first.level_after, first.levels_gained) == (6, 1)
     assert (second.level_after, second.levels_gained) == (11, 1)
 
+
+def test_gift_spirit_stones_commits_both_sides(services) -> None:
+    """赠送灵石必须同时落两边；这里回归 plan 只取单条 operation 的崩溃。"""
+
+    from game.core.character.contracts import CharacterCreateCommand
+    from game.core.gift.contracts import GiftSendCommand
+    from game.core.world.contracts import LocationQuery
+
+    sender = "P:赠送灵石甲"
+    receiver = "P:赠送灵石乙"
+    birth = services.world.locate(LocationQuery(location_name="溪隐台")).xy
+    for index, (user_id, name) in enumerate(((sender, "送礼甲"), (receiver, "收礼乙"))):
+        asyncio.run(
+            services.character.create(
+                CharacterCreateCommand(user_id, f"create-gift-{index}", name, "男", birth)
+            )
+        )
+    before_sender = asyncio.run(services.asset.spirit_stone_balance(sender))
+    before_receiver = asyncio.run(services.asset.spirit_stone_balance(receiver))
+    result = asyncio.run(
+        services.gift.send(
+            GiftSendCommand(sender, receiver, "gift-stones-1", spirit_stones=1)
+        )
+    )
+    assert result.kind == "灵石"
+    assert asyncio.run(services.asset.spirit_stone_balance(sender)) == before_sender - 1
+    assert (
+        asyncio.run(services.asset.spirit_stone_balance(receiver))
+        == before_receiver + 1
+    )
+

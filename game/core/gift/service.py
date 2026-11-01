@@ -94,7 +94,7 @@ class GiftService:
             plan = await self._character.plan_spirit_stone_change(sender, delta=-quantity)
             receive = await self._character.plan_spirit_stone_change(target, delta=quantity)
             kind, item_id, grade_id = "灵石", "", ""
-            operations = (plan.operation, receive.operation)
+            operations = (*plan.operations, *receive.operations)
         else:
             item = self._item_catalog.inspect(command.item_id)
             if not (
