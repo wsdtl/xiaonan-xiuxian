@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
 
 from game.core.asset import AssetService
+from game.core.activity_shared import utc as shared_utc
 from game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -578,10 +579,7 @@ def _seed(version: int, sect_id: str, kind: str, sequence: int) -> int:
 
 
 def _utc(value: object) -> datetime:
-    result = value or datetime.now(timezone.utc)
-    if result.tzinfo is None:
-        return result.replace(tzinfo=timezone.utc)
-    return result.astimezone(timezone.utc)
+    return shared_utc(value, assume_naive=True)
 
 
 def _time(value: object, label: str) -> datetime:

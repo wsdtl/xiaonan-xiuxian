@@ -13,6 +13,7 @@ from game.core.asset import ItemRef, format_item_ref, parse_item_ref
 from game.core.bloodline import BloodlineService
 from game.core.character import load_races
 from game.core.combat import CombatantSpec, CombatBuildRef, generate_five_elements
+from game.core.activity_shared import sequence as shared_sequence
 from game.core.data import (
     ContractSet,
     JsonDataError,
@@ -1931,12 +1932,7 @@ def _sequence(
     *,
     allow_empty: bool = False,
 ) -> tuple[object, ...]:
-    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是数组")
-    result = tuple(value)
-    if not result and not allow_empty:
-        raise JsonDataError(f"{label}不能为空")
-    return result
+    return shared_sequence(value, label, JsonDataError, allow_empty=allow_empty)
 
 
 def _state_sequence(
@@ -1945,12 +1941,7 @@ def _state_sequence(
     *,
     allow_empty: bool = False,
 ) -> tuple[object, ...]:
-    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise CompanionStateError(f"{label}必须是数组")
-    result = tuple(value)
-    if not result and not allow_empty:
-        raise CompanionStateError(f"{label}不能为空")
-    return result
+    return shared_sequence(value, label, CompanionStateError, allow_empty=allow_empty)
 
 
 def _text_sequence(value: object, label: str) -> tuple[str, ...]:

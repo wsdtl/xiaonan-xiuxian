@@ -6,13 +6,60 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from typing import TypeVar
 
 from game.core.innate_treasure import InnateTreasureActivation
 
 ErrorT = TypeVar("ErrorT", bound=Exception)
+
+
+def utc(
+    value: datetime | None,
+    *,
+    label: str = "",
+    assume_naive: bool = False,
+) -> datetime:
+    if value is None:
+        return datetime.now(timezone.utc)
+    if value.tzinfo is None:
+        if assume_naive:
+            return value.replace(tzinfo=timezone.utc)
+        raise ValueError(f"{label}时间必须包含时区" if label else "时间必须包含时区")
+    return value.astimezone(timezone.utc)
+
+
+def sequence(
+    value: object,
+    label: str,
+    error: type[ErrorT],
+    *,
+    allow_empty: bool = False,
+) -> tuple[object, ...]:
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        raise error(f"{label}必须是数组")
+    result = tuple(value)
+    if not result and not allow_empty:
+        raise error(f"{label}不能为空")
+    return result
+
+
+def copy_text(
+    copy: Mapping[str, Mapping[str, str]] | None,
+    section: str,
+    key: str,
+    values: Mapping[str, object] | None,
+    label: str,
+    error: type[ErrorT],
+) -> str:
+    if copy is None:
+        raise RuntimeError(f"{label}玩法尚未初始化")
+    group = copy.get(section)
+    value = group.get(key) if isinstance(group, Mapping) else None
+    if not isinstance(value, str):
+        raise error(f"{label}展示缺少文本：{section}.{key}")
+    return value.format_map(values or {})
 
 
 def participants(

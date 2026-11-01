@@ -18,8 +18,10 @@ from game.core.activity import (
 )
 from game.core.activity_shared import (
     parse_time as shared_parse_time,
+    utc as shared_utc,
     participants as shared_participants,
     payload_activation as shared_payload_activation,
+    sequence as shared_sequence,
 )
 from game.core.asset import (
     AssetService,
@@ -1796,11 +1798,7 @@ def _stable_seed(user_id: str, request_id: str) -> int:
 
 
 def _utc(value: datetime | None) -> datetime:
-    if value is None:
-        return datetime.now(timezone.utc)
-    if value.tzinfo is None:
-        raise ValueError("时间必须包含时区")
-    return value.astimezone(timezone.utc)
+    return shared_utc(value)
 
 
 def _parse_time(value: object, label: str) -> datetime:
@@ -1814,12 +1812,7 @@ def _mapping(value: object, label: str) -> Mapping[str, object]:
 def _sequence(
     value: object, label: str, *, allow_empty: bool = False
 ) -> tuple[object, ...]:
-    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise ExplorationStateError(f"{label}必须是数组")
-    result = tuple(value)
-    if not result and not allow_empty:
-        raise ExplorationStateError(f"{label}不能为空")
-    return result
+    return shared_sequence(value, label, ExplorationStateError, allow_empty=allow_empty)
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:

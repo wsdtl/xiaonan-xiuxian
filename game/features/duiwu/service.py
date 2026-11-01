@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timezone
 
+from game.core.activity_shared import utc as shared_utc
 from game.core.character import CharacterPublicProfile, CharacterService
 from game.core.data import JsonDataService
 from game.core.location import LocationService
@@ -296,10 +297,7 @@ class TeamFeature:
 
 
 def _utc(value: datetime | None) -> datetime:
-    current = value or datetime.now(timezone.utc)
-    if current.tzinfo is None:
-        return current.replace(tzinfo=timezone.utc)
-    return current.astimezone(timezone.utc)
+    return shared_utc(value, assume_naive=True)
 
 
 __all__ = ["TeamFeature"]

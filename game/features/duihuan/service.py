@@ -23,6 +23,7 @@ from collections.abc import Mapping
 
 from game.core.asset import AssetService, InventoryAdjustment, InventoryChangeError
 from game.core.character import CharacterCultivationError, CharacterService
+from game.core.activity_shared import copy_text as shared_copy_text
 from game.core.data import JsonDataError, JsonDataService
 from game.core.database import (
     DatabaseService,
@@ -96,13 +97,7 @@ class DuihuanFeature:
 
 
     def copy(self, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
-        if self._copy is None:
-            raise RuntimeError('兑换码玩法尚未初始化')
-        group = self._copy.get(section)
-        value = group.get(key) if isinstance(group, Mapping) else None
-        if not isinstance(value, str):
-            raise JsonDataError(f'兑换码展示缺少文本：{section}.{key}')
-        return value.format_map(values or {})
+        return shared_copy_text(self._copy, section, key, values, "兑换码", JsonDataError)
 
     async def redeem(self, user_id: str, request_id: str, raw: str) -> DuihuanResult:
         committed = await self._database.committed_transaction(user_id, request_id)

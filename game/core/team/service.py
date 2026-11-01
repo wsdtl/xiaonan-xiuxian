@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
 from uuid import NAMESPACE_URL, uuid5
 
+from game.core.activity_shared import utc as shared_utc
 from game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -632,10 +633,7 @@ def _text(value: object) -> str:
 
 
 def _utc(value: datetime | None) -> datetime:
-    current = value or datetime.now(timezone.utc)
-    if current.tzinfo is None:
-        return current.replace(tzinfo=timezone.utc)
-    return current.astimezone(timezone.utc)
+    return shared_utc(value, assume_naive=True)
 
 
 def _time(value: object) -> datetime:

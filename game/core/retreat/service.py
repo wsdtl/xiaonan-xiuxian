@@ -16,6 +16,7 @@ from game.core.activity import (
 )
 from game.core.activity_shared import (
     parse_time as shared_parse_time,
+    utc as shared_utc,
     participants as shared_participants,
     payload_activation as shared_payload_activation,
 )
@@ -955,10 +956,7 @@ def _stable_seed(owner: str, request_id: str) -> int:
 
 
 def _utc(value: datetime | None) -> datetime:
-    current = value or datetime.now(timezone.utc)
-    if current.tzinfo is None:
-        raise ValueError("闭关时间必须包含时区")
-    return current.astimezone(timezone.utc)
+    return shared_utc(value, label="闭关")
 
 
 def _parse_time(value: object, label: str) -> datetime:

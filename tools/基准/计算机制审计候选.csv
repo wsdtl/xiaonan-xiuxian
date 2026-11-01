@@ -5,10 +5,10 @@ core,game\core\activity\service.py,70,ActivityLifecycleService / view,ends_at - 
 core,game\core\alchemy\service.py,248,AlchemyService / list_recipes,len(recipes) + self._page_limit - 1
 core,game\core\alchemy\service.py,251,AlchemyService / list_recipes,page - 1
 core,game\core\asset\matching.py,100,minimum_cost_matching,len(graph) - 1
-core,game\core\asset\service.py,201,AssetService / plan_spirit_stone_change,set(held) - set(units)
-core,game\core\asset\service.py,220,AssetService / plan_spirit_stone_change,"desired[grade_id] - held.get(grade_id, 0)"
-core,game\core\asset\service.py,666,AssetService / plan_law_reserve_consumption,stack.quantity - quantity
-core,game\core\asset\service.py,984,AssetService / plan_formation_reserve_consumption,stack.quantity - 1
+core,game\core\asset\service.py,202,AssetService / plan_spirit_stone_change,set(held) - set(units)
+core,game\core\asset\service.py,221,AssetService / plan_spirit_stone_change,"desired[grade_id] - held.get(grade_id, 0)"
+core,game\core\asset\service.py,667,AssetService / plan_law_reserve_consumption,stack.quantity - quantity
+core,game\core\asset\service.py,985,AssetService / plan_formation_reserve_consumption,stack.quantity - 1
 core,game\core\bloodline\dna.py,50,_merge_g3,father - mother
 core,game\core\bloodline\dna.py,93,random_dna,GROUPS - 1
 core,game\core\bloodline\rules.py,132,_eval_node,left - right
@@ -179,20 +179,20 @@ core,game\core\combat\service.py,190,CombatService / _execute_sync,"self._requir
 core,game\core\combat\service.py,427,CombatService / _validate_groups,current - known
 core,game\core\combat\service.py,474,CombatService / _medicine_definitions,set(definitions) - inventory_ids
 core,game\core\combat\service.py,495,CombatService / _attach_report,set(metadata) - set(requested_by_id)
-core,game\core\companion\service.py,278,CompanionService / relation,set(value) - allowed
-core,game\core\companion\service.py,524,CompanionService / combatant,int(instance.level) - 1
-core,game\core\companion\service.py,528,CompanionService / combatant,"float(attributes.get(str(key), 0.0)) - float(value)"
-core,game\core\companion\service.py,565,CompanionService / combatant,int(instance.level) - 1
-core,game\core\companion\service.py,778,CompanionService / plan_weapon_law,slot - len(laws)
-core,game\core\companion\service.py,779,CompanionService / plan_weapon_law,slot - 1
-core,game\core\companion\service.py,781,CompanionService / plan_weapon_law,slot - 1
-core,game\core\companion\service.py,886,CompanionService / plan_recovery,after_value - current_value
-core,game\core\companion\service.py,1379,CompanionService / plan_invitation,relation.version - 1
-core,game\core\companion\service.py,1438,CompanionService / _new_instance,definition.level - 1
-core,game\core\companion\service.py,1586,CompanionService / _definition,"(frozenset(self._data.pool_members(acceptable_pools, '基础物品')) if acceptable_pools else frozenset()) - favorite_items"
-core,game\core\companion\service.py,1604,CompanionService / _definition,set(attributes) - self._coverable
-core,game\core\companion\service.py,1733,CompanionService / lifespan_full,datetime.now(timezone.utc) - started
-core,game\core\companion\service.py,1919,_state_five_elements,sum(result.values()) - 100
+core,game\core\companion\service.py,279,CompanionService / relation,set(value) - allowed
+core,game\core\companion\service.py,525,CompanionService / combatant,int(instance.level) - 1
+core,game\core\companion\service.py,529,CompanionService / combatant,"float(attributes.get(str(key), 0.0)) - float(value)"
+core,game\core\companion\service.py,566,CompanionService / combatant,int(instance.level) - 1
+core,game\core\companion\service.py,779,CompanionService / plan_weapon_law,slot - len(laws)
+core,game\core\companion\service.py,780,CompanionService / plan_weapon_law,slot - 1
+core,game\core\companion\service.py,782,CompanionService / plan_weapon_law,slot - 1
+core,game\core\companion\service.py,887,CompanionService / plan_recovery,after_value - current_value
+core,game\core\companion\service.py,1384,CompanionService / plan_invitation,relation.version - 1
+core,game\core\companion\service.py,1443,CompanionService / _new_instance,definition.level - 1
+core,game\core\companion\service.py,1591,CompanionService / _definition,"(frozenset(self._data.pool_members(acceptable_pools, '基础物品')) if acceptable_pools else frozenset()) - favorite_items"
+core,game\core\companion\service.py,1609,CompanionService / _definition,set(attributes) - self._coverable
+core,game\core\companion\service.py,1738,CompanionService / lifespan_full,datetime.now(timezone.utc) - started
+core,game\core\companion\service.py,1924,_state_five_elements,sum(result.values()) - 100
 core,game\core\data\files.py,109,DataReadRules / descriptor,-1 - rule.directory_owner_depth
 core,game\core\data\files.py,365,_parse_read_rules,"set(value) - {'扫描目录', '编号定义', '文件名唯一', '资源池字段', '归属规则', '读取规则'}"
 core,game\core\data\files.py,450,_parse_read_rule,set(value) - allowed
@@ -211,16 +211,16 @@ core,game\core\enemy\service.py,336,EnemyService / _instance,set(overrides) - se
 core,game\core\enemy\service.py,352,EnemyService / _instance,level - 1
 core,game\core\enemy\service.py,356,EnemyService / _instance,level - 1
 core,game\core\enemy\service.py,362,EnemyService / _instance,level - 1
-core,game\core\exploration\service.py,797,ExplorationService / progress,current - started
-core,game\core\exploration\service.py,807,ExplorationService / progress,ends - current
-core,game\core\exploration\service.py,830,ExplorationService / progress,total - unlocked
-core,game\core\exploration\service.py,945,ExplorationService / _unlocked,now - started
-core,game\core\exploration\service.py,1114,ExplorationService / _plan_participant_settlements,"_number(player.get('血气'), '人物.血气') - _number(player.get('初始血气'), '人物.初始血气')"
-core,game\core\exploration\service.py,1116,ExplorationService / _plan_participant_settlements,"_number(player.get('精神'), '人物.精神') - _number(player.get('初始精神'), '人物.初始精神')"
-core,game\core\exploration\service.py,1145,ExplorationService / _plan_participant_settlements,"_number(companion.get('血气'), '道侣.血气') - _number(companion.get('初始血气'), '道侣.初始血气')"
-core,game\core\exploration\service.py,1147,ExplorationService / _plan_participant_settlements,"_number(companion.get('精神'), '道侣.精神') - _number(companion.get('初始精神'), '道侣.初始精神')"
-core,game\core\exploration\service.py,1320,ExplorationService / _settlement,total_battles - battle_count
-core,game\core\exploration\service.py,1654,_consumption_adjustments,"stack.quantity - int(remaining[user_id].get(_owner_stack_key(user_id, stack.stack_key), 0))"
+core,game\core\exploration\service.py,799,ExplorationService / progress,current - started
+core,game\core\exploration\service.py,834,ExplorationService / progress,ends - current
+core,game\core\exploration\service.py,853,ExplorationService / progress,total - unlocked
+core,game\core\exploration\service.py,968,ExplorationService / _unlocked,now - started
+core,game\core\exploration\service.py,1137,ExplorationService / _plan_participant_settlements,"_number(player.get('血气'), '人物.血气') - _number(player.get('初始血气'), '人物.初始血气')"
+core,game\core\exploration\service.py,1139,ExplorationService / _plan_participant_settlements,"_number(player.get('精神'), '人物.精神') - _number(player.get('初始精神'), '人物.初始精神')"
+core,game\core\exploration\service.py,1168,ExplorationService / _plan_participant_settlements,"_number(companion.get('血气'), '道侣.血气') - _number(companion.get('初始血气'), '道侣.初始血气')"
+core,game\core\exploration\service.py,1170,ExplorationService / _plan_participant_settlements,"_number(companion.get('精神'), '道侣.精神') - _number(companion.get('初始精神'), '道侣.初始精神')"
+core,game\core\exploration\service.py,1343,ExplorationService / _settlement,total_battles - battle_count
+core,game\core\exploration\service.py,1677,_consumption_adjustments,"stack.quantity - int(remaining[user_id].get(_owner_stack_key(user_id, stack.stack_key), 0))"
 core,game\core\forging\service.py,243,ForgingService / weapon_experience_required,level - start
 core,game\core\forging\service.py,306,ForgingService / weapon_attack,level - 1
 core,game\core\formation\contracts.py,94,FormationRequirement / missing,self.required - self.selected
@@ -232,10 +232,10 @@ core,game\core\formation\service.py,828,FormationService / _assess_core,selected
 core,game\core\formation\service.py,831,FormationService / _assess_core,paid_total[category] - (core_count if category == '灵矿' else 0)
 core,game\core\formation\service.py,848,FormationService / _assess_core,selected[category] - before
 core,game\core\formation\service.py,1007,FormationService / _load_fixed_costs,set(raw) - set(_CATEGORIES)
-core,game\core\gathering\service.py,370,GatheringService / progress,maximum_ends - current
-core,game\core\gathering\service.py,411,GatheringService / progress,mode.maximum_rounds - completed
-core,game\core\gathering\service.py,604,GatheringService / _completed_rounds,current - started_at
-core,game\core\gathering\service.py,909,_scaled_quantity,scaled - quantity
+core,game\core\gathering\service.py,371,GatheringService / progress,maximum_ends - current
+core,game\core\gathering\service.py,412,GatheringService / progress,mode.maximum_rounds - completed
+core,game\core\gathering\service.py,605,GatheringService / _completed_rounds,current - started_at
+core,game\core\gathering\service.py,907,_scaled_quantity,scaled - quantity
 core,game\core\growth\service.py,128,GrowthService / experience_required,level - start
 core,game\core\growth\service.py,170,GrowthService / advance_breakthrough,realm.minimum_level - advance.level_after
 core,game\core\growth\service.py,252,GrowthService / _advance,current_level - level
@@ -250,9 +250,9 @@ core,game\core\player_state\service.py,735,PlayerStateService / _validate_defini
 core,game\core\promotion\service.py,163,PromotionService / plan_upgrade,before - total
 core,game\core\promotion\service.py,292,PromotionService / plan_requirements,before - total
 core,game\core\promotion\service.py,335,PromotionService / _validate_no_arbitrage,target.price_multiplier - source.price_multiplier
-core,game\core\retreat\service.py,431,RetreatService / progress,maximum_ends - current
-core,game\core\retreat\service.py,460,RetreatService / progress,self.status().maximum_rounds - completed
-core,game\core\retreat\service.py,742,RetreatService / _completed_rounds,current - started_at
+core,game\core\retreat\service.py,432,RetreatService / progress,maximum_ends - current
+core,game\core\retreat\service.py,461,RetreatService / progress,self.status().maximum_rounds - completed
+core,game\core\retreat\service.py,745,RetreatService / _completed_rounds,current - started_at
 core,game\core\sect\service.py,868,SectService / _commit_member_delete,len(members) - 1
 core,game\core\sect_assets\service.py,360,SectAssetService / grant_product,entry.quantity - normalized_quantity
 core,game\core\sect_assets\service.py,427,SectAssetService / plan_production,current.quantity - quantity
@@ -263,13 +263,13 @@ core,game\core\sect_assets\service.py,929,SectAssetService / _add_spirit_stones,
 core,game\core\sect_assets\service.py,933,SectAssetService / _add_spirit_stones,total - need
 core,game\core\sect_facilities\service.py,736,_paginate,len(values) + page_size - 1
 core,game\core\sect_facilities\service.py,739,_paginate,page - 1
-core,game\core\sect_production\service.py,152,SectProductionService / collect,current - last
-core,game\core\sect_production\service.py,508,SectProductionService / _view_from_values,current - last
-core,game\core\sect_production\service.py,510,SectProductionService / _view_from_values,current - last
-core,game\core\sect_production\service.py,511,SectProductionService / _view_from_values,facility.period_seconds - elapsed % facility.period_seconds
-core,game\core\sect_production\service.py,614,_scaled_quantity,scaled - quantity
+core,game\core\sect_production\service.py,153,SectProductionService / collect,current - last
+core,game\core\sect_production\service.py,509,SectProductionService / _view_from_values,current - last
+core,game\core\sect_production\service.py,511,SectProductionService / _view_from_values,current - last
+core,game\core\sect_production\service.py,512,SectProductionService / _view_from_values,facility.period_seconds - elapsed % facility.period_seconds
+core,game\core\sect_production\service.py,612,_scaled_quantity,scaled - quantity
 core,game\core\sect_progress\service.py,90,SectProgressService / snapshot,next_threshold - total
-core,game\core\sect_war\service.py,554,SectWarService / history,current_page - 1
+core,game\core\sect_war\service.py,564,SectWarService / history,current_page - 1
 core,game\core\trade\service.py,109,TradeService / initialize,set(row) - {'货架'}
 core,game\core\trade\service.py,135,TradeService / initialize,trading_locations - set(self._stores)
 core,game\core\trade\service.py,136,TradeService / initialize,set(self._stores) - trading_locations
@@ -315,7 +315,7 @@ core,game\core\world\service.py,1003,_feature_definitions,(set(nonempty) | set(p
 features,game\features\daolv_jiejiao\presentation.py,91,_buttons,"set(row) - {'页面', '条件', '编号', '名称', '命令', '行为', '样式'}"
 features,game\features\ditu\service.py,45,_overview,max_x - min_x
 features,game\features\ditu\service.py,46,_overview,max_y - min_y
-features,game\features\duiwu\service.py,82,TeamFeature / page,invitation.expires_at - current_time
+features,game\features\duiwu\service.py,83,TeamFeature / page,invitation.expires_at - current_time
 features,game\features\liandan\presentation.py,101,_validate_buttons,"conditions - {'可以炼丹', '有上一页', '有下一页'}"
 features,game\features\liandan\service.py,168,AlchemyFeature / list_actions,value.page - 1
 features,game\features\lianqi\presentation.py,101,_validate_buttons,conditions - {'可以炼器'}
@@ -358,6 +358,6 @@ cmd,game\cmd\查看与工具\种族\reply.py,16,page,index - 1
 cmd,game\cmd\查看与工具\种族\reply.py,38,page,column_width - len(race.name)
 cmd,game\cmd\查看与工具\种族\reply.py,49,page,index - 1
 cmd,game\cmd\查看与工具\纳戒\reply.py,84,page,view.page - 1
-cmd,game\cmd\宗门\宗门战\reply.py,61,view,value.ends_at - datetime.now(UTC)
+cmd,game\cmd\宗门\宗门战\reply.py,67,view,value.ends_at - datetime.now(UTC)
 cmd,game\cmd\后台入口\天道后台\auth.py,72,ConsoleAuthService / is_rate_limited,time.time() - LOGIN_WINDOW_SECONDS
 cmd,game\cmd\后台入口\天道后台\console.py,401,_bounded_text,maximum_bytes - len(suffix.encode('utf-8'))
