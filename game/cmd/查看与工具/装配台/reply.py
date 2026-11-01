@@ -25,7 +25,7 @@ def notice(text: str) -> DocumentMessage:
 
 
 def error(text: str, next_step: str = "") -> DocumentMessage:
-    builder = M.document().section("原因").line(text)
+    builder = M.document().section("导入装配失败").line(text)
     if next_step:
         builder.line(next_step)
     return builder.build()
