@@ -19,7 +19,9 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
-SHARDS = max(1, min(4, (os.cpu_count() or 4) - 1))
+# 并发分片会放大真实时间/全局模块状态依赖，当前测试尚未逐条隔离；
+# 先串行跑，稳定优先，隔离完成后再恢复分片。
+SHARDS = 1
 
 #: 逐文件实测墙钟（秒，含 pytest 启动；2026-10-27）。新增/删除测试文件后刷新。
 WEIGHTS: dict[str, float] = {
