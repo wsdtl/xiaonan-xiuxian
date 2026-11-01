@@ -16,7 +16,7 @@ lines = ["# 命令入口覆盖", "", f"共 {len(rows)} 个命令入口。", "", 
 covered = 0
 for command, path in rows:
     parent = Path(path).parent.name
-    hit = parent if parent in COMPONENTS else (command if command in {"道侣", "宗门", "灵田", "灵脉", "宗门同行", "灵藏", "百炼堂"} else "")
+    hit = parent if parent in COMPONENTS else (command if command in {"道侣", "宗门", "灵田", "灵脉", "宗门同行", "灵藏", "百炼堂", "藏经阁"} else "")
     status = f"已有组件样本（{hit}），待核入口" if hit else "待补"
     if hit:
         covered += 1
