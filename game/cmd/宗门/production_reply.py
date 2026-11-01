@@ -30,12 +30,12 @@ def viewed(
 
         .section(common["生产"], icon="game.pin")
         .field(
-            common["周期"],
+            common["周期标题"],
             common["周期"].format_map({"时长": duration(value.facility.period_seconds)}),
         )
     )
     if not value.started:
-        builder.line(M.status(common["未开始"], tone="muted"), " ", common["未开始"])
+        builder.line(M.status(common["未开始"], tone="muted"))
     else:
         builder.line(M.status(common["生产中"], tone="positive"))
         builder.field(
