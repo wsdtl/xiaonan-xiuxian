@@ -119,7 +119,7 @@ def error_document(
     from message import M
 
     short_status = status
-    for prefix in ("切磋", "宗门战", "炼丹", "炼器", "炼阵", "探险", "交易", "托管", "闭关", "采药", "采矿"):
+    for prefix in ("切磋", "宗门战", "炼丹", "炼器", "炼阵", "探险", "交易", "托管", "闭关", "采药", "采矿", "服丹"):
         if short_status.startswith(prefix) and len(short_status) > len(prefix):
             short_status = short_status[len(prefix):]
             break
