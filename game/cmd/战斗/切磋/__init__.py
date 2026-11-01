@@ -51,8 +51,11 @@ async def start(user_id: str, message: str, message_context: MessageContext, man
             DuelStartCommand(user_id, target, message_context.request_id)
         )
         target_leader_name = await feature.target_name(value.target_leader_user_id)
+        challenger_name = await feature.target_name(user_id)
         await send_game_reply(
-            reply.challenge(feature, value, target_name, target_leader_name),
+            reply.challenge(
+                feature, value, target_name, target_leader_name, challenger_name
+            ),
             title=f"切磋 {target_name}",
         )
     except (DuelError, ValueError) as exc:

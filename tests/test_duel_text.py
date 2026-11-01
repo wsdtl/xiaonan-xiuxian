@@ -39,7 +39,7 @@ def test_duel_challenge_has_accept_and_reject_buttons(services) -> None:
     )
     from game.cmd.战斗.切磋.reply import challenge
 
-    message = challenge(feature, value, "决乙B", value.target_leader_user_id)
+    message = challenge(feature, value, "决乙B", value.target_leader_user_id, "决甲B")
     assert [action.label for action in message.document.actions] == [
         "接受切磋",
         "拒绝切磋",
@@ -84,9 +84,9 @@ def test_duel_group_target_is_accepted_by_its_leader(services) -> None:
     from message.renderers.plain_text import render_plain_text
 
     rendered = render_plain_text(
-        challenge_reply(feature, challenge, "队乙D", "队甲D").document
+        challenge_reply(feature, challenge, "队乙D", "队甲D", "挑战D").document
     )
-    assert "接受人" in rendered
+    assert "接受者" in rendered
     assert "队甲D" in rendered
     assert "请由队甲D接受或拒绝" in rendered
     result = asyncio.run(feature.accept("P:队甲D", "队长接受D"))

@@ -19,6 +19,7 @@ def challenge(
     value: DuelChallenge,
     target_name: str,
     target_leader_name: str,
+    challenger_name: str,
 ) -> DocumentMessage:
     text = feature.text
     builder = (
@@ -30,11 +31,11 @@ def challenge(
         )
         .section(text("发起", "标题"), icon="game.role")
         .field(
-            text("发起", "对象"),
-            M.command(target_name, f"查看 {target_name}"),
+            text("发起", "发起者"),
+            M.command(challenger_name, f"查看 {challenger_name}"),
         )
         .field(
-            text("发起", "接受人"),
+            text("发起", "接受者"),
             M.command(target_leader_name, f"查看 {target_leader_name}"),
         )
         .line(
