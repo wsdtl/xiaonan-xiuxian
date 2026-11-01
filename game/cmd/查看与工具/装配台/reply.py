@@ -1,4 +1,5 @@
 """装配台消息的纯展示适配。"""
+from ...presentation import error_document
 from game.features.zhuangpei import ZhuangpeiResult
 from message import Action, DocumentMessage, M
 
@@ -29,7 +30,10 @@ def notice(text: str) -> DocumentMessage:
 
 
 def error(text: str, next_step: str = "") -> DocumentMessage:
-    builder = M.document().section("导入装配失败").line(text)
-    if next_step:
-        builder.line(next_step)
-    return builder.build()
+    return error_document(
+        "导入装配失败",
+        "game.pin_doc",
+        "失败",
+        text,
+        hint=next_step,
+    )

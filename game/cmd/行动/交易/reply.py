@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ...actions import CommandAction, message_actions
-from ...presentation import format_lines, linked_name_line
+from ...presentation import error_document, linked_name_line
 
 from typing import Sequence
 
@@ -141,15 +141,14 @@ def error(
     *,
     command: str,
 ) -> DocumentMessage:
-    builder = M.document().section(feature.copy("错误", "标题"), icon="game.pin_doc")
-    format_lines(builder, sentence(message))
-    hint = feature.copy("错误", "格式")
-    # 正文已经是这句格式文案时别再补一遍：同一句话印两遍就是零信息。
-    if hint not in sentence(message):
-        builder.small(hint)
-    if actions:
-        builder.actions(message_actions(actions))
-    return builder.build()
+    return error_document(
+        feature.copy("错误", "标题"),
+        "game.pin_doc",
+        "交易失败",
+        message,
+        actions=actions,
+        hint=feature.copy("错误", "格式"),
+    )
 
 
 __all__ = ["error", "overview", "page", "purchased"]

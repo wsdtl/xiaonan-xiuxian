@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ...actions import CommandAction, message_actions
-from ...presentation import format_lines, linked_name_line
+from ...presentation import error_document, linked_name_line
 
 from typing import Sequence
 
@@ -165,16 +165,14 @@ def settled(feature: TongquetaiFeature, value: TongquetaiSettlement) -> Document
 def error(
     feature: TongquetaiFeature, message: str, actions: Sequence[CommandAction] = ()
 ) -> DocumentMessage:
-    builder = M.document().section(feature.copy("错误", "标题"), icon="game.pin_doc")
-    builder.line(M.status("夺元失败", tone="danger"))
-    format_lines(builder, message)
-    hint = feature.copy("错误", "格式")
-    # 正文已经是这句格式文案时别再补一遍：同一句话印两遍就是零信息。
-    if hint not in message:
-        builder.small(hint)
-    if actions:
-        builder.actions(message_actions(actions))
-    return builder.build()
+    return error_document(
+        feature.copy("错误", "标题"),
+        "game.pin_doc",
+        "夺元失败",
+        message,
+        actions=actions,
+        hint=feature.copy("错误", "格式"),
+    )
 
 
 __all__ = ["error", "preview", "settled"]

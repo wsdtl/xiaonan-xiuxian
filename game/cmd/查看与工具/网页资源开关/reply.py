@@ -2,6 +2,8 @@ from game.features.wangye import WangyeFeature
 from launch.paths import public_url
 from message import DocumentMessage, M
 
+from ...presentation import error_document
+
 
 def notice(feature: WangyeFeature, enabled: bool) -> DocumentMessage:
     """开关回执：状态那行做成一枚分支按钮（点了回二选一菜单，只填入）。"""
@@ -21,11 +23,11 @@ def notice(feature: WangyeFeature, enabled: bool) -> DocumentMessage:
 
 
 def error(feature: WangyeFeature, message: str) -> DocumentMessage:
-    return (
-        M.document()
-        .section(feature.copy('错误', '标题'), icon='game.pin_doc')
-        .line(M.status('没有改成', tone='danger'), ' ', message)
-        .build()
+    return error_document(
+        feature.copy('错误', '标题'),
+        'game.pin_doc',
+        '没有改成',
+        message,
     )
 
 

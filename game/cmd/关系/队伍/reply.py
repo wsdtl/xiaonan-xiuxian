@@ -112,11 +112,11 @@ def operation(
 
 def error(copy: TeamCopy, code: str) -> DocumentMessage:
     key = _ERROR_KEYS.get(code, "队伍变化")
-    return (
-        M.document()
-        .section(_text(copy, "查看", "标题"), icon=_text(copy, "图标", "邀请"))
-        .line(M.status("操作失败", tone="danger"), " ", _text(copy, "错误", key))
-        .build()
+    return error_document(
+        _text(copy, "查看", "标题"),
+        _text(copy, "图标", "邀请"),
+        "操作失败",
+        _text(copy, "错误", key),
     )
 
 

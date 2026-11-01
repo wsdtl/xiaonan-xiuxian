@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...presentation import format_lines
+from ...presentation import error_document
 
 from game.features.najie import NajieCategoryView, NajieEntry, NajieHome, NajiePage
 from message import DocumentMessage, Action, M
@@ -99,10 +99,13 @@ def page(view: NajiePage) -> DocumentMessage:
 
 
 def error(message: str) -> DocumentMessage:
-    builder = M.document().section("查询失败", icon="game.pin_doc")
-    format_lines(builder, message)
-    builder.action(_home_action())
-    return builder.build()
+    return error_document(
+        "查询失败",
+        "game.pin_doc",
+        "查询失败",
+        message,
+        actions=(_home_action(),),
+    )
 
 
 def _entry_parts(entry: NajieEntry) -> tuple[object, ...]:

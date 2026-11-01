@@ -6,6 +6,8 @@ from collections.abc import Mapping
 
 from message import DocumentMessage, M
 
+from ...presentation import error_document
+
 from game.features.shengjie import CraftingPlan, MaterialPlanView, ShengjieResult
 
 
@@ -93,14 +95,13 @@ def error(
     *,
     title: str = "",
 ) -> DocumentMessage:
-    builder = (
-        M.document()
-        .section(title or _text(copy, "标题"), icon="game.pin_doc")
-        .line(M.text(message, tone="danger"))
+    return error_document(
+        title or _text(copy, "标题"),
+        "game.pin_doc",
+        "失败",
+        message,
+        hint=command if command and command not in message else "",
     )
-    if command and command not in message:
-        builder.small(command)
-    return builder.build()
 
 
 __all__ = ["error", "plan", "upgraded"]
