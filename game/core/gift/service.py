@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from game.core.asset import AssetService, InventoryAdjustment
-from game.core.character import CharacterService
+from game.core.asset import AssetService, InventoryAdjustment, InventoryChangeError
+from game.core.character import CharacterCultivationError, CharacterService
 from game.core.data import JsonDataError, JsonDataService, nonempty_text, positive_int
 from game.core.database import (
     DatabaseService,
@@ -91,8 +91,15 @@ class GiftService:
             if command.item_id or command.grade_id or command.quantity:
                 raise GiftError("灵石赠送不能同时填写物品参数")
             quantity = _bounded(command.spirit_stones, self._maximum_quantity, "灵石数量")
-            plan = await self._character.plan_spirit_stone_change(sender, delta=-quantity)
-            receive = await self._character.plan_spirit_stone_change(target, delta=quantity)
+            try:
+                plan = await self._character.plan_spirit_stone_change(
+                    sender, delta=-quantity
+                )
+                receive = await self._character.plan_spirit_stone_change(
+                    target, delta=quantity
+                )
+            except CharacterCultivationError as exc:
+                raise GiftError(str(exc)) from exc
             kind, item_id, grade_id = "灵石", "", ""
             operations = (*plan.operations, *receive.operations)
         else:
@@ -103,10 +110,31 @@ class GiftService:
                 and item.category in BASIC_ITEM_CATEGORIES
             ):
                 raise GiftError("该物品类别不允许玩家赠送")
-            grade = self._asset.grade(command.grade_id)
-            quantity = _bounded(command.quantity, self._maximum_quantity, "物品数量")
-            outgoing = await self._asset.plan_inventory_changes(sender, (InventoryAdjustment(item.item_id, grade.grade_id, -quantity),))
-            incoming = await self._asset.plan_inventory_changes(target, (InventoryAdjustment(item.item_id, grade.grade_id, quantity),))
+            if not command.grade_id:
+                raise GiftError("赠送物品必须写品级")
+            try:
+                grade = self._asset.grade(command.grade_id)
+                quantity = _bounded(
+                    command.quantity, self._maximum_quantity, "物品数量"
+                )
+                outgoing = await self._asset.plan_inventory_changes(
+                    sender,
+                    (
+                        InventoryAdjustment(
+                            item.item_id, grade.grade_id, -quantity
+                        ),
+                    ),
+                )
+                incoming = await self._asset.plan_inventory_changes(
+                    target,
+                    (
+                        InventoryAdjustment(
+                            item.item_id, grade.grade_id, quantity
+                        ),
+                    ),
+                )
+            except InventoryChangeError as exc:
+                raise GiftError(str(exc)) from exc
             kind, item_id, grade_id = item.category, item.item_id, grade.grade_id
             operations = (*outgoing.operations, *incoming.operations)
         value = {"请求编号": request_id, "赠送者": sender, "接收者": target, "类别": kind, "数量": quantity, "物品编号": item_id, "品级": grade_id}

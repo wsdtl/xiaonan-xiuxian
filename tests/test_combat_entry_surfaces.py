@@ -1697,3 +1697,41 @@ def test_gift_spirit_stones_commits_both_sides(services) -> None:
         == before_receiver + 1
     )
 
+
+def test_gift_insufficient_item_reports_gift_error(services) -> None:
+    """赠送物品不足应回业务错误，不能把资产核心异常漏到命令层。"""
+
+    from game.core.asset.contracts import InventoryAdjustment
+    from game.core.character.contracts import CharacterCreateCommand
+    from game.core.database.contracts import TransactionCommand
+    from game.core.gift.contracts import GiftError, GiftSendCommand
+    from game.core.world.contracts import LocationQuery
+
+    sender = "P:赠送物品甲"
+    receiver = "P:赠送物品乙"
+    birth = services.world.locate(LocationQuery(location_name="溪隐台")).xy
+    for index, (user_id, name) in enumerate(((sender, "送礼甲"), (receiver, "收礼乙"))):
+        asyncio.run(
+            services.character.create(
+                CharacterCreateCommand(user_id, f"create-gift-item-{index}", name, "男", birth)
+            )
+        )
+    plan = asyncio.run(
+        services.asset.plan_inventory_changes(
+            sender, (InventoryAdjustment("200001", "01", 1),)
+        )
+    )
+    asyncio.run(
+        services.database.commit(
+            TransactionCommand(sender, "seed-gift-item", "测试", plan.operations, {})
+        )
+    )
+    with pytest.raises(GiftError):
+        asyncio.run(
+            services.gift.send(
+                GiftSendCommand(
+                    sender, receiver, "gift-item-2", item_id="200001", grade_id="01", quantity=2
+                )
+            )
+        )
+
