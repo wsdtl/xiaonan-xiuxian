@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from types import MappingProxyType
@@ -67,7 +68,7 @@ def inspection(
     if result.detail is None:
         return (
             M.document()
-            .section("结果", icon="game.pin_doc")
+            .section("查看失败", icon="game.pin_doc")
             .line(
                 M.status("未找到", tone="danger"),
                 _normalize_brackets(f" “{result.query}”没有对应资料。"),
@@ -81,7 +82,7 @@ def inspection(
     reply = M.document()
     # 构筑正文统一从说明字段进入详情区；其他实体仍使用短引言加结构化详情。
     description = _player_description(detail)
-    if detail.section in {"功法", "真意", "气机", "器律", "伤势"}:
+    if detail.section in {"丹药", "功法", "真意", "气机", "器律", "伤势"}:
         description = ""
     if description:
         reply.section(title, icon=icon)
@@ -95,18 +96,39 @@ def inspection(
             if detail.fields.get("无品级") and result.use_purposes
             else ""
         )
+        flavor = _description_without_numbers(_player_description(detail))
         for preview in previews:
             reply.section("丹效", icon=icon)
+            if flavor:
+                reply.line(flavor)
             if not detail.fields.get("无品级"):
                 label = f"品级：{preview.name}"
                 if preview.quantity:
                     label += f" · 持有 {preview.quantity}"
                 reply.line(label)
-            for line in preview.rendered:
+            effect = preview.fields.get("使用效果")
+            lines = list(preview.rendered)
+            if isinstance(effect, Mapping):
+                kind = str(effect.get("类型") or "")
+                percent = effect.get("恢复百分比")
+                if (
+                    kind.startswith("恢复")
+                    and isinstance(percent, (int, float))
+                    and not isinstance(percent, bool)
+                ):
+                    lines = [
+                        line
+                        for line in lines
+                        if not line.startswith(("用途：", "恢复："))
+                    ]
+                    lines.insert(
+                        0,
+                        f"用途：{kind}上限的{_compact_number(percent)}%",
+                    )
+            for line in lines:
                 if purpose_text and line.startswith("用途："):
                     line = f"用途：{purpose_text}"
                 reply.line(_normalize_brackets(line))
-            effect = preview.fields.get("使用效果")
             if isinstance(effect, Mapping):
                 permanent = effect.get("永久属性")
                 if isinstance(permanent, Mapping) and permanent:
@@ -175,6 +197,16 @@ def inspection(
     if actions:
         reply.actions(message_actions(actions))
     return reply.build()
+
+
+def _description_without_numbers(text: str) -> str:
+    """丹药说明只保留风味句；带数字的效果句交给结构化丹效渲染。"""
+
+    if not text:
+        return ""
+    parts = re.split(r"(?<=[，。；])", text)
+    kept = "".join(part for part in parts if not re.search(r"\d", part))
+    return kept.strip().rstrip("，；") + ("。" if kept.strip() else "")
 
 
 def _append_baike(reply, base_url: str, item_id: str) -> None:

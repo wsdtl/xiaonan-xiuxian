@@ -291,12 +291,12 @@ def companion(
         builder.row(*tuple((name, f"{float(value):.1f}") for name, value in primary))
     names = getattr(cultivation, "cultivation_names", ()) or ()
     if names:
-        builder.section("修行构筑", icon="game.gear")
         for category, values in names:
+            builder.section(f"修行构筑 {category}", icon="game.gear")
             values = list(values)
             for start in range(0, len(values), 2):
                 chunk = values[start : start + 2]
-                parts: list[object] = [str(category) + ": " if start == 0 else "　"]
+                parts: list[object] = []
                 for index, value in enumerate(chunk):
                     if index:
                         parts.append("、")
