@@ -33,8 +33,14 @@ def error(
     copy: RetreatCopy, message: str, actions: Sequence[CommandAction] = ()
 ) -> DocumentMessage:
     # 形状统一走 error_document（game/cmd/presentation.py），行为与原来一致。
-    return error_document(        text(copy, "错误", "标题"), "game.pin_doc", "闭关失败", message, tone="danger",
+    return error_document(
+        f"{text(copy, '错误', '标题')}: 闭关失败",
+        "game.pin_doc",
+        "",
+        message,
+        tone="danger",
         actions=actions,
+        status_in_title=False,
     )
 
 
@@ -46,7 +52,7 @@ def started(
     builder = (
         M.document()
 
-        .inline_section("状态", M.status("进行中", tone="positive"), icon="game.seed")
+        .inline_section("闭关状态", M.status("进行中", tone="positive"), icon="game.seed")
         .section(value.location_name, icon="game.role")
         .row(
             (text(copy, "开始", "参与用户"), value.participant_count),
@@ -88,7 +94,7 @@ def progress(
 ) -> DocumentMessage:
     if value.completed_rounds >= value.maximum_rounds:
         progress_tail = (
-            "状态",
+            "闭关状态",
             "已出关" if value.settled else "可以出关",
         )
     else:
@@ -145,17 +151,12 @@ def progress(
         note = ""
     elif value.can_end:
         note = text(copy, "进度", "可以出关")
+        builder = builder.closing(
+            M.status("可出关", tone="positive"), " ", note
+        )
     else:
         note = text(copy, "进度", "等待领队")
-    if note:
-        builder.line(
-            M.status(
-                "可出关" if value.can_end else "等待中",
-                tone="positive" if value.can_end else "warning",
-            ),
-            " ",
-            note,
-        )
+        builder.line(M.status("等待中", tone="warning"), " ", note)
     return builder.actions(message_actions(actions)).build()
 
 

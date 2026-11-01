@@ -128,7 +128,7 @@ def error_document(
     else:
         heading = title
     builder = M.document().section(heading, icon=icon)
-    if not status_in_title:
+    if not status_in_title and status:
         builder.line(M.status(status, tone=tone))
     format_lines(builder, message)
     # 泛化的「发查看帮助」尾注统一不再显示：具体帮助按钮就在卡底，正文不再重复。
