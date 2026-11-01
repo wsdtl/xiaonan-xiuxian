@@ -121,19 +121,9 @@ def inspection(
                         for line in lines
                         if not line.startswith(("用途：", "恢复："))
                     ]
-                    resource = kind.removeprefix("恢复")
-                    tier = next(
-                        (
-                            word
-                            for word in ("少量", "适量", "大量")
-                            if word in _player_description(detail)
-                        ),
-                        "",
-                    )
                     lines.insert(
                         0,
-                        f"用途：恢复{tier}{resource}"
-                        f"（上限 {_compact_number(percent)}%）",
+                        f"用途：{kind}上限的{_compact_number(percent)}%",
                     )
             for line in lines:
                 if purpose_text and line.startswith("用途："):
