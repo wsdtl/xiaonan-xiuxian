@@ -3,7 +3,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import harness
 
 BASE = pathlib.Path(__file__).resolve().parents[2] / "_输出" / "回复样本"
-OUT = BASE / "道侣.md"
+OUT = BASE / "18-道侣.md"
 FENCE = chr(96) * 3
 
 async def main():
