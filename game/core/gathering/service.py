@@ -206,6 +206,9 @@ class GatheringService:
         }
         draft = _GatheringDraft(mode, owner, participants, pool_names, public_profiles, request_id, session_id, source, transitions, user_results)
         total_units = await self._plan_gathering_participants(draft)
+        companion_count = sum(
+            1 for result in user_results.values() if result.get("道侣相助")
+        )
 
         place_name = location.location_name or f"{location.region}·{location.terrain}"
         session_value = {
@@ -219,6 +222,7 @@ class GatheringService:
             "资源类别": mode.resource_category,
             "资源池": list(pool_names),
             "采集单位": total_units,
+            "同行道侣数": companion_count,
             "每轮秒数": mode.seconds_per_round,
             "最多轮数": mode.maximum_rounds,
             "开始时间": started_at.isoformat(),
@@ -266,8 +270,7 @@ class GatheringService:
             started_at,
             maximum_ends_at,
             receipt.replayed,
-            # 每人最多一位相助道侣，所以「总单位数 − 参与人数」就是道侣数。
-            companion_count=total_units - len(participants),
+            companion_count=companion_count,
         )
 
     async def _plan_gathering_participants(self, draft: _GatheringDraft) -> int:
@@ -398,6 +401,7 @@ class GatheringService:
             normalized_user_id == owner and not settled,
             group_quantity,
             own_items,
+            _nonnegative_int(session.get("同行道侣数"), "采集.同行道侣数"),
         )
 
     async def settle(

@@ -72,6 +72,7 @@ class ExplorationProgress:
     spirit_stones: int
     item_quantity: int
     can_settle: bool
+    companion_count: int = 0
 
 
 @dataclass(frozen=True)

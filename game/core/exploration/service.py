@@ -243,6 +243,7 @@ class ExplorationService:
         injury_states = {}
         combatant_realms: dict[str, str] = {}
         player_group_members: dict[str, list[str]] = {}
+        companion_count = 0
         treasure_snapshots: dict[str, dict[str, object] | None] = {}
         medicine_ratios: dict[str, float] = {}
         public_profiles = {
@@ -362,6 +363,7 @@ class ExplorationService:
                 combatant_realms[companion.id] = current_companion.instance.realm_id
                 combatants.append(companion)
                 player_group_members[user_id].append(companion.id)
+                companion_count += 1
             medicines[user_id] = await self._medicine.recovery_stacks(user_id)
 
         initial_unit_count = len(combatants)
@@ -698,6 +700,7 @@ class ExplorationService:
             "地点": location.location_name,
             "坐标": list(location.xy),
             "初始正式单位数": initial_unit_count,
+            "同行道侣数": companion_count,
             "场数": battle_count,
             "每场秒数": self.status().seconds_per_battle,
             "开始时间": started_at.isoformat(),
@@ -773,8 +776,7 @@ class ExplorationService:
             started_at,
             ends_at,
             receipt.replayed,
-            # 每人最多一位同行道侣，所以「单位数 − 参与人数」就是道侣数。
-            companion_count=initial_unit_count - len(participants),
+            companion_count=companion_count,
         )
 
     async def progress(
@@ -816,6 +818,9 @@ class ExplorationService:
                 for value in battles
             ),
             can_settle=_user_id(user_id) == owner,
+            companion_count=_nonnegative_int(
+                session.get("同行道侣数"), "探险.同行道侣数"
+            ),
         )
 
     async def lifecycle(

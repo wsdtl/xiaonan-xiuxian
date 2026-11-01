@@ -90,6 +90,7 @@ class GatheringProgress:
     can_end: bool
     group_quantity: int
     own_items: tuple[GatheredItem, ...]
+    companion_count: int = 0
 
 
 @dataclass(frozen=True)

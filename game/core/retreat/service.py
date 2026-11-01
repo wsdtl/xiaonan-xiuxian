@@ -262,6 +262,9 @@ class RetreatService:
         source = random.Random(seed)
         draft = _RetreatDraft(command, owner, participants, session_id, source, transitions, user_results)
         formal_count = await self._plan_retreat_participants(draft)
+        companion_count = sum(
+            1 for result in user_results.values() if "道侣" in result
+        )
 
         session_value = {
             "开始请求": command.request_id,
@@ -270,6 +273,7 @@ class RetreatService:
             "地点": location.location_name,
             "坐标": list(location.xy),
             "正式角色数": formal_count,
+            "同行道侣数": companion_count,
             "每轮秒数": self.status().seconds_per_round,
             "最多轮数": self.status().maximum_rounds,
             "开始时间": started_at.isoformat(),
@@ -315,8 +319,7 @@ class RetreatService:
             started_at,
             maximum_ends_at,
             receipt.replayed,
-            # 每人最多一位同行道侣，所以「正式角色数 − 参与人数」就是道侣数。
-            companion_count=formal_count - len(participants),
+            companion_count=companion_count,
         )
 
     async def _plan_retreat_participants(self, draft: _RetreatDraft) -> int:
@@ -447,6 +450,7 @@ class RetreatService:
             normalized_user_id == owner and not settled,
             group_insights,
             own_insights,
+            _nonnegative_int(session.get("同行道侣数"), "闭关.同行道侣数"),
         )
 
     async def lifecycle(

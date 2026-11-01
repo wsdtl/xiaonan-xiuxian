@@ -142,6 +142,8 @@ def progress(
             ),
         )
     )
+    if value.companion_count:
+        builder.field(text(copy, "开始", "同行道侣"), value.companion_count)
     return builder.actions(message_actions(actions)).build()
 
 

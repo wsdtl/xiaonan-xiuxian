@@ -77,6 +77,7 @@ class RetreatProgress:
     can_end: bool
     group_insight_count: int
     own_insights: tuple[RetreatInsight, ...]
+    companion_count: int = 0
 
 
 @dataclass(frozen=True)
