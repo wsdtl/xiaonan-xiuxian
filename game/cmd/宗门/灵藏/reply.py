@@ -33,8 +33,8 @@ def page(copy: LingcangCopy, value: LingcangPage, actions: Sequence[CommandActio
                 M.text(f"{entry.grade_name}{entry.name}"),
                 f"查看 {entry.name}",
             ),
-            f" × {entry.quantity}",
-        ).small(entry.category)
+            f" × {entry.quantity} · {entry.category}",
+        )
     if value.page_count > 1:
         builder.small(_text(copy, "页码", {"当前页": value.page, "总页数": value.page_count}))
     return builder.actions(message_actions(actions)).build()
