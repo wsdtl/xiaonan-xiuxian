@@ -13,7 +13,6 @@ from game.core.asset import ItemRef, format_item_ref, parse_item_ref
 from game.core.bloodline import BloodlineService
 from game.core.character import load_races
 from game.core.combat import CombatantSpec, CombatBuildRef, generate_five_elements
-from game.core.activity_shared import sequence as shared_sequence
 from game.core.data import (
     ContractSet,
     JsonDataError,
@@ -26,11 +25,13 @@ from game.core.data import (
     positive_int as _positive_int,
     nonempty_text,
     bounded_number,
+    sequence,
 )
 from game.core.database import DatabaseService, StateAddress, StateMutation
 from game.core.forging import ForgingService
 from game.core.growth import GrowthError, GrowthService
 from game.core.medicine import PreparedBattleMedicine
+from game.core.unit_resources import UnitResources
 from game.core.world import (
     WORLD_CONTRACT_DATASET,
     WORLD_CONTRACT_PATH,
@@ -1090,10 +1091,14 @@ class CompanionService:
             gained,
             advance.level_before,
             advance.level_after,
-            health,
-            spirit,
-            soul,
-            soul_maximum,
+            UnitResources(
+                health=health,
+                spirit=spirit,
+                soul=soul,
+                health_max=health_maximum,
+                spirit_max=spirit_maximum,
+                soul_max=soul_maximum,
+            ),
             StateMutation(
                 _user_id(user_id),
                 INSTANCE_STATE,
@@ -1932,7 +1937,7 @@ def _sequence(
     *,
     allow_empty: bool = False,
 ) -> tuple[object, ...]:
-    return shared_sequence(value, label, JsonDataError, allow_empty=allow_empty)
+    return sequence(value, label, JsonDataError, allow_empty=allow_empty)
 
 
 def _state_sequence(
@@ -1941,7 +1946,7 @@ def _state_sequence(
     *,
     allow_empty: bool = False,
 ) -> tuple[object, ...]:
-    return shared_sequence(value, label, CompanionStateError, allow_empty=allow_empty)
+    return sequence(value, label, CompanionStateError, allow_empty=allow_empty)
 
 
 def _text_sequence(value: object, label: str) -> tuple[str, ...]:

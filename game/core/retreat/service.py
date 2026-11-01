@@ -16,9 +16,7 @@ from game.core.activity import (
 )
 from game.core.activity_shared import (
     parse_time as shared_parse_time,
-    utc as shared_utc,
     participants as shared_participants,
-    payload_activation as shared_payload_activation,
 )
 from game.core.asset import AssetService, CultivationAcquisition
 from game.core.character import CharacterService
@@ -43,6 +41,7 @@ from game.core.injury import PLAYER_KEY, InjuryService, companion_subject
 from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureService,
+    activation_from_payload as shared_payload_activation,
     activation_payload,
 )
 from game.core.location import LocationService
@@ -611,12 +610,12 @@ class RetreatService:
                     "经验": player_plan.experience_gained,
                     "原等级": player_plan.level_before,
                     "现等级": player_plan.level_after,
-                    "血气": player_plan.health,
-                    "精神": player_plan.spirit,
-                    "神魂": player_plan.soul,
-                    "血气上限": float(profile_attributes.get("血气上限", 0)),
-                    "精神上限": float(profile_attributes.get("精神上限", 0)),
-                    "神魂上限": float(profile_attributes.get("神魂上限", 0)),
+                    "血气": player_plan.resources.health,
+                    "精神": player_plan.resources.spirit,
+                    "神魂": player_plan.resources.soul,
+                    "血气上限": player_plan.resources.health_max,
+                    "精神上限": player_plan.resources.spirit_max,
+                    "神魂上限": player_plan.resources.soul_max,
                     "疗伤": _injury_changes(player_treatment.changes),
                     "剩余伤势": [
                         dict(value)
@@ -701,10 +700,12 @@ class RetreatService:
                     "经验": companion_plan.experience_gained,
                     "原等级": companion_plan.level_before,
                     "现等级": companion_plan.level_after,
-                    "血气": companion_plan.health,
-                    "精神": companion_plan.spirit,
-                    "神魂": companion_plan.soul,
-                    "神魂上限": companion_plan.soul_max,
+                    "血气": companion_plan.resources.health,
+                    "精神": companion_plan.resources.spirit,
+                    "神魂": companion_plan.resources.soul,
+                    "血气上限": companion_plan.resources.health_max,
+                    "精神上限": companion_plan.resources.spirit_max,
+                    "神魂上限": companion_plan.resources.soul_max,
                     "疗伤": _injury_changes(companion_treatment.changes),
                     "剩余伤势": [
                         dict(value)
@@ -870,14 +871,22 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
                     )
                 )
             ),
-            (
-                None
-                if row.get("神魂") is None
-                else float(_number(row.get("神魂"), "闭关结算.角色.神魂"))
+            _optional_number(row.get("神魂"), "闭关结算.角色.神魂"),
+            health_max=_number_or(
+                row.get("血气上限"),
+                row.get("血气", 0),
+                "闭关结算.角色.血气上限",
             ),
-            health_max=float(_number(row.get("血气上限", 0), "闭关结算.角色.血气上限")),
-            spirit_max=float(_number(row.get("精神上限", 0), "闭关结算.角色.精神上限")),
-            soul_max=float(_number(row.get("神魂上限", 0), "闭关结算.角色.神魂上限")),
+            spirit_max=_number_or(
+                row.get("精神上限"),
+                row.get("精神", 0),
+                "闭关结算.角色.精神上限",
+            ),
+            soul_max=_number_or(
+                row.get("神魂上限"),
+                row.get("神魂", 0),
+                "闭关结算.角色.神魂上限",
+            ),
         )
         for row in (
             _mapping(raw, "闭关结算.角色[]")
@@ -956,7 +965,10 @@ def _stable_seed(owner: str, request_id: str) -> int:
 
 
 def _utc(value: datetime | None) -> datetime:
-    return shared_utc(value, label="闭关")
+    current = value or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        raise ValueError("闭关时间必须包含时区")
+    return current.astimezone(timezone.utc)
 
 
 def _parse_time(value: object, label: str) -> datetime:
@@ -1002,6 +1014,18 @@ def _number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise RetreatStateError(f"{label}必须是数值")
     return value
+
+
+def _optional_number(value: object, label: str) -> float | None:
+    if value is None or value == "":
+        return None
+    return float(_number(value, label))
+
+
+def _number_or(value: object, fallback: object, label: str) -> float:
+    if value is None or value == "":
+        value = fallback
+    return float(_number(value, label))
 
 
 def _ratio(value: object, label: str) -> float:

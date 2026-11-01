@@ -9,6 +9,7 @@ from types import MappingProxyType
 
 from game.core.database import StateMutation
 from game.core.medicine import PreparedBattleMedicine
+from game.core.unit_resources import UnitResources
 
 
 class CompanionError(RuntimeError):
@@ -190,10 +191,7 @@ class CompanionRetreatPlan:
     experience_gained: int
     level_before: int
     level_after: int
-    health: float
-    spirit: float
-    soul: float
-    soul_max: float
+    resources: UnitResources
     operation: StateMutation
 
 

@@ -56,7 +56,7 @@ def test_retreat_restores_soul(services) -> None:
             soul_recovery_ratio=0.2,
         )
     )
-    assert plan.soul == 30
+    assert plan.resources.soul == 30
 
 
 def test_retreat_summary_splits_and_links_injuries(services) -> None:
@@ -83,6 +83,9 @@ def test_retreat_summary_splits_and_links_injuries(services) -> None:
                         (("裂伤", 1, 0),),
                         (("淤伤", 2),),
                         soul=30,
+                        health_max=100,
+                        spirit_max=100,
+                        soul_max=100,
                     ),
                 ),
                 (),

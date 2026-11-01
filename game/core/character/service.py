@@ -12,6 +12,7 @@ from game.core.database import (
     TransactionCommand,
 )
 from game.core.asset import AssetGrade, AssetService, AssetStateError
+from game.core.unit_resources import UnitResources
 from game.core.asset.ref import ItemRefError, parse_item_ref
 
 import copy
@@ -1330,9 +1331,14 @@ class CharacterService:
             gained,
             advance.level_before,
             advance.level_after,
-            health,
-            spirit,
-            soul,
+            UnitResources(
+                health=health,
+                spirit=spirit,
+                soul=soul,
+                health_max=health_maximum,
+                spirit_max=spirit_maximum,
+                soul_max=soul_maximum,
+            ),
             StateMutation(
                 normalized_user_id,
                 "character",

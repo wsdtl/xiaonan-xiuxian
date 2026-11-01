@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from game.core.database import StateMutation
+from game.core.unit_resources import UnitResources
 from game.core.medicine import PreparedBattleMedicine
 
 
@@ -260,9 +261,7 @@ class CharacterRetreatPlan:
     experience_gained: int
     level_before: int
     level_after: int
-    health: float
-    spirit: float
-    soul: float
+    resources: UnitResources
     operation: StateMutation
 
 
