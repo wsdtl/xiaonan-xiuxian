@@ -187,69 +187,75 @@ def settlement_summary(
             (text(copy, "总结", "参与用户"), value.participant_count),
         )
     )
+    user_count = len(value.users)
     character_total = sum(len(user.characters) for user in value.users)
-    for user in value.users:
-        if user.treasure_activation is not None:
-            activation = user.treasure_activation
-            builder.field(
-                "灵宝",
-                M.command(
-                    activation.name, f"查看 {activation.name}"
-                )
-                + M.text(f" · {activation.summary}"),
-            )
-        for character in user.characters:
-            title = text(copy, "用户", "道侣" if character.companion else "人物")
-            level = (
-                str(character.level_after)
-                if character.level_before == character.level_after
-                else f"{character.level_before} → {character.level_after}"
-            )
-            section_title = (
-                title if character_total <= 1 else f"{title} · {character.name}"
-            )
-            builder.section(section_title, icon="game.role").row(
-                (
-                    text(copy, "用户", "等级"),
-                    level,
-                ),
-                (
-                    text(copy, "用户", "经验"),
-                    M.text(f"+{character.experience_gained}", tone="positive"),
-                ),
-            )
-            _resource_fields(
-                builder,
-                (
-                    ("血气", character.health),
-                    ("神魂", character.soul or 0),
-                    ("精神", character.spirit),
-                ),
-                {
-                    "血气上限": max(character.health_max, character.health),
-                    "神魂上限": max(character.soul_max, character.soul or 0),
-                    "精神上限": max(character.spirit_max, character.spirit),
-                },
-            )
-            if character.injury_changes:
-                builder.section(text(copy, "用户", "疗伤"), icon="game.blood_drop")
-                for name, before, after in character.injury_changes:
-                    builder.line(
-                        M.command(name, f"查看 {name}"),
-                        M.text(f" {before}→{after}"),
-                    )
-            if character.injuries:
-                builder.section(text(copy, "用户", "剩余伤势"), icon="game.blood_drop")
-                for name, stacks in character.injuries:
-                    builder.line(
-                        M.command(name, f"查看 {name}"),
-                        M.text(f" × {stacks}"),
-                    )
-            if 1 < character_total <= 4:
+    experience_total = sum(
+        character.experience_gained
+        for user in value.users
+        for character in user.characters
+    )
+    if user_count == 1:
+        for user in value.users:
+            if user.treasure_activation is not None:
+                activation = user.treasure_activation
                 builder.field(
-                    text(copy, "用户", "功法"), len(user.insights)
+                    "灵宝",
+                    M.command(
+                        activation.name, f"查看 {activation.name}"
+                    )
+                    + M.text(f" · {activation.summary}"),
                 )
-    if character_total <= 1:
+            for character in user.characters:
+                title = text(copy, "用户", "道侣" if character.companion else "人物")
+                level = (
+                    str(character.level_after)
+                    if character.level_before == character.level_after
+                    else f"{character.level_before} → {character.level_after}"
+                )
+                section_title = (
+                    title if character_total <= 1 else f"{title} · {character.name}"
+                )
+                builder.section(section_title, icon="game.role").row(
+                    (
+                        text(copy, "用户", "等级"),
+                        level,
+                    ),
+                    (
+                        text(copy, "用户", "经验"),
+                        M.text(f"+{character.experience_gained}", tone="positive"),
+                    ),
+                )
+                _resource_fields(
+                    builder,
+                    (
+                        ("血气", character.health),
+                        ("神魂", character.soul or 0),
+                        ("精神", character.spirit),
+                    ),
+                    {
+                        "血气上限": max(character.health_max, character.health),
+                        "神魂上限": max(character.soul_max, character.soul or 0),
+                        "精神上限": max(character.spirit_max, character.spirit),
+                    },
+                )
+                if character.injury_changes:
+                    builder.section(text(copy, "用户", "疗伤"), icon="game.blood_drop")
+                    for name, before, after in character.injury_changes:
+                        builder.line(
+                            M.command(name, f"查看 {name}"),
+                            M.text(f" {before}→{after}"),
+                        )
+                if character.injuries:
+                    builder.section(text(copy, "用户", "剩余伤势"), icon="game.blood_drop")
+                    for name, stacks in character.injuries:
+                        builder.line(
+                            M.command(name, f"查看 {name}"),
+                            M.text(f" × {stacks}"),
+                        )
+                if 1 < character_total <= 4:
+                    builder.field(
+                        text(copy, "用户", "功法"), len(user.insights)
+                    )
         if insight_count:
             builder.section(text(copy, "总结", "感悟次数"), icon="game.manual")
             for user in value.users:
@@ -264,8 +270,50 @@ def settlement_summary(
                     )
         else:
             builder.field(text(copy, "用户", "功法"), text(copy, "用户", "无"))
-    elif character_total > 4:
-        builder.field(text(copy, "总结", "感悟次数"), insight_count)
+    elif user_count <= 3:
+        builder.section(text(copy, "用户", "人物"), icon="game.role")
+        for user in value.users:
+            main = next(
+                (character for character in user.characters if not character.companion),
+                user.characters[0],
+            )
+            level = (
+                str(main.level_after)
+                if main.level_before == main.level_after
+                else f"{main.level_before} → {main.level_after}"
+            )
+            gained = sum(
+                character.experience_gained for character in user.characters
+            )
+            parts: list[object] = [
+                M.command(main.name, f"查看 {main.name}"),
+                " · ",
+                f"{text(copy, '用户', '等级')} {level}",
+                " · ",
+                M.text(f"{text(copy, '用户', '经验')} +{gained}", tone="positive"),
+            ]
+            companions = [
+                character.name
+                for character in user.characters
+                if character.companion
+            ]
+            if companions:
+                parts.extend(
+                    [
+                        "（",
+                        text(copy, "用户", "道侣"),
+                        "：",
+                        M.command(companions[0], f"查看 {companions[0]}"),
+                        "）",
+                    ]
+                )
+            builder.line(*parts)
+    else:
+        builder.field(
+            text(copy, "总结", "总修为"),
+            M.text(f"+{experience_total}", tone="positive"),
+        )
+        builder.field(text(copy, "总结", "总感悟"), insight_count)
     return builder.build()
 
 

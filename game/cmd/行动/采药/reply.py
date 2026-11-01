@@ -178,15 +178,9 @@ def settlement(
         )
     )
     user_count = len(value.users)
-    for user in value.users:
-        # 单人详列；小队每人只报数量；宗门大队伍只留总账。
-        if user_count > 4:
-            break
-        title = text(copy, "用户", "人物")
-        if user_count > 1:
-            title = f"{title} · {user.character_name}"
-        builder.section(title, icon="game.role")
-        if user_count == 1:
+    if user_count == 1:
+        for user in value.users:
+            builder.section(text(copy, "用户", "人物"), icon="game.role")
             builder.line(
                 M.command(user.character_name, f"查看 {user.character_name}")
             )
@@ -215,11 +209,30 @@ def settlement(
                     " ",
                     text(copy, "用户", "无"),
                 )
-        else:
-            builder.field(
+    elif user_count <= 3:
+        builder.section(text(copy, "用户", "人物"), icon="game.role")
+        for user in value.users:
+            parts: list[object] = [
+                M.command(user.character_name, f"查看 {user.character_name}"),
+                " · ",
                 text(copy, "用户", "数量"),
+                " ",
                 sum(item.quantity for item in user.items),
-            )
+            ]
+            if user.assisting_companion_name:
+                parts.extend(
+                    [
+                        "（",
+                        text(copy, "用户", "道侣相助"),
+                        "：",
+                        M.command(
+                            user.assisting_companion_name,
+                            f"查看 {user.assisting_companion_name}",
+                        ),
+                        "）",
+                    ]
+                )
+            builder.line(*parts)
     return builder.build()
 
 

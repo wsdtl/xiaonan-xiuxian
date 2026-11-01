@@ -275,66 +275,103 @@ def settlement_summary(
         )
     if not survived:
         builder.line(text(copy, "总结", "战败处理"))
+    user_count = len(value.users)
     character_total = sum(len(user.characters) for user in value.users)
-    for user in value.users:
-        if user.treasure_activation is not None:
-            activation = user.treasure_activation
-            builder.field(
-                "灵宝",
-                M.command(
-                    activation.name, f"查看 {activation.name}"
-                )
-                + M.text(f" · {activation.summary}"),
-            )
-        for character in user.characters:
-            title = text(copy, "用户", "道侣" if character.companion else "人物")
-            builder.section(
-                title if character_total <= 1 else f"{title} · {character.name}",
-                icon="game.role",
-            )
-            builder.row(
-                (
-                    "状态",
-                    M.status(
-                        "存活" if character.alive else text(copy, "用户", "频死"),
-                        tone="positive" if character.alive else "danger",
-                    ),
-                ),
-                (
-                    text(copy, "用户", "武器经验"),
-                    M.text(f"+{character.weapon_experience}", tone="positive"),
-                ),
-            )
-            _resource_fields(
-                builder,
-                (
-                    ("血气", character.health),
-                    ("精神", character.spirit),
-                    ("神魂", character.soul),
-                ),
-                {
-                    "血气上限": character.health_max,
-                    "精神上限": character.spirit_max,
-                    "神魂上限": character.soul_max,
-                },
-            )
-            if character.injuries:
-                builder.section(
-                    text(copy, "用户", "当前伤势"), icon="game.blood_drop"
-                )
-                for name, stacks in character.injuries:
-                    builder.line(
-                        M.command(
-                            f"{name} × {stacks}",
-                            f"查看 {name}",
-                        )
+    if user_count == 1:
+        for user in value.users:
+            if user.treasure_activation is not None:
+                activation = user.treasure_activation
+                builder.field(
+                    "灵宝",
+                    M.command(
+                        activation.name, f"查看 {activation.name}"
                     )
-            else:
-                builder.inline_section(
-                    text(copy, "用户", "当前伤势"),
-                    M.status("无", tone="positive"),
-                    icon="game.blood_drop",
+                    + M.text(f" · {activation.summary}"),
                 )
+            for character in user.characters:
+                title = text(copy, "用户", "道侣" if character.companion else "人物")
+                builder.section(
+                    title if character_total <= 1 else f"{title} · {character.name}",
+                    icon="game.role",
+                )
+                builder.row(
+                    (
+                        "状态",
+                        M.status(
+                            "存活" if character.alive else text(copy, "用户", "频死"),
+                            tone="positive" if character.alive else "danger",
+                        ),
+                    ),
+                    (
+                        text(copy, "用户", "武器经验"),
+                        M.text(f"+{character.weapon_experience}", tone="positive"),
+                    ),
+                )
+                _resource_fields(
+                    builder,
+                    (
+                        ("血气", character.health),
+                        ("精神", character.spirit),
+                        ("神魂", character.soul),
+                    ),
+                    {
+                        "血气上限": character.health_max,
+                        "精神上限": character.spirit_max,
+                        "神魂上限": character.soul_max,
+                    },
+                )
+                if character.injuries:
+                    builder.section(
+                        text(copy, "用户", "当前伤势"), icon="game.blood_drop"
+                    )
+                    for name, stacks in character.injuries:
+                        builder.line(
+                            M.command(
+                                f"{name} × {stacks}",
+                                f"查看 {name}",
+                            )
+                        )
+                else:
+                    builder.inline_section(
+                        text(copy, "用户", "当前伤势"),
+                        M.status("无", tone="positive"),
+                        icon="game.blood_drop",
+                    )
+    elif user_count <= 3:
+        builder.section(text(copy, "用户", "人物"), icon="game.role")
+        for user in value.users:
+            main = next(
+                (character for character in user.characters if not character.companion),
+                user.characters[0],
+            )
+            parts: list[object] = [
+                M.command(main.name, f"查看 {main.name}"),
+                " · ",
+                M.status(
+                    "存活" if main.alive else text(copy, "用户", "频死"),
+                    tone="positive" if main.alive else "danger",
+                ),
+                " · ",
+                text(copy, "用户", "武器经验"),
+                " ",
+                M.text(f"+{main.weapon_experience}", tone="positive"),
+            ]
+            companions = [
+                character.name
+                for character in user.characters
+                if character.companion
+            ]
+            if companions:
+                parts.extend(
+                    [
+                        "（",
+                        text(copy, "用户", "道侣"),
+                        "：",
+                        M.command(companions[0], f"查看 {companions[0]}"),
+                        "）",
+                    ]
+                )
+            builder.line(*parts)
     consumed: dict[tuple[str, str], int] = {}
     drops: dict[tuple[str, str], int] = {}
     for user in value.users:
