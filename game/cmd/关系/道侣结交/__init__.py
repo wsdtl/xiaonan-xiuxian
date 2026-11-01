@@ -60,7 +60,7 @@ async def converse_companion(user_id: str, message: str, manager: Any) -> None:
         actions = feature.actions("交谈", result.view)
         await send_game_reply(
             reply.conversation(copy, result, actions),
-            title=f"交谈 {result.view.name}",
+            title=f"交谈 {result.view.definition.name}",
         )
     except CompanionInteractionError as exc:
         await send_game_reply(
