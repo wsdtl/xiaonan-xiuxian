@@ -112,12 +112,20 @@ def overview(
             ("宗门贡献", character.sect_contribution),
         )
         .section("根性", icon="game.leaf")
-        .row(
-            *(
-                (element, M.text(_display_number(value), tone=_element_tone(element)))
-                for element, value in character.five_elements.items()
+    )
+    element_parts: list[object] = []
+    for index, (element, value) in enumerate(character.five_elements.items()):
+        if index:
+            element_parts.append(" ")
+        element_parts.append(
+            M.text(
+                f"{element}{_display_number(value)}",
+                tone=_element_tone(element),
             )
         )
+    builder = builder.line(*element_parts)
+    builder = (
+        builder
         .section("状态", icon="game.seed")
         .row(
             *(
