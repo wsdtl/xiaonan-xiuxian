@@ -41,6 +41,7 @@ from game.core.database import (
 )
 from game.core.innate_treasure import (
     InnateTreasureActivation,
+    InnateTreasureError,
     InnateTreasureService,
     activation_from_payload as shared_payload_activation,
     activation_payload,
@@ -977,7 +978,7 @@ class FormationService:
             return ""
         try:
             return treasure_line(self._innate_treasure.resolve(identifier))
-        except Exception:  # noqa: BLE001 - 展示用；查不到就退回编号
+        except (InnateTreasureError, KeyError, JsonDataError):
             return identifier
 
     def _treasure_name(self, treasure_id: str) -> str:
@@ -987,7 +988,7 @@ class FormationService:
             return ""
         try:
             return self._innate_treasure.resolve(identifier).name
-        except Exception:
+        except (InnateTreasureError, KeyError, JsonDataError):
             return identifier
 
     def _resolve_formation(self, identifier: str) -> FormationDefinition:

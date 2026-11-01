@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from game.core.asset import AssetService, InventoryAdjustment, InventoryChangeError
+from game.core.asset import (
+    AssetService,
+    AssetStateError,
+    InventoryAdjustment,
+    InventoryChangeError,
+)
 from game.core.character import CharacterCultivationError, CharacterService
 from game.core.data import JsonDataError, JsonDataService, nonempty_text, positive_int
 from game.core.database import (
@@ -12,7 +17,7 @@ from game.core.database import (
     StateMutation,
     TransactionCommand,
 )
-from game.core.item_catalog import ItemCatalogService
+from game.core.item_catalog import ItemCatalogError, ItemCatalogService
 from game.core.location import LocationService
 
 from .contracts import GiftError, GiftResult, GiftSendCommand
@@ -163,7 +168,7 @@ class GiftService:
         try:
             item_name = self._item_catalog.inspect(item_id).name if item_id else ""
             grade_name = self._asset.grade(grade_id).name if grade_id else ""
-        except Exception:  # noqa: BLE001 - 展示用；取不到就留空，不影响赠送事实
+        except (ItemCatalogError, AssetStateError, KeyError):
             pass
         return GiftResult(
             str(value["请求编号"]),
