@@ -311,21 +311,14 @@ class PositionFeature:
     ) -> NearbyCultivatorPage:
         """从原始页码文本查看附近修士；页码合规由本玩法判定。"""
 
-        text = str(raw_page or "").strip()
-        if not text:
-            page = 1
-        elif text.isdecimal() and int(text) > 0:
-            page = int(text)
-        else:
-            raise NearbyPageError(self.copy().invalid_page)
-        return await self.nearby_cultivators(user_id, page)
+        # 页码参数只做兼容，不再分页；永远返回最近 50 个可见用户。
+        return await self.nearby_cultivators(user_id, 1)
 
     async def nearby_cultivators(
         self, user_id: str, page: int = 1
     ) -> NearbyCultivatorPage:
         self._require_initialized()
-        if isinstance(page, bool) or not isinstance(page, int) or page < 1:
-            raise NearbyPageError(self.copy().invalid_page)
+        page = 1
         candidates, active = await asyncio.gather(
             self._location.nearby_players(user_id),
             self._companion.active(user_id),
@@ -383,10 +376,8 @@ class PositionFeature:
             len(visible) > candidates.visible_limit
         )
         visible = visible[: candidates.visible_limit]
-        start = (page - 1) * candidates.page_size
-        if page > 1 and start >= len(visible):
-            raise NearbyPageError(self.copy().missing_page)
-        stop = start + candidates.page_size
+        start = 0
+        stop = candidates.page_size
         current = self._world.locate(LocationQuery(xy=candidates.origin.xy))
         local = (
             self._companion.local_cultivators(
@@ -408,7 +399,7 @@ class PositionFeature:
             cultivators=tuple(visible[start:stop]),
             page=page,
             page_size=candidates.page_size,
-            has_next=stop < len(visible),
+            has_next=False,
             truncated=truncated,
             visible_count=len(visible),
             space_type=candidates.origin.space_type,

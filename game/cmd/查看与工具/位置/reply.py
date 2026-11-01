@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...presentation import format_lines
+from ...presentation import error_document
 
 from message import DocumentBuilder, DocumentMessage, M
 
@@ -80,7 +80,7 @@ def nearby_overview(
         return builder.actions(message_actions(actions)).build()
     if result.locations:
         for index, nearby in enumerate(result.locations, start=1):
-            _append_location(builder, copy, index, nearby)
+            _append_location(builder, copy, index, nearby, show_commands=True)
     else:
         builder.line(copy.overview_no_locations)
     builder.section(copy.overview_current_section, icon=copy.navigation_icon)
@@ -137,9 +137,7 @@ def nearby_cultivators(
                     {"方向": cultivator.direction, "距离": cultivator.distance}
                 )
                 if cultivator.direction
-                else copy.colocated_cultivator_direction.format_map(
-                    {"距离": cultivator.distance}
-                )
+                else ""
             )
             builder.line(
                 cultivator.name,
@@ -150,13 +148,10 @@ def nearby_cultivators(
                     if state
                     else ()
                 ),
-                " · ",
-                direction,
+                *((" · ", direction) if direction else ()),
             )
     else:
         builder.line(M.status("无人", tone="muted"), " ", copy.cultivators_empty)
-    if result.page > 1 or result.has_next:
-        builder.small(f"{copy.cultivators_page_section}：{result.page}")
     if result.truncated:
         builder.note(copy.cultivators_truncated)
     return builder.actions(message_actions(actions)).build()
@@ -175,7 +170,7 @@ def nearby_locations(
     if not result.values:
         builder.line(M.status("空", tone="muted"), " ", copy.locations_empty)
     for index, location in enumerate(result.values, start=1):
-        _append_location(builder, copy, index, location)
+        _append_location(builder, copy, index, location, show_commands=True)
     return builder.actions(message_actions(actions)).build()
 
 
@@ -185,28 +180,45 @@ def error(
     message: str,
     actions: tuple[CommandAction, ...],
 ) -> DocumentMessage:
-    builder = M.document().section(title, icon=copy.error_icon)
-    builder.line(M.status("查询失败", tone="danger"))
-    format_lines(builder, message)
-    # 尾注：撞墙时补一句「要查写法就发查看帮助」。正文已经是这句就别印两遍。
-    if copy.error_hint and copy.error_hint not in message:
-        builder.small(copy.error_hint)
-    builder.actions(message_actions(actions))
-    return builder.build()
+    return error_document(
+        title,
+        copy.error_icon,
+        "查询失败",
+        message,
+        actions=actions,
+        hint=copy.error_hint,
+    )
 
 
 def _append_location(
-    builder: DocumentBuilder, copy: PositionCopy, index: int, location: NearbyWorldLocation
+    builder: DocumentBuilder,
+    copy: PositionCopy,
+    index: int,
+    location: NearbyWorldLocation,
+    *,
+    show_commands: bool = False,
 ) -> None:
-    functions = (
-        copy.function_separator.join(location.functions) or copy.no_available_function
-    )
     builder.item(
         index,
         copy.location_summary.format_map(
             {"名称": location.name, "方向": location.direction, "距离": location.distance}
         ),
-    ).small(
+    )
+    if show_commands:
+        if not location.functions:
+            builder.small(copy.no_available_function)
+            return
+        parts: list[object] = ["可使用命令："]
+        for position, function in enumerate(location.functions):
+            if position:
+                parts.append("、")
+            parts.append(M.command(function, function))
+        builder.line(*parts)
+        return
+    functions = (
+        copy.function_separator.join(location.functions) or copy.no_available_function
+    )
+    builder.small(
         copy.location_detail.format_map(
             {"区域": location.region, "地形": location.terrain, "功能": functions}
         )
