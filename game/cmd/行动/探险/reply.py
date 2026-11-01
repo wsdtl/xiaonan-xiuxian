@@ -277,7 +277,7 @@ def settlement_summary(
         builder.line(text(copy, "总结", "战败处理"))
     user_count = len(value.users)
     character_total = sum(len(user.characters) for user in value.users)
-    if user_count == 1 or (not survived and user_count <= 3):
+    if user_count == 1:
         for user in value.users:
             if user.treasure_activation is not None:
                 activation = user.treasure_activation
