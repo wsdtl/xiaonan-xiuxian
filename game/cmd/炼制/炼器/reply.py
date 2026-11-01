@@ -112,9 +112,14 @@ def preview(
             )
     elif value.missing_materials:
         builder.section(text(copy, "列表", "缺材"), icon="game.pin_doc")
-        for index, missing in enumerate(value.missing_materials, start=1):
-            trait = re.sub(r"（\d+）$", "", str(missing.trait))
-            builder.item(index, f"{missing.category} · {trait} × {missing.quantity}")
+        names = material_names or {}
+        for index, raw in enumerate(value.law.materials, start=1):
+            item_id = str(raw.get("编号") or "")
+            label = names.get(item_id) or item_id
+            builder.item(
+                index,
+                f"{label} · {raw.get('最低品级', '')}及以上 × {raw.get('数量', '')}",
+            )
     return builder.actions(message_actions(actions)).build()
 
 
@@ -152,18 +157,14 @@ def error(
     *,
     command: str,
 ) -> DocumentMessage:
-    builder = M.document().section(
-        text(copy, "错误", "炼器"), icon="game.pin_doc"
+    return error_document(
+        text(copy, "错误", "炼器"),
+        "game.pin_doc",
+        "炼器失败",
+        message,
+        actions=actions,
+        hint=text(copy, "错误", "格式"),
     )
-    from ...presentation import format_lines
-
-    format_lines(builder, sentence(message))
-    hint = text(copy, "错误", "格式")
-    if hint not in sentence(message):
-        builder.small(hint)
-    if actions:
-        builder.actions(message_actions(actions))
-    return builder.build()
 
 
 def _materials(builder: DocumentBuilder, materials: Sequence[ForgingMaterial], *, show_relation: bool) -> None:

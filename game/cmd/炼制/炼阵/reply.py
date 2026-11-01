@@ -48,7 +48,7 @@ def overview(copy: FormationCopy, value: FormationOverview, actions: tuple[Forma
                 M.text(entry.formation.name),
                 f"查看 {entry.formation.name}|炼阵 {entry.formation.name}",
             ),
-        ).small(entry.formation.core)
+        )
     return builder.actions(message_actions(actions)).build()
 
 
@@ -64,7 +64,7 @@ def preview(copy: FormationCopy, value: FormationPreview, actions: tuple[Formati
             (text(copy, "预览", "阵基"), f"承载 {value.capacity:g}"),
             (text(copy, "预览", "阵眼"), f"冲击 {value.impact:g}"),
         )
-        .field(text(copy, "预览", "节点"), f"{value.nodes}位 · 传导 {value.transmission:g}")
+        .field(text(copy, "预览", "节点"), f"{value.nodes}位 | 传导 {value.transmission:g}")
     )
     if value.can_form:
         builder.field(

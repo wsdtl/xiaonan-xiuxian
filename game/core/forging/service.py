@@ -619,7 +619,7 @@ class ForgingService:
         if law is None:
             law = self._laws.get(self._law_by_name.get(query, ""))
         if law is None:
-            raise ForgingError(f"未找到唯一器律：{query or '<空>'}")
+            raise ForgingError(f"器律[{query or '<空>'}]目前不存在")
         return law
 
     def _load_laws(self) -> dict[str, ForgingLaw]:

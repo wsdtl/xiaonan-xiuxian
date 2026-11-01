@@ -14,7 +14,7 @@ from message import Action, DocumentMessage, M
 def _counts(builder: object, overview: WorldMapOverview) -> None:
     builder.row(
         ("范围", M.text(f"{overview.width} × {overview.height}", tone="emphasis")),
-        ("区域", M.text(f"{overview.region_count}处", tone="emphasis")),
+        ("全部区域", M.text(f"{overview.region_count}处", tone="emphasis")),
     ).row(
         ("地点", M.text(f"{overview.location_count}处", tone="emphasis")),
         ("道路", M.text(f"{overview.road_count}条", tone="emphasis")),
@@ -66,9 +66,7 @@ def _open_map(url: str) -> Action:
 def entry(overview: WorldMapOverview, url: str) -> DocumentMessage:
     """一页列全部大区域：每个区域一个行内按钮，点了把「地图 <州名>」填进输入框。"""
 
-    builder = M.document().section("区域", icon="game.pin")
-    if overview.description:
-        builder.line(overview.description)
+    builder = M.document().section("当前位面地图", icon="game.map")
     _counts(builder, overview)
     _button_rows(builder, [region.name for region in overview.regions], "地图 {}")
     return builder.action(_open_map(url)).build()
@@ -80,7 +78,6 @@ def region(overview: WorldMapOverview, name: str, url: str) -> DocumentMessage:
     for region in overview.regions:
         if region.name == name:
             builder = M.document().section(f"州 · {name}", icon="game.pin")
-            builder.line(f"地点 {len(region.locations)} 处")
             _button_rows(builder, list(region.locations), "去 {}")
             return (
                 builder.action(
@@ -102,8 +99,11 @@ def unknown_region(overview: WorldMapOverview, name: str, url: str) -> DocumentM
     """州名不认识时的提示卡：把现有大区域列出来，照样可点。"""
 
     builder = M.document().section("未找到区域", icon="game.pin_doc")
-    builder.line(M.status("未找到", tone="warning"), f" 没有登记过这个州：{name}")
-    builder.line("现有大区域：")
+    builder.line(
+        M.status("未找到", tone="warning"),
+        f" 没有登记过[{name}]这个大型区域",
+    )
+    builder.line("现有大型区域：")
     _button_rows(builder, [region.name for region in overview.regions], "地图 {}")
     return builder.action(_open_map(url)).build()
 
