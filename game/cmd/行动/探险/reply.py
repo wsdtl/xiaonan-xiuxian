@@ -48,7 +48,7 @@ def started(
     builder = (
         M.document()
 
-        .inline_section("状态", M.status("进行中", tone="positive"), icon="game.seed")
+        .inline_section("探险状态", M.status("进行中", tone="positive"), icon="game.seed")
         .section(value.location_name, icon="game.compass")
         .row(
             (text(copy, "开始", "参与用户"), value.participant_count),
