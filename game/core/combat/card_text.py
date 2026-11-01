@@ -2024,6 +2024,22 @@ def render_body(
     return renderer.body(), tuple(renderer.unknown)
 
 
+def render_status(
+    holder: Mapping[str, object],
+    rule_layer: Mapping[str, object] | None = None,
+) -> tuple[str, tuple[str, ...]]:
+    """把一块状态按「添加状态」原子能力渲染成一句，含持续、属性与层数上限。"""
+
+    renderer = CardText({}, rule_layer)
+    line = renderer._ability_add_status(
+        {
+            "目标": {"能力": "选择目标", "范围": "自身"},
+            "状态": holder,
+        }
+    )
+    return line, tuple(renderer.unknown)
+
+
 def render_listeners(
     holder: Mapping[str, object],
     rule_layer: Mapping[str, object] | None = None,
@@ -2046,4 +2062,4 @@ def render_listeners(
     return tuple(lines), tuple(renderer.unknown)
 
 
-__all__ = ["CardText", "render_body", "render_listeners"]
+__all__ = ["CardText", "render_body", "render_listeners", "render_status"]

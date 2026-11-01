@@ -295,41 +295,40 @@ def _injury_lines(
     lines = []
     if "来源类别" in source.fields:
         lines.append(f"来源：{source.fields['来源类别']}")
-    state = source.fields.get("战斗状态")
-    if isinstance(state, Mapping):
-        details = [str(state.get("类别") or "")]
-        remaining = state.get("剩余行动")
-        if remaining is not None:
-            details.append(f"持续{remaining}次行动")
-        attributes = state.get("属性")
-        if isinstance(attributes, Mapping) and attributes:
-            details.append(
-                "、".join(
-                    f"{name}{float(value):+g}"
-                    for name, value in attributes.items()
+    rendered = [line for line in source.rendered if line.strip()]
+    if rendered:
+        # 状态本身、属性与层数上限由「添加状态」原子能力一起成句；
+        # 这里只加展示标签，不再手搓第二套状态模板。
+        lines.extend(f"效果：{line}" for line in rendered)
+    else:
+        state = source.fields.get("战斗状态")
+        if isinstance(state, Mapping):
+            details = [str(state.get("类别") or "")]
+            remaining = state.get("剩余行动")
+            if remaining is not None:
+                details.append(f"持续{remaining}次行动")
+            attributes = state.get("属性")
+            if isinstance(attributes, Mapping) and attributes:
+                details.append(
+                    "、".join(
+                        f"{name}{float(value):+g}"
+                        for name, value in attributes.items()
+                    )
                 )
-            )
-        limits = state.get("行动限制")
-        if (
-            isinstance(limits, Sequence)
-            and not isinstance(limits, (str, bytes))
-            and limits
-        ):
-            details.append("禁用" + "、".join(map(str, limits)))
-        lines.append("效果：" + " · ".join(item for item in details if item))
-    stacking = source.fields.get("叠加")
-    if isinstance(stacking, Mapping) and "层数上限" in stacking:
-        lines.append(f"叠加：最多{stacking['层数上限']}层")
+            limits = state.get("行动限制")
+            if (
+                isinstance(limits, Sequence)
+                and not isinstance(limits, (str, bytes))
+                and limits
+            ):
+                details.append("禁用" + "、".join(map(str, limits)))
+            lines.append("效果：" + " · ".join(item for item in details if item))
+        stacking = source.fields.get("叠加")
+        if isinstance(stacking, Mapping) and "层数上限" in stacking:
+            lines.append(f"叠加：最多{stacking['层数上限']}层")
     treatment = source.fields.get("治疗")
     if isinstance(treatment, Mapping) and "每层所需轮数" in treatment:
         lines.append(f"疗伤：每层需要闭关{treatment['每层所需轮数']}轮")
-    # 战斗状态里的 `监听` 是真正的时序规则，按同一套措辞写出来。
-    # 显式字段已经铺过的来源/影响/叠加/疗伤不再由 rendered 重印一遍。
-    seen = tuple(line.split("：", 1)[0] + "：" for line in lines)
-    for line in source.rendered:
-        if any(line.startswith(prefix) for prefix in seen):
-            continue
-        lines.append(line)
     return tuple(lines)
 
 

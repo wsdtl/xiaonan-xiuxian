@@ -10,7 +10,12 @@ from types import MappingProxyType
 from game.core.asset import AssetService, AssetStateError, ItemRefError, parse_item_ref
 from game.core.character import CharacterService
 from game.core.data import JsonDataError, JsonDataService
-from game.core.combat import CombatService, render_body, render_listeners
+from game.core.combat import (
+    CombatService,
+    render_body,
+    render_listeners,
+    render_status,
+)
 from game.core.formation import FormationService
 from game.core.item_catalog import (
     ItemCatalogService,
@@ -688,7 +693,14 @@ def _rendered_lines(detail: ItemDetail, rule_layer: Mapping[str, object]) -> tup
     if section == "伤势":
         state = detail.fields.get("战斗状态")
         if isinstance(state, Mapping):
-            return tuple(render_listeners(state, rule_layer)[0])
+            merged = dict(state)
+            merged.setdefault("名称", str(detail.name or detail.fields.get("名称") or ""))
+            stacking = detail.fields.get("叠加")
+            if isinstance(stacking, Mapping) and "层数上限" in stacking:
+                merged["层数上限"] = stacking["层数上限"]
+            lines = [render_status(merged, rule_layer)[0]]
+            lines.extend(render_listeners(merged, rule_layer)[0])
+            return tuple(lines)
     return ()
 
 
