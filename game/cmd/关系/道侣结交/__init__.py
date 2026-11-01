@@ -97,7 +97,7 @@ async def gift_companion(user_id: str, message: str, message_context: MessageCon
         actions = feature.actions("赠礼", result.view)
         await send_game_reply(
             reply.gift(copy, result, actions),
-            title=f"赠予 {result.view.name} {result.item.name}",
+            title=f"赠予 {result.view.definition.name} {result.item.name}",
         )
     except (CompanionInteractionError, ValueError) as exc:
         await send_game_reply(
@@ -131,7 +131,7 @@ async def invite_companion(user_id: str, message: str, message_context: MessageC
         actions = feature.actions("邀约", result.view)
         await send_game_reply(
             reply.invitation(copy, result, actions),
-            title=f"邀约 {result.view.name}",
+            title=f"邀约 {result.view.definition.name}",
         )
     except (CompanionInteractionError, ValueError) as exc:
         await send_game_reply(
