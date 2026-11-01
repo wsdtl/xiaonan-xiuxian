@@ -822,6 +822,7 @@ class ExplorationService:
             companion_count=_nonnegative_int(
                 session.get("同行道侣数"), "探险.同行道侣数"
             ),
+            remaining_battles=max(0, total - unlocked),
         )
 
     async def lifecycle(
@@ -1288,11 +1289,15 @@ class ExplorationService:
                 value.get("用户结果"), "结算.用户结果", allow_empty=True
             )
         )
+        battle_count = _nonnegative_int(value.get("场数"), "结算.场数")
+        total_battles = _nonnegative_int(
+            value.get("总场数", value.get("场数")), "结算.总场数"
+        )
         # 一律按关键字传：字段一多，位置参数错位是静默的（我这一版就把 early 与总场数传反了）。
         return ExplorationSettlement(
             session_id=session_id,
             location_name=_text(value.get("地点"), "结算.地点"),
-            battle_count=_nonnegative_int(value.get("场数"), "结算.场数"),
+            battle_count=battle_count,
             defeated_enemies=_nonnegative_int(
                 value.get("战败敌人"), "结算.战败敌人"
             ),
@@ -1306,9 +1311,8 @@ class ExplorationService:
             replayed=replayed,
             early=bool(value.get("提前结束")),
             # 跑满的那条路没写总场数（场数就是总场数），只有提前结束才两者不同。
-            total_battles=_nonnegative_int(
-                value.get("总场数", value.get("场数")), "结算.总场数"
-            ),
+            total_battles=total_battles,
+            remaining_battles=max(0, total_battles - battle_count),
             battle_report_ids=(
                 ()
                 if value.get("战报编号") is None

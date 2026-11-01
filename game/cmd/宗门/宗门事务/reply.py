@@ -115,10 +115,10 @@ def page(
                 M.text(value.total_contribution, tone="cultivation"),
             ),
         )
-        if value.next_level_contribution is not None:
+        if value.remaining_contribution is not None:
             builder.field(
                 _text(copy, "查看", "距下级"),
-                str(value.next_level_contribution - value.total_contribution),
+                str(value.remaining_contribution),
             )
         builder.small(_text(copy, "查看", "捐献换算"))
         # 两个倍率都是 ×1 就是「没有任何加成」，印出来等于占一行什么都没说。

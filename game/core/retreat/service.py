@@ -452,6 +452,7 @@ class RetreatService:
             group_insights,
             own_insights,
             _nonnegative_int(session.get("同行道侣数"), "闭关.同行道侣数"),
+            max(0, self.status().maximum_rounds - completed),
         )
 
     async def lifecycle(

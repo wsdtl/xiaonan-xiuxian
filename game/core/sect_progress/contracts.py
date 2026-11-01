@@ -19,6 +19,7 @@ class SectProgressSnapshot:
     production_multiplier: float
     gathering_multiplier: float
     facility_cost_multiplier: float
+    remaining_contribution: int | None = None
 
 
 @dataclass(frozen=True)

@@ -80,6 +80,7 @@ class RetreatProgress:
     group_insight_count: int
     own_insights: tuple[RetreatInsight, ...]
     companion_count: int = 0
+    remaining_rounds: int = 0
 
 
 @dataclass(frozen=True)

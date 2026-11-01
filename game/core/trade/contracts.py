@@ -73,6 +73,8 @@ class TradePurchaseResult:
     spirit_stones_after: int
     delivery_after: int
     replayed: bool
+    #: 购买前该存放位置的数量；领域层算好，展示层不再相减。
+    delivery_before: int = 0
 
 
 __all__ = [

@@ -403,6 +403,7 @@ class GatheringService:
             group_quantity,
             own_items,
             _nonnegative_int(session.get("同行道侣数"), "采集.同行道侣数"),
+            max(0, mode.maximum_rounds - completed),
         )
 
     async def settle(

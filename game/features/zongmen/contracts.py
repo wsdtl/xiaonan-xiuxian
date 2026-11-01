@@ -46,6 +46,7 @@ class SectPage:
     production_multiplier: float = 1.0
     gathering_multiplier: float = 1.0
     facility_cost_multiplier: float = 1.0
+    remaining_contribution: int | None = None
 
 
 @dataclass(frozen=True)

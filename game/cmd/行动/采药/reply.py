@@ -127,7 +127,7 @@ def progress(
                 {
                     "完成": value.completed_rounds,
                     "总轮次": value.maximum_rounds,
-                    "剩余": value.maximum_rounds - value.completed_rounds,
+                    "剩余": value.remaining_rounds,
                 },
             )
         )

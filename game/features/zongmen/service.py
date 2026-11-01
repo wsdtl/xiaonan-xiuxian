@@ -120,6 +120,7 @@ class SectFeature:
             maximum_sect_level=progress.maximum_level if progress else 0,
             total_contribution=progress.total_contribution if progress else 0,
             next_level_contribution=progress.next_level_contribution if progress else None,
+            remaining_contribution=progress.remaining_contribution if progress else None,
             production_multiplier=progress.production_multiplier if progress else 1.0,
             gathering_multiplier=progress.gathering_multiplier if progress else 1.0,
             facility_cost_multiplier=progress.facility_cost_multiplier if progress else 1.0,

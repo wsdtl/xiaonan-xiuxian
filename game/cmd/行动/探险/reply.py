@@ -137,7 +137,7 @@ def progress(
                 "已打",
                 {
                     "已打": value.unlocked_battles,
-                    "未开始": max(0, value.total_battles - value.unlocked_battles),
+                    "未开始": value.remaining_battles,
                 },
             ),
         )
@@ -178,7 +178,7 @@ def early_page(copy: ExplorationCopy, value: ExplorationSettlement) -> DocumentM
                     "提前场数",
                     {
                         "场数": value.battle_count,
-                        "剩余": value.total_battles - value.battle_count,
+                        "剩余": value.remaining_battles,
                     },
                 ),
                 tone="warning",
@@ -193,7 +193,7 @@ def early_page(copy: ExplorationCopy, value: ExplorationSettlement) -> DocumentM
                 "提前说明",
                 {
                     "场数": value.battle_count,
-                    "剩余": value.total_battles - value.battle_count,
+                    "剩余": value.remaining_battles,
                 },
             )
         )
@@ -226,7 +226,7 @@ def settlement_summary(
                     "提前场数",
                     {
                         "场数": value.battle_count,
-                        "剩余": value.total_battles - value.battle_count,
+                        "剩余": value.remaining_battles,
                     },
                 )
                 if value.early
@@ -271,7 +271,7 @@ def settlement_summary(
                 "提前说明",
                 {
                     "场数": value.battle_count,
-                    "剩余": value.total_battles - value.battle_count,
+                    "剩余": value.remaining_battles,
                 },
             )
         )

@@ -75,6 +75,7 @@ class ExplorationProgress:
     item_quantity: int
     can_settle: bool
     companion_count: int = 0
+    remaining_battles: int = 0
 
 
 @dataclass(frozen=True)
@@ -122,6 +123,8 @@ class ExplorationSettlement:
     early: bool = False
     #: 本轮已结算战斗对应的非资产战报编号，按场次顺序。
     battle_report_ids: tuple[str, ...] = ()
+    #: 还没结算的场次；领域层算好，展示层不再相减。
+    remaining_battles: int = 0
 
 
 __all__ = [

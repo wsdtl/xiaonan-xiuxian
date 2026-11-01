@@ -259,6 +259,7 @@ class TradeService:
             currency.after,
             delivery_plan.after,
             receipt.replayed,
+            delivery_before=max(0, delivery_plan.after - command.quantity),
         )
 
     def _load_shelf(
@@ -473,6 +474,7 @@ class TradeService:
             spirit_stones_after,
             delivery_after,
             True,
+            delivery_before=max(0, delivery_after - quantity),
         )
 
     async def _current_store(self, user_id: str) -> _Store:

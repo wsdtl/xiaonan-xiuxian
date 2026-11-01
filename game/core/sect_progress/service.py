@@ -86,6 +86,11 @@ class SectProgressService:
             self._production[level_index],
             self._gathering[level_index],
             self._facility_cost[level_index],
+            (
+                max(0, next_threshold - total)
+                if next_threshold is not None
+                else None
+            ),
         )
 
     def _require(self) -> None:
