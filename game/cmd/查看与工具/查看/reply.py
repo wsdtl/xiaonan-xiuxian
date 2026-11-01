@@ -205,8 +205,11 @@ def _description_without_numbers(text: str) -> str:
     if not text:
         return ""
     parts = re.split(r"(?<=[，。；])", text)
-    kept = "".join(part for part in parts if not re.search(r"\d", part))
-    return kept.strip().rstrip("，；") + ("。" if kept.strip() else "")
+    kept = "".join(part for part in parts if not re.search(r"\d", part)).strip()
+    kept = kept.rstrip("，；")
+    if kept and not kept.endswith("。"):
+        kept += "。"
+    return kept
 
 
 def _append_baike(reply, base_url: str, item_id: str) -> None:
