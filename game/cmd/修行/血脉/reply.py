@@ -77,5 +77,5 @@ def succession_usage(copy: GenealogyCopy) -> DocumentMessage:
     """没给新生儿时，发选用法。"""
 
     return M.document().section(
-        text(copy, "传位", "标题", {"名称": ""}), icon=copy.icons["族谱"]
+        text(copy, "传位", "用法标题"), icon=copy.icons["族谱"]
     ).line(text(copy, "传位", "用法")).build()

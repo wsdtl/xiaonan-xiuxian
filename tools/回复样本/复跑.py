@@ -16,6 +16,8 @@ def normalize(text: str) -> str:
     text = re.sub(r"20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", "<时间>", text)
     text = re.sub(r"20\d{2}-\d{2}-\d{2} \d{2}:\d{2}", "<时间>", text)
     text = re.sub(r"http://[^\s)]+/battle/[^\s)]+", "<战报链接>", text)
+    # 站点域名随部署而变，只归一主机，保留路径；战报链接已在上一步整体归一。
+    text = re.sub(r"https?://[^/\s)]+", "<站点>", text)
     text = re.sub(r"\b[0-9a-f]{24,}\b", "<编号>", text)
     return text
 

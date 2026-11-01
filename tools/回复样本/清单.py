@@ -37,6 +37,53 @@ def commands() -> list[tuple[str, str]]:
     return sorted(set(result))
 
 
+def _command_names(node: ast.Call) -> list[str]:
+    names: list[str] = []
+    for keyword in node.keywords:
+        if keyword.arg != "cmd":
+            continue
+        value = keyword.value
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            names.append(value.value)
+        elif isinstance(value, (ast.Tuple, ast.List)):
+            names.extend(
+                item.value
+                for item in value.elts
+                if isinstance(item, ast.Constant) and isinstance(item.value, str)
+            )
+    return names
+
+
+def hidden_commands() -> set[str]:
+    result: set[str] = set()
+    for path in sorted((ROOT / "game" / "cmd").rglob("__init__.py")):
+        if "__pycache__" in path.parts:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = func.attr if isinstance(func, ast.Attribute) else ""
+            if name not in {"command", "fullmatch"}:
+                continue
+            for keyword in node.keywords:
+                if keyword.arg != "metadata" or not isinstance(keyword.value, ast.Dict):
+                    continue
+                values = {
+                    key.value: value
+                    for key, value in zip(keyword.value.keys, keyword.value.values)
+                    if isinstance(key, ast.Constant)
+                }
+                hidden = values.get("hidden")
+                if isinstance(hidden, ast.Constant) and hidden.value is True:
+                    result.update(_command_names(node))
+    return result
+
+
 def _matched(text: str, names: list[str]) -> str:
     for name in names:
         if text == name or text.startswith(name + " ") or text.startswith(name + "　"):
@@ -60,16 +107,17 @@ def sample_commands() -> set[str]:
 def classify() -> list[tuple[str, str, str]]:
     rows = commands()
     exact = sample_commands()
+    hidden = hidden_commands()
     paths = {name: path for name, path in rows}
     components = {paths[name] for name in exact if name in paths}
     result: list[tuple[str, str, str]] = []
     for name, path in rows:
         if name in exact:
             status = "已有样本"
+        elif name in hidden or "后台入口" in path:
+            status = "后台/工具"
         elif path in components:
             status = "别名/同组件入口"
-        elif "后台入口" in path or "网页资源开关" in path:
-            status = "后台/工具"
         else:
             status = "待补玩家组件"
         result.append((name, path, status))
