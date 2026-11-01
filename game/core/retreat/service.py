@@ -37,6 +37,7 @@ from game.core.database import (
     StateMutation,
     TransactionCommand,
 )
+from game.core.growth.contracts import UnitResources
 from game.core.injury import PLAYER_KEY, InjuryService, companion_subject
 from game.core.innate_treasure import (
     InnateTreasureActivation,
@@ -842,8 +843,20 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
             _nonnegative_int(row.get("经验"), "闭关结算.角色.经验"),
             _positive_int(row.get("原等级"), "闭关结算.角色.原等级"),
             _positive_int(row.get("现等级"), "闭关结算.角色.现等级"),
-            float(_number(row.get("血气"), "闭关结算.角色.血气")),
-            float(_number(row.get("精神"), "闭关结算.角色.精神")),
+            UnitResources(
+                health=float(_number(row.get("血气"), "闭关结算.角色.血气")),
+                spirit=float(_number(row.get("精神"), "闭关结算.角色.精神")),
+                soul=float(_number(row.get("神魂"), "闭关结算.角色.神魂")),
+                health_max=float(
+                    _number(row.get("血气上限"), "闭关结算.角色.血气上限")
+                ),
+                spirit_max=float(
+                    _number(row.get("精神上限"), "闭关结算.角色.精神上限")
+                ),
+                soul_max=float(
+                    _number(row.get("神魂上限"), "闭关结算.角色.神魂上限")
+                ),
+            ),
             tuple(
                 (
                     _text(change.get("名称"), "闭关结算.角色.疗伤.名称"),
@@ -870,22 +883,6 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
                         allow_empty=True,
                     )
                 )
-            ),
-            _optional_number(row.get("神魂"), "闭关结算.角色.神魂"),
-            health_max=_number_or(
-                row.get("血气上限"),
-                row.get("血气", 0),
-                "闭关结算.角色.血气上限",
-            ),
-            spirit_max=_number_or(
-                row.get("精神上限"),
-                row.get("精神", 0),
-                "闭关结算.角色.精神上限",
-            ),
-            soul_max=_number_or(
-                row.get("神魂上限"),
-                row.get("神魂", 0),
-                "闭关结算.角色.神魂上限",
             ),
         )
         for row in (
@@ -1014,18 +1011,6 @@ def _number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise RetreatStateError(f"{label}必须是数值")
     return value
-
-
-def _optional_number(value: object, label: str) -> float | None:
-    if value is None or value == "":
-        return None
-    return float(_number(value, label))
-
-
-def _number_or(value: object, fallback: object, label: str) -> float:
-    if value is None or value == "":
-        value = fallback
-    return float(_number(value, label))
 
 
 def _ratio(value: object, label: str) -> float:

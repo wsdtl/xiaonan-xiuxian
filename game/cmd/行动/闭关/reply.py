@@ -236,12 +236,12 @@ def settlement_summary(
                     builder,
                     (
                         ("血气", character.health),
-                        ("神魂", character.soul or 0),
+                        ("神魂", character.soul),
                         ("精神", character.spirit),
                     ),
                     {
                         "血气上限": max(character.health_max, character.health),
-                        "神魂上限": max(character.soul_max, character.soul or 0),
+                        "神魂上限": max(character.soul_max, character.soul),
                         "精神上限": max(character.spirit_max, character.spirit),
                     },
                 )

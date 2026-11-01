@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+from game.core.growth.contracts import UnitResources
 from game.core.innate_treasure import InnateTreasureActivation
 
 
@@ -90,14 +91,33 @@ class RetreatCharacterSummary:
     experience_gained: int
     level_before: int
     level_after: int
-    health: float
-    spirit: float
+    resources: UnitResources
     injury_changes: tuple[tuple[str, int, int], ...] = ()
     injuries: tuple[tuple[str, int], ...] = ()
-    soul: float | None = None
-    health_max: float = 0.0
-    spirit_max: float = 0.0
-    soul_max: float = 0.0
+
+    @property
+    def health(self) -> float:
+        return self.resources.health
+
+    @property
+    def spirit(self) -> float:
+        return self.resources.spirit
+
+    @property
+    def soul(self) -> float:
+        return self.resources.soul
+
+    @property
+    def health_max(self) -> float:
+        return self.resources.health_max
+
+    @property
+    def spirit_max(self) -> float:
+        return self.resources.spirit_max
+
+    @property
+    def soul_max(self) -> float:
+        return self.resources.soul_max
 
 
 @dataclass(frozen=True)

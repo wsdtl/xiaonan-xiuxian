@@ -7,6 +7,7 @@ from datetime import datetime
 from game.cmd.行动.闭关 import reply
 from game.core.character.contracts import CharacterCreateCommand
 from game.core.database.contracts import StateAddress, StateMutation, TransactionCommand
+from game.core.growth.contracts import UnitResources
 from game.core.retreat import (
     RetreatCharacterSummary,
     RetreatSettlement,
@@ -78,14 +79,16 @@ def test_retreat_summary_splits_and_links_injuries(services) -> None:
                         1,
                         1,
                         1,
-                        80,
-                        70,
+                        UnitResources(
+                            health=80,
+                            spirit=70,
+                            soul=30,
+                            health_max=100,
+                            spirit_max=100,
+                            soul_max=100,
+                        ),
                         (("裂伤", 1, 0),),
                         (("淤伤", 2),),
-                        soul=30,
-                        health_max=100,
-                        spirit_max=100,
-                        soul_max=100,
                     ),
                 ),
                 (),
