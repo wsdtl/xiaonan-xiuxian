@@ -17,7 +17,7 @@ ALIASES = {
     "道侣",
 }
 ADMIN = {"天道后台", "网页工具", "网页资源公开", "网页资源关闭"}
-NAMED_SAMPLES = {"道侣", "宗门", "灵田", "灵脉"}
+NAMED_SAMPLES = {"道侣", "宗门", "灵田", "灵脉", "宗门同行"}
 
 rows = []
 for command, path in commands():
