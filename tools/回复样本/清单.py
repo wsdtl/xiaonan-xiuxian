@@ -4,6 +4,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+SAMPLES = Path(__file__).with_name("样本")
 OUT = Path(__file__).with_name("组件清单.md")
 
 
@@ -34,6 +35,45 @@ def commands() -> list[tuple[str, str]]:
                         if isinstance(item, ast.Constant) and isinstance(item.value, str):
                             result.append((item.value, str(path.relative_to(ROOT))))
     return sorted(set(result))
+
+
+def _matched(text: str, names: list[str]) -> str:
+    for name in names:
+        if text == name or text.startswith(name + " ") or text.startswith(name + "　"):
+            return name
+    return ""
+
+
+def sample_commands() -> set[str]:
+    names = sorted({name for name, _ in commands()}, key=len, reverse=True)
+    found: set[str] = set()
+    for path in sorted(SAMPLES.glob("*.md")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if "命令：" not in line:
+                continue
+            matched = _matched(line.split("命令：", 1)[1].strip(), names)
+            if matched:
+                found.add(matched)
+    return found
+
+
+def classify() -> list[tuple[str, str, str]]:
+    rows = commands()
+    exact = sample_commands()
+    paths = {name: path for name, path in rows}
+    components = {paths[name] for name in exact if name in paths}
+    result: list[tuple[str, str, str]] = []
+    for name, path in rows:
+        if name in exact:
+            status = "已有样本"
+        elif path in components:
+            status = "别名/同组件入口"
+        elif "后台入口" in path or "网页资源开关" in path:
+            status = "后台/工具"
+        else:
+            status = "待补玩家组件"
+        result.append((name, path, status))
+    return result
 
 
 def main() -> None:

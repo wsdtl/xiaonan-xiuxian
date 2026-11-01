@@ -12,7 +12,7 @@ from ...character_overview import overview, overview_error
 def invalid_create_format() -> DocumentMessage:
     return (
         M.document()
-        .section("创建")
+        .section("创建", icon="game.pin_doc")
         .line(
             M.status("格式有误", tone="warning"),
             " 创建人物 姓名 性别（男或女）[种族]",
@@ -34,7 +34,7 @@ def create_error(message: str) -> DocumentMessage:
 def character_exists() -> DocumentMessage:
     return (
         M.document()
-        .section("创建")
+        .section("创建", icon="game.pin_doc")
         .line(M.status("已有角色", tone="warning"), " 不能重复创建人物。")
         .build()
     )

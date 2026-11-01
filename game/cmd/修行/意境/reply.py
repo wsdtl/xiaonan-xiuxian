@@ -45,8 +45,8 @@ def yijing_view(feature, view) -> DocumentMessage:
         (feature.page_copy("道行"), view.points),
         (feature.page_copy("阶上限"), f"{view.cap} {feature.page_copy('阶')}"),
     )
-    for route in view.routes:
-        builder.line(_route_line(feature, route, view.cap))
+    for index, route in enumerate(view.routes, start=1):
+        builder.item(index, _route_line(feature, route, view.cap))
     builder.line(feature.page_copy("用法"))
     return builder.build()
 
