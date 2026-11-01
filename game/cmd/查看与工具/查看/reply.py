@@ -122,10 +122,17 @@ def inspection(
                         if not line.startswith(("用途：", "恢复："))
                     ]
                     resource = kind.removeprefix("恢复")
+                    tier = next(
+                        (
+                            word
+                            for word in ("少量", "适量", "大量")
+                            if word in _player_description(detail)
+                        ),
+                        "",
+                    )
                     lines.insert(
                         0,
-                        "用途：恢复"
-                        f"{_recovery_tier(kind, percent)}{resource}"
+                        f"用途：恢复{tier}{resource}"
                         f"（上限 {_compact_number(percent)}%）",
                     )
             for line in lines:
@@ -222,21 +229,6 @@ def _append_baike(reply, base_url: str, item_id: str) -> None:
         return
     url = f"{base_url}?q={item_id}"
     reply.action(Action("baike.open", "打开百科", url, behavior="link"))
-
-
-def _recovery_tier(kind: str, percent: float) -> str:
-    """恢复丹按资源各三档：低档少量、中档适量、高档大量。"""
-
-    resource = kind.removeprefix("恢复")
-    low, middle = {
-        "精神": (6, 12),
-        "血气": (8, 15),
-    }.get(resource, (8, 20))
-    if percent <= low:
-        return "少量"
-    if percent <= middle:
-        return "适量"
-    return "大量"
 
 
 def _compact_number(value: object) -> str:
