@@ -316,7 +316,7 @@ def _injury_lines(
             and limits
         ):
             details.append("禁用" + "、".join(map(str, limits)))
-        lines.append("影响：" + " · ".join(item for item in details if item))
+        lines.append("效果：" + " · ".join(item for item in details if item))
     stacking = source.fields.get("叠加")
     if isinstance(stacking, Mapping) and "层数上限" in stacking:
         lines.append(f"叠加：最多{stacking['层数上限']}层")
