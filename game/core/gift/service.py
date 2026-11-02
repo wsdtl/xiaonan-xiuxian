@@ -62,11 +62,14 @@ class GiftService:
         profiles = await self._character.public_profiles(ids)
         matches = tuple(value.user_id for value in profiles if value.name == query)
         if not matches:
-            # 驿站式跨地赠送：不在附近时允许按用户编号点名（名录/宗门/队伍里能拿到的编号）
+            # 赠送不受距离限制：先按全局姓名找，再兼容按用户编号点名。
+            found = await self._character.find_by_name(query)
+            if found:
+                return found
             profiles = await self._character.public_profiles((query,))
             if profiles and profiles[0].name:
                 return query
-            raise GiftError("目标不在附近")
+            raise GiftError("目标不存在")
         if len(matches) > 1:
             raise GiftError("目标姓名重名，请改用用户编号")
         return matches[0]
