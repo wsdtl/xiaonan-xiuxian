@@ -59,7 +59,7 @@ def page(copy: ZhongzuCopy, overview: RaceOverview, index: int) -> DocumentMessa
 
 
 def detail(copy: ZhongzuCopy, race: RaceEntry, baike_url: str = "") -> DocumentMessage:
-    """单个种族详情：基础事实 + 天生规则 + 说明，全部来自登记表。"""
+    """单个种族详情：基础事实；种族能力已取消，不再展示规则段。"""
 
     builder = M.document()
     # 卡面不印编号；标题就是族名。
@@ -72,14 +72,15 @@ def detail(copy: ZhongzuCopy, race: RaceEntry, baike_url: str = "") -> DocumentM
     builder.field(
         _text(copy, "详情", "寿元"), M.text(f"×{race.lifespan:g}", tone="emphasis")
     )
-    builder.section(_text(copy, "详情", "天生规则"), icon="game.manual")
-    if race.cost:
-        builder.line(_text(copy, "详情", "本相代价").format_map({
-            "本相": _text(copy, "详情", "规则分隔").join(race.benefits),
-            "代价": race.cost,
-        }))
-    else:
-        builder.line(race.flavor)
+    if race.benefits or race.cost:
+        builder.section(_text(copy, "详情", "天生规则"), icon="game.manual")
+        if race.cost:
+            builder.line(_text(copy, "详情", "本相代价").format_map({
+                "本相": _text(copy, "详情", "规则分隔").join(race.benefits),
+                "代价": race.cost,
+            }))
+        else:
+            builder.line(race.flavor)
     _append_baike(builder, baike_url, race.number)
     return builder.build()
 

@@ -385,7 +385,7 @@ def _generic_lines(fields: Mapping[str, object]) -> tuple[str, ...]:
 
 
 def _race_lines(source: SectionInput) -> tuple[str, ...]:
-    """种族：寿元系数与天生锁定技。"""
+    """种族：寿元系数；天生规则已取消。"""
 
     lines = []
     life = source.fields.get("寿元系数")
