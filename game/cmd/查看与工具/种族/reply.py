@@ -72,15 +72,6 @@ def detail(copy: ZhongzuCopy, race: RaceEntry, baike_url: str = "") -> DocumentM
     builder.field(
         _text(copy, "详情", "寿元"), M.text(f"×{race.lifespan:g}", tone="emphasis")
     )
-    if race.benefits or race.cost:
-        builder.section(_text(copy, "详情", "天生规则"), icon="game.manual")
-        if race.cost:
-            builder.line(_text(copy, "详情", "本相代价").format_map({
-                "本相": _text(copy, "详情", "规则分隔").join(race.benefits),
-                "代价": race.cost,
-            }))
-        else:
-            builder.line(race.flavor)
     _append_baike(builder, baike_url, race.number)
     return builder.build()
 

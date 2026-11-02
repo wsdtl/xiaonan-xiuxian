@@ -169,8 +169,6 @@ class CombatCatalog:
     formation_rules: FormationNodeRules
     #: 地形战斗节奏（`data/战斗/规则/地形.json`）：地形 → 输出倍率百分比；无名之地按进度加。
     terrain_pace: Mapping[str, Any] = dataclass_field(default_factory=dict)
-    #: 规则层登记表（`data/战斗/定义/规则层.json`）：单位级规则在装配期按它解析。
-    rule_layer: Mapping[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
     #: 节点解析缓存：`id(节点) -> RuleNode`（见 `parse_node`）。装配期节点不换，按身份缓存安全。
     _node_cache: dict[int, RuleNode] = dataclass_field(
         default_factory=dict, init=False, repr=False, compare=False
@@ -199,7 +197,6 @@ class CombatCatalog:
             environment_rules=dict(source.get("环境规则") or {}),
             five_elements=dict(source.get("五行") or {}),
             formation_rules=source["阵法规则"],
-            rule_layer=dict(source.get("规则层") or {}),
             terrain_pace=dict(source.get("地形节奏") or {}),
         )
 
@@ -355,27 +352,18 @@ class StatusList(list):
             self.build_indexes()
         return self.name_index.get(name, ())
 
-    def with_rules(self) -> list[StatusState]:
-        if self.modifier_index is None:
-            self.build_indexes()
-        return self.rule_states
-
     def build_indexes(self) -> None:
         index = self.modifier_index
         if index is None:
             index = {}
             names = {}
-            rules = []
             reference = weakref.ref(self)
             for status in self:
                 status.subscribe_modifiers(id(self), reference)
                 names.setdefault(status.name, []).append(status)
-                if status.rules:
-                    rules.append(status)
                 for attribute in status.modifiers:
                     index.setdefault(attribute, []).append(status)
             self.name_index = names
-            self.rule_states = rules
             self.modifier_index = index
 
     def __setitem__(self, key: int | slice, value: StatusState | Iterable[StatusState]) -> None:
@@ -391,8 +379,6 @@ class StatusList(list):
         if self.modifier_index is not None:
             value.subscribe_modifiers(id(self), weakref.ref(self))
             self.name_index.setdefault(value.name, []).append(value)
-            if value.rules:
-                self.rule_states.append(value)
             for attribute in value.modifiers:
                 self.modifier_index.setdefault(attribute, []).append(value)
 
@@ -478,7 +464,7 @@ class StatusState(SnapshotState):
     __slots__ = ("_modifier_subscribers", "__dict__", "__weakref__")
 
     def __setattr__(self, name: str, value: Any) -> None:
-        if name in {"modifiers", "rules", "name"}:
+        if name in {"modifiers", "name"}:
             for reference in tuple(getattr(self, "_modifier_subscribers", {}).values()):
                 collection = reference()
                 if collection is not None:
@@ -494,7 +480,6 @@ class StatusState(SnapshotState):
             object.__setattr__(self, "_modifier_subscribers", subscribers)
         subscribers[key] = reference
         self.modifiers.subscribers[key] = reference
-        self.rules.subscribers[key] = reference
 
     name: str
     category: str = "中性"
@@ -509,9 +494,6 @@ class StatusState(SnapshotState):
     duration_unit: str = "状态承受者行动"
     action_limits: tuple[str, ...] = ()
     listeners: tuple[Mapping[str, Any], ...] = ()
-    #: 状态自带的**单位级规则**（`规则层.json` 的登记项）：状态在就生效、状态一走就失效。
-    #: 规则本身不走效果管线，所以效果里的「取消 / 转化 / 无效」碰不到它。
-    rules: dict[str, dict[str, Any]] = dataclass_field(default_factory=dict)
     values: dict[str, Any] = dataclass_field(default_factory=dict)
     expire_with_source: bool = False
 
@@ -522,7 +504,7 @@ class StatusState(SnapshotState):
     def from_dict(cls, value: Mapping[str, Any]) -> StatusState:
         allowed = {
             "名称", "类别", "剩余行动", "来源", "来源名称", "来源能力", "构筑实例", "属性", "层数",
-            "层数上限", "持续单位", "行动限制", "监听", "规则", "记录",
+            "层数上限", "持续单位", "行动限制", "监听", "记录",
             "来源退场时移除", "叠加范围", "重复方式", "允许跨构筑", "是否控制", "控制基础命中率",
         }
         unknown = set(value) - allowed
@@ -549,7 +531,6 @@ class StatusState(SnapshotState):
         if cls is not StatusState:
             return cls(**fields)
         fields['modifiers'] = ModifierMap(fields['modifiers'])
-        fields['rules'] = ModifierMap()
         status = cls.__new__(cls)
         status.__dict__.update(fields)
         return status
@@ -572,13 +553,6 @@ class StatusState(SnapshotState):
             "记录": copy_value(self.values),
             "来源退场时移除": self.expire_with_source,
         }
-        # 只有真带规则的状态才多这个键：这条 `to_dict` 会进事件事实（`复制状态` 把状态定义
-        # 整个记进去），多一个恒为空数组的键会让所有战报的摘要漂掉。
-        if self.rules:
-            result["规则"] = [
-                {"名称": name, **dict(rule.get("参数") or {})}
-                for name, rule in self.rules.items()
-            ]
         return result
 
 
@@ -599,8 +573,6 @@ class Skill(SnapshotState):
     tags: tuple[str, ...] = ()
     costs: tuple[Mapping[str, Any], ...] = ()
     disabled: bool = False
-    #: 这一行自己的规则（行级）：`规则名 -> 展开后的规则`，见 `data/战斗/定义/规则层.json`。
-    rules: dict[str, dict[str, Any]] = dataclass_field(default_factory=dict)
     uses: int = 0
     use_limit: int = 0
     cooldown_group: str = ""
@@ -633,7 +605,6 @@ def copy_skill(skill: Skill) -> Skill:
     """
 
     cloned = copy.copy(skill)
-    cloned.rules = copy.deepcopy(skill.rules)
     cloned.temporary_changes = dict(skill.temporary_changes)
     cloned.element_composition = dict(skill.element_composition)
     return cloned
@@ -661,8 +632,6 @@ class Fighter(RuntimeExtensions):
     statuses: list[StatusState] = dataclass_field(default_factory=list)
     skills: list[Skill] = dataclass_field(default_factory=list)
     passives: list[dict[str, Any]] = dataclass_field(default_factory=list)
-    #: 规则层的单位级规则：`规则名 -> 参数`（见 `data/战斗/定义/规则层.json`）。
-    rules: dict[str, dict[str, Any]] = dataclass_field(default_factory=dict)
     cooldowns: dict[str, int] = dataclass_field(default_factory=dict)
     inventory: dict[str, int] = dataclass_field(default_factory=dict)
     inventory_owner_id: str = ""
@@ -705,10 +674,6 @@ class Fighter(RuntimeExtensions):
     growth_applied: dict[str, float] = dataclass_field(default_factory=dict)
     #: 血脉的 DNA（12 位）：从参战者快照带进来，供「行动开始按气血重算血脉」用。
     dna: str = ""
-
-    #: 按拦截点分好的规则表 + 它对应的版本号（见 `mechanics._container_rules`）。
-    rules_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
-    rules_cache_version: int = dataclass_field(default=-1, init=False, repr=False)
 
     def __setattr__(self, name: str, value: Any) -> None:
         if name == "statuses" and not isinstance(value, StatusList):
@@ -897,8 +862,6 @@ class RuntimeCombatantSnapshot:
     group_role: str = "主战者"
     form: str = "本相"
     forms: Mapping[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
-    #: 参战者固有规则（锁定技）：与卡面同一张登记表，装配期并进参战者的规则表。
-    inherent_rules: tuple[Mapping[str, Any], ...] = ()
     #: 计不计胜负（讨伐属从不计）。
     counts_for_victory: bool = True
     #: 血脉的 DNA（12 位）：随快照进战斗。
@@ -1098,8 +1061,7 @@ class BattleContext(RuntimeExtensions):
     node_field_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
     #: `_conditions_allow` 的**条件执行器缓存**：键 `id(条件序列)`，值 `(条件序列, 执行器元组)`。
     #: 条件序列来自装配期冻结的内容，执行器只是它的**纯函数**，整批算一次与逐条现问等价。
-    #: ⚠️ **调用方可能拿到 `context=None`**：规则层有「没有战斗现场也问一遍条件」的用法
-    #: （第 29 步第一次改时就是在这里踩空，被 `tools/全量核对.py` 的「规则层行为」拦下），
+    #: ⚠️ **调用方可能拿到 `context=None`**：没有战斗现场时也要问一遍条件；
     #: 所以读这张表的代码**必须先判空**，没有 context 就退回逐条现算（见 `_conditions_allow`）。
     condition_executor_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
     #: `_execute_mechanism` 的**效果节点解析缓存**：键 `id(效果节点)`，值是 `RuleNode`——
@@ -1121,8 +1083,6 @@ class BattleContext(RuntimeExtensions):
     #: 候选表缓存里那份「按关系判定筛过」的候选表带的就是这个号；派发循环逐候选比一次，
     #: 号一变就退回逐条判定——因为**判定要读 `owner.side`**，而换阵营会重排位次、换表。
     listener_table_version: int = dataclass_field(default=0, init=False, repr=False)
-    #: 状态进出（以及事务回滚）时 +1：`_container_rules` 的规则表缓存按它失效。
-    status_rules_version: int = dataclass_field(default=0, init=False, repr=False)
 
     def __post_init__(self) -> None:
         if not self.left_team:

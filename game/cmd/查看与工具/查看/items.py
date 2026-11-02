@@ -385,19 +385,12 @@ def _generic_lines(fields: Mapping[str, object]) -> tuple[str, ...]:
 
 
 def _race_lines(source: SectionInput) -> tuple[str, ...]:
-    """种族：寿元系数；天生规则已取消。"""
+    """种族：寿元系数。"""
 
     lines = []
     life = source.fields.get("寿元系数")
     if life is not None:
         lines.append(f"寿元系数：×{_display_number(life)}")
-    rules = source.fields.get("天生规则")
-    if isinstance(rules, Sequence) and not isinstance(rules, (str, bytes)):
-        for rule in rules:
-            if isinstance(rule, Mapping):
-                name = str(rule.get("名称") or "").strip()
-                if name:
-                    lines.append(f"•{name}")
     return tuple(lines) if lines else None
 
 

@@ -555,7 +555,6 @@ class CompanionService:
             inventory_owner_id=user_id,
             gender=definition.gender,
             five_elements=dict(instance.five_elements),
-            inherent_rules=self.inherent_rules(instance.companion_id),
             dna=await self._bloodline.companion_dna(instance.companion_id),
             bloodline_disabled=expired,
             growth_base=(
@@ -1756,17 +1755,6 @@ class CompanionService:
             return int(creation.get("初始年龄") or 16)
         except (TypeError, ValueError):
             return 16
-
-    def inherent_rules(self, companion_id: str) -> tuple[Mapping[str, object], ...]:
-        """这名道侣的**天生锁定技**（种族那一层，交给参战者固有规则）。"""
-
-        self._require_initialized()
-        entry = self._races.get(self.race_of(companion_id))
-        if entry is None:
-            raise JsonDataError(f"道侣的种族没有登记：{self.race_of(companion_id)}")
-        return tuple(
-            copy.deepcopy(dict(item)) for item in entry.get("天生规则") or ()
-        )
 
     def _require_initialized(self) -> None:
         if not self._initialized:

@@ -452,28 +452,6 @@ def test_all_miss_aoe_stays_aoe() -> None:
     ) == "aoe"
 
 
-def test_status_transfer_respects_removal_lock() -> None:
-    from types import SimpleNamespace
-
-    from game.core.combat.mechanics import AbilityRuntime
-
-    runtime = object.__new__(AbilityRuntime)
-    status = SimpleNamespace(name="锁定")
-    owner = SimpleNamespace(id="A", statuses=[status])
-    receiver = SimpleNamespace(id="B", statuses=[])
-    source = SimpleNamespace(id="A")
-    context = SimpleNamespace()
-    runtime._select_statuses = lambda *args: [(owner, status)]
-    runtime._select_targets = lambda *args: [receiver]
-    runtime._status_removal_denied = lambda *args: True
-    runtime._mark_listeners_dirty_for_status = lambda *args: None
-    assert not runtime._ability_transfer_status(
-        context, source, receiver, {"状态": {}}, 1.0
-    )
-    assert owner.statuses == [status]
-    assert receiver.statuses == []
-
-
 def test_judgement_override_does_not_cross_sources() -> None:
     import random
     from types import SimpleNamespace

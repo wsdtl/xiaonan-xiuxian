@@ -116,15 +116,6 @@ class CombatService:
             formation_count=self._formation.status().formation_count,
         )
 
-    def rule_layer(self) -> Mapping[str, Mapping[str, object]]:
-        """锁定技登记表（`战斗/定义/规则层.json`）的**公共读口**。
-
-        渲染一张卡的正文要用它——规则段的文字由登记表成句，缺了就只会印「缺少登记表」。
-        查看页、渲染工具、判据都从这里取，免得各自去掏引擎的内部字段。
-        """
-
-        return self._require_engine().catalog.rule_layer
-
     def report_catalog(self) -> BattleReportCatalog:
         """战报展示目录（`战斗/展示/战报.json` 的**公共读口**）。
 
@@ -355,7 +346,6 @@ class CombatService:
             group_role=value.group_role,
             form=value.form,
             forms=copy.deepcopy(dict(value.forms)),
-            inherent_rules=tuple(copy.deepcopy(dict(item)) for item in value.inherent_rules),
             counts_for_victory=value.counts_for_victory,
             tags=tuple(value.tags),
             tactic=tuple(copy.deepcopy(value.tactic)),

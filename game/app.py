@@ -761,7 +761,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
             C.kv("roads", map_overview.road_count),
         )
     )
-    zhongzu = ZhongzuFeature(data, character, combat)
+    zhongzu = ZhongzuFeature(data, character)
     zhongzu.initialize()
     najie = NajieFeature(data, asset)
     najie.initialize()

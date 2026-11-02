@@ -20,7 +20,6 @@ from collections.abc import Iterator, Mapping, Sequence
 import json
 
 from .mechanics import DEFAULT_TARGET_SCOPE
-from .rules import RULE_FIELD, RULE_TEXT_ABILITY
 
 #: 事件名 -> 玩家读的时机短语。事件表里的名字是引擎口径，这里是文本口径。
 EVENT_PHRASES = {
@@ -293,11 +292,8 @@ CONDITION_RENDERERS: dict[str, str] = {
 class CardText:
     """一张卡（或一枚战丹、一条伤势）的规则正文渲染器。"""
 
-    def __init__(self, entity: Mapping[str, object], rule_layer: Mapping[str, object] | None = None) -> None:
+    def __init__(self, entity: Mapping[str, object]) -> None:
         self.entity = entity
-        #: 规则层登记表（`data/战斗/定义/规则层.json`）。规则段必须由它渲染，
-        #: 拿不到就报「缺少登记表」，不悄悄少印一段。
-        self.rule_layer: dict[str, Mapping] = dict(rule_layer or {})
         self.unknown: list[str] = []
         self.counters: dict[str, Mapping] = {}
         self.statuses: dict[str, Mapping] = {}
@@ -378,23 +374,16 @@ class CardText:
         statics = [item for item in abilities if item.get("能力") == "固定属性加成"]
         # 「属性溢出转化」是**装配期**的根能力（不是效果、不进监听），单独成一行。
         converts = [item for item in abilities if item.get("能力") == "属性溢出转化"]
-        rulings_nodes = [item for item in abilities if item.get("能力") == RULE_TEXT_ABILITY]
         others = [
             item
             for item in abilities
             if item.get("能力")
-            not in ("主动技能", "被动技能", "固定属性加成", "属性溢出转化", RULE_TEXT_ABILITY)
+            not in ("主动技能", "被动技能", "固定属性加成", "属性溢出转化")
         ]
         for item in others:
             self._flag("构筑根能力", str(item.get("能力")))
 
         lines: list[str] = []
-        # 锁定技段排在最前、在主动技能之上：它不是效果，是这场战斗里「引擎怎么看这张卡」。
-        # **一条一个 `•`**，四类载体都进这一段（写在哪儿只影响尾注怎么注，见 `_rules`）。
-        rules = self._rules([*rulings_nodes, *actives, *passives])
-        if rules:
-            lines.append("规则：")
-            lines.extend(rules)
         if actives:
             lines.append("主动：")
             for index, skill in enumerate(actives, 1):
@@ -423,91 +412,6 @@ class CardText:
             lines.append("裁定：")
             lines.extend(rulings)
         return tuple(lines)
-
-    def _rules(self, nodes: Sequence[Mapping]) -> list[str]:
-        """锁定技段：**规则文本由登记表渲染，卡面一个字都不手写**。
-
-        这样卡面上的「不可被指定（来源：敌方）」与引擎里真正读的那条规则是同一处声明——
-        手写规则文本迟早会与行为漂开，而这正是负责人最不能接受的那种漂。
-
-        **一条一个 `•`，整段排在主动技能之前**；不管它写在哪儿（根能力 `规则文本`、
-        被动技能行、状态定义、主动技能行），都进这一段。跟谁生灭由**尾注**说清楚：
-        根能力上的不带注（它就是这张卡本身），其余带 `〔随…〕`／`〔主动：…〕`，
-        读者不必猜「这条是一直在，还是跟着某个状态」。
-        """
-
-        lines: list[str] = []
-        seen: set[str] = set()
-        for node, note in self._carried_rules(nodes):
-            if not self.rule_layer:
-                return ["•" + self._flag(RULE_TEXT_ABILITY, "缺少登记表")]
-            entries = node.get(RULE_FIELD)
-            for raw in entries or ():
-                if not isinstance(raw, Mapping):
-                    continue
-                name = str(raw.get("名称") or "").strip()
-                if not name or name in seen:
-                    continue
-                seen.add(name)
-                params = {
-                    str(key): value
-                    for key, value in raw.items()
-                    if key != "名称"
-                }
-                lines.append("•" + self._rule_text(name, params).rstrip("。") + note + "。")
-        return lines
-
-    def _carried_rules(self, nodes: Sequence[Mapping]) -> list[tuple[Mapping, str]]:
-        """把这张卡上**所有**带 `规则[]` 的节点找出来，连同「它跟谁生灭」的尾注。
-
-        递归是必要的：状态定义藏在 `添加状态` 的效果里，位置不固定。`修改战场规则` 的
-        `规则` 是**战场规则本体**（同名不同物），跳过。
-        """
-
-        found: list[tuple[Mapping, str]] = []
-
-        def collect(value: object, note: str) -> None:
-            if isinstance(value, Mapping):
-                if str(value.get("能力") or "") == "修改战场规则":
-                    return
-                entries = value.get(RULE_FIELD)
-                if isinstance(entries, Sequence) and not isinstance(entries, (str, bytes)) and entries:
-                    found.append((value, note))
-                for key, item in value.items():
-                    if key == "状态" and isinstance(item, Mapping):
-                        collect(item, f"〔随[{item.get('名称') or '状态'}]〕")
-                    else:
-                        collect(item, note)
-            elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-                for item in value:
-                    collect(item, note)
-
-        for node in nodes:
-            ability = str(dict(node).get("能力") or "")
-            if ability == RULE_TEXT_ABILITY:
-                note = ""
-            elif ability == "主动技能":
-                note = f"〔主动：{node.get('名称') or '未命名'}〕"
-            elif ability == "被动技能":
-                note = f"〔被动：{node.get('名称') or '未命名'}〕"
-            else:
-                note = ""
-            collect(node, note)
-        return found
-
-    def _rule_text(self, name: str, params: Mapping[str, Any]) -> str:
-        """按登记表的卡面模板拼规则句；参数缺省时回落到登记的默认值。"""
-
-        from .rules import rule_card_text
-
-        definition = dict(self.rule_layer.get(name) or {})
-        declared = dict(definition.get("字段") or {})
-        filled = {
-            str(field): params.get(field, spec.get("默认"))
-            for field, spec in declared.items()
-        }
-        filled = {key: value for key, value in filled.items() if value is not None}
-        return rule_card_text(name, filled, self.rule_layer) + "。"
 
     def _affinity(self, nodes: Sequence[Mapping]) -> list[str]:
         """气机：契合一条，只写固定属性加成，不谈过程。"""
@@ -1539,8 +1443,6 @@ class CardText:
         attributes = holder.get("属性")
         if isinstance(attributes, Mapping) and attributes:
             detail.append(_join([self._attribute_change(key, value) for key, value in attributes.items()]))
-        # 状态自带的锁定技**不印在这句里**：它跟别的锁定技一样，进最前那一段、一条一个 `•`，
-        # 尾注写「〔随[状态名]〕」说清它跟状态生灭（见 `_rules`）。
         return f"{target}获得[{name}]" + (f"（{_join(detail)}）" if detail else "")
 
     def _attribute_change(self, key: object, value: object) -> str:
@@ -2012,25 +1914,19 @@ class CardText:
 
 def render_body(
     entity: Mapping[str, object],
-    rule_layer: Mapping[str, object] | None = None,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """渲染一份实体的规则正文，返回 (行, 未支持项)。
+    """渲染一份实体的规则正文，返回 (行, 未支持项)。"""
 
-    带 `规则文本` 的实体必须把规则层登记表传进来（引擎的 `catalog.rule_layer`）：
-    规则段的文字由登记表渲染，缺了它只会渲染成「缺少登记表」，不会静默少印一段。
-    """
-
-    renderer = CardText(entity, rule_layer)
+    renderer = CardText(entity)
     return renderer.body(), tuple(renderer.unknown)
 
 
 def render_status(
     holder: Mapping[str, object],
-    rule_layer: Mapping[str, object] | None = None,
 ) -> tuple[str, tuple[str, ...]]:
     """把一块状态按「添加状态」原子能力渲染成一句，含持续、属性与层数上限。"""
 
-    renderer = CardText({}, rule_layer)
+    renderer = CardText({})
     line = renderer._ability_add_status(
         {
             "目标": {"能力": "选择目标", "范围": "自身"},
@@ -2042,16 +1938,14 @@ def render_status(
 
 def render_listeners(
     holder: Mapping[str, object],
-    rule_layer: Mapping[str, object] | None = None,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """只渲染一块状态承载的监听节点。
 
     长期伤势的 `战斗状态` 就是这样：`类别 / 剩余行动 / 属性` 由展示层的结构化行负责，
-    真正带时序规则的是 `监听`，按同一套条件/处理/明细措辞写出来。**状态自己带的锁定技
-    也走 `_listener` 那套渲染**，所以登记表要一起传进来（理由同 `render_body`）。
+    真正带时序规则的是 `监听`，按同一套条件/处理/明细措辞写出来。
     """
 
-    renderer = CardText(holder, rule_layer)
+    renderer = CardText(holder)
     lines: list[str] = []
     for node in holder.get("监听") or ():
         if isinstance(node, Mapping) and node.get("能力") == "监听事件":

@@ -105,12 +105,7 @@ class EnemyService:
         return self.status()
 
     def _load_races(self) -> dict[str, Mapping[str, object]]:
-        """种族登记表：**结构**在启动期查死。
-
-        语义（每条天生规则是否登记过、载体对不对、名额够不够、有负面有没有配强正面）由
-        `tools/架构审查/检查规则层.py` 的「种族登记表」那一项查——那里拿得到规则层；这里
-        只保证形状，免得把一份结构都读不通的表带进战斗。
-        """
+        """种族登记表：只查名称与重名。"""
 
         entries = self._data.entities("种族")
         result: dict[str, Mapping[str, object]] = {}
@@ -120,11 +115,6 @@ class EnemyService:
             name = _text(entry.get("名称"), f"{where}.名称")
             if name in result:
                 raise JsonDataError(f"{where}.种族重名：{name}")
-            for rule_index, rule in enumerate(
-                _sequence(entry.get("天生规则") or (), f"{where}.天生规则")
-            ):
-                node = _mapping(rule, f"{where}.天生规则[{rule_index}]")
-                _text(node.get("名称"), f"{where}.天生规则[{rule_index}].名称")
             result[name] = entry
         return result
 
@@ -148,22 +138,6 @@ class EnemyService:
 
         self._require_initialized()
         return self._races
-
-    def inherent_rules(self, race: str) -> tuple[Mapping[str, object], ...]:
-        """某个种族的**天生锁定技**，按「参战者固有规则」的形状交出去。
-
-        种族不挂卡，所以它给的就是 `CombatantSpec.inherent_rules` 那一份（见
-        `data/战斗/说明.md` 第 67 条）：生成参战者的那一侧把它交进战斗即可。
-        """
-
-        self._require_initialized()
-        name = _text(race, "种族")
-        entry = self._races.get(name)
-        if entry is None:
-            raise JsonDataError(f"未登记的种族：{name}")
-        return tuple(
-            copy.deepcopy(dict(item)) for item in entry.get("天生规则") or ()
-        )
 
     def status(self) -> EnemyStatus:
         return EnemyStatus(self._initialized, len(self._definitions))
@@ -440,9 +414,6 @@ class EnemyService:
                         index,
                     )
                 )
-        inherent: tuple[Mapping[str, object], ...] = ()
-        if race:
-            inherent = self.inherent_rules(race)
         combatant = CombatantSpec(
             id=instance_id,
             content_id=str(raw.get("编号") or ""),
@@ -457,7 +428,6 @@ class EnemyService:
             soul=float(attributes["神魂上限"]),
             gender=gender,
             five_elements=generate_five_elements(self._five_element_rules, source),
-            inherent_rules=inherent,
             race_bonus=dict(self._races.get(race, {}).get("天生属性") or {}) if race else {},
         )
         return EnemyInstance(

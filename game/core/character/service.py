@@ -230,18 +230,6 @@ class CharacterService:
         self._require_initialized()
         return self._races_by_id
 
-    def inherent_rules(self, race: str) -> tuple[Mapping[str, object], ...]:
-        """某个种族的**天生锁定技**，按「参战者固有规则」的形状交出去。"""
-
-        self._require_initialized()
-        name = str(race or "").strip()
-        entry = self._races.get(name)
-        if entry is None:
-            raise JsonDataError(f"未登记的种族：{name or '<空>'}")
-        return tuple(
-            copy.deepcopy(dict(item)) for item in entry.get("天生规则") or ()
-        )
-
     def initial_race(self) -> str:
         """没指定种族时用的那一族（人物.json 的 `创建.初始种族`，现在是基准族人族）。"""
 
@@ -657,7 +645,6 @@ class CharacterService:
             inventory_owner_id=profile.user_id,
             gender=profile.gender,
             five_elements=dict(profile.five_elements),
-            inherent_rules=self.inherent_rules(profile.race),
             prepared_statuses=yijing_statuses,
             # 铁律：等级成长那一份 ×（觉醒倍数 + 意境百分比）。觉醒按战斗内气血取，由引擎加。
             growth_base=(
@@ -772,7 +759,7 @@ class CharacterService:
             raise CharacterCultivationError(str(exc)) from exc
         character["等级"] = cultivator_advance.level_after
         character["经验"] = cultivator_advance.experience_after
-        # 种族不再提供成长倍率（种族只留天生规则与寿元系数）：等级成长直接并入，不乘任何倍率。
+        # 种族不再提供成长倍率（种族只留寿元系数）：等级成长直接并入，不乘任何倍率。
         grown = self._growth.cultivator_attribute_growth(cultivator_advance.levels_gained)
         profile = await self.profile(normalized_user_id)
         if profile.dna and not profile.lifespan_full:
@@ -1002,7 +989,7 @@ class CharacterService:
         """把人物换成另一个种族（换种族丹用）。
 
         目标种族必须在登记表里，取不到就报错、不静默；已经长出来的属性**不回溯**（换种族不重算历史成长），
-        但天生规则、卡池来源、寿元系数都是现算的派生值，改完立刻跟着换。
+        但卡池来源、寿元系数都是现算的派生值，改完立刻跟着换。
         """
 
         user, snapshot, character = await self._medicine_state(user_id)

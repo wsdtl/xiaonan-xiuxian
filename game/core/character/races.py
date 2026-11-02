@@ -28,11 +28,6 @@ def load_races(data: JsonDataService) -> dict[str, Mapping[str, object]]:
         name = strict_text(entry.get("名称"), f"{where}.名称")
         if name in result:
             raise JsonDataError(f"{where}.种族重名：{name}")
-        for rule_index, rule in enumerate(
-            sequence(entry.get("天生规则") or (), f"{where}.天生规则")
-        ):
-            node = mapping(rule, f"{where}.天生规则[{rule_index}]")
-            strict_text(node.get("名称"), f"{where}.天生规则[{rule_index}].名称")
         lifespan_factor = entry.get("寿元系数")
         if lifespan_factor is not None:
             try:

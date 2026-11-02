@@ -96,7 +96,6 @@ EXACT: dict[str, str] = {
     "意境": "game.swirl",
     "功法感悟": "game.manual",
     "修行构筑": "game.gear",
-    "天生规则": "game.manual",
     "突破": "game.spark",
     "突破状态": "game.spark",
     "升阶": "game.box",

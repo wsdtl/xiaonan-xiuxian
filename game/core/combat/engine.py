@@ -17,6 +17,7 @@ from .models import (
     RuntimeCombatField,
     RuntimeFormation,
     Skill,
+    StatusState,
     copy_skills,
 )
 
@@ -42,27 +43,6 @@ from .mechanics import AbilityRuntime
 
 #: 递归派发用的进程递归下限：两层链的上限写在数据里，帧数要跟得上（见 `__init__`）。
 RECURSION_LIMIT = 8000
-
-
-def _line_rules(
-    node: Mapping[str, Any],
-    layer: Mapping[str, Mapping[str, Any]],
-    path: str,
-    *,
-    carrier: str = "行",
-) -> dict[str, dict]:
-    """装配一处 `规则[]`；没有就返回空字典。
-
-    载体的名字不决定语义，只决定**这份规则跟谁生灭**：`单位` 跟参战者（写在根能力
-    `规则文本` 或被动技能行上），`行` 跟那一条技能行（写在主动技能行上）。
-    """
-
-    from .rules import RULE_FIELD, parse_rule_entries
-
-    entries = node.get(RULE_FIELD)
-    if not entries:
-        return {}
-    return parse_rule_entries(entries, layer, carrier=carrier, path=path)
 
 
 class BattleEngine(AbilityRuntime):
@@ -202,7 +182,6 @@ class BattleEngine(AbilityRuntime):
         self._assembly_handlers = {
             "装配属性": self._assemble_attributes,
             "属性溢出转化": self._assemble_overflow,
-            "装配规则": self._assemble_rules,
             "装配主动技能": self._assemble_active_skill,
             "装配被动技能": self._assemble_passive_skill,
         }
@@ -693,18 +672,6 @@ class BattleEngine(AbilityRuntime):
             },
         )
         actual_target = context.fighter_by_id(intent.target_id) or target
-        # 规则层：对「不可被指定」的对象，普通攻击的目标决策也要挡住——效果层已经拦过
-        # 一次（`_target_select`），但普攻的伤害不走效果选目标那条路。挡住的方式是
-        # 把这次行动取消（走既有的「行动跳过后」分支），不是让伤害落空：
-        # 前者在战报里读作「他没能出手」，后者读作「打中但没伤害」，那是两回事。
-        if actual_target is not None and self._rules_deny(
-            context,
-            actual_target,
-            "被选为目标",
-            owner=actor,
-            tags=(f"来源关系:{self._source_relation(context, actor, actual_target)}",),
-        ):
-            intent.cancelled = True
         if intent.cancelled or self._action_restricted(context, actor, "行动"):
             context.event(
                 "行动跳过后",
@@ -1224,7 +1191,7 @@ class BattleEngine(AbilityRuntime):
     def _build_fighter(self, snapshot: RuntimeCombatantSnapshot) -> Fighter:
         attributes = self._normalize_attributes(snapshot.attributes)
         attributes["攻击"] = attributes.get("攻击", 0) + float(snapshot.weapon_attack)
-        skills, passives, rules = self._technique_rules(list(snapshot.techniques), attributes)
+        skills, passives = self._technique_rules(list(snapshot.techniques), attributes)
         attributes = self._normalize_attributes(attributes)
         health_max = max(1.0, attributes.get("血气上限", 1))
         spirit_max = max(0.0, attributes.get("精神上限", 0))
@@ -1253,13 +1220,9 @@ class BattleEngine(AbilityRuntime):
                 0,
                 max(0.0, health_max * attributes.get("护盾上限", 0) / 100.0),
             ),
-            statuses=[
-                self._status_with_rules(value, f"{snapshot.name}.战前状态")
-                for value in snapshot.statuses
-            ],
+            statuses=[StatusState.from_dict(value) for value in snapshot.statuses],
             skills=list(skills),
             passives=list(passives),
-            rules=self._inherent_rules(snapshot, dict(rules)),
             cooldowns={str(k): max(0, int(v)) for k, v in snapshot.cooldowns.items()},
             inventory={str(k): max(0, int(v)) for k, v in snapshot.inventory.items()},
             inventory_owner_id=str(snapshot.inventory_owner_id),
@@ -1426,9 +1389,8 @@ class BattleEngine(AbilityRuntime):
                     raise ValueError(f"战斗规格.{field}必须是正整数")
         return profile
 
-    def _technique_rules(self, techniques: tuple[Mapping[str, Any], ...], attributes: dict[str, float]) -> tuple[tuple[Skill, ...], tuple[Skill, ...], dict[str, dict]]:
+    def _technique_rules(self, techniques: tuple[Mapping[str, Any], ...], attributes: dict[str, float]) -> tuple[tuple[Skill, ...], tuple[Skill, ...]]:
         skills, passives = [], []
-        rules: dict[str, dict] = {}
         for instance in sorted(
             techniques, key=lambda value: int(value.get("出生序号", 0))
         ):
@@ -1446,7 +1408,7 @@ class BattleEngine(AbilityRuntime):
                 handler = self._assembly_handlers.get(executor)
                 if handler is None:
                     raise ValueError(f"战斗核心未实现装配执行器：{executor}")
-                handler(instance, index, node, attributes, skills, passives, rules)
+                handler(instance, index, node, attributes, skills, passives)
         skills.sort(key=self._skill_order_key)
         passives.sort(
             key=lambda value: (
@@ -1457,25 +1419,25 @@ class BattleEngine(AbilityRuntime):
                 int(value.get("效果序号", 0)),
             )
         )
-        return tuple(skills), tuple(passives), rules
+        return tuple(skills), tuple(passives)
 
     @staticmethod
-    def _assemble_attributes(instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]], rules: dict) -> None:
-        del index, skills, passives, rules
+    def _assemble_attributes(instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]]) -> None:
+        del index, skills, passives
         multiplier = float(instance.get("威力倍率", 1))
         for key, value in dict(node.get("属性") or {}).items():
             attributes[str(key)] = (
                 attributes.get(str(key), 0) + float(value) * multiplier
             )
 
-    def _assemble_overflow(self, instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]], rules: dict) -> None:
+    def _assemble_overflow(self, instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]]) -> None:
         """把某项属性**超出最高有效值**的那一截，按比例折成另一项属性。
 
         `最高值` 是有效上限不是硬上限（见 `_normalize_attributes`）：暴击率堆到 150，
         100 仍然算暴击，多出来的 50 由这条能力换成别的属性——这就是器律的「换一种兑现方式」。
         """
 
-        del index, skills, passives, rules
+        del index, skills, passives
         source_key = str(node.get("来源属性") or "")
         target_key = str(node.get("目标属性") or "")
         if not source_key or not target_key:
@@ -1494,27 +1456,8 @@ class BattleEngine(AbilityRuntime):
             gained = round(gained / step) * step
         attributes[target_key] = attributes.get(target_key, 0) + gained
 
-    def _assemble_rules(self, instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]], rules: dict) -> None:
-        """装配卡面的规则文本：`规则[]` 里的每条都要是登记过的单位级规则。
-
-        参数与条件在装配期就校验完（对着登记表展开），所以重复声明、未登记规则、
-        未声明参数、越界取值都会在这里直接报错，不会带进战斗。
-        """
-
-        del index, attributes, skills, passives
-        from .rules import RULE_FIELD, RULE_TEXT_ABILITY, parse_rule_entries
-
-        source_name = str(instance.get("功法") or instance.get("名称") or "能力")
-        parsed = parse_rule_entries(
-            node.get(RULE_FIELD),
-            self.catalog.rule_layer,
-            carrier="单位",
-            path=f"{source_name}.{RULE_TEXT_ABILITY}.{RULE_FIELD}",
-        )
-        rules.update(parsed)
-
-    def _assemble_active_skill(self, instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]], rules: dict) -> None:
-        del attributes, passives, rules
+    def _assemble_active_skill(self, instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]]) -> None:
+        del attributes, passives
         source_name = str(instance.get("功法") or instance.get("名称") or "能力")
         source_id = str(instance.get("编号") or source_name)
         skills.append(
@@ -1536,35 +1479,19 @@ class BattleEngine(AbilityRuntime):
                 use_limit=max(0, int(node.get("使用次数", 0))),
                 cooldown_group=str(node.get("共享冷却") or ""),
                 rollback_on_failure=bool(node.get("失败时回滚", False)),
-                rules=_line_rules(node, self.catalog.rule_layer, f"{source_name}.规则"),
                 element_composition=copy_definition(
                     dict(node.get("属性构成") or instance.get("属性构成") or {"无相": 100})
                 ),
             )
         )
 
-    def _assemble_passive_skill(self, instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]], rules: dict) -> None:
-        """装配一条被动；被动行上还能挂**单位级规则**（锁定技的第二种写法）。
-
-        被动行是锁定技最自然的落脚处之一：规则跟着这条被动一起进战斗，效果管线里的
-        取消 / 转化 / 无效都碰不到它。规则并进参战者的规则表，与写在 `规则文本` 上的完全
-        等价——**写在哪只影响正文印在哪，不影响语义**。
-        """
+    def _assemble_passive_skill(self, instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]]) -> None:
+        """装配一条被动。"""
 
         del attributes, skills
         source_name = str(instance.get("功法") or instance.get("名称") or "能力")
         source_id = str(instance.get("编号") or source_name)
         born_order = int(instance.get("出生序号", 0))
-        parsed = _line_rules(
-            node,
-            self.catalog.rule_layer,
-            f"{source_name}.{node.get('名称') or '被动技能'}.规则",
-            carrier="单位",
-        )
-        for rule_name, rule in parsed.items():
-            if rule_name in rules:
-                raise ValueError(f"同一条单位级规则在一张卡里写了两遍：{rule_name}")
-            rules[rule_name] = rule
         for effect_index, raw in enumerate(node.get("效果") or ()):
             passives.append(
                 {
@@ -1584,28 +1511,6 @@ class BattleEngine(AbilityRuntime):
                     "节点": copy_definition(dict(raw)),
                 }
             )
-
-    def _inherent_rules(self, snapshot: RuntimeCombatantSnapshot, rules: dict) -> dict:
-        """把**参战者固有规则**并进规则表（种族一类「天生如此」的锁定技走这里）。
-
-        与卡面根能力、被动行、状态定义同一张登记表、同一个合并口径；同一张卡或同一个
-        参战者身上写了两遍同名规则，当场报错（不挑一张悄悄用）。
-        """
-
-        entries = getattr(snapshot, "inherent_rules", ())
-        if not entries:
-            return rules
-        parsed = _line_rules(
-            {"规则": list(entries)},
-            self.catalog.rule_layer,
-            f"{snapshot.name}.固有规则",
-            carrier="单位",
-        )
-        for rule_name, rule in parsed.items():
-            if rule_name in rules:
-                raise ValueError(f"同一条单位级规则在一个参战者身上写了两遍：{rule_name}")
-            rules[rule_name] = rule
-        return rules
 
     def _normalize_attributes(self, values: Mapping[str, float]) -> dict[str, float]:
         result = {}
@@ -1970,27 +1875,10 @@ class BattleEngine(AbilityRuntime):
         return True
 
     def _action_restricted(self, context: BattleContext, fighter: Fighter, action: str) -> bool:
-        """这条状态限制得住这次行动吗；**限制也要先过锁定技那一关**。
-
-        `行动被限制` 拦截点问被限制的那个单位：锁定技拒绝时，这条限制对这一位不成立。
-        限制的「来源关系」按**限制是谁挂的**算，所以「不受敌方限制」与「不受任何限制」
-        是两条不同的写法。
-        """
+        """这条状态限制得住这次行动吗。"""
 
         for status in fighter.statuses:
             if "行动" not in status.action_limits and action not in status.action_limits:
-                continue
-            source = context.fighter_by_id(status.source)
-            if self._rules_deny(
-                context,
-                fighter,
-                "行动被限制",
-                owner=source,
-                tags=(
-                    f"限制:{action}",
-                    f"来源关系:{self._source_relation(context, source, fighter)}",
-                ),
-            ):
                 continue
             return True
         return False
@@ -2347,22 +2235,15 @@ class BattleEngine(AbilityRuntime):
     def _advance_lifecycles(self, context: BattleContext, actor: Fighter) -> None:
         kept = []
         dropped_with_listeners = False
-        dropped_with_rules = False
         for status in actor.statuses:
             if status.duration_unit == "状态承受者行动":
                 status.remaining_turns -= 1
             if status.remaining_turns > 0 or status.duration_unit == "整场战斗":
                 kept.append(status)
                 continue
-            # 锁定技：状态被移除（原因「到期」）——拒绝时这条状态**不到期**，续上一格再看。
-            if self._status_removal_denied(context, actor, status, "到期", actor):
-                status.remaining_turns = 1
-                kept.append(status)
-                continue
             # 监听表只装监听节点：掉的是没挂监听的状态，表不用重编（见
             # `AbilityRuntime._mark_listeners_dirty_for_status`）。
             dropped_with_listeners = dropped_with_listeners or bool(status.listeners)
-            dropped_with_rules = dropped_with_rules or bool(status.rules)
             context.event(
                 "移除状态后",
                 actor,
@@ -2372,11 +2253,6 @@ class BattleEngine(AbilityRuntime):
             )
         if dropped_with_listeners:
             context.mark_listener_index_dirty()
-        if dropped_with_rules:
-            # 掉了状态：规则表缓存的依据变了（见 `_container_rules`）。
-            context.status_rules_version = (
-                int(getattr(context, "status_rules_version", 0)) + 1
-            )
         actor.statuses = kept
 
     def _use_medicine(self, context: BattleContext, fighter: Fighter) -> None:

@@ -110,7 +110,7 @@ class ItemInspectionFeature:
         previews = await self._grade_previews(detail, requested, held, user_id)
         rendered = (
             *self._breakthrough_realm_lines(detail),
-            *_rendered_lines(detail, self._combat.rule_layer()),
+            *_rendered_lines(detail),
         )
         if detail.section == "血脉" and detail.fields.get("能觉醒"):
             rendered = (*rendered, *self._awakening_lines())
@@ -161,7 +161,7 @@ class ItemInspectionFeature:
             scaled = replace(detail, fields=MappingProxyType(fields))
             rendered = (
                 *self._breakthrough_realm_lines(scaled),
-                *_rendered_lines(scaled, self._combat.rule_layer()),
+                *_rendered_lines(scaled),
             )
             extra: tuple[str, ...] = ()
             if detail.section == "阵法":
@@ -209,7 +209,7 @@ class ItemInspectionFeature:
             if not isinstance(node, Mapping):
                 continue
             rendered, _unknown = render_listeners(
-                {"监听": [node]}, self._combat.rule_layer()
+                {"监听": [node]}
             )
             if rendered:
                 if lines:
@@ -679,17 +679,16 @@ _ABILITY_TREE_SECTIONS = frozenset(
 )
 
 
-def _rendered_lines(detail: ItemDetail, rule_layer: Mapping[str, object]) -> tuple[str, ...]:
+def _rendered_lines(detail: ItemDetail) -> tuple[str, ...]:
     """按领域把能力树渲染成规则正文。
 
     放在玩法层而不是命令层：渲染器是战斗核心的公共能力，而命令层不得导入核心服务。
-    命令层只决定这些行**显示在哪**，不决定它们**怎么写**。登记表从战斗核心的公共读口取
-    ——锁定技的句子由它成句，缺了就只会印「缺少登记表」。
+    命令层只决定这些行**显示在哪**，不决定它们**怎么写**。
     """
 
     section = detail.section
     if section in _ABILITY_TREE_SECTIONS:
-        return tuple(render_body(detail.fields, rule_layer)[0])
+        return tuple(render_body(detail.fields)[0])
     if section == "伤势":
         state = detail.fields.get("战斗状态")
         if isinstance(state, Mapping):
@@ -698,8 +697,8 @@ def _rendered_lines(detail: ItemDetail, rule_layer: Mapping[str, object]) -> tup
             stacking = detail.fields.get("叠加")
             if isinstance(stacking, Mapping) and "层数上限" in stacking:
                 merged["层数上限"] = stacking["层数上限"]
-            lines = [render_status(merged, rule_layer)[0]]
-            lines.extend(render_listeners(merged, rule_layer)[0])
+            lines = [render_status(merged)[0]]
+            lines.extend(render_listeners(merged)[0])
             return tuple(lines)
     return ()
 

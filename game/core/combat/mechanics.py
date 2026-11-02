@@ -72,8 +72,8 @@ _SCOPE_SELECTORS: Mapping[str, dict[str, Any]] = {
 #: 「只有 `范围`（外加可选的 `能力`）」的 selector——`_target_select` 走**快路**的判据。
 #:
 #: 这种 selector 后面那六个字段（`生存状态` / `排除自身` / `身份` / `对象类型` / `拥有状态` /
-#: `排序`）全是缺省值，而缺省只做两件事——「存活」与「非构造物」——再加规则层那一问；快路就按
-#: 那三件事算，省掉六趟 `selector.get`、五次 `str()`、四次列表重建与 `排序 / 数量` 的取值切片。
+#: `排序`）全是缺省值，而缺省只做两件事——「存活」与「非构造物」；快路就按那两件事算，
+#: 省掉六趟 `selector.get`、五次 `str()`、四次列表重建与 `排序 / 数量` 的取值切片。
 #: `_SCOPE_SELECTORS` 里那些对象就是这一形态；「选择目标」的完整写法会先过 `parse_node`，
 #: 到 `_target_select` 时已经是另一份 `dict`，不会误判。
 #:
@@ -717,9 +717,9 @@ class AbilityRuntime(ChainRuntime):
     #: 回滚点里按「列表浅拷」处理的字段。
     _SNAPSHOT_LISTS = ("passives", "tactic")
     _SNAPSHOT_CONTAINERS = frozenset((*_SNAPSHOT_DICTS, *_SNAPSHOT_LISTS,
-                                    "statuses", "skills", "base_form_skills", "tags", "rules"))
+                                    "statuses", "skills", "base_form_skills", "tags"))
     _SNAPSHOT_SCALAR_FIELDS = tuple(filterfalse(
-        (_SNAPSHOT_CONTAINERS | {"rules_cache"}).__contains__, Fighter.__slots__
+        _SNAPSHOT_CONTAINERS.__contains__, Fighter.__slots__
     ))
     _SNAPSHOT_SCALAR_GETTER = attrgetter(*_SNAPSHOT_SCALAR_FIELDS)
 
@@ -745,8 +745,6 @@ class AbilityRuntime(ChainRuntime):
             # 恢复时仍跳过原来的可变值。规则缓存通常是字典，不额外保留它。
             scalars = dict(zip(AbilityRuntime._SNAPSHOT_SCALAR_FIELDS,
                                AbilityRuntime._SNAPSHOT_SCALAR_GETTER(fighter)))
-            if not isinstance(fighter.rules_cache, (dict, list, set)):
-                scalars['rules_cache'] = fighter.rules_cache
             scalars.update({key: value for key, value in fighter.__dict__.items()
                             if key not in AbilityRuntime._SNAPSHOT_CONTAINERS
                             and not isinstance(value, (dict, list, set))})
@@ -832,8 +830,6 @@ class AbilityRuntime(ChainRuntime):
         context.action_intent = copy.deepcopy(snapshot["action_intent"])
         context.last_result = copy.deepcopy(snapshot["last_result"])
         context.triggered_skill_depth = snapshot["triggered_skill_depth"]
-        # 回滚会换掉身上的状态（规则表缓存的依据），版本号推一格让缓存整体作废。
-        context.status_rules_version = int(getattr(context, "status_rules_version", 0)) + 1
         for saved in snapshot["frames"]:
             frame = saved["frame"]
             for key in ("kind", "source", "target", "cancelled", "transformed_kind", "original_kind"):
@@ -846,15 +842,8 @@ class AbilityRuntime(ChainRuntime):
         return True
 
     def _mark_listeners_dirty_for_status(self, context: BattleContext, status: StatusState) -> None:
-        """状态上的监听与锁定技都跟着状态生灭：在这里统一把版本号推一格。
+        """状态上的监听跟着状态生灭：挂了监听才需要重编监听表。"""
 
-        - 监听：只有真挂了 `监听` 的状态才需要重编监听表（没有监听的状态对表没有贡献）；
-        - 锁定技：只有状态携带规则才推一格；无规则状态不改变规则集合。
-          回滚会替换状态对象，因此仍整体作废规则缓存。
-        """
-
-        if status.rules:
-            context.status_rules_version = int(getattr(context, "status_rules_version", 0)) + 1
         if status.listeners:
             context.mark_listener_index_dirty()
 
@@ -1720,8 +1709,8 @@ class AbilityRuntime(ChainRuntime):
     def _conditions_allow(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, conditions: Sequence[Mapping[str, Any]], event_amount: float, event_values: Mapping[str, Any], tags: Iterable[str]) -> bool:
         """这一串条件是否**全部成立**；**空条件恒成立**。
 
-        调用方**先看有没有条件再来问**（`_ability_conditional` / `_dispatch_event` /
-        `_rules_denied_rule` 三处都是这个写法）：空条件时这次调用，连同三个实参的求值
+        调用方**先看有没有条件再来问**（`_ability_conditional` / `_dispatch_event`
+        两处都是这个写法）：空条件时这次调用，连同三个实参的求值
         （`frame.amount` 是 property、`tuple(frame.tags)` 要现造元组、`dict(values or {})`
         要现拷一份）全都是白付的。实测一场 **21.7 万次调用里 80.6% 是空条件**——循环体一次都不进。
         所以「空条件返回真」在这里只是兜底，热路径不该走到它。
@@ -1733,10 +1722,8 @@ class AbilityRuntime(ChainRuntime):
         # 身份缓存）。整批算一次、按序列身份缓存（核 `is` + 核长度兜底），省掉每个条件节点一次
         # `parse_node` 调用——实测这一处 **14,569 次 / 7.1 ms**。交给判定器的仍是自己那份拷贝。
         #
-        # **`context` 可能是 `None`**：规则层有「没有战斗现场也问一遍条件」的用法（第 29 步
-        # 第一次改时正是踩在这里：`AttributeError: 'NoneType' object has no attribute
-        # 'condition_executor_cache'`，被 `tools/全量核对.py` 的「规则层行为」当场拦下）。
-        # 没有 context 就没有地方存缓存，退回逐条现算——语义一字不差。
+        # **`context` 可能是 `None`**：没有战斗现场时也要问一遍条件。没有 context 就没有
+        # 地方存缓存，退回逐条现算——语义一字不差。
         plan = None
         if context is not None:
             cached = context.condition_executor_cache.get(id(conditions))
@@ -1907,11 +1894,6 @@ class AbilityRuntime(ChainRuntime):
                     selected = destinations[0]
             elif context is None or target is None:
                 self._select_targets(context, source, target, None)
-            else:
-                rules = (target.rules_cache if target.rules_cache_version == context.status_rules_version
-                         else self._container_rules(target, context))
-                if rules.get("被选为目标"):
-                    self._select_targets(context, source, target, None)
             value = read(context, source, selected, amount, values)
             if numeric_bounds and type(value) in (int, float):
                 value = float(value) * percent / 100.0
@@ -2245,19 +2227,6 @@ class AbilityRuntime(ChainRuntime):
             before, _ = self._resource_values(destination, resource)
             frame = self._dispatch_event(context, kind="资源消耗前", source=source, target=destination, amount=amount, values={"资源": resource, "变化前数值": before}, tags=("消耗", resource))
             destination = frame.target
-            # 锁定技：`资源被消耗` 拦截点——问**被扣资源的那个单位**。
-            if self._rules_deny(
-                context,
-                destination,
-                "资源被消耗",
-                owner=source,
-                tags=(
-                    "方式:消耗",
-                    f"资源:{resource}",
-                    f"来源关系:{self._source_relation(context, source, destination)}",
-                ),
-            ):
-                return False
             before, _ = self._resource_values(destination, resource)
             if frame.cancelled or (before < frame.amount and effect.get("不足时是否失败", True)):
                 return False
@@ -2329,36 +2298,8 @@ class AbilityRuntime(ChainRuntime):
             definition = cached[1]()
             frame = self._dispatch_event(context, kind="添加状态前", source=source, target=destination, values={"状态": definition.get("名称", ""), "状态定义": definition})
             destination = frame.target
-            failure = ""
+            failure = "被取消" if frame.cancelled else ""
             is_control = bool(definition.get("是否控制", False)) or "控制" in frame.tags
-            # 锁定技：`状态被添加` 拦截点——问**被打上的那个单位**。请求摊成四类标签
-            # （状态名 / 类别 / 是不是控制 / 来源关系），所以「不受控制」「不吃负面状态」
-            # 「只不受某一条」都能用现成的条件原子写，不必给引擎加词汇。
-            # **拒绝时的说法由登记表给**（规则的 `原因`），所以写法迁移不改战报措辞。
-            version = int(getattr(context, "status_rules_version", 0))
-            target_rules = (
-                destination.rules_cache.get("状态被添加")
-                if destination.rules_cache_version == version
-                else self._container_rules(destination, context).get("状态被添加")
-            )
-            refused = None
-            if target_rules:
-                refused = self._rules_denied_rule(
-                    context,
-                    destination,
-                    "状态被添加",
-                    owner=source,
-                    tags=(
-                        f"状态:{str(definition.get('名称') or '')}",
-                        f"类别:{str(definition.get('类别') or '中性')}",
-                        f"控制:{'真' if is_control else '假'}",
-                        f"来源关系:{self._source_relation(context, source, destination)}",
-                    ),
-                )
-            if frame.cancelled:
-                failure = "被取消"
-            elif refused is not None:
-                failure = str(refused.get("原因") or "状态免疫")
             if not failure and is_control:
                 control_limit = int(destination.battle_profile.get("同时承受控制上限", 0))
                 if control_limit:
@@ -2392,7 +2333,7 @@ class AbilityRuntime(ChainRuntime):
             if template is not None and template[0] is original and template[1] == definition and same_definition(template[1], definition):
                 fields = template[2]
             else:
-                status = self._status_with_rules(definition, f"{context.current_ability}.状态")
+                status = StatusState.from_dict(definition)
                 fields = status.__dict__ if type(status) is StatusState else {
                     key: getattr(status, key) for key in ('name', 'build_instance', 'stacks', 'remaining_turns')
                 }
@@ -2425,7 +2366,6 @@ class AbilityRuntime(ChainRuntime):
                     status = StatusState.__new__(StatusState)
                     fields = fields.copy()
                     fields['modifiers'] = ModifierMap(fields['modifiers'])
-                    fields['rules'] = ModifierMap(copy_value(dict(fields['rules'])))
                     fields['values'] = copy_value(fields['values'])
                     fields['listeners'] = tuple(copy_value(item) for item in fields['listeners'])
                     status.__dict__.update(fields)
@@ -2480,9 +2420,6 @@ class AbilityRuntime(ChainRuntime):
                 for status in matched:
                     status.stacks -= consume
                     if status.stacks <= 0 and status in target.statuses:
-                        # 锁定技：状态被移除（原因「消耗」）——拒绝时状态反应吃不掉它。
-                        if self._status_removal_denied(context, target, status, "消耗", source):
-                            continue
                         target.statuses.remove(status)
                         self._mark_listeners_dirty_for_status(context, status)
                 generated = reaction.get("生成状态")
@@ -2492,9 +2429,7 @@ class AbilityRuntime(ChainRuntime):
                     value["来源名称"] = source.name
                     value["来源能力"] = context.current_ability
                     value["构筑实例"] = self._build_instance(context, value)
-                    generated_status = self._status_with_rules(
-                        value, f"{context.current_ability}.生成状态"
-                    )
+                    generated_status = StatusState.from_dict(value)
                     target.statuses.append(generated_status)
                     self._mark_listeners_dirty_for_status(context, generated_status)
                 self._run_effects(context, source, target, reaction.get("效果") or (), multiplier)
@@ -2554,28 +2489,6 @@ class AbilityRuntime(ChainRuntime):
             result.extend((fighter, status) for status in self._matching_statuses(context, fighter, value))
         return result
 
-    def _status_removal_denied(
-        self, context: BattleContext, owner: Fighter, status: str, reason: str, source: Fighter
-    ) -> bool:
-        """锁定技：`状态被移除` 拦截点——问**状态挂着的那个单位**。
-
-        `原因` 分四类：`清除`（有人主动清）、`消耗`（状态反应吃掉）、`到期`（自然走完）、
-        `来源退场`（挂它的那位没了）。于是「治不好」「不腐」「诅咒摘不掉」都写得出来。
-        """
-
-        return self._rules_deny(
-            context,
-            owner,
-            "状态被移除",
-            owner=source,
-            tags=(
-                f"状态:{status.name}",
-                f"类别:{status.category}",
-                f"原因:{reason}",
-                f"来源关系:{self._source_relation(context, source, owner)}",
-            ),
-        )
-
     def _ability_remove_status(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
         del multiplier
         pairs = self._select_statuses(context, source, target, effect.get("状态"))
@@ -2583,9 +2496,6 @@ class AbilityRuntime(ChainRuntime):
         for owner, status in pairs:
             frame = self._dispatch_event(context, kind="移除状态前", source=source, target=owner, values={"状态": status.name, "状态层数": status.stacks})
             if frame.cancelled:
-                continue
-            # 锁定技：状态被移除——拒绝时这一次清除不发生（状态还在）。
-            if self._status_removal_denied(context, owner, status, "清除", source):
                 continue
             if status in owner.statuses:
                 owner.statuses.remove(status)
@@ -2616,10 +2526,8 @@ class AbilityRuntime(ChainRuntime):
             else:
                 status.stacks = min(status.max_stacks, before + amount)
             if status.stacks <= 0 and status in owner.statuses:
-                # 锁定技：状态被移除（原因「消耗」）——拒绝时状态留着，层数按 0 记。
-                if not self._status_removal_denied(context, owner, status, "消耗", source):
-                    owner.statuses.remove(status)
-                    self._mark_listeners_dirty_for_status(context, status)
+                owner.statuses.remove(status)
+                self._mark_listeners_dirty_for_status(context, status)
             self._dispatch_event(context, kind="状态层数变化后", source=source, target=owner, values={"状态": status.name, "变化前数值": before, "变化后数值": status.stacks})
         return True
 
@@ -2677,9 +2585,6 @@ class AbilityRuntime(ChainRuntime):
             return False
         moved = False
         for owner, status in pairs:
-            # 状态转移也是一次「被移除」：锁定技必须能拒绝。
-            if self._status_removal_denied(context, owner, status, "转移", source):
-                continue
             if status not in owner.statuses:
                 continue
             owner.statuses.remove(status)
@@ -2693,20 +2598,6 @@ class AbilityRuntime(ChainRuntime):
         mode = str(effect.get("方式") or "增加")
         changed = False
         for destination in self._select_targets(context, source, target, effect.get("目标")):
-            # 规则层：`行动条被改写` 拦截点。挡的是这一次改写，不是「这个人不许被推」。
-            if self._rules_deny(
-                context,
-                destination,
-                "行动条被改写",
-                owner=source,
-                tags=(
-                    f"方式:{mode}",
-                    f"来源关系:{self._source_relation(context, source, destination)}",
-                ),
-                values={"数值": amount * 100},
-                amount=amount * 100,
-            ):
-                continue
             # 星铁式语义：`减少` 是**拉条**（提前，行动条往前推）；`增加` 是**推条**
             # （延后，累积器模型里没有「负数」，所以记到 `action_delay` 上）。
             if mode == "增加":
@@ -2993,30 +2884,9 @@ class AbilityRuntime(ChainRuntime):
             changed = True
         return changed
 
-    def _event_rewrite_denied(self, context: BattleContext, frame: EventFrame, kind: str) -> bool:
-        """规则层：`事件被改写` 拦截点——问**这件事的承受者**愿不愿意被改写。
-
-        语义是「关于我的事件不能被取消/转化/改数值」，所以问的是 `frame.target`，
-        请求编码成标签 `改写:取消`、`改写:转化`、`改写:数值`、`改写:目标`、`改写:标签`。
-        """
-
-        if frame is None or frame.target is None:
-            return False
-        return self._rules_deny(
-            context,
-            frame.target,
-            "事件被改写",
-            owner=frame.target,
-            tags=(f"改写:{kind}",),
-            values=dict(frame.facts or {}),
-            amount=float(frame.amount or 0.0),
-        )
-
     def _ability_modify_event_value(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
         frame = self._current_event(context)
         if not self._event_mutation_allowed(frame, "当前数值"):
-            return False
-        if self._event_rewrite_denied(context, frame, "数值"):
             return False
         amount = self._resolve_value(context, effect.get("数值"), source, target, kwargs.get("event_amount", frame.amount), frame.facts) * multiplier
         mode = str(effect.get("方式") or "设置")
@@ -3027,8 +2897,6 @@ class AbilityRuntime(ChainRuntime):
         del multiplier
         frame = self._current_event(context)
         if not self._event_mutation_allowed(frame, "目标"):
-            return False
-        if self._event_rewrite_denied(context, frame, "目标"):
             return False
         values = self._select_targets(context, source, target, effect.get("目标"))
         if not values:
@@ -3042,8 +2910,6 @@ class AbilityRuntime(ChainRuntime):
         frame = self._current_event(context)
         if not self._event_mutation_allowed(frame, "事件标签"):
             return False
-        if self._event_rewrite_denied(context, frame, "事件标签"):
-            return False
         values = {str(value) for value in effect.get("事件标签") or ()}
         mode = str(effect.get("方式") or "添加")
         frame.tags = values if mode == "设置" else frame.tags - values if mode == "移除" else frame.tags | values
@@ -3054,8 +2920,6 @@ class AbilityRuntime(ChainRuntime):
         del source, target, effect, multiplier
         frame = self._current_event(context)
         if not self._event_mutation_allowed(frame, "取消"):
-            return False
-        if self._event_rewrite_denied(context, frame, "取消"):
             return False
         frame.cancelled = True
         frame.facts["已取消"] = True
@@ -3212,8 +3076,6 @@ class AbilityRuntime(ChainRuntime):
         # 战斗炸掉。与「事件链到顶不再往下触发」同一口径。
         if not self._event_mutation_allowed(frame, "类型"):
             return False
-        if self._event_rewrite_denied(context, frame, "转化"):
-            return False
         transformable = self._transformable_events()
         if frame.kind not in transformable or destination not in transformable:
             self._refuse_event_mutation(frame, f"{frame.kind} 不能转化为 {destination}")
@@ -3303,18 +3165,6 @@ class AbilityRuntime(ChainRuntime):
             definition = dict(effect.get("定义") or fighter.forms.get(name) or {})
             if not name or fighter.form == name:
                 continue
-            # 锁定技：`形态被切换` 拦截点——问**要被切形态的那个单位**。
-            if self._rules_deny(
-                context,
-                fighter,
-                "形态被切换",
-                owner=source,
-                tags=(
-                    f"形态:{name}",
-                    f"来源关系:{self._source_relation(context, source, fighter)}",
-                ),
-            ):
-                continue
             before = fighter.form
             for key, value in fighter.form_modifiers.items():
                 fighter.attributes[key] = fighter.attributes.get(key, 0.0) - value
@@ -3350,9 +3200,6 @@ class AbilityRuntime(ChainRuntime):
         for fighter in context.fighters:
             expired = [status for status in fighter.statuses if status.expire_with_source and status.source == source.id]
             for status in expired:
-                # 锁定技：状态被移除（原因「来源退场」）——拒绝时这条状态不跟着走。
-                if self._status_removal_denied(context, fighter, status, "来源退场", source):
-                    continue
                 fighter.statuses.remove(status)
                 self._mark_listeners_dirty_for_status(context, status)
                 self._dispatch_event(
@@ -3385,18 +3232,6 @@ class AbilityRuntime(ChainRuntime):
             return False
         destination = values[0]
         field = str(effect.get("字段") or "阵营")
-        # 锁定技：`归属被修改` 拦截点——问**被改归属的那个单位**。
-        if self._rules_deny(
-            context,
-            destination,
-            "归属被修改",
-            owner=source,
-            tags=(
-                f"字段:{field}",
-                f"来源关系:{self._source_relation(context, source, destination)}",
-            ),
-        ):
-            return False
         if field == "阵营":
             new_side = source.side if str(effect.get("阵营") or "己方") == "己方" else 1 - source.side
             if destination.side != new_side:
@@ -3486,7 +3321,7 @@ class AbilityRuntime(ChainRuntime):
             # 与 `_execute_mechanism` / 目标解析两处同一手法：先按对象身份查一次缓存，省掉
             # `parse_node` 的**调用开销**（这一处实测 7,583 次调用里 6,591 次命中）。取值算子里
             # 只有带「能力」的 Mapping 才走解析，`value` 来自装配期冻结的内容、一场里不换。
-            # **`context` 可能为 `None`**（规则层那类「没有战斗现场也要算一遍」的用法），
+            # **`context` 可能为 `None`**（没有战斗现场也要算一遍），
             # 所以先判空、没有现场就退回 `parse_node`——语义一字不差；交给处理器的仍是 `dict(value)` 副本。
             node = context.ability_node_cache.get(id(value)) if context is not None else None
             if node is None or node.values is not value:
@@ -3519,16 +3354,6 @@ class AbilityRuntime(ChainRuntime):
             selected = destinations[0]
         elif context is None or target is None:
             self._select_targets(context, source, target, None)
-        else:
-            version = context.status_rules_version
-            if target.rules_cache_version == version:
-                has_selection_rule = bool(target.rules_cache.get("被选为目标"))
-            else:
-                has_selection_rule = bool(
-                    self._container_rules(target, context).get("被选为目标")
-                )
-            if has_selection_rule:
-                self._select_targets(context, source, target, None)
         if origin == "固定值":
             value: Any = node.get("固定值", 0)
         elif origin in {"自身属性", "效果来源属性"}:
@@ -3617,146 +3442,6 @@ class AbilityRuntime(ChainRuntime):
             return 0.0
         return {"总和": sum(data), "最小": min(data), "最大": max(data), "平均": sum(data) / len(data), "不同值数量": float(len(set(data)))}.get(mode, 0.0)
 
-    def _status_with_rules(self, definition: Mapping[str, Any], path: str) -> StatusState:
-        """把状态定义里的 `规则[]` 一并解析，再建 `StatusState`。
-
-        状态是**锁定技在内容里的第三种写法**：作者把单位级规则写在状态定义里，状态挂上就生效、
-        状态一没就失效（规则本身仍不进效果管线）。解析放在这里而不是模型里，是因为
-        只有运行期拿得到规则层登记表与报错路径。
-        """
-
-        from .models import StatusState
-        from .rules import RULE_FIELD, parse_rule_entries
-
-        entries = definition.get(RULE_FIELD)
-        rules = (
-            parse_rule_entries(
-                entries,
-                self.catalog.rule_layer,
-                carrier="单位",
-                path=path,
-            )
-            if entries
-            else {}
-        )
-        status = StatusState.from_dict(definition)
-        if rules:
-            status.rules.update(rules)
-        return status
-
-    def _source_relation(self, context: BattleContext | None, source: Fighter | None, candidate: Fighter) -> str:
-        """规则里的 `来源关系` 看的是「谁在动手」，所以只分自身 / 己方 / 敌方。"""
-
-        if source is None or candidate is None:
-            return "任意"
-        if source is candidate:
-            return "自身"
-        return "己方" if source.side == candidate.side else "敌方"
-
-    def _rules_deny(
-        self,
-        context: BattleContext | None,
-        container: Fighter | Skill,
-        point: str,
-        *,
-        owner: Fighter | None=None,
-        tags: tuple = (),
-        values: Mapping[str, Any] | None=None,
-        amount: float = 0.0,
-    ) -> bool:
-        """问一个载体的规则：这次改写/选定被拒绝了吗（只看结论）。"""
-
-        return (
-            self._rules_denied_rule(
-                context,
-                container,
-                point,
-                owner=owner,
-                tags=tags,
-                values=values,
-                amount=amount,
-            )
-            is not None
-        )
-
-    def _container_rules(self, container: Fighter | Skill, context: BattleContext | None) -> dict[str, tuple]:
-        """按拦截点分好的规则表，**带版本号记忆化**。
-
-        规则来自两处：载体自己带的（装配期定死）、在场状态带的（跟状态生灭）。以前每次问都
-        要把身上每个状态扫一遍再排序——实战里 7.6 万次调用、占了一成多时间。现在按
-        `context.status_rules_version` 缓存：状态一进出（或回滚）版本号上加一，缓存作废。
-
-        键是**载体对象自己**（修士或技能行），所以技能行那份也一并享受。
-        """
-
-        version = int(getattr(context, "status_rules_version", 0))
-        if getattr(container, "rules_cache_version", -1) == version:
-            return container.rules_cache
-        built: dict[str, list] = {}
-        for rule in (getattr(container, "rules", None) or {}).values():
-            built.setdefault(str(rule.get("拦截点") or ""), []).append(rule)
-        statuses = getattr(container, "statuses", None)
-        for status in statuses.with_rules() if statuses else ():
-            for rule in (getattr(status, "rules", None) or {}).values():
-                built.setdefault(str(rule.get("拦截点") or ""), []).append(rule)
-        cache = {
-            point: tuple(sorted(rules, key=lambda rule: int(rule.get("优先级") or 0)))
-            for point, rules in built.items()
-        }
-        container.rules_cache = cache
-        container.rules_cache_version = version
-        return cache
-
-    def _rules_denied_rule(
-        self,
-        context: BattleContext | None,
-        container: Fighter | Skill,
-        point: str,
-        *,
-        owner: Fighter | None=None,
-        tags: tuple = (),
-        values: Mapping[str, Any] | None=None,
-        amount: float = 0.0,
-    ) -> dict[str, Any] | None:
-        """问一个载体的规则，返回**拍板拒绝的那一条**（没拒绝就返回 `None`）。
-
-        需要结论的调用方用 `_rules_deny`；需要知道「是谁拦的」的调用方用这个——例如
-        `状态被添加` 要用登记表里的 `原因` 说明这次拒绝叫什么（`控制免疫` / `状态免疫`），
-        这样把内容从旧的写法迁到锁定技，战报里的措辞一个字都不用变。
-
-        `container` 是**规则写在谁身上**（参战者，或一条技能行）；`owner` 是条件求值时的
-        「来源」（通常就是持有者）。按优先级升序问；后问的规则只有在先成立的那条允许被它
-        改写（`可改写`）时才能改变结论——所以优先级与可改写都真有语义。
-
-        **单位级规则有四处写法**：卡面根能力 `规则文本`、被动技能行、状态定义、参战者
-        `固有规则`（见 `data/战斗/说明.md`）。前三处在装配期就并进`参战者.规则`；状态带的那一份
-        **跟状态一起生灭**，所以每次问的时候从在场状态里现取。
-        """
-
-        rules = self._container_rules(container, context).get(point) or ()
-        if not rules:
-            return None
-        subject = owner if owner is not None else container
-        verdict = None
-        decision = None
-        for rule in rules:
-            if verdict is not None and str(rule.get("名称")) not in tuple(verdict.get("可改写") or ()):
-                continue
-            rule_conditions = rule.get("条件") or ()
-            if rule_conditions and not self._conditions_allow(
-                context,
-                subject,
-                subject,
-                rule_conditions,
-                amount,
-                values or {},
-                tags,
-            ):
-                continue
-            verdict = rule
-            decision = str(rule.get("处置") or "")
-        return verdict if decision == "拒绝" else None
-
     def _select_targets(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, value: object) -> list[Fighter]:
         """解析一个「目标/来源目标/归属」字段。
 
@@ -3818,10 +3503,6 @@ class AbilityRuntime(ChainRuntime):
 
     def _single_target(self, context: BattleContext | None, source: Fighter | None, chosen: Fighter | None) -> list[Fighter]:
         if chosen is None or not chosen.alive:
-            return []
-        version = getattr(context, 'status_rules_version', 0)
-        rules = chosen.rules_cache if chosen.rules_cache_version == version else self._container_rules(chosen, context)
-        if rules.get('被选为目标') and self._rules_deny(context, chosen, '被选为目标', owner=source, tags=(f'来源关系:{self._source_relation(context, source, chosen)}',)):
             return []
         return [chosen]
 
@@ -3929,20 +3610,6 @@ class AbilityRuntime(ChainRuntime):
                     if self._resource_values(value, resource)[0]
                     < self._resource_values(value, resource)[1]
                 ]
-        # 规则层：`被选为目标` 拦截点。规则是常驻事实，所以这里只判合法性，
-        # 不产生事件、也不进战报的事件明细（它不是「发生了什么」，是「本来就不能选他」）。
-        eligible = []
-        for value in candidates:
-            version = context.status_rules_version
-            rules = value.rules_cache if value.rules_cache_version == version else self._container_rules(value, context)
-            # 与单目标路径相同：没有目标拦截规则时，无须构造关系标签或调用条件解释器。
-            # 只跳过空规则集；动态状态、阵营变化仍按规则版本重新读取。
-            if not rules.get("被选为目标") or not self._rules_deny(
-                context, value, "被选为目标", owner=source,
-                tags=(f"来源关系:{self._source_relation(context, source, value)}",),
-            ):
-                eligible.append(value)
-        candidates = eligible
         order_value = selector.get("排序") or "默认"
         orders = (
             [str(order_value)]
