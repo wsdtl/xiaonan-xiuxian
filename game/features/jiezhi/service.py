@@ -259,8 +259,11 @@ class JiezhiFeature:
 
     async def evict_own_sect(self, user_id: str, request_id: str) -> None:
         member = await self._sect.membership(user_id)
-        if member is not None:
-            await self.evict_sect(member.sect_id, request_id)
+        if member is None:
+            return
+        sect = await self._sect.sect(member.sect_id)
+        if sect is not None:
+            await self.evict_sect(sect.space_id, request_id)
 
     async def evict_user(self, user_id: str, request_id: str) -> None:
         current = await self._location.current(user_id)
@@ -270,10 +273,10 @@ class JiezhiFeature:
             SpaceChangeCommand(user_id, request_id, (user_id,), "地表", "")
         )
 
-    async def evict_sect(self, sect_id: str, request_id: str) -> None:
+    async def evict_sect(self, space_id: str, request_id: str) -> None:
         records = await self._database.space_locations(
             space_type=SPACE_TYPE,
-            space_id=sect_id,
+            space_id=space_id,
             limit=10_000,
             exclude_user_id="__none__",
         )

@@ -26,7 +26,7 @@ from game.core.data import JsonDataError, mapping as require_mapping
 # 按钮 JSON 的固定字段；顺序即投影顺序。
 BUTTON_KEYS = ("页面", "条件", "编号", "名称", "命令", "行为", "样式")
 # 宗门系按钮不带条件列，页面字段语义也不同：宗门主体用「页面」，
-# 宗门园区不再有入口与洞天两侧的按钮区分。
+# 宗门空间不再有入口与洞天两侧的按钮区分。
 BUTTON_KEYS_WITHOUT_CONDITION = ("页面", "编号", "名称", "命令", "行为", "样式")
 #: 宗门两处（藏经阁 / 万珍殿）的按钮列：它们按「条件」筛按钮，没有「页面」列。
 #: 用 WITHOUT_CONDITION 投影会丢掉「条件」，而这两处的 page_actions 又要读它。

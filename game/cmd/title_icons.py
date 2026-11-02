@@ -32,7 +32,6 @@ EXACT: dict[str, str] = {
     "所在之地": "game.pin",
     "地点": "game.pin",
     "出生地": "game.pin",
-    "宗门园区": "game.pin",
     "丹室": "game.pin",
     "炉前": "game.pin",
     "阵台": "game.pin",

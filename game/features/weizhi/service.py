@@ -368,8 +368,16 @@ class PositionFeature:
                     realm_name=profile.realm_name,
                     level=profile.level,
                     states=names,
-                    direction=self._direction(candidates.origin.xy, candidate.xy),
-                    distance=self._distance(candidate.distance_squared_meters),
+                    direction=(
+                        self._direction(candidates.origin.xy, candidate.xy)
+                        if candidates.origin.space_type == "地表"
+                        else ""
+                    ),
+                    distance=(
+                        self._distance(candidate.distance_squared_meters)
+                        if candidates.origin.space_type == "地表"
+                        else 0
+                    ),
                 )
             )
         truncated = candidates.candidate_limit_reached or (

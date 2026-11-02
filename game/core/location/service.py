@@ -297,6 +297,9 @@ class LocationService:
         self._require_initialized()
         user_id = _text(command.user_id, "user_id")
         request_id = _text(command.request_id, "request_id")
+        current = await self.current(user_id)
+        if current.space_type != "地表":
+            raise LocationConflictError("芥子空间内不能行路")
         expected = self._world.locate(
             LocationQuery(xy=_xy(command.expected_origin_xy))
         ).xy
@@ -364,6 +367,9 @@ class LocationService:
             raise ValueError("同行玩家顺序必须以发起者开头")
         if len(participants) != len(set(participants)):
             raise ValueError("同行玩家不能重复")
+        current_owner = await self.current(owner)
+        if current_owner.space_type != "地表":
+            raise LocationConflictError("芥子空间内不能行路")
         expected = self._world.locate(
             LocationQuery(xy=_xy(command.expected_origin_xy))
         ).xy
@@ -465,7 +471,7 @@ class LocationService:
 
 
 def _surface(record: object) -> PlayerLocation:
-    """旧存档里的宗门洞天一律按宗门园区地表读取。"""
+    """旧存档里的宗门洞天一律按地表读取。"""
 
     space_type = str(getattr(record, "space_type", "地表"))
     space_id = str(getattr(record, "space_id", ""))
