@@ -147,6 +147,7 @@ GAME_ICONS: dict[str, str] = {
     "game.notepad": "🗒️",
     "game.clipboard": "📋",
     "game.pin_doc": "📌",
+    "game.flag": "🚩",
     "game.megaphone": "📢",
     "game.loudspeaker": "📣",
     "game.bell": "🔔",

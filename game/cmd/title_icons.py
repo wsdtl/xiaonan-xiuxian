@@ -54,6 +54,7 @@ EXACT: dict[str, str] = {
     "仅本人": "game.role",
     "切磋状态": "game.swords",
     "宗门状态": "game.castle",
+    "组队状态": "game.flag",
     # 战斗、战报
     "战斗": "game.swords",
     "宗门战": "game.swords",

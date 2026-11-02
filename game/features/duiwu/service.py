@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from game.core.character import CharacterPublicProfile, CharacterService
 from game.core.data import JsonDataService
-from game.core.location import LocationService
+from game.core.location import LocationError, LocationMoveCommand, LocationService
 from game.core.player_state import PlayerStateService
 from game.core.team import TeamError, TeamInvitation, TeamService
 
@@ -148,11 +148,11 @@ class TeamFeature:
         await self._require_mutable(user_id)
         invitation = await self._active_invitation(user_id)
         inviter = await self._profile(invitation.inviter_user_id)
-        await self._require_same_location(user_id, invitation.inviter_user_id)
         try:
             await self._team.accept(user_id, request_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
+        await self._move_to(user_id, invitation.inviter_user_id, f"{request_id}:team")
         return TeamOperationResult("接受", inviter.name, await self.page(user_id))
 
     async def reject(self, user_id: str, request_id: str) -> TeamOperationResult:
@@ -219,24 +219,16 @@ class TeamFeature:
         normalized = str(query or "").strip()
         if not normalized:
             raise TeamFeatureError("target_missing")
-        candidates = await self._location.nearby_players(user_id)
-        same_place = tuple(
-            candidate.user_id
-            for candidate in candidates.values
-            if candidate.xy == candidates.origin.xy
-        )
-        profiles = await self._profiles(same_place)
-        exact_id = next(
-            (profile for profile in profiles if profile.user_id == normalized), None
-        )
-        if exact_id is not None:
-            return exact_id
-        matches = tuple(profile for profile in profiles if profile.name == normalized)
-        if not matches:
-            raise TeamFeatureError("target_not_found")
-        if len(matches) > 1:
-            raise TeamFeatureError("target_ambiguous")
-        return matches[0]
+        # 邀请不限制距离：先按全局姓名找，再兼容用户编号。
+        found = await self._character.find_by_name(normalized)
+        if found:
+            profiles = await self._profiles((found,))
+            if profiles:
+                return profiles[0]
+        profiles = await self._profiles((normalized,))
+        if profiles:
+            return profiles[0]
+        raise TeamFeatureError("target_not_found")
 
     async def _resolve_member(self, user_id: str, query: str) -> CharacterPublicProfile:
         normalized = str(query or "").strip()
@@ -261,19 +253,25 @@ class TeamFeature:
             raise TeamFeatureError("target_ambiguous")
         return matches[0]
 
-    async def _require_same_location(self, first: str, second: str) -> None:
-        first_location = await self._location.current(first)
-        second_location = await self._location.current(second)
-        if (
-            first_location.space_type,
-            first_location.space_id,
-            first_location.xy,
-        ) != (
-            second_location.space_type,
-            second_location.space_id,
-            second_location.xy,
-        ):
-            raise TeamFeatureError("not_same_location")
+    async def _move_to(self, user_id: str, target_user_id: str, request_id: str) -> None:
+        """同意邀请后直接落到队长所在地；失败不回滚已成立的队伍关系。"""
+
+        origin = await self._location.current(user_id)
+        target = await self._location.current(target_user_id)
+        if origin.xy == target.xy:
+            return
+        try:
+            await self._location.move(
+                LocationMoveCommand(
+                    user_id,
+                    request_id,
+                    origin.xy,
+                    target.xy,
+                )
+            )
+        except LocationError:
+            # 队伍已经成立，位置移动失败不应把加入结果伪装成失败。
+            return
 
     async def _require_mutable(self, user_id: str, *, target: bool = False) -> None:
         guard = await self._player_state.authorize(user_id, "空闲或活动中")

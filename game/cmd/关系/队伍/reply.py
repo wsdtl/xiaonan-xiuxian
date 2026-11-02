@@ -54,20 +54,15 @@ def page(
     notice: str = "",
 ) -> DocumentMessage:
     builder = M.document()
+    section = builder.section(
+        _text(copy, "查看", "标题"), icon=_text(copy, "图标", "队伍")
+    )
     if notice:
-        builder.inline_section(
-            _text(copy, "查看", "状态"),
-            (M.status("完成", tone="positive"), *M.text(f" {notice}")),
-            icon=_text(copy, "图标", "结果"),
-        )
+        section.line(M.status("完成", tone="positive"), " ", notice)
     if not value.members:
-        builder.section(
-            _text(copy, "查看", "状态"), icon=_text(copy, "图标", "队伍")
-        ).line(M.status("独行", tone="muted"), " ", _text(copy, "查看", "未组队"))
+        section.line(M.status("独行", tone="muted"), " ", _text(copy, "查看", "未组队"))
     else:
-        builder.section(
-            _text(copy, "查看", "状态"), icon=_text(copy, "图标", "队伍")
-        ).field(
+        section.field(
             _text(copy, "查看", "人数"),
             _text(copy, "格式", "人数").format_map(
                 {"当前": len(value.members), "上限": value.maximum_players}

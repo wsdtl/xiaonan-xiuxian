@@ -49,9 +49,16 @@ def page(
     actions: tuple[SectAction, ...],
     *,
     notice: str = "",
+    heading: str = "",
+    merge_unjoined: bool = False,
 ) -> DocumentMessage:
     builder = M.document()
-    if notice:
+    section = None
+    if heading:
+        section = builder.section(heading, icon=_text(copy, "图标", "宗门"))
+        if notice:
+            section.line(notice)
+    elif notice:
         builder.inline_section(
             _text(copy, "查看", "状态"),
             (
@@ -61,11 +68,14 @@ def page(
             icon=_text(copy, "图标", "结果"),
         )
     if value.page == "未加入":
-        builder.section(
-            _text(copy, "查看", "状态"), icon=_text(copy, "图标", "宗门")
-        # 徽章「未加入」与文案「当前尚未加入宗门。」是同一件事；这句文案更长、
-        # 信息更多，留文案去徽章。
-        ).line(_text(copy, "查看", "未加入"))
+        if section is not None and merge_unjoined:
+            section.line(_text(copy, "查看", "未加入"))
+        else:
+            builder.section(
+                _text(copy, "查看", "状态"), icon=_text(copy, "图标", "宗门")
+            # 徽章「未加入」与文案「当前尚未加入宗门。」是同一件事；这句文案更长、
+            # 信息更多，留文案去徽章。
+            ).line(_text(copy, "查看", "未加入"))
     elif value.page == "待处理邀请":
         builder.section(
             _text(copy, "查看", "待处理邀请"), icon=_text(copy, "图标", "邀请")
@@ -120,7 +130,6 @@ def page(
                 _text(copy, "查看", "距下级"),
                 str(value.remaining_contribution),
             )
-        builder.small(_text(copy, "查看", "捐献换算"))
         # 两个倍率都是 ×1 就是「没有任何加成」，印出来等于占一行什么都没说。
         if value.production_multiplier != 1 or value.facility_cost_multiplier != 1:
             builder.row(
@@ -133,6 +142,7 @@ def page(
                     f"灵石 ×{value.facility_cost_multiplier:g}",
                 ),
             )
+        builder.closing(_text(copy, "查看", "捐献换算"))
     return builder.actions(message_actions(actions)).build()
 
 
@@ -140,6 +150,10 @@ def operation(
     copy: SectCopy, value: SectOperationResult, actions: tuple[SectAction, ...]
 ) -> DocumentMessage:
     notice = _text(copy, "结果", value.action).format_map({"姓名": value.target_name})
+    if value.action == "创建":
+        return page(copy, value.page, actions, notice=notice, heading="宗门创建: 完成")
+    if value.action == "解散":
+        return page(copy, value.page, actions, heading="宗门解散: 成功", merge_unjoined=True)
     return page(copy, value.page, actions, notice=notice)
 
 

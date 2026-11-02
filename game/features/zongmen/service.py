@@ -17,7 +17,7 @@ import math
 from datetime import datetime, timezone
 
 from game.core.character import CharacterPublicProfile, CharacterService, CharacterStateError
-from game.core.location import LocationService
+from game.core.location import LocationError, LocationMoveCommand, LocationService
 from game.core.player_state import PlayerStateService
 from game.core.sect import SectConflictError, SectService
 from game.core.sect_progress import SectProgressService
@@ -194,11 +194,11 @@ class SectFeature:
         invitation = await self._sect.pending_invitation(user_id)
         if invitation is None:
             raise SectFeatureError("invitation_missing")
-        await self._require_same_location_target(user_id, invitation.inviter_user_id)
         try:
             await self._sect.accept(user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
+        await self._move_to(user_id, invitation.inviter_user_id, f"{request_id}:sect")
         return SectOperationResult("接受", invitation.sect_name, await self.page(user_id))
 
     async def reject(self, user_id: str, request_id: str) -> SectOperationResult:
@@ -305,20 +305,15 @@ class SectFeature:
         normalized = str(query or "").strip()
         if not normalized:
             raise SectFeatureError("target_missing")
-        nearby = await self._location.nearby_players(user_id)
-        same_place = tuple(
-            value.user_id for value in nearby.values if value.xy == nearby.origin.xy
-        )
-        profiles = await self._profiles(same_place)
-        exact = next((value for value in profiles if value.user_id == normalized), None)
-        if exact is not None:
-            return exact
-        matches = tuple(value for value in profiles if value.name == normalized)
-        if not matches:
-            raise SectFeatureError("target_not_found")
-        if len(matches) > 1:
-            raise SectFeatureError("target_ambiguous")
-        return matches[0]
+        found = await self._character.find_by_name(normalized)
+        if found:
+            profiles = await self._profiles((found,))
+            if profiles:
+                return profiles[0]
+        profiles = await self._profiles((normalized,))
+        if profiles:
+            return profiles[0]
+        raise SectFeatureError("target_not_found")
 
     async def _resolve_member(self, user_id: str, query: str) -> CharacterPublicProfile:
         member = await self._sect.membership(user_id)
@@ -354,6 +349,20 @@ class SectFeature:
         result = await self._player_state.authorize(user_id, "自主空闲或休息且可行动")
         if not result.allowed:
             raise SectFeatureError("target_busy")
+
+    async def _move_to(self, user_id: str, target_user_id: str, request_id: str) -> None:
+        """同意宗门邀请后直接落到宗主所在地；移动失败不回滚宗门关系。"""
+
+        origin = await self._location.current(user_id)
+        target = await self._location.current(target_user_id)
+        if origin.xy == target.xy:
+            return
+        try:
+            await self._location.move(
+                LocationMoveCommand(user_id, request_id, origin.xy, target.xy)
+            )
+        except LocationError:
+            return
 
     async def _require_same_location_target(self, first: str, second: str) -> None:
         first_location = await self._location.current(first)
