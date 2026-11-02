@@ -261,7 +261,7 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
                 if isinstance(value, Mapping):
                     if value.get("能力") == "监听事件":
                         return
-                    if value.get("能力") in {"修改事件数值", "修改事件目标", "修改事件标签", "取消事件", "转化事件", "转移伤害", "分摊伤害"}:
+                    if value.get("能力") in {"修改事件数值", "修改事件目标", "修改事件标签", "取消事件", "转化事件", "转移伤害"}:
                         raise RuleSchemaError(f"{path}：事件改写不可延迟到链尾")
                     for child in value.values():
                         check_delayed(child)

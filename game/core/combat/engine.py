@@ -136,12 +136,7 @@ class BattleEngine(AbilityRuntime):
             "修改技能冷却": self._ability_modify_cooldown,
             "修改构筑计量": self._ability_modify_counter,
             "追加攻击": self._ability_additional_attack,
-            "分摊伤害": self._ability_share_damage,
             "转移伤害": self._ability_transfer_damage,
-            "护主": self._ability_guardian,
-            "护盾反震": self._ability_shield_counter,
-            "连携攻击": self._ability_assist_strike,
-            "破架势": self._ability_break_poise,
             "抵挡致命伤害": self._ability_fatal_guard,
             "复活": self._ability_revive,
             "修改事件数值": self._ability_modify_event_value,
@@ -618,17 +613,6 @@ class BattleEngine(AbilityRuntime):
             if key[0] != actor.id
         }
         self._expire_form(context, actor)
-        if int(actor.poise_stun) > 0:
-            # 破架势的硬直：这次行动直接作废，行动条照常走。
-            actor.poise_stun = int(actor.poise_stun) - 1
-            context.event(
-                "行动结束",
-                actor,
-                actor,
-                f"{actor.name}架势被破，硬直",
-                values={"行动": context.action_number, "行动者": actor.id, "硬直": actor.poise_stun},
-            )
-            return
         target = context.opponent_of(actor)
         context.event(
             "行动开始",

@@ -241,11 +241,8 @@ ABILITY_RENDERERS: dict[str, str] = {
     "修改技能冷却": "_ability_change_skill_cooldown",
     "修改构筑计量": "_ability_change_build_meter",
     "追加攻击": "_ability_extra_attack",
-    "分摊伤害": "_ability_share_damage",
     "转移伤害": "_ability_transfer_damage",
     "属性溢出转化": "_ability_overflow_convert",
-    "连携攻击": "_ability_assist_strike",
-    "破架势": "_ability_break_poise",
     "抵挡致命伤害": "_ability_resist_lethal_damage",
     "复活": "_ability_revive",
     "修改事件数值": "_ability_modify_event_value",
@@ -1554,9 +1551,6 @@ class CardText:
         target = self._target(node.get("目标"))
         return f"对{target}追加一次{_number(node.get('威力倍率'))}倍威力攻击"
 
-    def _ability_share_damage(self, node: Mapping) -> str:
-        return f"将{self._target(node.get('目标'))}受到的{_percent(node.get('比例'))}伤害分摊给其他己方"
-
     def _ability_overflow_convert(self, node: Mapping) -> str:
         source = str(node.get("来源属性") or "")
         target = str(node.get("目标属性") or "")
@@ -1564,20 +1558,6 @@ class CardText:
         percent = _percent(ratio) if ratio is not None else "100%"
         return (
             f"{source}超出最高有效值的部分，按{percent}折成{target}"
-        )
-    def _ability_assist_strike(self, node: Mapping) -> str:
-        limit = int(node.get("人数上限", 2))
-        return (
-            f"{self._target(node.get(chr(0x76ee)+chr(0x6807)))}出手时，"
-            f"另有至多{limit}人合击，各出{_percent(node.get(chr(0x5a01)+chr(0x529b)+chr(0x500d)+chr(0x7387)))}攻击力"
-        )
-
-    def _ability_break_poise(self, node: Mapping) -> str:
-        stun = int(node.get("硬直行动", 1))
-        return (
-            f"打空{self._target(node.get(chr(0x76ee)+chr(0x6807)))}的"
-            f"「{node.get(chr(0x67b6)+chr(0x52bf)+chr(0x72b6)+chr(0x6001))}」层数，"
-            f"并使其硬直{stun}次行动"
         )
     def _ability_transfer_damage(self, node: Mapping) -> str:
         return f"将{self._target(node.get('目标'))}受到的{self._value(node.get('数值'))}点伤害转移出去"
