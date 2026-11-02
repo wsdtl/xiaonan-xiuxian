@@ -51,6 +51,7 @@ async def _render(
         "hosting": {"activity": "探险", "phase": "start"},
         "scope": "专属",
         "guard_rule": "已创建",
+        "space": "地表",
         "help": {
             "category": "行动",
             "summary": "开始一次普通探险；进行中查看进度",

@@ -16,9 +16,10 @@ from typing import Any
     metadata={
         "scope": "专属",
         "guard_rule": "自主空闲或休息且可行动",
+        "space": "宗门",
         "help": {
             "category": "宗门",
-            "summary": "在宗门园区藏经阁查阅、借阅本宗共享功法",
+            "summary": "在本宗芥子空间藏经阁查阅、借阅本宗共享功法",
             "usage": (
                 "藏经阁",
                 "藏经阁 2",

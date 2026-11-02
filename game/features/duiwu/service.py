@@ -148,11 +148,14 @@ class TeamFeature:
         await self._require_mutable(user_id)
         invitation = await self._active_invitation(user_id)
         inviter = await self._profile(invitation.inviter_user_id)
+        origin = await self._location.current(user_id)
+        leader = await self._location.current(invitation.inviter_user_id)
+        if not self._location.same_place(origin, leader):
+            raise TeamFeatureError("not_same_location")
         try:
             await self._team.accept(user_id, request_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
-        await self._move_to(user_id, invitation.inviter_user_id, f"{request_id}:team")
         return TeamOperationResult("接受", inviter.name, await self.page(user_id))
 
     async def reject(self, user_id: str, request_id: str) -> TeamOperationResult:
@@ -252,26 +255,6 @@ class TeamFeature:
         if len(matches) > 1:
             raise TeamFeatureError("target_ambiguous")
         return matches[0]
-
-    async def _move_to(self, user_id: str, target_user_id: str, request_id: str) -> None:
-        """同意邀请后直接落到队长所在地；失败不回滚已成立的队伍关系。"""
-
-        origin = await self._location.current(user_id)
-        target = await self._location.current(target_user_id)
-        if origin.xy == target.xy:
-            return
-        try:
-            await self._location.move(
-                LocationMoveCommand(
-                    user_id,
-                    request_id,
-                    origin.xy,
-                    target.xy,
-                )
-            )
-        except LocationError:
-            # 队伍已经成立，位置移动失败不应把加入结果伪装成失败。
-            return
 
     async def _require_mutable(self, user_id: str, *, target: bool = False) -> None:
         guard = await self._player_state.authorize(user_id, "空闲或活动中")

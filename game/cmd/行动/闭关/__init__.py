@@ -52,6 +52,7 @@ async def _render(
         "hosting": {"activity": "闭关", "phase": "start"},
         "scope": "专属",
         "guard_rule": "已创建",
+        "space": "地表",
         "help": {
             "category": "行动",
             "summary": "开始一次闭关；进行中查看进度",
@@ -71,6 +72,7 @@ async def retreat(user_id: str, message_context: MessageContext) -> None:
         "hosting": {"activity": "闭关", "phase": "end"},
         "scope": "专属",
         "guard_rule": "已创建",
+        "space": "地表",
         "help": {
             "category": "行动",
             "summary": "结束当前闭关并查看出关总结",

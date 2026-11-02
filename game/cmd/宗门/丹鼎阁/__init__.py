@@ -1,4 +1,4 @@
-"""丹鼎阁：宗门园区的炼丹地点。"""
+"""丹鼎阁：本宗芥子空间的炼丹地点。"""
 from __future__ import annotations
 
 from ...command import GameCommand
@@ -12,9 +12,10 @@ from typing import Any
     metadata={
         "scope": "专属",
         "guard_rule": "自主空闲或休息且可行动",
+        "space": "宗门",
         "help": {
             "category": "宗门",
-            "summary": "在丹鼎阁炼制丹药（宗门园区）",
+            "summary": "在丹鼎阁炼制丹药（本宗芥子空间）",
             "usage": ("丹鼎阁", "丹鼎阁 恢复丹", "丹鼎阁 黄品聚气丹"),
             "side_effect": "按次消耗个人灵石；材料取自个人纳戒；成品入万珍殿，按实付记宗门贡献",
             "order": 75,

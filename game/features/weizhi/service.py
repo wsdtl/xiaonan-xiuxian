@@ -248,8 +248,8 @@ class PositionFeature:
             member = await self._sect.membership(user_id)
             sect = await self._sect.sect(member.sect_id) if member is not None else None
             space_name = (
-                f"{sect.name}洞天"
-                if sect is not None and sect.cave_id == current.space_id
+                sect.name
+                if sect is not None and sect.space_id == current.space_id
                 else current.space_type
             )
         return CurrentPositionView(

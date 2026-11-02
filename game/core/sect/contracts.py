@@ -52,8 +52,8 @@ class SectSnapshot:
     sect_id: str
     name: str
     leader_user_id: str
-    cave_id: str
-    entrance_xy: tuple[int, int]
+    space_id: str
+    anchor_xy: tuple[int, int]
     version: int
 
 

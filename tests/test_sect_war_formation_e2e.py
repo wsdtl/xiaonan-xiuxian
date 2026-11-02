@@ -99,6 +99,7 @@ def test_two_sects_real_war_with_personal_formations_and_wanzhen_claim(services)
     asyncio.run(services.core.sect.assemble(b, "follow-b"))
 
     # 万珍殿：同一宗门、宗主直接领取一份成品（开战前，宗主不在宗门战活动中）。
+    asyncio.run(services.features.jiezhi.enter(a, "enter-space-a"))
     entry_key = _seed_wanzhen_product(services, sect_a.sect_id, a)
     claimed = asyncio.run(
         services.features.zongmen_wanzhen.claim(a, "claim-a", entry_key, 1)

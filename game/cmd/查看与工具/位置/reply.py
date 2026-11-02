@@ -39,7 +39,7 @@ def current(
     else:
         builder.row(
             ("空间", result.space_type),
-            ("山门", _location_name(copy, location)),
+            ("宗门", result.space_name or "未知"),
         )
     if result.local_cultivators:
         builder.inline_section(

@@ -203,6 +203,23 @@ class DatabaseService:
             exclude_user_id=exclude_user_id,
         )
 
+    async def space_locations(
+        self,
+        *,
+        space_type: str,
+        space_id: str,
+        limit: int,
+        exclude_user_id: str,
+    ):
+        self._require_initialized()
+        return await asyncio.to_thread(
+            self._store.space_locations,
+            space_type=space_type,
+            space_id=space_id,
+            limit=limit,
+            exclude_user_id=exclude_user_id,
+        )
+
     async def commit(self, command: TransactionCommand) -> TransactionReceipt:
         self._require_initialized()
         return await asyncio.to_thread(self._store.commit, _stamp_training_day(command))

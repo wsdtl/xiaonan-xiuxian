@@ -140,6 +140,31 @@ class LocationService:
     async def nearby_players(self, user_id: str) -> NearbyPlayerCandidates:
         self._require_initialized()
         origin = await self.current(user_id)
+        if origin.space_type != "地表":
+            records = await self._database.space_locations(
+                space_type=origin.space_type,
+                space_id=origin.space_id,
+                limit=self._candidate_limit + 1,
+                exclude_user_id=origin.user_id,
+            )
+            limit_reached = len(records) > self._candidate_limit
+            values = tuple(
+                NearbyPlayerLocation(
+                    value.user_id,
+                    value.xy,
+                    0,
+                    value.space_type,
+                    value.space_id,
+                )
+                for value in records[: self._candidate_limit]
+            )
+            return NearbyPlayerCandidates(
+                origin=origin,
+                values=values,
+                candidate_limit_reached=limit_reached,
+                page_size=self._page_size,
+                visible_limit=self._visible_limit,
+            )
         records = await self._database.nearby_locations(
             origin_xy=origin.xy,
             space_type=origin.space_type,
@@ -182,6 +207,18 @@ class LocationService:
             page_size=self._page_size,
             visible_limit=self._visible_limit,
         )
+
+    @staticmethod
+    def same_place(first: object, second: object) -> bool:
+        first_type = str(getattr(first, "space_type", "地表"))
+        second_type = str(getattr(second, "space_type", "地表"))
+        if first_type != second_type:
+            return False
+        if first_type != "地表":
+            return str(getattr(first, "space_id", "")) == str(
+                getattr(second, "space_id", "")
+            )
+        return tuple(getattr(first, "xy", ())) == tuple(getattr(second, "xy", ()))
 
     async def change_space(self, command: SpaceChangeCommand) -> SpaceChangeResult:
         self._require_initialized()
@@ -230,9 +267,9 @@ class LocationService:
                 TransactionCommand(
                     user_id=owner,
                     request_id=request_id,
-                    business_type="进入宗门洞天"
+                    business_type="进入芥子空间"
                     if space_type != "地表"
-                    else "离开宗门洞天",
+                    else "离开芥子空间",
                     operations=tuple(
                         LocationMutation(
                             current.user_id,

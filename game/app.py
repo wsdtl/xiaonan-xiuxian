@@ -90,6 +90,7 @@ from .features.yixing import YixingFeature
 from .features.zengsong import GiftFeature
 from .features.zhanbao import BattleReportFeature
 from .features.zhongzu import ZhongzuFeature
+from .features.jiezhi import JiezhiFeature
 from .features.zongmen import SectFeature
 from .features.zongmen_cangjing import CangjingFeature
 from .features.zongmen_shengchan import SectProductionFeature
@@ -196,6 +197,7 @@ class FeatureServices:
     yijing: YijingFeature
     yixing: YixingFeature
     zongmen: SectFeature
+    jiezhi: JiezhiFeature
     zongmen_wanzhen: WanzhenFeature
     zongmen_cangjing: CangjingFeature
     zongmen_tongxing: SectFollowFeature
@@ -834,6 +836,8 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         data, sect, character, location, player_state, team
     )
     zongmen_tongxing.initialize()
+    jiezhi = JiezhiFeature(data, database, location, world, sect, team)
+    jiezhi.initialize()
     zongmen_wanzhen = WanzhenFeature(
         data,
         sect_assets,
@@ -1003,6 +1007,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         wangye=wangye,
         yijing=yijing,
         zongmen=zongmen,
+        jiezhi=jiezhi,
         zongmen_wanzhen=zongmen_wanzhen,
         zongmen_cangjing=zongmen_cangjing,
         zongmen_tongxing=zongmen_tongxing,

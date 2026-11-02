@@ -142,15 +142,15 @@ class SectService:
         if record is None:
             return None
         value = record.value
-        entrance = value.get("入口坐标")
-        if not isinstance(entrance, (list, tuple)) or len(entrance) != 2:
+        anchor = value.get("开辟坐标")
+        if not isinstance(anchor, (list, tuple)) or len(anchor) != 2:
             raise SectError("sect_snapshot_invalid")
         return SectSnapshot(
             record.entity_id,
             _text(value.get("名称")),
             _text(value.get("宗主")),
-            _text(value.get("洞天编号")),
-            (int(entrance[0]), int(entrance[1])),
+            _text(value.get("空间编号")),
+            (int(anchor[0]), int(anchor[1])),
             record.version,
         )
 
@@ -472,7 +472,7 @@ class SectService:
         )
 
     async def create(
-        self, user_id: str, request_id: str, name: str, entrance_xy: tuple[int, int]
+        self, user_id: str, request_id: str, name: str, anchor_xy: tuple[int, int]
     ) -> SectSnapshot:
         self._require_initialized()
         user = _text(user_id)
@@ -489,13 +489,12 @@ class SectService:
         ):
             raise SectConflictError("name_occupied")
         sect_id = _id("sect", user, request)
-        cave_id = _id("cave", sect_id, normalized_name)
         value = {
             "编号": sect_id,
             "名称": normalized_name,
             "宗主": user,
-            "洞天编号": cave_id,
-            "入口坐标": list(entrance_xy),
+            "空间编号": normalized_name,
+            "开辟坐标": list(anchor_xy),
             "成员数量": 1,
         }
         try:
@@ -517,7 +516,7 @@ class SectService:
             raise SectConflictError("name_occupied") from exc
         except (StateConflictError, IdempotencyConflictError) as exc:
             raise SectConflictError("sect_changed") from exc
-        return SectSnapshot(sect_id, normalized_name, user, cave_id, entrance_xy, 1)
+        return SectSnapshot(sect_id, normalized_name, user, normalized_name, anchor_xy, 1)
 
     async def invite(
         self, inviter: str, target: str, request_id: str, *, now: datetime | None = None
@@ -757,8 +756,8 @@ class SectService:
             sect_record.entity_id,
             _text(value.get("名称")),
             target,
-            _text(value.get("洞天编号")),
-            tuple(value["入口坐标"]),
+            _text(value.get("空间编号")),
+            (int(value["开辟坐标"][0]), int(value["开辟坐标"][1])),
             sect_record.version + 1,
         )
 
@@ -995,8 +994,8 @@ def _sect_value(sect: SectSnapshot, *, member_count: int) -> dict[str, object]:
         "编号": sect.sect_id,
         "名称": sect.name,
         "宗主": sect.leader_user_id,
-        "洞天编号": sect.cave_id,
-        "入口坐标": list(sect.entrance_xy),
+        "空间编号": sect.space_id,
+        "开辟坐标": list(sect.anchor_xy),
         "成员数量": member_count,
     }
 

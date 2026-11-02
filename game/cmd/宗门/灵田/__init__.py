@@ -1,4 +1,4 @@
-"""灵田：宗门园区的灵植生产地点。"""
+"""灵田：本宗芥子空间的灵植生产地点。"""
 from __future__ import annotations
 
 from ...command import GameCommand
@@ -13,9 +13,10 @@ from typing import Any
     metadata={
         "scope": "专属",
         "guard_rule": "自主空闲或休息且可行动",
+        "space": "宗门",
         "help": {
             "category": "宗门",
-            "summary": "查看或收取本宗灵田的随机灵植，并可选定一处地形（宗门园区）",
+            "summary": "查看或收取本宗灵田的随机灵植，并可选定一处地形（本宗芥子空间）",
             "usage": (
                 "灵田",
                 "灵田 开启",

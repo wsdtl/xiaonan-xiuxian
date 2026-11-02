@@ -16,6 +16,7 @@ from ...reply_composer import send_game_reply
     metadata={
         "scope": "通用",
         "guard_rule": "始终可用",
+        "space": "地表",
         "help": {
             "category": "查看与工具",
             "summary": "查看晓楠修仙界的大区域与地点，或打开公开舆图",

@@ -16,6 +16,7 @@ from ...reply_composer import send_game_reply
     metadata={
         "scope": "专属",
         "guard_rule": "自主空闲或休息且可行动",
+        "space": "地表",
         "help": {
             "category": "特殊地点",
             "summary": "在妇产科医院与当前同行道侣生育，消耗生育丹生成下一代",

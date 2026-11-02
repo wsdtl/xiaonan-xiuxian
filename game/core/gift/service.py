@@ -87,11 +87,7 @@ class GiftService:
         if self._same_location_required:
             first = await self._location.current(sender)
             second = await self._location.current(target)
-            if (first.space_type, first.space_id, first.xy) != (
-                second.space_type,
-                second.space_id,
-                second.xy,
-            ):
+            if not self._location.same_place(first, second):
                 raise GiftError("赠送双方必须处于同一位置")
         if command.spirit_stones < 0:
             raise GiftError("灵石数量不能为负数")

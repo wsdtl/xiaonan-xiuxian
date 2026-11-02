@@ -709,8 +709,12 @@ class WanzhenFeature:
             raise WanzhenFeatureError("尚未加入宗门")
         sect = await self._sect.sect(member.sect_id)
         current = await self._location.current(user_id)
-        if sect is None or current.xy != sect.entrance_xy:
-            raise WanzhenFeatureError("只有在本宗园区才能使用万珍殿")
+        if (
+            sect is None
+            or current.space_type != "芥子空间"
+            or current.space_id != sect.space_id
+        ):
+            raise WanzhenFeatureError("只有在本宗芥子空间才能使用万珍殿")
 
 
 __all__ = ["WanzhenFeature"]

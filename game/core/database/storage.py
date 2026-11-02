@@ -763,6 +763,45 @@ class SQLiteStateStore:
                 )
         return tuple(result)
 
+    def space_locations(
+        self,
+        *,
+        space_type: str,
+        space_id: str,
+        limit: int,
+        exclude_user_id: str,
+    ) -> tuple[NearbyLocationRecord, ...]:
+        self._require_initialized()
+        _validate_space(space_type, space_id)
+        _validate_text(exclude_user_id, "exclude_user_id")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError("limit 必须是正整数")
+        with self._connect(reusable=True) as connection:
+            rows = connection.execute(
+                """
+                SELECT p.user_id, p.x, p.y,
+                       COALESCE(s.space_type, '地表'), COALESCE(s.space_id, '')
+                FROM player_location AS p
+                LEFT JOIN player_space AS s ON s.user_id = p.user_id
+                WHERE p.user_id <> ?
+                  AND COALESCE(s.space_type, '地表') = ?
+                  AND COALESCE(s.space_id, '') = ?
+                ORDER BY p.user_id
+                LIMIT ?
+                """,
+                (exclude_user_id, space_type, space_id, limit),
+            ).fetchall()
+        return tuple(
+            NearbyLocationRecord(
+                str(row[0]),
+                (int(row[1]), int(row[2])),
+                0,
+                str(row[3]),
+                str(row[4]),
+            )
+            for row in rows
+        )
+
     def committed_transaction(self, user_id: str, request_id: str) -> CommittedTransaction | None:
         """只读取得一次已经提交的幂等事务（回执住在日志库）。"""
 

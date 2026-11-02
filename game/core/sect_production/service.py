@@ -425,7 +425,7 @@ class SectProductionService:
             raise SectProductionError(_LEADER_DENIED)
         sect = await self._sect.sect(member.sect_id)
         current = await self._location.current(user_id)
-        if sect is None or current.xy != sect.entrance_xy:
+        if sect is None or current.space_type != "芥子空间" or current.space_id != sect.space_id:
             raise SectProductionError("只有在本宗园区才能使用资源设施")
         return member, facility
 

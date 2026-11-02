@@ -180,7 +180,11 @@ class SectFacilityService:
             return False
         sect = await self._sect.sect(member.sect_id)
         current = await self._location.current(user_id)
-        return sect is not None and current.xy == sect.entrance_xy
+        return (
+            sect is not None
+            and current.space_type == "芥子空间"
+            and current.space_id == sect.space_id
+        )
 
     async def forging_page(
         self, user_id: str, stage: str = "", page: int = 1
@@ -488,7 +492,7 @@ class SectFacilityService:
             raise SectFacilityError("尚未加入宗门")
         sect = await self._sect.sect(member.sect_id)
         current = await self._location.current(user_id)
-        if sect is None or current.xy != sect.entrance_xy:
+        if sect is None or current.space_type != "芥子空间" or current.space_id != sect.space_id:
             raise SectFacilityError("只有在本宗园区才能使用炼制")
         return member
 

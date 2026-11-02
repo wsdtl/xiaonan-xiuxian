@@ -34,7 +34,7 @@ class SectPage:
     name: str = ""
     leader_name: str = ""
     entrance: str = ""
-    cave_id: str = ""
+    space_id: str = ""
     members: tuple[SectMemberView, ...] = ()
     invitation_name: str = ""
     invitation_inviter_name: str = ""

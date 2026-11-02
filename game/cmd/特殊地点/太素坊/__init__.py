@@ -16,6 +16,7 @@ from typing import Any
     metadata={
         "scope": "专属",
         "guard_rule": "自主空闲或休息且可行动",
+        "space": "地表",
         "help": {
             "category": "特殊地点",
             "summary": "在太素坊改变玩家自身性别",

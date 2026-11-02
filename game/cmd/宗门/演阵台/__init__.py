@@ -1,4 +1,4 @@
-"""演阵台：宗门园区的炼阵地点。"""
+"""演阵台：本宗芥子空间的炼阵地点。"""
 from __future__ import annotations
 
 from ...command import GameCommand
@@ -13,9 +13,10 @@ from typing import Any
     metadata={
         "scope": "专属",
         "guard_rule": "自主空闲或休息且可行动",
+        "space": "宗门",
         "help": {
             "category": "宗门",
-            "summary": "在演阵台炼制一次性阵法（宗门园区）",
+            "summary": "在演阵台炼制一次性阵法（本宗芥子空间）",
             "usage": (
                 "演阵台",
                 "演阵台 1",

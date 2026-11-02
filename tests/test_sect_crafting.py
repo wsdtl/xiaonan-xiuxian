@@ -35,6 +35,7 @@ def test_craft_uses_personal_stones_and_adds_contribution(services) -> None:
     uid = "P:炼制甲"
     _create(services, uid, "炼制甲宗")
     sect = asyncio.run(services.core.sect.create(uid, "建宗", "炼制甲宗", (15, 17)))
+    asyncio.run(services.features.jiezhi.enter(uid, "进宗"))
     _give_stones(services, uid, 10_000)
     before = asyncio.run(services.core.asset.spirit_stone_balance(uid))
 

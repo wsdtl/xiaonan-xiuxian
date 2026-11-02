@@ -18,6 +18,7 @@ def test_spirit_vein_output_goes_to_leader(services) -> None:
     sect = asyncio.run(
         services.core.sect.create(user_id, "建灵脉", "灵脉宗", (15, 16))
     )
+    asyncio.run(services.features.jiezhi.enter(user_id, "进空间"))
     before = asyncio.run(services.core.asset.spirit_stone_balance(user_id))
     initial = asyncio.run(
         services.core.sect_production.collect("灵脉", user_id, "灵脉开启")

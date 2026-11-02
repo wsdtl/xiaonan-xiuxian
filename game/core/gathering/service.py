@@ -192,11 +192,13 @@ class GatheringService:
         ).hexdigest()[:24]
 
         locations = [await self._location.current(user_id) for user_id in participants]
-        if (
-            len({(value.space_type, value.space_id, value.xy) for value in locations})
-            != 1
+        if any(
+            not self._location.same_place(locations[0], value)
+            for value in locations[1:]
         ):
             raise GatheringConflictError("参与用户必须位于同一空间和坐标")
+        if locations[0].space_type != "地表":
+            raise GatheringConflictError("芥子空间内不能采药或采矿")
         location = self._world.locate(LocationQuery(xy=locations[0].xy))
         pool_names = _pool_names(location, mode.resource_category)
         if not pool_names:

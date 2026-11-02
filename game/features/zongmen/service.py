@@ -17,12 +17,12 @@ import math
 from datetime import datetime, timezone
 
 from game.core.character import CharacterPublicProfile, CharacterService, CharacterStateError
-from game.core.location import LocationError, LocationMoveCommand, LocationService
+from game.core.location import LocationService, SpaceChangeCommand
 from game.core.player_state import PlayerStateService
 from game.core.sect import SectConflictError, SectService
 from game.core.sect_progress import SectProgressService
 from game.core.sect_library import SectLibraryError, SectLibraryService
-from game.core.world import LocationQuery, WorldService
+from game.core.world import WorldService
 
 from .presentation import actions, load_presentation
 
@@ -66,14 +66,7 @@ class SectFeature:
         return actions(self._buttons, page)
 
     async def can_manage(self, user_id: str) -> bool:
-        """宗门成员在本宗园区看到完整功能；无宗门仍可看加入页。"""
-
-        member = await self._sect.membership(user_id)
-        if member is None:
-            return True
-        sect = await self._sect.sect(member.sect_id)
-        current = await self._location.current(user_id)
-        return sect is not None and current.xy == sect.entrance_xy
+        return True
 
     async def page(self, user_id: str, *, now: datetime | None = None) -> SectPage:
         invitation = await self._sect.pending_invitation(user_id, now=now)
@@ -100,7 +93,6 @@ class SectFeature:
             tuple(value.user_id for value in members)
         )
         names = {value.user_id: value.name for value in profiles}
-        place = self._world.locate(LocationQuery(xy=sect.entrance_xy))
         progress = (
             await self._progress.snapshot(member.sect_id) if self._progress else None
         )
@@ -108,8 +100,8 @@ class SectFeature:
             member.role,
             sect.name,
             names.get(sect.leader_user_id, sect.leader_user_id),
-            f"{place.location_name} · ({sect.entrance_xy[0]}, {sect.entrance_xy[1]})",
-            sect.cave_id,
+            f"芥子空间 · {sect.name}",
+            sect.space_id,
             tuple(
                 SectMemberView(
                     value.user_id, names.get(value.user_id, value.user_id), value.role
@@ -131,8 +123,6 @@ class SectFeature:
     ) -> SectEntry:
         """解析宗门根命令；分支与参数合规只由本玩法判定。"""
 
-        if not await self.can_manage(user_id):
-            raise SectFeatureError("not_in_cave")
         parts = str(raw_message or "").strip().split(maxsplit=2)
         if not parts:
             return SectEntry("page", page=await self.page(user_id))
@@ -143,12 +133,8 @@ class SectFeature:
             result = await self.create(user_id, request_id, target)
         elif action == "邀请" and target and not extra:
             result = await self.invite(user_id, target, request_id)
-        elif action == "接受" and not target:
-            result = await self.accept(user_id, request_id)
         elif action == "拒绝" and not target:
             result = await self.reject(user_id, request_id)
-        elif action == "退出" and not target:
-            result = await self.leave(user_id, request_id)
         elif action == "逐出" and target and not extra:
             result = await self.kick(user_id, target, request_id)
         elif action == "任命长老" and target and not extra:
@@ -166,13 +152,9 @@ class SectFeature:
     async def create(
         self, user_id: str, request_id: str, name: str
     ) -> SectOperationResult:
-        await self._require_same_location_target(user_id, user_id)
         current = await self._location.current(user_id)
         if current.space_type != "地表":
             raise SectFeatureError("not_surface")
-        location = self._world.locate(LocationQuery(xy=current.xy))
-        if "宗门事务" not in location.available_functions:
-            raise SectFeatureError("not_at_park")
         try:
             sect = await self._sect.create(user_id, request_id, name, current.xy)
         except SectConflictError as exc:
@@ -198,7 +180,6 @@ class SectFeature:
             await self._sect.accept(user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        await self._move_to(user_id, invitation.inviter_user_id, f"{request_id}:sect")
         return SectOperationResult("接受", invitation.sect_name, await self.page(user_id))
 
     async def reject(self, user_id: str, request_id: str) -> SectOperationResult:
@@ -225,6 +206,17 @@ class SectFeature:
         self, user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
         member = await self._resolve_member(user_id, target)
+        current = await self._location.current(member.user_id)
+        if current.space_type != "地表":
+            await self._location.change_space(
+                SpaceChangeCommand(
+                    member.user_id,
+                    f"{request_id}:space",
+                    (member.user_id,),
+                    "地表",
+                    "",
+                )
+            )
         try:
             await self._sect.kick(user_id, member.user_id, request_id)
         except SectConflictError as exc:
@@ -349,34 +341,5 @@ class SectFeature:
         result = await self._player_state.authorize(user_id, "自主空闲或休息且可行动")
         if not result.allowed:
             raise SectFeatureError("target_busy")
-
-    async def _move_to(self, user_id: str, target_user_id: str, request_id: str) -> None:
-        """同意宗门邀请后直接落到宗主所在地；移动失败不回滚宗门关系。"""
-
-        origin = await self._location.current(user_id)
-        target = await self._location.current(target_user_id)
-        if origin.xy == target.xy:
-            return
-        try:
-            await self._location.move(
-                LocationMoveCommand(user_id, request_id, origin.xy, target.xy)
-            )
-        except LocationError:
-            return
-
-    async def _require_same_location_target(self, first: str, second: str) -> None:
-        first_location = await self._location.current(first)
-        second_location = await self._location.current(second)
-        if (
-            first_location.space_type,
-            first_location.space_id,
-            first_location.xy,
-        ) != (
-            second_location.space_type,
-            second_location.space_id,
-            second_location.xy,
-        ):
-            raise SectFeatureError("not_same_location")
-
 
 __all__ = ["SectFeature"]

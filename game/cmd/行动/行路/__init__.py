@@ -21,6 +21,7 @@ from typing import Any
     metadata={
         "scope": "通用",
         "guard_rule": "自主空闲或休息且可行动",
+        "space": "地表",
         "help": {
             "category": "行动",
             "summary": "前往指定地点或坐标并立即抵达",

@@ -9,6 +9,7 @@ from pkgutil import walk_packages
 from fastapi import APIRouter
 
 from .icons import register as _register_icons
+from . import space_guard as _space_guard  # noqa: F401 - 注册空间路由守卫
 
 _register_icons()
 

@@ -49,6 +49,7 @@ async def _render(
         "hosting": {"activity": "采矿", "phase": "start"},
         "scope": "通用",
         "guard_rule": "已创建",
+        "space": "地表",
         "help": {
             "category": "行动",
             "summary": "开始或查看当前采矿",
