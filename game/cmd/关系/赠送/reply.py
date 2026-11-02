@@ -44,6 +44,29 @@ def item(
     )
 
 
+def grades(
+    feature: GiftFeature,
+    target_name: str,
+    item_name: str,
+    candidates: tuple[tuple[str, str], ...],
+) -> DocumentMessage:
+    builder = (
+        M.document()
+        .section("赠送 · 选择品级", icon="game.pill")
+        .field("去向", M.command(target_name, f"查看 {target_name}"))
+        .field("物品", item_name)
+    )
+    for index, (grade_name, _grade_id) in enumerate(candidates, start=1):
+        builder.item(
+            index,
+            M.command(
+                grade_name,
+                f"赠送 {target_name} {grade_name}{item_name} 1",
+            ),
+        )
+    return builder.build()
+
+
 def error(
     feature: GiftFeature, message: str, actions: Sequence[CommandAction] = ()
 ) -> DocumentMessage:
@@ -63,4 +86,4 @@ def _result(feature: GiftFeature, target_name: str) -> DocumentBuilder:
     )
 
 
-__all__ = ["error", "item", "stones"]
+__all__ = ["error", "grades", "item", "stones"]

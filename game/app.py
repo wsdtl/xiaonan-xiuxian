@@ -914,7 +914,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     xiantian_lingbao.initialize()
     qiecuo = DuelFeature(data, duel, character)
     qiecuo.initialize()
-    zengsong = GiftFeature(data, gift, item_catalog, character)
+    zengsong = GiftFeature(data, gift, item_catalog, character, asset)
     zengsong.initialize()
     zhanbao = BattleReportFeature(combat, sect_war, duel, battle_reports, data=data)
     zhanbao.initialize()

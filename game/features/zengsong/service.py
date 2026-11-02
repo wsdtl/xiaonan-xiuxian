@@ -15,6 +15,7 @@ class GiftAction:
 
 from collections.abc import Mapping
 
+from game.core.asset import AssetService
 from game.core.character import CharacterService
 from game.core.data import JsonDataError, JsonDataService
 from game.core.gift import GiftError, GiftResult, GiftSendCommand, GiftService
@@ -28,15 +29,19 @@ class GiftEntry:
 
     kind: str
     target_name: str
-    result: GiftResult
+    result: GiftResult | None
+    grades: tuple[tuple[str, str], ...] = ()
+    item_name: str = ""
+
 
 
 class GiftFeature:
-    def __init__(self, data: JsonDataService, gift: GiftService, item_catalog: ItemCatalogService, character: CharacterService) -> None:
+    def __init__(self, data: JsonDataService, gift: GiftService, item_catalog: ItemCatalogService, character: CharacterService, asset: AssetService) -> None:
         self._data = data
         self._gift = gift
         self._items = item_catalog
         self._character = character
+        self._asset = asset
         self._copy: Mapping[str, object] | None = None
 
     def initialize(self) -> None:
@@ -99,6 +104,19 @@ class GiftFeature:
         target = await self.resolve_target(user_id, parts[0])
         target_name = await self.target_name(target)
         item_id = self.resolve_item(item_word)
+        if not grade:
+            candidates = tuple(
+                (stack.name, stack.grade_id)
+                for stack in self._asset.grades()
+            )
+            item_name = self._items.inspect(item_id).name
+            return GiftEntry(
+                "grades",
+                target_name,
+                None,
+                grades=candidates,
+                item_name=item_name,
+            )
         result = await self.send(
             GiftSendCommand(
                 user_id,

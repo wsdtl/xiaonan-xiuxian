@@ -33,7 +33,17 @@ async def send(user_id: str, message: str, message_context: MessageContext, mana
         entry = await feature.enter(
             user_id, message_context.request_id, message
         )
-        if entry.kind == "stones":
+        if entry.kind == "grades":
+            await send_game_reply(
+                reply.grades(
+                    feature,
+                    entry.target_name,
+                    entry.item_name,
+                    entry.grades,
+                ),
+                title=f"赠送 {entry.target_name}",
+            )
+        elif entry.kind == "stones":
             await send_game_reply(
                 reply.stones(feature, entry.target_name, entry.result),
                 title=f"赠送 {entry.target_name}",
