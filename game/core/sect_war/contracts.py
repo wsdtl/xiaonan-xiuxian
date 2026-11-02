@@ -24,7 +24,6 @@ class SectWarView:
     attacker_name: str
     defender_name: str
     status: str
-    wager: int
     attacker_count: int = 0
     defender_count: int = 0
     ends_at: datetime | None = None

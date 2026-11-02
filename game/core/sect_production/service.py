@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
 
-from game.core.asset import AssetService
+from game.core.asset import AssetEntry, AssetService
 from game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -30,7 +30,7 @@ from game.core.data import (
 )
 from game.core.location import LocationService
 from game.core.pool import PoolService
-from game.core.sect_assets import SectAssetError, SectAssetService, SectMaterialCost
+from game.core.sect_assets import SectAssetError, SectAssetService
 from game.core.sect_progress import SectProgressService
 
 from .contracts import (
@@ -45,7 +45,7 @@ from .contracts import (
 _FACILITY_TYPES = ("灵脉", "灵田")
 _ENTITY_TYPES = {"灵脉": "宗门灵脉", "灵田": "宗门灵田"}
 _TERRAIN_KEY = "选定地形"
-_OFFICER_DENIED = "只有宗主和长老可以收取宗门资源"
+_LEADER_DENIED = "只有宗主可以操作宗门资源"
 
 
 class SectProductionService:
@@ -122,7 +122,7 @@ class SectProductionService:
     async def view(
         self, kind: str, user_id: str, *, now: datetime | None = None
     ) -> SectProductionView:
-        member, facility = await self._context(kind, user_id, officer=False)
+        member, facility = await self._context(kind, user_id)
         current = _utc(now)
         record = await self._database.get_shared_entity(
             _ENTITY_TYPES[facility.kind], member.sect_id
@@ -137,7 +137,7 @@ class SectProductionService:
         *,
         now: datetime | None = None,
     ) -> SectProductionResult:
-        member, facility = await self._context(kind, user_id, officer=True)
+        member, facility = await self._context(kind, user_id)
         current = _utc(now)
         entity_type = _ENTITY_TYPES[facility.kind]
         record = await self._database.get_shared_entity(entity_type, member.sect_id)
@@ -162,12 +162,19 @@ class SectProductionService:
         outputs, spirit_stones = self._roll(
             facility, member.sect_id, sequence, cycles, multiplier, terrain
         )
-        gain = await self._assets.plan_resource_gain(
+        leader_gain, spirit_stones_after = await self._assets.plan_leader_gain(
             member.sect_id,
             spirit_stones,
             tuple(
-                SectMaterialCost(
-                    item.category, item.content_id, item.grade_id, item.quantity
+                AssetEntry(
+                    "基础物品",
+                    item.category,
+                    item.content_id,
+                    "",
+                    item.name,
+                    item.grade_id,
+                    item.grade_name,
+                    item.quantity,
                 )
                 for item in outputs
                 if item.category != "灵石"
@@ -183,7 +190,7 @@ class SectProductionService:
             terrain=terrain,
         )
         operations = (
-            *gain.operations,
+            *leader_gain,
             SharedEntityMutation(
                 entity_type, member.sect_id, next_value, record.version
             ),
@@ -226,7 +233,7 @@ class SectProductionService:
             cycles,
             outputs,
             spirit_stones,
-            gain.spirit_stones_after,
+            spirit_stones_after,
             receipt.replayed,
         )
 
@@ -273,7 +280,7 @@ class SectProductionService:
         view = SectProductionView(
             facility,
             member.role,
-            self._sect.is_officer(member.role),
+            self._sect.is_leader(member.role),
             True,
             current,
             0,
@@ -316,12 +323,7 @@ class SectProductionService:
         terrain: str,
         now: datetime | None,
     ) -> SectProductionView:
-        member, facility = await self._context(
-            kind,
-            user_id,
-            officer=True,
-            denied="只有宗主和长老可以选定或清空资源设施地形",
-        )
+        member, facility = await self._context(kind, user_id)
         if not facility.terrain_options:
             raise SectProductionError(f"{facility.kind}不能选定地形")
         entity_type = _ENTITY_TYPES[facility.kind]
@@ -414,16 +416,13 @@ class SectProductionService:
         self,
         kind: str,
         user_id: str,
-        *,
-        officer: bool,
-        denied: str = _OFFICER_DENIED,
     ) -> tuple[SectMember, SectProductionFacility]:
         facility = self._facility(kind)
         member = await self._sect.membership(user_id)
         if member is None:
             raise SectProductionError("尚未加入宗门")
-        if officer and not self._sect.is_officer(member.role):
-            raise SectProductionError(denied)
+        if not self._sect.is_leader(member.role):
+            raise SectProductionError(_LEADER_DENIED)
         sect = await self._sect.sect(member.sect_id)
         current = await self._location.current(user_id)
         if sect is None or current.xy != sect.entrance_xy:
@@ -493,7 +492,7 @@ class SectProductionService:
             return SectProductionView(
                 facility,
                 role,
-                self._sect.is_officer(role),
+                self._sect.is_leader(role),
                 False,
                 None,
                 0,
@@ -512,7 +511,7 @@ class SectProductionService:
         return SectProductionView(
             facility,
             role,
-            self._sect.is_officer(role),
+            self._sect.is_leader(role),
             True,
             last,
             pending,
@@ -539,7 +538,7 @@ class SectProductionService:
 
 def _state_value(sect_id: str, kind: str, settled_at: datetime, version: int, *, sequence: int=0, terrain: str="") -> dict[str, object]:
     value = {
-        "名称": kind,
+        "名称": f"{kind}-{sect_id}",
         "宗门编号": sect_id,
         "设施": kind,
         "上次结算时间": settled_at.isoformat(),

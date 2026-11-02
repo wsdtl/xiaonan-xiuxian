@@ -112,7 +112,7 @@ def collected(
     if value.view.facility.terrain_options:
         builder.field(common["地形"], _terrain(common, value.view.terrain, value.view.facility.kind))
     builder.field(
-        common["灵藏灵石"], M.text(value.spirit_stones_after, tone="cultivation")
+        common["宗主灵石"], M.text(value.spirit_stones_after, tone="cultivation")
     )
     builder.small(common["轮次说明"])
     return builder.actions(message_actions(actions)).build()

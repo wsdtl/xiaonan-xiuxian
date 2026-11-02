@@ -44,10 +44,6 @@ def view(feature: SectWarFeature, value: SectWarView) -> DocumentMessage:
                 "格式", "双方", {"甲": value.attacker_name, "乙": value.defender_name}
             ),
         )
-        .field(
-            feature.text("查看", "押注"),
-            M.text(value.wager, tone="cultivation"),
-        )
     )
     if value.attacker_count or value.defender_count:
         builder.row(

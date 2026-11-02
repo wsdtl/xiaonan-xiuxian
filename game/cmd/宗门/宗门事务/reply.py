@@ -142,7 +142,7 @@ def page(
                     f"灵石 ×{value.facility_cost_multiplier:g}",
                 ),
             )
-        builder.closing(_text(copy, "查看", "捐献换算"))
+        builder.closing(_text(copy, "查看", "炼制贡献"))
     return builder.actions(message_actions(actions)).build()
 
 

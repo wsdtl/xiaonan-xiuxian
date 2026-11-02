@@ -807,7 +807,7 @@ class SectService:
         member = await self._require_member(user_id)
         if member.role != self._leader_role:
             raise SectConflictError("not_leader")
-        for entity_type in ("宗门灵藏", "宗门万珍殿"):
+        for entity_type in ("宗门万珍殿",):
             storage = await self._database.get_shared_entity(
                 entity_type, member.sect_id
             )

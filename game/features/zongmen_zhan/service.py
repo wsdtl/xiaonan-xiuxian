@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from game.core.data import JsonDataError, JsonDataService
-from game.core.sect_assets import SectAssetError
 from game.core.sect_war import (
     SectWarError,
     SectWarHistoryPage,
@@ -78,14 +77,12 @@ class SectWarFeature:
     async def challenge_from_text(
         self, user_id: str, raw_args: str, request_id: str
     ) -> SectWarView:
-        """从原始约战参数取目标与押注；格式合规由本玩法判定。"""
+        """从原始约战参数取目标；格式合规由本玩法判定。"""
 
         parts = str(raw_args or "").split()
-        if len(parts) != 2 or not parts[1].isdecimal() or int(parts[1]) < 1:
+        if len(parts) != 1:
             raise ValueError("约战格式")
-        return await self.challenge(
-            user_id, parts[0], int(parts[1]), request_id
-        )
+        return await self.challenge(user_id, parts[0], request_id)
 
     async def current_from_text(
         self, user_id: str, war_id: str, request_id: str
@@ -96,8 +93,8 @@ class SectWarFeature:
             else await self.current(user_id, request_id)
         )
 
-    async def challenge(self, user_id: str, target: str, wager: int, request_id: str) -> SectWarView:
-        return await self._pass(self._war.challenge(user_id, target, wager, request_id))
+    async def challenge(self, user_id: str, target: str, request_id: str) -> SectWarView:
+        return await self._pass(self._war.challenge(user_id, target, request_id))
 
     async def accept(self, user_id: str, request_id: str) -> SectWarView:
         return await self._pass(self._war.accept_and_start(user_id, request_id))
@@ -135,15 +132,7 @@ class SectWarFeature:
         )
 
     async def _pass(self, awaitable: Awaitable[Any]) -> Any:
-        """宗门公共资产的异常（如「宗门灵石不足」）在这一层翻译成宗门战自己的错误类型。
-
-        分层规定：命令层不得导入 `game.core.*`，所以核心的异常必须在玩法层收口；
-        `error()` 落不到展示键时会直接用异常自己的话，提示文案因此原样保留。
-        """
-        try:
-            return await awaitable
-        except SectAssetError as exc:
-            raise SectWarError(str(exc)) from exc
+        return await awaitable
 
     def error(self, error: SectWarError) -> str:
         if self._text is not None and error.code in self._text["错误"]:

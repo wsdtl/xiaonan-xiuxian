@@ -37,7 +37,7 @@ def page(copy: CangjingCopy, value: CangjingPage, actions: Sequence[CommandActio
                 f"查看 {entry.name} | 藏经阁 借阅 {entry.name}",
             ),
         )
-    # 只有一页就不报页码——灵藏与万珍殿本来就是这个口径，藏经阁跟上。
+    # 只有一页就不报页码——万珍殿本来就是这个口径，藏经阁跟上。
     if value.page_count > 1:
         builder.small(_text(copy, "页码", {"当前页": value.page, "总页数": value.page_count}))
     builder.small(_text(copy, "说明"))

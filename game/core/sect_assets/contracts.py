@@ -1,4 +1,4 @@
-"""宗门灵藏与万珍殿的稳定公共契约。"""
+"""宗门万珍殿与炼制贡献的稳定公共契约。"""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ class SectAssetConflictError(SectAssetError):
 @dataclass(frozen=True)
 class SectAssetStatus:
     initialized: bool
-    material_categories: tuple[str, ...]
     product_categories: tuple[str, ...]
 
 
@@ -58,14 +57,6 @@ class SectAssetTransfer:
 
 
 @dataclass(frozen=True)
-class SectMaterialCost:
-    category: str
-    content_id: str
-    grade_id: str
-    quantity: int
-
-
-@dataclass(frozen=True)
 class SectProductGain:
     category: str
     content_id: str
@@ -76,19 +67,13 @@ class SectProductGain:
 
 
 @dataclass(frozen=True)
-class SectProductionAssetPlan:
-    operations: tuple[SharedEntityMutation, ...]
-    spirit_stones_before: int
-    spirit_stones_after: int
+class SectCraftAssetPlan:
+    operations: tuple[object, ...]
     product_entry: SectAssetEntry | None
-
-
-@dataclass(frozen=True)
-class SectResourceGainPlan:
-    operations: tuple[SharedEntityMutation, ...]
+    contribution: int
+    treasure_activation: InnateTreasureActivation | None
     spirit_stones_before: int
     spirit_stones_after: int
-    entries: tuple[SectAssetEntry, ...]
 
 
 @dataclass(frozen=True)
@@ -104,9 +89,7 @@ __all__ = [
     "SectAssetStatus",
     "SectAssetTransfer",
     "SectAssetVault",
+    "SectCraftAssetPlan",
     "SectFormationConsumptionPlan",
-    "SectMaterialCost",
     "SectProductGain",
-    "SectProductionAssetPlan",
-    "SectResourceGainPlan",
 ]

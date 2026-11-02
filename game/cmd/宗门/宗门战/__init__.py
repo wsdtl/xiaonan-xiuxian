@@ -29,8 +29,8 @@ async def _view(user_id: str, message_context: MessageContext, raw: str) -> None
             await send_game_reply(reply.view(feature, await method(user_id, message_context.request_id)))
             return
         parts = raw.split()
-        if len(parts) == 2 and parts[1].isdecimal() and int(parts[1]) > 0:
-            value = await feature.challenge(user_id, parts[0], int(parts[1]), message_context.request_id)
+        if len(parts) == 1:
+            value = await feature.challenge(user_id, parts[0], message_context.request_id)
             await send_game_reply(reply.view(feature, value))
             return
         if not raw:
@@ -60,15 +60,15 @@ async def _view(user_id: str, message_context: MessageContext, raw: str) -> None
         "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "宗门",
-            "summary": "宗门战：无参数看介绍/当前，发宗门名与灵石约战，接受/拒绝/撤回",
+            "summary": "宗门战：无参数看介绍/当前，发宗门名约战，接受/拒绝/撤回",
             "usage": (
                 "宗门战",
-                "宗门战 对方宗门 灵石",
+                "宗门战 对方宗门",
                 "宗门战 接受",
                 "宗门战 拒绝",
                 "宗门战 撤回",
             ),
-            "side_effect": "约战扣本宗押注；接受后立即开战；不改变战报入口",
+            "side_effect": "无押注；接受后立即开战；胜负只记战报，系统不代管玩家间赔偿",
             "order": 1,
         },
     },

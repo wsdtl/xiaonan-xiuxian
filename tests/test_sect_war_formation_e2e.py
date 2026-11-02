@@ -19,19 +19,6 @@ def _create_character(services, user_id: str, name: str, xy: tuple[int, int]) ->
     )
 
 
-def _seed_sect_stones(services, sect_id: str, leader: str) -> None:
-    mutation = asyncio.run(
-        services.core.sect_assets.plan_spirit_stone_change(sect_id, 100_000)
-    )
-    asyncio.run(
-        services.core.database.commit(
-            TransactionCommand(
-                leader, f"seed-stones-{sect_id}", "测试种子", (mutation,), {}
-            )
-        )
-    )
-
-
 def _seed_formation(services, user_id: str, formation_id: str = "530001") -> str:
     plan = asyncio.run(
         services.core.asset.plan_formation_reserve_acquisition(
@@ -88,8 +75,6 @@ def test_two_sects_real_war_with_personal_formations_and_wanzhen_claim(services)
 
     sect_a = asyncio.run(services.core.sect.create(a, "create-sect-a", "甲阵宗", (15, 17)))
     sect_b = asyncio.run(services.core.sect.create(b, "create-sect-b", "乙阵宗", (15, 17)))
-    _seed_sect_stones(services, sect_a.sect_id, a)
-    _seed_sect_stones(services, sect_b.sect_id, b)
 
     # 每个宗主单位先有自己的待战阵法（真实阵藏 -> 使用入口入槽）。
     _seed_formation(services, a)
@@ -127,7 +112,7 @@ def test_two_sects_real_war_with_personal_formations_and_wanzhen_claim(services)
     )
 
     war = asyncio.run(
-        services.core.sect_war.challenge(a, sect_b.name, 10, "challenge-a")
+        services.core.sect_war.challenge(a, sect_b.name, "challenge-a")
     )
     assert war.status == "待应战"
     started = asyncio.run(services.core.sect_war.accept_and_start(b, "accept-b"))

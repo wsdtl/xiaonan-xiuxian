@@ -833,12 +833,11 @@ def test_formation_preview_shows_core_and_detection() -> None:
     value = SimpleNamespace(
         facility=SimpleNamespace(name="演阵台"),
         role="阵师",
-        material_source="个人纳戒",
         assessment=assessment,
         materials=(),
         spirit_stone_cost=0,
     )
-    feature = SimpleNamespace(copy=lambda: {"通用": {"职位": "职位", "材料来源": "来源"}})
+    feature = SimpleNamespace(copy=lambda: {"通用": {"职位": "职位", "去向": "去向"}})
     view = _formation_view(feature, value)
     fields = {item["键"]: item["值"] for item in view["字段"]}
     assert "阵基" not in fields and "阵眼" not in fields

@@ -43,7 +43,6 @@ class SectFacilityFeature:
         self._data = data
         self._facilities = facilities
         self._copy: Mapping[str, Mapping[str, str]] | None = None
-        self._sources: dict[str, str] = {}
         self._alchemy_categories: tuple[str, ...] = ()
 
     def initialize(self) -> None:
@@ -80,19 +79,6 @@ class SectFacilityFeature:
             (str(row["页面"]), str(row["编号"]), str(row["名称"]), str(row["命令"]), str(row["行为"]), str(row["样式"]))
             for row in buttons
         )
-        source_rule = self._data.dataset("材料来源").get("材料来源", {}).get("来源")
-        if not isinstance(source_rule, Mapping):
-            raise JsonDataError("材料来源必须是对象")
-        sources: dict[str, str] = {}
-        for canonical, aliases in source_rule.items():
-            if not isinstance(aliases, Sequence) or isinstance(aliases, (str, bytes)):
-                raise JsonDataError(f"材料来源别名必须是数组：{canonical}")
-            for alias in aliases:
-                normalized = str(alias or "").strip()
-                if not normalized:
-                    raise JsonDataError(f"材料来源别名不能为空：{canonical}")
-                sources[normalized] = str(canonical)
-        self._sources = sources
         paging = self._data.dataset("炼丹展示").get("炼丹-分页")
         if not isinstance(paging, Mapping):
             raise JsonDataError("炼丹展示缺少炼丹-分页")
@@ -105,18 +91,6 @@ class SectFacilityFeature:
         if any(not value for value in self._alchemy_categories):
             raise JsonDataError("炼丹分页.分类顺序不能包含空值")
         self._copy = raw
-
-    def source_aliases(self) -> tuple[str, ...]:
-        return tuple(self._sources)
-
-    def is_source(self, value: str) -> bool:
-        return str(value or "").strip() in self._sources
-
-    def normalize_source(self, value: str) -> str:
-        normalized = str(value or "").strip()
-        if normalized not in self._sources:
-            raise SectFacilityFeatureError("材料来源只能是个人或宗门")
-        return self._sources[normalized]
 
     def alchemy_categories(self) -> tuple[str, ...]:
         return self._alchemy_categories
@@ -159,75 +133,73 @@ class SectFacilityFeature:
         self,
         facility: str,
         user_id: str,
-        source: str = "个人纳戒",
         section: str = "",
         page: int = 1,
     ) -> SectFacilityPage:
-        source = _source(source)
         try:
             if facility == "炼器":
-                return await self._facilities.forging_page(user_id, source, section, page)
+                return await self._facilities.forging_page(user_id, section, page)
             if facility == "炼丹":
-                return await self._facilities.alchemy_page(user_id, source, section, page)
+                return await self._facilities.alchemy_page(user_id, section, page)
             if facility == "炼阵":
-                return await self._facilities.formation_page(user_id, source, page)
+                return await self._facilities.formation_page(user_id, page)
         except FormationChoiceError:
-            # 「阵藏里有多条」不是错误，是要玩家挑一件：原样放行给命令层铺选择卡。
             raise
         except (SectFacilityError, ValueError) as exc:
             raise SectFacilityFeatureError(str(exc)) from exc
         raise SectFacilityFeatureError("未知炼制")
 
-    async def preview(self, facility: str, user_id: str, source: str, identifier: str, grade: str = "", investments: Mapping[str, int] | None=None) -> SectForgingPreview | SectAlchemyPreview | SectFormationPreview:
-        source = _source(source)
+    async def preview(
+        self,
+        facility: str,
+        user_id: str,
+        identifier: str,
+        grade: str = "",
+        investments: Mapping[str, int] | None = None,
+    ) -> SectForgingPreview | SectAlchemyPreview | SectFormationPreview:
         try:
             if facility == "炼器":
-                return await self._facilities.preview_forging(user_id, identifier, source)
+                return await self._facilities.preview_forging(user_id, identifier)
             if facility == "炼丹":
                 return await self._facilities.preview_alchemy(
-                    user_id, identifier, source, grade or "黄品"
+                    user_id, identifier, grade or "黄品"
                 )
             if facility == "炼阵":
                 if not grade:
                     raise SectFacilityError("炼阵必须指定品级")
                 return await self._facilities.preview_formation(
-                    user_id, identifier, grade, source, investments
+                    user_id, identifier, grade, investments
                 )
         except FormationChoiceError:
-            # 「阵藏里有多条」不是错误，是要玩家挑一件：原样放行给命令层铺选择卡。
             raise
         except (SectFacilityError, ValueError) as exc:
             raise SectFacilityFeatureError(str(exc)) from exc
         raise SectFacilityFeatureError("未知炼制")
 
-    async def craft(self, facility: str, user_id: str, request_id: str, source: str, identifier: str, grade: str = "", investments: Mapping[str, int] | None=None) -> SectCraftResult:
-        source = _source(source)
+    async def craft(
+        self,
+        facility: str,
+        user_id: str,
+        request_id: str,
+        identifier: str,
+        grade: str = "",
+        investments: Mapping[str, int] | None = None,
+    ) -> SectCraftResult:
         try:
             if facility == "炼器":
-                return await self._facilities.forge(user_id, request_id, identifier, source)
+                return await self._facilities.forge(user_id, request_id, identifier)
             if facility == "炼丹":
                 return await self._facilities.refine(
-                    user_id, request_id, identifier, source, grade or "黄品"
+                    user_id, request_id, identifier, grade or "黄品"
                 )
             if facility == "炼阵":
                 return await self._facilities.form(
-                    user_id, request_id, identifier, grade, source, investments
+                    user_id, request_id, identifier, grade, investments
                 )
         except FormationChoiceError:
-            # 「阵藏里有多条」不是错误，是要玩家挑一件：原样放行给命令层铺选择卡。
             raise
         except (SectFacilityError, ValueError) as exc:
             raise SectFacilityFeatureError(str(exc)) from exc
         raise SectFacilityFeatureError("未知炼制")
-
-
-def _source(value: str) -> str:
-    normalized = str(value or "个人").strip()
-    if normalized in {"个人", "自备", "纳戒", "个人纳戒"}:
-        return "个人纳戒"
-    if normalized in {"宗门", "灵藏", "宗门灵藏"}:
-        return "宗门灵藏"
-    raise SectFacilityFeatureError("材料来源只能是个人或宗门")
-
 
 __all__ = ["SectFacilityFeature", "SectFacilityFeatureError"]

@@ -21,8 +21,8 @@ def page(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMessage:
 
         .section(text["场景"], icon="game.pin")
         .line(text["总览"])
-        .row((common["职位"], value.role), (common["材料来源"], value.material_source))
-        .field(common["宗门灵石"], M.text(value.spirit_stones, tone="cultivation"))
+        .row((common["职位"], value.role),)
+        .field(common["个人灵石"], M.text(value.spirit_stones, tone="cultivation"))
         .section(value.section, icon="game.box")
     )
     for index, entry in enumerate(value.entries, start=1):
@@ -97,7 +97,7 @@ def preview(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMessag
         M.document()
 
         .section(facility_text["审材"], icon="game.box")
-        .row((common["职位"], value.role), (common["材料来源"], value.material_source))
+        .row((common["职位"], value.role),)
         .section(title, icon="game.box")
     )
     for label, content in rows:
@@ -125,11 +125,7 @@ def preview(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMessag
         common["灵石消耗"].split("{数量}")[0],
         M.text(value.spirit_stone_cost, tone="warning"),
     )
-    builder.small(
-        common["个人去向"]
-        if value.material_source == "个人纳戒"
-        else common["宗门去向"]
-    )
+    builder.small(common["去向"])
     return builder.build()
 
 
@@ -145,18 +141,16 @@ def completed(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMess
             (common["产出"], value.product_name),
             (common["品级或器阶"], value.grade_or_stage),
         )
-        .field(common["材料来源"], value.material_source)
         .field(
             common["灵石消耗"].split("{数量}")[0],
             M.text(value.spirit_stone_cost, tone="warning"),
         )
         .field(
-            common["宗门灵石"],
+            common["个人灵石"],
             M.text(value.spirit_stones_after, tone="cultivation"),
         )
-        .small(
-            common["个人去向"] if value.destination != "万珍殿" else common["宗门去向"]
-        )
+        .field(common["贡献"], M.text(value.contribution, tone="cultivation"))
+        .small(common["去向"])
         .build()
     )
 

@@ -37,7 +37,6 @@ import time
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 from uuid import uuid4
 
 from game.core.database.battle_report import BattleReportSink
@@ -65,7 +64,6 @@ from game.core.location import LocationService
 from game.core.medicine import MedicineService, RecoveryMedicineStack
 from game.core.player_state import PlayerStateService, StateTransitionCommand
 from game.core.formation import FormationError, FormationService
-from game.core.sect_assets import SectAssetError, SectAssetService
 from game.core.world import LocationQuery, WorldService
 
 from .contracts import SectWarError, SectWarHistoryPage, SectWarStatus, SectWarView
@@ -82,7 +80,6 @@ class SectWarService:
         data: JsonDataService,
         database: DatabaseService,
         sect: SectService,
-        sect_assets: SectAssetService,
         asset: AssetService,
         world: WorldService,
         location: LocationService,
@@ -99,7 +96,6 @@ class SectWarService:
         self._data = data
         self._db = database
         self._sect = sect
-        self._assets = sect_assets
         self._asset = asset
         self._world = world
         self._location = location
@@ -119,8 +115,6 @@ class SectWarService:
         self._challenge_seconds = 0
         self._history_page_size = 0
         self._behavior = ""
-        self._win_ratio = Decimal(0)
-        self._draw_ratio = Decimal(0)
 
     def initialize(self) -> SectWarStatus:
         if self._initialized:
@@ -132,7 +126,6 @@ class SectWarService:
         rule = _mapping(self._data.dataset("宗门战对局规则").get("宗门战"), "宗门战.json")
         battle = _mapping(rule.get("战斗"), "宗门战.战斗")
         participants = _mapping(rule.get("参战"), "宗门战.参战")
-        wager = _mapping(rule.get("押注"), "宗门战.押注")
         challenge = _mapping(rule.get("约战"), "宗门战.约战")
         history = _mapping(rule.get("记录"), "宗门战.记录")
         self._challenge_seconds = _positive(
@@ -146,11 +139,6 @@ class SectWarService:
         self._history_page_size = _positive(
             history.get("每页数量"), "宗门战.记录.每页数量"
         )
-        self._win_ratio = _ratio(wager.get("胜方比例"), "宗门战.押注.胜方比例")
-        self._draw_ratio = _ratio(wager.get("平局返还比例"), "宗门战.押注.平局返还比例")
-        loss_ratio = _ratio(wager.get("损耗比例"), "宗门战.押注.损耗比例")
-        if self._win_ratio + loss_ratio != 1 or self._draw_ratio + loss_ratio != 1:
-            raise JsonDataError("宗门战押注返还比例与损耗比例必须相加为1")
         self._behavior = _text(
             _mapping(rule.get("状态"), "宗门战.状态").get("行为"),
             "宗门战.状态.行为",
@@ -164,10 +152,9 @@ class SectWarService:
         return SectWarStatus(self._initialized, self._seconds, self._maximum)
 
     async def challenge(
-        self, user_id: str, target_name: str, wager: int, request_id: str
+        self, user_id: str, target_name: str, request_id: str
     ) -> SectWarView:
         member = await self._leader_in_follow(user_id)
-        normalized_wager = _request_positive(wager, "押注")
         target = await self._db.get_shared_entity_by_name("宗门", target_name.strip())
         if target is None or target.entity_id == member.sect_id:
             raise SectWarError("target_invalid")
@@ -188,9 +175,6 @@ class SectWarService:
             "状态": "待应战",
             "甲方": member.sect_id,
             "乙方": target.entity_id,
-            "押注": normalized_wager,
-            "甲方押注": normalized_wager,
-            "乙方押注": 0,
             "甲方锁定": False,
             "乙方锁定": False,
             "创建时间": now.isoformat(),
@@ -205,12 +189,7 @@ class SectWarService:
             user_id,
             request_id,
             "发起宗门战",
-            (
-                await self._assets.plan_spirit_stone_change(
-                    member.sect_id, -normalized_wager
-                ),
-                SharedEntityMutation(ENTITY_TYPE, war_id, value, 0),
-            ),
+            (SharedEntityMutation(ENTITY_TYPE, war_id, value, 0),),
             {"宗门战编号": war_id, "甲方": member.sect_id, "乙方": target.entity_id},
         )
         return await self._view(value)
@@ -253,21 +232,13 @@ class SectWarService:
         for user_id in right_ids:
             if await self._companion.active(user_id) is not None:
                 right_companions += 1
-        wager = _stored_nonnegative(value.get("押注"), "宗门战.押注")
-        value["乙方押注"] = wager
         value["甲方成员"] = list(left_ids)
         value["乙方成员"] = list(right_ids)
         value["甲方道侣数"] = left_companions
         value["乙方道侣数"] = right_companions
         value["甲方锁定"] = True
         value["乙方锁定"] = True
-        try:
-            wager_plan = await self._assets.plan_spirit_stone_change(
-                member.sect_id, -wager
-            )
-        except SectAssetError as exc:
-            raise SectWarError("wager_insufficient") from exc
-        operations: list[object] = [wager_plan]
+        operations: list[object] = []
         for participants, sect_id in (
             (left_ids, attacker_sect.sect_id),
             (right_ids, defender_sect.sect_id),
@@ -473,7 +444,7 @@ class SectWarService:
         operations.extend(inventory_operations)
         operations.extend(left_formation_operations)
         operations.extend(right_formation_operations)
-        # 先写非资产战报：写失败就中止，玩家状态/押注/行为都不动；
+        # 先写战报：写失败就中止，玩家状态/行为都不动；
         # 状态提交失败只会留下一条没人知道的孤儿战报，由 TTL 清掉。
         if self._battle_reports is not None:
             self._battle_reports.save(
@@ -618,31 +589,6 @@ class SectWarService:
             if injuries.entries or injuries.version:
                 result_operations.append(self._injury.settlement_mutation(injuries))
         winner = str(value.get("胜方") or "平局")
-        wager = _stored_nonnegative(value.get("押注"), "宗门战.押注")
-        if winner == "left":
-            reward_operations.append(
-                await self._assets.plan_spirit_stone_change(
-                    str(value["甲方"]), _payout(wager * 2, self._win_ratio)
-                )
-            )
-        elif winner == "right":
-            reward_operations.append(
-                await self._assets.plan_spirit_stone_change(
-                    str(value["乙方"]), _payout(wager * 2, self._win_ratio)
-                )
-            )
-        else:
-            refund = _payout(wager, self._draw_ratio)
-            reward_operations.extend(
-                (
-                    await self._assets.plan_spirit_stone_change(
-                        str(value["甲方"]), refund
-                    ),
-                    await self._assets.plan_spirit_stone_change(
-                        str(value["乙方"]), refund
-                    ),
-                )
-            )
         value["状态"] = "已结算"
         value["完成时间"] = _now().isoformat()
         release_operations = await self._release_operations(_all_participants(value))
@@ -675,20 +621,6 @@ class SectWarService:
     ) -> SectWarView:
         value = dict(record.value)
         operations: list[object] = []
-        attacker_wager = _stored_nonnegative(value.get("甲方押注", 0), "甲方押注")
-        defender_wager = _stored_nonnegative(value.get("乙方押注", 0), "乙方押注")
-        if attacker_wager:
-            operations.append(
-                await self._assets.plan_spirit_stone_change(
-                    str(value["甲方"]), attacker_wager
-                )
-            )
-        if defender_wager:
-            operations.append(
-                await self._assets.plan_spirit_stone_change(
-                    str(value["乙方"]), defender_wager
-                )
-            )
         value["状态"] = status
         value["完成时间"] = _now().isoformat()
         operations.insert(
@@ -728,7 +660,7 @@ class SectWarService:
                     f"sect-war-expire:{record.entity_id}",
                     record,
                     "已过期",
-                    "宗门战过期退款",
+                    "宗门战过期",
                 )
             except StateConflictError:
                 continue
@@ -947,7 +879,6 @@ class SectWarService:
             attacker_name=attacker.name if attacker else "",
             defender_name=defender.name if defender else "",
             status=str(raw.get("状态")),
-            wager=int(raw.get("押注") or 0),
             attacker_count=len(raw.get("甲方成员", [])),
             defender_count=len(raw.get("乙方成员", [])),
             ends_at=_time(raw.get("结束时间")) if raw.get("结束时间") else None,
@@ -1081,20 +1012,6 @@ def _stored_xy(value: int) -> tuple[int, int]:
     ):
         raise JsonDataError("宗门战坐标必须是整数xy")
     return x, y
-
-
-def _ratio(value: int, label: str) -> Decimal:
-    try:
-        result = Decimal(str(value))
-    except (InvalidOperation, TypeError, ValueError) as exc:
-        raise JsonDataError(f"{label}必须是0至1之间的小数") from exc
-    if result < 0 or result > 1:
-        raise JsonDataError(f"{label}必须是0至1之间的小数")
-    return result
-
-
-def _payout(amount: int, ratio: Decimal) -> int:
-    return int((Decimal(amount) * ratio).to_integral_value(rounding=ROUND_FLOOR))
 
 
 def _now() -> datetime:

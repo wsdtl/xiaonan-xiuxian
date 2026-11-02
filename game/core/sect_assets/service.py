@@ -1,4 +1,4 @@
-"""由宗门 JSON 驱动的灵藏与万珍殿共享账本。"""
+"""由宗门 JSON 驱动的万珍殿成品账本与炼制贡献。"""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from decimal import ROUND_FLOOR, Decimal
 from math import ceil
 
 from game.core.asset import (
+    AssetEntry,
     AssetService,
     AssetStateError,
     InventoryAdjustment,
@@ -52,14 +53,11 @@ from .contracts import (
     SectAssetStatus,
     SectAssetTransfer,
     SectAssetVault,
+    SectCraftAssetPlan,
     SectFormationConsumptionPlan,
-    SectMaterialCost,
     SectProductGain,
-    SectProductionAssetPlan,
-    SectResourceGainPlan,
 )
 
-LINGCANG_TYPE = "宗门灵藏"
 WANZHEN_TYPE = "宗门万珍殿"
 
 
@@ -82,166 +80,46 @@ class SectAssetService:
         self._character = character
         self._innate_treasure = innate_treasure
         self._initialized = False
-        self._materials: tuple[str, ...] = ()
         self._products: tuple[str, ...] = ()
-        self._stone_contribution_unit = 0
-        self._stone_contribution_value = 0
-        self._material_reference_field = ""
-        self._material_contribution_divisor = 0
+        self._contribution_price_field = ""
+        self._contribution_divisor = 0
 
     def initialize(self) -> SectAssetStatus:
         if self._initialized:
             raise RuntimeError("宗门公共资产核心已经初始化")
         if not self._innate_treasure.status().initialized:
             raise RuntimeError("先天灵宝核心必须先于宗门公共资产核心启动")
-        lingcang = _mapping(self._data.dataset("灵藏存取规则").get("灵藏"), "宗门/灵藏.json")
         wanzhen = _mapping(self._data.dataset("万珍殿存储规则").get("万珍殿"), "宗门/万珍殿.json")
-        self._materials = _texts(
-            _mapping(lingcang.get("基础材料"), "灵藏.基础材料").get("类别"),
-            "灵藏.基础材料.类别",
-        )
         self._products = _texts(wanzhen.get("成品类别"), "万珍殿.成品类别")
-        if self._materials != ("灵植", "灵矿", "兽宝"):
-            raise JsonDataError("灵藏基础材料必须是灵植、灵矿和兽宝")
         if self._products != ("丹药", "真意", "气机", "器律", "阵法"):
             raise JsonDataError("万珍殿成品类别与正式资产分类不一致")
         sect_rule = _mapping(self._data.dataset("宗门创造规则").get("宗门"), "宗门事务/宗门.json")
         contribution = _mapping(sect_rule.get("贡献"), "宗门.贡献")
         sources = _mapping(contribution.get("来源"), "宗门.贡献.来源")
-        stones = _mapping(sources.get("灵石"), "宗门.贡献.来源.灵石")
-        materials = _mapping(sources.get("基础材料"), "宗门.贡献.来源.基础材料")
-        self._stone_contribution_unit = _rule_positive_int(
-            stones.get("每份灵石"), "宗门.贡献.来源.灵石.每份灵石"
+        craft = _mapping(sources.get("炼制"), "宗门.贡献.来源.炼制")
+        self._contribution_price_field = _rule_text(
+            craft.get("计价字段"), "宗门.贡献.来源.炼制.计价字段"
         )
-        self._stone_contribution_value = _rule_positive_int(
-            stones.get("贡献"), "宗门.贡献.来源.灵石.贡献"
+        if craft.get("使用品级价格系数") is not True:
+            raise JsonDataError("炼制贡献必须使用品级价格系数")
+        self._contribution_divisor = _rule_positive_int(
+            craft.get("贡献除数"), "宗门.贡献.来源.炼制.贡献除数"
         )
-        self._material_reference_field = _rule_text(
-            materials.get("计价字段"), "宗门.贡献.来源.基础材料.计价字段"
-        )
-        if materials.get("使用品级价格系数") is not True:
-            raise JsonDataError("基础材料贡献必须使用品级价格系数")
-        self._material_contribution_divisor = _rule_positive_int(
-            materials.get("贡献除数"), "宗门.贡献.来源.基础材料.贡献除数"
-        )
-        if materials.get("取整") != "向下取整":
-            raise JsonDataError("基础材料贡献取整必须是向下取整")
-        if _texts(materials.get("类别"), "宗门.贡献.来源.基础材料.类别") != self._materials:
-            raise JsonDataError("基础材料贡献类别必须与灵藏基础材料一致")
+        if craft.get("取整") != "向下取整":
+            raise JsonDataError("炼制贡献取整必须是向下取整")
+        if _texts(craft.get("类别"), "宗门.贡献.来源.炼制.类别") != _texts(
+            ("灵植", "灵矿", "兽宝"), "炼制.材料类别"
+        ):
+            raise JsonDataError("炼制贡献类别必须是灵植、灵矿、兽宝")
         self._initialized = True
         return self.status()
 
     def status(self) -> SectAssetStatus:
-        return SectAssetStatus(self._initialized, self._materials, self._products)
-
-    async def lingcang(self, user_id: str) -> SectAssetVault:
-        member = await self._member(user_id)
-        return await self._vault(LINGCANG_TYPE, member.sect_id, "灵藏")
+        return SectAssetStatus(self._initialized, self._products)
 
     async def wanzhen(self, user_id: str) -> SectAssetVault:
         member = await self._member(user_id)
-        return await self._vault(WANZHEN_TYPE, member.sect_id, "万珍殿")
-
-    async def donate_material(
-        self,
-        user_id: str,
-        request_id: str,
-        category: str,
-        content_id: str,
-        grade_id: str,
-        quantity: int,
-    ) -> SectAssetTransfer:
-        member = await self._member(user_id)
-        normalized_category = _required_category(category, self._materials)
-        normalized_quantity = _positive_int(quantity, "捐献数量")
-        record = self._data.entity_record("基础物品", content_id)
-        if record.number_category != normalized_category:
-            raise SectAssetError("该物品不属于指定基础材料类别")
-        grade = self._asset.grade(grade_id)
-        try:
-            personal = await self._asset.plan_inventory_changes(
-                user_id,
-                (
-                    InventoryAdjustment(
-                        content_id, grade.grade_id, -normalized_quantity
-                    ),
-                ),
-            )
-        except AssetStateError as exc:
-            raise SectAssetError(str(exc)) from exc
-        mutation, entry = await self._change_entry(
-            LINGCANG_TYPE,
-            member.sect_id,
-            "灵藏",
-            category=normalized_category,
-            content_id=content_id,
-            grade_id=grade.grade_id,
-            quantity_delta=normalized_quantity,
-        )
-        contribution = _material_contribution(
-            record.value,
-            grade.price_multiplier,
-            normalized_quantity,
-            self._material_reference_field,
-            self._material_contribution_divisor,
-        )
-        contribution, activation = await self._boost_contribution(
-            user_id, contribution
-        )
-        contribution_operation = ()
-        if contribution:
-            try:
-                contribution_plan = await self._character.plan_contribution_change(
-                    user_id, delta=contribution
-                )
-            except (CharacterCultivationError, CharacterStateError) as exc:
-                raise SectAssetError(str(exc)) from exc
-            contribution_operation = (contribution_plan.operation,)
-        receipt = await self._commit(
-            user_id,
-            request_id,
-            "捐入灵藏",
-            personal.operations + (mutation,) + contribution_operation,
-            {
-                "宗门编号": member.sect_id,
-                "条目": entry.entry_key,
-                "数量": normalized_quantity,
-            },
-        )
-        return SectAssetTransfer(
-            "灵藏", "捐入", entry, 0, receipt.replayed, contribution, activation
-        )
-
-    async def donate_stones(
-        self, user_id: str, request_id: str, quantity: int
-    ) -> SectAssetTransfer:
-        member = await self._member(user_id)
-        normalized = _positive_int(quantity, "灵石数量")
-        base_contribution = (
-            normalized // self._stone_contribution_unit
-        ) * self._stone_contribution_value
-        contribution, activation = await self._boost_contribution(
-            user_id, base_contribution
-        )
-        try:
-            personal = await self._character.plan_spirit_stone_change(
-                user_id,
-                delta=-normalized,
-                contribution_delta=contribution,
-            )
-        except (CharacterCultivationError, CharacterStateError) as exc:
-            raise SectAssetError(str(exc)) from exc
-        mutation, after = await self._change_stones(member.sect_id, normalized)
-        receipt = await self._commit(
-            user_id,
-            request_id,
-            "捐入灵藏灵石",
-            (*personal.operations, mutation),
-            {"宗门编号": member.sect_id, "灵石": normalized},
-        )
-        return SectAssetTransfer(
-            "灵藏", "捐入", None, after, receipt.replayed, contribution, activation
-        )
+        return await self._vault(member.sect_id, "万珍殿")
 
     async def _boost_contribution(
         self, user_id: str, base: int
@@ -382,195 +260,110 @@ class SectAssetService:
         )
         return SectAssetTransfer("万珍殿", "发放", entry, 0, receipt.replayed)
 
-    async def plan_production(
+    def material_value(self, materials: Sequence[object]) -> int:
+        """按实付材料折算价值；单件先取整，再求和。"""
+
+        total = 0
+        for entry in materials:
+            content_id = getattr(entry, "content_id", None) or getattr(
+                entry, "item_id", None
+            )
+            if not content_id:
+                raise SectAssetError("炼制材料缺少物品编号")
+            record = self._data.entity_record("基础物品", str(content_id))
+            total += _material_value(
+                record.value,
+                self._asset.grade(str(getattr(entry, "grade_id", ""))).price_multiplier,
+                int(getattr(entry, "quantity", 0)),
+                self._contribution_price_field,
+            )
+        return total
+
+    async def plan_leader_gain(
         self,
         sect_id: str,
         spirit_stones: int,
-        *,
-        materials: tuple[SectMaterialCost, ...] = (),
-        product: SectProductGain | None = None,
-    ) -> SectProductionAssetPlan:
-        """规划一次产出的公共资产变化，由调用方与个人资产一起提交。"""
+        materials: Sequence[AssetEntry],
+    ) -> tuple[tuple[object, ...], int]:
+        """把灵脉/灵田产出直接给宗主个人。"""
 
         self._require_initialized()
-        normalized_sect_id = str(sect_id or "").strip()
-        if not normalized_sect_id:
-            raise SectAssetError("宗门编号不能为空")
-        cost = _positive_int(spirit_stones, "宗门灵石消耗")
-        record = await self._database.get_shared_entity(LINGCANG_TYPE, normalized_sect_id)
-        value = (
-            dict(record.value)
-            if record is not None
-            else {"名称": f"灵藏-{normalized_sect_id}", "宗门编号": normalized_sect_id, "灵石": 0, "条目": {}}
-        )
-        entries = dict(_mapping(value.get("条目", {}), "灵藏.条目"))
-        before_stones = self._spirit_stone_total(entries)
-        if before_stones < cost:
-            raise SectAssetError(f"宗门灵石不足（宗门钱在灵藏里，先在宗门园区捐入灵藏）：现有{before_stones}，需要{cost}")
-        totals: dict[tuple[str, str, str], int] = {}
-        for material in materials:
-            if material.category not in self._materials:
-                raise SectAssetError("宗门炼制使用了非基础材料")
-            quantity = _positive_int(material.quantity, "宗门材料数量")
-            key = (material.category, material.content_id, material.grade_id)
-            totals[key] = totals.get(key, 0) + quantity
-        for (category, content_id, grade_id), quantity in totals.items():
-            entry_key = format_item_ref(ItemRef(item=content_id, grade=grade_id))
-            raw = entries.get(entry_key)
-            if not isinstance(raw, Mapping):
-                raise SectAssetError("灵藏中缺少炼制材料")
-            current = self._entry(entry_key, raw)
-            if current.quantity < quantity:
-                raise SectAssetError(
-                    f"灵藏中的{current.grade_name}{current.name}不足：现有{current.quantity}，需要{quantity}"
+        sect = await self._sect.sect(str(sect_id or "").strip())
+        if sect is None:
+            raise SectAssetError("宗门不存在")
+        leader = sect.leader_user_id
+        operations: list[object] = []
+        if materials:
+            plan = await self._asset.plan_inventory_changes(
+                leader,
+                tuple(
+                    InventoryAdjustment(
+                        entry.content_id, entry.grade_id, entry.quantity
+                    )
+                    for entry in materials
+                ),
+            )
+            operations.extend(plan.operations)
+        if spirit_stones:
+            try:
+                stones = await self._character.plan_spirit_stone_change(
+                    leader, delta=spirit_stones
                 )
-            after = current.quantity - quantity
-            if after:
-                updated = dict(raw)
-                updated["数量"] = after
-                entries[entry_key] = updated
-            else:
-                entries.pop(entry_key)
-        self._add_spirit_stones(entries, -cost)
-        value["条目"] = entries
-        operations: list[SharedEntityMutation] = [
-            SharedEntityMutation(
-                LINGCANG_TYPE,
-                normalized_sect_id,
-                value,
-                record.version if record is not None else 0,
-            )
-        ]
-        product_entry = None
-        if product is not None:
-            if product.category not in self._products:
-                raise SectAssetError("宗门炼制产出了万珍殿不支持的类别")
-            mutation, product_entry = await self._change_entry(
-                WANZHEN_TYPE,
-                normalized_sect_id,
-                "万珍殿",
-                category=product.category,
-                content_id=product.content_id,
-                grade_id=product.grade_id,
-                quantity_delta=_positive_int(product.quantity, "宗门产出数量"),
-                materials=product.materials,
-                instance_key=product.instance_key,
-            )
-            operations.append(mutation)
-        return SectProductionAssetPlan(
-            tuple(operations),
-            before_stones,
-            before_stones - cost,
-            product_entry,
-        )
+            except (CharacterCultivationError, CharacterStateError) as exc:
+                raise SectAssetError(str(exc)) from exc
+            operations.extend(stones.operations)
+            after = stones.after
+        else:
+            after = await self._asset.spirit_stone_balance(leader)
+        return tuple(operations), after
 
-    async def plan_resource_gain(
+    async def plan_craft(
         self,
+        user_id: str,
         sect_id: str,
         spirit_stones: int,
-        materials: tuple[SectMaterialCost, ...] = (),
-    ) -> SectResourceGainPlan:
-        """规划灵脉、灵田等宗门资源设施的公共资源增量。"""
+        materials: Sequence[object],
+        product: SectProductGain,
+    ) -> SectCraftAssetPlan:
+        """规划一次捐炼：扣个人灵石、加万珍殿成品、记个人贡献。"""
 
         self._require_initialized()
+        cost = _positive_int(spirit_stones, "炼制灵石消耗")
         normalized_sect_id = str(sect_id or "").strip()
         if not normalized_sect_id:
             raise SectAssetError("宗门编号不能为空")
-        if isinstance(spirit_stones, bool) or not isinstance(spirit_stones, int) or spirit_stones < 0:
-            raise SectAssetError("灵石增量必须是非负整数")
-        record = await self._database.get_shared_entity(LINGCANG_TYPE, normalized_sect_id)
-        value = (
-            dict(record.value)
-            if record is not None
-            else {
-                "名称": f"灵藏-{normalized_sect_id}",
-                "宗门编号": normalized_sect_id,
-                "灵石": 0,
-                "条目": {},
-            }
+        base_contribution = (
+            self.material_value(materials) + cost
+        ) // self._contribution_divisor
+        contribution, activation = await self._boost_contribution(
+            user_id, base_contribution
         )
-        entries = dict(_mapping(value.get("条目", {}), "灵藏.条目"))
-        before_stones = self._spirit_stone_total(entries)
-        totals: dict[tuple[str, str, str], int] = {}
-        for material in materials:
-            if material.category not in self._materials:
-                raise SectAssetError("资源生产使用了未登记的基础材料类别")
-            if (
-                isinstance(material.quantity, bool)
-                or not isinstance(material.quantity, int)
-                or material.quantity < 1
-            ):
-                raise SectAssetError("资源生产数量必须是正整数")
-            self._asset.grade(material.grade_id)
-            key = (material.category, material.content_id, material.grade_id)
-            totals[key] = totals.get(key, 0) + material.quantity
-        generated_entries: list[SectAssetEntry] = []
-        for (category, content_id, grade_id), quantity in sorted(totals.items()):
-            entry_key = format_item_ref(ItemRef(item=content_id, grade=grade_id))
-            raw = entries.get(entry_key)
-            before = int(raw.get("数量") or 0) if isinstance(raw, Mapping) else 0
-            after = before + quantity
-            entry_value = {
-                "类别": category,
-                "编号": content_id,
-                "名称": _entity_name(self._data, category, content_id),
-                "品级": grade_id,
-                "数量": after,
-                "实际投入": dict(raw.get("实际投入", {})) if isinstance(raw, Mapping) else {},
-            }
-            entries[entry_key] = entry_value
-            grade = self._asset.grade(grade_id)
-            generated_entries.append(
-                SectAssetEntry(
-                    entry_key,
-                    category,
-                    content_id,
-                    str(entry_value["名称"]),
-                    grade_id,
-                    grade.name,
-                    quantity,
-                )
+        try:
+            stones = await self._character.plan_spirit_stone_change(
+                user_id, delta=-cost, contribution_delta=contribution
             )
-        self._add_spirit_stones(entries, spirit_stones)
-        value["条目"] = entries
-        mutation = SharedEntityMutation(
-            LINGCANG_TYPE,
+        except (CharacterCultivationError, CharacterStateError) as exc:
+            raise SectAssetError(str(exc)) from exc
+        if product.category not in self._products:
+            raise SectAssetError("宗门炼制产出了万珍殿不支持的类别")
+        mutation, product_entry = await self._change_entry(
+            WANZHEN_TYPE,
             normalized_sect_id,
-            value,
-            record.version if record is not None else 0,
+            "万珍殿",
+            category=product.category,
+            content_id=product.content_id,
+            grade_id=product.grade_id,
+            quantity_delta=_positive_int(product.quantity, "宗门产出数量"),
+            materials=product.materials,
+            instance_key=product.instance_key,
         )
-        return SectResourceGainPlan(
-            (mutation,),
-            before_stones,
-            before_stones + spirit_stones,
-            tuple(generated_entries),
-        )
-
-    async def plan_spirit_stone_change(
-        self, sect_id: str, delta: int
-    ) -> SharedEntityMutation:
-        """规划宗门灵石变化，供需要原子并入宗门资产的玩法使用。"""
-        self._require_initialized()
-        normalized = str(sect_id or "").strip()
-        if not normalized:
-            raise SectAssetError("宗门编号不能为空")
-        if isinstance(delta, bool) or not isinstance(delta, int) or delta == 0:
-            raise SectAssetError("灵石变化必须是非零整数")
-        record = await self._database.get_shared_entity(LINGCANG_TYPE, normalized)
-        value = (
-            dict(record.value)
-            if record is not None
-            else {"名称": f"灵藏-{normalized}", "宗门编号": normalized, "条目": {}}
-        )
-        entries = dict(_mapping(value.get("条目", {}), "灵藏.条目"))
-        before = self._spirit_stone_total(entries)
-        self._add_spirit_stones(entries, delta)
-        value["条目"] = entries
-        return SharedEntityMutation(
-            LINGCANG_TYPE,
-            normalized,
-            value,
-            record.version if record is not None else 0,
+        return SectCraftAssetPlan(
+            (*stones.operations, mutation),
+            product_entry,
+            contribution,
+            activation,
+            stones.before,
+            stones.after,
         )
 
     async def plan_formation_consumption(
@@ -614,14 +407,8 @@ class SectAssetService:
         )
 
     async def has_assets(self, sect_id: str) -> bool:
-        for entity_type in (LINGCANG_TYPE, WANZHEN_TYPE):
-            record = await self._database.get_shared_entity(entity_type, sect_id)
-            if record is None:
-                continue
-            value = _mapping(record.value, entity_type)
-            if bool(value.get("条目")):
-                return True
-        return False
+        record = await self._database.get_shared_entity(WANZHEN_TYPE, sect_id)
+        return bool(record is not None and _mapping(record.value, WANZHEN_TYPE).get("条目"))
 
     async def _product_take(
         self,
@@ -818,31 +605,8 @@ class SectAssetService:
             entry,
         )
 
-    async def _change_stones(
-        self, sect_id: str, delta: int
-    ) -> tuple[SharedEntityMutation, int]:
-        record = await self._database.get_shared_entity(LINGCANG_TYPE, sect_id)
-        value = (
-            dict(record.value)
-            if record is not None
-            else {"名称": f"灵藏-{sect_id}", "宗门编号": sect_id, "条目": {}}
-        )
-        entries = dict(_mapping(value.get("条目", {}), "灵藏.条目"))
-        before = self._spirit_stone_total(entries)
-        self._add_spirit_stones(entries, delta)
-        value["条目"] = entries
-        return (
-            SharedEntityMutation(
-                LINGCANG_TYPE,
-                sect_id,
-                value,
-                record.version if record is not None else 0,
-            ),
-            before + delta,
-        )
-
-    async def _vault(self, entity_type: str, sect_id: str, name: str) -> SectAssetVault:
-        record = await self._database.get_shared_entity(entity_type, sect_id)
+    async def _vault(self, sect_id: str, name: str) -> SectAssetVault:
+        record = await self._database.get_shared_entity(WANZHEN_TYPE, sect_id)
         if record is None:
             return SectAssetVault(sect_id, name, 0, ())
         value = _mapping(record.value, name)
@@ -850,7 +614,7 @@ class SectAssetService:
         return SectAssetVault(
             sect_id,
             name,
-            self._spirit_stone_total(entries),
+            0,
             tuple(
                 sorted(
                     (self._entry(key, raw) for key, raw in entries.items()),
@@ -864,93 +628,6 @@ class SectAssetService:
             ),
         )
 
-
-    #: 灵藏里灵石的编号；品级与价值表和人物纳戒共用同一份数据。
-    SPIRIT_STONE_ID = "230001"
-
-    def _spirit_stone_units(self) -> dict[str, int]:
-        """品级编号 -> 黄品当量。"""
-
-        rows = self._data.dataset("基础定义").get("品级")
-        if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
-            raise SectAssetError("品级.json 必须是数组")
-        units: dict[str, int] = {}
-        for row in rows:
-            entry = _mapping(row, "品级")
-            units[str(entry.get("编号"))] = _positive_int(entry.get("灵石面值"), "品级.灵石面值")
-        return units
-
-    def _spirit_stone_total(self, entries: Mapping[str, object]) -> int:
-        """灵藏里的灵石折成黄品当量。"""
-
-        units = self._spirit_stone_units()
-        total = 0
-        for raw in entries.values():
-            value = _mapping(raw, "灵藏.条目")
-            if str(value.get("编号") or "") != self.SPIRIT_STONE_ID:
-                continue
-            total += int(value.get("数量") or 0) * units.get(str(value.get("品级") or ""), 0)
-        return total
-
-    def _spirit_stone_entries(self, entries: dict[str, object], values: dict[str, int]) -> None:
-        """把各品级的灵石数量写回条目；0 的品级删掉。"""
-
-        for grade_id, quantity in values.items():
-            key = format_item_ref(ItemRef(item=self.SPIRIT_STONE_ID, grade=grade_id))
-            if quantity <= 0:
-                entries.pop(key, None)
-                continue
-            entries[key] = {
-                "类别": "基础物品",
-                "编号": self.SPIRIT_STONE_ID,
-                "名称": "灵石",
-                "品级": grade_id,
-                "数量": quantity,
-                "实际投入": {},
-            }
-
-    def _add_spirit_stones(self, entries: dict[str, object], delta: int) -> None:
-        """按黄品当量加减灵石：加先补低品，减先扣低品。"""
-
-        units = self._spirit_stone_units()
-        ordered = sorted(units, key=lambda grade_id: self._asset.grade(grade_id).order)
-        held = {grade_id: 0 for grade_id in ordered}
-        for raw in entries.values():
-            value = _mapping(raw, "灵藏.条目")
-            if str(value.get("编号") or "") != self.SPIRIT_STONE_ID:
-                continue
-            grade_id = str(value.get("品级") or "")
-            if grade_id in held:
-                held[grade_id] += int(value.get("数量") or 0)
-        if delta < 0:
-            need = -delta
-            total = sum(held[grade_id] * units[grade_id] for grade_id in ordered)
-            if total < need:
-                raise SectAssetError(f"宗门灵石不足：还差{need - total}枚黄品当量")
-            # 灵石是整枚的，付款额未必能由整枚高品灵石整除。先把余额
-            # 整体折算成黄品当量，再按品级从高到低重新找零，避免
-            # 「手握一枚圣品灵石却付不起 3600」被误报成余额不足。
-            remaining = total - need
-            held = {grade_id: 0 for grade_id in ordered}
-            for grade_id in reversed(ordered):
-                unit = units[grade_id]
-                count = remaining // unit
-                if count:
-                    held[grade_id] = count
-                    remaining -= count * unit
-            if remaining:
-                held[ordered[0]] += remaining
-        elif delta > 0:
-            need = delta
-            for grade_id in reversed(ordered):
-                unit = units[grade_id]
-                count = need // unit
-                if count:
-                    held[grade_id] += count
-                    need -= count * unit
-            if need > 0:
-                held[ordered[0]] += need
-        self._spirit_stone_entries(entries, held)
 
     def _entry(self, key: str, raw: object) -> SectAssetEntry:
         value = _mapping(raw, f"宗门资产.{key}")
@@ -1023,17 +700,16 @@ def _required_category(value: str, allowed: tuple[str, ...]) -> str:
     return normalized
 
 
-def _material_contribution(
+def _material_value(
     value: Mapping[str, object],
     price_multiplier: Decimal,
     quantity: int,
     reference_field: str,
-    divisor: int,
 ) -> int:
     reference = value.get(reference_field)
     if isinstance(reference, bool) or not isinstance(reference, (int, float, str)):
         raise SectAssetError(f"物品缺少有效{reference_field}")
-    amount = Decimal(str(reference)) * price_multiplier / Decimal(divisor)
+    amount = Decimal(str(reference)) * price_multiplier
     return int(amount.to_integral_value(rounding=ROUND_FLOOR)) * quantity
 
 
@@ -1048,4 +724,4 @@ def _entity_name(data: JsonDataService, category: str, content_id: str) -> str:
     return name
 
 
-__all__ = ["LINGCANG_TYPE", "WANZHEN_TYPE", "SectAssetService"]
+__all__ = ["WANZHEN_TYPE", "SectAssetService"]

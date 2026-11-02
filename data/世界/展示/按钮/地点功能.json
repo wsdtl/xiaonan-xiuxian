@@ -112,14 +112,6 @@
     "行为": "callback"
   },
   {
-    "编号": "location.lingcang",
-    "名称": "灵藏",
-    "功能": "灵藏",
-    "命令": "灵藏",
-    "样式": "secondary",
-    "行为": "callback"
-  },
-  {
     "编号": "location.bailiantang",
     "名称": "百炼堂",
     "功能": "百炼堂",

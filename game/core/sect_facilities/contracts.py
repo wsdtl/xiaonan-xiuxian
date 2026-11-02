@@ -1,4 +1,4 @@
-"""宗门洞天设施的稳定公共契约。"""
+"""宗门园区炼制设施的稳定公共契约。"""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Literal
 from game.core.alchemy import AlchemyAssessment
 from game.core.forging import ForgingAssessment
 from game.core.formation import FormationAssessment
+from game.core.innate_treasure import InnateTreasureActivation
 
 
 class SectFacilityError(ValueError):
@@ -23,19 +24,9 @@ class SectFacility:
 
 
 @dataclass(frozen=True)
-class FacilityPermission:
-    role: str
-    personal_materials: bool
-    sect_materials: bool
-    sacred_grade: bool
-    grant_products: bool
-
-
-@dataclass(frozen=True)
 class SectFacilityStatus:
     initialized: bool
     facilities: tuple[SectFacility, ...]
-    roles: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -50,7 +41,6 @@ class SectFacilityEntry:
 class SectFacilityPage:
     facility: SectFacility
     role: str
-    material_source: str
     spirit_stones: int
     section: str
     entries: tuple[SectFacilityEntry, ...]
@@ -62,7 +52,6 @@ class SectFacilityPage:
 class SectForgingPreview:
     facility: SectFacility
     role: str
-    material_source: str
     spirit_stones: int
     spirit_stone_cost: int
     assessment: ForgingAssessment
@@ -72,7 +61,6 @@ class SectForgingPreview:
 class SectAlchemyPreview:
     facility: SectFacility
     role: str
-    material_source: str
     spirit_stones: int
     spirit_stone_cost: int
     assessment: AlchemyAssessment
@@ -82,7 +70,6 @@ class SectAlchemyPreview:
 class SectFormationPreview:
     facility: SectFacility
     role: str
-    material_source: str
     spirit_stones: int
     spirit_stone_cost: int
     assessment: FormationAssessment
@@ -91,18 +78,17 @@ class SectFormationPreview:
 @dataclass(frozen=True)
 class SectCraftResult:
     facility: SectFacility
-    material_source: str
     product_id: str
     product_name: str
     grade_or_stage: str
-    destination: str
     spirit_stone_cost: int
     spirit_stones_after: int
+    contribution: int
+    treasure_activation: InnateTreasureActivation | None
     replayed: bool
 
 
 __all__ = [
-    "FacilityPermission",
     "SectAlchemyPreview",
     "SectCraftResult",
     "SectFacility",

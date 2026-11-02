@@ -186,7 +186,6 @@ def _formation_view(feature: object, value: object) -> dict[str, object]:
             {'键': page_pick('检测'), '值': detection_text},
             {'键': page_pick('难度'), '值': detection.difficulty if detection is not None else page_pick('未知')},
             {'键': pick('职位'), '值': str(value.role)},
-            {'键': pick('材料来源'), '值': str(value.material_source)},
         ],
         '材料': [
             {
@@ -200,7 +199,7 @@ def _formation_view(feature: object, value: object) -> dict[str, object]:
             if material is not None
         ],
         '费用': {'键': pick('灵石消耗').split('{数量}')[0], '值': int(value.spirit_stone_cost)},
-        '去向': pick('个人去向') if value.material_source == '个人纳戒' else pick('宗门去向'),
+        '去向': pick('去向'),
     }
 
 

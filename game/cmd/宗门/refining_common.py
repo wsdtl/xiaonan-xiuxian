@@ -26,55 +26,55 @@ async def dispatch(
     facility: str, user_id: str, query: str, request_id: str, manager: Any
 ) -> None:
     feature = current_game_services().features.zongmen_sheshi
-    source, parts = _source(query, feature)
+    parts = query.split()
     try:
         if facility == "炼器":
             if not parts:
-                value = await feature.page(facility, user_id, source)
+                value = await feature.page(facility, user_id)
                 await send_game_reply(reply.page(feature.copy(), value))
                 return
             if parts[0] in feature.grades("炼器") and len(parts) <= 2:
                 page = int(parts[1]) if len(parts) == 2 else 1
-                value = await feature.page(facility, user_id, source, parts[0], page)
+                value = await feature.page(facility, user_id, parts[0], page)
                 await send_game_reply(reply.page(feature.copy(), value))
                 return
             identifier = " ".join(parts).strip()
-            preview = await feature.preview(facility, user_id, source, identifier)
+            preview = await feature.preview(facility, user_id, identifier)
             if preview.assessment.can_forge:
-                value = await feature.craft(facility, user_id, request_id, source, identifier)
+                value = await feature.craft(facility, user_id, request_id, identifier)
                 await send_game_reply(reply.completed(feature.copy(), value))
             else:
                 await send_game_reply(reply.preview(feature.copy(), preview))
             return
         if facility == "炼丹":
             if not parts:
-                value = await feature.page(facility, user_id, source)
+                value = await feature.page(facility, user_id)
                 await send_game_reply(reply.page(feature.copy(), value))
                 return
             if parts[0] in feature.alchemy_categories() and len(parts) <= 2:
                 page = int(parts[1]) if len(parts) == 2 else 1
-                value = await feature.page(facility, user_id, source, parts[0], page)
+                value = await feature.page(facility, user_id, parts[0], page)
                 await send_game_reply(reply.page(feature.copy(), value))
                 return
             grade, identifier = _parse_grade(
                 " ".join(parts), feature.grades("炼丹")
             )
-            preview = await feature.preview(facility, user_id, source, identifier, grade)
+            preview = await feature.preview(facility, user_id, identifier, grade)
             if preview.assessment.can_refine:
                 value = await feature.craft(
-                    facility, user_id, request_id, source, identifier, grade
+                    facility, user_id, request_id, identifier, grade
                 )
                 await send_game_reply(reply.completed(feature.copy(), value))
             else:
                 await send_game_reply(reply.preview(feature.copy(), preview))
             return
         if not parts:
-            value = await feature.page(facility, user_id, source)
+            value = await feature.page(facility, user_id)
             await send_game_reply(reply.page(feature.copy(), value))
             return
         action = parts[0]
         if action.isdigit() and len(parts) == 1:
-            value = await feature.page(facility, user_id, source, page=int(action))
+            value = await feature.page(facility, user_id, page=int(action))
             await send_game_reply(reply.page(feature.copy(), value))
             return
         grade, identifier = _parse_grade(action, feature.grades("炼阵"))
@@ -82,11 +82,11 @@ async def dispatch(
         if investments and grade != "圣品":
             raise ValueError(feature.copy()["错误"]["圣品追加"])
         preview = await feature.preview(
-            facility, user_id, source, identifier, grade, investments
+            facility, user_id, identifier, grade, investments
         )
         if preview.assessment.can_form:
             value = await feature.craft(
-                facility, user_id, request_id, source, identifier, grade, investments
+                facility, user_id, request_id, identifier, grade, investments
             )
             await send_game_reply(reply.completed(feature.copy(), value))
         else:
@@ -101,13 +101,6 @@ async def dispatch(
                 feature.format_actions(feature.copy()["通用"][f"页面{facility}"]),
             )
         )
-
-
-def _source(query: str, feature: object) -> tuple[str, list[str]]:
-    parts = query.split()
-    if parts and feature.is_source(parts[0]):
-        return feature.normalize_source(parts[0]), parts[1:]
-    return "个人纳戒", parts
 
 
 def _investments(

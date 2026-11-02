@@ -92,7 +92,6 @@ from .features.zhanbao import BattleReportFeature
 from .features.zhongzu import ZhongzuFeature
 from .features.zongmen import SectFeature
 from .features.zongmen_cangjing import CangjingFeature
-from .features.zongmen_lingcang import LingcangFeature
 from .features.zongmen_shengchan import SectProductionFeature
 from .features.zongmen_sheshi import SectFacilityFeature
 from .features.zongmen_tongxing import SectFollowFeature
@@ -197,7 +196,6 @@ class FeatureServices:
     yijing: YijingFeature
     yixing: YixingFeature
     zongmen: SectFeature
-    zongmen_lingcang: LingcangFeature
     zongmen_wanzhen: WanzhenFeature
     zongmen_cangjing: CangjingFeature
     zongmen_tongxing: SectFollowFeature
@@ -493,7 +491,6 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     logger.opt(colors=True).success(
         C.join(
             C.ok("宗门公共资产核心微服务已启动"),
-            C.kv("materials", len(sect_assets_status.material_categories)),
             C.kv("products", len(sect_assets_status.product_categories)),
         )
     )
@@ -514,7 +511,6 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         C.join(
             C.ok("炼制核心微服务已启动"),
             C.kv("facilities", len(sect_facilities_status.facilities)),
-            C.kv("roles", len(sect_facilities_status.roles)),
         )
     )
     sect_production = SectProductionService(
@@ -617,7 +613,6 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         data,
         database,
         sect,
-        sect_assets,
         asset,
         world,
         location,
@@ -839,10 +834,6 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         data, sect, character, location, player_state, team
     )
     zongmen_tongxing.initialize()
-    zongmen_lingcang = LingcangFeature(
-        data, sect_assets, item_catalog, sect, location, player_state
-    )
-    zongmen_lingcang.initialize()
     zongmen_wanzhen = WanzhenFeature(
         data,
         sect_assets,
@@ -1012,7 +1003,6 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         wangye=wangye,
         yijing=yijing,
         zongmen=zongmen,
-        zongmen_lingcang=zongmen_lingcang,
         zongmen_wanzhen=zongmen_wanzhen,
         zongmen_cangjing=zongmen_cangjing,
         zongmen_tongxing=zongmen_tongxing,
