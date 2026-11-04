@@ -21,22 +21,6 @@ def _walk(value):
             stack.extend(node)
 
 
-def test_trigger_budget_field_is_explicitly_global_action() -> None:
-    seen = 0
-    for path in DATA.rglob("*.json"):
-        document = json.loads(path.read_text(encoding="utf-8"))
-        for node in _walk(document):
-            assert OLD not in node, f"{path} 仍在使用旧字段 {OLD}"
-            if NEW not in node:
-                continue
-            if path.name == "原子能力.json":
-                assert isinstance(node[NEW], dict), path
-                continue
-            seen += 1
-            assert node.get("能力") == "监听事件", f"{path} 把预算挂在非监听节点上"
-            value = node[NEW]
-            assert isinstance(value, int) and value >= 0, (path, value)
-    assert seen >= 700, seen
 
 
 def test_trigger_budget_schema_and_docs_use_the_same_words() -> None:

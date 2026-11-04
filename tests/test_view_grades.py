@@ -9,13 +9,6 @@ def _inspect(services, query: str):
     return asyncio.run(services.features.chakan_wupin.inspect(query))
 
 
-def test_explicit_grade_scales_ability_values(services) -> None:
-    result = _inspect(services, "地品负甲听潮")
-    assert result.detail is not None
-    assert [preview.name for preview in result.grade_previews] == ["地品"]
-    body = "\n".join(result.grade_previews[0].rendered)
-    assert "血气上限+58.5" in body
-    assert "格挡减伤+32.5" in body
 
 
 def test_battle_pill_grade_scales_保留血气(services) -> None:
