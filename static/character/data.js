@@ -350,6 +350,11 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 1
+        },
+        {
+          "label": "速度",
+          "value": null,
+          "note": "装备/功法另计"
         }
       ],
       "fiveElements": {
@@ -425,6 +430,11 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 1
+        },
+        {
+          "label": "速度",
+          "value": null,
+          "note": "装备/功法另计"
         }
       ],
       "drops": {},
@@ -502,6 +512,11 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 1
+        },
+        {
+          "label": "速度",
+          "value": null,
+          "note": "装备/功法另计"
         }
       ],
       "drops": {},
@@ -588,6 +603,11 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 1
+        },
+        {
+          "label": "速度",
+          "value": null,
+          "note": "档次另计"
         }
       ],
       "drops": {

@@ -174,7 +174,9 @@
 
     $("#growth-note").textContent = variant.kind === "灵兽" ? "灵兽每级" : "修士每级";
     $("#growth-rows").innerHTML = (variant.growth || []).length
-      ? rows(variant.growth.map(function (item) { return [item.label, "+" + item.value]; }))
+      ? rows(variant.growth.map(function (item) {
+          return [item.label, item.value == null ? (item.note || "另计") : "+" + item.value];
+        }))
       : '<p class="root-empty">当前没有每级成长字段。</p>';
 
     renderSkills(variant);

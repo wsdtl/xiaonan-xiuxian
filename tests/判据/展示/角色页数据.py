@@ -80,6 +80,20 @@ def test_five_elements_only_on_player_and_instance() -> None:
     assert abs(sum(five.values()) - 100) < 1e-6
 
 
+def test_growth_has_six_entries_with_speed_mechanism() -> None:
+    variants = _payload()["variants"]
+    for variant in variants:
+        growth = variant["growth"]
+        labels = [item["label"] for item in growth]
+        assert len(growth) == 6, f"{variant['name']} 成长属性不是六项：{labels}"
+        assert len(labels) == len(set(labels)), f"{variant['name']} 成长属性重复：{labels}"
+        speed = next(item for item in growth if item["label"] == "速度")
+        if variant["kind"] == "灵兽":
+            assert isinstance(speed.get("value"), (int, float)), "灵兽速度必须有每级值"
+        else:
+            assert speed.get("value") is None and speed.get("note"), "修士速度必须标注另计机制"
+
+
 def test_enemy_and_beast_fields_are_explicit() -> None:
     variants = _payload()["variants"]
     enemy = variants[3]
