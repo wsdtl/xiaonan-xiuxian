@@ -42,7 +42,7 @@ class ItemInspectionResult:
     candidates: tuple[ItemSummary, ...] = ()
     related_details: tuple[ItemDetail, ...] = ()
     #: 由能力树现算的规则正文。渲染器属于战斗核心，本层代为取得后交给命令层，
-    #: 命令层因此不必导入核心服务（见 `微服务边界规范.md`「依赖方向」）。
+    #: 命令层因此不必导入核心服务（见 `文档/架构/微服务边界规范.md`「依赖方向」）。
     rendered: tuple[str, ...] = ()
     #: 执行者持有该编号的品级（可能多份不同品级）；空表示没持有。
     held_grades: tuple[HeldGrade, ...] = ()

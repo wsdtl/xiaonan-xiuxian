@@ -2,7 +2,7 @@
 
 QQ 文字修仙游戏：Python 3.12 + FastAPI + SQLite。规则与内容住在 `data/` 的 JSON 里，Python 只做读取、编排、结算与展示。
 
-> [系统架构.md](系统架构.md) 管服务与依赖，[微服务边界规范.md](微服务边界规范.md) 管导入边界，[核心设定.md](核心设定.md) 管玩法，[说明模版.md](说明模版.md) 管写法。
+> [系统架构.md](文档/架构/系统架构.md) 管服务与依赖，[微服务边界规范.md](文档/架构/微服务边界规范.md) 管导入边界，[核心设定.md](文档/设计/核心设定.md) 管玩法，[说明模版.md](文档/规范/说明模版.md) 管写法。
 
 ## 改哪儿，读哪几份
 
@@ -14,10 +14,10 @@ QQ 文字修仙游戏：Python 3.12 + FastAPI + SQLite。规则与内容住在 `
 | 某个玩法 | `data/玩法/<域>/<组件>/说明.md` |
 | 命令、消息、按钮 | [game/cmd/说明.md](game/cmd/说明.md)、[message/消息协议说明.md](message/消息协议说明.md) |
 | 某个核心服务 | `game/core/<包>/说明.md`（只留关键服务） |
-| 启动与组合根 | [game/startup/说明.md](game/startup/说明.md)、[系统架构.md](系统架构.md) |
+| 启动与组合根 | [game/startup/说明.md](game/startup/说明.md)、[系统架构.md](文档/架构/系统架构.md) |
 | 通信适配 | [launch/adapter/说明.md](launch/adapter/说明.md) |
 | 展示页 | [static/说明.md](static/说明.md) |
-| 战报页与动画接口 | [战报动画接口.md](战报动画接口.md)、[static/说明.md](static/说明.md) |
+| 战报页与动画接口 | [战报动画接口.md](文档/接口/战报动画接口.md)、[static/说明.md](static/说明.md) |
 | 判据与工具 | [tools/说明.md](tools/说明.md) |
 
 ## 当前规模
@@ -41,8 +41,9 @@ launch/        Local、QQ、HTTP、生命周期与统一身份端口
 assist_router/ QQ openid / group_openid 与真实 QQ 号/群号对齐
 message/       通用消息协议
 static/        展示页面
-tools/         游戏外校核脚本
-tests/         核心行为测试
+tools/         数据生成器与原始参数（按需，不强制）
+tests/         判据与运行器
+文档/          设计、架构、规范、接口、运维、历史文档
 ```
 
 ## JSON 驱动边界

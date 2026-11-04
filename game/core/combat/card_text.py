@@ -427,7 +427,7 @@ class CardText:
     # —— 装配层 ——————————————————————————————————————————————
 
     def _skill(self, index: int, skill: Mapping) -> list[str]:
-        """一条主动技能。写法见 `说明模版.md`：
+        """一条主动技能。写法见 `文档/规范/说明模版.md`：
 
         `①[破格]：耗神17，冷却2行动。` 然后效果按「整句 + • 分条」排。
         """
@@ -492,7 +492,7 @@ class CardText:
         return lines
 
     def _listener(self, node: Mapping) -> list[str]:
-        """一条被动监听。写法见 `说明模版.md`：
+        """一条被动监听。写法见 `文档/规范/说明模版.md`：
 
         触发条件独立成行；触发上限**单独成行、置于效果之前**（原来挤在「明细」里）；
         效果按「依次执行：」+ `•` 分条。
@@ -647,7 +647,7 @@ class CardText:
     # —— 裁定 ——————————————————————————————————————————————
 
     def _rulings(self, passives: Sequence[Mapping]) -> list[str]:
-        """计量结算段。按 `说明模版.md` 写成三段：
+        """计量结算段。按 `文档/规范/说明模版.md` 写成三段：
 
         `自身行动结束时检查。` / `[X]达到9时：` / `•效果…` / 结算限制一行。
         """
@@ -809,7 +809,7 @@ class CardText:
     def _counter_limits(self, names: Sequence[str]) -> list[str]:
         """结算限制：上限 + 清零语。
 
-        按 `说明模版.md` 写成一行：`[X]上限100；清零后必须重新积累。`
+        按 `文档/规范/说明模版.md` 写成一行：`[X]上限100；清零后必须重新积累。`
         """
 
         lines: list[str] = []
@@ -845,7 +845,7 @@ class CardText:
         body = separator.join(part for part in parts if part)
         return f"（{body}）" if len(parts) > 1 else body
 
-    # —— 分段层：按 `说明模版.md` 把效果排成「整句 + • 分条」 ————————————
+    # —— 分段层：按 `文档/规范/说明模版.md` 把效果排成「整句 + • 分条」 ————————————
 
     #: 需要单独成段（而不是挤进一行）的组合能力。
     _BLOCK_ABILITIES = frozenset(
@@ -855,7 +855,7 @@ class CardText:
     def _sequence(self, nodes: object, *, prefix: str = "", inline: bool = False) -> list[str]:
         """把一串效果排成多行：组合能力各成一段，连续同类动作合成一条。
 
-        `说明模版.md` 的书写约定：每个独立结算动作用 `•` 单独一条；同一触发时机、
+        `文档/规范/说明模版.md` 的书写约定：每个独立结算动作用 `•` 单独一条；同一触发时机、
         同一目标的连续计量增加可合并（`[裂岳锋痕]+23`）。不这么做就会读成
         一行十几个「；然后」，正是原来的问题。
 

@@ -1,6 +1,6 @@
 """架构边界审查。
 
-把 `系统架构.md` 与 `微服务边界规范.md` 已经声明的禁止项变成可执行检查。
+把 `文档/架构/系统架构.md` 与 `文档/架构/微服务边界规范.md` 已经声明的禁止项变成可执行检查。
 本脚本属于维护审查，不进入游戏启动流程，也不被 `game` 依赖。
 
 用法：
@@ -45,7 +45,7 @@ MACHINE_PATH_ALLOWLIST = {
 def _has_cjk(text: str) -> bool:
     return bool(CJK.search(text))
 
-# 实现模块不得被跨服务导入（见 微服务边界规范.md 第二节）。
+# 实现模块不得被跨服务导入（见 文档/架构/微服务边界规范.md 第二节）。
 INTERNAL_MODULES = {
     "engine",
     "models",
@@ -60,12 +60,12 @@ INTERNAL_MODULES = {
 # 绑定模块属于该服务自己的运行实现，只在服务内部导入。
 BOUND_INTERNAL_MODULES = {"build_terms", "catalog", "damage", "elements", "executors", "presentation", "report"}
 
-# 只有这两个装载边界允许运行时动态导入（见 微服务边界规范.md 第八节）。
+# 只有这两个装载边界允许运行时动态导入（见 文档/架构/微服务边界规范.md 第八节）。
 DYNAMIC_IMPORT_ALLOWLIST = {
     Path("game/cmd/__init__.py"),
     Path("launch/load_router.py"),
 }
-# 框架不得静态引用应用层（见 系统架构.md 第四节）。
+# 框架不得静态引用应用层（见 文档/架构/系统架构.md 第四节）。
 FRAMEWORK_ROOTS = ("launch", "message")
 
 # 数据原则：Python 只读取引导文件，不得硬编码 data 目录布局。
@@ -206,7 +206,7 @@ def check_core_internal_imports() -> list[Finding]:
 
 
 def check_cmd_core_dependency() -> list[Finding]:
-    """命令层不得直接导入核心服务（见 `微服务边界规范.md` 第三节）。
+    """命令层不得直接导入核心服务（见 `文档/架构/微服务边界规范.md` 第三节）。
 
     命令层只消费玩法层已经给出的业务事实；需要核心能力时由玩法层代为取得、
     把结果交出来。这条规则原先**没有任何检查**——`check_core_internal_imports`
@@ -335,7 +335,7 @@ def check_service_doc_coverage() -> list[Finding]:
 
 
 def check_core_upward_dependency() -> list[Finding]:
-    """核心服务不得引用 `features` 或 `cmd`（见 `微服务边界规范.md` 第三节）。
+    """核心服务不得引用 `features` 或 `cmd`（见 `文档/架构/微服务边界规范.md` 第三节）。
 
     依赖方向是单向的：`cmd -> features -> core`。核心反过来引用上层，等于把玩法与
     命令语义拖进公共地基，「核心可被任何玩法复用」也就不再成立。
@@ -364,7 +364,7 @@ def check_core_upward_dependency() -> list[Finding]:
 def check_core_namespace() -> list[Finding]:
     """`game/core/__init__.py` 只保留命名空间，不转发具体服务。
 
-    见 `系统架构.md` 第四节、`微服务边界规范.md` 第三节。它是「不许有第二套门面」
+    见 `文档/架构/系统架构.md` 第四节、`文档/架构/微服务边界规范.md` 第三节。它是「不许有第二套门面」
     的守卫：这里一旦开始转发，调用方就多出一条与「从各核心包顶层导入」并行的路径，
     边界随之失效。相对导入也算转发——`from .pool import …` 转的就是核心子包。
     """
@@ -404,7 +404,7 @@ def check_core_namespace() -> list[Finding]:
 
 
 def check_game_tools_dependency() -> list[Finding]:
-    """`game` 不得导入 `tools`（见 `系统架构.md` 第四节）。
+    """`game` 不得导入 `tools`（见 `文档/架构/系统架构.md` 第四节）。
 
     `tools` 是维护期代码（审查、测量）。运行期依赖它会把维护脚本拖进
     游戏进程，也会把「tools 可以访问内部实现」这条单向许可变成双向耦合。
@@ -426,7 +426,7 @@ def check_game_tools_dependency() -> list[Finding]:
 def check_contracts_file_purpose() -> list[Finding]:
     """`contracts.py` 只在包内确实定义了新类型时才建立。
 
-    见 `微服务边界规范.md` 第二节：`contracts.py` 不是必备文件，只做「再导出核心契约」
+    见 `文档/架构/微服务边界规范.md` 第二节：`contracts.py` 不是必备文件，只做「再导出核心契约」
     的它会是死代码，还会改掉命令层原有的异常语义（玩法再导出核心错误时不必自建文件）。
     """
 
@@ -453,7 +453,7 @@ def check_contracts_file_purpose() -> list[Finding]:
     return findings
 
 
-#: 命令层里只允许做纯适配的模块名（见 `微服务边界规范.md` 第三节）。
+#: 命令层里只允许做纯适配的模块名（见 `文档/架构/微服务边界规范.md` 第三节）。
 COMMAND_ADAPTER_MODULES = frozenset({"reply.py", "input.py"})
 
 #: 组合根 `game/app.py` 的入口函数。适配模块不得取得它们。
@@ -468,7 +468,7 @@ COMPOSITION_ROOT_ENTRIES = frozenset({
 def check_command_adapter_purity() -> list[Finding]:
     """命令层的 `reply.py` / `input.py` 是纯适配模块，不得取得组合根服务。
 
-    见 `微服务边界规范.md` 第三节。它们一旦拿到服务，就会开始从状态版本、编号关系
+    见 `文档/架构/微服务边界规范.md` 第三节。它们一旦拿到服务，就会开始从状态版本、编号关系
     或资产明细里推断业务事实——而结论必须由玩法公共结果给出。
 
     只按**模块名**判，不按内容猜：命令组件的回调写在 `__init__.py`，那里本来就要
@@ -516,7 +516,7 @@ DIRECTORY_TRAVERSAL_ALLOWLIST = {
 
 
 def check_data_directory_traversal() -> list[Finding]:
-    """业务代码不得自己遍历或拆解 data 目录（见 `微服务边界规范.md` 第四节）。
+    """业务代码不得自己遍历或拆解 data 目录（见 `文档/架构/微服务边界规范.md` 第四节）。
 
     读取正式 JSON 只有一条路：`JsonDataService` 按 `读取规则.json` 建立实体索引与
     资源池，其他服务按数据集名、实体类别或资源池查询。自己 `glob`/`iterdir` 会绕开
@@ -561,7 +561,7 @@ COMBAT_ENTRY_MODULE = Path("game/core/combat/service.py")
 COMBAT_ENGINE_NAMES = frozenset({"BattleEngine"})
 COMBAT_RUN_NAMES = frozenset({"simulate_teams"})
 
-#: 评分与平衡模拟只属于 `tools`（见 `系统架构.md` 第一节第 4 条）。
+#: 评分与平衡模拟只属于 `tools`（见 `文档/架构/系统架构.md` 第一节第 4 条）。
 #: **按名字判，不扫源码正文**——`generating` 里含 "rating"、五行相生的 `root_score`
 #: 是战斗规则计算，扫正文会把它们全误报。
 SCORING_NAME = re.compile(r"评分|平衡|(^|_)score($|_)|(^|_)scoring($|_)|(^|_)balance($|_)", re.I)
@@ -570,7 +570,7 @@ SCORING_NAME = re.compile(r"评分|平衡|(^|_)score($|_)|(^|_)scoring($|_)|(^|_
 def check_random_seeding() -> list[Finding]:
     """随机必须走带种子的实例，不得用 `random` 模块的便捷函数。
 
-    见 `微服务边界规范.md` 第五节「随机服务必须返回或接受种子，保证结果可复现」。
+    见 `文档/架构/微服务边界规范.md` 第五节「随机服务必须返回或接受种子，保证结果可复现」。
     `random.choice()` / `random.random()` 走的是全局 RNG：同一次运行里先后顺序会
     影响结果，换一次运行就对不上，重现不了的东西没法当基准。
     """
@@ -599,7 +599,7 @@ def check_random_seeding() -> list[Finding]:
 
 
 def check_combat_single_entry() -> list[Finding]:
-    """战斗入口唯一：不得出现第二套战斗入口（见 `系统架构.md` 第四节）。
+    """战斗入口唯一：不得出现第二套战斗入口（见 `文档/架构/系统架构.md` 第四节）。
 
     这是硬条件，不给例外。唯一入口是 `game/core/combat/service.py` 的 `CombatService`；
     其余玩法只能注入 `CombatService` 并提交 `CombatRequest`。自己驱动 `BattleEngine`
@@ -632,7 +632,7 @@ def check_combat_single_entry() -> list[Finding]:
 
 
 def check_scoring_outside_tools() -> list[Finding]:
-    """评分、平衡模拟不得进入运行时（见 `系统架构.md` 第一节第 4 条、第四节）。
+    """评分、平衡模拟不得进入运行时（见 `文档/架构/系统架构.md` 第一节第 4 条、第四节）。
 
     「目录规范、发布校核、评分、平衡模拟和内容生成只属于 `tools`」，而「评分进入
     运行时」被明确列为架构错误。判据只取**目录名、模块名与顶层函数名**，不扫正文。
@@ -702,7 +702,7 @@ def _runtime_types() -> dict[str, str]:
 
 
 def check_public_contracts_are_pure() -> list[Finding]:
-    """公共契约与包顶层导出不得引用可变运行对象（见 `微服务边界规范.md` 第五节）。
+    """公共契约与包顶层导出不得引用可变运行对象（见 `文档/架构/微服务边界规范.md` 第五节）。
 
     「不得返回 `Fighter`、`BattleContext`、`StatusState` 等可变运行对象」——规范举的
     这三个例子，正是 `game/core/combat/models.py` 里非 frozen 的那批。运行对象可变，
@@ -762,7 +762,7 @@ def check_public_contracts_are_pure() -> list[Finding]:
     return findings
 
 
-#: 字段取值校验的唯一实现（见 `系统架构.md` 第四节）。命令层不得导入核心服务，
+#: 字段取值校验的唯一实现（见 `文档/架构/系统架构.md` 第四节）。命令层不得导入核心服务，
 #: 所以 `game/cmd` 里的副本按边界留在本地，不在本检查范围内。
 FIELD_VALIDATOR_PATH = Path("game/core/data/fields.py")
 
@@ -810,7 +810,7 @@ def _field_validator_shapes() -> dict[str, str]:
 
 
 def check_field_validators_are_shared() -> list[Finding]:
-    """字段取值校验不得各服务再抄一遍（见 `系统架构.md` 第四节）。
+    """字段取值校验不得各服务再抄一遍（见 `文档/架构/系统架构.md` 第四节）。
 
     正整数 / 非负整数 / 对象 / 非空文本 / 严格文本 / 布尔 / 数值 / 数组这几个判定
     原先在服务里各抄一份，严口径量下来 146 处，彼此只差抛哪个异常——`bool` 是
@@ -858,7 +858,7 @@ def check_field_validators_are_shared() -> list[Finding]:
     return findings
 
 
-# 组合根由名字装载，静态导入看不见它（见 系统架构.md 第四节）。这里只列「确实没有
+# 组合根由名字装载，静态导入看不见它（见 文档/架构/系统架构.md 第四节）。这里只列「确实没有
 # 任何导入方、也确实该留」的模块；新增一条都要写清理由。
 UNREFERENCED_MODULE_ALLOWLIST = {
     Path("game/app.py"): "唯一组合根，由 launch 侧按名字装载",
@@ -1184,8 +1184,8 @@ def check_tracked_ignored_files() -> list[Finding]:
 def check_data_dependency_free() -> list[Finding]:
     """game/core/data 不得依赖任何其他游戏服务。
 
-    见 微服务边界规范.md 第六节「当前所有权」表：data 的「可以依赖」一栏是**无其他游戏服务**；
-    系统架构.md 也把它排在装配第一位。它是只读正式 JSON 的快照层，一旦反过来依赖别的服务
+    见 文档/架构/微服务边界规范.md 第六节「当前所有权」表：data 的「可以依赖」一栏是**无其他游戏服务**；
+    文档/架构/系统架构.md 也把它排在装配第一位。它是只读正式 JSON 的快照层，一旦反过来依赖别的服务
     （哪怕是函数内懒导入），「data 先于一切」这条硬顺序就只剩注释在撑。
 
     真出过事：构筑模板展开钩子曾在 JsonDataService.initialize() 里懒导入
@@ -1213,14 +1213,14 @@ def check_data_dependency_free() -> list[Finding]:
 
 
 def check_cmd_core_access() -> list[Finding]:
-    """触发层不得直接访问核心服务（见 `微服务边界规范.md` 第三节）。
+    """触发层不得直接访问核心服务（见 `文档/架构/微服务边界规范.md` 第三节）。
 
     `cmd` 只负责触发与输入输出：业务事实必须由 `features` 的公共结果给出。
     这条违规是**经组合根取值**（`current_game_services().core.*`）——只查 import 的扫描看不见，
     所以它能一直绿着：2026-10 实测有 28 处（灵宝名、编号目录、引用图、品级表、名→号表都落在命令层）。
 
     唯一例外是 `game/cmd/access_guard.py`：守卫的声明与执行本来就是触发层的本职——
-    它要读玩家状态与托管状态才能放行或拦下命令（`微服务边界规范.md` 已把它写成例外）。
+    它要读玩家状态与托管状态才能放行或拦下命令（`文档/架构/微服务边界规范.md` 已把它写成例外）。
 
     第二个例外（委托方 2026-10-14 口径）：**非资产日志服务**（`game.core.log_*`）——
     非资产库是核心的，库里三个日志各成一个微服务，维护者入口经它们读流水；
