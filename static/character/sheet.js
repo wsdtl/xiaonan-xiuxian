@@ -149,11 +149,6 @@
     }
 
     var stats = variant.stats || [];
-    $("#quick-stats").innerHTML = stats.slice(0, 3).map(function (stat) {
-      return '<div class="quick-stat"><span>' + esc(stat.label) + '</span><strong>' +
-        esc(stat.value) + '</strong></div>';
-    }).join("");
-
     $("#progress-rows").innerHTML = rows([
       ["编号", variant.id],
       ["等级", levelLabel(variant)],
@@ -164,11 +159,9 @@
       ["角色规则", variant.roleRule || "无"]
     ]);
 
-    var secondaryStats = stats.slice(3);
-    $("#stats-rows").innerHTML = rows(secondaryStats.map(function (stat) {
+    $("#stats-rows").innerHTML = rows(stats.map(function (stat) {
       return [stat.label, stat.value];
     }));
-    $("#stats-rows").closest(".panel").hidden = secondaryStats.length === 0;
     $("#root-note").textContent = variant.fiveNote || (variant.fiveElements ? "实例根性" : "未实例化");
     if (variant.fiveElements) {
       $("#root-values").innerHTML = ELEMENTS.map(function (element) {
