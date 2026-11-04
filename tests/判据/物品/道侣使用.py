@@ -101,7 +101,7 @@ def test_companion_roster_only_lists_invited(services) -> None:
         services.features.daolv_jiejiao.copy(), views
     )
     text = render_plain_text(message.document)
-    assert "占位道侣001" in text
+    assert "阿咸" in text
     assert "同行" in text
 
 COVERS = (
