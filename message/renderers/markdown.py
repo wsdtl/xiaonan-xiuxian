@@ -63,7 +63,7 @@ def render_markdown(
             lines.append("> ")
 
         if isinstance(block, HeaderBlock):
-            lines.append(f"> {_render_rich(block.content, command_renderer)}")
+            lines.append(f"> **{_render_rich(block.content, command_renderer)}**")
         elif isinstance(block, CommandTitleBlock):
             icon = icon_for(block.icon)
             raw_title = _clip_title(block.command)
@@ -90,7 +90,7 @@ def render_markdown(
             )
             for line in block.lines:
                 value = _render_line(line, command_renderer)
-                lines.append("> >" if not value else f"> > {value}")
+                lines.append(">" if not value else f"> {value}")
         elif isinstance(block, ImageBlock):
             size = ""
             if block.width is not None:
