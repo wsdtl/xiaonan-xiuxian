@@ -169,7 +169,7 @@
 
   var renderGrowth = function (variant) {
     var growth = variant.growth || [];
-    var note = variant.kind === "灵兽" ? "灵兽每级成长" : variant.kind === "敌人" ? "敌方修士无成长数据" : "修士每级成长";
+    var note = variant.kind === "灵兽" ? "灵兽每级成长" : "修士每级成长";
     $("#growth-note").textContent = note;
     if (!growth.length) {
       $("#growth-body").innerHTML = '<p class="affinity-empty">当前没有每级成长字段。</p>';

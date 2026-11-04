@@ -402,6 +402,7 @@ window.CHARACTER_DATA = {
         "weapon": "雨弦",
         "build": "拾光余烬",
         "hasGrowth": false,
+        "growthSource": "自身",
         "hasDrops": false,
         "hasEncounter": false
       },
@@ -478,6 +479,7 @@ window.CHARACTER_DATA = {
         "weapon": "雨弦",
         "build": "拾光余烬",
         "hasGrowth": false,
+        "growthSource": "自身",
         "hasDrops": false,
         "hasEncounter": false
       },
@@ -530,7 +532,28 @@ window.CHARACTER_DATA = {
           "value": 90
         }
       ],
-      "growth": [],
+      "growth": [
+        {
+          "label": "血气上限",
+          "value": 2.5
+        },
+        {
+          "label": "神魂上限",
+          "value": 2.5
+        },
+        {
+          "label": "精神上限",
+          "value": 6
+        },
+        {
+          "label": "攻击",
+          "value": 0.5
+        },
+        {
+          "label": "防御",
+          "value": 1
+        }
+      ],
       "drops": {
         "灵石": [
           200,
@@ -561,7 +584,8 @@ window.CHARACTER_DATA = {
         "gender": "女",
         "weapon": "雨弦",
         "build": "拾光余烬",
-        "hasGrowth": false,
+        "hasGrowth": true,
+        "growthSource": "修士修炼",
         "hasDrops": true,
         "hasEncounter": true
       },
@@ -666,6 +690,7 @@ window.CHARACTER_DATA = {
         "weapon": null,
         "build": null,
         "hasGrowth": true,
+        "growthSource": "自身",
         "hasDrops": true,
         "hasEncounter": true
       },

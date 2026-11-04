@@ -75,7 +75,8 @@ def test_enemy_and_beast_fields_are_explicit() -> None:
     assert enemy["levelRange"] == [1, 60]
     assert enemy["gender"] in {"男", "女"}
     assert enemy["roleRule"] == "敌方修士"
-    assert enemy["meta"]["hasGrowth"] is False
+    assert enemy["meta"]["hasGrowth"] is True
+    assert enemy["growth"], "敌方修士走全局修士成长，不能显示为空"
     assert enemy["meta"]["hasDrops"] is True
     assert enemy["meta"]["hasEncounter"] is True
     assert beast["build"] is None
