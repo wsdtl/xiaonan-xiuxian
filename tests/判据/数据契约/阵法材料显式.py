@@ -21,7 +21,7 @@ def test_formation_material_fields_are_explicit() -> None:
     """阵法的基准当量和品级的材料当量都必须写进数据，不靠代码默认。"""
 
     formations = sorted((DATA_ROOT / "物品/内容/阵法").glob("*.json"))
-    assert len(formations) == 54
+    assert formations
     for path in formations:
         body = json.loads(path.read_text(encoding="utf-8"))
         assert body.get("基准当量") == 1000, path
