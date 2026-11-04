@@ -770,6 +770,113 @@ a {
   letter-spacing: 0.12em;
 }
 
+/* Affinity radar */
+.affinity-summary {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 230px;
+  padding: 18px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(160deg, rgba(214, 180, 107, 0.055), transparent 46%),
+    rgba(11, 23, 20, 0.72);
+}
+
+.radar-wrap {
+  display: grid;
+  min-height: 152px;
+  place-items: center;
+}
+
+.affinity-radar {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  overflow: visible;
+}
+
+.radar-grid {
+  fill: none;
+}
+
+.radar-ring {
+  fill: none;
+  stroke: rgba(214, 180, 107, 0.12);
+  stroke-width: 1;
+}
+
+.radar-axis {
+  stroke: rgba(214, 180, 107, 0.12);
+  stroke-width: 1;
+}
+
+.radar-shape {
+  fill: rgba(79, 139, 115, 0.28);
+  stroke: var(--jade);
+  stroke-width: 1.4;
+}
+
+.affinity-radar.is-empty .radar-shape {
+  fill: transparent;
+  stroke: transparent;
+}
+
+.radar-dot {
+  fill: var(--gold);
+  stroke: var(--panel);
+  stroke-width: 1;
+}
+
+.radar-label {
+  fill: var(--muted);
+  font-family: var(--serif);
+  font-size: 10px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.radar-values {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.radar-values span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  color: var(--muted-2);
+  font-size: 9px;
+  line-height: 1.3;
+}
+
+.radar-values span i {
+  display: block;
+  width: 12px;
+  height: 2px;
+  margin-bottom: 2px;
+  background: var(--gold-3);
+}
+
+.radar-values span b {
+  color: var(--ink-soft);
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.radar-values span[data-element="木"] i { background: #6f9e69; }
+.radar-values span[data-element="火"] i { background: #b96855; }
+.radar-values span[data-element="土"] i { background: #ad8e58; }
+.radar-values span[data-element="金"] i { background: #d4bd83; }
+.radar-values span[data-element="水"] i { background: #6a94a0; }
+
 /* Stats */
 .stats-strip {
   display: grid;
@@ -1208,7 +1315,7 @@ a {
   letter-spacing: 0.06em;
 }
 
-.ability-card p {
+.ability-card .card-flavor {
   position: relative;
   z-index: 1;
   display: -webkit-box;
@@ -1219,7 +1326,30 @@ a {
   font-size: 12px;
   line-height: 1.9;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
+}
+
+.card-rules {
+  position: relative;
+  z-index: 1;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.card-rules p {
+  display: block;
+  overflow: visible;
+  margin: 0 0 5px;
+  color: var(--ink-soft);
+  font-family: var(--serif);
+  font-size: 11px;
+  line-height: 1.75;
+  -webkit-line-clamp: unset;
+}
+
+.card-rules p:last-child {
+  margin-bottom: 0;
 }
 
 .card-bottom {
@@ -1508,13 +1638,23 @@ a {
     grid-template-columns: 176px minmax(0, 1fr);
   }
 
-  .build-summary {
+  .build-summary,
+  .affinity-summary {
     grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 116px minmax(240px, 1fr);
+    grid-template-columns: minmax(0, 1fr) 180px minmax(240px, 1fr);
     align-items: center;
     gap: 24px;
     min-height: 0;
+  }
+
+  .affinity-summary .radar-wrap {
+    min-height: 0;
+  }
+
+  .affinity-summary .radar-values {
+    border-top: 0;
+    padding-top: 0;
   }
 
   .build-ring {
@@ -1603,12 +1743,22 @@ a {
     font-size: 13px;
   }
 
-  .build-summary {
+  .build-summary,
+  .affinity-summary {
     grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr);
     gap: 16px;
     min-height: 0;
     padding: 14px 16px;
+  }
+
+  .affinity-summary .radar-wrap {
+    min-height: 0;
+  }
+
+  .affinity-summary .radar-values {
+    border-top: 0;
+    padding-top: 0;
   }
 
   .build-summary .summary-heading {
@@ -1822,11 +1972,32 @@ a {
     font-size: 9px;
   }
 
-  .build-summary {
+  .build-summary,
+  .affinity-summary {
     display: block;
     flex: 0 0 100%;
     width: 100%;
     padding: 14px;
+  }
+
+  .affinity-summary .radar-wrap {
+    min-height: 0;
+  }
+
+  .affinity-radar {
+    max-width: 156px;
+    margin: 0 auto;
+  }
+
+  .affinity-summary .radar-values {
+    border-top: 1px solid var(--line-soft);
+    padding-top: 8px;
+  }
+
+  .card-rules p {
+    display: block;
+    font-size: 11px;
+    -webkit-line-clamp: unset;
   }
 
   .build-summary .summary-heading {

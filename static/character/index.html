@@ -33,9 +33,8 @@
         </div>
       </header>
 
-      <nav class="mobile-tabs" aria-label="移动端档案目录">
-        <a class="is-active" href="#overview">总览</a>
-        <a href="#growth">成长</a>
+      <nav class="mobile-tabs" aria-label="档案目录">
+        <a class="is-active" href="#growth">成长</a>
         <a href="#gongfa">功法</a>
         <a href="#zhenyi">真意</a>
         <a href="#qiji">气机</a>
@@ -58,33 +57,19 @@
           <div id="hero-chips" class="chips"></div>
         </div>
 
-        <aside class="build-summary" aria-label="构筑构成">
+        <aside id="affinity-summary" class="affinity-summary" aria-label="五行根性">
           <div class="summary-heading">
-            <span>构筑构成</span>
-            <span class="summary-mark">六式</span>
+            <span>五行根性</span>
+            <span id="affinity-summary-note" class="summary-mark">—</span>
           </div>
-          <div class="build-ring" aria-hidden="true">
-            <span class="build-ring-inner">
-              <strong>6·6·6</strong>
-              <small>三道</small>
-            </span>
+          <div class="radar-wrap">
+            <svg id="affinity-radar" class="affinity-radar" viewBox="0 0 220 210" role="img" aria-label="五行根性雷达图"></svg>
           </div>
-          <div id="build-counts" class="build-counts"></div>
+          <div id="affinity-summary-values" class="radar-values"></div>
         </aside>
       </section>
 
       <section id="stats" class="stats-strip" aria-label="基础属性"></section>
-
-      <section id="affinity" class="affinity-section" aria-labelledby="affinity-title">
-        <div class="affinity-heading">
-          <div>
-            <p class="eyebrow">FIVE PHASES · ROOT</p>
-            <h2 id="affinity-title">五行根性</h2>
-          </div>
-          <span id="affinity-note" class="affinity-note">—</span>
-        </div>
-        <div id="affinity-body" class="affinity-body"></div>
-      </section>
 
       <section id="growth" class="growth-section" aria-labelledby="growth-title">
         <div class="affinity-heading">
@@ -108,24 +93,11 @@
         <div id="enemy-meta-body" class="meta-grid"></div>
       </section>
 
-      <section id="overview" class="overview-section" aria-labelledby="overview-title">
-        <div class="section-heading">
-          <span class="section-index">01</span>
-          <div class="section-heading-copy">
-            <p class="eyebrow">BUILD · TRINITY</p>
-            <h2 id="overview-title">三道六式</h2>
-            <p>功法、真意、气机各六。所有内容只读展示，不写入存档。</p>
-          </div>
-          <span class="section-count">18</span>
-        </div>
-        <div id="trinity" class="trinity"></div>
-      </section>
-
       <div id="sections"></div>
 
       <section id="weapon" class="weapon-section" aria-labelledby="weapon-title">
         <div class="section-heading">
-          <span class="section-index">05</span>
+          <span class="section-index">04</span>
           <div class="section-heading-copy">
             <p class="eyebrow">ARMAMENT</p>
             <h2 id="weapon-title">本命武器</h2>

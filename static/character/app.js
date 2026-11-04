@@ -8,7 +8,7 @@
     {
       key: "功法",
       id: "gongfa",
-      index: "02",
+      index: "01",
       english: "ACTIVE · SIX FORMS",
       title: "功法",
       copy: "起手、连段与收势；六式构成她的主动节奏。"
@@ -16,7 +16,7 @@
     {
       key: "真意",
       id: "zhenyi",
-      index: "03",
+      index: "02",
       english: "PASSIVE · SIX FORMS",
       title: "真意",
       copy: "不主动出手，只在雨声与光隙之间改判。"
@@ -24,7 +24,7 @@
     {
       key: "气机",
       id: "qiji",
-      index: "04",
+      index: "03",
       english: "STATIC · SIX FORMS",
       title: "气机",
       copy: "固定属性，不随战斗轮次改变。"
@@ -119,31 +119,78 @@
     );
   };
 
+  var radarPoint = function (index, radius) {
+    var angle = -Math.PI / 2 + (Math.PI * 2 / ELEMENTS.length) * index;
+    return [110 + Math.cos(angle) * radius, 100 + Math.sin(angle) * radius];
+  };
+
+  var radarPolygon = function (ratio) {
+    return ELEMENTS.map(function (_, index) {
+      return radarPoint(index, 64 * ratio).map(function (value) {
+        return value.toFixed(1);
+      }).join(",");
+    }).join(" ");
+  };
+
   var renderAffinity = function (variant) {
     var values = variant.fiveElements;
     var note = variant.fiveNote || (values ? "实例根性" : "未实例化");
-    $("#affinity-note").textContent = note;
+    var total = 0;
+    $("#affinity-summary-note").textContent = note;
 
-    if (!values) {
-      $("#affinity-body").innerHTML =
-        '<p class="affinity-empty">当前没有实例根性。' + escapeHtml(note) + "。</p>";
-      return;
+    var shape = ELEMENTS.map(function (_, index) {
+      return radarPoint(index, 0).map(function (value) { return value.toFixed(1); }).join(",");
+    }).join(" ");
+    if (values) {
+      total = ELEMENTS.reduce(function (sum, element) {
+        var value = Number(values[element]);
+        return sum + (Number.isFinite(value) ? value : 0);
+      }, 0);
+      shape = ELEMENTS.map(function (element, index) {
+        var value = Number(values[element]);
+        if (!Number.isFinite(value)) value = 0;
+        return radarPoint(index, 64 * Math.max(0, Math.min(100, value)) / 100)
+          .map(function (coordinate) { return coordinate.toFixed(1); })
+          .join(",");
+      }).join(" ");
     }
 
-    $("#affinity-body").innerHTML = ELEMENTS.map(function (element) {
-      var value = Number(values[element]);
-      if (!Number.isFinite(value)) value = 0;
-      var width = Math.max(0, Math.min(100, value));
+    var axes = ELEMENTS.map(function (element, index) {
+      var point = radarPoint(index, 64);
+      var label = radarPoint(index, 82);
       return (
-        '<div class="affinity-item" data-element="' + escapeHtml(element) + '">' +
-          '<div class="affinity-row"><span>' + escapeHtml(element) + '</span><b>' +
-            escapeHtml(formatNumber(value)) + '</b></div>' +
-          '<div class="affinity-bar" role="img" aria-label="' + escapeHtml(element + "根性 " + value) + '">' +
-            '<i style="width:' + width + '%"></i>' +
-          '</div>' +
-        '</div>'
+        '<line class="radar-axis" x1="110" y1="100" x2="' + point[0].toFixed(1) + '" y2="' + point[1].toFixed(1) + '" />' +
+        '<text class="radar-label" x="' + label[0].toFixed(1) + '" y="' + label[1].toFixed(1) + '">' +
+          escapeHtml(element) + '</text>'
       );
     }).join("");
+
+    var rings = [0.25, 0.5, 0.75, 1].map(function (ratio) {
+      return '<polygon class="radar-ring" points="' + radarPolygon(ratio) + '" />';
+    }).join("");
+
+    $("#affinity-radar").innerHTML =
+      '<g class="radar-grid">' + rings + axes + '</g>' +
+      '<polygon class="radar-shape" points="' + shape + '" />' +
+      ELEMENTS.map(function (element, index) {
+        var value = values ? Number(values[element]) : 0;
+        if (!Number.isFinite(value)) value = 0;
+        var point = radarPoint(index, 64 * Math.max(0, Math.min(100, value)) / 100);
+        return '<circle class="radar-dot" cx="' + point[0].toFixed(1) + '" cy="' + point[1].toFixed(1) + '" r="2.5" />';
+      }).join("");
+    $("#affinity-radar").setAttribute(
+      "aria-label",
+      values
+        ? "五行根性：" + ELEMENTS.map(function (element) { return element + values[element]; }).join("、")
+        : "五行根性：" + note
+    );
+
+    $("#affinity-summary-values").innerHTML = ELEMENTS.map(function (element) {
+      var value = values && Number.isFinite(Number(values[element])) ? formatNumber(values[element]) : "—";
+      return '<span data-element="' + escapeHtml(element) + '"><i></i>' + escapeHtml(element) + "<b>" + escapeHtml(value) + "</b></span>";
+    }).join("");
+    $("#affinity-radar").classList.toggle("is-empty", !values);
+    $("#affinity-radar").setAttribute("data-total", String(total));
   };
 
   var levelLabel = function (variant) {
@@ -158,11 +205,19 @@
     return String(value == null ? "未记录" : value);
   };
 
+  var formatItem = function (value) {
+    if (Array.isArray(value)) {
+      var numeric = value.every(function (item) { return typeof item === "number"; });
+      return value.join(numeric ? "–" : "、");
+    }
+    return String(value == null ? "未记录" : value);
+  };
+
   var formatMap = function (value) {
     if (!value || !Object.keys(value).length) return "无";
     return Object.keys(value)
       .map(function (key) {
-        return key + "：" + formatRange(value[key]);
+        return key + "：" + formatItem(value[key]);
       })
       .join(" / ");
   };
@@ -248,14 +303,11 @@
     setAvatar($("#hero-avatar"), $("#hero-avatar-fallback"), variant);
 
     var hasBuild = Boolean(variant.build);
-    $("#overview").hidden = !hasBuild;
     $("#sections").hidden = !hasBuild;
-    $(".build-summary").hidden = !hasBuild;
     $("#weapon").hidden = !variant.weapon;
     Array.prototype.forEach.call(document.querySelectorAll('.mobile-tabs a[href^="#"]'), function (link) {
       var target = link.getAttribute("href");
       if (target === "#gongfa" || target === "#zhenyi" || target === "#qiji") link.hidden = !hasBuild;
-      if (target === "#overview") link.hidden = !hasBuild;
       if (target === "#weapon") link.hidden = !variant.weapon;
     });
     $("#weapon-name").textContent = variant.weapon || "—";
@@ -289,42 +341,26 @@
     });
   };
 
-  var renderTrinity = function () {
-    $("#trinity").innerHTML = SECTIONS
-      .map(function (section) {
-        var count = (data.sections[section.key] || []).length;
-        return (
-          '<a class="trinity-card" href="#' + section.id + '" data-mark="' + section.key.slice(0, 1) + '">' +
-            '<div class="trinity-top"><span>' + escapeHtml(section.english) + '</span><strong>' +
-              String(count).padStart(2, "0") + "式</strong></div>" +
-            '<h3>' + escapeHtml(section.title) + '</h3>' +
-            '<p>' + escapeHtml(section.copy) + '</p>' +
-            '<div class="trinity-meter" aria-hidden="true">' +
-              new Array(count + 1).join("<i></i>") +
-            "</div>" +
-          "</a>"
-        );
-      })
-      .join("");
-  };
-
   var cardHtml = function (section, card, index) {
     var attrs = card.attrs ? attrsHtml(card.attrs) : "";
+    var rules = (card.ruleLines || []).filter(function (line) {
+      return String(line || "").trim();
+    });
     return (
-      '<button class="ability-card" type="button" data-section="' + section.key +
-        '" data-number="' + escapeHtml(card.number) + '" data-index="' + index +
-        '" aria-label="查看' + escapeHtml(section.key + " " + card.name) + '">' +
+      '<article class="ability-card" data-number="' + escapeHtml(card.number) + '">' +
         '<div class="card-top">' +
           '<span class="card-type">' + escapeHtml(card.type) + '</span>' +
           '<span class="card-index">' + String(index + 1).padStart(2, "0") + '</span>' +
         '</div>' +
         '<h3>' + escapeHtml(card.name) + '</h3>' +
-        '<p>' + escapeHtml(cleanDescription(card.description)) + '</p>' +
+        '<p class="card-flavor">' + escapeHtml(cleanDescription(card.description)) + '</p>' +
+        '<div class="card-rules">' +
+          rules.map(function (line) { return '<p>' + escapeHtml(line) + '</p>'; }).join("") +
+        '</div>' +
         '<div class="card-bottom">' +
           '<div>' + attrs + '</div>' +
-          '<span class="card-open">展卷 →</span>' +
         '</div>' +
-      '</button>'
+      '</article>'
     );
   };
 
@@ -352,21 +388,6 @@
         );
       })
       .join("");
-  };
-
-  var renderBuildCounts = function () {
-    var total = 0;
-    var items = SECTIONS.map(function (section) {
-      var count = (data.sections[section.key] || []).length;
-      total += count;
-      return (
-        '<span class="build-count"><strong>' + String(count).padStart(2, "0") +
-          '</strong><span>' + escapeHtml(section.title) + '</span></span>'
-      );
-    });
-    $("#build-counts").innerHTML = items.join("");
-    var totalNode = $(".summary-heading .summary-mark");
-    if (totalNode) totalNode.textContent = "共 " + total + " 式";
   };
 
   var renderModal = function (sectionKey, cardIndex) {
@@ -452,11 +473,8 @@
     : 0;
 
   renderVariantSwitch();
-  renderTrinity();
   renderSections();
-  renderBuildCounts();
   renderVariant(initialVariant);
-  setupModal();
   setupScrollSpy();
 
 })();
