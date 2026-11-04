@@ -190,6 +190,7 @@
       return '<span data-element="' + escapeHtml(element) + '"><i></i>' + escapeHtml(element) + "<b>" + escapeHtml(value) + "</b></span>";
     }).join("");
     $("#affinity-radar").classList.toggle("is-empty", !values);
+    $("#affinity-summary").classList.toggle("is-empty", !values);
     $("#affinity-radar").setAttribute("data-total", String(total));
   };
 

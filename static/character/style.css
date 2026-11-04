@@ -526,10 +526,10 @@ a {
 .hero {
   position: relative;
   display: grid;
-  grid-template-columns: 204px minmax(0, 1fr) 246px;
-  gap: clamp(24px, 3vw, 48px);
+  grid-template-columns: 180px minmax(0, 1fr) 246px;
+  gap: clamp(22px, 2.6vw, 40px);
   align-items: center;
-  padding: 52px 0 38px;
+  padding: 34px 0 26px;
 }
 
 .hero::before {
@@ -631,7 +631,7 @@ a {
   margin: 0;
   color: #f3ead5;
   font-family: var(--serif);
-  font-size: clamp(42px, 5vw, 72px);
+  font-size: clamp(40px, 4.6vw, 64px);
   font-weight: 500;
   letter-spacing: 0.08em;
   line-height: 1.08;
@@ -782,6 +782,17 @@ a {
   background:
     linear-gradient(160deg, rgba(214, 180, 107, 0.055), transparent 46%),
     rgba(11, 23, 20, 0.72);
+}
+
+.affinity-summary.is-empty {
+  display: block;
+  min-height: 0;
+  padding: 14px 16px;
+}
+
+.affinity-summary.is-empty .radar-wrap,
+.affinity-summary.is-empty .radar-values {
+  display: none;
 }
 
 .radar-wrap {
@@ -1107,7 +1118,7 @@ a {
 .overview-section,
 .section-block,
 .weapon-section {
-  padding-top: 54px;
+  padding-top: 42px;
   scroll-margin-top: 96px;
 }
 
