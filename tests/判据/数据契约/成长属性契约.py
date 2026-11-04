@@ -43,6 +43,19 @@ def test_growth_contract_has_six_attributes() -> None:
     assert set(growth[-1]) == {"名称", "机制"}
 
 
+def test_growth_attributes_are_numeric_not_percent_points() -> None:
+    attributes = json.loads(
+        (ROOT / "data/战斗/定义/属性.json").read_text(encoding="utf-8")
+    )
+    for name in EXPECTED:
+        assert attributes[name]["口径"] == "数值", (
+            f"成长属性 {name} 必须是数值口径，不能把百分比属性混进来"
+        )
+    for name, spec in attributes.items():
+        if spec.get("口径") != "数值":
+            assert name not in EXPECTED, f"百分比属性 {name} 不得写入成长属性"
+
+
 def test_page_keeps_all_six_growth_attributes() -> None:
     for variant in _page()["variants"]:
         growth = variant["growth"]
