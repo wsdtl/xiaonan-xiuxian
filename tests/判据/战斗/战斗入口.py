@@ -1281,7 +1281,7 @@ def test_message_header_and_command_title_are_compact() -> None:
             "> **张三 灵动 Lv.1**",
             "> 🌱 查看 人物",
             "> 🧑 **人物**",
-            "> 姓名: 张三 | 境界: 灵动",
+            "> > 姓名: 张三 | 境界: 灵动",
         ]
     )
 
@@ -1306,7 +1306,7 @@ def test_closing_line_is_quoted_and_must_be_last() -> None:
     assert render_markdown(document.document) == "\n".join(
         [
             "> 📦 **基础物品**",
-            "> 恢复丹 5种/166份",
+            "> > 恢复丹 5种/166份",
             "> ",
             "> 另有 15 个分项暂无内容，拿到后会出现在这里。",
         ]
@@ -1567,7 +1567,7 @@ def test_hosting_error_strips_composer_header() -> None:
         def __init__(self, content: str) -> None:
             self.message = RenderedMessage(kind="markdown", content=content)
 
-    content = "> 张三 灵动 Lv.1\n> cmd 结算探险\n> ✨ 错误\n> 当前无法结算探险\n> 发送「探险进度」看剩余场次；跑满后发送「探险结果」。"
+    content = "> 张三 灵动 Lv.1\n> cmd 结算探险\n> ✨ 错误\n> > 当前无法结算探险\n> 发送「探险进度」看剩余场次；跑满后发送「探险结果」。"
     assert _reply_error([Reply(content)], "结算探险") == "✨ 错误 当前无法结算探险"
 
 

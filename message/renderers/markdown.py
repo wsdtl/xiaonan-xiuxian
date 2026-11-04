@@ -90,7 +90,7 @@ def render_markdown(
             )
             for line in block.lines:
                 value = _render_line(line, command_renderer)
-                lines.append(">" if not value else f"> {value}")
+                lines.append("> >" if not value else f"> > {value}")
         elif isinstance(block, ImageBlock):
             size = ""
             if block.width is not None:
