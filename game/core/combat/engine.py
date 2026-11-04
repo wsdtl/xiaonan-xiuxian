@@ -316,20 +316,18 @@ class BattleEngine(AbilityRuntime):
     def _run_action_loop(self, context: BattleContext, action_limit: int) -> None:
         """按行动序轮转出手，直到一方全灭或达到行动上限。"""
 
-        while context.both_sides_alive and context.action_number < max(
-            1, int(action_limit)
-        ):
-            order = self._next_action_order(context)
-            for actor in order:
-                if not actor.alive or not context.both_sides_alive:
-                    continue
-                context.action_number += 1
-                context.trigger_counts.clear()
-                context.saved_results.clear()
-                with self.root_chain(context):
-                    self._take_action(context, actor)
-                if context.action_number >= max(1, int(action_limit)):
-                    break
+        limit = max(1, int(action_limit))
+        while context.both_sides_alive and context.action_number < limit:
+            actor = self._next_actor(context)
+            if actor is None:
+                break
+            if not actor.alive or not context.both_sides_alive:
+                continue
+            context.action_number += 1
+            context.trigger_counts.clear()
+            context.saved_results.clear()
+            with self.root_chain(context):
+                self._take_action(context, actor)
 
 
     @staticmethod
@@ -1298,50 +1296,72 @@ class BattleEngine(AbilityRuntime):
             expire_with_source=status.expire_with_source,
         )
 
-    def _next_action_order(self, context: BattleContext) -> tuple[Fighter, ...]:
-        while True:
-            values = self._action_window(context)
-            if values:
-                return values
+    def _consume_negative_action_delay(self, context: BattleContext) -> None:
+        """把负延后（拉条攒出的提前量）先折成行动条进度。"""
 
-    def _action_window(self, context: BattleContext) -> tuple[Fighter, ...]:
-        ready = []
         for fighter in context.fighters:
             if not fighter.alive or not fighter.can_act:
                 continue
-            efficiency = self._action_efficiency(context, fighter)
-            # 延后：先吃掉积累的 `action_delay`，吃满之前这个人的行动条不推进。
+            delay = context.action_delay.get(fighter.id, 0.0)
+            if delay >= 0:
+                continue
+            bonus = min(-delay, 1.0)
+            context.action_delay[fighter.id] = delay + bonus
+            progress = context.action_progress.get(fighter.id, 0.0) + bonus
+            context.action_progress[fighter.id] = min(progress, 1.0)
+
+    def _advance_timeline(self, context: BattleContext, elapsed: float) -> None:
+        """所有人按同一段时间推进；正延后先吃掉时间，再推进行动条。"""
+
+        for fighter in context.fighters:
+            if not fighter.alive or not fighter.can_act:
+                continue
+            rate = self._action_efficiency(context, fighter)
+            remaining = elapsed
             delay = context.action_delay.get(fighter.id, 0.0)
             if delay > 0:
-                spent = min(delay, efficiency)
-                context.action_delay[fighter.id] = delay - spent
-                efficiency -= spent
-                if efficiency <= 0:
-                    continue
-            elif delay < 0:
-                # 负延后 = 拉条攒下的「提前量」：这一轮多推进这么多，抵完为止。
-                bonus = min(-delay, 1.0)
-                context.action_delay[fighter.id] = delay + bonus
-                efficiency += bonus
-            before = context.action_progress.get(fighter.id, 0)
-            total = before + efficiency
-            count = math.floor(total + 1e-9)
-            context.action_progress[fighter.id] = min(max(total - count, 0), 1 - 1e-12)
-            for ordinal in range(count):
-                ready.append(
-                    (
-                        (ordinal + 1 - before) / efficiency,
-                        -fighter.value("速度", 100),
-                        # 同速同到达时用战斗种子随机决定先后，避免镜像战固定左方先手。
-                        context.rng.random(),
-                        fighter.side,
-                        ordinal,
-                        context.fighter_order.get(fighter.id, 0),
-                        fighter,
-                    )
+                spent = min(delay, remaining * rate)
+                delay -= spent
+                remaining -= spent / rate
+                context.action_delay[fighter.id] = delay
+            progress = context.action_progress.get(fighter.id, 0.0) + rate * remaining
+            context.action_progress[fighter.id] = min(progress, 1.0)
+
+    def _next_actor(self, context: BattleContext) -> Fighter | None:
+        """单步调度：只选下一位行动者，行动结束后重新按当前速度算。"""
+
+        self._consume_negative_action_delay(context)
+        candidates: list[tuple[float, float, float, int, int, Fighter]] = []
+        for fighter in context.fighters:
+            if not fighter.alive or not fighter.can_act:
+                continue
+            rate = self._action_efficiency(context, fighter)
+            progress = context.action_progress.get(fighter.id, 0.0)
+            delay = context.action_delay.get(fighter.id, 0.0)
+            if progress >= 1.0:
+                wait = 0.0
+            elif delay > 0:
+                wait = delay / rate + (1.0 - progress) / rate
+            else:
+                wait = (1.0 - progress) / rate
+            candidates.append(
+                (
+                    max(0.0, wait),
+                    -float(fighter.value("速度", 100)),
+                    context.rng.random(),
+                    fighter.side,
+                    context.fighter_order.get(fighter.id, 0),
+                    fighter,
                 )
-        ready.sort(key=lambda value: value[:-1])
-        return tuple(value[-1] for value in ready)
+            )
+        if not candidates:
+            return None
+        candidates.sort(key=lambda value: value[:-1])
+        actor = candidates[0][-1]
+        self._advance_timeline(context, candidates[0][0])
+        # 一次行动结束就回到 0：星铁式下一次行动重新按当前速度排队。
+        context.action_progress[actor.id] = 0.0
+        return actor
 
     def _action_efficiency(self, context: BattleContext, fighter: Fighter) -> float:
         """行动效率 = 有效速度 ÷ 标准速度（线性，不设上限）。
