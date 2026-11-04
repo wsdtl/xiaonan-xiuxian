@@ -42,6 +42,7 @@ def test_companion_save_panel_has_avatar_and_final_attributes() -> None:
     rendered = render_local_message(companion(view, "game.role"))
     content = str(getattr(rendered, "content", ""))
     assert "最终属性" in content
+    assert "意境" in content
     assert "**资源**" not in content, "最终属性与资源栏应合并"
     for name in ("血气", "神魂", "精神", "攻击", "防御", "速度"):
         assert name in content

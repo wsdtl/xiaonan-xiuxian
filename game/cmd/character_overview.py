@@ -201,6 +201,10 @@ def overview(
             builder.line(
                 "道行不足：" + "、".join(f"{item.display} 还差 {item.missing}" for item in behind)
             )
+    else:
+        builder.inline_section(
+            "意境", M.status("未开启", tone="muted"), icon="game.swirl"
+        )
     primary = {
         "攻击",
         "防御",
@@ -267,7 +271,6 @@ def overview(
     )
     builder.row(
         ("等级", weapon.level),
-        ("经验", weapon.experience),
         ("器律", f"{len(weapon.equipped_laws)}/{weapon.open_law_slots}"),
     )
     for law in weapon.equipped_laws:
@@ -322,6 +325,9 @@ def companion(
                         parts.append("、")
                     parts.append(M.command(str(value), f"查看 {value}"))
                 builder.line(*parts)
+    builder.inline_section(
+        "意境", M.status("未开启", tone="muted"), icon="game.swirl"
+    )
     builder.section("本命武器", icon="game.dagger")
     stage = str(getattr(cultivation, "weapon_stage", "") or "")
     laws = tuple(getattr(cultivation, "weapon_law_names", ()) or ())
@@ -331,7 +337,6 @@ def companion(
     )
     builder.row(
         ("等级", view.weapon_level),
-        ("经验", view.weapon_experience),
         ("器律", f"{len(laws)}/{int(getattr(cultivation, 'open_law_slots', 0) or 0)}"),
     )
     for slot, law_name in laws:
