@@ -155,11 +155,9 @@ a {
 
 .layout {
   display: block;
-  width: min(100%, 1480px);
+  width: 100%;
   min-height: 100dvh;
   margin: 0 auto;
-  border-right: 1px solid var(--line-soft);
-  border-left: 1px solid var(--line-soft);
 }
 
 /* Rail */
@@ -390,7 +388,7 @@ a {
 /* Main */
 .main {
   min-width: 0;
-  padding: 0 48px 30px;
+  padding: 0 clamp(16px, 2.5vw, 34px) 24px;
 }
 
 .topbar {
@@ -526,10 +524,10 @@ a {
 .hero {
   position: relative;
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr) 246px;
-  gap: clamp(22px, 2.6vw, 40px);
+  grid-template-columns: 148px minmax(0, 1fr) 220px;
+  gap: clamp(18px, 2vw, 30px);
   align-items: center;
-  padding: 34px 0 26px;
+  padding: 22px 0 18px;
 }
 
 .hero::before {
@@ -1118,15 +1116,15 @@ a {
 .overview-section,
 .section-block,
 .weapon-section {
-  padding-top: 42px;
-  scroll-margin-top: 96px;
+  padding-top: 28px;
+  scroll-margin-top: 92px;
 }
 
 .section-heading {
   display: flex;
   align-items: flex-start;
-  gap: 18px;
-  margin-bottom: 22px;
+  gap: 16px;
+  margin-bottom: 14px;
 }
 
 .section-index {
@@ -1151,7 +1149,7 @@ a {
   margin: 0;
   color: var(--ink);
   font-family: var(--serif);
-  font-size: clamp(25px, 2.6vw, 34px);
+  font-size: clamp(23px, 2.2vw, 29px);
   font-weight: 500;
   letter-spacing: 0.08em;
   line-height: 1.25;
@@ -1248,15 +1246,15 @@ a {
 .card-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 8px;
 }
 
 .ability-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 226px;
-  padding: 20px;
+  min-height: 0;
+  padding: 15px 16px;
   overflow: hidden;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius);
@@ -1318,10 +1316,10 @@ a {
 .ability-card h3 {
   position: relative;
   z-index: 1;
-  margin: 18px 0 8px;
+  margin: 11px 0 5px;
   color: var(--ink);
   font-family: var(--serif);
-  font-size: 23px;
+  font-size: 20px;
   font-weight: 500;
   letter-spacing: 0.06em;
 }

@@ -289,6 +289,7 @@
     chips.push(["性别", variant.gender || "未记录"]);
     chips.push(["等级", levelLabel(variant)]);
     if (variant.build) chips.push(["构筑", variant.build]);
+    if (variant.weapon) chips.push(["本命武器", variant.weapon]);
     if (variant.preview) chips.push(["来源", "玩家预览"]);
     $("#hero-chips").innerHTML = chips
       .map(function (pair) {
@@ -305,16 +306,10 @@
 
     var hasBuild = Boolean(variant.build);
     $("#sections").hidden = !hasBuild;
-    $("#weapon").hidden = !variant.weapon;
     Array.prototype.forEach.call(document.querySelectorAll('.mobile-tabs a[href^="#"]'), function (link) {
       var target = link.getAttribute("href");
       if (target === "#gongfa" || target === "#zhenyi" || target === "#qiji") link.hidden = !hasBuild;
-      if (target === "#weapon") link.hidden = !variant.weapon;
     });
-    $("#weapon-name").textContent = variant.weapon || "—";
-    $("#weapon-owner").textContent = variant.weapon ? "器随" + variant.name + "。" : "无本命武器。";
-    $("#weapon-owner-name").textContent = variant.name;
-    $("#weapon-build").textContent = variant.build || "无构筑";
 
     var buttons = document.querySelectorAll(".variant-btn");
     Array.prototype.forEach.call(buttons, function (button) {
