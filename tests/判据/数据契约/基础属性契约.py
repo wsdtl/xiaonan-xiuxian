@@ -66,8 +66,7 @@ def test_page_keeps_all_six_base_attributes() -> None:
             assert isinstance(speed.get("value"), (int, float)), variant["name"]
         else:
             assert speed.get("value") is None, variant["name"]
-            assert "另计" in speed["note"], variant["name"]
-            assert "百分比" in speed["note"], variant["name"]
+            assert speed["note"] == "另计", variant["name"]
 
 
 def test_all_spirit_beasts_have_speed_growth() -> None:

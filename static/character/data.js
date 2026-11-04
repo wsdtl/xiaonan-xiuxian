@@ -358,7 +358,7 @@ window.CHARACTER_DATA = {
         {
           "label": "速度",
           "value": null,
-          "note": "装备/功法另计 · 不吃等级成长百分比"
+          "note": "另计"
         }
       ],
       "fiveElements": {
@@ -442,7 +442,7 @@ window.CHARACTER_DATA = {
         {
           "label": "速度",
           "value": null,
-          "note": "装备/功法另计 · 不吃等级成长百分比"
+          "note": "另计"
         }
       ],
       "drops": {},
@@ -528,7 +528,7 @@ window.CHARACTER_DATA = {
         {
           "label": "速度",
           "value": null,
-          "note": "装备/功法另计 · 不吃等级成长百分比"
+          "note": "另计"
         }
       ],
       "drops": {},
@@ -623,7 +623,7 @@ window.CHARACTER_DATA = {
         {
           "label": "速度",
           "value": null,
-          "note": "档次另计 · 不吃等级成长百分比"
+          "note": "另计"
         }
       ],
       "drops": {
