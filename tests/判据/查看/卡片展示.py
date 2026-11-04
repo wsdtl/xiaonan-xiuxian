@@ -14,6 +14,7 @@ COVERS = (
     "game/features/chakan_wupin/",
     "data/世界/内容/人物/",
     "data/世界/内容/敌人/",
+    "data/战斗/内容/",
 )
 ALWAYS = False
 
@@ -35,7 +36,7 @@ def test_build_detail_cards_are_commands(services) -> None:
         for span in line.content
         if getattr(span, "command", "")
     ]
-    assert "查看 占位功法一" in commands
+    assert "查看 摊平" in commands
     assert "查看 人族" in commands
 
 def test_enemy_build_cards_are_commands(services) -> None:
@@ -64,7 +65,7 @@ def test_enemy_build_cards_are_commands(services) -> None:
         if getattr(span, "command", "")
     ]
     assert "查看 咸鱼之道" in commands
-    assert "查看 占位功法一" in commands
+    assert "查看 摊平" in commands
     assert "查看 人族" in commands
 
 def test_card_capability_labels_are_domain_named() -> None:
@@ -91,9 +92,9 @@ def test_enemy_race_line_becomes_command() -> None:
     )
 
     cards = _linked_line(
-        "功法（2）：占位功法一、占位功法二", SimpleNamespace(section="构筑")
+        "功法（2）：摊平、摸鱼", SimpleNamespace(section="构筑")
     )
     assert cards is not None
     assert [
         getattr(span, "command", "") for span in cards if getattr(span, "command", "")
-    ] == ["查看 占位功法一", "查看 占位功法二"]
+    ] == ["查看 摊平", "查看 摸鱼"]
