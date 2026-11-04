@@ -314,6 +314,10 @@ window.CHARACTER_DATA = {
           "value": 100
         },
         {
+          "label": "神魂上限",
+          "value": 100
+        },
+        {
           "label": "精神上限",
           "value": 80
         },
@@ -324,10 +328,6 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 3
-        },
-        {
-          "label": "神魂上限",
-          "value": 100
         }
       ],
       "growth": [
@@ -389,6 +389,10 @@ window.CHARACTER_DATA = {
           "value": 90
         },
         {
+          "label": "神魂上限",
+          "value": 90
+        },
+        {
           "label": "精神上限",
           "value": 72
         },
@@ -399,10 +403,6 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 3
-        },
-        {
-          "label": "神魂上限",
-          "value": 90
         }
       ],
       "growth": [
@@ -466,6 +466,10 @@ window.CHARACTER_DATA = {
           "value": 90
         },
         {
+          "label": "神魂上限",
+          "value": 90
+        },
+        {
           "label": "精神上限",
           "value": 72
         },
@@ -476,10 +480,6 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 3
-        },
-        {
-          "label": "神魂上限",
-          "value": 90
         }
       ],
       "growth": [
@@ -552,6 +552,10 @@ window.CHARACTER_DATA = {
           "value": 90
         },
         {
+          "label": "神魂上限",
+          "value": 90
+        },
+        {
           "label": "精神上限",
           "value": 72
         },
@@ -562,10 +566,6 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 3
-        },
-        {
-          "label": "神魂上限",
-          "value": 90
         }
       ],
       "growth": [
@@ -652,6 +652,10 @@ window.CHARACTER_DATA = {
           "value": 176
         },
         {
+          "label": "神魂上限",
+          "value": 176
+        },
+        {
           "label": "精神上限",
           "value": 20
         },
@@ -666,15 +670,15 @@ window.CHARACTER_DATA = {
         {
           "label": "速度",
           "value": 138
-        },
-        {
-          "label": "神魂上限",
-          "value": 176
         }
       ],
       "growth": [
         {
           "label": "血气上限",
+          "value": 9.45
+        },
+        {
+          "label": "神魂上限",
           "value": 9.45
         },
         {
@@ -692,10 +696,6 @@ window.CHARACTER_DATA = {
         {
           "label": "速度",
           "value": 0.57
-        },
-        {
-          "label": "神魂上限",
-          "value": 9.45
         }
       ],
       "drops": {

@@ -36,6 +36,15 @@ def test_character_page_has_five_variants() -> None:
     assert player["fiveElements"] == {"木": 30, "火": 20, "土": 20, "金": 20, "水": 10}
 
 
+def test_character_page_primary_stats_include_soul_next_to_health() -> None:
+    variants = _payload()["variants"]
+    for variant in variants:
+        labels = [stat["label"] for stat in variant["stats"]]
+        assert labels[:3] == ["血气上限", "神魂上限", "精神上限"], (
+            f"{variant['name']} 主数值顺序错误：{labels[:3]}"
+        )
+
+
 def test_character_page_has_eighteen_cards_with_rules() -> None:
     sections = _payload()["sections"]
     assert {key: len(value) for key, value in sections.items()} == {

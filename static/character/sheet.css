@@ -1,18 +1,18 @@
 :root {
-  --bg: #040a12;
-  --panel: #071522;
-  --panel-2: #0a1b2a;
+  --bg: #060d0b;
+  --panel: #0b1714;
+  --panel-2: #0e1d19;
   --ink: #ece5d3;
   --ink-soft: #c9c1ac;
-  --muted: #8c9ba7;
-  --muted-2: #61717e;
+  --muted: #89958b;
+  --muted-2: #626e66;
   --gold: #d6b46b;
-  --gold-2: #a98748;
-  --cyan: #6fc6e8;
-  --cyan-dim: rgba(111, 198, 232, 0.18);
-  --line: rgba(111, 198, 232, 0.24);
-  --line-soft: rgba(111, 198, 232, 0.1);
-  --line-gold: rgba(214, 180, 107, 0.3);
+  --gold-2: #b89550;
+  --cyan: #4f8b73;
+  --cyan-dim: rgba(79, 139, 115, 0.18);
+  --line: rgba(214, 180, 107, 0.16);
+  --line-soft: rgba(214, 180, 107, 0.08);
+  --line-gold: rgba(214, 180, 107, 0.38);
   --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
   --sans: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
@@ -27,8 +27,8 @@ body {
   min-width: 320px;
   min-height: 100dvh;
   background:
-    radial-gradient(ellipse at 50% -10%, rgba(30, 78, 108, 0.38), transparent 55%),
-    radial-gradient(ellipse at 80% 40%, rgba(18, 63, 79, 0.18), transparent 46%),
+    radial-gradient(ellipse at 50% -10%, rgba(31, 91, 73, 0.32), transparent 55%),
+    radial-gradient(ellipse at 80% 40%, rgba(143, 113, 57, 0.1), transparent 46%),
     var(--bg);
   color: var(--ink);
   font-family: var(--sans);
@@ -301,15 +301,18 @@ button { color: inherit; font: inherit; }
 
 /* Rows */
 .rows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 26px;
   padding: 0 14px;
 }
 
 .row {
   display: grid;
-  grid-template-columns: 106px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 8px;
   align-items: baseline;
-  padding: 7px 0;
+  padding: 6px 0;
   border-bottom: 1px dashed var(--line-soft);
 }
 
@@ -494,7 +497,10 @@ button { color: inherit; font: inherit; }
   .panel-head h2 { font-size: 16px; }
   .panel-en { font-size: 8px; }
 
-  .rows { padding: 0 11px; }
+  .rows {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 11px;
+  }
   .row { grid-template-columns: 82px minmax(0, 1fr); gap: 9px; padding: 6px 0; }
   .row .label { font-size: 11px; }
   .row .value { font-size: 13px; }
