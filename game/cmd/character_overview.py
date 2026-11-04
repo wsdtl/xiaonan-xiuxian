@@ -6,6 +6,8 @@ from collections.abc import Sequence
 
 from message import DocumentBuilder, DocumentMessage, M
 
+from launch.paths import public_url, static_path
+
 from game.features.chakan_juese import CharacterOverviewResult
 from game.features.weizhi import CompanionView
 
@@ -21,14 +23,13 @@ _RESOURCE_MAX_ATTRIBUTE = {
 _RESOURCE_ORDER = ("血气", "神魂", "精神")
 _RESOURCE_TONE = {"血气": "health", "神魂": "spirit", "精神": "spirit"}
 _RESOURCE_CAPS = frozenset(_RESOURCE_MAX_ATTRIBUTE.values())
-_COMPANION_PRIMARY = (
+_FINAL_ATTRIBUTES = (
+    "血气上限",
+    "神魂上限",
+    "精神上限",
     "攻击",
     "防御",
     "速度",
-    "命中率",
-    "闪避率",
-    "暴击率",
-    "暴击伤害",
 )
 
 
@@ -160,7 +161,7 @@ def overview(
             builder.line(
                 "道行不足：" + "、".join(f"{item.display} 还差 {item.missing}" for item in behind)
             )
-    primary_names = (
+    primary = {
         "攻击",
         "防御",
         "速度",
@@ -168,34 +169,18 @@ def overview(
         "闪避率",
         "暴击率",
         "暴击伤害",
-    )
-    primary = set(primary_names)
-    # 等于基准的属性没有信息：加成类的基准是 100，没装备的新人一屏全是「100」，
-    # 占地方又不说明任何事。基准由角色核心从属性定义里取（默认值就是基准值）。
-    # 主区这七项同样要过这一关——防御和三项概率的基准都是 0，新人身上全在。
+    }
     baselines = dict(result.attribute_baselines)
-    primary_pairs = tuple(
-        (name, attributes[name])
-        for name in primary_names
-        if name in attributes
-        and (name == "速度" or attributes[name] != baselines.get(name, 0))
+    # 最终属性就是存档里已经结算后的六项基础属性，不再让玩家自己加基础值和成长。
+    builder.section("最终属性", icon="game.swords")
+    _append_pairs(
+        builder,
+        tuple(
+            (name, _display_stat(name, attributes[name]))
+            for name in _FINAL_ATTRIBUTES
+            if name in attributes
+        ),
     )
-    if primary_pairs:
-        builder.section("属性", icon="game.swords")
-        basic = tuple(
-            (name, _display_stat(name, value))
-            for name, value in primary_pairs
-            if name in ("攻击", "防御", "速度")
-        )
-        if basic:
-            builder.row(*basic)
-        rest = tuple(
-            (name, value)
-            for name, value in primary_pairs
-            if name not in ("攻击", "防御", "速度")
-        )
-        if rest:
-            _append_pairs(builder, rest)
     secondary = tuple(
         item
         for item in character.attributes
@@ -274,9 +259,17 @@ def companion(
 ) -> DocumentMessage:
     """道侣面板与人物面板同构：身份/资源/属性/修行构筑/本命武器。"""
 
+    builder = M.document()
+    avatar = static_path("avatars", "companion", f"{view.companion_id}.png")
+    if avatar.is_file():
+        builder.image(
+            public_url("static", "avatars", "companion", avatar.name),
+            alt=view.name,
+            width=160,
+            height=160,
+        )
     builder = (
-        M.document()
-        .section("身份", icon="game.role")
+        builder.section("身份", icon="game.role")
         .row(
             ("道侣", view.name),
             (
@@ -289,14 +282,15 @@ def companion(
         .section("资源", icon="game.gem")
     )
     _resource_fields(builder, tuple(view.resources.items()), dict(view.attributes))
-    primary = tuple(
-        (name, round(float(view.attributes[name]), 1))
-        for name in ("攻击", "防御", "速度")
-        if name in view.attributes
+    builder.section("最终属性", icon="game.swords")
+    _append_pairs(
+        builder,
+        tuple(
+            (name, view.attributes[name])
+            for name in _FINAL_ATTRIBUTES
+            if name in view.attributes
+        ),
     )
-    if primary:
-        builder.section("属性", icon="game.swords")
-        builder.row(*tuple((name, f"{float(value):.1f}") for name, value in primary))
     names = getattr(cultivation, "cultivation_names", ()) or ()
     if names:
         for category, values in names:
