@@ -205,26 +205,18 @@ def overview(
         builder.inline_section(
             "意境", M.status("未开启", tone="muted"), icon="game.swirl"
         )
-    primary = {
-        "攻击",
-        "防御",
-        "速度",
-        "命中率",
-        "闪避率",
-        "暴击率",
-        "暴击伤害",
-    }
+    final_shown = {"攻击", "防御", "速度"}
     baselines = dict(result.attribute_baselines)
     secondary = tuple(
         item
         for item in character.attributes
-        if item[0] not in primary
+        if item[0] not in final_shown
         and item[0] not in _RESOURCE_CAPS
         and item[1] != baselines.get(item[0], 0)
         and not (item[0] == "连击伤害" and attributes.get("连击率", 0) == 0)
     )
     if secondary:
-        builder.section("加成", icon="game.spark")
+        builder.section("其他属性", icon="game.spark")
         _append_pairs(builder, secondary)
     if result.injuries:
         builder.section("伤势", icon="game.blood_drop")
