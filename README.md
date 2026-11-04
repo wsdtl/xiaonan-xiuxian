@@ -76,7 +76,7 @@ QQ 统一身份由 `assist_router` 维护：官方 openid 对齐到 QQ 号，游
 ## 验证
 
 ```powershell
-# 全量判据：123 个文件，329 passed + 1 skipped
+# 全量判据：115 个文件，329 passed + 1 skipped
 .venv/Scripts/python.exe -X utf8 tests/运行器/主程序.py --all
 
 # 只跑工作区变更命中的判据
