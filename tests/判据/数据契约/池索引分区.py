@@ -1,0 +1,23 @@
+"""判据 数据契约-004｜池索引分区
+
+域：数据契约
+规则来源：game/core/data 的正式 JSON 契约与 data/ 的实际形状
+判什么：池索引每项都有文件标识与所属分区。
+不判什么：不判未列出的相邻规则、内容强度与文案风格。
+覆盖：见 COVERS。
+反例：池索引分区规则被违反，但当前检查未报错。
+"""
+from tests.支持.原测试.数据契约 import *
+
+COVERS = (
+    "data/",
+    "game/core/data/",
+    "game/core/combat/",
+)
+ALWAYS = False
+
+
+def test_pool_index_has_declared_sections(data_service: JsonDataService) -> None:
+    pools = data_service.pools()
+    assert pools
+    assert all(file_id and section for file_id, section in pools.items())

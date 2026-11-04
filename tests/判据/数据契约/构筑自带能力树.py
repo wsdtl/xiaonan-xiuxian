@@ -1,0 +1,35 @@
+"""判据 数据契约-011｜构筑自带能力树
+
+域：数据契约
+规则来源：game/core/data 的正式 JSON 契约与 data/ 的实际形状
+判什么：构筑卡自带能力树，不回查中间层，也不留词条表。
+不判什么：不判未列出的相邻规则、内容强度与文案风格。
+覆盖：见 COVERS。
+反例：构筑自带能力树规则被违反，但当前检查未报错。
+"""
+from tests.支持.原测试.数据契约 import *
+
+COVERS = (
+    "data/",
+    "game/core/data/",
+    "game/core/combat/",
+)
+ALWAYS = False
+
+
+def test_builds_carry_their_own_combat_text() -> None:
+    """构筑必须自带完整能力树：不许按编号回查中间层，也不留词条表。"""
+
+    patterns = (
+        "战斗/内容/功法/*.json",
+        "战斗/内容/真意/*.json",
+        "战斗/内容/气机/*.json",
+        "物品/内容/器律/**/*.json",
+    )
+    files = [path for pattern in patterns for path in DATA_ROOT.glob(pattern)]
+    assert files
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        assert "引用战斗机制" not in text, path
+        assert "引用被动机制" not in text, path
+        assert '"词条"' not in text, path

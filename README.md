@@ -75,9 +75,13 @@ QQ 统一身份由 `assist_router` 维护：官方 openid 对齐到 QQ 号，游
 ## 验证
 
 ```powershell
-.venv/Scripts/python.exe -X utf8 tools/全量核对.py   # 9 项必过，退出码把关
+# 全量判据：67 个，一判据一文件
+.venv/Scripts/python.exe -X utf8 tests/运行器/主程序.py --all
+
+# 只跑工作区变更命中的判据
+.venv/Scripts/python.exe -X utf8 tests/运行器/主程序.py
 ```
 
-9 项：边界审查、启动契约、数据驱动、存档键名、存档结构（键名/结构/领域语义）、数据不被写回、启动顺序、语法、单元测试。每项独立进程并发跑，末尾一行总账。
+判据在 `tests/判据/`，按域分目录；文件名中文、函数名英文；文件头写判据说明，`COVERS` 写覆盖路径。运行器默认按变更选中判据，无覆盖失败关闭；`--all` 才是全量。
 
-`pytest` 不在 `requirements.txt` 里，需单独安装；测试由 `tools/跑测试.py` 跑，用临时数据库，不碰真实存档。判据挡下改动时先改做法，不改判据口径。
+`pytest` 不在 `requirements.txt` 里，需单独安装。判据用临时数据库，不碰真实存档；判据挡下改动时先改做法，不改判据口径。
