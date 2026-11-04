@@ -308,7 +308,7 @@
     $("#sections").hidden = !hasBuild;
     Array.prototype.forEach.call(document.querySelectorAll('.mobile-tabs a[href^="#"]'), function (link) {
       var target = link.getAttribute("href");
-      if (target === "#gongfa" || target === "#zhenyi" || target === "#qiji") link.hidden = !hasBuild;
+      if (target === "#cards") link.hidden = !hasBuild;
     });
 
     var buttons = document.querySelectorAll(".variant-btn");
@@ -342,18 +342,20 @@
     var rules = (card.ruleLines || []).filter(function (line) {
       return String(line || "").trim();
     });
+    var total = (data.sections[section.key] || []).length;
     return (
-      '<article class="ability-card" data-number="' + escapeHtml(card.number) + '">' +
-        '<div class="card-top">' +
-          '<span class="card-type">' + escapeHtml(card.type) + '</span>' +
-          '<span class="card-index">' + String(index + 1).padStart(2, "0") + '</span>' +
+      '<article class="ability-card" data-kind="' + escapeHtml(section.key) + '" data-number="' + escapeHtml(card.number) + '">' +
+        '<div class="card-head">' +
+          '<span class="card-kind">' + escapeHtml(section.key + " · " + card.type) + '</span>' +
+          '<span class="card-index">' + String(index + 1).padStart(2, "0") + "/" + String(total).padStart(2, "0") + '</span>' +
         '</div>' +
         '<h3>' + escapeHtml(card.name) + '</h3>' +
         '<p class="card-flavor">' + escapeHtml(cleanDescription(card.description)) + '</p>' +
-        '<div class="card-rules">' +
+        '<div class="card-rulebox"><div class="card-rules">' +
           rules.map(function (line) { return '<p>' + escapeHtml(line) + '</p>'; }).join("") +
-        '</div>' +
+        '</div></div>' +
         '<div class="card-bottom">' +
+          '<span class="card-number">NO. ' + escapeHtml(card.number) + '</span>' +
           '<div>' + attrs + '</div>' +
         '</div>' +
       '</article>'
@@ -361,29 +363,15 @@
   };
 
   var renderSections = function () {
-    $("#sections").innerHTML = SECTIONS
-      .map(function (section) {
-        var cards = data.sections[section.key] || [];
-        return (
-          '<section id="' + section.id + '" class="section-block" aria-labelledby="' + section.id + '-title">' +
-            '<div class="section-heading">' +
-              '<span class="section-index">' + section.index + '</span>' +
-              '<div class="section-heading-copy">' +
-                '<p class="eyebrow">' + escapeHtml(section.english) + '</p>' +
-                '<h2 id="' + section.id + '-title">' + escapeHtml(section.title) + '</h2>' +
-                '<p>' + escapeHtml(section.copy) + '</p>' +
-              '</div>' +
-              '<span class="section-count">' + String(cards.length).padStart(2, "0") + '</span>' +
-            '</div>' +
-            '<div class="card-grid">' +
-              cards.map(function (card, index) {
-                return cardHtml(section, card, index);
-              }).join("") +
-            '</div>' +
-          '</section>'
-        );
-      })
-      .join("");
+    var allCards = SECTIONS.map(function (section) {
+      return (data.sections[section.key] || []).map(function (card, index) {
+        return cardHtml(section, card, index);
+      }).join("");
+    }).join("");
+    $("#sections").innerHTML =
+      '<section id="cards" class="cards-section" aria-label="三道六式卡组">' +
+        '<div class="card-grid">' + allCards + '</div>' +
+      '</section>';
   };
 
   var renderModal = function (sectionKey, cardIndex) {
