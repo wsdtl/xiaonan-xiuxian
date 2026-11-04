@@ -12,6 +12,8 @@ from tests.支持.原测试.查看 import _inspect
 COVERS = (
     "game/cmd/",
     "game/features/chakan_wupin/",
+    "data/世界/内容/人物/",
+    "data/世界/内容/敌人/",
 )
 ALWAYS = False
 
@@ -34,7 +36,7 @@ def test_build_detail_cards_are_commands(services) -> None:
         if getattr(span, "command", "")
     ]
     assert "查看 负甲听潮" in commands
-    assert "查看 烟波族" in commands
+    assert "查看 人族" in commands
 
 def test_enemy_build_cards_are_commands(services) -> None:
     from game.cmd.查看与工具.查看.reply import inspection
@@ -63,7 +65,7 @@ def test_enemy_build_cards_are_commands(services) -> None:
     ]
     assert "查看 玄龟镇海经" in commands
     assert "查看 负甲听潮" in commands
-    assert "查看 烟波族" in commands
+    assert "查看 人族" in commands
 
 def test_card_capability_labels_are_domain_named() -> None:
     from game.cmd.查看与工具.查看.reply import _card_heading
@@ -78,9 +80,9 @@ def test_enemy_race_line_becomes_command() -> None:
 
     from game.cmd.查看与工具.查看.reply import _linked_line
 
-    content = _linked_line("种族：烟波族", SimpleNamespace(section="敌人"))
+    content = _linked_line("种族：人族", SimpleNamespace(section="敌人"))
     assert content is not None
-    assert any(getattr(span, "command", "") == "查看 烟波族" for span in content)
+    assert any(getattr(span, "command", "") == "查看 人族" for span in content)
 
     location = _linked_line("使用地点：妇产科医院", SimpleNamespace(section="丹药"))
     assert location is not None
