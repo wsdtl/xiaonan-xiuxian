@@ -352,7 +352,7 @@
         '<h3>' + escapeHtml(card.name) + '</h3>' +
         '<p class="card-flavor">' + escapeHtml(cleanDescription(card.description)) + '</p>' +
         '<div class="card-rulebox">' +
-          '<div class="card-rules card-rules-compact"><p>' + escapeHtml(card.compactRule || "") + '</p></div>' +
+          '<div class="card-rules card-rules-one"><p>' + escapeHtml(card.oneLineRule || "") + '</p></div>' +
           '<div class="card-rules card-rules-full">' +
             rules.map(function (line) { return '<p>' + escapeHtml(line) + '</p>'; }).join("") +
           '</div>' +

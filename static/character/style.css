@@ -1366,7 +1366,8 @@ a {
   z-index: 1;
 }
 
-.card-rules-compact {
+.card-rules-compact,
+.card-rules-one {
   display: none;
 }
 
@@ -2585,6 +2586,197 @@ a {
   }
 
   .page-foot {
+    display: none;
+  }
+}
+
+/* Desktop reading mode: full skill text, dense but scrollable */
+@media (min-width: 981px) {
+  html,
+  body {
+    height: auto;
+    overflow: auto;
+  }
+
+  .layout {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .main {
+    display: block;
+    flex: none;
+    overflow: visible;
+    padding-bottom: 24px;
+  }
+
+  #sections {
+    flex: none;
+    padding-top: 12px;
+  }
+
+  #cards,
+  #cards .card-grid {
+    height: auto;
+  }
+
+  #cards .card-grid {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: none;
+    gap: 0 18px;
+  }
+
+  #cards .ability-card {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    column-gap: 10px;
+    min-height: 0;
+    padding: 6px 0 7px;
+    overflow: visible;
+    border: 0;
+    border-bottom: 1px solid var(--line-soft);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  #cards .card-head {
+    grid-column: 1;
+    grid-row: 1;
+    align-items: flex-start;
+    padding: 0;
+    border: 0;
+  }
+
+  #cards .card-kind {
+    font-size: 8px;
+    line-height: 1.4;
+  }
+
+  #cards .card-index {
+    display: none;
+  }
+
+  #cards .ability-card h3 {
+    grid-column: 1;
+    grid-row: 2;
+    margin: 3px 0 0;
+    font-size: 15px;
+    line-height: 1.35;
+  }
+
+  #cards .card-flavor {
+    display: none;
+  }
+
+  #cards .card-rulebox {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  #cards .card-rules p {
+    margin: 0 0 2px;
+    font-size: 9.2px;
+    line-height: 1.4;
+  }
+
+  #cards .card-rules p:last-child {
+    margin-bottom: 0;
+  }
+
+  #cards .card-bottom {
+    grid-column: 1;
+    grid-row: 3;
+    display: flex;
+    padding-top: 2px;
+  }
+
+  #cards .card-number {
+    font-size: 7px;
+  }
+
+  #cards .attrs {
+    display: none;
+  }
+
+  .enemy-meta {
+    display: block;
+  }
+
+  .page-foot {
+    display: flex;
+  }
+}
+
+@media (min-width: 981px) {
+  #cards .card-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  #cards .ability-card {
+    grid-template-columns: 108px minmax(0, 1fr);
+    column-gap: 10px;
+    padding: 1px 0;
+    min-height: 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  #cards .card-head {
+    align-items: center;
+  }
+
+  #cards .card-kind {
+    font-size: 7px;
+    white-space: nowrap;
+  }
+
+  #cards .ability-card h3 {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+
+  #cards .card-rulebox {
+    display: flex;
+    align-items: center;
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: transparent;
+  }
+
+  #cards .card-rules-one {
+    display: block;
+    width: 100%;
+  }
+
+  #cards .card-rules-one p {
+    margin: 0;
+    overflow: hidden;
+    color: var(--ink-soft);
+    font-family: var(--serif);
+    font-size: 9px;
+    line-height: 1.15;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+
+  #cards .card-rules-full {
+    display: none;
+  }
+
+  #cards .card-bottom {
     display: none;
   }
 }
