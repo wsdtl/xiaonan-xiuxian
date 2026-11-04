@@ -108,6 +108,7 @@
     panel.hidden = !visible;
     if (!visible) return;
     $("#enemy-rows").innerHTML = rows([
+      ["角色规则", variant.roleRule || "未记录"],
       ["权重", variant.weight == null ? "未记录" : variant.weight],
       ["掉落", formatMap(variant.drops)],
       ["交锋所得", formatMap(variant.encounter)]
@@ -155,8 +156,7 @@
       ["种族", variant.race || "无"],
       ["性别", variant.gender || "未记录"],
       ["构筑", variant.build || "无"],
-      ["本命武器", variant.weapon || "无"],
-      ["角色规则", variant.roleRule || "无"]
+      ["本命武器", variant.weapon || "无"]
     ]);
 
     $("#stats-rows").innerHTML = rows(stats.map(function (stat) {
