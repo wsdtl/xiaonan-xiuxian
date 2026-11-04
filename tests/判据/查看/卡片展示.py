@@ -21,7 +21,7 @@ ALWAYS = False
 def test_build_detail_cards_are_commands(services) -> None:
     from game.cmd.查看与工具.查看.reply import inspection
 
-    result = _inspect(services, "占位构筑001")
+    result = _inspect(services, "咸鱼之道")
     message = inspection(result, "", ())
     section = next(
         block
@@ -63,7 +63,7 @@ def test_enemy_build_cards_are_commands(services) -> None:
         for span in line.content
         if getattr(span, "command", "")
     ]
-    assert "查看 占位构筑001" in commands
+    assert "查看 咸鱼之道" in commands
     assert "查看 占位功法一" in commands
     assert "查看 人族" in commands
 
