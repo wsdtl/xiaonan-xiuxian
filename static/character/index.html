@@ -16,43 +16,6 @@
   </div>
 
   <div class="layout">
-    <aside class="rail" aria-label="角色档案导航">
-      <a class="brand" href="#top" aria-label="晓楠修仙">
-        <span class="brand-mark">楠</span>
-        <span class="brand-copy">
-          <strong>晓楠修仙</strong>
-          <small>角色档案</small>
-        </span>
-      </a>
-
-      <div class="rail-profile">
-        <div class="rail-avatar">
-          <img id="rail-avatar" alt="" width="48" height="48">
-          <span id="rail-avatar-fallback" class="avatar-fallback" aria-hidden="true"></span>
-        </div>
-        <div class="rail-profile-copy">
-          <strong id="rail-name">—</strong>
-          <span id="rail-meta">—</span>
-        </div>
-      </div>
-
-      <nav class="rail-nav" aria-label="档案目录">
-        <p class="nav-caption">档案目录</p>
-        <a class="nav-link is-active" href="#overview"><span>总览</span><i>01</i></a>
-        <a class="nav-link" href="#gongfa"><span>功法</span><i>六式</i></a>
-        <a class="nav-link" href="#zhenyi"><span>真意</span><i>六式</i></a>
-        <a class="nav-link" href="#qiji"><span>气机</span><i>六式</i></a>
-        <a class="nav-link" href="#weapon"><span>本命武器</span><i>器</i></a>
-      </nav>
-
-      <div class="rail-foot">
-        <span class="status-dot"></span>
-        <span>只读档案</span>
-        <span class="rail-foot-rule"></span>
-        <span>v0.1</span>
-      </div>
-    </aside>
-
     <main id="main" class="main">
       <header class="topbar">
         <div class="mobile-brand">
@@ -72,6 +35,7 @@
 
       <nav class="mobile-tabs" aria-label="移动端档案目录">
         <a class="is-active" href="#overview">总览</a>
+        <a href="#growth">成长</a>
         <a href="#gongfa">功法</a>
         <a href="#zhenyi">真意</a>
         <a href="#qiji">气机</a>
@@ -120,6 +84,28 @@
           <span id="affinity-note" class="affinity-note">—</span>
         </div>
         <div id="affinity-body" class="affinity-body"></div>
+      </section>
+
+      <section id="growth" class="growth-section" aria-labelledby="growth-title">
+        <div class="affinity-heading">
+          <div>
+            <p class="eyebrow">GROWTH · PER LEVEL</p>
+            <h2 id="growth-title">成长属性</h2>
+          </div>
+          <span id="growth-note" class="affinity-note">—</span>
+        </div>
+        <div id="growth-body" class="growth-body"></div>
+      </section>
+
+      <section id="enemy-meta" class="enemy-meta" aria-labelledby="enemy-meta-title" hidden>
+        <div class="affinity-heading">
+          <div>
+            <p class="eyebrow">ENCOUNTER · RECORD</p>
+            <h2 id="enemy-meta-title">敌人档案</h2>
+          </div>
+          <span id="enemy-meta-note" class="affinity-note">—</span>
+        </div>
+        <div id="enemy-meta-body" class="meta-grid"></div>
       </section>
 
       <section id="overview" class="overview-section" aria-labelledby="overview-title">
@@ -183,6 +169,11 @@
       <h2 id="modal-title">—</h2>
       <p id="modal-desc" class="modal-desc">—</p>
       <div id="modal-attrs" class="attrs"></div>
+      <div class="modal-rule">
+        <p class="eyebrow">RULE TEXT · RENDERED</p>
+        <div id="modal-rules" class="rule-lines"></div>
+        <p id="modal-unknown" class="rule-unknown" hidden></p>
+      </div>
     </article>
   </div>
 

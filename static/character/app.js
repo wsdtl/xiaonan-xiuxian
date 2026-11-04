@@ -146,6 +146,73 @@
     }).join("");
   };
 
+  var levelLabel = function (variant) {
+    if (variant.levelRange && variant.levelRange.length === 2) {
+      return variant.levelRange[0] + "–" + variant.levelRange[1];
+    }
+    return "Lv." + variant.level;
+  };
+
+  var formatRange = function (value) {
+    if (Array.isArray(value)) return value[0] + "–" + value[1];
+    return String(value == null ? "未记录" : value);
+  };
+
+  var formatMap = function (value) {
+    if (!value || !Object.keys(value).length) return "无";
+    return Object.keys(value)
+      .map(function (key) {
+        return key + "：" + formatRange(value[key]);
+      })
+      .join(" / ");
+  };
+
+  var renderGrowth = function (variant) {
+    var growth = variant.growth || [];
+    var note = variant.kind === "灵兽" ? "灵兽每级成长" : variant.kind === "敌人" ? "敌方修士无成长数据" : "修士每级成长";
+    $("#growth-note").textContent = note;
+    if (!growth.length) {
+      $("#growth-body").innerHTML = '<p class="affinity-empty">当前没有每级成长字段。</p>';
+      return;
+    }
+    $("#growth-body").innerHTML = growth
+      .map(function (item) {
+        return (
+          '<div class="growth-item">' +
+            '<span>' + escapeHtml(item.label) + '</span>' +
+            '<b>+' + escapeHtml(formatNumber(item.value)) + '</b>' +
+            '<small>每级</small>' +
+          '</div>'
+        );
+      })
+      .join("");
+  };
+
+  var renderMeta = function (variant) {
+    var section = $("#enemy-meta");
+    var meta = variant.meta || {};
+    var visible = variant.kind === "敌人" || variant.kind === "灵兽";
+    section.hidden = !visible;
+    if (!visible) return;
+    var rows = [
+      ["等级区间", meta.levelRange ? formatRange(meta.levelRange) : "未记录"],
+      ["权重", meta.weight == null ? "未记录" : meta.weight],
+      ["角色规则", meta.roleRule || "未记录"],
+      ["种族", meta.race || "无"],
+      ["性别", meta.gender || "未记录"],
+      ["本命武器", meta.weapon || "无"],
+      ["构筑", meta.build || "无"],
+      ["掉落", formatMap(variant.drops)],
+      ["交锋所得", formatMap(variant.encounter)],
+    ];
+    $("#enemy-meta-note").textContent = variant.kind === "灵兽" ? "灵兽 · 无构筑" : "敌方修士";
+    $("#enemy-meta-body").innerHTML = rows
+      .map(function (pair) {
+        return '<div class="meta-row"><span>' + escapeHtml(pair[0]) + '</span><strong>' + escapeHtml(pair[1]) + '</strong></div>';
+      })
+      .join("");
+  };
+
   var renderVariant = function (index) {
     var variant = data.variants[index];
     if (!variant) return;
@@ -156,19 +223,16 @@
 
     $("#crumb-kind").textContent = variant.kind;
     $("#hero-kind").textContent = kindLabel;
-    $("#hero-build").textContent = data.build;
+    $("#hero-build").textContent = variant.build || "无构筑";
     $("#hero-name").textContent = variant.name;
     $("#hero-description").textContent = variant.description;
     $("#hero-id").textContent = "NO. " + variant.id;
-    $("#rail-name").textContent = variant.name;
-    $("#rail-meta").textContent = variant.race + " · Lv." + variant.level;
 
-    var chips = [
-      ["种族", variant.race],
-      ["性别", variant.gender],
-      ["等级", "Lv." + variant.level],
-      ["构筑", data.build]
-    ];
+    var chips = [];
+    if (variant.race) chips.push(["种族", variant.race]);
+    chips.push(["性别", variant.gender || "未记录"]);
+    chips.push(["等级", levelLabel(variant)]);
+    if (variant.build) chips.push(["构筑", variant.build]);
     if (variant.preview) chips.push(["来源", "玩家预览"]);
     $("#hero-chips").innerHTML = chips
       .map(function (pair) {
@@ -177,14 +241,27 @@
       .join("");
 
     $("#stats").innerHTML = statsHtml(variant.stats || []);
+    $("#stats").classList.toggle("stats-six", (variant.stats || []).length > 5);
     renderAffinity(variant);
+    renderGrowth(variant);
+    renderMeta(variant);
     setAvatar($("#hero-avatar"), $("#hero-avatar-fallback"), variant);
-    setAvatar($("#rail-avatar"), $("#rail-avatar-fallback"), variant);
 
+    var hasBuild = Boolean(variant.build);
+    $("#overview").hidden = !hasBuild;
+    $("#sections").hidden = !hasBuild;
+    $(".build-summary").hidden = !hasBuild;
+    $("#weapon").hidden = !variant.weapon;
+    Array.prototype.forEach.call(document.querySelectorAll('.mobile-tabs a[href^="#"]'), function (link) {
+      var target = link.getAttribute("href");
+      if (target === "#gongfa" || target === "#zhenyi" || target === "#qiji") link.hidden = !hasBuild;
+      if (target === "#overview") link.hidden = !hasBuild;
+      if (target === "#weapon") link.hidden = !variant.weapon;
+    });
     $("#weapon-name").textContent = variant.weapon || "—";
-    $("#weapon-owner").textContent = "器随" + variant.name + "，雨声不入鞘。";
+    $("#weapon-owner").textContent = variant.weapon ? "器随" + variant.name + "。" : "无本命武器。";
     $("#weapon-owner-name").textContent = variant.name;
-    $("#weapon-build").textContent = data.build;
+    $("#weapon-build").textContent = variant.build || "无构筑";
 
     var buttons = document.querySelectorAll(".variant-btn");
     Array.prototype.forEach.call(buttons, function (button) {
@@ -300,6 +377,16 @@
     $("#modal-title").textContent = card.name;
     $("#modal-desc").textContent = cleanDescription(card.description);
     $("#modal-attrs").innerHTML = card.attrs ? attrsHtml(card.attrs) : "";
+    var lines = (card.ruleLines || []).filter(function (line) {
+      return String(line || "").trim();
+    });
+    $("#modal-rules").innerHTML = lines.length
+      ? lines.map(function (line) { return "<p>" + escapeHtml(line) + "</p>"; }).join("")
+      : '<p class="rule-empty">规则正文暂未生成。</p>';
+    var unknown = card.ruleUnknown || [];
+    var unknownNode = $("#modal-unknown");
+    unknownNode.hidden = !unknown.length;
+    unknownNode.textContent = unknown.length ? "未支持项：" + unknown.join("、") : "";
     var modal = $("#card-modal");
     modal.hidden = false;
     document.body.style.overflow = "hidden";
