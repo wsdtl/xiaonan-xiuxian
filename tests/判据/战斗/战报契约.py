@@ -19,7 +19,7 @@ import re
 引用模式 = re.compile(r'(?:href|src)\s*=\s*"([^"]+)"|from\s+"([^"]+)"')
 
 
-def 收集引用() -> list[tuple[str, int, str]]:
+def _collect_refs() -> list[tuple[str, int, str]]:
     引用: list[tuple[str, int, str]] = []
     for 文件 in sorted(静态目录.glob("*")):
         if 文件.suffix not in {".html", ".js", ".css"}:
@@ -36,7 +36,7 @@ def test_report_page_assets_are_absolute() -> None:
 
     相对 = [
         (文件, 行号, 地址)
-        for 文件, 行号, 地址 in 收集引用()
+        for 文件, 行号, 地址 in _collect_refs()
         if not 地址.startswith("/static/") and not 地址.startswith("http")
     ]
     assert not 相对, (
@@ -49,7 +49,7 @@ def test_every_referenced_asset_exists() -> None:
     """引用的每个地址都要在静态目录里真的有那个文件（改名/搬家后立刻红）。"""
 
     缺失 = []
-    for 文件, 行号, 地址 in 收集引用():
+    for 文件, 行号, 地址 in _collect_refs():
         if not 地址.startswith("/static/battle-report/"):
             continue
         目标 = 静态目录 / 地址[len("/static/battle-report/") :]

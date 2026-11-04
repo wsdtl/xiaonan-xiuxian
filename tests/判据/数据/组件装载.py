@@ -21,7 +21,7 @@ from game.core.combat import expand_build_section
 
 DATA = Path(__file__).resolve().parents[3] / "data"
 
-def _写(path: Path, text: str) -> None:
+def _write(path: Path, text: str) -> None:
     """原子替换：先写临时文件再 `os.replace`。
 
     副本是用硬链接建的（快得几乎不花时间），而硬链接上直接 `write_text` 会截断
@@ -88,18 +88,18 @@ def test_invalid_component_is_rejected(tree, fault):
             value["组件"] = "世界"
         else:
             value["读取规则"][0]["路径"] = "世界/内容/地势.json"
-        _写(manifest, json.dumps(value, ensure_ascii=False))
+        _write(manifest, json.dumps(value, ensure_ascii=False))
     with pytest.raises(JsonDataError):
         JsonDataService(tree).initialize(expand=expand_build_section)
 
 
-def _搬到第二层(tree, 大类: str, 组件: str) -> None:
+def _move_to_second_layer(tree, 大类: str, 组件: str) -> None:
     """造一个最小组件，再把它搬进大类目录，并同步清单路径与读取入口。"""
 
     (tree / 组件).mkdir(exist_ok=True)
     (tree / 组件 / "规则").mkdir(exist_ok=True)
     (tree / 组件 / "规则" / "样例.json").write_text("{}", encoding="utf-8")
-    _写(
+    _write(
         tree / 组件 / "组件.json",
         json.dumps(
             {
@@ -114,37 +114,37 @@ def _搬到第二层(tree, 大类: str, 组件: str) -> None:
     entry = tree / "基础/读取规则.json"
     routing = json.loads(entry.read_text(encoding="utf-8"))
     routing["扫描目录"].append(组件)
-    _写(entry, json.dumps(routing, ensure_ascii=False))
+    _write(entry, json.dumps(routing, ensure_ascii=False))
     (tree / 大类).mkdir(exist_ok=True)
     shutil.move(str(tree / 组件), str(tree / 大类 / 组件))
     manifest = tree / 大类 / 组件 / "组件.json"
     value = json.loads(manifest.read_text(encoding="utf-8"))
     for row in value["读取规则"]:
         row["路径"] = f"{大类}/{row['路径']}"
-    _写(manifest, json.dumps(value, ensure_ascii=False))
+    _write(manifest, json.dumps(value, ensure_ascii=False))
     entry = tree / "基础/读取规则.json"
     routing = json.loads(entry.read_text(encoding="utf-8"))
     routing["扫描目录"] = [
         f"{大类}/{组件}" if x == 组件 else x for x in routing["扫描目录"]
     ]
-    _写(entry, json.dumps(routing, ensure_ascii=False))
+    _write(entry, json.dumps(routing, ensure_ascii=False))
 
 
 def test_component_may_sit_in_a_category_directory(tree):
     """大类下放组件：扫描目录写组件相对路径，清单与注册路径都带上大类。"""
 
-    _搬到第二层(tree, "武备", "样例")
+    _move_to_second_layer(tree, "武备", "样例")
     assert JsonDataService(tree).initialize(expand=expand_build_section).loaded
 
 
 def test_category_directory_without_entry_is_rejected(tree):
     """顶层出现大类，就必须在扫描目录里登记它的子组件。"""
 
-    _搬到第二层(tree, "武备", "样例")
+    _move_to_second_layer(tree, "武备", "样例")
     entry = tree / "基础/读取规则.json"
     routing = json.loads(entry.read_text(encoding="utf-8"))
     routing["扫描目录"] = [x for x in routing["扫描目录"] if x != "武备/样例"]
-    _写(entry, json.dumps(routing, ensure_ascii=False))
+    _write(entry, json.dumps(routing, ensure_ascii=False))
     with pytest.raises(JsonDataError):
         JsonDataService(tree).initialize(expand=expand_build_section)
 
@@ -152,11 +152,11 @@ def test_category_directory_without_entry_is_rejected(tree):
 def test_nested_component_must_register_under_its_own_prefix(tree):
     """第二层组件的注册路径必须带自己的前缀，不能只写组件名。"""
 
-    _搬到第二层(tree, "武备", "样例")
+    _move_to_second_layer(tree, "武备", "样例")
     manifest = tree / "武备/样例/组件.json"
     value = json.loads(manifest.read_text(encoding="utf-8"))
     value["读取规则"][0]["路径"] = value["读取规则"][0]["路径"].removeprefix("武备/")
-    _写(manifest, json.dumps(value, ensure_ascii=False))
+    _write(manifest, json.dumps(value, ensure_ascii=False))
     with pytest.raises(JsonDataError):
         JsonDataService(tree).initialize(expand=expand_build_section)
 
