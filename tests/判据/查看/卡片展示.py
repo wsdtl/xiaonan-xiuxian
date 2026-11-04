@@ -21,7 +21,7 @@ ALWAYS = False
 def test_build_detail_cards_are_commands(services) -> None:
     from game.cmd.查看与工具.查看.reply import inspection
 
-    result = _inspect(services, "玄龟镇海经")
+    result = _inspect(services, "占位构筑001")
     message = inspection(result, "", ())
     section = next(
         block
@@ -35,7 +35,7 @@ def test_build_detail_cards_are_commands(services) -> None:
         for span in line.content
         if getattr(span, "command", "")
     ]
-    assert "查看 负甲听潮" in commands
+    assert "查看 占位功法一" in commands
     assert "查看 人族" in commands
 
 def test_enemy_build_cards_are_commands(services) -> None:
@@ -63,8 +63,8 @@ def test_enemy_build_cards_are_commands(services) -> None:
         for span in line.content
         if getattr(span, "command", "")
     ]
-    assert "查看 玄龟镇海经" in commands
-    assert "查看 负甲听潮" in commands
+    assert "查看 占位构筑001" in commands
+    assert "查看 占位功法一" in commands
     assert "查看 人族" in commands
 
 def test_card_capability_labels_are_domain_named() -> None:
@@ -91,9 +91,9 @@ def test_enemy_race_line_becomes_command() -> None:
     )
 
     cards = _linked_line(
-        "功法（2）：负甲听潮、沉江不渡", SimpleNamespace(section="构筑")
+        "功法（2）：占位功法一、占位功法二", SimpleNamespace(section="构筑")
     )
     assert cards is not None
     assert [
         getattr(span, "command", "") for span in cards if getattr(span, "command", "")
-    ] == ["查看 负甲听潮", "查看 沉江不渡"]
+    ] == ["查看 占位功法一", "查看 占位功法二"]
