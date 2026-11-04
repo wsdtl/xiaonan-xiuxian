@@ -317,8 +317,7 @@ class GrowthService:
             raise JsonDataError("等级成长.每级包含未声明为“每级”的属性")
         if mechanisms.get("速度") != "另计":
             raise JsonDataError("速度必须是“另计”成长，不得写入固定每级表")
-        speed = next(item for item in raw_attributes if item["名称"] == "速度")
-        _text(speed.get("百分比"), "修士修炼.成长属性.速度.百分比")
+        # 速度只声明为“另计”；具体装备/功法/百分比管线不在这张固定每级表里。
 
     def _require_initialized(self) -> None:
         if not self._initialized:

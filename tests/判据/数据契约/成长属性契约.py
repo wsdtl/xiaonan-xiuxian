@@ -40,8 +40,7 @@ def test_growth_contract_has_six_attributes() -> None:
     assert [item["机制"] for item in growth] == ["每级"] * 5 + ["另计"]
     assert set(rule["等级成长"]["每级"]) == set(EXPECTED[:5])
     assert "速度" not in rule["等级成长"]["每级"]
-    assert growth[-1]["说明"]
-    assert growth[-1]["百分比"]
+    assert set(growth[-1]) == {"名称", "机制"}
 
 
 def test_page_keeps_all_six_growth_attributes() -> None:
@@ -53,7 +52,8 @@ def test_page_keeps_all_six_growth_attributes() -> None:
             assert isinstance(speed.get("value"), (int, float)), variant["name"]
         else:
             assert speed.get("value") is None, variant["name"]
-            assert speed.get("note"), variant["name"]
+            assert "另计" in speed["note"], variant["name"]
+            assert "百分比" in speed["note"], variant["name"]
 
 
 def test_all_spirit_beasts_have_speed_growth() -> None:
