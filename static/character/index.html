@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07100e">
+  <title>角色档案 · 晓楠修仙</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+  <div class="ambient" aria-hidden="true">
+    <span class="ambient-orb ambient-orb-a"></span>
+    <span class="ambient-orb ambient-orb-b"></span>
+    <span class="ambient-grid"></span>
+  </div>
+
+  <div class="layout">
+    <aside class="rail" aria-label="角色档案导航">
+      <a class="brand" href="#top" aria-label="晓楠修仙">
+        <span class="brand-mark">楠</span>
+        <span class="brand-copy">
+          <strong>晓楠修仙</strong>
+          <small>角色档案</small>
+        </span>
+      </a>
+
+      <div class="rail-profile">
+        <div class="rail-avatar">
+          <img id="rail-avatar" alt="" width="48" height="48">
+          <span id="rail-avatar-fallback" class="avatar-fallback" aria-hidden="true"></span>
+        </div>
+        <div class="rail-profile-copy">
+          <strong id="rail-name">—</strong>
+          <span id="rail-meta">—</span>
+        </div>
+      </div>
+
+      <nav class="rail-nav" aria-label="档案目录">
+        <p class="nav-caption">档案目录</p>
+        <a class="nav-link is-active" href="#overview"><span>总览</span><i>01</i></a>
+        <a class="nav-link" href="#gongfa"><span>功法</span><i>六式</i></a>
+        <a class="nav-link" href="#zhenyi"><span>真意</span><i>六式</i></a>
+        <a class="nav-link" href="#qiji"><span>气机</span><i>六式</i></a>
+        <a class="nav-link" href="#weapon"><span>本命武器</span><i>器</i></a>
+      </nav>
+
+      <div class="rail-foot">
+        <span class="status-dot"></span>
+        <span>只读档案</span>
+        <span class="rail-foot-rule"></span>
+        <span>v0.1</span>
+      </div>
+    </aside>
+
+    <main id="main" class="main">
+      <header class="topbar">
+        <div class="mobile-brand">
+          <span class="brand-mark">楠</span>
+          <span>角色档案</span>
+        </div>
+        <div class="breadcrumb" aria-label="当前位置">
+          <span>角色档案</span>
+          <i>/</i>
+          <span id="crumb-kind">道侣</span>
+        </div>
+        <div class="top-actions">
+          <div id="variant-switch" class="variant-switch" role="tablist" aria-label="角色形态"></div>
+          <span class="readonly-pill"><span class="status-dot"></span>只读</span>
+        </div>
+      </header>
+
+      <nav class="mobile-tabs" aria-label="移动端档案目录">
+        <a class="is-active" href="#overview">总览</a>
+        <a href="#gongfa">功法</a>
+        <a href="#zhenyi">真意</a>
+        <a href="#qiji">气机</a>
+        <a href="#weapon">武器</a>
+      </nav>
+
+      <section id="top" class="hero" aria-labelledby="hero-name">
+        <div class="hero-avatar-wrap">
+          <div class="hero-avatar">
+            <img id="hero-avatar" alt="" width="240" height="240">
+            <span id="hero-avatar-fallback" class="avatar-fallback avatar-fallback-large" aria-hidden="true"></span>
+          </div>
+          <span class="hero-avatar-caption" id="hero-id">—</span>
+        </div>
+
+        <div class="hero-copy">
+          <p class="eyebrow"><span id="hero-kind">道侣档案</span><span class="eyebrow-rule"></span><span id="hero-build">—</span></p>
+          <h1 id="hero-name">—</h1>
+          <p id="hero-description" class="hero-description">—</p>
+          <div id="hero-chips" class="chips"></div>
+        </div>
+
+        <aside class="build-summary" aria-label="构筑构成">
+          <div class="summary-heading">
+            <span>构筑构成</span>
+            <span class="summary-mark">六式</span>
+          </div>
+          <div class="build-ring" aria-hidden="true">
+            <span class="build-ring-inner">
+              <strong>6·6·6</strong>
+              <small>三道</small>
+            </span>
+          </div>
+          <div id="build-counts" class="build-counts"></div>
+        </aside>
+      </section>
+
+      <section id="stats" class="stats-strip" aria-label="基础属性"></section>
+
+      <section id="affinity" class="affinity-section" aria-labelledby="affinity-title">
+        <div class="affinity-heading">
+          <div>
+            <p class="eyebrow">FIVE PHASES · ROOT</p>
+            <h2 id="affinity-title">五行根性</h2>
+          </div>
+          <span id="affinity-note" class="affinity-note">—</span>
+        </div>
+        <div id="affinity-body" class="affinity-body"></div>
+      </section>
+
+      <section id="overview" class="overview-section" aria-labelledby="overview-title">
+        <div class="section-heading">
+          <span class="section-index">01</span>
+          <div class="section-heading-copy">
+            <p class="eyebrow">BUILD · TRINITY</p>
+            <h2 id="overview-title">三道六式</h2>
+            <p>功法、真意、气机各六。所有内容只读展示，不写入存档。</p>
+          </div>
+          <span class="section-count">18</span>
+        </div>
+        <div id="trinity" class="trinity"></div>
+      </section>
+
+      <div id="sections"></div>
+
+      <section id="weapon" class="weapon-section" aria-labelledby="weapon-title">
+        <div class="section-heading">
+          <span class="section-index">05</span>
+          <div class="section-heading-copy">
+            <p class="eyebrow">ARMAMENT</p>
+            <h2 id="weapon-title">本命武器</h2>
+            <p>与她一同淋过雨的旧物。</p>
+          </div>
+          <span class="section-count">器</span>
+        </div>
+        <div class="weapon-panel">
+          <div class="weapon-art" aria-hidden="true">
+            <span class="weapon-arc"></span>
+            <span class="weapon-string"></span>
+            <span class="weapon-glow"></span>
+          </div>
+          <div class="weapon-copy">
+            <p class="eyebrow">BOUND WEAPON</p>
+            <h3 id="weapon-name">—</h3>
+            <p id="weapon-owner" class="muted">—</p>
+          </div>
+          <div class="weapon-meta">
+            <span class="meta-label">器主</span>
+            <strong id="weapon-owner-name">—</strong>
+            <span class="meta-label">构筑</span>
+            <strong id="weapon-build">—</strong>
+          </div>
+        </div>
+      </section>
+
+      <footer class="page-foot">
+        <span>晓楠修仙 · 角色档案</span>
+        <span class="foot-rule"></span>
+        <span>只读页面 · 数据不写回存档</span>
+      </footer>
+    </main>
+  </div>
+
+  <div id="card-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <article class="modal-panel">
+      <button class="modal-close" type="button" aria-label="关闭" data-close-modal>×</button>
+      <p class="eyebrow" id="modal-eyebrow">—</p>
+      <h2 id="modal-title">—</h2>
+      <p id="modal-desc" class="modal-desc">—</p>
+      <div id="modal-attrs" class="attrs"></div>
+    </article>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
