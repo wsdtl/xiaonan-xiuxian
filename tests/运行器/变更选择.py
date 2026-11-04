@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import json
 import pathlib
 import subprocess
 from dataclasses import dataclass
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CRITERIA_ROOT = ROOT / "tests" / "判据"
+CACHE_VERSION = 1
+CACHE_PATH = ROOT / "_输出" / "缓存" / "判据.json"
 
 
 @dataclass(frozen=True)
@@ -30,29 +33,103 @@ def _literal(node: ast.AST) -> object:
         return None
 
 
-def load_criteria() -> list[Criterion]:
-    criteria: list[Criterion] = []
-    for path in sorted(CRITERIA_ROOT.rglob("*.py")):
-        if "__pycache__" in path.parts:
+def _criteria_paths() -> list[pathlib.Path]:
+    return [
+        path
+        for path in sorted(CRITERIA_ROOT.rglob("*.py"))
+        if "__pycache__" not in path.parts
+    ]
+
+
+def _fingerprints(paths: list[pathlib.Path]) -> dict[str, tuple[int, int]]:
+    values: dict[str, tuple[int, int]] = {}
+    for path in paths:
+        stat = path.stat()
+        values[path.relative_to(ROOT).as_posix()] = (stat.st_mtime_ns, stat.st_size)
+    return values
+
+
+def _read_cache_rows() -> dict[str, dict]:
+    try:
+        payload = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {}
+    if payload.get("version") != CACHE_VERSION:
+        return {}
+    rows = payload.get("criteria")
+    return rows if isinstance(rows, dict) else {}
+
+
+def _criterion_from_row(
+    path: pathlib.Path, row: object, fingerprint: tuple[int, int]
+) -> Criterion | None:
+    if not isinstance(row, dict) or row.get("fingerprint") != list(fingerprint):
+        return None
+    covers = row.get("covers")
+    always = row.get("always")
+    description = row.get("description")
+    if not isinstance(covers, list) or not isinstance(always, bool):
+        return None
+    if not isinstance(description, str):
+        return None
+    return Criterion(
+        path, tuple(str(item) for item in covers), always, description
+    )
+
+
+def _parse_criterion(path: pathlib.Path) -> Criterion:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    covers: tuple[str, ...] = ()
+    always = False
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        covers: tuple[str, ...] = ()
-        always = False
-        for node in tree.body:
-            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
-                continue
-            target = node.targets[0]
-            if not isinstance(target, ast.Name):
-                continue
-            if target.id == "COVERS":
-                value = _literal(node.value)
-                if isinstance(value, (list, tuple)):
-                    covers = tuple(str(item) for item in value)
-            elif target.id == "ALWAYS":
-                always = bool(_literal(node.value))
-        criteria.append(
-            Criterion(path, covers, always, ast.get_docstring(tree) or "")
+        target = node.targets[0]
+        if not isinstance(target, ast.Name):
+            continue
+        if target.id == "COVERS":
+            value = _literal(node.value)
+            if isinstance(value, (list, tuple)):
+                covers = tuple(str(item) for item in value)
+        elif target.id == "ALWAYS":
+            always = bool(_literal(node.value))
+    return Criterion(path, covers, always, ast.get_docstring(tree) or "")
+
+
+def _write_cache(
+    paths: list[pathlib.Path], fingerprints: dict[str, tuple[int, int]], criteria: list[Criterion]
+) -> None:
+    rows = {
+        item.relative: {
+            "fingerprint": list(fingerprints[item.relative]),
+            "covers": list(item.covers),
+            "always": item.always,
+            "description": item.description,
+        }
+        for item in criteria
+    }
+    try:
+        CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        temporary = CACHE_PATH.with_suffix(".tmp")
+        temporary.write_text(
+            json.dumps({"version": CACHE_VERSION, "criteria": rows}, ensure_ascii=False),
+            encoding="utf-8",
         )
+        temporary.replace(CACHE_PATH)
+    except OSError:
+        pass
+
+
+def load_criteria() -> list[Criterion]:
+    paths = _criteria_paths()
+    fingerprints = _fingerprints(paths)
+    rows = _read_cache_rows()
+    criteria: list[Criterion] = []
+    for path in paths:
+        relative = path.relative_to(ROOT).as_posix()
+        item = _criterion_from_row(path, rows.get(relative), fingerprints[relative])
+        criteria.append(item if item is not None else _parse_criterion(path))
+    _write_cache(paths, fingerprints, criteria)
     return criteria
 
 

@@ -3,20 +3,75 @@
     python tests/运行器/主程序.py
     python tests/运行器/主程序.py --paths data/战斗/内容/功法/400001-...json
     python tests/运行器/主程序.py --list
+
+选中 4 个以上判据时按本机 CPU 一半分片，每片独立 pytest 进程。
 """
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import 变更选择 as selector
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+PARALLEL_MIN_FILES = 4
 
 
 def _print_selection(items: list[selector.Criterion]) -> None:
     for item in items:
         print(item.relative)
+
+
+def _run_shard(paths: list[pathlib.Path]) -> tuple[int, str]:
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-X",
+            "utf8",
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            *[str(path) for path in paths],
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    return int(done.returncode), (done.stdout or "") + (done.stderr or "")
+
+
+def _shards(paths: list[pathlib.Path], count: int) -> list[list[pathlib.Path]]:
+    buckets: list[list[pathlib.Path]] = [[] for _ in range(count)]
+    totals = [0] * count
+    for path in sorted(paths, key=lambda item: item.stat().st_size, reverse=True):
+        index = min(range(count), key=totals.__getitem__)
+        buckets[index].append(path)
+        totals[index] += path.stat().st_size
+    return [bucket for bucket in buckets if bucket]
+
+
+def _run_selected(paths: list[pathlib.Path]) -> int:
+    workers = max(1, (os.cpu_count() or 2) // 2)
+    if len(paths) < PARALLEL_MIN_FILES or workers < 2:
+        code, output = _run_shard(paths)
+        print(output, end="")
+        return code
+
+    chunks = _shards(paths, min(workers, len(paths)))
+    with ThreadPoolExecutor(max_workers=len(chunks)) as pool:
+        results = list(pool.map(_run_shard, chunks))
+    for index, (code, output) in enumerate(results, start=1):
+        print(f"--- 分片 {index}/{len(chunks)}，退出码 {code} ---")
+        print(output, end="")
+    return 0 if all(code == 0 for code, _ in results) else 1
 
 
 def main() -> int:
@@ -52,19 +107,7 @@ def main() -> int:
     if args.list:
         return 0
 
-    done = subprocess.run(
-        [
-            sys.executable,
-            "-X",
-            "utf8",
-            "-m",
-            "pytest",
-            "-q",
-            *[str(item.path) for item in selected],
-        ],
-        cwd=pathlib.Path(__file__).resolve().parents[2],
-    )
-    return int(done.returncode)
+    return _run_selected([item.path for item in selected])
 
 
 if __name__ == "__main__":
