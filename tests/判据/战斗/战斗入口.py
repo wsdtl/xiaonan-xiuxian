@@ -466,7 +466,7 @@ def test_bloodline_data_boundary(services) -> None:
 
 
 def test_health_soul_are_isomorphic(services) -> None:
-    """血气与神魂是同一套命线：同百分比同时长，上限变化一致；任一归零都死。"""
+    """血气与神魂是同一套命线：同百分比、同成长基数；任一归零都死。"""
 
     from types import SimpleNamespace
 
@@ -480,7 +480,7 @@ def test_health_soul_are_isomorphic(services) -> None:
         "防御": 10.0,
         "速度": 100.0,
     }
-    services.character._yijing_battle(
+    _, _, growth_percentages, _ = services.character._yijing_battle(
         SimpleNamespace(
             yijing=(
                 SimpleNamespace(content_id="630002", name="山不让尘意境", tier=9),
@@ -489,7 +489,8 @@ def test_health_soul_are_isomorphic(services) -> None:
         attributes,
         0.0,
     )
-    assert attributes["血气上限"] == attributes["神魂上限"] == 145.0
+    assert growth_percentages["血气上限"] == growth_percentages["神魂上限"] == 0.45
+    assert attributes["血气上限"] == attributes["神魂上限"] == 100.0
     assert CombatantResult.alive.fget(SimpleNamespace(health=1.0, soul=1.0)) is True
     assert CombatantResult.alive.fget(SimpleNamespace(health=1.0, soul=0.0)) is False
     assert CombatantResult.alive.fget(SimpleNamespace(health=0.0, soul=1.0)) is False
@@ -562,13 +563,14 @@ def test_yijing_tier_nine_enters_real_battle(services) -> None:
     for index, (content_id, name) in enumerate(routes):
         attributes = {
             "血气上限": 4000,
+            "神魂上限": 4000,
             "精神上限": 1000,
             "攻击": 80,
             "防御": 20,
             "速度": 100,
             "护盾上限": 100,
         }
-        weapon_attack, statuses, amplifier = services.character._yijing_battle(
+        weapon_attack, statuses, growth_percentages, speed_percentage = services.character._yijing_battle(
             SimpleNamespace(
                 yijing=(
                     SimpleNamespace(content_id=content_id, name=name, tier=9),
@@ -586,7 +588,7 @@ def test_yijing_tier_nine_enters_real_battle(services) -> None:
             name=f"九阶{name}",
             attributes=attributes,
             prepared_statuses=statuses,
-            growth_amplifier=1.0 + amplifier,
+            growth_amplifier=1.0,
         )
         result = _fight(
             services,

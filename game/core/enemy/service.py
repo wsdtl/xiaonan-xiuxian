@@ -310,7 +310,13 @@ class EnemyService:
         unknown = set(overrides) - self._coverable
         if unknown:
             raise JsonDataError(
-                f"{name}.属性覆盖只能覆盖成长属性：" + "、".join(sorted(unknown))
+                f"{name}.属性覆盖只能覆盖基础属性：" + "、".join(sorted(unknown))
+            )
+        missing = self._coverable - set(overrides)
+        if missing:
+            raise JsonDataError(
+                f"{name}.属性覆盖必须覆盖全部基础属性："
+                + "、".join(sorted(missing))
             )
         attributes.update(
             {

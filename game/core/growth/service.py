@@ -7,6 +7,7 @@ import random
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from types import MappingProxyType
 
 from game.core.data import (
     ContractSet,
@@ -38,6 +39,7 @@ class GrowthService:
         self._pool = pool
         self._initialized = False
         self._cultivator_rule: Mapping[str, object] = {}
+        self._base_attribute_percentage_bases: Mapping[str, str] = MappingProxyType({})
         self._realms: dict[str, RealmDefinition] = {}
 
     def initialize(self) -> GrowthStatus:
@@ -281,30 +283,37 @@ class GrowthService:
             if len(matches) != 1:
                 raise JsonDataError(f"等级{level}必须唯一归属一个境界")
     def _validate_growth_contract(self) -> None:
-        """成长属性必须六项齐全，且固定每级表只覆盖其中的“每级”项。"""
+        """基础属性必须六项齐全，且固定每级表只覆盖其中的“每级”项。"""
 
         expected = ("血气上限", "神魂上限", "精神上限", "攻击", "防御", "速度")
-        raw_attributes = self._cultivator_rule.get("成长属性")
+        raw_attributes = self._cultivator_rule.get("基础属性")
         if (
             not isinstance(raw_attributes, Sequence)
             or isinstance(raw_attributes, (str, bytes))
             or not raw_attributes
         ):
-            raise JsonDataError("修士修炼.成长属性必须是非空列表")
+            raise JsonDataError("修士修炼.基础属性必须是非空列表")
         names: list[str] = []
         mechanisms: dict[str, str] = {}
+        percent_bases: dict[str, str] = {}
         for index, raw in enumerate(raw_attributes):
-            item = _mapping(raw, f"修士修炼.成长属性[{index}]")
-            name = _text(item.get("名称"), f"修士修炼.成长属性[{index}].名称")
-            mechanism = _text(item.get("机制"), f"修士修炼.成长属性[{index}].机制")
+            item = _mapping(raw, f"修士修炼.基础属性[{index}]")
+            name = _text(item.get("名称"), f"修士修炼.基础属性[{index}].名称")
+            mechanism = _text(item.get("机制"), f"修士修炼.基础属性[{index}].机制")
+            percent_base = _text(
+                item.get("百分比基数"), f"修士修炼.基础属性[{index}].百分比基数"
+            )
             if mechanism not in {"每级", "另计"}:
-                raise JsonDataError(f"成长属性 {name} 的机制不合法：{mechanism}")
+                raise JsonDataError(f"基础属性 {name} 的机制不合法：{mechanism}")
+            if percent_base not in {"等级成长", "基础数值"}:
+                raise JsonDataError(f"基础属性 {name} 的百分比基数不合法：{percent_base}")
             if name in mechanisms:
-                raise JsonDataError(f"成长属性重复：{name}")
+                raise JsonDataError(f"基础属性重复：{name}")
             names.append(name)
             mechanisms[name] = mechanism
+            percent_bases[name] = percent_base
         if tuple(names) != expected:
-            raise JsonDataError("修士修炼.成长属性必须依次为：" + "、".join(expected))
+            raise JsonDataError("修士修炼.基础属性必须依次为：" + "、".join(expected))
 
         level_growth = _mapping(
             self._cultivator_rule.get("等级成长"), "修士修炼.等级成长"
@@ -312,12 +321,23 @@ class GrowthService:
         per_level = _mapping(level_growth.get("每级"), "修士修炼.等级成长.每级")
         expected_per_level = set(expected[:5])
         if set(per_level) != expected_per_level:
-            raise JsonDataError("等级成长.每级必须恰好覆盖五项固定成长属性")
+            raise JsonDataError("等级成长.每级必须恰好覆盖五项固定基础属性")
         if any(mechanisms[name] != "每级" for name in per_level):
             raise JsonDataError("等级成长.每级包含未声明为“每级”的属性")
         if mechanisms.get("速度") != "另计":
             raise JsonDataError("速度必须是“另计”成长，不得写入固定每级表")
-        # 速度不在等级成长放大器内；它仍可被通用能力按百分比读取，不能写成“无百分比实现”。
+        if percent_bases.get("速度") != "基础数值":
+            raise JsonDataError("速度百分比基数必须是基础数值")
+        for name in expected[:5]:
+            if percent_bases.get(name) != "等级成长":
+                raise JsonDataError(f"{name}百分比基数必须是等级成长")
+        self._base_attribute_percentage_bases = MappingProxyType(dict(percent_bases))
+
+    def base_attribute_percentage_bases(self) -> Mapping[str, str]:
+        """六项基础属性的百分比基数：等级成长或基础数值。"""
+
+        self._require_initialized()
+        return self._base_attribute_percentage_bases
 
     def _require_initialized(self) -> None:
         if not self._initialized:

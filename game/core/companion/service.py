@@ -1610,8 +1610,14 @@ class CompanionService:
         unknown = set(attributes) - self._coverable
         if unknown:
             raise JsonDataError(
-                f"道侣 {companion_id}.属性覆盖只能覆盖成长属性："
+                f"道侣 {companion_id}.属性覆盖只能覆盖基础属性："
                 + "、".join(sorted(unknown))
+            )
+        missing = self._coverable - set(attributes)
+        if missing:
+            raise JsonDataError(
+                f"道侣 {companion_id}.属性覆盖必须覆盖全部基础属性："
+                + "、".join(sorted(missing))
             )
         build_id = _text(value.get("构筑"), f"道侣 {companion_id}.构筑")
         template = _mapping(

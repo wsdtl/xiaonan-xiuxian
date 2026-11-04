@@ -1,11 +1,11 @@
-"""判据 数据契约-011B｜成长属性契约
+"""判据 数据契约-011B｜基础属性契约
 
 域：数据契约
-规则来源：修士修炼的成长属性全集与页面展示
-判什么：六项成长属性齐全；五项每级固定成长；速度是另计机制；页面不得丢项或伪造速度每级值。
+规则来源：修士修炼的基础属性全集与页面展示
+判什么：六项基础属性齐全；五项每级固定成长；速度是另计机制；页面不得丢项或伪造速度每级值。
 不判什么：不判具体数值平衡与战斗内速度上限。
 覆盖：见 COVERS。
-反例：把“属性成长.每级”误当成全部成长属性，导致速度被漏掉。
+反例：把“属性成长.每级”误当成全部基础属性，导致速度被漏掉。
 """
 import json
 import pathlib
@@ -33,30 +33,31 @@ def _page() -> dict:
     return json.loads(text[len(prefix):-1])
 
 
-def test_growth_contract_has_six_attributes() -> None:
+def test_base_attribute_contract_has_six_attributes() -> None:
     rule = _rule()
-    growth = rule["成长属性"]
+    growth = rule["基础属性"]
     assert [item["名称"] for item in growth] == EXPECTED
     assert [item["机制"] for item in growth] == ["每级"] * 5 + ["另计"]
+    assert [item["百分比基数"] for item in growth] == ["等级成长"] * 5 + ["基础数值"]
     assert set(rule["等级成长"]["每级"]) == set(EXPECTED[:5])
     assert "速度" not in rule["等级成长"]["每级"]
-    assert set(growth[-1]) == {"名称", "机制"}
+    assert set(growth[-1]) == {"名称", "机制", "百分比基数"}
 
 
-def test_growth_attributes_are_numeric_not_percent_points() -> None:
+def test_base_attributes_are_numeric_not_percent_points() -> None:
     attributes = json.loads(
         (ROOT / "data/战斗/定义/属性.json").read_text(encoding="utf-8")
     )
     for name in EXPECTED:
         assert attributes[name]["口径"] == "数值", (
-            f"成长属性 {name} 必须是数值口径，不能把百分比属性混进来"
+            f"基础属性 {name} 必须是数值口径，不能把百分比属性混进来"
         )
     for name, spec in attributes.items():
         if spec.get("口径") != "数值":
-            assert name not in EXPECTED, f"百分比属性 {name} 不得写入成长属性"
+            assert name not in EXPECTED, f"百分比属性 {name} 不得写入基础属性"
 
 
-def test_page_keeps_all_six_growth_attributes() -> None:
+def test_page_keeps_all_six_base_attributes() -> None:
     for variant in _page()["variants"]:
         growth = variant["growth"]
         assert [item["label"] for item in growth] == EXPECTED, variant["name"]

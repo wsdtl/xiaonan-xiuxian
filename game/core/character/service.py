@@ -96,6 +96,31 @@ from .contracts import (
 )
 
 
+def _apply_growth_percentages(
+    attributes: dict[str, object],
+    raw_growth: Mapping[str, float],
+    percentages: Mapping[str, float],
+) -> dict[str, float]:
+    """五项等级成长：各属性自己的百分比只乘自己的成长，再加基础值。"""
+
+    growth_base: dict[str, float] = {}
+    for key, raw in raw_growth.items():
+        percentage = float(percentages.get(key, 0.0))
+        growth_base[key] = float(raw) * (1.0 + percentage)
+        if percentage:
+            attributes[key] = float(attributes.get(key, 0.0)) + float(raw) * percentage
+    return growth_base
+
+
+def _apply_speed_percentage(
+    attributes: dict[str, object], speed_base: float, percentage: float
+) -> None:
+    """速度：百分比乘基础速度，固定值不参与百分比。"""
+
+    current = float(attributes.get("速度", speed_base))
+    attributes["速度"] = speed_base * (1.0 + percentage) + (current - speed_base)
+
+
 class CharacterService:
     """拥有玩家角色状态写权限的唯一核心服务。"""
 
@@ -470,7 +495,7 @@ class CharacterService:
 
     def _yijing_battle(
         self, profile: CharacterProfile, attributes: dict[str, object], weapon_attack: float
-    ) -> tuple[float, tuple[CombatStatusSpec, ...], float]:
+    ) -> tuple[float, tuple[CombatStatusSpec, ...], dict[str, float], float]:
         """把人物身上的意境落进战斗快照。
 
         **每条点过的路各落一个状态**：增幅里归属为「参战者属性」的项并进属性
@@ -480,8 +505,9 @@ class CharacterService:
         """
 
         statuses: list[CombatStatusSpec] = []
-        #: 放大「等级成长那一份」的百分比之和（小数）：意境的百分比项按阶数累加。
-        amplifier = 0.0
+        growth_percentages: dict[str, float] = {}
+        speed_percentage = 0.0
+        percentage_bases = self._growth.base_attribute_percentage_bases()
         for yijing in profile.yijing:
             row = self._data.entity("意境", yijing.content_id)
             carrier = _mapping(row.get("载体"), "意境.载体")
@@ -499,21 +525,25 @@ class CharacterService:
                 if owner == "状态修正":
                     modifiers_list.append((key, float(baseline.get(key, 0)) + step * yijing.tier))
                     continue
-                if key in {"血气上限", "神魂上限"}:
-                    # 两条命线的上限是同一类资源上限：百分比直接扩大上限，不走等级成长。
-                    base = float(attributes.get(key, 100.0))
-                    attributes[key] = (
-                        base * (1.0 + step * yijing.tier / 100.0)
-                        if caliber == "百分比"
-                        else base + step * yijing.tier
-                    )
+                basis = percentage_bases.get(key)
+                if basis == "等级成长":
+                    if caliber == "百分比":
+                        growth_percentages[key] = growth_percentages.get(key, 0.0) + (
+                            step * yijing.tier / 100.0
+                        )
+                    else:
+                        base = _number(attributes.get(key, 0), f"意境.{key}")
+                        attributes[key] = base + step * yijing.tier
+                elif basis == "基础数值":
+                    if caliber == "百分比":
+                        speed_percentage += step * yijing.tier / 100.0
+                    else:
+                        base = _number(attributes.get(key, 100), f"意境.{key}")
+                        attributes[key] = base + step * yijing.tier
                 elif key == "器的量":
                     weapon_attack += step * yijing.tier
-                elif caliber == "百分比":
-                    # 这是「放大等级成长」的百分比，**不加到基础值上**（委托方 2026-10-16 最终口径：
-                    # 基础攻击太小、加百分比等于没有效果），累加成系数交给等级成长那一份去乘。
-                    amplifier += step * yijing.tier / 100.0
                 else:
+                    # 六项基础属性之外的百分比属性：固定值、百分比加成、基础值都按百分点直接相加。
                     base = _number(attributes.get(key, 0), f"意境.{key}")
                     attributes[key] = base + step * yijing.tier
             modifiers = tuple(modifiers_list)
@@ -589,7 +619,7 @@ class CharacterService:
                     source_name=yijing.name,
                 )
             )
-        return weapon_attack, tuple(statuses), amplifier
+        return weapon_attack, tuple(statuses), growth_percentages, speed_percentage
 
     async def combatant(
         self, user_id: str, *, profile: CharacterProfile | None = None
@@ -608,9 +638,16 @@ class CharacterService:
         attributes = dict(profile.attributes)
         resources = dict(profile.resources)
         # 意境：归属为「参战者属性」的项要先并进属性（开局上限与初始值只认属性），其余走状态修正。
-        weapon_attack, yijing_statuses, yijing_amplifier = self._yijing_battle(
-            profile, attributes, float(profile.weapon.attack)
-        )
+        (
+            weapon_attack,
+            yijing_statuses,
+            growth_percentages,
+            speed_percentage,
+        ) = self._yijing_battle(profile, attributes, float(profile.weapon.attack))
+        if speed_percentage:
+            speed_definition = _mapping(self._attributes.get("速度"), "属性.速度")
+            speed_base = float(speed_definition.get("默认值") or 100.0)
+            _apply_speed_percentage(attributes, speed_base, speed_percentage)
         dna = profile.dna
         build = tuple(
             CombatBuildRef(
@@ -625,6 +662,19 @@ class CharacterService:
                 ),
             )
             for value in (*profile.equipped_content, *profile.weapon.equipped_laws)
+        )
+        raw_growth: dict[str, float] = (
+            {}
+            if profile.lifespan_full
+            else {
+                str(key): float(value)
+                for key, value in self._growth.cultivator_attribute_growth(
+                    max(0, int(profile.level) - 1)
+                ).items()
+            }
+        )
+        growth_base = _apply_growth_percentages(
+            attributes, raw_growth, growth_percentages
         )
         return CombatantSpec(
             id=f"player:{profile.user_id}",
@@ -646,18 +696,9 @@ class CharacterService:
             gender=profile.gender,
             five_elements=dict(profile.five_elements),
             prepared_statuses=yijing_statuses,
-            # 铁律：等级成长那一份 ×（觉醒倍数 + 意境百分比）。觉醒按战斗内气血取，由引擎加。
-            growth_base=(
-                {}
-                if profile.lifespan_full
-                else {
-                    str(key): float(value)
-                    for key, value in self._growth.cultivator_attribute_growth(
-                        max(0, int(profile.level) - 1)
-                    ).items()
-                }
-            ),
-            growth_amplifier=1.0 + yijing_amplifier,
+            # 等级成长已按各属性自己的百分比放大；这里只留血脉觉醒这一层全局倍数。
+            growth_base=growth_base,
+            growth_amplifier=1.0,
         )
 
     async def create(self, command: CharacterCreateCommand) -> CharacterCreationResult:
@@ -2174,7 +2215,13 @@ class CharacterService:
         unknown = set(overrides) - self._coverable
         if unknown:
             raise JsonDataError(
-                "人物.json.属性覆盖只能覆盖成长属性：" + "、".join(sorted(unknown))
+                "人物.json.属性覆盖只能覆盖基础属性：" + "、".join(sorted(unknown))
+            )
+        missing = self._coverable - set(overrides)
+        if missing:
+            raise JsonDataError(
+                "人物.json.属性覆盖必须覆盖全部基础属性："
+                + "、".join(sorted(missing))
             )
         attributes: dict[str, object] = {
             name: _mapping(raw, f"属性.{name}").get("默认值")

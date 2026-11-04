@@ -328,6 +328,10 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 3
+        },
+        {
+          "label": "速度",
+          "value": 100
         }
       ],
       "growth": [
@@ -408,6 +412,10 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 3
+        },
+        {
+          "label": "速度",
+          "value": 100
         }
       ],
       "growth": [
@@ -490,6 +498,10 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 3
+        },
+        {
+          "label": "速度",
+          "value": 100
         }
       ],
       "growth": [
@@ -581,6 +593,10 @@ window.CHARACTER_DATA = {
         {
           "label": "防御",
           "value": 3
+        },
+        {
+          "label": "速度",
+          "value": 100
         }
       ],
       "growth": [
