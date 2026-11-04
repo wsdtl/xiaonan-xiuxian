@@ -5,7 +5,6 @@ window.CHARACTER_DATA = {
       {
         "number": "400097",
         "name": "逐光引",
-        "description": "此为《拾光余烬》功法·逐光引。箭尖先点出一线光，光落处便是痕。",
         "type": "主动",
         "ruleLines": [
           "主动：",
@@ -25,7 +24,6 @@ window.CHARACTER_DATA = {
       {
         "number": "400098",
         "name": "连影射",
-        "description": "此为《拾光余烬》功法·连影射。一箭引影，三影追光；雨声里也听得见弦响。",
         "type": "主动",
         "ruleLines": [
           "主动：",
@@ -48,7 +46,6 @@ window.CHARACTER_DATA = {
       {
         "number": "400099",
         "name": "迟照",
-        "description": "此为《拾光余烬》功法·迟照。光来得慢，正好照见对手下一步。",
         "type": "主动",
         "ruleLines": [
           "主动：",
@@ -69,7 +66,6 @@ window.CHARACTER_DATA = {
       {
         "number": "400100",
         "name": "掠影步",
-        "description": "此为《拾光余烬》功法·掠影步。她不躲雨，只从雨缝里走过去。",
         "type": "主动",
         "ruleLines": [
           "主动：",
@@ -89,7 +85,6 @@ window.CHARACTER_DATA = {
       {
         "number": "400101",
         "name": "坠辉",
-        "description": "此为《拾光余烬》功法·坠辉。光坠下来时，弦上只剩最后一寸。",
         "type": "主动",
         "ruleLines": [
           "主动：",
@@ -109,7 +104,6 @@ window.CHARACTER_DATA = {
       {
         "number": "400102",
         "name": "余火长明",
-        "description": "此为《拾光余烬》功法·余火长明。雨停之后，林间还留一点没熄的光。",
         "type": "主动",
         "ruleLines": [
           "主动：",
@@ -131,7 +125,6 @@ window.CHARACTER_DATA = {
       {
         "number": "410097",
         "name": "影返",
-        "description": "此为《拾光余烬》真意·影返。影子先回来，人还在雨里。",
         "type": "被动",
         "ruleLines": [
           "被动：",
@@ -147,7 +140,6 @@ window.CHARACTER_DATA = {
       {
         "number": "410098",
         "name": "照隙",
-        "description": "此为《拾光余烬》真意·照隙。光从叶缝漏下，她只取最细的那一道。",
         "type": "被动",
         "ruleLines": [
           "被动：",
@@ -163,7 +155,6 @@ window.CHARACTER_DATA = {
       {
         "number": "410099",
         "name": "连光",
-        "description": "此为《拾光余烬》真意·连光。一线接一线，箭不落地。",
         "type": "被动",
         "ruleLines": [
           "被动：",
@@ -179,7 +170,6 @@ window.CHARACTER_DATA = {
       {
         "number": "410100",
         "name": "迟辉",
-        "description": "此为《拾光余烬》真意·迟辉。余晖不急着散，像她也不急着追。",
         "type": "被动",
         "ruleLines": [
           "被动：",
@@ -195,7 +185,6 @@ window.CHARACTER_DATA = {
       {
         "number": "410101",
         "name": "余温",
-        "description": "此为《拾光余烬》真意·余温。雨是凉的，弓弦还留着一点暖。",
         "type": "被动",
         "ruleLines": [
           "被动：",
@@ -211,7 +200,6 @@ window.CHARACTER_DATA = {
       {
         "number": "410102",
         "name": "归影",
-        "description": "此为《拾光余烬》真意·归影。她走回林子时，影子比人先到。",
         "type": "被动",
         "ruleLines": [
           "被动：",
@@ -229,7 +217,6 @@ window.CHARACTER_DATA = {
       {
         "number": "420097",
         "name": "疾影",
-        "description": "此为《拾光余烬》气机·疾影。影随箭走，先看穿，再落下。",
         "type": "固定属性",
         "ruleLines": [
           "契合：命中率+4、闪避率+4"
@@ -245,7 +232,6 @@ window.CHARACTER_DATA = {
       {
         "number": "420098",
         "name": "穿隙",
-        "description": "此为《拾光余烬》气机·穿隙。专寻甲缝，一箭破势。",
         "type": "固定属性",
         "ruleLines": [
           "契合：暴击率+6、暴击伤害+12"
@@ -261,7 +247,6 @@ window.CHARACTER_DATA = {
       {
         "number": "420099",
         "name": "回风",
-        "description": "此为《拾光余烬》气机·回风。风回袖底，身随雨转。",
         "type": "固定属性",
         "ruleLines": [
           "契合：闪避率+5、韧性+4"
@@ -277,7 +262,6 @@ window.CHARACTER_DATA = {
       {
         "number": "420100",
         "name": "照准",
-        "description": "此为《拾光余烬》气机·照准。弦上无虚发。",
         "type": "固定属性",
         "ruleLines": [
           "契合：命中率+6、暴击率+4"
@@ -293,7 +277,6 @@ window.CHARACTER_DATA = {
       {
         "number": "420101",
         "name": "轻身",
-        "description": "此为《拾光余烬》气机·轻身。踏叶不惊，落地无声，第二箭已离弦。",
         "type": "固定属性",
         "ruleLines": [
           "契合：连击率+3、闪避率+4"
@@ -309,7 +292,6 @@ window.CHARACTER_DATA = {
       {
         "number": "420102",
         "name": "烬影",
-        "description": "此为《拾光余烬》气机·烬影。余烬里还藏着一线杀机。",
         "type": "固定属性",
         "ruleLines": [
           "契合：暴击伤害+12、韧性+6"
@@ -326,94 +308,9 @@ window.CHARACTER_DATA = {
   },
   "variants": [
     {
-      "kind": "玩家",
-      "id": "P-0001",
-      "name": "云中鹤",
-      "description": "云中鹤，散修。剑意未成，先学会在雨里站定。",
-      "race": "人族",
-      "gender": "男",
-      "level": 1,
-      "levelRange": null,
-      "weight": null,
-      "roleRule": null,
-      "weapon": "青锋",
-      "build": "拾光余烬",
-      "avatar": "",
-      "avatarMode": "generated",
-      "preview": true,
-      "stats": [
-        {
-          "label": "血气上限",
-          "value": 100
-        },
-        {
-          "label": "神魂上限",
-          "value": 100
-        },
-        {
-          "label": "精神上限",
-          "value": 80
-        },
-        {
-          "label": "攻击",
-          "value": 4
-        },
-        {
-          "label": "防御",
-          "value": 3
-        },
-        {
-          "label": "速度",
-          "value": 100
-        }
-      ],
-      "growth": [
-        {
-          "label": "血气上限",
-          "value": 2.5
-        },
-        {
-          "label": "神魂上限",
-          "value": 2.5
-        },
-        {
-          "label": "精神上限",
-          "value": 6
-        },
-        {
-          "label": "攻击",
-          "value": 0.5
-        },
-        {
-          "label": "防御",
-          "value": 1
-        },
-        {
-          "label": "速度",
-          "value": null,
-          "note": "另计"
-        }
-      ],
-      "fiveElements": {
-        "木": 30,
-        "火": 20,
-        "土": 20,
-        "金": 20,
-        "水": 10
-      },
-      "drops": {},
-      "encounter": {},
-      "meta": {
-        "hasGrowth": true,
-        "hasDrops": false,
-        "hasEncounter": false
-      }
-    },
-    {
       "kind": "道侣",
       "id": "500002",
       "name": "丽雅",
-      "description": "精灵族的弓箭手，喜欢雨，也喜欢雨停后落在叶上的光。",
       "race": "精灵族",
       "gender": "女",
       "level": 1,
@@ -499,7 +396,6 @@ window.CHARACTER_DATA = {
       "kind": "道侣实例",
       "id": "500002",
       "name": "丽雅",
-      "description": "精灵族的弓箭手，喜欢雨，也喜欢雨停后落在叶上的光。",
       "race": "精灵族",
       "gender": "女",
       "level": 1,
@@ -591,7 +487,6 @@ window.CHARACTER_DATA = {
       "kind": "敌人",
       "id": "300194",
       "name": "敌·丽雅",
-      "description": "雨停之后，她仍把箭搭在弦上；同一场旧梦，只是这一次没有回头。",
       "race": "精灵族",
       "gender": "女",
       "level": null,
@@ -700,7 +595,6 @@ window.CHARACTER_DATA = {
       "kind": "灵兽",
       "id": "300144",
       "name": "断云风隼",
-      "description": "断云风隼，翼窄，盘旋时几乎不动。其等风顺了才落，落空便立刻拉起。",
       "race": null,
       "gender": "女",
       "level": null,

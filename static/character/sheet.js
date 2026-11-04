@@ -22,10 +22,6 @@
       .replace(/'/g, "&#39;");
   };
 
-  var cleanDescription = function (value) {
-    return String(value || "").replace(/^此为《[^》]+》[^。]+。/, "").trim();
-  };
-
   var levelLabel = function (variant) {
     if (variant.levelRange && variant.levelRange.length === 2) {
       return variant.levelRange[0] + "–" + variant.levelRange[1];
@@ -93,7 +89,6 @@
             '<div class="skill-name"><strong>' + esc(card.name) + '</strong><span>' +
               esc(section.key + " · " + card.type) + '</span></div>' +
             '<div class="skill-text">' +
-              '<p class="skill-flavor">' + esc(cleanDescription(card.description)) + '</p>' +
               lines.map(function (line) { return '<p>' + esc(line) + '</p>'; }).join("") +
             '</div>' +
           '</div>';
@@ -121,7 +116,6 @@
     document.title = variant.name + " · 仙籍";
 
     $("#name").textContent = variant.name;
-    $("#description").textContent = variant.description;
     $("#meta").innerHTML = [
       ["类型", variant.kind],
       ["档案", "只读"]

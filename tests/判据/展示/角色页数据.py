@@ -31,14 +31,21 @@ def _payload() -> dict:
     return json.loads(text[len(prefix):-1])
 
 
-def test_character_page_has_five_variants() -> None:
+def test_character_page_has_four_variants() -> None:
     variants = _payload()["variants"]
-    assert [variant["kind"] for variant in variants] == ["玩家", "道侣", "道侣实例", "敌人", "灵兽"]
-    assert [variant["name"] for variant in variants] == ["云中鹤", "丽雅", "丽雅", "敌·丽雅", "断云风隼"]
-    player = variants[0]
-    assert player["preview"] is True
-    assert player["avatarMode"] == "generated"
-    assert player["fiveElements"] == {"木": 30, "火": 20, "土": 20, "金": 20, "水": 10}
+    assert [variant["kind"] for variant in variants] == ["道侣", "道侣实例", "敌人", "灵兽"]
+    assert [variant["name"] for variant in variants] == ["丽雅", "丽雅", "敌·丽雅", "断云风隼"]
+
+
+def test_page_has_no_authored_descriptions() -> None:
+    payload = _payload()
+    for variant in payload["variants"]:
+        assert "description" not in variant, f"{variant['name']} 仍有说明"
+    for cards in payload["sections"].values():
+        for card in cards:
+            assert "description" not in card, f"{card['name']} 仍有说明"
+    html = (ROOT / "static/character/index.html").read_text(encoding="utf-8")
+    assert 'id="description"' not in html
 
 
 def test_character_page_primary_stats_include_soul_next_to_health() -> None:
@@ -62,7 +69,6 @@ def test_page_card_text_matches_render_body() -> None:
             lines, _ = render_body(source)
             cleaned = [str(line).strip() for line in lines if str(line).strip()]
             assert card["ruleLines"] == cleaned, f"{card['name']} 页面正文与渲染器不一致"
-            assert card["description"] == source["说明"], f"{card['name']} 说明与源卡不一致"
 
 
 def test_character_page_has_eighteen_cards_with_rules() -> None:
@@ -74,8 +80,7 @@ def test_character_page_has_eighteen_cards_with_rules() -> None:
     }
     for cards in sections.values():
         for card in cards:
-            assert set(card) >= {"number", "name", "description", "type", "ruleLines", "ruleUnknown", "compactRule", "oneLineRule"}
-            assert not str(card["description"]).startswith("{"), "描述不能是 Python 字典文本"
+            assert set(card) >= {"number", "name", "type", "ruleLines", "ruleUnknown", "compactRule", "oneLineRule"}
             assert card["ruleLines"], "每张卡必须有可读规则正文"
             assert card["compactRule"], "每张卡必须有对敌速查摘要"
             assert card["oneLineRule"], "每张卡必须有单行完整效果串"
@@ -84,10 +89,9 @@ def test_character_page_has_eighteen_cards_with_rules() -> None:
         assert card.get("attrs"), "气机必须写固定属性"
 
 
-def test_five_elements_only_on_player_and_instance() -> None:
+def test_five_elements_only_on_instance() -> None:
     variants = _payload()["variants"]
-    player, static, instance, enemy, beast = variants
-    assert player["fiveElements"]
+    static, instance, enemy, beast = variants
     assert "fiveElements" not in static
     assert static["fiveNote"] == "实例化后生成"
     assert "fiveElements" not in enemy
@@ -115,8 +119,8 @@ def test_base_attributes_have_six_entries_with_speed_mechanism() -> None:
 
 def test_enemy_and_beast_fields_are_explicit() -> None:
     variants = _payload()["variants"]
-    enemy = variants[3]
-    beast = variants[4]
+    enemy = variants[2]
+    beast = variants[3]
     assert enemy["levelRange"] == [1, 60]
     assert enemy["gender"] in {"男", "女"}
     assert enemy["roleRule"] == "敌方修士"

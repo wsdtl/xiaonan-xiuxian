@@ -182,15 +182,6 @@ button { color: inherit; font: inherit; }
   line-height: 1.1;
 }
 
-.description {
-  max-width: 46em;
-  margin: 8px 0 0;
-  color: var(--ink-soft);
-  font-family: var(--serif);
-  font-size: 14px;
-  line-height: 1.8;
-}
-
 .meta {
   display: flex;
   flex-wrap: wrap;
@@ -445,12 +436,6 @@ button { color: inherit; font: inherit; }
 
 .skill-text p:last-child { margin-bottom: 0; }
 
-.skill-text .skill-flavor {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
 /* Footer */
 .foot {
   display: flex;
@@ -486,8 +471,6 @@ button { color: inherit; font: inherit; }
 
   .hero h1 { font-size: 36px; }
 
-  .description { font-size: 12px; line-height: 1.65; }
-
   .meta span { font-size: 9px; }
 
   .quick-stat { padding: 8px 9px; }
@@ -513,7 +496,5 @@ button { color: inherit; font: inherit; }
   .skill-name strong { font-size: 14px; }
   .skill-name span { font-size: 9px; }
   .skill-text p { font-size: 12.5px; line-height: 1.7; }
-  .skill-text .skill-flavor { font-size: 11.5px; }
-
   .foot { font-size: 8px; }
 }
