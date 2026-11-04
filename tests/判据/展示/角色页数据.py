@@ -73,7 +73,7 @@ def test_enemy_and_beast_fields_are_explicit() -> None:
     enemy = variants[3]
     beast = variants[4]
     assert enemy["levelRange"] == [1, 60]
-    assert enemy["gender"] is None
+    assert enemy["gender"] in {"男", "女"}
     assert enemy["roleRule"] == "敌方修士"
     assert enemy["meta"]["hasGrowth"] is False
     assert enemy["meta"]["hasDrops"] is True
@@ -81,7 +81,7 @@ def test_enemy_and_beast_fields_are_explicit() -> None:
     assert beast["build"] is None
     assert beast["weapon"] is None
     assert beast["race"] is None
-    assert beast["gender"] is None
+    assert beast["gender"] in {"男", "女"}
     assert beast["roleRule"] == "灵兽"
     assert beast["growth"], "灵兽必须有每级成长"
     assert beast["meta"]["hasGrowth"] is True

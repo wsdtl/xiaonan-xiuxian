@@ -495,7 +495,7 @@ window.CHARACTER_DATA = {
       "name": "敌·丽雅",
       "description": "雨停之后，她仍把箭搭在弦上；同一场旧梦，只是这一次没有回头。",
       "race": "精灵族",
-      "gender": null,
+      "gender": "女",
       "level": null,
       "levelRange": [
         1,
@@ -558,7 +558,7 @@ window.CHARACTER_DATA = {
           60
         ],
         "race": "精灵族",
-        "gender": null,
+        "gender": "女",
         "weapon": "雨弦",
         "build": "拾光余烬",
         "hasGrowth": false,
@@ -573,7 +573,7 @@ window.CHARACTER_DATA = {
       "name": "断云风隼",
       "description": "断云风隼，翼窄，盘旋时几乎不动。其等风顺了才落，落空便立刻拉起。",
       "race": null,
-      "gender": null,
+      "gender": "女",
       "level": null,
       "levelRange": [
         61,
@@ -662,7 +662,7 @@ window.CHARACTER_DATA = {
           120
         ],
         "race": null,
-        "gender": null,
+        "gender": "女",
         "weapon": null,
         "build": null,
         "hasGrowth": true,

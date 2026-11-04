@@ -382,9 +382,10 @@ class EnemyService:
             )
         ]
         weapon_attack = 0.0
-        gender = ""
-        if role_name == "敌方修士":
+        gender = str(raw.get("性别") or "").strip()
+        if not gender and role_name in {"敌方修士", "灵兽"}:
             gender = source.choice(self._genders)
+        if role_name == "敌方修士":
             weapon = _mapping(raw.get("本命武器"), f"{name}.本命武器")
             weapon_attack = self._forging.weapon_attack(
                 level,
