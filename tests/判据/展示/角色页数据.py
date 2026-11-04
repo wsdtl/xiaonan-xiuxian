@@ -48,6 +48,18 @@ def test_page_has_no_authored_descriptions() -> None:
     assert 'id="description"' not in html
 
 
+def test_page_has_final_identity_and_equipment_fields() -> None:
+    expected = ["血气上限", "神魂上限", "精神上限", "攻击", "防御", "速度"]
+    for variant in _payload()["variants"]:
+        assert [stat["label"] for stat in variant["finalStats"]] == expected
+        identity = variant["identity"]
+        for key in ("身份", "种族", "性别", "等级", "境界", "寿元", "经验", "灵石", "宗门贡献", "DNA"):
+            assert key in identity and identity[key] != "", f"{variant['name']} 缺 {key}"
+        assert variant["spiritTreasure"]
+        weapon = variant["weaponInfo"]
+        assert set(weapon) == {"名称", "器阶", "等级", "攻击", "经验", "器律"}
+
+
 def test_character_page_primary_stats_include_soul_next_to_health() -> None:
     variants = _payload()["variants"]
     for variant in variants:
@@ -69,6 +81,16 @@ def test_page_card_text_matches_render_body() -> None:
             lines, _ = render_body(source)
             cleaned = [str(line).strip() for line in lines if str(line).strip()]
             assert card["ruleLines"] == cleaned, f"{card['name']} 页面正文与渲染器不一致"
+
+
+def test_fixed_attribute_text_uses_one_phrase() -> None:
+    payload = _payload()
+    for section, cards in payload["sections"].items():
+        for card in cards:
+            text = "\n".join(card["ruleLines"])
+            assert "契合：" not in text, f"{card['name']} 仍用“契合”"
+            if card.get("attrs"):
+                assert "永久获得：" in text, f"{card['name']} 固定属性没有统一文案"
 
 
 def test_character_page_has_eighteen_cards_with_rules() -> None:

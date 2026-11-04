@@ -219,10 +219,10 @@ window.CHARACTER_DATA = {
         "name": "疾影",
         "type": "固定属性",
         "ruleLines": [
-          "契合：命中率+4、闪避率+4"
+          "永久获得：命中率+4、闪避率+4"
         ],
-        "compactRule": "契合：命中率+4、闪避率+4",
-        "oneLineRule": "契合：命中率+4、闪避率+4",
+        "compactRule": "永久获得：命中率+4、闪避率+4",
+        "oneLineRule": "永久获得：命中率+4、闪避率+4",
         "ruleUnknown": [],
         "attrs": {
           "命中率": 4,
@@ -234,10 +234,10 @@ window.CHARACTER_DATA = {
         "name": "穿隙",
         "type": "固定属性",
         "ruleLines": [
-          "契合：暴击率+6、暴击伤害+12"
+          "永久获得：暴击率+6、暴击伤害+12"
         ],
-        "compactRule": "契合：暴击率+6、暴击伤害+12",
-        "oneLineRule": "契合：暴击率+6、暴击伤害+12",
+        "compactRule": "永久获得：暴击率+6、暴击伤害+12",
+        "oneLineRule": "永久获得：暴击率+6、暴击伤害+12",
         "ruleUnknown": [],
         "attrs": {
           "暴击率": 6,
@@ -249,10 +249,10 @@ window.CHARACTER_DATA = {
         "name": "回风",
         "type": "固定属性",
         "ruleLines": [
-          "契合：闪避率+5、韧性+4"
+          "永久获得：闪避率+5、韧性+4"
         ],
-        "compactRule": "契合：闪避率+5、韧性+4",
-        "oneLineRule": "契合：闪避率+5、韧性+4",
+        "compactRule": "永久获得：闪避率+5、韧性+4",
+        "oneLineRule": "永久获得：闪避率+5、韧性+4",
         "ruleUnknown": [],
         "attrs": {
           "闪避率": 5,
@@ -264,10 +264,10 @@ window.CHARACTER_DATA = {
         "name": "照准",
         "type": "固定属性",
         "ruleLines": [
-          "契合：命中率+6、暴击率+4"
+          "永久获得：命中率+6、暴击率+4"
         ],
-        "compactRule": "契合：命中率+6、暴击率+4",
-        "oneLineRule": "契合：命中率+6、暴击率+4",
+        "compactRule": "永久获得：命中率+6、暴击率+4",
+        "oneLineRule": "永久获得：命中率+6、暴击率+4",
         "ruleUnknown": [],
         "attrs": {
           "命中率": 6,
@@ -279,10 +279,10 @@ window.CHARACTER_DATA = {
         "name": "轻身",
         "type": "固定属性",
         "ruleLines": [
-          "契合：连击率+3、闪避率+4"
+          "永久获得：连击率+3、闪避率+4"
         ],
-        "compactRule": "契合：连击率+3、闪避率+4",
-        "oneLineRule": "契合：连击率+3、闪避率+4",
+        "compactRule": "永久获得：连击率+3、闪避率+4",
+        "oneLineRule": "永久获得：连击率+3、闪避率+4",
         "ruleUnknown": [],
         "attrs": {
           "连击率": 3,
@@ -294,10 +294,10 @@ window.CHARACTER_DATA = {
         "name": "烬影",
         "type": "固定属性",
         "ruleLines": [
-          "契合：暴击伤害+12、韧性+6"
+          "永久获得：暴击伤害+12、韧性+6"
         ],
-        "compactRule": "契合：暴击伤害+12、韧性+6",
-        "oneLineRule": "契合：暴击伤害+12、韧性+6",
+        "compactRule": "永久获得：暴击伤害+12、韧性+6",
+        "oneLineRule": "永久获得：暴击伤害+12、韧性+6",
         "ruleUnknown": [],
         "attrs": {
           "暴击伤害": 12,
@@ -348,6 +348,32 @@ window.CHARACTER_DATA = {
           "value": 100
         }
       ],
+      "finalStats": [
+        {
+          "label": "血气上限",
+          "value": 94.0
+        },
+        {
+          "label": "神魂上限",
+          "value": 94.0
+        },
+        {
+          "label": "精神上限",
+          "value": 76.0
+        },
+        {
+          "label": "攻击",
+          "value": 9.0
+        },
+        {
+          "label": "防御",
+          "value": 3.0
+        },
+        {
+          "label": "速度",
+          "value": 110.0
+        }
+      ],
       "growth": [
         {
           "label": "血气上限",
@@ -375,6 +401,27 @@ window.CHARACTER_DATA = {
           "note": "另计"
         }
       ],
+      "identity": {
+        "身份": "道侣",
+        "种族": "精灵族",
+        "性别": "女",
+        "等级": "Lv.1",
+        "境界": "未记录",
+        "寿元": "未记录",
+        "经验": "未记录",
+        "灵石": "未记录",
+        "宗门贡献": "未记录",
+        "DNA": "实例化后生成"
+      },
+      "spiritTreasure": "未执掌",
+      "weaponInfo": {
+        "名称": "雨弦",
+        "器阶": "未记录",
+        "等级": 1,
+        "攻击": "未记录",
+        "经验": 0,
+        "器律": "0/0"
+      },
       "drops": {},
       "encounter": {},
       "meta": {
@@ -433,6 +480,32 @@ window.CHARACTER_DATA = {
           "value": 100
         }
       ],
+      "finalStats": [
+        {
+          "label": "血气上限",
+          "value": 94.0
+        },
+        {
+          "label": "神魂上限",
+          "value": 94.0
+        },
+        {
+          "label": "精神上限",
+          "value": 76.0
+        },
+        {
+          "label": "攻击",
+          "value": 9.0
+        },
+        {
+          "label": "防御",
+          "value": 3.0
+        },
+        {
+          "label": "速度",
+          "value": 110.0
+        }
+      ],
       "growth": [
         {
           "label": "血气上限",
@@ -460,6 +533,27 @@ window.CHARACTER_DATA = {
           "note": "另计"
         }
       ],
+      "identity": {
+        "身份": "道侣实例",
+        "种族": "精灵族",
+        "性别": "女",
+        "等级": "Lv.1",
+        "境界": "未记录",
+        "寿元": "未记录",
+        "经验": "未记录",
+        "灵石": "未记录",
+        "宗门贡献": "未记录",
+        "DNA": "实例化后生成"
+      },
+      "spiritTreasure": "未执掌",
+      "weaponInfo": {
+        "名称": "雨弦",
+        "器阶": "未记录",
+        "等级": 1,
+        "攻击": "未记录",
+        "经验": 0,
+        "器律": "0/0"
+      },
       "drops": {},
       "encounter": {},
       "meta": {
@@ -527,6 +621,32 @@ window.CHARACTER_DATA = {
           "value": 100
         }
       ],
+      "finalStats": [
+        {
+          "label": "血气上限",
+          "value": 94.0
+        },
+        {
+          "label": "神魂上限",
+          "value": 94.0
+        },
+        {
+          "label": "精神上限",
+          "value": 76.0
+        },
+        {
+          "label": "攻击",
+          "value": 9.0
+        },
+        {
+          "label": "防御",
+          "value": 3.0
+        },
+        {
+          "label": "速度",
+          "value": 110.0
+        }
+      ],
       "growth": [
         {
           "label": "血气上限",
@@ -554,6 +674,27 @@ window.CHARACTER_DATA = {
           "note": "另计"
         }
       ],
+      "identity": {
+        "身份": "敌人",
+        "种族": "精灵族",
+        "性别": "女",
+        "等级": "Lv.1–60",
+        "境界": "未记录",
+        "寿元": "未记录",
+        "经验": "未记录",
+        "灵石": "未记录",
+        "宗门贡献": "未记录",
+        "DNA": "实例化后生成"
+      },
+      "spiritTreasure": "未执掌",
+      "weaponInfo": {
+        "名称": "雨弦",
+        "器阶": "未记录",
+        "等级": "未记录",
+        "攻击": 7,
+        "经验": "未记录",
+        "器律": "0/0"
+      },
       "drops": {
         "灵石": [
           200,
@@ -635,6 +776,32 @@ window.CHARACTER_DATA = {
           "value": 138
         }
       ],
+      "finalStats": [
+        {
+          "label": "血气上限",
+          "value": 743.0
+        },
+        {
+          "label": "神魂上限",
+          "value": 743.0
+        },
+        {
+          "label": "精神上限",
+          "value": 50.0
+        },
+        {
+          "label": "攻击",
+          "value": 78.8
+        },
+        {
+          "label": "防御",
+          "value": 18.6
+        },
+        {
+          "label": "速度",
+          "value": 172.2
+        }
+      ],
       "growth": [
         {
           "label": "血气上限",
@@ -661,6 +828,27 @@ window.CHARACTER_DATA = {
           "value": 0.57
         }
       ],
+      "identity": {
+        "身份": "灵兽",
+        "种族": "未记录",
+        "性别": "女",
+        "等级": "Lv.61–120",
+        "境界": "未记录",
+        "寿元": "未记录",
+        "经验": "未记录",
+        "灵石": "未记录",
+        "宗门贡献": "未记录",
+        "DNA": "按规则生成"
+      },
+      "spiritTreasure": "未执掌",
+      "weaponInfo": {
+        "名称": "无",
+        "器阶": "未记录",
+        "等级": "未记录",
+        "攻击": "未记录",
+        "经验": "未记录",
+        "器律": "0/0"
+      },
       "drops": {
         "灵石": [
           450,

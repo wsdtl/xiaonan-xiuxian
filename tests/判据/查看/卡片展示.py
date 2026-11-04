@@ -74,7 +74,7 @@ def test_card_capability_labels_are_domain_named() -> None:
     assert _card_heading("主动：", "功法") == "⚔️ 功法主动能力："
     assert _card_heading("被动：", "真意") == "🛡️ 真意被动能力："
     assert _card_heading("常驻：", "气机") == "♾️ 气机常驻能力："
-    assert _card_heading("契合：", "气机") == "♾️ 气机常驻能力："
+    assert _card_heading("永久获得：连击率+3", "气机") is None
 
 def test_enemy_race_line_becomes_command() -> None:
     from types import SimpleNamespace

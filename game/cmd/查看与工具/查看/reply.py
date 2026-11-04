@@ -232,10 +232,9 @@ def _compact_number(value: object) -> str:
 def _card_heading(line: str, section: str) -> str | None:
     """卡面「主动/被动/常驻」升级成栏目标题；普通行返回 None。"""
 
-    for prefix, icon in (("主动：", "⚔️"), ("被动：", "🛡️"), ("常驻：", "♾️"), ("契合：", "♾️")):
+    for prefix, icon in (("主动：", "⚔️"), ("被动：", "🛡️"), ("常驻：", "♾️")):
         if line.startswith(prefix):
-            label = "常驻" if prefix == "契合：" else prefix[:-1]
-            return f"{icon} {section}{label}能力："
+            return f"{icon} {section}{prefix[:-1]}能力："
     return None
 
 

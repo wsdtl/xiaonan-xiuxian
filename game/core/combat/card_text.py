@@ -411,7 +411,7 @@ class CardText:
         return tuple(lines)
 
     def _affinity(self, nodes: Sequence[Mapping]) -> list[str]:
-        """气机：契合一条，只写固定属性加成，不谈过程。"""
+        """气机：永久获得一条，只写固定属性加成，不谈过程。"""
 
         parts: list[str] = []
         for node in nodes:
@@ -422,7 +422,7 @@ class CardText:
             parts.extend(
                 self._attribute_change(key, value) for key, value in attributes.items()
             )
-        return [f"契合：{'、'.join(parts)}"] if parts else []
+        return [f"永久获得：{'、'.join(parts)}"] if parts else []
 
     # —— 装配层 ——————————————————————————————————————————————
 

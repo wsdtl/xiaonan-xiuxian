@@ -142,19 +142,37 @@
       img.src = src;
     }
 
-    var stats = variant.stats || [];
+    var identity = variant.identity || {};
+    var stats = variant.finalStats || variant.stats || [];
     $("#progress-rows").innerHTML = rows([
       ["编号", variant.id],
-      ["等级", levelLabel(variant)],
-      ["种族", variant.race || "无"],
-      ["性别", variant.gender || "未记录"],
-      ["构筑", variant.build || "无"],
-      ["本命武器", variant.weapon || "无"]
+      ["身份", identity["身份"] || variant.kind],
+      ["种族", identity["种族"] || variant.race || "未记录"],
+      ["性别", identity["性别"] || variant.gender || "未记录"],
+      ["等级", identity["等级"] || levelLabel(variant)],
+      ["境界", identity["境界"] || "未记录"],
+      ["寿元", identity["寿元"] || "未记录"],
+      ["经验", identity["经验"] || "未记录"],
+      ["灵石", identity["灵石"] || "未记录"],
+      ["宗门贡献", identity["宗门贡献"] || "未记录"],
+      ["DNA", identity["DNA"] || "未记录"],
+      ["构筑", variant.build || "无"]
     ]);
 
     $("#stats-rows").innerHTML = rows(stats.map(function (stat) {
       return [stat.label, stat.value];
     }));
+
+    var weapon = variant.weaponInfo || {};
+    $("#equipment-rows").innerHTML = rows([
+      ["灵宝", variant.spiritTreasure || "未执掌"],
+      ["本命武器", weapon["名称"] || variant.weapon || "无"],
+      ["器阶", weapon["器阶"] || "未记录"],
+      ["等级", weapon["等级"] == null ? "未记录" : weapon["等级"]],
+      ["攻击", weapon["攻击"] == null ? "未记录" : weapon["攻击"]],
+      ["经验", weapon["经验"] == null ? "未记录" : weapon["经验"]],
+      ["器律", weapon["器律"] || "0/0"]
+    ]);
     $("#root-note").textContent = variant.fiveNote || (variant.fiveElements ? "实例根性" : "未实例化");
     if (variant.fiveElements) {
       $("#root-values").innerHTML = ELEMENTS.map(function (element) {
@@ -165,13 +183,6 @@
       $("#root-values").innerHTML = '<p class="root-empty">' +
         esc(variant.fiveNote || "当前没有五行根性。") + '</p>';
     }
-
-    $("#growth-note").textContent = variant.kind === "灵兽" ? "灵兽每级" : "修士每级";
-    $("#growth-rows").innerHTML = (variant.growth || []).length
-      ? rows(variant.growth.map(function (item) {
-          return [item.label, item.value == null ? (item.note || "另计") : "+" + item.value];
-        }))
-      : '<p class="root-empty">当前没有每级成长字段。</p>';
 
     renderSkills(variant);
     renderEnemy(variant);
