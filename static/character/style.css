@@ -524,9 +524,11 @@ a {
 .hero {
   position: relative;
   display: grid;
-  grid-template-columns: 148px minmax(0, 1fr) 220px;
+  grid-template-columns: 140px minmax(0, 1fr);
   gap: clamp(18px, 2vw, 30px);
   align-items: center;
+  width: min(100%, 1040px);
+  margin: 0 auto;
   padding: 22px 0 18px;
 }
 
@@ -772,9 +774,9 @@ a {
 .affinity-summary {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  min-height: 230px;
-  padding: 18px;
+  justify-content: center;
+  min-height: 0;
+  padding: 14px 16px;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius);
   background:
@@ -2717,12 +2719,17 @@ a {
 
 @media (min-width: 981px) {
   #cards .card-grid {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+    grid-template-columns: none;
+    grid-template-rows: none;
     gap: 0;
   }
 
   #cards .ability-card {
+    flex: 0 0 auto;
     grid-template-columns: 108px minmax(0, 1fr);
+    grid-template-rows: auto auto;
     column-gap: 10px;
     padding: 1px 0;
     min-height: 0;
@@ -2748,7 +2755,7 @@ a {
     display: flex;
     align-items: center;
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 1 / span 2;
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -2778,6 +2785,99 @@ a {
 
   #cards .card-bottom {
     display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .affinity-summary {
+    display: flex;
+    flex-direction: column;
+    grid-column: 1 / -1;
+    min-height: 0;
+  }
+}
+
+/* Centered five-phase strip */
+.affinity-summary {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2vw, 28px);
+  width: min(100%, 760px);
+  min-height: 0;
+  margin: 4px auto 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+}
+
+.affinity-summary .summary-heading {
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.affinity-summary .radar-values {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: repeat(5, minmax(48px, 72px));
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.affinity-summary.is-empty {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.affinity-summary.is-empty .radar-values {
+  display: none;
+}
+
+.affinity-summary .radar-values span {
+  flex-direction: row;
+  gap: 4px;
+}
+
+.affinity-summary .radar-values span i {
+  display: none;
+}
+
+.affinity-summary .radar-values span b {
+  font-size: 12px;
+}
+
+@media (min-width: 981px) {
+  .hero {
+    grid-template-columns: 120px minmax(0, 1fr);
+    width: min(100%, 1040px);
+  }
+}
+
+@media (max-width: 640px) {
+  .affinity-summary {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    width: 100%;
+    padding: 2px 0;
+  }
+
+  .affinity-summary .summary-heading {
+    flex: 0 0 100%;
+    justify-content: center;
+  }
+
+  .affinity-summary .radar-values {
+    width: 100%;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .affinity-summary .radar-values span {
+    justify-content: center;
   }
 }
 

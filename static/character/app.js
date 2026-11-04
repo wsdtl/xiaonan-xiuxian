@@ -119,79 +119,15 @@
     );
   };
 
-  var radarPoint = function (index, radius) {
-    var angle = -Math.PI / 2 + (Math.PI * 2 / ELEMENTS.length) * index;
-    return [110 + Math.cos(angle) * radius, 100 + Math.sin(angle) * radius];
-  };
-
-  var radarPolygon = function (ratio) {
-    return ELEMENTS.map(function (_, index) {
-      return radarPoint(index, 64 * ratio).map(function (value) {
-        return value.toFixed(1);
-      }).join(",");
-    }).join(" ");
-  };
-
   var renderAffinity = function (variant) {
     var values = variant.fiveElements;
     var note = variant.fiveNote || (values ? "实例根性" : "未实例化");
-    var total = 0;
     $("#affinity-summary-note").textContent = note;
-
-    var shape = ELEMENTS.map(function (_, index) {
-      return radarPoint(index, 0).map(function (value) { return value.toFixed(1); }).join(",");
-    }).join(" ");
-    if (values) {
-      total = ELEMENTS.reduce(function (sum, element) {
-        var value = Number(values[element]);
-        return sum + (Number.isFinite(value) ? value : 0);
-      }, 0);
-      shape = ELEMENTS.map(function (element, index) {
-        var value = Number(values[element]);
-        if (!Number.isFinite(value)) value = 0;
-        return radarPoint(index, 64 * Math.max(0, Math.min(100, value)) / 100)
-          .map(function (coordinate) { return coordinate.toFixed(1); })
-          .join(",");
-      }).join(" ");
-    }
-
-    var axes = ELEMENTS.map(function (element, index) {
-      var point = radarPoint(index, 64);
-      var label = radarPoint(index, 82);
-      return (
-        '<line class="radar-axis" x1="110" y1="100" x2="' + point[0].toFixed(1) + '" y2="' + point[1].toFixed(1) + '" />' +
-        '<text class="radar-label" x="' + label[0].toFixed(1) + '" y="' + label[1].toFixed(1) + '">' +
-          escapeHtml(element) + '</text>'
-      );
-    }).join("");
-
-    var rings = [0.25, 0.5, 0.75, 1].map(function (ratio) {
-      return '<polygon class="radar-ring" points="' + radarPolygon(ratio) + '" />';
-    }).join("");
-
-    $("#affinity-radar").innerHTML =
-      '<g class="radar-grid">' + rings + axes + '</g>' +
-      '<polygon class="radar-shape" points="' + shape + '" />' +
-      ELEMENTS.map(function (element, index) {
-        var value = values ? Number(values[element]) : 0;
-        if (!Number.isFinite(value)) value = 0;
-        var point = radarPoint(index, 64 * Math.max(0, Math.min(100, value)) / 100);
-        return '<circle class="radar-dot" cx="' + point[0].toFixed(1) + '" cy="' + point[1].toFixed(1) + '" r="2.5" />';
-      }).join("");
-    $("#affinity-radar").setAttribute(
-      "aria-label",
-      values
-        ? "五行根性：" + ELEMENTS.map(function (element) { return element + values[element]; }).join("、")
-        : "五行根性：" + note
-    );
-
     $("#affinity-summary-values").innerHTML = ELEMENTS.map(function (element) {
       var value = values && Number.isFinite(Number(values[element])) ? formatNumber(values[element]) : "—";
       return '<span data-element="' + escapeHtml(element) + '"><i></i>' + escapeHtml(element) + "<b>" + escapeHtml(value) + "</b></span>";
     }).join("");
-    $("#affinity-radar").classList.toggle("is-empty", !values);
     $("#affinity-summary").classList.toggle("is-empty", !values);
-    $("#affinity-radar").setAttribute("data-total", String(total));
   };
 
   var levelLabel = function (variant) {
