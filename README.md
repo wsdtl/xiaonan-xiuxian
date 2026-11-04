@@ -75,13 +75,13 @@ QQ 统一身份由 `assist_router` 维护：官方 openid 对齐到 QQ 号，游
 ## 验证
 
 ```powershell
-# 全量判据：67 个，一判据一文件
+# 全量判据：126 个文件，328 个 test
 .venv/Scripts/python.exe -X utf8 tests/运行器/主程序.py --all
 
 # 只跑工作区变更命中的判据
 .venv/Scripts/python.exe -X utf8 tests/运行器/主程序.py
 ```
 
-判据在 `tests/判据/`，按域分目录；文件名中文、函数名英文；文件头写判据说明，`COVERS` 写覆盖路径。运行器默认按变更选中判据，无覆盖失败关闭；`--all` 才是全量。
+判据在 `tests/判据/`，按域分目录；文件名中文、函数名英文；文件头写判据说明，`COVERS` 写覆盖路径。复杂整合文件可含多个 test，仍算同一判据文件。运行器默认按变更选中判据，无覆盖失败关闭；`--all` 才是全量。
 
-`pytest` 不在 `requirements.txt` 里，需单独安装。判据用临时数据库，不碰真实存档；判据挡下改动时先改做法，不改判据口径。
+`pytest` 不在 `requirements.txt` 里，需单独安装。普通判据用临时数据库；存档判据只读真实存档的临时副本，不写 `database/`。判据挡下改动时先改做法，不改判据口径。
