@@ -1,0 +1,69 @@
+"""判据 数据契约-011B｜成长属性契约
+
+域：数据契约
+规则来源：修士修炼的成长属性全集与页面展示
+判什么：六项成长属性齐全；五项每级固定成长；速度是另计机制；页面不得丢项或伪造速度每级值。
+不判什么：不判具体数值平衡与战斗内速度上限。
+覆盖：见 COVERS。
+反例：把“属性成长.每级”误当成全部成长属性，导致速度被漏掉。
+"""
+import json
+import pathlib
+
+COVERS = (
+    "data/角色/规则/成长/",
+    "game/core/growth/",
+    "static/character/",
+)
+ALWAYS = False
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+RULE = ROOT / "data/角色/规则/成长/修士修炼.json"
+DATA = ROOT / "static/character/data.js"
+EXPECTED = ["血气上限", "神魂上限", "精神上限", "攻击", "防御", "速度"]
+
+
+def _rule() -> dict:
+    return json.loads(RULE.read_text(encoding="utf-8"))
+
+
+def _page() -> dict:
+    text = DATA.read_text(encoding="utf-8").strip()
+    prefix = "window.CHARACTER_DATA = "
+    assert text.startswith(prefix) and text.endswith(";")
+    return json.loads(text[len(prefix):-1])
+
+
+def test_growth_contract_has_six_attributes() -> None:
+    rule = _rule()
+    growth = rule["成长属性"]
+    assert [item["名称"] for item in growth] == EXPECTED
+    assert [item["机制"] for item in growth] == ["每级"] * 5 + ["另计"]
+    assert set(rule["等级成长"]["每级"]) == set(EXPECTED[:5])
+    assert "速度" not in rule["等级成长"]["每级"]
+    assert growth[-1]["说明"]
+    assert growth[-1]["百分比"]
+
+
+def test_page_keeps_all_six_growth_attributes() -> None:
+    for variant in _page()["variants"]:
+        growth = variant["growth"]
+        assert [item["label"] for item in growth] == EXPECTED, variant["name"]
+        speed = growth[-1]
+        if variant["kind"] == "灵兽":
+            assert isinstance(speed.get("value"), (int, float)), variant["name"]
+        else:
+            assert speed.get("value") is None, variant["name"]
+            assert speed.get("note"), variant["name"]
+
+
+def test_all_spirit_beasts_have_speed_growth() -> None:
+    root = ROOT / "data/世界/内容/敌人"
+    files = list(root.rglob("300*.json"))
+    beasts = []
+    for path in files:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        if value.get("角色规则") == "灵兽":
+            beasts.append((path, value))
+    assert beasts
+    for path, value in beasts:
+        assert "速度" in (value.get("每级成长") or {}), path

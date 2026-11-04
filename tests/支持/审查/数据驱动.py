@@ -894,7 +894,7 @@ QUOTE_PATTERN = re.compile(r"(?:云|曰|谓)[：:]\s*“([^”]+)”")
 def check_life_attribute_pairs() -> list[str]:
     """基础属性血气/神魂必须成对同值；发展效果允许单轴，但双写必须同值。"""
 
-    base_markers = ("属性覆盖", "属性成长")
+    base_markers = ("属性覆盖", "等级成长", "成长属性")
     development_markers = ("永久属性", "能力[", "效果[", "状态.属性", "使用效果", "增幅")
     issues: list[str] = []
     for path in sorted(DATA.rglob("*.json")):

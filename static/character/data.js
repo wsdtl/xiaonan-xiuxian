@@ -354,7 +354,7 @@ window.CHARACTER_DATA = {
         {
           "label": "速度",
           "value": null,
-          "note": "装备/功法另计"
+          "note": "装备/功法另计 · 百分比独立"
         }
       ],
       "fiveElements": {
@@ -434,7 +434,7 @@ window.CHARACTER_DATA = {
         {
           "label": "速度",
           "value": null,
-          "note": "装备/功法另计"
+          "note": "装备/功法另计 · 百分比独立"
         }
       ],
       "drops": {},
@@ -516,7 +516,7 @@ window.CHARACTER_DATA = {
         {
           "label": "速度",
           "value": null,
-          "note": "装备/功法另计"
+          "note": "装备/功法另计 · 百分比独立"
         }
       ],
       "drops": {},
@@ -607,7 +607,7 @@ window.CHARACTER_DATA = {
         {
           "label": "速度",
           "value": null,
-          "note": "档次另计"
+          "note": "档次另计 · 百分比独立"
         }
       ],
       "drops": {

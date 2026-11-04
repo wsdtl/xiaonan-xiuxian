@@ -1144,7 +1144,8 @@ def test_enemy_uses_own_build_reference(services) -> None:
     assert by_section["功法"] == [f"40000{index}" for index in range(1, 7)]
     assert by_section["真意"] == [f"41000{index}" for index in range(1, 7)]
     assert by_section["气机"] == [f"42000{index}" for index in range(1, 7)]
-    assert len(services.enemy._builds) == 68
+    # 测试构筑 600001 + 正式构筑 600002–600069，共 69 套。
+    assert len(services.enemy._builds) == 69
 
 
 def test_exploration_starts_from_tier_location(services) -> None:

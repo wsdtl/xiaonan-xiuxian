@@ -190,10 +190,10 @@ class GrowthService:
         ):
             raise GrowthError("成长倍率必须大于0")
         growth = _mapping(
-            _mapping(self._cultivator_rule.get("属性成长"), "修士修炼.属性成长").get(
+            _mapping(self._cultivator_rule.get("等级成长"), "修士修炼.等级成长").get(
                 "每级"
             ),
-            "修士修炼.属性成长.每级",
+            "修士修炼.等级成长.每级",
         )
         result: dict[str, int | float] = {}
         for attribute, raw in growth.items():
@@ -254,6 +254,7 @@ class GrowthService:
         )
 
     def _validate_static_rules(self) -> None:
+        self._validate_growth_contract()
         maximum = _positive_int(self._cultivator_rule.get("等级上限"), "修士等级上限")
         if maximum != 100:
             raise JsonDataError("当前成长契约要求人物等级上限为100")
@@ -279,6 +280,46 @@ class GrowthService:
             )
             if len(matches) != 1:
                 raise JsonDataError(f"等级{level}必须唯一归属一个境界")
+    def _validate_growth_contract(self) -> None:
+        """成长属性必须六项齐全，且固定每级表只覆盖其中的“每级”项。"""
+
+        expected = ("血气上限", "神魂上限", "精神上限", "攻击", "防御", "速度")
+        raw_attributes = self._cultivator_rule.get("成长属性")
+        if (
+            not isinstance(raw_attributes, Sequence)
+            or isinstance(raw_attributes, (str, bytes))
+            or not raw_attributes
+        ):
+            raise JsonDataError("修士修炼.成长属性必须是非空列表")
+        names: list[str] = []
+        mechanisms: dict[str, str] = {}
+        for index, raw in enumerate(raw_attributes):
+            item = _mapping(raw, f"修士修炼.成长属性[{index}]")
+            name = _text(item.get("名称"), f"修士修炼.成长属性[{index}].名称")
+            mechanism = _text(item.get("机制"), f"修士修炼.成长属性[{index}].机制")
+            if mechanism not in {"每级", "另计"}:
+                raise JsonDataError(f"成长属性 {name} 的机制不合法：{mechanism}")
+            if name in mechanisms:
+                raise JsonDataError(f"成长属性重复：{name}")
+            names.append(name)
+            mechanisms[name] = mechanism
+        if tuple(names) != expected:
+            raise JsonDataError("修士修炼.成长属性必须依次为：" + "、".join(expected))
+
+        level_growth = _mapping(
+            self._cultivator_rule.get("等级成长"), "修士修炼.等级成长"
+        )
+        per_level = _mapping(level_growth.get("每级"), "修士修炼.等级成长.每级")
+        expected_per_level = set(expected[:5])
+        if set(per_level) != expected_per_level:
+            raise JsonDataError("等级成长.每级必须恰好覆盖五项固定成长属性")
+        if any(mechanisms[name] != "每级" for name in per_level):
+            raise JsonDataError("等级成长.每级包含未声明为“每级”的属性")
+        if mechanisms.get("速度") != "另计":
+            raise JsonDataError("速度必须是“另计”成长，不得写入固定每级表")
+        speed = next(item for item in raw_attributes if item["名称"] == "速度")
+        _text(speed.get("百分比"), "修士修炼.成长属性.速度.百分比")
+
     def _require_initialized(self) -> None:
         if not self._initialized:
             raise RuntimeError("成长核心微服务尚未初始化")
