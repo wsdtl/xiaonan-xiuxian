@@ -12,9 +12,15 @@ from pathlib import Path
 from game.core.combat.builds import validate_builds
 from game.core.data import JsonDataService
 
+from tests.支持.审查.构筑边界 import check_section
+
 COVERS = (
     "data/战斗/内容/真意/",
     "game/core/combat/",
+    "data/战斗/规则/构筑契约.json",
+    "data/战斗/规则/三件套边界.md",
+    "data/战斗/定义/原子能力.json",
+    "data/基础/定义/属性.json",
 )
 ALWAYS = False
 
@@ -24,6 +30,8 @@ DATA_ROOT = Path(__file__).resolve().parents[3] / "data"
 def test_zhenyi_cards_carry_their_own_tree(data_service: JsonDataService) -> None:
     counts = validate_builds(data_service)
     assert counts["真意"] > 0
+    failures = check_section(data_service, "真意")
+    assert not failures, failures
     files = sorted((DATA_ROOT / "战斗/内容/真意").rglob("*.json"))
     assert files, "战斗/内容/真意"
     for path in files:
