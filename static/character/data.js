@@ -13,6 +13,7 @@ window.CHARACTER_DATA = {
           "•对一名敌方造成6的伤害；",
           "•一名敌方获得[拾光余烬·光痕]（持续3次行动、最多3层、命中率−3）；"
         ],
+        "compactRule": "6伤害，附光痕（3行动/3层，命中−3）",
         "ruleUnknown": []
       },
       {
@@ -28,6 +29,7 @@ window.CHARACTER_DATA = {
           "•对一名敌方造成4的伤害；",
           "•一名敌方获得[拾光余烬·光痕]（持续3次行动、最多3层、命中率−3）；"
         ],
+        "compactRule": "三段4伤害，附光痕（3行动/3层，命中−3）",
         "ruleUnknown": []
       },
       {
@@ -41,6 +43,7 @@ window.CHARACTER_DATA = {
           "•对一名敌方造成5的伤害；",
           "•一名敌方行动延后15点；"
         ],
+        "compactRule": "5伤害，敌方行动延后15",
         "ruleUnknown": []
       },
       {
@@ -53,6 +56,7 @@ window.CHARACTER_DATA = {
           "①[掠影步]：耗神0，冷却3行动。",
           "•自身获得[拾光余烬·余晖]（持续2次行动、最多3层、闪避率+5、速度+5）；"
         ],
+        "compactRule": "自身获余晖（2行动/3层，闪避+5/速度+5）",
         "ruleUnknown": []
       },
       {
@@ -66,6 +70,7 @@ window.CHARACTER_DATA = {
           "•对一名敌方造成12的伤害；",
           "•一名敌方获得[拾光余烬·光痕]（持续3次行动、最多3层、命中率−3）；"
         ],
+        "compactRule": "12伤害，附光痕（3行动/3层，命中−3）",
         "ruleUnknown": []
       },
       {
@@ -79,6 +84,7 @@ window.CHARACTER_DATA = {
           "•自身获得[拾光余烬·余晖]（持续2次行动、最多3层、闪避率+5、速度+5）；",
           "•自身获得[拾光余烬·余晖]（持续2次行动、最多3层、闪避率+5、速度+5）；"
         ],
+        "compactRule": "自身获2层余晖（2行动/3层，闪避+5/速度+5）",
         "ruleUnknown": []
       }
     ],
@@ -95,6 +101,7 @@ window.CHARACTER_DATA = {
           "应式（二速）；此支路每条根链最多发动1次。",
           "•自身获得[拾光余烬·余晖]（持续2次行动、最多3层、闪避率+5、速度+5）；"
         ],
+        "compactRule": "闪避后获余晖（2行动/3层，闪避+5/速度+5）",
         "ruleUnknown": []
       },
       {
@@ -109,6 +116,7 @@ window.CHARACTER_DATA = {
           "应式（二速）；此支路每条根链最多发动1次。",
           "•事件承受者获得[拾光余烬·光痕]（持续3次行动、最多3层、命中率−3）；"
         ],
+        "compactRule": "造成伤害后，目标获光痕（3行动/3层，命中−3）",
         "ruleUnknown": []
       },
       {
@@ -123,6 +131,7 @@ window.CHARACTER_DATA = {
           "应式（二速）；此支路每条根链最多发动1次。",
           "•自身获得[拾光余烬·余晖]（持续2次行动、最多3层、闪避率+5、速度+5）；"
         ],
+        "compactRule": "行动开始时获余晖（2行动/3层，闪避+5/速度+5）",
         "ruleUnknown": []
       },
       {
@@ -137,6 +146,7 @@ window.CHARACTER_DATA = {
           "应式（二速）；此支路每条根链最多发动1次。",
           "•一名敌方行动延后10点；"
         ],
+        "compactRule": "行动结束时，敌方行动延后10",
         "ruleUnknown": []
       },
       {
@@ -151,6 +161,7 @@ window.CHARACTER_DATA = {
           "应式（二速）；此支路每条根链最多发动1次。",
           "•自身获得[拾光余烬·余晖]（持续2次行动、最多3层、闪避率+5、速度+5）；"
         ],
+        "compactRule": "战斗开始时获余晖（2行动/3层，闪避+5/速度+5）",
         "ruleUnknown": []
       },
       {
@@ -165,6 +176,7 @@ window.CHARACTER_DATA = {
           "应式（二速）；此支路每条根链最多发动1次。",
           "•自身获得[拾光余烬·余晖]（持续2次行动、最多3层、闪避率+5、速度+5）；"
         ],
+        "compactRule": "受伤后获余晖（2行动/3层，闪避+5/速度+5）",
         "ruleUnknown": []
       }
     ],
@@ -177,6 +189,7 @@ window.CHARACTER_DATA = {
         "ruleLines": [
           "契合：速度+8、命中率+4"
         ],
+        "compactRule": "契合：速度+8、命中率+4",
         "ruleUnknown": [],
         "attrs": {
           "速度": 8,
@@ -191,6 +204,7 @@ window.CHARACTER_DATA = {
         "ruleLines": [
           "契合：暴击率+6、暴击伤害+10"
         ],
+        "compactRule": "契合：暴击率+6、暴击伤害+10",
         "ruleUnknown": [],
         "attrs": {
           "暴击率": 6,
@@ -205,6 +219,7 @@ window.CHARACTER_DATA = {
         "ruleLines": [
           "契合：闪避率+5、韧性+4"
         ],
+        "compactRule": "契合：闪避率+5、韧性+4",
         "ruleUnknown": [],
         "attrs": {
           "闪避率": 5,
@@ -219,6 +234,7 @@ window.CHARACTER_DATA = {
         "ruleLines": [
           "契合：命中率+6、暴击伤害+8"
         ],
+        "compactRule": "契合：命中率+6、暴击伤害+8",
         "ruleUnknown": [],
         "attrs": {
           "命中率": 6,
@@ -233,6 +249,7 @@ window.CHARACTER_DATA = {
         "ruleLines": [
           "契合：速度+6、闪避率+4"
         ],
+        "compactRule": "契合：速度+6、闪避率+4",
         "ruleUnknown": [],
         "attrs": {
           "速度": 6,
@@ -247,6 +264,7 @@ window.CHARACTER_DATA = {
         "ruleLines": [
           "契合：暴击率+4、韧性+6"
         ],
+        "compactRule": "契合：暴击率+4、韧性+6",
         "ruleUnknown": [],
         "attrs": {
           "暴击率": 4,

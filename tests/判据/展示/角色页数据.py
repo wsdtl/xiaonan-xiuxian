@@ -45,9 +45,10 @@ def test_character_page_has_eighteen_cards_with_rules() -> None:
     }
     for cards in sections.values():
         for card in cards:
-            assert set(card) >= {"number", "name", "description", "type", "ruleLines", "ruleUnknown"}
+            assert set(card) >= {"number", "name", "description", "type", "ruleLines", "ruleUnknown", "compactRule"}
             assert not str(card["description"]).startswith("{"), "描述不能是 Python 字典文本"
             assert card["ruleLines"], "每张卡必须有可读规则正文"
+            assert card["compactRule"], "每张卡必须有对敌速查摘要"
             assert not card["ruleUnknown"], f"未支持的原子能力：{card['ruleUnknown']}"
     for card in sections["气机"]:
         assert card.get("attrs"), "气机必须写固定属性"

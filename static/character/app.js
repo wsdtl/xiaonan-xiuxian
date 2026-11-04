@@ -351,9 +351,12 @@
         '</div>' +
         '<h3>' + escapeHtml(card.name) + '</h3>' +
         '<p class="card-flavor">' + escapeHtml(cleanDescription(card.description)) + '</p>' +
-        '<div class="card-rulebox"><div class="card-rules">' +
-          rules.map(function (line) { return '<p>' + escapeHtml(line) + '</p>'; }).join("") +
-        '</div></div>' +
+        '<div class="card-rulebox">' +
+          '<div class="card-rules card-rules-compact"><p>' + escapeHtml(card.compactRule || "") + '</p></div>' +
+          '<div class="card-rules card-rules-full">' +
+            rules.map(function (line) { return '<p>' + escapeHtml(line) + '</p>'; }).join("") +
+          '</div>' +
+        '</div>' +
         '<div class="card-bottom">' +
           '<span class="card-number">NO. ' + escapeHtml(card.number) + '</span>' +
           '<div>' + attrs + '</div>' +
