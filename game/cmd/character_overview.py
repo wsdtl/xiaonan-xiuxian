@@ -33,6 +33,40 @@ _FINAL_ATTRIBUTES = (
 )
 
 
+def _final_attribute_fields(
+    builder: DocumentBuilder,
+    attributes: dict[str, int | float],
+    resources: tuple[tuple[str, int | float], ...] | dict[str, int | float],
+) -> None:
+    """最终属性：血/魂/精合并当前值，攻/防/速直接列最终值。"""
+
+    values = dict(resources)
+    for name, cap_name in (
+        ("血气", "血气上限"),
+        ("神魂", "神魂上限"),
+        ("精神", "精神上限"),
+    ):
+        cap = attributes.get(cap_name)
+        if cap is None:
+            continue
+        builder.field(
+            name,
+            M.progress(
+                values.get(name, cap),
+                cap,
+                tone=_RESOURCE_TONE.get(name, "spirit"),
+                display="value",
+            ),
+        )
+    basic = tuple(
+        (name, _display_stat(name, attributes[name]))
+        for name in ("攻击", "防御", "速度")
+        if name in attributes
+    )
+    for index in range(0, len(basic), 2):
+        builder.row(*basic[index : index + 2])
+
+
 def _resource_fields(
     builder: DocumentBuilder,
     resources: tuple[tuple[str, int | float], ...],
@@ -84,10 +118,20 @@ def overview(
 ) -> DocumentMessage:
     character = result.character
     attributes = dict(character.attributes)
+    builder = M.document()
+    avatar = static_path("avatars", "player", f"{character.user_id}.png")
+    if avatar.is_file():
+        builder.image(
+            public_url("static", "avatars", "player", avatar.name),
+            alt=character.name,
+        )
+    elif character.user_id.isdigit():
+        builder.image(
+            f"https://q.qlogo.cn/g?b=qq&nk={character.user_id}&s=640",
+            alt=character.name,
+        )
     builder = (
-        M.document()
-
-        .section("身份", icon="game.role")
+        builder.section("身份", icon="game.role")
         .row(
             ("性别", character.gender),
             (
@@ -141,9 +185,9 @@ def overview(
             ("坐标", f"{result.xy[0]}, {result.xy[1]}"),
             ("海拔", f"{result.altitude}{unit}"),
         )
-        .section("资源", icon="game.gem")
+        .section("最终属性", icon="game.swords")
     )
-    _resource_fields(builder, character.resources, attributes)
+    _final_attribute_fields(builder, attributes, character.resources)
     # 血脉：DNA 与命中的血脉。没取到就不显示这一段（不许出现空栏目）。
     if dna:
         builder.section("血脉", icon="game.dna")
@@ -171,16 +215,6 @@ def overview(
         "暴击伤害",
     }
     baselines = dict(result.attribute_baselines)
-    # 最终属性就是存档里已经结算后的六项基础属性，不再让玩家自己加基础值和成长。
-    builder.section("最终属性", icon="game.swords")
-    _append_pairs(
-        builder,
-        tuple(
-            (name, _display_stat(name, attributes[name]))
-            for name in _FINAL_ATTRIBUTES
-            if name in attributes
-        ),
-    )
     secondary = tuple(
         item
         for item in character.attributes
@@ -265,8 +299,6 @@ def companion(
         builder.image(
             public_url("static", "avatars", "companion", avatar.name),
             alt=view.name,
-            width=160,
-            height=160,
         )
     builder = (
         builder.section("身份", icon="game.role")
@@ -279,18 +311,9 @@ def companion(
             ("境界", view.realm_name),
         )
         .row(("等级", view.level), ("经验", M.text(view.experience, tone="cultivation")))
-        .section("资源", icon="game.gem")
+        .section("最终属性", icon="game.swords")
     )
-    _resource_fields(builder, tuple(view.resources.items()), dict(view.attributes))
-    builder.section("最终属性", icon="game.swords")
-    _append_pairs(
-        builder,
-        tuple(
-            (name, view.attributes[name])
-            for name in _FINAL_ATTRIBUTES
-            if name in view.attributes
-        ),
-    )
+    _final_attribute_fields(builder, dict(view.attributes), view.resources)
     names = getattr(cultivation, "cultivation_names", ()) or ()
     if names:
         for category, values in names:
