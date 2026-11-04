@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
 
 from game.core.database.storage import _ENTRY_UPDATED, _ENTRY_VALUE, _ENTRY_VERSION  # noqa: E402
 from game.core.database.storage import _load_logical_state  # noqa: E402
-from 存档语义 import audit_saves  # noqa: E402
+from tests.支持.审查.存档语义 import audit_saves  # noqa: E402
 
 EXPECTED_COLUMNS = frozenset({"user_id", "state_json", "version", "updated_at"})
 
