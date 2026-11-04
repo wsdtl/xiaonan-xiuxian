@@ -53,6 +53,7 @@ class SectSnapshot:
     name: str
     leader_user_id: str
     space_id: str
+    space_name: str
     anchor_xy: tuple[int, int]
     version: int
 

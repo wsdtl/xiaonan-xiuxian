@@ -65,6 +65,7 @@ class SectService:
         self._name_min = 0
         self._name_max = 0
         self._name_pattern = ""
+        self._space_name_suffix = ""
 
     def initialize(self) -> SectServiceStatus:
         if self._initialized:
@@ -76,6 +77,7 @@ class SectService:
         rule = _mapping(self._data.dataset("宗门创造规则").get("宗门"), "宗门.json")
         name = _mapping(rule.get("名称"), "宗门.名称")
         creation = _mapping(rule.get("创建"), "宗门.创建")
+        self._space_name_suffix = _text(creation.get("空间名称后缀"))
         follow = _mapping(
             self._data.dataset("宗门同行规则").get("同行"), "同行.json"
         )
@@ -145,11 +147,16 @@ class SectService:
         anchor = value.get("开辟坐标")
         if not isinstance(anchor, (list, tuple)) or len(anchor) != 2:
             raise SectError("sect_snapshot_invalid")
+        sect_name = _text(value.get("名称"))
+        space_name = str(
+            value.get("空间名称") or f"{sect_name}{self._space_name_suffix}"
+        )
         return SectSnapshot(
             record.entity_id,
-            _text(value.get("名称")),
+            sect_name,
             _text(value.get("宗主")),
             _text(value.get("空间编号")),
+            space_name,
             (int(anchor[0]), int(anchor[1])),
             record.version,
         )
@@ -489,11 +496,14 @@ class SectService:
         ):
             raise SectConflictError("name_occupied")
         sect_id = _id("sect", user, request)
+        space_id = sect_id
+        space_name = f"{normalized_name}{self._space_name_suffix}"
         value = {
             "编号": sect_id,
             "名称": normalized_name,
             "宗主": user,
-            "空间编号": normalized_name,
+            "空间编号": space_id,
+            "空间名称": space_name,
             "开辟坐标": list(anchor_xy),
             "成员数量": 1,
         }
@@ -516,7 +526,9 @@ class SectService:
             raise SectConflictError("name_occupied") from exc
         except (StateConflictError, IdempotencyConflictError) as exc:
             raise SectConflictError("sect_changed") from exc
-        return SectSnapshot(sect_id, normalized_name, user, normalized_name, anchor_xy, 1)
+        return SectSnapshot(
+            sect_id, normalized_name, user, space_id, space_name, anchor_xy, 1
+        )
 
     async def invite(
         self, inviter: str, target: str, request_id: str, *, now: datetime | None = None
@@ -757,6 +769,10 @@ class SectService:
             _text(value.get("名称")),
             target,
             _text(value.get("空间编号")),
+            str(
+                value.get("空间名称")
+                or f"{_text(value.get('名称'))}{self._space_name_suffix}"
+            ),
             (int(value["开辟坐标"][0]), int(value["开辟坐标"][1])),
             sect_record.version + 1,
         )
@@ -995,6 +1011,7 @@ def _sect_value(sect: SectSnapshot, *, member_count: int) -> dict[str, object]:
         "名称": sect.name,
         "宗主": sect.leader_user_id,
         "空间编号": sect.space_id,
+        "空间名称": sect.space_name,
         "开辟坐标": list(sect.anchor_xy),
         "成员数量": member_count,
     }

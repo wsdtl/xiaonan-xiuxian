@@ -44,7 +44,8 @@ def test_sect_can_be_created_anywhere_on_surface(services) -> None:
         services.features.zongmen.create("sect-elsewhere", "sect-create", "别处宗")
     )
     assert result.page.page == "宗主"
-    assert result.page.space_id == "别处宗"
+    assert result.page.space_id != "别处宗"
+    assert result.page.space_name == "别处宗·芥子空间"
 
 def test_spirit_vein_can_select_terrain_inside_space(services) -> None:
     _create(services, "lingmai-owner", "矿脉主", (15, 16))
@@ -82,9 +83,9 @@ def test_sect_space_entry_and_leave(services) -> None:
             CharacterCreateCommand(user_id, "创建:空间甲", "空间甲", "男", (21, 22), "")
         )
     )
-    asyncio.run(
+    page = asyncio.run(
         services.features.zongmen.create(user_id, "建:空间甲", "空间宗")
-    )
+    ).page
     before = asyncio.run(services.core.location.current(user_id))
     entered = asyncio.run(
         services.features.jiezhi.enter(user_id, "进入:空间甲")
@@ -92,9 +93,11 @@ def test_sect_space_entry_and_leave(services) -> None:
     assert entered.action == "进入"
     inside = asyncio.run(services.core.location.current(user_id))
     assert inside.space_type == "芥子空间"
-    assert inside.space_id == "空间宗"
+    assert inside.space_id == page.space_id
+    assert inside.space_id != "空间宗"
     view = asyncio.run(services.features.jiezhi.view(user_id))
     assert view.sect_name == "空间宗"
+    assert view.space_name == page.space_name
     assert any(item.name == "藏经阁" for item in view.buildings)
     asyncio.run(services.features.jiezhi.leave(user_id, "离开:空间甲"))
     after = asyncio.run(services.core.location.current(user_id))
@@ -150,7 +153,9 @@ def test_sect_command_guard_auto_enters(services) -> None:
             CharacterCreateCommand(user_id, "创建:守卫甲", "守卫甲", "男", (21, 22), "")
         )
     )
-    asyncio.run(services.features.zongmen.create(user_id, "建:守卫甲", "守卫宗"))
+    page = asyncio.run(
+        services.features.zongmen.create(user_id, "建:守卫甲", "守卫宗")
+    ).page
     old = app_module._services
     app_module._services = services
     try:
@@ -169,4 +174,5 @@ def test_sect_command_guard_auto_enters(services) -> None:
     assert not decision.blocked
     location = asyncio.run(services.core.location.current(user_id))
     assert location.space_type == "芥子空间"
-    assert location.space_id == "守卫宗"
+    assert location.space_id == page.space_id
+    assert location.space_id != "守卫宗"

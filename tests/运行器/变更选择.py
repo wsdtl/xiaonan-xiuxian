@@ -105,6 +105,11 @@ def _is_test_infrastructure(path: str) -> bool:
     return path.startswith("tests/") and not path.startswith("tests/判据/")
 
 
+def _is_project_doc(path: str) -> bool:
+    """根说明与 文档/ 只写规则，不驱动运行期判据。"""
+    return path in {"README.md", "AGENTS.md"} or path.startswith("文档/")
+
+
 def _is_covered(item: Criterion, path: str) -> bool:
     if item.always or _is_self(item, path) or _is_test_infrastructure(path):
         return True
@@ -112,14 +117,14 @@ def _is_covered(item: Criterion, path: str) -> bool:
 
 
 def select_criteria(criteria: list[Criterion], changed: list[str]) -> list[Criterion]:
-    return [
-        item for item in criteria if any(_is_covered(item, path) for path in changed)
-    ]
+    paths = [path for path in changed if not _is_project_doc(path)]
+    return [item for item in criteria if any(_is_covered(item, path) for path in paths)]
 
 
 def uncovered_paths(criteria: list[Criterion], changed: list[str]) -> list[str]:
     return [
         path
         for path in changed
-        if not any(_is_covered(item, path) for item in criteria)
+        if not _is_project_doc(path)
+        and not any(_is_covered(item, path) for item in criteria)
     ]

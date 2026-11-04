@@ -100,9 +100,10 @@ class SectFeature:
             member.role,
             sect.name,
             names.get(sect.leader_user_id, sect.leader_user_id),
-            f"芥子空间 · {sect.name}",
+            f"芥子空间 · {sect.space_name}",
             sect.space_id,
-            tuple(
+            space_name=sect.space_name,
+            members=tuple(
                 SectMemberView(
                     value.user_id, names.get(value.user_id, value.user_id), value.role
                 )

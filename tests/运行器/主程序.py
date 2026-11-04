@@ -3,7 +3,6 @@
     python tests/运行器/主程序.py
     python tests/运行器/主程序.py --paths data/战斗/内容/功法/400001-...json
     python tests/运行器/主程序.py --list
-    python tests/运行器/主程序.py --all
 """
 from __future__ import annotations
 
@@ -23,7 +22,6 @@ def _print_selection(items: list[selector.Criterion]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="按变更路径选择判据")
     parser.add_argument("--paths", nargs="*", default=None, help="显式变更路径")
-    parser.add_argument("--all", action="store_true", help="运行全部判据")
     parser.add_argument("--list", action="store_true", help="只列出选中判据，不运行")
     args = parser.parse_args()
 
@@ -32,17 +30,12 @@ def main() -> int:
         print("没有找到任何判据：tests/判据/**/*.py")
         return 2
 
-    if args.all:
-        changed = sorted({item.relative for item in criteria})
-        selected = criteria
-        uncovered: list[str] = []
-    else:
-        changed = args.paths if args.paths is not None else selector.changed_files()
-        if not changed:
-            print("工作区没有变更；未运行判据。")
-            return 0
-        selected = selector.select_criteria(criteria, changed)
-        uncovered = selector.uncovered_paths(criteria, changed)
+    changed = args.paths if args.paths is not None else selector.changed_files()
+    if not changed:
+        print("工作区没有变更；未运行判据。")
+        return 0
+    selected = selector.select_criteria(criteria, changed)
+    uncovered = selector.uncovered_paths(criteria, changed)
 
     if uncovered:
         print("失败关闭：以下变更没有判据覆盖（补 COVERS 或新判据）：")

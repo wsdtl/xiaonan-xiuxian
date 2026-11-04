@@ -52,11 +52,11 @@ class JiezhiFeature:
         if self._definition is not None:
             raise RuntimeError("芥子空间玩法已经初始化")
         container = _mapping(
-            self._data.dataset("空间定义").get("空间"), "芥子空间.空间"
+            self._data.dataset("宗门芥子空间定义").get("空间"), "宗门芥子空间.空间"
         )
         raw = _mapping(container.get("空间"), "芥子空间.空间")
         if len(raw) != 1:
-            raise JsonDataError("当前只允许一个宗门园区空间定义")
+            raise JsonDataError("当前组件只允许一个宗门芥子空间定义")
         key, value = next(iter(raw.items()))
         item = _mapping(value, "芥子空间.空间.宗门园区")
         buildings = tuple(
@@ -76,10 +76,10 @@ class JiezhiFeature:
             _texts(item.get("通用"), "空间.通用"),
         )
         self._text = _mapping(
-            self._data.dataset("空间展示").get("文本"),
+            self._data.dataset("宗门芥子空间展示").get("文本"),
             "芥子空间.展示",
         )
-        rows = self._data.dataset("空间按钮").get("按钮")
+        rows = self._data.dataset("宗门芥子空间按钮").get("按钮")
         self._actions = tuple(
             SpaceAction(
                 str(row["编号"]),
@@ -143,7 +143,7 @@ class JiezhiFeature:
         definition = self.definition()
         return SpaceView(
             sect.name,
-            definition.name,
+            sect.space_name,
             definition.buildings,
             definition.general_commands,
         )
@@ -207,7 +207,7 @@ class JiezhiFeature:
         return SpaceEntryResult(
             "进入",
             sect.name,
-            self.definition().name,
+            sect.space_name,
             self._place_name(current),
             tuple(admitted),
             (),
@@ -243,7 +243,7 @@ class JiezhiFeature:
         return SpaceEntryResult(
             "离开",
             sect.name,
-            self.definition().name,
+            sect.space_name,
             self._place_name(current),
             (),
             tuple(participants),

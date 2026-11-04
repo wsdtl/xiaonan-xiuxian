@@ -248,7 +248,7 @@ class PositionFeature:
             member = await self._sect.membership(user_id)
             sect = await self._sect.sect(member.sect_id) if member is not None else None
             space_name = (
-                sect.name
+                sect.space_name
                 if sect is not None and sect.space_id == current.space_id
                 else current.space_type
             )
