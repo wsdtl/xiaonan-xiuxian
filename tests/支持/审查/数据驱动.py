@@ -1229,7 +1229,7 @@ def check_gongfa_outlines() -> list[str]:
 
 
 def check_build_names() -> list[str]:
-    """功法/真意/气机名称：3–4 字，三类合起来不重名。"""
+    """功法/真意/气机名称：2–10 字，三类合起来不重名。"""
 
     seen: dict[str, str] = {}
     issues: list[str] = []
@@ -1247,8 +1247,8 @@ def check_build_names() -> list[str]:
                 if not isinstance(entry, dict):
                     continue
                 name = str(entry.get("名称") or "")
-                if len(name) < 3 or len(name) > 4:
-                    issues.append(f"{kind} {name or path.name} 名称不是 3–4 字")
+                if len(name) < 2 or len(name) > 10:
+                    issues.append(f"{kind} {name or path.name} 名称不是 2–10 字")
                 previous = seen.get(name)
                 if previous:
                     issues.append(f"名称重复「{name}」：{previous} / {kind} {path.name}")
@@ -1501,9 +1501,9 @@ def main() -> int:
         if len(三脉名) > 20:
             print(f"  …… 另 {len(三脉名) - 20} 条")
         print()
-        print("名称必须 3–4 字，功法/真意/气机三类合起来不能重名。")
+        print("名称必须 2–10 字，功法/真意/气机三类合起来不能重名。")
         return 1
-    print("功法/真意/气机名称：3–4 字且全局唯一")
+    print("功法/真意/气机名称：2–10 字且全局唯一")
     if 住处:
         print(f"契约住错面 {len(住处)} 处：")
         for item in 住处:

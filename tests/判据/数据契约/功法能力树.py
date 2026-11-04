@@ -1,0 +1,33 @@
+"""判据 数据契约-011A｜功法能力树
+
+域：数据契约
+规则来源：game/core/data 的正式 JSON 契约与 data/ 的实际形状
+判什么：功法卡自带完整能力树，不按编号回查中间层，也不留词条表。
+不判什么：不判未列出的相邻规则、内容强度与文案风格；但本方向必须通过启动期构筑契约。
+覆盖：见 COVERS。
+反例：功法能力树出现中间层引用或词条表。
+"""
+from pathlib import Path
+
+from game.core.combat.builds import validate_builds
+from game.core.data import JsonDataService
+
+COVERS = (
+    "data/战斗/内容/功法/",
+    "game/core/combat/",
+)
+ALWAYS = False
+
+DATA_ROOT = Path(__file__).resolve().parents[3] / "data"
+
+
+def test_gongfa_cards_carry_their_own_tree(data_service: JsonDataService) -> None:
+    counts = validate_builds(data_service)
+    assert counts["功法"] > 0
+    files = sorted((DATA_ROOT / "战斗/内容/功法").rglob("*.json"))
+    assert files, "战斗/内容/功法"
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        assert "引用战斗机制" not in text, path
+        assert "引用被动机制" not in text, path
+        assert '"词条"' not in text, path
