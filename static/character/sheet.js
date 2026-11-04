@@ -108,7 +108,6 @@
     panel.hidden = !visible;
     if (!visible) return;
     $("#enemy-rows").innerHTML = rows([
-      ["角色规则", variant.roleRule || "未记录"],
       ["权重", variant.weight == null ? "未记录" : variant.weight],
       ["掉落", formatMap(variant.drops)],
       ["交锋所得", formatMap(variant.encounter)]
