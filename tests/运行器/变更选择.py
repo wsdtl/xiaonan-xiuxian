@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import json
 import pathlib
 import subprocess
 from dataclasses import dataclass
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CRITERIA_ROOT = ROOT / "tests" / "判据"
+ROUTES_PATH = ROOT / "tests" / "路由" / "旧测试.json"
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,16 @@ def load_criteria() -> list[Criterion]:
         criteria.append(
             Criterion(path, covers, always, ast.get_docstring(tree) or "")
         )
+    if ROUTES_PATH.is_file():
+        for row in json.loads(ROUTES_PATH.read_text(encoding="utf-8")):
+            criteria.append(
+                Criterion(
+                    ROOT / str(row["path"]),
+                    tuple(str(item) for item in row.get("covers") or ()),
+                    False,
+                    str(row.get("description") or ""),
+                )
+            )
     return criteria
 
 
@@ -102,6 +114,8 @@ def _is_self(item: Criterion, path: str) -> bool:
 def _is_test_infrastructure(path: str) -> bool:
     if path == "pytest.ini":
         return True
+    if path.startswith("tests/test_") and path.endswith(".py"):
+        return False
     return path.startswith("tests/") and not path.startswith("tests/判据/")
 
 

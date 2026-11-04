@@ -5,7 +5,11 @@ import 变更选择 as selector
 
 
 def main() -> int:
-    criteria = selector.load_criteria()
+    criteria = [
+        item
+        for item in selector.load_criteria()
+        if item.relative.startswith("tests/判据/")
+    ]
     lines = [
         "# 判据清单",
         "",

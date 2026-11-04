@@ -115,16 +115,17 @@ def test_refuses_bad_rows(tmp_path, kind, report_id, report_json):
 
 def test_expired_report_is_invisible(tmp_path):
     """过期与不存在对外必须表现一致：都回 None，由命令组件决定怎么说。"""
+    now = time.time()
     storage = store(tmp_path, retention=60)
     storage.save(
         report_id="stale", kind="切磋", participants=("甲",),
         finished_at="2026-09-30T10:00:00+08:00",
-        finished_timestamp=NOW - 61, report_json="{}",
+        finished_timestamp=now - 61, report_json="{}",
     )
     assert storage.load("stale") is None
     storage.save(
         report_id="fresh", kind="切磋", participants=("甲",),
-        finished_at="2026-09-30T10:00:00+08:00", finished_timestamp=NOW, report_json="{}",
+        finished_at="2026-09-30T10:00:00+08:00", finished_timestamp=now, report_json="{}",
     )
     assert storage.load("fresh") is not None
 

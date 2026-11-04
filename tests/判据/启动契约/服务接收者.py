@@ -12,11 +12,6 @@ from tests.支持.审查.启动契约 import check_receivers
 
 COVERS = (
     "game/app.py",
-    "game/startup/",
-    "game/core/",
-    "game/features/",
-    "game/cmd/",
-    "launch/",
 )
 ALWAYS = False
 

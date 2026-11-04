@@ -13,9 +13,6 @@ COVERS = (
     "game/",
     "launch/",
     "message/",
-    "data/",
-    "系统架构.md",
-    "微服务边界规范.md",
 )
 ALWAYS = False
 

@@ -1,0 +1,448 @@
+[
+  {
+    "path": "tests/test_access_guard.py",
+    "description": "存档读不出来时，守卫该放行什么、该挡什么。",
+    "covers": [
+      "data/角色/规则/状态/状态守卫.json",
+      "game/app.py",
+      "game/cmd/",
+      "game/core/character/",
+      "game/core/database/",
+      "game/core/player_state/",
+      "launch/"
+    ]
+  },
+  {
+    "path": "tests/test_action_entry.py",
+    "description": "四个行动根命令的分支合规由玩法判定，不由命令层。",
+    "covers": [
+      "game/core/character/",
+      "game/features/biguan/",
+      "game/features/caikuang/",
+      "game/features/caiyao/",
+      "game/features/tanxian/"
+    ]
+  },
+  {
+    "path": "tests/test_action_session_guard.py",
+    "description": "会话结束只认当前进行中的行动；旧结算不能再被读回来。",
+    "covers": [
+      "game/core/character/",
+      "game/features/biguan/",
+      "game/features/caiyao/",
+      "game/features/tanxian/"
+    ]
+  },
+  {
+    "path": "tests/test_alias_surface.py",
+    "description": "别名收口后的保留与删除边界。",
+    "covers": [
+      "game/cmd/"
+    ]
+  },
+  {
+    "path": "tests/test_assist_router.py",
+    "description": "辅助路由：框架事件、用户别名、群别名的最小回归。",
+    "covers": [
+      "launch/"
+    ]
+  },
+  {
+    "path": "tests/test_auto_travel.py",
+    "description": "无功能地点发探险/闭关时自动寻路到最近可用地点。",
+    "covers": [
+      "game/core/character/",
+      "game/core/world/"
+    ]
+  },
+  {
+    "path": "tests/test_battle_report.py",
+    "description": "战报契约：静态资源、仓储与页面服务端。",
+    "covers": [
+      "game/app.py",
+      "game/cmd/",
+      "game/core/combat/",
+      "game/features/zhanbao/"
+    ]
+  },
+  {
+    "path": "tests/test_boundaries.py",
+    "description": "调用边界与计算机制回归：命令层不分支业务动作，展示层不倒推领域计数。",
+    "covers": [
+      "game/core/exploration/",
+      "game/core/gathering/",
+      "game/core/retreat/"
+    ]
+  },
+  {
+    "path": "tests/test_branch_commands.py",
+    "description": "test_branch_commands",
+    "covers": [
+      "game/cmd/",
+      "message/"
+    ]
+  },
+  {
+    "path": "tests/test_character_panel.py",
+    "description": "人物面板：资源覆盖与单一自动用药入口。",
+    "covers": [
+      "game/app.py",
+      "game/cmd/",
+      "game/core/character/",
+      "game/features/weizhi/",
+      "message/"
+    ]
+  },
+  {
+    "path": "tests/test_character_yijing_state.py",
+    "description": "意境存档：旧单路键可迁入「路」，突破不再写回旧键。",
+    "covers": [
+      "game/core/character/"
+    ]
+  },
+  {
+    "path": "tests/test_combat_entry_surfaces.py",
+    "description": "战斗核心的每一个数据入口都必须被真实驱动。",
+    "covers": [
+      "game/app.py",
+      "game/cmd/",
+      "game/core/asset/",
+      "game/core/bloodline/",
+      "game/core/character/",
+      "game/core/combat/",
+      "game/core/database/",
+      "game/core/exploration/",
+      "game/core/formation/",
+      "game/core/gift/",
+      "game/core/world/",
+      "game/features/najie/",
+      "game/features/shengjie/",
+      "game/features/xuemai/",
+      "launch/",
+      "message/"
+    ]
+  },
+  {
+    "path": "tests/test_command_handlers.py",
+    "description": "新命令面的 handler 分支回归：缺品级不执行、目录详情只查单条。",
+    "covers": [
+      "game/cmd/"
+    ]
+  },
+  {
+    "path": "tests/test_command_surface.py",
+    "description": "命令面收口后的根命令与文本回归。",
+    "covers": [
+      "data/世界/展示/按钮/地点功能.json",
+      "data/物品/展示/按钮.json",
+      "data/物品/展示/炼器-按钮.json",
+      "data/物品/展示/阵法-按钮.json",
+      "data/玩法/行动/{name}/展示/按钮.json",
+      "data/玩法/行动/托管/规则/托管.json",
+      "data/玩法/行动/探险/展示/按钮.json",
+      "data/玩法/行动/闭关/展示/按钮.json",
+      "game/cmd/"
+    ]
+  },
+  {
+    "path": "tests/test_companion_soul.py",
+    "description": "道侣神魂是当前存档的必填资源，不再为旧存档做读侧兜底。",
+    "covers": [
+      "game/core/character/",
+      "game/core/companion/",
+      "game/core/database/"
+    ]
+  },
+  {
+    "path": "tests/test_component_loading.py",
+    "description": "Component routing failures and real domain initialization.",
+    "covers": [
+      "data/",
+      "game/app.py",
+      "game/core/data/",
+      "game/core/combat/"
+    ]
+  },
+  {
+    "path": "tests/test_crafting_facilities.py",
+    "description": "城池炼制设施、批量材料节省与个人灵石消耗。",
+    "covers": [
+      "game/core/asset/",
+      "game/core/character/",
+      "game/core/data/",
+      "game/core/database/",
+      "game/core/forging/"
+    ]
+  },
+  {
+    "path": "tests/test_daolv_shiyong.py",
+    "description": "道侣使用与道侣列表的入口边界。",
+    "covers": [
+      "game/cmd/",
+      "game/core/character/",
+      "game/core/database/",
+      "game/features/daolv_shiyong/",
+      "message/"
+    ]
+  },
+  {
+    "path": "tests/test_display_source.py",
+    "description": "展示层源头约束：标题不接编号，实体名接命令。",
+    "covers": [
+      "game/cmd/",
+      "message/"
+    ]
+  },
+  {
+    "path": "tests/test_duel_text.py",
+    "description": "切磋组件的文本、撤回与战报可见性边界。",
+    "covers": [
+      "game/cmd/",
+      "game/core/location/",
+      "game/features/chuangjian_renwu/",
+      "game/features/qiecuo/",
+      "message/"
+    ]
+  },
+  {
+    "path": "tests/test_entry_routing.py",
+    "description": "分支/参数合规由玩法入口判定，命令层不再维护动作表。",
+    "covers": [
+      "game/core/character/",
+      "game/features/zongmen_cangjing/",
+      "game/features/zongmen_shengchan/"
+    ]
+  },
+  {
+    "path": "tests/test_exploration_group.py",
+    "description": "探险组队入口至少要把同行名单带进正式参战名单。",
+    "covers": [
+      "game/features/chuangjian_renwu/"
+    ]
+  },
+  {
+    "path": "tests/test_exploration_retention.py",
+    "description": "多批次探险：阵亡者留在队伍里。",
+    "covers": [
+      "game/core/combat/",
+      "game/core/exploration/"
+    ]
+  },
+  {
+    "path": "tests/test_exploration_text.py",
+    "description": "探险结算：有战报编号就给直接链接，历史仍走战报命令。",
+    "covers": [
+      "game/cmd/",
+      "game/core/exploration/"
+    ]
+  },
+  {
+    "path": "tests/test_formation_use.py",
+    "description": "test_formation_use",
+    "covers": [
+      "game/core/asset/",
+      "game/core/character/",
+      "game/core/database/",
+      "game/features/shiyong/"
+    ]
+  },
+  {
+    "path": "tests/test_generic_shop.py",
+    "description": "通用商店：池货架、类别动态与灵石存入。",
+    "covers": [
+      "game/core/asset/",
+      "game/core/character/",
+      "game/core/database/",
+      "game/core/trade/",
+      "game/features/presentation/"
+    ]
+  },
+  {
+    "path": "tests/test_identity_bridge.py",
+    "description": "框架身份端口与 MessageContext 的接线回归。",
+    "covers": [
+      "launch/"
+    ]
+  },
+  {
+    "path": "tests/test_jiezhi.py",
+    "description": "宗门芥子空间：任意地点进入、无坐标、离开归位。",
+    "covers": [
+      "game/core/character/"
+    ]
+  },
+  {
+    "path": "tests/test_jiezhi_nearby.py",
+    "description": "同空间不同入园点的人在附近只按空间判定。",
+    "covers": [
+      "game/core/character/"
+    ]
+  },
+  {
+    "path": "tests/test_jiezhi_team.py",
+    "description": "队伍整队进入宗门空间：同宗进入，外宗/无宗落到开辟坐标。",
+    "covers": [
+      "game/core/character/"
+    ]
+  },
+  {
+    "path": "tests/test_position_buttons.py",
+    "description": "位置面板只按可用功能出按钮：普通地点有采药/采矿，特殊地点没有。",
+    "covers": [
+      "game/core/world/"
+    ]
+  },
+  {
+    "path": "tests/test_prepared_status.py",
+    "description": "战前状态（战丹与长期伤势）必须真正跑得起来。",
+    "covers": [
+      "game/app.py",
+      "game/core/combat/"
+    ]
+  },
+  {
+    "path": "tests/test_qq_ws_runtime.py",
+    "description": "QQ WebSocket 运行时的重连/鉴权回归。",
+    "covers": [
+      "launch/"
+    ]
+  },
+  {
+    "path": "tests/test_report_sections.py",
+    "description": "战报三栏：个人/组队/宗门组队，每栏只留最近五条。",
+    "covers": [
+      "game/features/zhanbao/"
+    ]
+  },
+  {
+    "path": "tests/test_retreat_soul.py",
+    "description": "闭关恢复神魂，并把伤势拆成可查看的一行一个。",
+    "covers": [
+      "game/cmd/",
+      "game/core/character/",
+      "game/core/database/",
+      "game/core/growth/",
+      "game/core/retreat/",
+      "message/"
+    ]
+  },
+  {
+    "path": "tests/test_sect_crafting.py",
+    "description": "宗门炼制：个人灵石、成品入万珍殿、贡献按实付÷200。",
+    "covers": [
+      "game/core/asset/",
+      "game/core/character/",
+      "game/core/database/",
+      "game/core/sect_assets/"
+    ]
+  },
+  {
+    "path": "tests/test_sect_park.py",
+    "description": "宗门不再依赖宗门园区坐标；空间建筑在芥子空间内使用。",
+    "covers": [
+      "game/core/character/"
+    ]
+  },
+  {
+    "path": "tests/test_sect_production_leader.py",
+    "description": "灵脉产出只给宗主个人，不给宗门仓库。",
+    "covers": [
+      "game/core/character/"
+    ]
+  },
+  {
+    "path": "tests/test_sect_war_atomic.py",
+    "description": "宗门战不再需要押注，约战只写战书。",
+    "covers": [
+      "game/core/character/"
+    ]
+  },
+  {
+    "path": "tests/test_sect_war_formation_e2e.py",
+    "description": "test_sect_war_formation_e2e",
+    "covers": [
+      "game/core/asset/",
+      "game/core/character/",
+      "game/core/database/",
+      "game/features/shiyong/"
+    ]
+  },
+  {
+    "path": "tests/test_space_guard.py",
+    "description": "宗门建筑命令在空间外自动进入空间。",
+    "covers": [
+      "game/app.py",
+      "game/cmd/",
+      "game/core/character/",
+      "launch/"
+    ]
+  },
+  {
+    "path": "tests/test_target_branches.py",
+    "description": "test_target_branches",
+    "covers": [
+      "game/core/combat/"
+    ]
+  },
+  {
+    "path": "tests/test_travel_idempotency.py",
+    "description": "行路请求重试必须回放，不重新规划、不撞“已在此处”。",
+    "covers": [
+      "game/core/character/",
+      "game/core/database/",
+      "game/core/player_state/",
+      "game/features/xinglu/"
+    ]
+  },
+  {
+    "path": "tests/test_trigger_budget_semantics.py",
+    "description": "触发预算字段的术语契约：行动不是回合，每次行动不是持有者自己的行动。",
+    "covers": [
+      "data/"
+    ]
+  },
+  {
+    "path": "tests/test_use_command.py",
+    "description": "test_use_command",
+    "covers": [
+      "game/core/asset/",
+      "game/core/character/",
+      "game/core/database/"
+    ]
+  },
+  {
+    "path": "tests/test_use_gateway.py",
+    "description": "test_use_gateway",
+    "covers": [
+      "game/core/asset/",
+      "game/core/character/",
+      "game/core/database/",
+      "game/features/shiyong/"
+    ]
+  },
+  {
+    "path": "tests/test_view_grades.py",
+    "description": "查看页的品级算值与逐品级展示。",
+    "covers": [
+      "game/cmd/",
+      "game/features/chakan_wupin/"
+    ]
+  },
+  {
+    "path": "tests/test_web_tools.py",
+    "description": "网页工具入口：全部工具页、行内链接与全局开关。",
+    "covers": [
+      "game/cmd/",
+      "launch/",
+      "message/"
+    ]
+  },
+  {
+    "path": "tests/test_xuemai_succession.py",
+    "description": "传位重试必须回放原回执，不能按新壳再算一代。",
+    "covers": [
+      "game/core/character/",
+      "game/core/database/"
+    ]
+  }
+]
