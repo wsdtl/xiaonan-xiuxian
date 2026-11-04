@@ -194,14 +194,14 @@ class CompanionInteractionFeature:
         self._require_initialized()
         definition = self._resolve_companion(companion)
         return await self._view(
-            user_id, definition.companion_id, require_interactable=False
+            user_id, definition.companion_id
         )
 
     async def converse(self, user_id: str, companion: str) -> CompanionConversation:
         self._require_initialized()
         definition = self._resolve_companion(companion)
         view = await self._view(
-            user_id, definition.companion_id, require_interactable=True
+            user_id, definition.companion_id
         )
         return CompanionConversation(view, self._choice(definition.dialogue.daily))
 
@@ -230,7 +230,6 @@ class CompanionInteractionFeature:
         view = await self._view(
             request.user_id,
             definition.companion_id,
-            require_interactable=True,
         )
         item = self._resolve_item(request.item)
         preference = (
@@ -357,7 +356,6 @@ class CompanionInteractionFeature:
             current = await self._view(
                 request.user_id,
                 definition.companion_id,
-                require_interactable=False,
             )
             return CompanionGiftResult(
                 current,
@@ -382,7 +380,6 @@ class CompanionInteractionFeature:
         current = await self._view(
             request.user_id,
             definition.companion_id,
-            require_interactable=False,
         )
         return CompanionGiftResult(
             current,
@@ -418,8 +415,6 @@ class CompanionInteractionFeature:
         self._require_initialized()
         definition = self._resolve_companion(request.companion)
         await self._ensure_accessible(request.user_id, definition.companion_id)
-        if not definition.interactable:
-            raise CompanionAccessError(f"{definition.name}当前不可交互")
         profile = await self._character.profile(request.user_id)
         try:
             plan = await self._companion.plan_invitation(
@@ -434,7 +429,6 @@ class CompanionInteractionFeature:
             view = await self._view(
                 request.user_id,
                 definition.companion_id,
-                require_interactable=False,
             )
             return CompanionInvitationResult(
                 view,
@@ -459,7 +453,6 @@ class CompanionInteractionFeature:
         view = await self._view(
             request.user_id,
             definition.companion_id,
-            require_interactable=False,
         )
         return CompanionInvitationResult(
             view,
@@ -540,13 +533,9 @@ class CompanionInteractionFeature:
         self,
         user_id: str,
         companion_id: str,
-        *,
-        require_interactable: bool,
     ) -> CompanionView:
         definition = self._companion.definition(companion_id)
         await self._ensure_accessible(user_id, definition.companion_id)
-        if require_interactable and not definition.interactable:
-            raise CompanionAccessError(f"{definition.name}当前不可交互")
         relation = await self._companion.relation(user_id, definition.companion_id)
         active = await self._companion.active(user_id)
         profile = await self._character.profile(user_id)
@@ -554,8 +543,7 @@ class CompanionInteractionFeature:
             bool(relation.first_invited_at) or profile.gender != definition.gender
         )
         can_invite = (
-            definition.interactable
-            and relation.current_affection
+relation.current_affection
             >= self._companion.rules().invitation_affection
             and active is None
             and first_gender_allowed
@@ -593,8 +581,7 @@ class CompanionInteractionFeature:
                 entry.is_active or place.location_name == definition.location_name
             )
             can_invite = (
-                definition.interactable
-                and relation.current_affection >= invitation
+relation.current_affection >= invitation
                 and active is None
                 and first_gender_allowed
                 and at_location

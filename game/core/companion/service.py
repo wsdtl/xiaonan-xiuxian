@@ -175,12 +175,10 @@ class CompanionService:
                     definition.companion_id,
                     definition.name,
                     definition.gender,
-                    definition.title,
                     definition.description,
                     definition.realm_id,
                     definition.realm_name,
                     definition.level,
-                    definition.interactable,
                 )
             )
         self._definitions = MappingProxyType(definitions)
@@ -1569,7 +1567,6 @@ class CompanionService:
         )
         if len(matches) != 1:
             raise JsonDataError(f"道侣 {companion_id} 的等级无法唯一归属境界")
-        identity = _mapping(value.get("身份"), f"道侣 {companion_id}.身份")
         join = _mapping(value.get("结交"), f"道侣 {companion_id}.结交")
         favorite_pools = tuple(
             _text(raw, f"道侣 {companion_id}.结交.灵植池")
@@ -1671,21 +1668,18 @@ class CompanionService:
             _text(value.get("名称"), f"道侣 {companion_id}.名称"),
             _text(value.get("性别"), f"道侣 {companion_id}.性别"),
             _text(value.get("种族"), f"道侣 {companion_id}.种族"),
-            _text(identity.get("称号"), f"道侣 {companion_id}.身份.称号"),
-            _text(identity.get("立场"), f"道侣 {companion_id}.身份.立场"),
             _text(value.get("说明"), f"道侣 {companion_id}.说明"),
             location_name,
             realm_id,
             realm_name,
             level,
-            _bool(identity.get("可交互"), f"道侣 {companion_id}.身份.可交互"),
             favorite_pools,
             favorite_items,
             acceptable_pools,
             acceptable_items,
             reward,
             CompanionDialogue(
-                _text_sequence(identity.get("话语"), "道侣.身份.话语"),
+                _text_sequence(join.get("日常话语"), "道侣.结交.日常话语"),
                 _text(join.get("喜好话语"), "道侣.结交.喜好话语"),
                 _text_sequence(join.get("收礼话语"), "道侣.结交.收礼话语"),
                 _text_sequence(join.get("婉拒话语"), "道侣.结交.婉拒话语"),

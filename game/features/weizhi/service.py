@@ -419,12 +419,10 @@ class PositionFeature:
             definition.companion_id,
             definition.name,
             definition.gender,
-            definition.title,
             definition.description,
             definition.realm_id,
             definition.realm_name,
             definition.level,
-            definition.interactable,
         )
 
     async def inspect_companion(self, user_id: str, companion_id: str) -> CompanionView | None:

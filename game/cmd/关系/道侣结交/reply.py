@@ -50,7 +50,6 @@ def view(copy: CompanionCopy, value: CompanionView, actions: tuple[CommandAction
 
         .section(text(copy, "查看", "身份"), icon=copy.icons["身份"])
         .row(
-            (text(copy, "查看", "称号"), definition.title),
             (text(copy, "查看", "性别"), definition.gender),
         )
         .row(

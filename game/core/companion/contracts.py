@@ -86,14 +86,11 @@ class CompanionDefinition:
     name: str
     gender: str
     race: str
-    title: str
-    stance: str
     description: str
     location_name: str
     realm_id: str
     realm_name: str
     level: int
-    interactable: bool
     favorite_pool_names: tuple[str, ...]
     favorite_item_ids: frozenset[str]
     acceptable_pool_names: tuple[str, ...]
@@ -113,12 +110,10 @@ class LocalCultivator:
     companion_id: str
     name: str
     gender: str
-    title: str
     description: str
     realm_id: str
     realm_name: str
     level: int
-    interactable: bool
 
 
 @dataclass(frozen=True)
