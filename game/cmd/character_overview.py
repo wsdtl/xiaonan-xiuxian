@@ -119,7 +119,9 @@ def overview(
     character = result.character
     attributes = dict(character.attributes)
     builder = M.document()
-    avatar = static_path("avatars", "player", f"{character.user_id}.png")
+    avatar = static_path("avatars", "player", f"{character.user_id}-96.png")
+    if not avatar.is_file():
+        avatar = static_path("avatars", "player", f"{character.user_id}.png")
     if avatar.is_file():
         builder.image(
             public_url("static", "avatars", "player", avatar.name),
@@ -127,7 +129,7 @@ def overview(
         )
     elif character.user_id.isdigit():
         builder.image(
-            f"https://q.qlogo.cn/g?b=qq&nk={character.user_id}&s=640",
+            f"https://q.qlogo.cn/g?b=qq&nk={character.user_id}&s=96",
             alt=character.name,
         )
     builder = (
@@ -265,10 +267,16 @@ def overview(
         )
     weapon = character.weapon
     builder.section("本命武器", icon="game.dagger")
-    builder.field("名称", weapon.name)
-    builder.row(("器阶", weapon.stage), ("等级", weapon.level))
-    builder.row(("攻击", _display_number(weapon.attack)), ("经验", weapon.experience))
-    builder.field("器律", f"{len(weapon.equipped_laws)}/{weapon.open_law_slots}")
+    builder.row(
+        ("名称", weapon.name),
+        ("器阶", weapon.stage),
+        ("等级", weapon.level),
+    )
+    builder.row(
+        ("攻击", _display_number(weapon.attack)),
+        ("经验", weapon.experience),
+        ("器律", f"{len(weapon.equipped_laws)}/{weapon.open_law_slots}"),
+    )
     for law in weapon.equipped_laws:
         builder.item(law.slot, M.command(law.name, f"查看 {law.name}"))
     builder.section("物资", icon="game.bag").row(
@@ -294,7 +302,9 @@ def companion(
     """道侣面板与人物面板同构：身份/资源/属性/修行构筑/本命武器。"""
 
     builder = M.document()
-    avatar = static_path("avatars", "companion", f"{view.companion_id}.png")
+    avatar = static_path("avatars", "companion", f"{view.companion_id}-96.png")
+    if not avatar.is_file():
+        avatar = static_path("avatars", "companion", f"{view.companion_id}.png")
     if avatar.is_file():
         builder.image(
             public_url("static", "avatars", "companion", avatar.name),
@@ -328,18 +338,17 @@ def companion(
                     parts.append(M.command(str(value), f"查看 {value}"))
                 builder.line(*parts)
     builder.section("本命武器", icon="game.dagger")
-    if view.weapon_name:
-        builder.field("名称", view.weapon_name)
     stage = str(getattr(cultivation, "weapon_stage", "") or "")
-    builder.row(("器阶", stage or "—"), ("等级", view.weapon_level))
+    laws = tuple(getattr(cultivation, "weapon_law_names", ()) or ())
+    builder.row(
+        ("名称", view.weapon_name or "无"),
+        ("器阶", stage or "—"),
+        ("等级", view.weapon_level),
+    )
     builder.row(
         ("攻击", f"{float(view.attributes.get('攻击', 0)):.1f}"),
         ("经验", view.weapon_experience),
-    )
-    laws = tuple(getattr(cultivation, "weapon_law_names", ()) or ())
-    builder.field(
-        "器律",
-        f"{len(laws)}/{int(getattr(cultivation, 'open_law_slots', 0) or 0)}",
+        ("器律", f"{len(laws)}/{int(getattr(cultivation, 'open_law_slots', 0) or 0)}"),
     )
     for slot, law_name in laws:
         builder.item(int(slot), M.command(str(law_name), f"查看 {law_name}"))
