@@ -155,7 +155,7 @@ a {
 
 .layout {
   display: block;
-  width: min(100%, 1320px);
+  width: min(100%, 1120px);
   min-height: 100dvh;
   margin: 0 auto;
 }
@@ -527,7 +527,7 @@ a {
   grid-template-columns: 140px minmax(0, 1fr);
   gap: clamp(18px, 2vw, 30px);
   align-items: center;
-  width: min(100%, 1040px);
+  width: min(100%, 960px);
   margin: 0 auto;
   padding: 22px 0 18px;
 }
@@ -2310,7 +2310,7 @@ a {
   .layout {
     display: flex;
     flex-direction: column;
-    width: min(100%, 1320px);
+    width: min(100%, 1120px);
     height: 100dvh;
     min-height: 0;
     overflow: hidden;
@@ -2728,10 +2728,10 @@ a {
 
   #cards .ability-card {
     flex: 0 0 auto;
-    grid-template-columns: 108px minmax(0, 1fr);
+    grid-template-columns: 126px minmax(0, 1fr);
     grid-template-rows: auto auto;
-    column-gap: 10px;
-    padding: 1px 0;
+    column-gap: 12px;
+    padding: 4px 0;
     min-height: 0;
     border-bottom: 1px solid var(--line-soft);
   }
@@ -2741,14 +2741,14 @@ a {
   }
 
   #cards .card-kind {
-    font-size: 7px;
+    font-size: 8px;
     white-space: nowrap;
   }
 
   #cards .ability-card h3 {
     margin: 0;
-    font-size: 12px;
-    line-height: 1.2;
+    font-size: 15px;
+    line-height: 1.25;
   }
 
   #cards .card-rulebox {
@@ -2757,9 +2757,10 @@ a {
     grid-column: 2;
     grid-row: 1 / span 2;
     margin: 0;
-    padding: 0;
+    padding: 0 0 0 14px;
     overflow: hidden;
     border: 0;
+    border-left: 1px solid var(--line-soft);
     background: transparent;
   }
 
@@ -2773,8 +2774,8 @@ a {
     overflow: hidden;
     color: var(--ink-soft);
     font-family: var(--serif);
-    font-size: 9px;
-    line-height: 1.15;
+    font-size: 10px;
+    line-height: 1.35;
     text-overflow: clip;
     white-space: nowrap;
   }
@@ -2852,8 +2853,8 @@ a {
 
 @media (min-width: 981px) {
   .hero {
-    grid-template-columns: 120px minmax(0, 1fr);
-    width: min(100%, 1040px);
+    grid-template-columns: 126px minmax(0, 1fr);
+    width: min(100%, 960px);
   }
 }
 
