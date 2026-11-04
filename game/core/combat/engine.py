@@ -776,6 +776,7 @@ class BattleEngine(AbilityRuntime):
         elif field == "本场死亡数":
             value = sum(1 for value in own_team if not value.alive)
         elif field == "当前回合数":
+            # 一次主行动就是一个回合；这里返回全场回合/行动序号。
             value = max(1, context.action_number)
         elif field == "当前形态":
             value = 1 if source.form != "本相" else 0
