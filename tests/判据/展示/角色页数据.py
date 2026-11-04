@@ -10,7 +10,12 @@
 import json
 import pathlib
 
-COVERS = ("static/character/",)
+from game.core.combat.card_text import render_body
+
+COVERS = (
+    "static/character/",
+    "game/core/combat/card_text.py",
+)
 ALWAYS = False
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -44,6 +49,20 @@ def test_character_page_primary_stats_include_soul_next_to_health() -> None:
             f"{variant['name']} 主数值顺序错误：{labels[:3]}"
         )
         assert len(labels) == len(set(labels)), f"{variant['name']} 属性重复：{labels}"
+
+
+def test_page_card_text_matches_render_body() -> None:
+    payload = _payload()
+    root = ROOT / "data/战斗/内容"
+    for section, cards in payload["sections"].items():
+        for card in cards:
+            matches = list((root / section).rglob(f"{card['number']}-*.json"))
+            assert len(matches) == 1, f"{section} {card['number']} 找不到唯一源卡"
+            source = json.loads(matches[0].read_text(encoding="utf-8"))
+            lines, _ = render_body(source)
+            cleaned = [str(line).strip() for line in lines if str(line).strip()]
+            assert card["ruleLines"] == cleaned, f"{card['name']} 页面正文与渲染器不一致"
+            assert card["description"] == source["说明"], f"{card['name']} 说明与源卡不一致"
 
 
 def test_character_page_has_eighteen_cards_with_rules() -> None:

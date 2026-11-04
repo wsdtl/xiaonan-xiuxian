@@ -124,6 +124,29 @@ def _validate_build(
             raise BuildContractError(f"{node_path}必须是对象")
         validator.validate_node(node, node_path)
         _validate_event_binding(node, node_path)
+    policy = contract.get("固定属性")
+    if isinstance(policy, Mapping):
+        fixed = [
+            node for node in abilities
+            if node.get("能力") == "固定属性加成"
+        ]
+        if bool(policy.get("必填")) and not fixed:
+            raise BuildContractError(f"{path}.能力必须包含固定属性加成")
+        allowed = set(str(value) for value in policy.get("允许") or ())
+        forbidden = set(str(value) for value in policy.get("禁止") or ())
+        for node in fixed:
+            attributes = node.get("属性")
+            if not isinstance(attributes, Mapping):
+                raise BuildContractError(f"{path}.固定属性必须是属性表")
+            names = set(str(key) for key in attributes)
+            if allowed and not names <= allowed:
+                raise BuildContractError(
+                    f"{path}.固定属性不被允许：" + "、".join(sorted(names - allowed))
+                )
+            if forbidden and names & forbidden:
+                raise BuildContractError(
+                    f"{path}.固定属性被禁止：" + "、".join(sorted(names & forbidden))
+                )
 
 
 def _validate_weight(
