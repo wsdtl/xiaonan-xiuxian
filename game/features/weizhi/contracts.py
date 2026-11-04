@@ -124,6 +124,7 @@ class CompanionView:
     weapon_level: int
     weapon_experience: int = 0
     race: str = ""
+    weapon_attack: float = 0.0
 
 @dataclass(frozen=True)
 class NearbyCultivatorView:

@@ -38,6 +38,7 @@ def test_companion_save_panel_has_avatar_and_final_attributes() -> None:
         weapon_name="雨弦",
         weapon_level=1,
         race="精灵族",
+        weapon_attack=20,
     )
     rendered = render_local_message(companion(view, "game.role"))
     content = str(getattr(rendered, "content", ""))
@@ -46,3 +47,4 @@ def test_companion_save_panel_has_avatar_and_final_attributes() -> None:
     assert "**资源**" not in content, "最终属性与资源栏应合并"
     for name in ("血气", "神魂", "精神", "攻击", "防御", "速度"):
         assert name in content
+    assert "攻击: 29" in content, "最终攻击没有把武器攻击算进去"

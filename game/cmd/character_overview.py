@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from message import DocumentBuilder, DocumentMessage, M
-
 from game.features.chakan_juese import CharacterOverviewResult
 from game.features.weizhi import CompanionView
+from message import DocumentBuilder, DocumentMessage, M
 
 from .actions import CommandAction, message_actions
 
@@ -21,16 +20,6 @@ _RESOURCE_MAX_ATTRIBUTE = {
 _RESOURCE_ORDER = ("血气", "神魂", "精神")
 _RESOURCE_TONE = {"血气": "health", "神魂": "spirit", "精神": "spirit"}
 _RESOURCE_CAPS = frozenset(_RESOURCE_MAX_ATTRIBUTE.values())
-_FINAL_ATTRIBUTES = (
-    "血气上限",
-    "神魂上限",
-    "精神上限",
-    "攻击",
-    "防御",
-    "速度",
-)
-
-
 def _final_attribute_fields(
     builder: DocumentBuilder,
     attributes: dict[str, int | float],
@@ -188,7 +177,8 @@ def overview(
     if dna:
         builder.section("血脉", icon="game.dna")
         builder.row(("DNA", dna))
-        if bool(getattr(unit, "lifespan_full", False)):
+        builder.row(("血脉", "、".join(bloodlines) if bloodlines else "未命中"))
+        if character.lifespan_full:
             # 寿元将尽：血脉失效，加成不再生效（补救的路是传位）。
             builder.row(("血脉", "寿元将尽·血脉失效"))
     # 意境：六条路各自记阶、道行共享；一条都没点过就整段不显示（不许出现空栏目）。
@@ -303,7 +293,9 @@ def companion(
         .row(("等级", view.level), ("经验", M.text(view.experience, tone="cultivation")))
         .section("最终属性", icon="game.swords")
     )
-    _final_attribute_fields(builder, dict(view.attributes), view.resources)
+    _final_attribute_fields(
+        builder, dict(view.attributes), view.resources, float(view.weapon_attack)
+    )
     names = getattr(cultivation, "cultivation_names", ()) or ()
     if names:
         for category, values in names:

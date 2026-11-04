@@ -470,6 +470,7 @@ class CompanionService:
             _state_bool(value.get("自动用药"), "道侣实例.自动用药"),
             _prepared_battle_medicine(value.get("待战战丹"), "道侣实例.待战战丹"),
             MappingProxyType(five_elements),
+            weapon_attack=self._forging.weapon_attack(weapon_level),
         )
 
     async def active_instance(self, user_id: str) -> ActiveCompanionInstance:
@@ -614,6 +615,7 @@ class CompanionService:
             before.automatic_medicine,
             before.prepared_battle_medicine,
             before.five_elements,
+            weapon_attack=self._forging.weapon_attack(weapon.level_after),
         )
         return CompanionGrowthPlan(
             before.companion_id,
@@ -744,6 +746,7 @@ class CompanionService:
             before.automatic_medicine,
             before.prepared_battle_medicine,
             before.five_elements,
+            weapon_attack=before.weapon_attack,
         )
         return CompanionBreakthroughPlan(
             before.companion_id,
@@ -795,6 +798,7 @@ class CompanionService:
             before.automatic_medicine,
             before.prepared_battle_medicine,
             before.five_elements,
+            weapon_attack=before.weapon_attack,
         )
         return CompanionLawPlan(
             before.companion_id,
@@ -1473,6 +1477,7 @@ class CompanionService:
             self.rules().automatic_medicine_default,
             None,
             MappingProxyType(generate_five_elements(self._five_element_rules, source)),
+            weapon_attack=self._forging.weapon_attack(definition.weapon_level),
         )
 
     def _initial_attributes(
