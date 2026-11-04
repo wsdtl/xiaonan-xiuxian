@@ -70,16 +70,23 @@
 
   var setAvatar = function (image, fallback, variant) {
     var wrap = image.parentElement;
+    var source = avatarUrl(variant);
     wrap.classList.remove("is-fallback");
-    image.hidden = false;
     image.alt = variant.name + "头像";
     image.referrerPolicy = "no-referrer";
+    fallback.textContent = String(variant.name || "?").slice(0, 1);
+    if (!source) {
+      wrap.classList.add("is-fallback");
+      image.hidden = true;
+      image.removeAttribute("src");
+      return;
+    }
+    image.hidden = false;
     image.onerror = function () {
       wrap.classList.add("is-fallback");
       image.hidden = true;
     };
-    image.src = avatarUrl(variant);
-    fallback.textContent = String(variant.name || "?").slice(0, 1);
+    image.src = source;
   };
 
   var statsHtml = function (stats) {
@@ -162,6 +169,7 @@
       ["等级", "Lv." + variant.level],
       ["构筑", data.build]
     ];
+    if (variant.preview) chips.push(["来源", "玩家预览"]);
     $("#hero-chips").innerHTML = chips
       .map(function (pair) {
         return '<span class="chip">' + escapeHtml(pair[0] + " · ") + "<b>" + escapeHtml(pair[1]) + "</b></span>";

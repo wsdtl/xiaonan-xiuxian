@@ -142,6 +142,49 @@ window.CHARACTER_DATA = {
   },
   "variants": [
     {
+      "kind": "玩家",
+      "id": "P-0001",
+      "name": "云中鹤",
+      "description": "云中鹤，散修。剑意未成，先学会在雨里站定。",
+      "race": "人族",
+      "gender": "男",
+      "level": 1,
+      "weapon": "青锋",
+      "build": "拾光余烬",
+      "avatar": "",
+      "avatarMode": "generated",
+      "preview": true,
+      "stats": [
+        {
+          "label": "血气上限",
+          "value": 100
+        },
+        {
+          "label": "精神上限",
+          "value": 80
+        },
+        {
+          "label": "攻击",
+          "value": 4
+        },
+        {
+          "label": "防御",
+          "value": 3
+        },
+        {
+          "label": "神魂上限",
+          "value": 100
+        }
+      ],
+      "fiveElements": {
+        "木": 30,
+        "火": 20,
+        "土": 20,
+        "金": 20,
+        "水": 10
+      }
+    },
+    {
       "kind": "道侣",
       "id": "500002",
       "name": "丽雅",

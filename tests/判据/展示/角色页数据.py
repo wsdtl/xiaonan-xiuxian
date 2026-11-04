@@ -25,10 +25,14 @@ def _payload() -> dict:
     return json.loads(match.group(1))
 
 
-def test_character_page_has_three_variants() -> None:
+def test_character_page_has_four_variants() -> None:
     variants = _payload()["variants"]
-    assert [variant["kind"] for variant in variants] == ["道侣", "道侣实例", "敌人"]
-    assert [variant["name"] for variant in variants] == ["丽雅", "丽雅", "敌·丽雅"]
+    assert [variant["kind"] for variant in variants] == ["玩家", "道侣", "道侣实例", "敌人"]
+    assert [variant["name"] for variant in variants] == ["云中鹤", "丽雅", "丽雅", "敌·丽雅"]
+    player = variants[0]
+    assert player["preview"] is True
+    assert player["avatarMode"] == "generated"
+    assert player["fiveElements"] == {"木": 30, "火": 20, "土": 20, "金": 20, "水": 10}
 
 
 def test_character_page_has_eighteen_cards() -> None:
@@ -48,7 +52,8 @@ def test_character_page_has_eighteen_cards() -> None:
 
 def test_five_elements_only_on_instance() -> None:
     variants = _payload()["variants"]
-    static, instance, enemy = variants
+    player, static, instance, enemy = variants
+    assert player["fiveElements"]
     assert "fiveElements" not in static
     assert static["fiveNote"] == "实例化后生成"
     assert "fiveElements" not in enemy
@@ -57,10 +62,13 @@ def test_five_elements_only_on_instance() -> None:
     assert set(five) == {"木", "火", "土", "金", "水"}
     assert abs(sum(five.values()) - 100) < 1e-6
     assert "fiveNote" not in instance
+    assert "fiveElements" in player
 
 
 def test_character_page_avatar_assets_exist() -> None:
     variants = _payload()["variants"]
     for variant in variants:
+        if variant.get("avatarMode") == "generated" and not variant.get("avatar"):
+            continue
         avatar = (DATA_FILE.parent / variant["avatar"]).resolve()
         assert avatar.is_file(), f"头像不存在：{avatar}"
