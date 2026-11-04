@@ -43,6 +43,7 @@ def test_character_page_primary_stats_include_soul_next_to_health() -> None:
         assert labels[:3] == ["血气上限", "神魂上限", "精神上限"], (
             f"{variant['name']} 主数值顺序错误：{labels[:3]}"
         )
+        assert len(labels) == len(set(labels)), f"{variant['name']} 属性重复：{labels}"
 
 
 def test_character_page_has_eighteen_cards_with_rules() -> None:

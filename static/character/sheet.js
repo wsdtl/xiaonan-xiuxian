@@ -108,13 +108,7 @@
     panel.hidden = !visible;
     if (!visible) return;
     $("#enemy-rows").innerHTML = rows([
-      ["等级区间", variant.levelRange ? variant.levelRange.join("–") : "未记录"],
       ["权重", variant.weight == null ? "未记录" : variant.weight],
-      ["角色规则", variant.roleRule || "未记录"],
-      ["种族", variant.race || "无"],
-      ["性别", variant.gender || "未记录"],
-      ["本命武器", variant.weapon || "无"],
-      ["构筑", variant.build || "无"],
       ["掉落", formatMap(variant.drops)],
       ["交锋所得", formatMap(variant.encounter)]
     ]);
@@ -129,11 +123,8 @@
     $("#name").textContent = variant.name;
     $("#description").textContent = variant.description;
     $("#meta").innerHTML = [
-      ["种族", variant.race || "无"],
-      ["性别", variant.gender || "未记录"],
-      ["等级", levelLabel(variant)],
-      ["构筑", variant.build || "无"],
-      ["本命武器", variant.weapon || "无"]
+      ["类型", variant.kind],
+      ["档案", "只读"]
     ].map(function (pair) {
       return "<span>" + esc(pair[0]) + " · <b>" + esc(pair[1]) + "</b></span>";
     }).join("");
@@ -164,6 +155,7 @@
     }).join("");
 
     $("#progress-rows").innerHTML = rows([
+      ["编号", variant.id],
       ["等级", levelLabel(variant)],
       ["种族", variant.race || "无"],
       ["性别", variant.gender || "未记录"],
@@ -172,9 +164,11 @@
       ["角色规则", variant.roleRule || "无"]
     ]);
 
-    $("#stats-rows").innerHTML = rows(stats.map(function (stat) {
+    var secondaryStats = stats.slice(3);
+    $("#stats-rows").innerHTML = rows(secondaryStats.map(function (stat) {
       return [stat.label, stat.value];
     }));
+    $("#stats-rows").closest(".panel").hidden = secondaryStats.length === 0;
     $("#root-note").textContent = variant.fiveNote || (variant.fiveElements ? "实例根性" : "未实例化");
     if (variant.fiveElements) {
       $("#root-values").innerHTML = ELEMENTS.map(function (element) {
