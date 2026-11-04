@@ -155,7 +155,7 @@ a {
 
 .layout {
   display: block;
-  width: min(100%, 1120px);
+  width: min(100%, 1280px);
   min-height: 100dvh;
   margin: 0 auto;
 }
@@ -527,7 +527,7 @@ a {
   grid-template-columns: 140px minmax(0, 1fr);
   gap: clamp(18px, 2vw, 30px);
   align-items: center;
-  width: min(100%, 960px);
+  width: min(100%, 1040px);
   margin: 0 auto;
   padding: 22px 0 18px;
 }
@@ -1379,7 +1379,7 @@ a {
   margin: 0 0 5px;
   color: var(--ink-soft);
   font-family: var(--serif);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.75;
   -webkit-line-clamp: unset;
 }
@@ -2310,7 +2310,7 @@ a {
   .layout {
     display: flex;
     flex-direction: column;
-    width: min(100%, 1120px);
+    width: min(100%, 1280px);
     height: 100dvh;
     min-height: 0;
     overflow: hidden;
@@ -2432,11 +2432,11 @@ a {
   }
 
   .radar-values span {
-    font-size: 7px;
+    font-size: 9px;
   }
 
   .radar-values span b {
-    font-size: 10px;
+    font-size: 12px;
   }
 
   .stats-strip {
@@ -2448,11 +2448,11 @@ a {
   }
 
   .stat-label {
-    font-size: 8px;
+    font-size: 10px;
   }
 
   .stat-value {
-    font-size: 20px;
+    font-size: 23px;
   }
 
   .growth-section {
@@ -2485,15 +2485,15 @@ a {
   }
 
   .growth-item span {
-    font-size: 8px;
+    font-size: 10px;
   }
 
   .growth-item b {
-    font-size: 11px;
+    font-size: 13px;
   }
 
   .growth-item small {
-    font-size: 7px;
+    font-size: 8px;
   }
 
   .enemy-meta {
@@ -2728,10 +2728,10 @@ a {
 
   #cards .ability-card {
     flex: 0 0 auto;
-    grid-template-columns: 126px minmax(0, 1fr);
+    grid-template-columns: 136px minmax(0, 1fr);
     grid-template-rows: auto auto;
     column-gap: 12px;
-    padding: 4px 0;
+    padding: 7px 0;
     min-height: 0;
     border-bottom: 1px solid var(--line-soft);
   }
@@ -2741,14 +2741,14 @@ a {
   }
 
   #cards .card-kind {
-    font-size: 8px;
+    font-size: 9px;
     white-space: nowrap;
   }
 
   #cards .ability-card h3 {
-    margin: 0;
-    font-size: 15px;
-    line-height: 1.25;
+    margin: 1px 0 0;
+    font-size: 17px;
+    line-height: 1.3;
   }
 
   #cards .card-rulebox {
@@ -2774,10 +2774,9 @@ a {
     overflow: hidden;
     color: var(--ink-soft);
     font-family: var(--serif);
-    font-size: 10px;
-    line-height: 1.35;
-    text-overflow: clip;
-    white-space: nowrap;
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: normal;
   }
 
   #cards .card-rules-full {
@@ -2853,8 +2852,8 @@ a {
 
 @media (min-width: 981px) {
   .hero {
-    grid-template-columns: 126px minmax(0, 1fr);
-    width: min(100%, 960px);
+    grid-template-columns: 136px minmax(0, 1fr);
+    width: min(100%, 1040px);
   }
 }
 
