@@ -14,6 +14,8 @@ import pytest
 
 import game.config as game_config_module
 from game import app
+from game.core.combat import expand_build_section
+from game.core.data import JsonDataService
 from launch.config import config as framework_config
 from launch.log import FILE_FORMAT, local_logger_id, logger
 
@@ -74,3 +76,12 @@ def services():
         yield value
     finally:
         value.core.database.close()
+
+
+@pytest.fixture(scope="session")
+def data_service() -> JsonDataService:
+    """正式 JSON 的只读快照；判据共用，不碰数据库。"""
+
+    service = JsonDataService(Path(__file__).resolve().parents[1] / "data")
+    service.initialize(expand=expand_build_section)
+    return service

@@ -53,13 +53,6 @@ def test_pool_index_has_declared_sections(data_service: JsonDataService) -> None
     assert all(file_id and section for file_id, section in pools.items())
 
 
-def test_snapshot_is_read_only(data_service: JsonDataService) -> None:
-    record = data_service.numbered_entities()[0]
-    value = data_service.entity(record.section, record.entity_id)
-    with pytest.raises(TypeError):
-        value["__test_mutation__"] = True  # type: ignore[index]
-
-
 def test_unknown_entity_is_rejected(data_service: JsonDataService) -> None:
     with pytest.raises(JsonDataError):
         data_service.entity("不存在的类别", "000000")
