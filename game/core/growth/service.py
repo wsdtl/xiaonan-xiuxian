@@ -321,7 +321,7 @@ class GrowthService:
         per_level = _mapping(level_growth.get("每级"), "修士修炼.等级成长.每级")
         expected_per_level = set(expected[:5])
         if set(per_level) != expected_per_level:
-            raise JsonDataError("等级成长.每级必须恰好覆盖五项固定基础属性")
+            raise JsonDataError("等级成长.每级必须恰好覆盖血气/神魂/精神/攻击/防御五项固定成长")
         if any(mechanisms[name] != "每级" for name in per_level):
             raise JsonDataError("等级成长.每级包含未声明为“每级”的属性")
         if mechanisms.get("速度") != "另计":

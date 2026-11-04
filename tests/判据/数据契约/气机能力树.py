@@ -58,3 +58,12 @@ def test_qiji_has_exactly_one_non_base_fixed_attribute() -> None:
         assert not set(attributes) & base, (
             f"{path} 气机不得包含基础属性：{sorted(set(attributes) & base)}"
         )
+
+
+def test_qiji_contract_forbids_six_base_attributes() -> None:
+    contract = json.loads(
+        (DATA_ROOT / "战斗/规则/构筑契约.json").read_text(encoding="utf-8")
+    )
+    assert contract["气机"]["固定属性"]["禁止"] == [
+        "血气上限", "神魂上限", "精神上限", "攻击", "防御", "速度"
+    ]

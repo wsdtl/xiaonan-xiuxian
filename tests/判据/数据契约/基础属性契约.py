@@ -5,7 +5,7 @@
 判什么：六项基础属性齐全；五项每级固定成长；速度是另计机制；页面不得丢项或伪造速度每级值。
 不判什么：不判具体数值平衡与战斗内速度上限。
 覆盖：见 COVERS。
-反例：把“属性成长.每级”误当成全部基础属性，导致速度被漏掉。
+反例：把“等级成长.每级”误当成全部基础属性，导致速度被漏掉。
 """
 import json
 import pathlib
@@ -14,6 +14,7 @@ COVERS = (
     "data/角色/规则/成长/",
     "game/core/growth/",
     "static/character/",
+    "tests/判据/清单.md",
 )
 ALWAYS = False
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -67,6 +68,35 @@ def test_page_keeps_all_six_base_attributes() -> None:
         else:
             assert speed.get("value") is None, variant["name"]
             assert speed["note"] == "另计", variant["name"]
+
+
+def test_criteria_list_count_is_current() -> None:
+    files = [
+        path
+        for path in (ROOT / "tests/判据").rglob("*.py")
+        if path.name != "__init__.py"
+    ]
+    text = (ROOT / "tests/判据/清单.md").read_text(encoding="utf-8")
+    assert f"共 {len(files)} 个判据" in text, "清单.md 未刷新"
+
+
+def test_legacy_growth_attribute_terms_are_gone() -> None:
+    roots = (
+        ROOT / "data/角色/说明.md",
+        ROOT / "data/战斗/规则",
+        ROOT / "static/character",
+        ROOT / "文档/设计",
+        ROOT / "文档/历史",
+    )
+    legacy = ("五项成长", "成长五属性", "成长属性", "属性成长", "不含速度", "五项基础属性")
+    for root in roots:
+        paths = [root] if root.is_file() else [
+            path for path in root.rglob("*") if path.suffix in {".md", ".html", ".js", ".json"}
+        ]
+        for path in paths:
+            text = path.read_text(encoding="utf-8")
+            for term in legacy:
+                assert term not in text, f"{path} 仍在使用旧名：{term}"
 
 
 def test_all_spirit_beasts_have_speed_growth() -> None:

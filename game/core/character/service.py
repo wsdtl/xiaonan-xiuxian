@@ -101,7 +101,7 @@ def _apply_growth_percentages(
     raw_growth: Mapping[str, float],
     percentages: Mapping[str, float],
 ) -> dict[str, float]:
-    """五项等级成长：各属性自己的百分比只乘自己的成长，再加基础值。"""
+    """血气/神魂/精神/攻击/防御五项等级成长：各属性自己的百分比只乘自己的成长。"""
 
     growth_base: dict[str, float] = {}
     for key, raw in raw_growth.items():

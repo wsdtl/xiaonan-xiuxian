@@ -52,3 +52,10 @@ def test_zhenyi_has_no_fixed_attributes() -> None:
             continue
         fixed = [ability for ability in card["能力"] if ability.get("能力") == "固定属性加成"]
         assert not fixed, f"{path} 真意不得携带固定属性"
+
+
+def test_zhenyi_contract_allows_no_fixed_attributes() -> None:
+    contract = json.loads(
+        (DATA_ROOT / "战斗/规则/构筑契约.json").read_text(encoding="utf-8")
+    )
+    assert contract["真意"]["固定属性"]["允许"] == []

@@ -3,7 +3,7 @@
 域：数据契约
 规则来源：game/core/data 的正式 JSON 契约与 data/ 的实际形状
 判什么：功法卡自带完整能力树，不按编号回查中间层，也不留词条表。
-边界：固定属性可选；存在时只能是血气/神魂/精神/攻击/防御五项。
+边界：固定属性可选；存在时只能是六项基础属性。
 不判什么：不判未列出的相邻规则、内容强度与文案风格；但本方向必须通过启动期构筑契约。
 覆盖：见 COVERS。
 反例：功法能力树出现中间层引用或词条表。
@@ -43,10 +43,10 @@ def test_gongfa_cards_carry_their_own_tree(data_service: JsonDataService) -> Non
         assert '"词条"' not in text, path
 
 
-def test_gongfa_fixed_attributes_are_base_five_only() -> None:
-    """功法固定属性可选；存在时不得越过基础五属性。"""
+def test_gongfa_fixed_attributes_are_base_six_only() -> None:
+    """功法固定属性可选；存在时必须落在六项基础属性内。"""
 
-    allowed = {"血气上限", "神魂上限", "精神上限", "攻击", "防御"}
+    allowed = {"血气上限", "神魂上限", "精神上限", "攻击", "防御", "速度"}
     for path in sorted((DATA_ROOT / "战斗/内容/功法").rglob("*.json")):
         card = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(card, dict) or "能力" not in card:
@@ -59,3 +59,12 @@ def test_gongfa_fixed_attributes_are_base_five_only() -> None:
             assert not set(attributes) - allowed, (
                 f"{path} 功法固定属性越界：{sorted(set(attributes) - allowed)}"
             )
+
+
+def test_gongfa_contract_allows_six_base_attributes() -> None:
+    contract = json.loads(
+        (DATA_ROOT / "战斗/规则/构筑契约.json").read_text(encoding="utf-8")
+    )
+    assert contract["功法"]["固定属性"]["允许"] == [
+        "血气上限", "神魂上限", "精神上限", "攻击", "防御", "速度"
+    ]
