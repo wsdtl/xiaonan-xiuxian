@@ -27,6 +27,14 @@ def _print_selection(items: list[selector.Criterion]) -> None:
 
 
 def _run_shard(paths: list[pathlib.Path]) -> tuple[int, str]:
+    temporary = ROOT / "_输出" / "临时"
+    temporary.mkdir(parents=True, exist_ok=True)
+    environment = os.environ.copy()
+    environment.update(
+        TEMP=str(temporary),
+        TMP=str(temporary),
+        TMPDIR=str(temporary),
+    )
     done = subprocess.run(
         [
             sys.executable,
@@ -37,9 +45,12 @@ def _run_shard(paths: list[pathlib.Path]) -> tuple[int, str]:
             "-q",
             "-p",
             "no:cacheprovider",
+            "-o",
+            "addopts=",
             *[str(path) for path in paths],
         ],
         cwd=ROOT,
+        env=environment,
         capture_output=True,
         text=True,
         encoding="utf-8",

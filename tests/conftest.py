@@ -20,6 +20,14 @@ from game.core.data import JsonDataService
 from launch.config import config as framework_config
 from launch.log import FILE_FORMAT, local_logger_id, logger
 
+_TEMP_ROOT = Path(__file__).resolve().parents[1] / "_输出" / "临时"
+_TEMP_ROOT.mkdir(parents=True, exist_ok=True)
+os.environ.update(
+    TEMP=str(_TEMP_ROOT),
+    TMP=str(_TEMP_ROOT),
+    TMPDIR=str(_TEMP_ROOT),
+)
+
 
 def _redirect_file_logs() -> None:
     """把 pytest 的文件日志挪到 _输出，别污染线上 runserver.log。"""
