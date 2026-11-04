@@ -2,8 +2,8 @@
 
 域：查看
 规则来源：人物/道侣存档的消息面板
-判什么：道侣存档有头像，且最终六项属性直接列出；不是只列攻击/防御/速度。
-不判什么：不判具体头像像素、不判其他面板字段。
+判什么：道侣存档的最终属性与资源合并，六项直接列出；不是只列攻击/防御/速度。
+不判什么：不判头像、不判其他面板字段。
 覆盖：见 COVERS。
 反例：存档没有头像，或最终属性被拆成基础值+成长让玩家自己加。
 """
@@ -41,7 +41,6 @@ def test_companion_save_panel_has_avatar_and_final_attributes() -> None:
     )
     rendered = render_local_message(companion(view, "game.role"))
     content = str(getattr(rendered, "content", ""))
-    assert "![丽雅](" in content
     assert "最终属性" in content
     assert "**资源**" not in content, "最终属性与资源栏应合并"
     for name in ("血气", "神魂", "精神", "攻击", "防御", "速度"):

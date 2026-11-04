@@ -6,8 +6,6 @@ from collections.abc import Sequence
 
 from message import DocumentBuilder, DocumentMessage, M
 
-from launch.paths import public_url, static_path
-
 from game.features.chakan_juese import CharacterOverviewResult
 from game.features.weizhi import CompanionView
 
@@ -37,6 +35,7 @@ def _final_attribute_fields(
     builder: DocumentBuilder,
     attributes: dict[str, int | float],
     resources: tuple[tuple[str, int | float], ...] | dict[str, int | float],
+    attack_bonus: float = 0.0,
 ) -> None:
     """最终属性：血/魂/精合并当前值，攻/防/速直接列最终值。"""
 
@@ -59,7 +58,13 @@ def _final_attribute_fields(
             ),
         )
     basic = tuple(
-        (name, _display_stat(name, attributes[name]))
+        (
+            name,
+            _display_stat(
+                name,
+                float(attributes[name]) + (float(attack_bonus) if name == "攻击" else 0.0),
+            ),
+        )
         for name in ("攻击", "防御", "速度")
         if name in attributes
     )
@@ -118,22 +123,9 @@ def overview(
 ) -> DocumentMessage:
     character = result.character
     attributes = dict(character.attributes)
-    builder = M.document()
-    avatar = static_path("avatars", "player", f"{character.user_id}-96.png")
-    if not avatar.is_file():
-        avatar = static_path("avatars", "player", f"{character.user_id}.png")
-    if avatar.is_file():
-        builder.image(
-            public_url("static", "avatars", "player", avatar.name),
-            alt=character.name,
-        )
-    elif character.user_id.isdigit():
-        builder.image(
-            f"https://q.qlogo.cn/g?b=qq&nk={character.user_id}&s=96",
-            alt=character.name,
-        )
     builder = (
-        builder.section("身份", icon="game.role")
+        M.document()
+        .section("身份", icon="game.role")
         .row(
             ("性别", character.gender),
             (
@@ -189,7 +181,9 @@ def overview(
         )
         .section("最终属性", icon="game.swords")
     )
-    _final_attribute_fields(builder, attributes, character.resources)
+    _final_attribute_fields(
+        builder, attributes, character.resources, float(character.weapon.attack)
+    )
     # 血脉：DNA 与命中的血脉。没取到就不显示这一段（不许出现空栏目）。
     if dna:
         builder.section("血脉", icon="game.dna")
@@ -270,10 +264,9 @@ def overview(
     builder.row(
         ("名称", weapon.name),
         ("器阶", weapon.stage),
-        ("等级", weapon.level),
     )
     builder.row(
-        ("攻击", _display_number(weapon.attack)),
+        ("等级", weapon.level),
         ("经验", weapon.experience),
         ("器律", f"{len(weapon.equipped_laws)}/{weapon.open_law_slots}"),
     )
@@ -301,17 +294,9 @@ def companion(
 ) -> DocumentMessage:
     """道侣面板与人物面板同构：身份/资源/属性/修行构筑/本命武器。"""
 
-    builder = M.document()
-    avatar = static_path("avatars", "companion", f"{view.companion_id}-96.png")
-    if not avatar.is_file():
-        avatar = static_path("avatars", "companion", f"{view.companion_id}.png")
-    if avatar.is_file():
-        builder.image(
-            public_url("static", "avatars", "companion", avatar.name),
-            alt=view.name,
-        )
     builder = (
-        builder.section("身份", icon="game.role")
+        M.document()
+        .section("身份", icon="game.role")
         .row(
             ("道侣", view.name),
             (
@@ -343,10 +328,9 @@ def companion(
     builder.row(
         ("名称", view.weapon_name or "无"),
         ("器阶", stage or "—"),
-        ("等级", view.weapon_level),
     )
     builder.row(
-        ("攻击", f"{float(view.attributes.get('攻击', 0)):.1f}"),
+        ("等级", view.weapon_level),
         ("经验", view.weapon_experience),
         ("器律", f"{len(laws)}/{int(getattr(cultivation, 'open_law_slots', 0) or 0)}"),
     )
