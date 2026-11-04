@@ -101,7 +101,7 @@ def test_companion_roster_only_lists_invited(services) -> None:
         services.features.daolv_jiejiao.copy(), views
     )
     text = render_plain_text(message.document)
-    assert "陆清和" in text
+    assert "占位道侣001" in text
     assert "同行" in text
 
 COVERS = (
@@ -110,5 +110,6 @@ COVERS = (
     "game/core/database/",
     "game/features/daolv_shiyong/",
     "message/",
+    "data/世界/内容/人物/",
 )
 ALWAYS = False
