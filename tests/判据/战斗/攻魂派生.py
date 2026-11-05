@@ -15,7 +15,7 @@ COVERS = ("game/core/character/", "game/core/combat/")
 ALWAYS = False
 
 
-def test_attack_and_soul_ratio(services) -> None:
+def test_attack_and_soul_ratio(services, data_service) -> None:
     user_id = "ratio-a"
     asyncio.run(
         services.core.character.create(
@@ -26,5 +26,7 @@ def test_attack_and_soul_ratio(services) -> None:
     assert spec.attributes["力量"] == 5
     assert spec.attack_ratio == 0.6
     assert spec.soul_ratio == 0.6
-    assert spec.attributes["暴击率"] == 1.2
-    assert spec.attributes["穿透"] == 1.2
+    weapon = data_service.entity("武器", "710001")
+    nonbase = weapon["六项非基础"]
+    assert spec.attributes["暴击率"] == nonbase["暴击率"] * 1.2
+    assert spec.attributes["穿透"] == nonbase["穿透"] * 1.2
