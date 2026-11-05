@@ -19,6 +19,7 @@ import copy
 import math
 import random
 import re
+import uuid
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import TYPE_CHECKING
@@ -207,8 +208,7 @@ class CharacterService:
         medicine_auto = _mapping(medicine_rules.get("自动用药"), "服丹.自动用药")
         self._role_rule = role_rule
         self._coverable = frozenset(
-            str(value)
-            for value in (self._role_rule.get("属性覆盖白名单") or ())
+            {"力量", "气血上限", "神魂上限", "精神上限", "防御", "速度"}
         )
         self._gender_values = _strings(genders)
         self._grade_values = frozenset(
@@ -636,7 +636,17 @@ class CharacterService:
         if profile is None or profile.user_id != normalized:
             profile = await self.profile(user_id)
         attributes = dict(profile.attributes)
+        attributes.setdefault("血气上限", attributes.get("气血上限", 1))
         resources = dict(profile.resources)
+        weapon = self._data.entity("武器", profile.weapon.content_id)
+        coefficients = _mapping(
+            weapon.get("攻魂系数"), f"武器 {profile.weapon.content_id}.攻魂系数"
+        )
+        race = self._races.get(profile.race, {})
+        affinity = _mapping(race.get("武器适配") or {}, f"种族 {profile.race}.武器适配")
+        affinity_value = float(affinity.get(profile.weapon.content_id, 1.0))
+        attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
+        soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
         # 意境：归属为「参战者属性」的项要先并进属性（开局上限与初始值只认属性），其余走状态修正。
         (
             weapon_attack,
@@ -685,6 +695,8 @@ class CharacterService:
             level=profile.level,
             combatant_type=profile.character_type,
             weapon_attack=weapon_attack,
+            attack_ratio=attack_ratio,
+            soul_ratio=soul_ratio,
             build=build,
             health=float(resources.get("血气", attributes.get("血气上限", 0))),
             spirit=float(resources.get("精神", attributes.get("精神上限", 0))),
@@ -783,7 +795,8 @@ class CharacterService:
             normalized_user_id
         )
         character = dict(_state_mapping(character_snapshot.value, "character/main"))
-        weapon = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
+        weapon_state = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
+        weapon = _mutable_equipped_weapon(weapon_state)
         try:
             cultivator_advance = self._growth.advance_cultivator(
                 level=_state_positive_int(character.get("等级"), "人物.等级"),
@@ -832,7 +845,7 @@ class CharacterService:
                     normalized_user_id,
                     "weapon",
                     "main",
-                    weapon,
+                    weapon_state,
                     weapon_snapshot.version,
                 ),
             ),
@@ -1166,7 +1179,8 @@ class CharacterService:
             normalized_user_id
         )
         character = dict(_state_mapping(character_snapshot.value, "character/main"))
-        weapon = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
+        weapon_state = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
+        weapon = _mutable_equipped_weapon(weapon_state)
         attributes = _state_mapping(character.get("属性"), "人物.属性")
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
         health_after = bounded_number(health, attributes.get("血气上限"), "战后血气")
@@ -1206,7 +1220,7 @@ class CharacterService:
                     normalized_user_id,
                     "weapon",
                     "main",
-                    weapon,
+                    weapon_state,
                     weapon_snapshot.version,
                 ),
             )
@@ -1234,7 +1248,8 @@ class CharacterService:
             normalized_user_id
         )
         character = dict(_state_mapping(character_snapshot.value, "character/main"))
-        weapon = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
+        weapon_state = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
+        weapon = _mutable_equipped_weapon(weapon_state)
         attributes = _state_mapping(character.get("属性"), "人物.属性")
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
         health_change = _number(health_delta, "战后血气变化")
@@ -1284,7 +1299,7 @@ class CharacterService:
                     normalized_user_id,
                     "weapon",
                     "main",
-                    weapon,
+                    weapon_state,
                     weapon_snapshot.version,
                 ),
             )
@@ -1520,7 +1535,7 @@ class CharacterService:
 
         normalized_user_id = _required_user_id(user_id)
         normalized_category = str(category or "").strip()
-        if normalized_category not in {"功法", "真意", "气机"}:
+        if normalized_category not in {"功法", "真意"}:
             raise CharacterCultivationError("人物只能装配功法、真意或气机")
         if isinstance(slot, bool) or not isinstance(slot, int) or slot < 1:
             raise CharacterCultivationError("修行槽位必须是正整数")
@@ -1926,6 +1941,121 @@ class CharacterService:
             ),
         )
 
+    async def plan_weapon_purchase(
+        self, user_id: str, *, content_id: str, stage: str = "凡器"
+    ) -> tuple[str, StateMutation, int]:
+        """生成一把新武器实例并入当前装备容器；返回 uid、变更、实例总数。"""
+
+        normalized_user_id = _required_user_id(user_id)
+        weapon = self._data.entity("武器", str(content_id or "").strip())
+        stage_name = self._forging.stage_by_name(stage).name
+        snapshot = await self._database.get(
+            StateAddress(normalized_user_id, "weapon", "main")
+        )
+        if snapshot is None:
+            raise CharacterStateError("人物缺少武器状态")
+        state = dict(_state_mapping(snapshot.value, "weapon/main"))
+        instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
+        uid = f"weapon-{uuid.uuid4().hex[:16]}"
+        instances[uid] = {
+            "唯一编号": uid,
+            "编号": _text(weapon.get("编号"), "武器.编号"),
+            "名称": _text(weapon.get("名称"), "武器.名称"),
+            "等级": 1,
+            "经验": 0,
+            "器阶": stage_name,
+            "器律": [],
+        }
+        state["实例"] = instances
+        if not state.get("装备"):
+            state["装备"] = uid
+        return (
+            uid,
+            StateMutation(
+                normalized_user_id,
+                "weapon",
+                "main",
+                state,
+                snapshot.version,
+            ),
+            len(instances),
+        )
+
+    async def weapon_instances(self, user_id: str) -> tuple[Mapping[str, object], ...]:
+        """当前人物持有的全部武器实例。"""
+
+        normalized_user_id = _required_user_id(user_id)
+        snapshot = await self._database.get(
+            StateAddress(normalized_user_id, "weapon", "main")
+        )
+        if snapshot is None:
+            raise CharacterStateError("人物缺少武器状态")
+        state = _state_mapping(snapshot.value, "weapon/main")
+        instances = _state_mapping(state.get("实例"), "武器.实例")
+        return tuple(
+            dict(_state_mapping(value, f"武器.实例.{uid}"))
+            for uid, value in sorted(instances.items())
+        )
+
+    async def plan_weapon_equip(
+        self, user_id: str, *, weapon_uid: str
+    ) -> StateMutation:
+        """切换当前装备武器；不改变武器实例本身。"""
+
+        normalized_user_id = _required_user_id(user_id)
+        snapshot = await self._database.get(
+            StateAddress(normalized_user_id, "weapon", "main")
+        )
+        if snapshot is None:
+            raise CharacterStateError("人物缺少武器状态")
+        state = dict(_state_mapping(snapshot.value, "weapon/main"))
+        instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
+        uid = _text(weapon_uid, "武器.装备")
+        if uid not in instances:
+            raise CharacterStateError(f"武器实例不存在：{uid}")
+        state["装备"] = uid
+        return StateMutation(
+            normalized_user_id, "weapon", "main", state, snapshot.version
+        )
+
+    async def plan_weapon_transfer(
+        self, from_user: str, to_user: str, *, weapon_uid: str
+    ) -> tuple[StateMutation, StateMutation]:
+        """把武器实例整把转给另一个玩家；等级/器阶/器律原样带走。"""
+
+        source_id = _required_user_id(from_user)
+        target_id = _required_user_id(to_user)
+        if source_id == target_id:
+            raise CharacterStateError("不能把武器转给自己")
+        source_snapshot = await self._database.get(
+            StateAddress(source_id, "weapon", "main")
+        )
+        target_snapshot = await self._database.get(
+            StateAddress(target_id, "weapon", "main")
+        )
+        if source_snapshot is None or target_snapshot is None:
+            raise CharacterStateError("双方都必须有武器状态")
+        source = dict(_state_mapping(source_snapshot.value, "weapon/main"))
+        target = dict(_state_mapping(target_snapshot.value, "weapon/main"))
+        source_instances = dict(_state_mapping(source.get("实例"), "武器.实例"))
+        target_instances = dict(_state_mapping(target.get("实例"), "武器.实例"))
+        uid = _text(weapon_uid, "武器.装备")
+        if uid not in source_instances:
+            raise CharacterStateError(f"武器实例不存在：{uid}")
+        if uid in target_instances:
+            raise CharacterStateError(f"目标已有同一武器实例：{uid}")
+        target_instances[uid] = source_instances.pop(uid)
+        source["实例"] = source_instances
+        target["实例"] = target_instances
+        if source.get("装备") == uid:
+            source["装备"] = sorted(source_instances)[0] if source_instances else ""
+        if not target.get("装备"):
+            target["装备"] = uid
+        return (
+            StateMutation(source_id, "weapon", "main", source, source_snapshot.version),
+            StateMutation(target_id, "weapon", "main", target, target_snapshot.version),
+        )
+
     async def plan_weapon_law(
         self, user_id: str, *, law_id: str, slot: int
     ) -> CharacterLawPlan:
@@ -1943,14 +2073,15 @@ class CharacterService:
         )
         if snapshot is None:
             raise CharacterStateError("人物缺少本命武器状态")
-        weapon = dict(_state_mapping(snapshot.value, "weapon/main"))
-        level = _state_positive_int(weapon.get("等级"), "本命武器.等级")
-        open_slots = self._forging.weapon_stage(level).open_law_slots
+        weapon_state = dict(_state_mapping(snapshot.value, "weapon/main"))
+        weapon = _mutable_equipped_weapon(weapon_state)
+        stage_name = _state_text(weapon.get("器阶"), "武器.器阶")
+        open_slots = self._forging.stage_by_name(stage_name).open_law_slots
         if slot > open_slots:
-            raise CharacterCultivationError(f"当前本命武器只开放{open_slots}个器律孔")
-        if not self._forging.law_allowed(level, law_stage):
-            raise CharacterCultivationError("该器律的器阶高于当前本命武器")
-        laws = list(_state_law_slots(weapon.get("器律"), "本命武器.器律"))
+            raise CharacterCultivationError(f"当前武器只开放{open_slots}个器律孔")
+        if not self._forging.law_allowed_stage(stage_name, law_stage):
+            raise CharacterCultivationError("该器律的器阶高于当前武器")
+        laws = list(_state_law_slots(weapon.get("器律"), "武器.器律"))
         laws.extend([None] * (slot - len(laws)))
         replaced = laws[slot - 1]
         laws[slot - 1] = str(law.get("编号") or law_id)
@@ -1964,7 +2095,7 @@ class CharacterService:
                 normalized_user_id,
                 "weapon",
                 "main",
-                weapon,
+                weapon_state,
                 snapshot.version,
             ),
         )
@@ -2102,7 +2233,7 @@ class CharacterService:
     ) -> tuple[tuple[tuple[str, int], ...], tuple[EquippedContent, ...]]:
         slot_counts: list[tuple[str, int]] = []
         equipped: list[EquippedContent] = []
-        for category in ("功法", "真意", "气机"):
+        for category in ("功法", "真意"):
             raw_slots = cultivation.get(category)
             if not isinstance(raw_slots, Sequence) or isinstance(
                 raw_slots, (str, bytes)
@@ -2135,15 +2266,11 @@ class CharacterService:
                 )
         return tuple(slot_counts), tuple(equipped)
 
-    def _weapon_profile(self, weapon: Mapping[str, object]) -> WeaponProfile:
-        level = _state_positive_int(weapon.get("等级"), "本命武器.等级")
-        stage = self._forging.weapon_stage(level)
-        stage_name = stage.name
-        stored_stage = _state_text(weapon.get("器阶"), "本命武器.器阶")
-        if stored_stage != stage_name:
-            raise CharacterStateError(
-                f"本命武器器阶与等级不符：{stored_stage} != {stage_name}"
-            )
+    def _weapon_profile(self, state: Mapping[str, object]) -> WeaponProfile:
+        weapon = _equipped_weapon(state)
+        level = _state_positive_int(weapon.get("等级"), "武器.等级")
+        stored_stage = _state_text(weapon.get("器阶"), "武器.器阶")
+        stage = self._forging.stage_by_name(stored_stage)
         open_slots = stage.open_law_slots
         raw_laws = weapon.get("器律")
         if not isinstance(raw_laws, Sequence) or isinstance(raw_laws, (str, bytes)):
@@ -2160,14 +2287,16 @@ class CharacterService:
                 f"器律 {content_id}.名称",
             )
             equipped_laws.append(EquippedContent("器律", slot, content_id, name))
+        content_id = _state_text(weapon.get("编号"), "武器.编号")
         return WeaponProfile(
-            name=_state_text(weapon.get("名称"), "本命武器.名称"),
+            name=_state_text(weapon.get("名称"), "武器.名称"),
             level=level,
-            experience=_state_nonnegative_int(weapon.get("经验"), "本命武器.经验"),
-            attack=self._forging.weapon_attack(level),
-            stage=stage_name,
+            experience=_state_nonnegative_int(weapon.get("经验"), "武器.经验"),
+            attack=0.0,
+            stage=stage.name,
             open_law_slots=open_slots,
             equipped_laws=tuple(equipped_laws),
+            content_id=content_id,
         )
 
     def _validate_command(self, command: CharacterCreateCommand) -> None:
@@ -2211,24 +2340,13 @@ class CharacterService:
     def _character_state(
         self, command: CharacterCreateCommand, realm_id: str
     ) -> dict[str, object]:
-        overrides = _mapping(self._role_rule.get("属性覆盖"), "人物.json.属性覆盖")
-        unknown = set(overrides) - self._coverable
-        if unknown:
-            raise JsonDataError(
-                "人物.json.属性覆盖只能覆盖基础属性：" + "、".join(sorted(unknown))
-            )
-        missing = self._coverable - set(overrides)
-        if missing:
-            raise JsonDataError(
-                "人物.json.属性覆盖必须覆盖全部基础属性："
-                + "、".join(sorted(missing))
-            )
+        base = _mapping(self._role_rule.get("基础属性"), "人物.json.基础属性")
         attributes: dict[str, object] = {
             name: _mapping(raw, f"属性.{name}").get("默认值")
             for name, raw in self._attributes.items()
         }
-        attributes.update(materialize(overrides))
-        blood = _number(attributes.get("血气上限"), "血气上限")
+        attributes.update(base)
+        blood = _number(attributes.get("气血上限"), "气血上限")
         spirit = _number(attributes.get("精神上限"), "精神上限")
         soul = _number(attributes.get("神魂上限"), "神魂上限")
         source = random.Random(f"人物五行:{command.user_id}")
@@ -2258,21 +2376,26 @@ class CharacterService:
         slots = _mapping(self._role_rule.get("修行槽位"), "人物.json.修行槽位")
         return {
             category: [None] * _positive_int(slots.get(category), f"{category}槽位")
-            for category in ("功法", "真意", "气机")
+            for category in ("功法", "真意")
         }
 
     def _weapon_state(self, creation: Mapping[str, object]) -> dict[str, object]:
-        weapon_creation = _mapping(
-            creation.get("初始本命武器"), "人物.json.创建.初始本命武器"
-        )
-        level = self._forging.initial_weapon_level()
-        stage = self._forging.weapon_stage(level)
+        content_id = _text(creation.get("初始武器"), "人物.json.创建.初始武器")
+        weapon = self._data.entity("武器", content_id)
+        uid = f"weapon-{uuid.uuid4().hex[:16]}"
         return {
-            "名称": str(weapon_creation.get("名称") or "无名器胚"),
-            "等级": level,
-            "经验": 0,
-            "器阶": stage.name,
-            "器律": [],
+            "装备": uid,
+            "实例": {
+                uid: {
+                    "唯一编号": uid,
+                    "编号": content_id,
+                    "名称": _text(weapon.get("名称"), f"武器 {content_id}.名称"),
+                    "等级": 1,
+                    "经验": 0,
+                    "器阶": "凡器",
+                    "器律": [],
+                }
+            },
         }
 
     def _require_initialized(self) -> None:
@@ -2282,6 +2405,21 @@ class CharacterService:
 
 def _state_mapping(value: object, label: str) -> Mapping[str, object]:
     return mapping(value, label, error=CharacterStateError)
+
+
+def _equipped_weapon(state: Mapping[str, object]) -> Mapping[str, object]:
+    uid = _state_text(state.get("装备"), "武器.装备")
+    instances = _state_mapping(state.get("实例"), "武器.实例")
+    return _state_mapping(instances.get(uid), f"武器.实例.{uid}")
+
+
+def _mutable_equipped_weapon(state: dict[str, object]) -> dict[str, object]:
+    uid = _state_text(state.get("装备"), "武器.装备")
+    instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
+    weapon = dict(_state_mapping(instances.get(uid), f"武器.实例.{uid}"))
+    instances[uid] = weapon
+    state["实例"] = instances
+    return weapon
 
 
 def _clamp_life_resources(

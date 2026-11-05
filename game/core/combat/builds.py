@@ -1,8 +1,7 @@
-"""四类构筑来源各自的契约。
+"""两类修行卡各自的契约。
 
-功法、真意、气机、器律是四个不同的设计方向：功法走完整战斗循环，真意只承载
-被动规律，气机只提供固定属性倾向，器律锻在本命武器孔位上。它们不共享同一套
-形状，所以校验也必须分开，不能互相借用字段。
+功法走完整战斗循环，真意只承载被动规律；器律是武器孔位上的装备，
+不参与这两类卡的形状校验。
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from .schema import RuleSchemaValidator
 
 BUILD_CONTRACT_DATASET = "战斗规则"
 BUILD_CONTRACT_NAME = "构筑契约"
-BUILD_SECTIONS = ("功法", "真意", "气机", "器律")
+BUILD_SECTIONS = ("功法", "真意")
 
 
 class BuildContractError(ValueError):
@@ -34,7 +33,7 @@ def load_build_contracts(data: JsonDataService) -> dict[str, Mapping[str, Any]]:
     declared = set(str(key) for key in raw)
     if declared != set(BUILD_SECTIONS):
         raise BuildContractError(
-            "构筑契约必须正好声明功法、真意、气机、器律："
+            "构筑契约必须正好声明功法、真意："
             + "、".join(sorted(declared))
         )
     contracts: dict[str, Mapping[str, Any]] = {}

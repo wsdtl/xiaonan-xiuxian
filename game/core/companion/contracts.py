@@ -103,6 +103,7 @@ class CompanionDefinition:
     weapon_level: int
     weapon_experience: int
     weapon_laws: tuple[str | None, ...]
+    weapon_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -151,6 +152,7 @@ class CompanionInstance:
     prepared_battle_medicine: PreparedBattleMedicine | None
     five_elements: Mapping[str, float] = MappingProxyType({"木": 20, "火": 20, "土": 20, "金": 20, "水": 20})
     weapon_attack: float = 0.0
+    weapon_id: str = ""
 
 
 @dataclass(frozen=True)

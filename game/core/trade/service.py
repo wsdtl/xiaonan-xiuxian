@@ -7,7 +7,11 @@ from dataclasses import dataclass
 from math import ceil
 
 from game.core.asset import AssetService, AssetStateError, InventoryAdjustment
-from game.core.character import CharacterCultivationError, CharacterService
+from game.core.character import (
+    CharacterCultivationError,
+    CharacterService,
+    CharacterStateError,
+)
 from game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -216,6 +220,62 @@ class TradeService:
             raise TradeError(f"当前货架未找到唯一商品：{grade_id}{identifier}")
         product = matches[0]
         total_price = product.unit_price * command.quantity
+        if product.category == "武器":
+            try:
+                currency = await self._character.plan_spirit_stone_change(
+                    user_id, delta=-total_price
+                )
+                weapon_plans = [
+                    await self._character.plan_weapon_purchase(
+                        user_id, content_id=product.content_id
+                    )
+                    for _ in range(command.quantity)
+                ]
+                after = weapon_plans[-1][2]
+                receipt = await self._database.commit(
+                    TransactionCommand(
+                        user_id,
+                        request_id,
+                        "购买商品",
+                        currency.operations
+                        + tuple(plan[1] for plan in weapon_plans),
+                        {
+                            "地点": store.location_name,
+                            "请求标识": identifier,
+                            "请求品级": grade_id,
+                            "类别": product.category,
+                            "编号": product.content_id,
+                            "品级": product.grade_id,
+                            "数量": command.quantity,
+                            "单价": product.unit_price,
+                            "总价": total_price,
+                            "剩余灵石": currency.after,
+                            "存入位置": "武器库",
+                            "存入后数量": after,
+                        },
+                    )
+                )
+            except StateConflictError as exc:
+                raise TradeConflictError("人物灵石或武器库已经变化，请重试") from exc
+            except IdempotencyConflictError as exc:
+                raise TradeConflictError("请求编号已经用于其他操作") from exc
+            except (
+                AssetStateError,
+                CharacterCultivationError,
+                CharacterStateError,
+                JsonDataError,
+            ) as exc:
+                raise TradeError(str(exc)) from exc
+            return TradePurchaseResult(
+                store.location_name,
+                product,
+                command.quantity,
+                total_price,
+                currency.after,
+                after,
+                receipt.replayed,
+                delivery_before=max(0, after - command.quantity),
+            )
         try:
             currency = await self._character.plan_spirit_stone_change(
                 user_id, delta=-total_price
@@ -502,7 +562,7 @@ class _DeliveryPlan:
 def _delivery_for(category: str) -> str:
     """商品类别决定存入位置，不再由货架重复声明。"""
 
-    if category in {"真意", "气机"}:
+    if category in {"真意"}:
         return "修行资粮"
     if category == "器律":
         return "器藏"

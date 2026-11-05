@@ -18,6 +18,9 @@ class EnemyDrop:
     item_id: str
     grade_id: str
     quantity: int
+    weapon_id: str = ""
+    weapon_stage: str = ""
+    weapon_level: int = 1
 
 
 @dataclass(frozen=True)
@@ -25,6 +28,7 @@ class EnemyReward:
     spirit_stones: int
     weapon_experience: int
     drops: tuple[EnemyDrop, ...]
+    weapon_drops: tuple[EnemyDrop, ...] = ()
 
 
 @dataclass(frozen=True)

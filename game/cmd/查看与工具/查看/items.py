@@ -71,7 +71,7 @@ def _player_description(detail: ItemDetail) -> str:
                 rf"^{re.escape(race)}人也[，,]\s*", "", description
             )
         return description
-    if detail.section not in {"功法", "真意", "气机", "器律"}:
+    if detail.section not in {"功法", "真意", "器律"}:
         return description
     if not description:
         return ""
@@ -398,7 +398,7 @@ def _build_lines(source: SectionInput) -> tuple[str, ...]:
     """构筑模板：六张卡与建议种族。"""
 
     lines = []
-    for category in ("功法", "真意", "气机"):
+    for category in ("功法", "真意"):
         values = source.fields.get(category)
         if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
             continue
@@ -551,7 +551,7 @@ def _enemy_lines(source: SectionInput) -> tuple[str, ...]:
     build = getattr(build_detail, "fields", None)
     if isinstance(build, Mapping):
         lines.append(f"构筑：{getattr(build_detail, 'name', '')}")
-        for category in ("功法", "真意", "气机"):
+        for category in ("功法", "真意"):
             values = build.get(category)
             if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
                 continue

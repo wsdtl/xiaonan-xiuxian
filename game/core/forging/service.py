@@ -286,6 +286,18 @@ class ForgingService:
             after.open_law_slots,
         )
 
+    def stages(self) -> tuple[WeaponStage, ...]:
+        self._require_initialized()
+        return self._stages
+
+    def stage_by_name(self, name: str) -> WeaponStage:
+        self._require_initialized()
+        normalized = str(name or "").strip()
+        stage = self._stage_by_name.get(normalized)
+        if stage is None:
+            raise ForgingError(f"未知武器器阶：{normalized or '<空>'}")
+        return stage
+
     def weapon_stage(self, level: int) -> WeaponStage:
         self._require_initialized()
         if isinstance(level, bool) or not isinstance(level, int):
@@ -293,7 +305,9 @@ class ForgingService:
         for stage in self._stages:
             if stage.minimum_level <= level <= stage.maximum_level:
                 return stage
-        raise ForgingError(f"本命武器等级没有对应器阶：{level}")
+        if level > self._stages[-1].maximum_level:
+            return self._stages[-1]
+        raise ForgingError(f"武器等级没有对应器阶：{level}")
 
     def weapon_attack(self, level: int, *, base_attack: float | None = None) -> float:
         self.weapon_stage(level)
@@ -305,13 +319,16 @@ class ForgingService:
         per_level = _number(self._weapon_rule.get("每级攻击"), "本命武器.每级攻击")
         return base + per_level * (level - 1)
 
-    def law_allowed(self, weapon_level: int, law_stage: str) -> bool:
-        current = self.weapon_stage(weapon_level)
+    def law_allowed_stage(self, weapon_stage: str, law_stage: str) -> bool:
+        current = self.stage_by_name(weapon_stage)
         normalized = str(law_stage or "").strip()
         order = {stage.name: index for index, stage in enumerate(self._stages)}
         if normalized not in order:
             raise ForgingError(f"未知器律器阶：{normalized or '<空>'}")
         return order[normalized] <= order[current.name]
+
+    def law_allowed(self, weapon_level: int, law_stage: str) -> bool:
+        return self.law_allowed_stage(self.weapon_stage(weapon_level).name, law_stage)
 
     async def overview(self, user_id: str) -> ForgingOverview:
         normalized = _request_text(user_id, "user_id")

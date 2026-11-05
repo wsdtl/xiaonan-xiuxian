@@ -1173,7 +1173,12 @@ class BattleEngine(AbilityRuntime):
 
     def _build_fighter(self, snapshot: RuntimeCombatantSnapshot) -> Fighter:
         attributes = self._normalize_attributes(snapshot.attributes)
-        attributes["攻击"] = attributes.get("攻击", 0) + float(snapshot.weapon_attack)
+        attributes["攻击"] = float(attributes.get("力量", 0.0)) * float(
+            snapshot.attack_ratio
+        )
+        attributes["神识"] = float(attributes.get("力量", 0.0)) * float(
+            snapshot.soul_ratio
+        )
         skills, passives = self._technique_rules(list(snapshot.techniques), attributes)
         attributes = self._normalize_attributes(attributes)
         health_max = max(1.0, attributes.get("血气上限", 1))
@@ -1214,6 +1219,8 @@ class BattleEngine(AbilityRuntime):
             skill_cursor=max(0, int(snapshot.skill_cursor)),
             level=max(1, int(snapshot.level)),
             combatant_type=str(snapshot.combatant_type or "修士"),
+            attack_ratio=float(snapshot.attack_ratio),
+            soul_ratio=float(snapshot.soul_ratio),
             gender=str(snapshot.gender or ""),
             owner_id=str(snapshot.owner_id),
             controller_id=str(snapshot.controller_id or snapshot.id),
@@ -1563,6 +1570,7 @@ class BattleEngine(AbilityRuntime):
                 actor.attributes[key] = float(actor.attributes[key]) - float(applied[key])
         applied.clear()
         if not actor.growth_base:
+            self._sync_derived_attack(actor)
             return
         factor = float(actor.growth_amplifier or 1.0)
         # 觉醒倍数按**当前气血**取档：它跟意境百分比一样，是「放大等级成长」的那一类。
@@ -1578,6 +1586,13 @@ class BattleEngine(AbilityRuntime):
             amount = float(value) * factor
             actor.attributes[name] = float(actor.attributes.get(name, 0.0)) + amount
             applied[name] = amount
+        self._sync_derived_attack(actor)
+
+    @staticmethod
+    def _sync_derived_attack(actor: Fighter) -> None:
+        strength = float(actor.attributes.get("力量", 0.0))
+        actor.attributes["攻击"] = strength * float(actor.attack_ratio)
+        actor.attributes["神识"] = strength * float(actor.soul_ratio)
 
     def _recover_at_action_start(self, context: BattleContext, actor: Fighter) -> None:
         self._bloodline_at_action_start(context, actor)

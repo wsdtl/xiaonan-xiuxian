@@ -52,7 +52,7 @@ _STATE_TYPES = frozenset(
         "formation_reserve",
     }
 )
-_CULTIVATION_RESERVE_CATEGORIES = frozenset({"真意", "气机"})
+_CULTIVATION_RESERVE_CATEGORIES = frozenset({"真意"})
 
 
 class AssetService:
@@ -1301,19 +1301,19 @@ class AssetService:
             (
                 value
                 for value in acquisitions
-                if tuple(value.get("类别") or ()) == ("真意", "气机")
+                if tuple(value.get("类别") or ()) == ("真意",)
             ),
             None,
         )
         if reserve is None or reserve.get("进入") != "修行资粮" or reserve.get(
             "相同实例"
         ) != "累计数量":
-            raise JsonDataError("真意与气机取得规则必须进入修行资粮并累计数量")
+            raise JsonDataError("真意取得规则必须进入修行资粮并累计数量")
         equip = _mapping(rules.get("装配"), "修行所得.装配")
         if equip.get("真意气机消耗数量") != 1 or equip.get(
             "被替换真意气机"
         ) != "消失":
-            raise JsonDataError("真意与气机装配必须消耗一份且替换后消失")
+            raise JsonDataError("真意装配必须消耗一份且替换后消失")
 
     def _number_identity(self, content_id: str) -> tuple[str, str]:
         identity = self._prefixes.get(content_id[:2])
@@ -1361,7 +1361,7 @@ def _equipped_content(
     if cultivation is None:
         return {}
     result: dict[tuple[str, str], list[str]] = {}
-    for category in ("功法", "真意", "气机"):
+    for category in ("功法", "真意"):
         slots = _sequence(
             cultivation.get(category), f"修行槽.{category}", allow_empty=True
         )

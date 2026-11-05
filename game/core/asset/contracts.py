@@ -146,7 +146,7 @@ class CultivationAcquisitionPlan:
 
 @dataclass(frozen=True)
 class CultivationReserveStack:
-    category: Literal["真意", "气机"]
+    category: Literal["真意"]
     content_id: str
     name: str
     grade: AssetGrade

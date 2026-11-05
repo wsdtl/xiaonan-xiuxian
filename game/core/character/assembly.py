@@ -17,7 +17,7 @@ async def plan_assembly(
     build: Mapping[str, Sequence[Mapping[str, str] | None]],
     *, retain_replaced: bool,
 ) -> CharacterAssemblyPlan:
-    categories = ("功法", "真意", "气机")
+    categories = ("功法", "真意")
     if set(build) != {*categories, "器律"}:
         raise CharacterCultivationError("整套装配必须包含功法、真意、气机和器律")
     snapshots = await service._database.get_many(tuple(

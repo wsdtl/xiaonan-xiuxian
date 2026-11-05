@@ -91,7 +91,7 @@ class SectAssetService:
             raise RuntimeError("先天灵宝核心必须先于宗门公共资产核心启动")
         wanzhen = _mapping(self._data.dataset("万珍殿存储规则").get("万珍殿"), "宗门/万珍殿.json")
         self._products = _texts(wanzhen.get("成品类别"), "万珍殿.成品类别")
-        if self._products != ("丹药", "真意", "气机", "器律", "阵法"):
+        if self._products != ("丹药", "真意", "器律", "阵法"):
             raise JsonDataError("万珍殿成品类别与正式资产分类不一致")
         sect_rule = _mapping(self._data.dataset("宗门创造规则").get("宗门"), "宗门事务/宗门.json")
         contribution = _mapping(sect_rule.get("贡献"), "宗门.贡献")
@@ -427,7 +427,7 @@ class SectAssetService:
                 user_id, (InventoryAdjustment(content_id, grade.grade_id, -quantity),)
             )
             return plan.operations[0], content_id, grade.grade_id, (), "", "", ()
-        if category in {"真意", "气机"}:
+        if category in {"真意"}:
             grade = self._asset.grade(grade_or_key)
             plan = await self._asset.plan_cultivation_reserve_change(
                 user_id,
@@ -489,7 +489,7 @@ class SectAssetService:
                 (InventoryAdjustment(entry.content_id, entry.grade_id, quantity),),
             )
             return plan.operations[0]
-        if entry.category in {"真意", "气机"}:
+        if entry.category in {"真意"}:
             plan = await self._asset.plan_cultivation_reserve_change(
                 user_id,
                 category=entry.category,

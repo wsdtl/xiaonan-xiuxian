@@ -9,6 +9,7 @@ from dataclasses import replace
 from types import MappingProxyType
 
 from game.core.asset import AssetService
+from game.core.bloodline import format_dna
 from game.core.combat import CombatantSpec, CombatBuildRef, generate_five_elements
 from game.core.data import (
     JsonDataError,
@@ -66,13 +67,10 @@ class EnemyService:
             }
         )
         self._coverable = frozenset(
-            str(value)
-            for value in (
-                _mapping(role_rules.get("人物"), "角色规则.人物").get(
-                    "属性覆盖白名单"
-                )
-                or ()
-            )
+            {
+                "力量", "气血上限", "神魂上限", "精神上限", "防御", "速度",
+                "血气上限", "攻击",
+            }
         )
         self._attribute_definitions = MappingProxyType(
             {
@@ -124,7 +122,7 @@ class EnemyService:
         builds: dict[str, Mapping[str, object]] = {}
         for build_id, raw in self._data.entities("构筑").items():
             template = _mapping(raw, f"构筑.{build_id}")
-            for category in ("功法", "真意", "气机"):
+            for category in ("功法", "真意"):
                 ids = _texts(template.get(category), f"构筑.{build_id}.{category}")
                 if len(ids) != len(set(ids)):
                     raise JsonDataError(f"构筑.{build_id}.{category} 存在重复编号")
@@ -306,17 +304,15 @@ class EnemyService:
             key: _number(value.get("默认值"), f"属性.{key}.默认值")
             for key, value in self._attribute_definitions.items()
         }
-        overrides = _mapping(raw.get("属性覆盖"), f"{name}.属性覆盖")
-        unknown = set(overrides) - self._coverable
+        overrides = (
+            {}
+            if role_name == "敌方修士"
+            else _mapping(raw.get("属性覆盖") or {}, f"{name}.属性覆盖")
+        )
+        unknown = set(overrides) - set(self._attribute_definitions)
         if unknown:
             raise JsonDataError(
-                f"{name}.属性覆盖只能覆盖基础属性：" + "、".join(sorted(unknown))
-            )
-        missing = self._coverable - set(overrides)
-        if missing:
-            raise JsonDataError(
-                f"{name}.属性覆盖必须覆盖全部基础属性："
-                + "、".join(sorted(missing))
+                f"{name}.属性覆盖含未知属性：" + "、".join(sorted(unknown))
             )
         attributes.update(
             {
@@ -357,7 +353,7 @@ class EnemyService:
                 f"{name}.修行槽位",
             )
             fixed: dict[str, tuple[str, ...]] = {}
-            for category in ("功法", "真意", "气机"):
+            for category in ("功法", "真意"):
                 ids = _texts(template.get(category), f"{name}.构筑.{category}")
                 expected = _positive_int(
                     slots.get(category),
@@ -381,22 +377,30 @@ class EnemyService:
                 born_order=index,
                 power_multiplier=self._content_multiplier(category, str(content_id)),
             )
-            for category in ("功法", "真意", "气机")
+            for category in ("功法", "真意")
             for index, content_id in enumerate(
                 _sequence(fixed.get(category) or (), f"{role_name}.构筑.{category}"),
                 start=1,
             )
         ]
         weapon_attack = 0.0
+        attack_ratio = 1.0
+        soul_ratio = 0.0
         gender = str(raw.get("性别") or "").strip()
         if not gender and role_name in {"敌方修士", "灵兽"}:
             gender = source.choice(self._genders)
         if role_name == "敌方修士":
-            weapon = _mapping(raw.get("本命武器"), f"{name}.本命武器")
-            weapon_attack = self._forging.weapon_attack(
-                level,
-                base_attack=_number(weapon.get("攻击"), f"{name}.本命武器.攻击"),
+            weapon_id = _text(template.get("武器"), f"{name}.构筑.武器")
+            weapon_entity = self._data.entity("武器", weapon_id)
+            coefficients = _mapping(weapon_entity.get("攻魂系数"), f"武器 {weapon_id}.攻魂系数")
+            affinity = _mapping(
+                self._races.get(race, {}).get("武器适配") or {},
+                f"{name}.种族.武器适配",
             )
+            affinity_value = float(affinity.get(weapon_id, 1.0))
+            attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
+            soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
+            attributes.setdefault("力量", attributes.get("攻击", 0.0))
             open_slots = self._forging.weapon_stage(level).open_law_slots
             laws = list(
                 self._data.pool_members(
@@ -421,6 +425,15 @@ class EnemyService:
                         index,
                     )
                 )
+        dna = ""
+        if role_name == "灵兽":
+            coefficients = _mapping(raw.get("攻魂系数"), f"{name}.攻魂系数")
+            attack_ratio = float(coefficients.get("攻击", 1.0))
+            soul_ratio = float(coefficients.get("神识", 0.0))
+            attributes.setdefault("力量", attributes.get("攻击", 0.0))
+            groups = [source.randrange(100) for _ in range(6)]
+            dna = format_dna(groups)
+            gender = "男" if groups[-1] % 2 else "女"
         combatant = CombatantSpec(
             id=instance_id,
             content_id=str(raw.get("编号") or ""),
@@ -429,16 +442,21 @@ class EnemyService:
             level=level,
             combatant_type=_text(role.get("角色类型"), f"{role_name}.角色类型"),
             weapon_attack=float(weapon_attack),
+            attack_ratio=attack_ratio,
+            soul_ratio=soul_ratio,
             build=tuple(build_refs),
             health=float(attributes["血气上限"]),
             spirit=float(attributes["精神上限"]),
             soul=float(attributes["神魂上限"]),
             gender=gender,
+            dna=dna,
             five_elements=generate_five_elements(self._five_element_rules, source),
             race_bonus=dict(self._races.get(race, {}).get("天生属性") or {}) if race else {},
         )
         return EnemyInstance(
-            name, combatant, self._reward(name, raw, role_name, source)
+            name,
+            combatant,
+            self._reward(name, raw, role_name, source, level),
         )
 
     def _reward(
@@ -447,6 +465,7 @@ class EnemyService:
         raw: Mapping[str, object],
         role_name: str,
         source: random.Random,
+        level: int,
     ) -> EnemyReward:
         display_name = str(raw.get("名称") or name)
         loot = _mapping(raw.get("掉落"), f"{name}.掉落")
@@ -463,6 +482,7 @@ class EnemyService:
             # 同一组候选只抽一次，避免三个恢复丹文件各掉一颗。
             pool_groups.append(tuple(_texts(extra, f"{name}.丹药池")))
         drops: list[EnemyDrop] = []
+        weapon_drops: list[EnemyDrop] = []
         for group in pool_groups:
             # 每个池子按**它自己声明的集合**抽：兽宝是基础物品、丹药池是丹药。
             # 这里原先一律当基础物品抽（`section="基础物品"`），于是带丹药池的敌人
@@ -472,7 +492,23 @@ class EnemyService:
             )[0]
             grade = self._asset.draw_drop_grade(seed=source.getrandbits(64))
             drops.append(EnemyDrop(item_id, grade.grade_id, 1))
-        return EnemyReward(stones, weapon_exp, tuple(drops))
+        if role_name == "敌方修士":
+            build_id = str(raw.get("构筑") or "").strip()
+            template = self._builds.get(build_id)
+            if template is not None:
+                weapon_id = _text(template.get("武器"), f"{name}.构筑.武器")
+                stage = self._forging.weapon_stage(level)
+                stage_names = [value.name for value in self._forging.stages()]
+                index = stage_names.index(stage.name)
+                stage_name = source.choices(
+                    stage_names[: index + 1],
+                    weights=[max(1, 60 - 12 * position) for position in range(index + 1)],
+                    k=1,
+                )[0]
+                weapon_drops.append(
+                    EnemyDrop("", "", 1, weapon_id, stage_name, 1)
+                )
+        return EnemyReward(stones, weapon_exp, tuple(drops), tuple(weapon_drops))
 
     def _content_multiplier(self, category: str, content_id: str) -> float:
         grade_id = str(self._data.entity(category, content_id).get("品级") or "01")

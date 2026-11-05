@@ -424,28 +424,26 @@ class CompanionService:
                     f"道侣实例.修行槽.{category}",
                 )
             )
-            for category in ("功法", "真意", "气机")
+            for category in ("功法", "真意")
         }
         for category, content_ids in cultivation.items():
             for content_id in content_ids:
                 self._data.entity(category, content_id)
-        weapon = _state_mapping(value.get("本命武器"), "道侣实例.本命武器")
+        weapon = _state_mapping(value.get("武器"), "道侣实例.武器")
         weapon_laws = tuple(
-            None if raw is None else _state_text(raw, "道侣实例.本命武器.器律[]")
+            None if raw is None else _state_text(raw, "道侣实例.武器.器律[]")
             for raw in _state_sequence(
-                weapon.get("器律"), "道侣实例.本命武器.器律", allow_empty=True
+                weapon.get("器律"), "道侣实例.武器.器律", allow_empty=True
             )
         )
         for law_id in weapon_laws:
             if law_id is not None:
                 self._data.entity("器律", law_id)
-        weapon_level = _state_positive_int(weapon.get("等级"), "道侣实例.本命武器.等级")
-        stage = self._forging.weapon_stage(weapon_level)
+        weapon_level = _state_positive_int(weapon.get("等级"), "道侣实例.武器.等级")
+        stage = self._forging.stage_by_name(_state_text(weapon.get("器阶"), "道侣实例.武器.器阶"))
         stage_name, open_slots = stage.name, stage.open_law_slots
-        if _state_text(weapon.get("器阶"), "道侣实例.本命武器.器阶") != stage_name:
-            raise CompanionStateError("道侣本命武器器阶与等级不一致")
         if len(weapon_laws) > open_slots:
-            raise CompanionStateError("道侣本命武器器律超过已开放孔位")
+            raise CompanionStateError("道侣武器器律超过已开放孔位")
         return CompanionInstance(
             definition.companion_id,
             realm_id,
@@ -453,9 +451,9 @@ class CompanionService:
             _state_nonnegative_int(value.get("经验"), "道侣实例.经验"),
             MappingProxyType(attributes),
             MappingProxyType(cultivation),
-            _state_text(weapon.get("名称"), "道侣实例.本命武器.名称"),
+            _state_text(weapon.get("名称"), "道侣实例.武器.名称"),
             weapon_level,
-            _state_nonnegative_int(weapon.get("经验"), "道侣实例.本命武器.经验"),
+            _state_nonnegative_int(weapon.get("经验"), "道侣实例.武器.经验"),
             weapon_laws,
             tuple(
                 _state_mapping(raw, "道侣实例.突破记录[]")
@@ -470,7 +468,8 @@ class CompanionService:
             _state_bool(value.get("自动用药"), "道侣实例.自动用药"),
             _prepared_battle_medicine(value.get("待战战丹"), "道侣实例.待战战丹"),
             MappingProxyType(five_elements),
-            weapon_attack=self._forging.weapon_attack(weapon_level),
+            weapon_attack=0.0,
+            weapon_id=_state_text(weapon.get("编号"), "道侣实例.武器.编号"),
         )
 
     async def active_instance(self, user_id: str) -> ActiveCompanionInstance:
@@ -515,7 +514,15 @@ class CompanionService:
         )
         expired = await self.lifespan_full(user_id, instance.companion_id)
         attributes = dict(instance.attributes)
+        attributes.setdefault("血气上限", attributes.get("气血上限", 1))
         resources = dict(instance.resources)
+        weapon = self._data.entity("武器", definition.weapon_id)
+        coefficients = _mapping(weapon.get("攻魂系数"), "道侣武器.攻魂系数")
+        race = self._races.get(definition.race, {})
+        affinity = _mapping(race.get("武器适配") or {}, "道侣种族.武器适配")
+        affinity_value = float(affinity.get(definition.weapon_id, 1.0))
+        attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
+        soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
         soul_maximum = float(attributes["神魂上限"])
         if soul_maximum <= 0:
             raise CompanionStateError("道侣神魂上限必须为正")
@@ -543,7 +550,9 @@ class CompanionService:
             attributes=attributes,
             level=instance.level,
             combatant_type="修士",
-            weapon_attack=self._forging.weapon_attack(instance.weapon_level),
+            weapon_attack=0.0,
+            attack_ratio=attack_ratio,
+            soul_ratio=soul_ratio,
             build=build,
             health=float(resources["血气"]),
             spirit=float(resources["精神"]),
@@ -1458,7 +1467,7 @@ class CompanionService:
             MappingProxyType(
                 {
                     category: tuple(str(item) for item in fixed.get(category) or ())
-                    for category in ("功法", "真意", "气机")
+                    for category in ("功法", "真意")
                 }
             ),
             definition.weapon_name,
@@ -1477,7 +1486,8 @@ class CompanionService:
             self.rules().automatic_medicine_default,
             None,
             MappingProxyType(generate_five_elements(self._five_element_rules, source)),
-            weapon_attack=self._forging.weapon_attack(definition.weapon_level),
+            weapon_attack=0.0,
+            weapon_id=definition.weapon_id,
         )
 
     def _initial_attributes(
@@ -1488,6 +1498,10 @@ class CompanionService:
             name: _number(_mapping(raw, f"属性.{name}").get("默认值"), name)
             for name, raw in self._attribute_definitions.items()
         }
+        role = _mapping(
+            self._data.dataset("角色规则").get("人物"), "角色/规则/主体/人物.json"
+        )
+        attributes.update(_mapping(role.get("基础属性"), "人物.基础属性"))
         attributes.update(dict(definition.attribute_overrides))
         return attributes
 
@@ -1538,7 +1552,7 @@ class CompanionService:
                     category: _positive_int(
                         slots_value.get(category), f"道侣.修行槽位.{category}"
                     )
-                    for category in ("功法", "真意", "气机")
+                    for category in ("功法", "真意")
                 }
             ),
             _bool(medicine_auto.get("默认开启"), "服丹.自动用药.默认开启"),
@@ -1611,19 +1625,7 @@ class CompanionService:
             self._data.entity("丹药", reward.item_id)
         if reward.grade_id not in grade_ids:
             raise JsonDataError(f"道侣 {companion_id} 使用未知回礼品级")
-        attributes = _mapping(value.get("属性覆盖"), "道侣.属性覆盖")
-        unknown = set(attributes) - self._coverable
-        if unknown:
-            raise JsonDataError(
-                f"道侣 {companion_id}.属性覆盖只能覆盖基础属性："
-                + "、".join(sorted(unknown))
-            )
-        missing = self._coverable - set(attributes)
-        if missing:
-            raise JsonDataError(
-                f"道侣 {companion_id}.属性覆盖必须覆盖全部基础属性："
-                + "、".join(sorted(missing))
-            )
+        attributes: dict[str, object] = {}
         build_id = _text(value.get("构筑"), f"道侣 {companion_id}.构筑")
         template = _mapping(
             self._data.entity("构筑", build_id),
@@ -1639,10 +1641,10 @@ class CompanionService:
                     slot_map.get(category),
                     f"道侣 {companion_id}.修行槽位.{category}",
                 )
-                for category in ("功法", "真意", "气机")
+                for category in ("功法", "真意")
             }
         fixed_build: dict[str, tuple[str, ...]] = {}
-        for category in ("功法", "真意", "气机"):
+        for category in ("功法", "真意"):
             ids = tuple(
                 _text(item, f"构筑 {build_id}.{category}[]")
                 for item in _sequence(
@@ -1662,7 +1664,7 @@ class CompanionService:
                 )
             fixed_build[category] = ids
         fixed_build = MappingProxyType(fixed_build)
-        weapon = _mapping(value.get("本命武器"), f"道侣 {companion_id}.本命武器")
+        weapon = _mapping(value.get("武器"), f"道侣 {companion_id}.武器")
         weapon_laws = tuple(
             _text(raw, f"道侣 {companion_id}.本命武器.器律[]")
             for raw in _sequence(
@@ -1699,16 +1701,12 @@ class CompanionService:
                 _text(join.get("暂别话语"), "道侣.结交.暂别话语"),
             ),
             fixed_build,
-            MappingProxyType(
-                {
-                    str(key): _number(raw, f"道侣 {companion_id}.属性覆盖.{key}")
-                    for key, raw in attributes.items()
-                }
-            ),
-            _text(weapon.get("名称"), f"道侣 {companion_id}.本命武器.名称"),
-            _positive_int(weapon.get("等级"), f"道侣 {companion_id}.本命武器.等级"),
-            _nonnegative_int(weapon.get("经验"), f"道侣 {companion_id}.本命武器.经验"),
+            MappingProxyType({}),
+            _text(weapon.get("名称"), f"道侣 {companion_id}.武器.名称"),
+            _positive_int(weapon.get("等级"), f"道侣 {companion_id}.武器.等级"),
+            _nonnegative_int(weapon.get("经验"), f"道侣 {companion_id}.武器.经验"),
             weapon_laws,
+            _text(weapon.get("编号"), f"道侣 {companion_id}.武器.编号"),
         )
 
     def race_of(self, companion_id: str) -> str:
@@ -1793,7 +1791,8 @@ def _instance_value(
             category: list(content_ids)
             for category, content_ids in instance.cultivation.items()
         },
-        "本命武器": {
+        "武器": {
+            "编号": instance.weapon_id,
             "名称": instance.weapon_name,
             "等级": instance.weapon_level,
             "经验": instance.weapon_experience,

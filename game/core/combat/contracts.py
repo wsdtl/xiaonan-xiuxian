@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-BUILD_SECTIONS = frozenset({"功法", "真意", "气机", "器律"})
+BUILD_SECTIONS = frozenset({"功法", "真意", "器律"})
 
 
 @dataclass(frozen=True)
@@ -110,6 +110,8 @@ class CombatantSpec:
     level: int = 1
     combatant_type: str = "修士"
     weapon_attack: float = 0.0
+    attack_ratio: float = 1.0
+    soul_ratio: float = 0.0
     build: tuple[CombatBuildRef, ...] = ()
     health: float | None = None
     spirit: float | None = None

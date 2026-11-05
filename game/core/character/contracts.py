@@ -85,6 +85,7 @@ class WeaponProfile:
     stage: str
     open_law_slots: int
     equipped_laws: tuple[EquippedContent, ...]
+    content_id: str = ""
 
 
 @dataclass(frozen=True)

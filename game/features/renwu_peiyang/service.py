@@ -155,7 +155,7 @@ class CharacterCultivationFeature:
             detail = self._items.inspect_entity(identifier)
         except ItemCatalogError as exc:
             raise CharacterCultivationFeatureError(str(exc)) from exc
-        if detail.category not in {"功法", "真意", "气机", "器律"}:
+        if detail.category not in {"功法", "真意", "器律"}:
             raise CharacterCultivationFeatureError(
                 self.copy("使用", "未接入").format_map({"名称": detail.name})
             )
@@ -252,7 +252,7 @@ class CharacterCultivationFeature:
                 + (plan.operation,)
             )
             activation: InnateTreasureActivation | None = None
-            if plan.category in {"真意", "气机"} and plan.replaced_content_id:
+            if plan.category in {"真意"} and plan.replaced_content_id:
                 treasure_effect = await self._innate_treasure.effect(
                     request.user_id, "真意气机替换"
                 )

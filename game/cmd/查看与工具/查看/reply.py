@@ -82,7 +82,7 @@ def inspection(
     reply = M.document()
     # 构筑正文统一从说明字段进入详情区；其他实体仍使用短引言加结构化详情。
     description = _player_description(detail)
-    if detail.section in {"丹药", "功法", "真意", "气机", "器律", "伤势"}:
+    if detail.section in {"丹药", "功法", "真意", "器律", "伤势"}:
         description = ""
     if description:
         reply.section(title, icon=icon)
@@ -141,7 +141,7 @@ def inspection(
                     )
             if result.use_location:
                 reply.line(_linked_line(f"使用地点：{result.use_location}", detail))
-    elif previews and detail.section in {"功法", "真意", "气机", "器律"}:
+    elif previews and detail.section in {"功法", "真意", "器律"}:
         for preview in previews:
             scaled = replace(detail, fields=MappingProxyType(preview.fields))
             lines = _build_description_lines(scaled, preview.rendered)
@@ -173,7 +173,7 @@ def inspection(
     else:
         lines = (
             _build_description_lines(detail, result.rendered)
-            if detail.section in {"功法", "真意", "气机", "器律"}
+            if detail.section in {"功法", "真意", "器律"}
             else _definition_lines(
                 detail.section,
                 SectionInput(detail.fields, related, result.rendered, result.mask_text),
@@ -182,7 +182,7 @@ def inspection(
         lines = _with_held_grade(detail.section, result, lines)
         if lines:
             detail_title = _detail_title(detail.category)
-            if detail.section in {"功法", "真意", "气机", "器律"}:
+            if detail.section in {"功法", "真意", "器律"}:
                 detail_title = f"{detail.section}：{detail.name}"
             reply.section(detail_title, icon=icon)
             for line in lines:
@@ -294,7 +294,7 @@ def _linked_line(line: str, detail) -> tuple | None:
 
 
 _GRADE_SECTIONS = frozenset(
-    {"丹药", "基础物品", "功法", "真意", "气机", "器律", "阵法"}
+    {"丹药", "基础物品", "功法", "真意", "器律", "阵法"}
 )
 
 

@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 
 from .contracts import AssemblyCodeError, Build
 
-SECTIONS = ("功法", "真意", "气机", "器律")
+SECTIONS = ("功法", "真意")
 VERSION = 1
 MAX_SLOTS = 64
 MAX_CODE_LENGTH = 2048

@@ -2006,46 +2006,77 @@ class AbilityRuntime(ChainRuntime):
         if not destinations:
             return False
         success = False
+        coefficient_mode = "攻击系数" in effect or "神识系数" in effect
         for destination in destinations:
-            amount = self._resolve_value(context, effect.get("数值"), source, destination, kwargs.get("event_amount", 0), kwargs.get("event_values") or {}) * multiplier
-            multiplier, relation = self._element_multiplier(context, source, destination, effect)
-            amount *= multiplier
-            if source.current_skill and str(effect.get("伤害形式") or "直接") == "直接":
-                amount *= max(0.0, self._percent(source, "技能威力"))
-            resolution = self._apply_damage(
-                context,
-                source,
-                destination,
-                amount,
-                label=context.current_ability or str(effect.get("名称") or "伤害"),
-                damage_form=str(effect.get("伤害形式") or "直接"),
-                defense_rule=str(effect.get("防御规则") or "普通"),
-                resource=str(effect.get("资源") or "血气"),
-                can_miss=bool(effect.get("能否闪避", False)),
-                can_critical=bool(effect.get("能否暴击", True)),
-                can_block=bool(effect.get("能否格挡", True)),
-                tags=tuple(str(value) for value in effect.get("事件标签") or ()),
-                element_facts=(
-                    {"五行关系": relation, "五行倍率": multiplier} if relation else None
-                ),
+            element_multiplier, relation = self._element_multiplier(
+                context, source, destination, effect
             )
-            success = resolution.actual_damage > 0 or success
-            if resolution.actual_damage > 0:
-                self._mark_team_synergy(context, source, effect)
-                leech = float(effect.get("吸血比例", 0) or 0) / 100.0
-                if leech > 0 and source.alive:
-                    self._ability_recover_resource(
-                        context,
-                        source,
-                        source,
-                        {
-                            "资源": "血气",
-                            "目标": {"能力": "选择目标", "范围": "自身"},
-                            "数值": resolution.actual_damage * leech,
-                        },
-                        1.0,
+            components: list[tuple[float, str]] = []
+            if coefficient_mode:
+                attack = float(source.value("攻击", 0.0)) * float(
+                    effect.get("攻击系数", 0) or 0
+                )
+                soul = float(source.value("神识", 0.0)) * float(
+                    effect.get("神识系数", 0) or 0
+                )
+                if attack > 0:
+                    components.append((attack, "血气"))
+                if soul > 0:
+                    components.append((soul, "神魂"))
+            else:
+                components.append(
+                    (
+                        self._resolve_value(
+                            context,
+                            effect.get("数值"),
+                            source,
+                            destination,
+                            kwargs.get("event_amount", 0),
+                            kwargs.get("event_values") or {},
+                        ),
+                        str(effect.get("资源") or "血气"),
                     )
-            context.last_result = {**context.last_result, **resolution.values()}
+                )
+            for component, resource in components:
+                amount = component * multiplier * element_multiplier
+                if source.current_skill and str(effect.get("伤害形式") or "直接") == "直接":
+                    amount *= max(0.0, self._percent(source, "技能威力"))
+                resolution = self._apply_damage(
+                    context,
+                    source,
+                    destination,
+                    amount,
+                    label=context.current_ability or str(effect.get("名称") or "伤害"),
+                    damage_form=str(effect.get("伤害形式") or "直接"),
+                    defense_rule=str(effect.get("防御规则") or "普通"),
+                    resource=resource,
+                    can_miss=bool(effect.get("能否闪避", False)),
+                    can_critical=bool(effect.get("能否暴击", True)),
+                    can_block=bool(effect.get("能否格挡", True)),
+                    tags=tuple(str(value) for value in effect.get("事件标签") or ()),
+                    element_facts=(
+                        {"五行关系": relation, "五行倍率": element_multiplier}
+                        if relation
+                        else None
+                    ),
+                )
+                success = resolution.actual_damage > 0 or success
+                if resolution.actual_damage > 0:
+                    self._mark_team_synergy(context, source, effect)
+                    leech = float(effect.get("吸血比例", 0) or 0) / 100.0
+                    if leech > 0 and source.alive:
+                        self._ability_recover_resource(
+                            context,
+                            source,
+                            source,
+                            {
+                                "资源": resource,
+                                "目标": {"能力": "选择目标", "范围": "自身"},
+                                "数值": resolution.actual_damage * leech,
+                            },
+                            1.0,
+                        )
+                context.last_result = {**context.last_result, **resolution.values()}
         return success
 
     def _ability_recover_resource(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:

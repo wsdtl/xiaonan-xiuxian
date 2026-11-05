@@ -48,7 +48,7 @@ def expand_build_section(section: str, values: Any) -> Any:
     """
 
     if section not in (
-        "功法", "真意", "气机", "器律",
+        "功法", "真意", "器律",
         "战场环境", "伤势", "丹药",
     ):
         return values
@@ -328,6 +328,8 @@ class CombatService:
             combatant_type=value.combatant_type,
             gender=value.gender,
             weapon_attack=value.weapon_attack,
+            attack_ratio=value.attack_ratio,
+            soul_ratio=value.soul_ratio,
             techniques=tuple(techniques),
             health=value.health,
             spirit=value.spirit,

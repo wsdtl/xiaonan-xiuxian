@@ -416,7 +416,7 @@ def _validate_five_elements(value: Mapping[str, Any]) -> None:
     if generation.get("算法") != "主次定值" or generation.get("总和") != 100:
         raise ValueError("五行根性生成规则不符合统一契约")
     entity = _mapping(value["实体属性"], "五行.实体属性")
-    if entity.get("字段") != "属性构成" or entity.get("来源类别") != ["功法", "真意", "气机", "器律"]:
+    if entity.get("字段") != "属性构成" or entity.get("来源类别") != ["功法", "真意", "器律"]:
         raise ValueError("五行实体属性规则不符合统一契约")
 
 

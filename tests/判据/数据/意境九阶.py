@@ -1,0 +1,22 @@
+"""判据 数据-104｜意境九阶
+
+域：数据
+规则来源：55 条武器专属九阶意境
+判什么：55 条意境，全部有 1–9 阶与战斗档。
+不判什么：不判九阶具体效果。
+覆盖：见 COVERS。
+反例：意境缺阶或不是九阶。
+"""
+COVERS = ("data/战斗/内容/意境/",)
+ALWAYS = False
+
+from collections.abc import Mapping
+
+
+def test_yijing_nine_tiers(data_service) -> None:
+    rows = data_service.entities("意境")
+    assert len(rows) == 55
+    for content_id, value in rows.items():
+        assert tuple(value.get("九阶")) == tuple(range(1, 10)), content_id
+        assert isinstance(value.get("载体"), Mapping), content_id
+        assert isinstance(value.get("战斗档"), Mapping), content_id

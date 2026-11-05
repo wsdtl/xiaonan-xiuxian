@@ -642,6 +642,8 @@ class Fighter(RuntimeExtensions):
     current_skill: str = ""
     level: int = 1
     combatant_type: str = "修士"
+    attack_ratio: float = 1.0
+    soul_ratio: float = 0.0
     side: int = 0
     owner_id: str = ""
     controller_id: str = ""
@@ -842,6 +844,8 @@ class RuntimeCombatantSnapshot:
     level: int = 1
     combatant_type: str = "修士"
     weapon_attack: float = 0.0
+    attack_ratio: float = 1.0
+    soul_ratio: float = 0.0
     techniques: tuple[Mapping[str, Any], ...] = ()
     health: float | None = None
     spirit: float | None = None

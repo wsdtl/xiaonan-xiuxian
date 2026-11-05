@@ -28,7 +28,7 @@ from .contracts import (
 )
 from game.core.data import number as _number, strict_text as _text
 
-_CATEGORIES = ("功法", "真意", "气机")
+_CATEGORIES = ("功法", "真意")
 
 
 class GrowthService:
@@ -285,7 +285,7 @@ class GrowthService:
     def _validate_growth_contract(self) -> None:
         """基础属性必须六项齐全，且固定每级表只覆盖其中的“每级”项。"""
 
-        expected = ("血气上限", "神魂上限", "精神上限", "攻击", "防御", "速度")
+        expected = ("力量", "气血上限", "神魂上限", "精神上限", "防御", "速度")
         raw_attributes = self._cultivator_rule.get("基础属性")
         if (
             not isinstance(raw_attributes, Sequence)
@@ -321,7 +321,7 @@ class GrowthService:
         per_level = _mapping(level_growth.get("每级"), "修士修炼.等级成长.每级")
         expected_per_level = set(expected[:5])
         if set(per_level) != expected_per_level:
-            raise JsonDataError("等级成长.每级必须恰好覆盖血气/神魂/精神/攻击/防御五项固定成长")
+            raise JsonDataError("等级成长.每级必须恰好覆盖力量/气血/神魂/精神/防御五项固定成长")
         if any(mechanisms[name] != "每级" for name in per_level):
             raise JsonDataError("等级成长.每级包含未声明为“每级”的属性")
         if mechanisms.get("速度") != "另计":

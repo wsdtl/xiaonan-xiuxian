@@ -675,7 +675,7 @@ def _entity_references(value: object) -> Iterator[str]:
 #: 正文由能力树现算的领域。构筑四类、丹药、战场环境走 `render_body`；
 #: 伤势的战斗状态走 `render_listeners`。其余领域没有能力树，正文在命令层成形。
 _ABILITY_TREE_SECTIONS = frozenset(
-    {"功法", "真意", "气机", "器律", "丹药", "战场环境", "血脉"}
+    {"功法", "真意", "器律", "丹药", "战场环境", "血脉"}
 )
 
 
@@ -704,7 +704,7 @@ def _rendered_lines(detail: ItemDetail) -> tuple[str, ...]:
 
 
 _GRADE_SECTIONS = frozenset(
-    {"丹药", "功法", "真意", "气机", "器律", "阵法"}
+    {"丹药", "功法", "真意", "器律", "阵法"}
 )
 _SCALE_KEYS = frozenset(
     {

@@ -217,7 +217,7 @@ class WanzhenFeature:
         elif category == "器律" and len(parts) == 3:
             identifier, grade_or_key = parts[1], ""
             quantity = self._positive(parts[2], "数量")
-        elif category in {"丹药", "真意", "气机"} and len(parts) in {3, 4}:
+        elif category in {"丹药", "真意"} and len(parts) in {3, 4}:
             if len(parts) == 4:
                 identifier, grade_or_key = parts[1], parts[2]
             else:
@@ -660,7 +660,7 @@ class WanzhenFeature:
             return matches[0]
         if normalized_category == "阵法":
             return ""
-        if normalized_category not in {"真意", "气机", "器律"}:
+        if normalized_category not in {"真意", "器律"}:
             raise WanzhenFeatureError(
                 f"万珍殿不支持分类：{normalized_category or '<空>'}"
             )
