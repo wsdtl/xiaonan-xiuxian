@@ -30,6 +30,15 @@ WHITELIST = {
 }
 
 
+def test_companion_weapon_names_match_definitions(data_service) -> None:
+    weapons = data_service.entities("武器")
+    for companion_id, companion in data_service.entities("道侣").items():
+        weapon = companion.get("武器") or {}
+        weapon_id = str(weapon.get("编号") or "")
+        assert weapon_id in weapons, companion_id
+        assert weapon.get("名称") == weapons[weapon_id]["名称"], companion_id
+
+
 def test_entities_only_use_current_fields(data_service) -> None:
     for section, allowed in WHITELIST.items():
         rows = data_service.entities(section)
