@@ -19,42 +19,18 @@ _RESOURCE_MAX_ATTRIBUTE = {
 }
 _RESOURCE_ORDER = ("血气", "神魂", "精神")
 _RESOURCE_TONE = {"血气": "health", "神魂": "spirit", "精神": "spirit"}
-_RESOURCE_CAPS = frozenset(_RESOURCE_MAX_ATTRIBUTE.values())
-def _final_attribute_fields(
+BASE_ATTRIBUTES = ("力量", "气血上限", "神魂上限", "精神上限", "防御", "速度")
+
+
+def _base_attribute_fields(
     builder: DocumentBuilder,
     attributes: dict[str, int | float],
-    resources: tuple[tuple[str, int | float], ...] | dict[str, int | float],
-    attack_bonus: float = 0.0,
 ) -> None:
-    """最终属性：血/魂/精合并当前值，攻/防/速直接列最终值。"""
+    """只展示六项基础数据；攻击/神识/连击等派生值不进模板。"""
 
-    values = dict(resources)
-    for name, cap_name in (
-        ("血气", "血气上限"),
-        ("神魂", "神魂上限"),
-        ("精神", "精神上限"),
-    ):
-        cap = attributes.get(cap_name)
-        if cap is None:
-            continue
-        builder.field(
-            name,
-            M.progress(
-                values.get(name, cap),
-                cap,
-                tone=_RESOURCE_TONE.get(name, "spirit"),
-                display="value",
-            ),
-        )
     basic = tuple(
-        (
-            name,
-            _display_stat(
-                name,
-                float(attributes[name]) + (float(attack_bonus) if name == "攻击" else 0.0),
-            ),
-        )
-        for name in ("攻击", "防御", "速度")
+        (name, _display_number(float(attributes[name])))
+        for name in BASE_ATTRIBUTES
         if name in attributes
     )
     for index in range(0, len(basic), 2):
@@ -168,11 +144,11 @@ def overview(
             ("坐标", f"{result.xy[0]}, {result.xy[1]}"),
             ("海拔", f"{result.altitude}{unit}"),
         )
-        .section("最终属性", icon="game.swords")
+        .section("资源", icon="game.swords")
     )
-    _final_attribute_fields(
-        builder, attributes, character.resources, float(character.weapon.attack)
-    )
+    _resource_fields(builder, tuple(character.resources), attributes)
+    builder.section("基础属性", icon="game.swords")
+    _base_attribute_fields(builder, attributes)
     # 血脉：DNA 与命中的血脉。没取到就不显示这一段（不许出现空栏目）。
     if dna:
         builder.section("血脉", icon="game.dna")
@@ -181,19 +157,6 @@ def overview(
         if character.lifespan_full:
             # 寿元将尽：血脉失效，加成不再生效（补救的路是传位）。
             builder.row(("血脉", "寿元将尽·血脉失效"))
-    final_shown = {"攻击", "防御", "速度"}
-    baselines = dict(result.attribute_baselines)
-    secondary = tuple(
-        item
-        for item in character.attributes
-        if item[0] not in final_shown
-        and item[0] not in _RESOURCE_CAPS
-        and item[1] != baselines.get(item[0], 0)
-        and not (item[0] == "连击伤害" and attributes.get("连击率", 0) == 0)
-    )
-    if secondary:
-        builder.section("其他属性", icon="game.spark")
-        _append_pairs(builder, secondary)
     if result.injuries:
         builder.section("伤势", icon="game.blood_drop")
         for name, stacks in result.injuries:
@@ -288,11 +251,11 @@ def companion(
             ("境界", view.realm_name),
         )
         .row(("等级", view.level), ("经验", M.text(view.experience, tone="cultivation")))
-        .section("最终属性", icon="game.swords")
+        .section("资源", icon="game.swords")
     )
-    _final_attribute_fields(
-        builder, dict(view.attributes), view.resources, float(view.weapon_attack)
-    )
+    _resource_fields(builder, tuple(view.resources.items()), dict(view.attributes))
+    builder.section("基础属性", icon="game.swords")
+    _base_attribute_fields(builder, dict(view.attributes))
     names = getattr(cultivation, "cultivation_names", ()) or ()
     if names:
         for category, values in names:
@@ -322,16 +285,6 @@ def companion(
     for slot, law_name in laws:
         builder.item(int(slot), M.command(str(law_name), f"查看 {law_name}"))
     return builder.actions(message_actions(actions)).build()
-
-
-def _append_pairs(builder: DocumentBuilder, values: tuple[tuple[str, int | float], ...]) -> None:
-    for index in range(0, len(values), 2):
-        builder.row(
-            *(
-                (name, _display_stat(name, value))
-                for name, value in values[index : index + 2]
-            )
-        )
 
 
 def _display_number(value: float) -> str:
