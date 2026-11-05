@@ -1,8 +1,8 @@
 """判据 角色-108｜道侣战斗
 
 域：角色
-规则来源：道侣实例能直接进入战斗快照
-判什么：构造一个道侣实例与同行状态后，combatant 返回 6+6 构筑且带武器。
+规则来源：阿咸、丽雅的道侣实例能直接进入战斗快照
+判什么：两名真实准备的道侣都有 6+6 构筑、武器与兵势占位。
 不判什么：不判胜负与具体伤害。
 覆盖：见 COVERS。
 反例：道侣只能查看，不能进战斗。
@@ -16,16 +16,15 @@ COVERS = ("game/core/companion/",)
 ALWAYS = False
 
 
-def test_companion_combat_snapshot(services) -> None:
-    user_id = "companion-combat"
-    definition = services.core.companion.definition("500001")
+def _seed(services, user_id: str, companion_id: str) -> None:
+    definition = services.core.companion.definition(companion_id)
     instance = services.core.companion._new_instance(definition, None)
     value = _instance_value(instance, services.core.forging)
     asyncio.run(
         services.core.database.commit(
             TransactionCommand(
                 user_id,
-                "companion-init",
+                f"companion-init-{companion_id}",
                 "测试道侣",
                 (
                     StateMutation(
@@ -59,9 +58,18 @@ def test_companion_combat_snapshot(services) -> None:
             )
         )
     )
-    spec = asyncio.run(services.core.companion.combatant(user_id))
-    assert spec is not None
-    assert len(spec.build) == 12
-    assert spec.attack_ratio > 0
-    assert spec.soul_ratio >= 0
-    assert any(status.name.startswith("兵势") for status in spec.prepared_statuses)
+
+
+def test_companion_combat_snapshot(services) -> None:
+    for companion_id in ("500001", "500002"):
+        user_id = f"companion-combat-{companion_id}"
+        _seed(services, user_id, companion_id)
+        spec = asyncio.run(services.core.companion.combatant(user_id))
+        assert spec is not None, companion_id
+        assert len(spec.build) == 12, companion_id
+        assert spec.attack_ratio > 0, companion_id
+        assert spec.soul_ratio >= 0, companion_id
+        assert any(
+            status.name.startswith("兵势")
+            for status in spec.prepared_statuses
+        ), companion_id
