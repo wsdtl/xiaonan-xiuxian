@@ -181,20 +181,6 @@ def overview(
         if character.lifespan_full:
             # 寿元将尽：血脉失效，加成不再生效（补救的路是传位）。
             builder.row(("血脉", "寿元将尽·血脉失效"))
-    # 意境：六条路各自记阶、道行共享；一条都没点过就整段不显示（不许出现空栏目）。
-    if character.yijing:
-        builder.section("意境", icon="game.swirl")
-        builder.row(("意境", "、".join(item.display for item in character.yijing)))
-        builder.row(("道行", character.yijing[0].daoxing))
-        behind = [item for item in character.yijing if item.missing]
-        if behind:
-            builder.line(
-                "道行不足：" + "、".join(f"{item.display} 还差 {item.missing}" for item in behind)
-            )
-    else:
-        builder.inline_section(
-            "意境", M.status("未开启", tone="muted"), icon="game.swirl"
-        )
     final_shown = {"攻击", "防御", "速度"}
     baselines = dict(result.attribute_baselines)
     secondary = tuple(
@@ -320,9 +306,6 @@ def companion(
                         parts.append("、")
                     parts.append(M.command(str(value), f"查看 {value}"))
                 builder.line(*parts)
-    builder.inline_section(
-        "意境", M.status("未开启", tone="muted"), icon="game.swirl"
-    )
     builder.section("武器", icon="game.dagger")
     stage = str(getattr(cultivation, "weapon_stage", "") or "")
     laws = tuple(getattr(cultivation, "weapon_law_names", ()) or ())

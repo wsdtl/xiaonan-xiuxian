@@ -448,63 +448,6 @@ def _bloodline_lines(source: SectionInput) -> tuple[str, ...]:
     return tuple(lines) if lines else None
 
 
-def _yijing_lines(source: SectionInput) -> tuple[str, ...]:
-    """意境：定位、主项轴、输出途径、逐阶增幅、七到九质变监听与九阶戒律。
-
-    `载体.增幅` 给每阶数值，`质变监听` 由战斗渲染器出完整原子能力正文；
-    这两块都不是给人看的花名，不能省。
-    """
-
-    fields = source.fields
-    lines = []
-    for label in ("定位", "主项轴", "倾向来源", "输出途径"):
-        value = fields.get(label)
-        if value:
-            lines.append(f"{label}：{value}")
-    carrier = fields.get("载体")
-    if isinstance(carrier, Mapping):
-        amplification = carrier.get("增幅")
-        if isinstance(amplification, Mapping):
-            base = amplification.get("基准")
-            if isinstance(base, Mapping) and base:
-                lines.append(
-                    "基准：" + "、".join(f"{key}{value}" for key, value in base.items())
-                )
-            per_tier = amplification.get("每阶")
-            if isinstance(per_tier, Mapping) and per_tier:
-                parts = []
-                for name, row in per_tier.items():
-                    if not isinstance(row, Mapping):
-                        continue
-                    value = row.get("数值")
-                    if value is None:
-                        continue
-                    unit = "%" if row.get("口径") == "百分比" else ""
-                    parts.append(f"{name}+{value}{unit}")
-                if parts:
-                    lines.append("每阶增幅：" + "、".join(parts))
-    main = str(fields.get("主项轴") or "意境")
-    # 1 阶只交代主项轴；2–6 阶不写「再增强一档」这种无数据摘要。
-    # 每阶实际数值由上面的「每阶增幅」逐项列出，7–9 阶再由质变监听补全。
-    lines.append(f"1阶：初入此境，{main}。")
-    tiers = fields.get("质变")
-    if isinstance(tiers, Mapping):
-        for tier in ("7", "8", "9"):
-            text = tiers.get(tier)
-            if text:
-                lines.append(f"{tier}阶：{text}")
-    if source.rendered:
-        lines.append(" ")
-        lines.extend(source.rendered)
-    law = fields.get("戒律")
-    if isinstance(law, Mapping):
-        limits = "、".join(str(value) for value in (law.get("行动限制") or ()))
-        note = str(law.get("说明") or "")
-        if limits:
-            lines.append("九阶戒律：" + limits + (f"（{note}）" if note else ""))
-    return tuple(lines) if lines else None
-
-
 #: 敌人条目页的遮罩词。配置里没有的（种族／性别／器律）是生成期按实例编号抽的，
 #: 显示真值就是撒谎，所以遮住——这不是藏信息，是唯一诚实的写法。
 #: 待办：按委托方「文案来自展示数据集」的口径，迁到 `data/角色/展示/文本.json`。
@@ -566,7 +509,6 @@ def _enemy_lines(source: SectionInput) -> tuple[str, ...]:
 
 #: 领域 → 自己的详情行构造。返回 `None` 表示不接管，交给 `_generic_lines` 兜底。
 _SECTION_LINES = {
-    "意境": _yijing_lines,
     "道侣": _daolv_lines,
     "先天灵宝": _innate_treasure_lines,
     "丹药": _medicine_lines,

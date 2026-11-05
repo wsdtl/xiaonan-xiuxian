@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from game.core.database import StateMutation
 from game.core.growth.contracts import UnitResources
@@ -87,6 +88,8 @@ class WeaponProfile:
     equipped_laws: tuple[EquippedContent, ...]
     content_id: str = ""
     uid: str = ""
+    #: 当前武器的兵势数据（进场 0 阶，战斗内升到 9 阶）。
+    bingshi: Mapping[str, object] = MappingProxyType({})
 
 
 @dataclass(frozen=True)
@@ -103,58 +106,6 @@ class CharacterPublicProfile:
     realm_id: str
     realm_name: str
     level: int
-
-
-@dataclass(frozen=True)
-class YijingProfile:
-    """意境：人物当前的意境方向与阶。
-
-    状态里只存**编号**（如 630003）与阶，名称按编号从 `data/战斗/内容/意境/定义` 现取——
-    编号不可改、名称可改（`data/基础/定义/编号.json` 的编号作用），所以名字不进存档。
-    未开启时人物记录里是 `None`，人物面板整段不显示。
-    """
-
-    content_id: str
-    name: str
-    tier: int
-    #: 道行：升阶用的点数，来自境界突破到头。只花不跌，0 表示还没花过。
-    daoxing: int = 0
-    #: 派生值：升下一阶要多少道行、还差多少（满阶时为 0）。面板与命令共用，不另存一份。
-    next_cost: int = 0
-    missing: int = 0
-
-    #: 展示串：名称 + 中文阶 + 「阶」，中间不加分隔点（不尽长江意境三阶）。面板与装配台共用。
-    DISPLAY_TIERS = ("一", "二", "三", "四", "五", "六", "七", "八", "九")
-
-    @property
-    def display(self) -> str:
-        return f"{self.name}{self.DISPLAY_TIERS[self.tier - 1]}阶"
-
-
-@dataclass(frozen=True)
-class CharacterYijingPlan:
-    """一次意境动作（给某一条路点一阶）的结果。
-
-    状态里写「路」（编号 → 阶）与共享的「道行」；名称按编号现取，所以这里带编号不带名字。
-    """
-
-    content_id: str
-    tier_before: int
-    tier_after: int
-    cost: int
-    points_after: int
-    mutation: StateMutation
-
-
-@dataclass(frozen=True)
-class CharacterYijingRefundPlan:
-    """一次意境退点（坐忘）的结果：六条路练过的阶全部抹去，道行退回到**已发总额**。"""
-
-    #: 退点前各路的阶（编号 → 阶，按编号排序）。
-    tiers_before: tuple[tuple[str, int], ...]
-    points_before: int
-    points_after: int
-    mutation: StateMutation
 
 
 @dataclass(frozen=True)
@@ -192,9 +143,7 @@ class CharacterProfile:
     #: 一生修行累计是否已把寿元上限用满（＝寿元将尽）：换种族/换境界会改上限，这个标志跟着重算。
     #: 后果：玩家与道侣的**血脉失效、不得生育**；玩家的补救是传位，道侣的补救看夺元重置。
     lifespan_full: bool = False
-    #: 意境（战斗内的自身强化层）：**每条点过的路一条**，按编号排序；一条都没点过就是空元组，
-    #: 人物面板与装配台整段不显示。六路共享同一份道行（见 YijingProfile.daoxing）。
-    yijing: tuple[YijingProfile, ...] = ()
+
 
 
 @dataclass(frozen=True)
@@ -432,10 +381,7 @@ __all__ = [
     "CharacterStateError",
     "CharacterStatus",
     "CharacterTechniqueUpgradePlan",
-    "CharacterYijingPlan",
-    "CharacterYijingRefundPlan",
     "EquippedContent",
     "InventorySummary",
     "WeaponProfile",
-    "YijingProfile",
 ]

@@ -1557,7 +1557,7 @@ class BattleEngine(AbilityRuntime):
             actor.attributes[name] = float(actor.attributes.get(name, 0.0)) + amount
             applied[name] = amount
     def _growth_at_action_start(self, context, actor) -> None:
-        """铁律：等级成长那一份 ×（觉醒倍数 + 意境百分比）。
+        """铁律：等级成长那一份 ×（觉醒倍数 + 兵势百分比）。
 
         属性里**本来就有**「无系数的那一份」（升级时并进去的），所以这里只补**系数带来的增量**：
         那一份 ×（系数 − 1）。沿用「先减旧再加新」的记账法，系数随气血档变化时能换得干净。
@@ -1573,7 +1573,7 @@ class BattleEngine(AbilityRuntime):
             self._sync_derived_attack(actor)
             return
         factor = float(actor.growth_amplifier or 1.0)
-        # 觉醒倍数按**当前气血**取档：它跟意境百分比一样，是「放大等级成长」的那一类。
+        # 觉醒倍数按**当前气血**取档：它跟兵势百分比一样，是「放大等级成长」的那一类。
         if self._bloodline is not None and actor.dna and not actor.bloodline_disabled:
             limit = float(actor.value("血气上限", 0.0)) or 1.0
             percent = float(actor.health) / limit * 100.0

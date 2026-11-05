@@ -1,0 +1,60 @@
+"""判据 角色-111｜兵势快照
+
+域：角色
+规则来源：当前装备武器的兵势进入战斗准备状态
+判什么：人物不需要额外状态，武器自带兵势就能进入 combatant 与真实战斗。
+不判什么：不判具体阶数增长。
+覆盖：见 COVERS。
+反例：兵势只写在武器定义，战斗快照读不到。
+"""
+import asyncio
+
+from game.core.character.contracts import CharacterCreateCommand
+from game.core.combat import CombatantSpec, CombatRequest
+
+COVERS = ("game/core/character/", "data/物品/内容/武器/")
+ALWAYS = False
+
+
+def test_bingshi_enters_snapshot(services) -> None:
+    user_id = "bingshi-snapshot"
+    asyncio.run(
+        services.core.character.create(
+            CharacterCreateCommand(user_id, "create-bingshi", "兵势甲", "男", (15, 17), "")
+        )
+    )
+    profile = asyncio.run(services.core.character.profile(user_id))
+    assert profile.weapon.bingshi
+    spec = asyncio.run(services.core.character.combatant(user_id))
+    assert any(status.name.startswith("兵势") for status in spec.prepared_statuses)
+    target = CombatantSpec(
+        id="target",
+        name="靶",
+        attributes={
+            "力量": 0,
+            "气血上限": 10000,
+            "神魂上限": 10000,
+            "精神上限": 1000,
+            "防御": 0,
+            "速度": 1,
+            "命中率": 0,
+            "闪避率": 0,
+            "暴击率": 0,
+            "抗暴率": 0,
+            "伤害加成": 100,
+            "伤害减免": 0,
+            "格挡率": 0,
+            "格挡减伤": 0,
+        },
+        health=10000,
+        soul=10000,
+    )
+    result = asyncio.run(
+        services.core.combat.execute(
+            CombatRequest((spec,), (target,), seed=5, action_limit=20)
+        )
+    )
+    assert any(
+        status.name.startswith("兵势")
+        for status in result.left_results[0].statuses
+    )

@@ -74,9 +74,6 @@ from .contracts import (
     CharacterGenderPlan,
     CharacterGrowthPlan,
     CharacterFiveElementsPlan,
-    CharacterYijingPlan,
-    CharacterYijingRefundPlan,
-    YijingProfile,
     CharacterRedemptionPlan,
     CharacterIdentityPlan,
     CharacterInputError,
@@ -396,9 +393,6 @@ class CharacterService:
                     attributes, self._bloodline_service().bloodline_growth(dna)
                 )
             resources = _clamp_life_resources(resources, attributes)
-        yijing = () if lifespan_full else _yijing_profiles(
-            self._data, character.get("意境"), character.get("境界")
-        )
         return CharacterProfile(
             user_id=normalized_user_id,
             name=_state_text(character.get("姓名"), "人物.姓名"),
@@ -424,7 +418,6 @@ class CharacterService:
             inventory=inventory,
             five_elements=_state_five_elements(character.get("五行根性")),
             dna=dna,
-            yijing=yijing,
             age=age,
             lifespan_full=lifespan_full,
             race=race,
@@ -501,133 +494,92 @@ class CharacterService:
             for user_id in normalized
         )
 
-    def _yijing_battle(
-        self, profile: CharacterProfile, attributes: dict[str, object], weapon_attack: float
-    ) -> tuple[float, tuple[CombatStatusSpec, ...], dict[str, float], float]:
-        """把人物身上的意境落进战斗快照。
+    def _bingshi_battle(
+        self,
+        body: Mapping[str, object],
+        weapon_id: str,
+        weapon_name: str,
+        attributes: dict[str, object],
+    ) -> tuple[tuple[CombatStatusSpec, ...], dict[str, float], float]:
+        """把当前装备武器的兵势落进战斗快照；兵势进场为 0 阶。"""
 
-        **每条点过的路各落一个状态**：增幅里归属为「参战者属性」的项并进属性
-        （开局上限与初始值只认属性，状态修正改不了它们），归属为「状态修正」的项写进状态修正。
-        各路的动态档用**数据里各自的计量名**——战斗核心的计量键是（参战者、构筑实例、计量名），
-        所以六路同时开着也各有各的档、互不串。
-        """
-
-        statuses: list[CombatStatusSpec] = []
-        growth_percentages: dict[str, float] = {}
-        speed_percentage = 0.0
-        percentage_bases = self._growth.base_attribute_percentage_bases()
-        for yijing in profile.yijing:
-            row = self._data.entity("意境", yijing.content_id)
-            carrier = _mapping(row.get("载体"), "意境.载体")
-            # 基础数值与增幅已合成一张表：每项自己写 口径（绝对值/百分比）与 归属（参战者属性/状态修正）。
-            amp = _mapping(carrier.get("增幅"), "意境.载体.增幅")
-            per_tier = _mapping(amp.get("每阶"), "意境.增幅.每阶")
-            baseline = _mapping(amp.get("基准"), "意境.增幅.基准")
-            modifiers_list: list[tuple[str, float]] = []
-            for name, spec in per_tier.items():
-                key = str(name)
-                cell = _mapping(spec, f"意境.增幅.每阶.{key}")
-                step = float(_number(cell.get("数值"), f"意境.增幅.每阶.{key}.数值"))
-                caliber = _state_text(cell.get("口径"), f"意境.增幅.每阶.{key}.口径")
-                owner = _state_text(cell.get("归属"), f"意境.增幅.每阶.{key}.归属")
-                if owner == "状态修正":
-                    modifiers_list.append((key, float(baseline.get(key, 0)) + step * yijing.tier))
-                    continue
-                basis = percentage_bases.get(key)
-                if basis == "等级成长":
-                    if caliber == "百分比":
-                        growth_percentages[key] = growth_percentages.get(key, 0.0) + (
-                            step * yijing.tier / 100.0
-                        )
-                    else:
-                        base = _number(attributes.get(key, 0), f"意境.{key}")
-                        attributes[key] = base + step * yijing.tier
-                elif basis == "基础数值":
-                    if caliber == "百分比":
-                        speed_percentage += step * yijing.tier / 100.0
-                    else:
-                        base = _number(attributes.get(key, 100), f"意境.{key}")
-                        attributes[key] = base + step * yijing.tier
-                elif key == "器的量":
-                    weapon_attack += step * yijing.tier
-                else:
-                    # 六项基础属性之外的百分比属性：固定值、百分比加成、基础值都按百分点直接相加。
-                    base = _number(attributes.get(key, 0), f"意境.{key}")
-                    attributes[key] = base + step * yijing.tier
-            modifiers = tuple(modifiers_list)
-            raw_listeners = row.get("质变监听") or {}
-            picked = (
-                [value for key, value in raw_listeners.items() if key.isdigit() and int(key) <= yijing.tier]
-                if isinstance(raw_listeners, Mapping)
-                else []
-            )
-            listeners = [dict(value) for value in picked if isinstance(value, Mapping)]
-            counter = _mapping(row.get("战斗档"), "意境.战斗档")
-            counter_name = _state_text(counter.get("计量"), "意境.战斗档.计量")
-            # 动态档的计量由核心开：数据不知道玩家买到几阶，上限只能在这儿给。
-            # **无条件开**：涨档要靠它，跟这条路上有没有质变监听无关。
+        if not body:
+            return (), {}, 0.0
+        carrier = _mapping(body.get("载体"), f"武器 {weapon_id}.兵势.载体")
+        amp = _mapping(carrier.get("增幅"), f"武器 {weapon_id}.兵势.增幅")
+        per_tier = _mapping(amp.get("每阶"), f"武器 {weapon_id}.兵势.增幅.每阶")
+        baseline = _mapping(amp.get("基准"), f"武器 {weapon_id}.兵势.增幅.基准")
+        modifiers: list[tuple[str, float]] = []
+        for name, spec in per_tier.items():
+            key = str(name)
+            cell = _mapping(spec, f"兵势.增幅.每阶.{key}")
+            step = float(_number(cell.get("数值"), f"兵势.增幅.每阶.{key}.数值"))
+            owner = _state_text(cell.get("归属"), f"兵势.增幅.每阶.{key}.归属")
+            if owner == "状态修正":
+                modifiers.append((key, float(baseline.get(key, 0)) + step * 0))
+                continue
+            base = _number(attributes.get(key, 0), f"兵势.{key}")
+            attributes[key] = base + step * 0
+        raw_listeners = body.get("质变监听") or {}
+        listeners = [
+            dict(value)
+            for value in raw_listeners.values()
+            if isinstance(value, Mapping)
+        ] if isinstance(raw_listeners, Mapping) else []
+        counter = _mapping(body.get("战斗档"), f"武器 {weapon_id}.兵势.战斗档")
+        counter_name = _state_text(counter.get("计量"), f"武器 {weapon_id}.兵势.战斗档.计量")
+        listeners.append(
+            {
+                "能力": "监听事件",
+                "事件": "行动开始",
+                "观察角色": "行动者",
+                "阵营关系": "自身",
+                "效果": [
+                    {
+                        "能力": "修改构筑计量",
+                        "计量": counter_name,
+                        "方式": "增加",
+                        "数值": 0,
+                        "初始值": 0,
+                        "最低值": 0,
+                        "最高值": 9,
+                        "目标": {"能力": "选择目标", "范围": "自身"},
+                    }
+                ],
+                "每次全场主行动最多触发": 1,
+            }
+        )
+        rise = counter.get("涨")
+        if isinstance(rise, Mapping):
             listeners.append(
                 {
                     "能力": "监听事件",
-                    "事件": "行动开始",
-                    "观察角色": "行动者",
+                    "事件": _state_text(rise.get("事件"), f"武器 {weapon_id}.兵势.战斗档.涨.事件"),
+                    "观察角色": _state_text(rise.get("观察"), f"武器 {weapon_id}.兵势.战斗档.涨.观察"),
                     "阵营关系": "自身",
                     "效果": [
                         {
                             "能力": "修改构筑计量",
                             "计量": counter_name,
                             "方式": "增加",
-                            "数值": 0,
-                            "初始值": 0,
-                            "最低值": 0,
-                            "最高值": yijing.tier,
+                            "数值": 1,
                             "目标": {"能力": "选择目标", "范围": "自身"},
                         }
                     ],
                     "每次全场主行动最多触发": 1,
                 }
             )
-            # 涨档：**事件与观察角色都写在数据里**（各路的「涨一档看什么」），核心只把上限兜住
-            # （上面那条的「最高值＝激活阶」）。数据没写涨法就不挂——那一路的动态档就一直是 0。
-            rise = counter.get("涨")
-            if isinstance(rise, Mapping):
-                listeners.append(
-                    {
-                        "能力": "监听事件",
-                        "事件": _state_text(rise.get("事件"), "意境.战斗档.涨.事件"),
-                        "观察角色": _state_text(rise.get("观察"), "意境.战斗档.涨.观察"),
-                        "阵营关系": "自身",
-                        "效果": [
-                            {
-                                "能力": "修改构筑计量",
-                                "计量": counter_name,
-                                "方式": "增加",
-                                "数值": 1,
-                                "目标": {"能力": "选择目标", "范围": "自身"},
-                            }
-                        ],
-                        "每次全场主行动最多触发": 1,
-                    }
-                )
-            listeners = tuple(listeners)
-            limits: tuple[str, ...] = ()
-            rule = row.get("戒律")
-            if isinstance(rule, Mapping) and int(rule.get("阶") or 0) <= yijing.tier:
-                limits = tuple(str(value) for value in (rule.get("行动限制") or ()))
-            statuses.append(
-                CombatStatusSpec(
-                    name=f"意境·{yijing.name}·{yijing.tier}阶",
-                    category="增益",
-                    remaining_actions=999,
-                    duration_unit="状态承受者行动",
-                    modifiers=modifiers,
-                    listeners=listeners,
-                    action_limits=limits,
-                    source=yijing.content_id,
-                    source_name=yijing.name,
-                )
-            )
-        return weapon_attack, tuple(statuses), growth_percentages, speed_percentage
+        status = CombatStatusSpec(
+            name=f"兵势·{weapon_name}",
+            category="增益",
+            remaining_actions=999,
+            duration_unit="状态承受者行动",
+            modifiers=tuple(modifiers),
+            listeners=tuple(listeners),
+            source=weapon_id,
+            source_name=weapon_name,
+        )
+        return (status,), {}, 0.0
 
     async def combatant(
         self, user_id: str, *, profile: CharacterProfile | None = None
@@ -661,13 +613,13 @@ class CharacterService:
             attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(
                 value
             ) * affinity_value
-        # 意境：归属为「参战者属性」的项要先并进属性（开局上限与初始值只认属性），其余走状态修正。
-        (
-            weapon_attack,
-            yijing_statuses,
-            growth_percentages,
-            speed_percentage,
-        ) = self._yijing_battle(profile, attributes, float(profile.weapon.attack))
+        bingshi_statuses, growth_percentages, speed_percentage = self._bingshi_battle(
+            profile.weapon.bingshi,
+            profile.weapon.content_id,
+            profile.weapon.name,
+            attributes,
+        )
+        weapon_attack = 0.0
         if speed_percentage:
             speed_definition = _mapping(self._attributes.get("速度"), "属性.速度")
             speed_base = float(speed_definition.get("默认值") or 100.0)
@@ -721,7 +673,7 @@ class CharacterService:
             inventory_owner_id=profile.user_id,
             gender=profile.gender,
             five_elements=dict(profile.five_elements),
-            prepared_statuses=yijing_statuses,
+            prepared_statuses=bingshi_statuses,
             # 等级成长已按各属性自己的百分比放大；这里只留血脉觉醒这一层全局倍数。
             growth_base=growth_base,
             growth_amplifier=1.0,
@@ -958,95 +910,6 @@ class CharacterService:
             before,
             after,
             after - before,
-            StateMutation(user, "character", "main", character, snapshot.version),
-        )
-
-    def yijing_cost(self, tier: int) -> int:
-        """升到第 N 阶要多少道行。
-
-        一处真源：突破发点与命令升阶都走它，免得两处各存一张表、日后漂移。
-        """
-
-        return _yijing_tier_cost(_positive_int(tier, "意境.阶"))
-
-    def yijing_cap(self, realm_id: str) -> int:
-        """该境界允许的意境阶上限（二十境界九阶，序号由等级下限推）。"""
-
-        realm = self._data.entity("境界", str(realm_id))
-        return _yijing_tier_cap(_realm_order(realm.get("等级下限")))
-
-    async def yijing_points(self, user_id: str) -> int:
-        """已经攒下的道行——**一条路都没点时也能读**（点是玩家共有的，不挂在某条路上）。
-
-        状态格的解释权在本核心：玩法层要读道行就调这里，
-        不要自己去读 `character/main` 的「意境」一格。
-        """
-
-        _, _, character = await self._medicine_state(user_id)
-        paths, points = _state_yijing(character.get("意境")) or ({}, 0)
-        return int(points)
-
-    async def plan_yijing_point(
-        self, user_id: str, *, content_id: str
-    ) -> CharacterYijingPlan:
-        """给**某一条路**点一阶（没点过的从 0 升到 1＝激活）。
-
-        六条路各自记阶、**道行共享那一份**；每条路各自受境界给的阶上限约束。
-        投进去的道行不退（洗点是忘境丹那条线，见台账施工单）。
-        """
-
-        user, snapshot, character = await self._medicine_state(user_id)
-        content_id = str(content_id)
-        self._data.entity("意境", content_id)
-        cell = dict(character.get("意境") or {})
-        paths, points = _state_yijing(cell) or ({}, 0)
-        tier = int(paths.get(content_id, 0))
-        realm_id = _state_text(character.get("境界"), "人物.境界")
-        cap = _yijing_tier_cap(
-            _realm_order(self._data.entity("境界", realm_id).get("等级下限"))
-        )
-        if tier >= 9:
-            raise CharacterCultivationError("这条意境已满九阶")
-        if tier >= cap:
-            raise CharacterCultivationError(f"当前境界只撑得到{cap}阶意境")
-        cost = _yijing_tier_cost(tier + 1)
-        if points < cost:
-            raise CharacterCultivationError(f"道行还差{cost - points}点")
-        paths[content_id] = tier + 1
-        cell.pop("编号", None)
-        cell.pop("阶", None)
-        cell["路"] = {key: paths[key] for key in sorted(paths)}
-        cell["道行"] = points - cost
-        character["意境"] = cell
-        return CharacterYijingPlan(
-            content_id, tier, tier + 1, cost, points - cost,
-            StateMutation(user, "character", "main", character, snapshot.version),
-        )
-
-    async def plan_yijing_refund(self, user_id: str) -> CharacterYijingRefundPlan:
-        """坐忘：把六条路练过的阶全部抹去，道行退回到**已发总额**（按当前境界的阶上限算累计价）。
-
-        道行只来自境界突破，所以「已发总额」＝阶价 1..阶上限 的累计，与突破实际发下来的数一致；
-        退点不惩罚、不抽成，玩家可以重新分配。一条路都没点过就没有可退的，直接拒。
-        """
-
-        user, snapshot, character = await self._medicine_state(user_id)
-        cell = dict(character.get("意境") or {})
-        paths, points = _state_yijing(cell) or ({}, 0)
-        if not paths:
-            raise CharacterCultivationError("六条意境一条都没点过，无需坐忘")
-        realm_id = _state_text(character.get("境界"), "人物.境界")
-        cap = self.yijing_cap(realm_id)
-        granted = sum(_yijing_tier_cost(tier) for tier in range(1, cap + 1))
-        cell.pop("编号", None)
-        cell.pop("阶", None)
-        cell["路"] = {}
-        cell["道行"] = granted
-        character["意境"] = cell
-        return CharacterYijingRefundPlan(
-            tuple(sorted(paths.items())),
-            points,
-            granted,
             StateMutation(user, "character", "main", character, snapshot.version),
         )
 
@@ -1910,24 +1773,6 @@ class CharacterService:
                 "突破记录": records,
             }
         )
-        # 意境道行：这次突破把阶上限抬上去了才发。**第 1 阶没有自己的抬升事件**（开局上限就是 1），
-        # 所以第一次抬升（1 → 2）时连它的价一起补——不补，九阶的价只发到 111，而升满九阶要 112，
-        # 最后一阶永远差一点、够不到（二十境界九阶，八次抬升发满九阶的价）。
-        cap_before = _yijing_tier_cap(
-            _realm_order(self._data.entity("境界", current_realm_id).get("等级下限"))
-        )
-        cap_after = _yijing_tier_cap(
-            _realm_order(self._data.entity("境界", next_realm.realm_id).get("等级下限"))
-        )
-        if cap_after > cap_before:
-            paths, points = _state_yijing(character.get("意境")) or ({}, 0)
-            grant = _yijing_tier_cost(cap_after)
-            if cap_before == 1:
-                grant += _yijing_tier_cost(1)
-            character["意境"] = {
-                "路": {key: paths[key] for key in sorted(paths)},
-                "道行": points + grant,
-            }
         return CharacterBreakthroughPlan(
             current_realm_id,
             next_realm.realm_id,
@@ -2309,6 +2154,8 @@ class CharacterService:
             )
             equipped_laws.append(EquippedContent("器律", slot, content_id, name))
         content_id = _state_text(weapon.get("编号"), "武器.编号")
+        definition = self._data.entity("武器", content_id)
+        bingshi = _mapping(definition.get("兵势"), f"武器 {content_id}.兵势")
         return WeaponProfile(
             name=_state_text(weapon.get("名称"), "武器.名称"),
             level=level,
@@ -2319,6 +2166,7 @@ class CharacterService:
             equipped_laws=tuple(equipped_laws),
             content_id=content_id,
             uid=_state_text(state.get("装备"), "武器.装备"),
+            bingshi=bingshi,
         )
 
     def _validate_command(self, command: CharacterCreateCommand) -> None:
@@ -2632,22 +2480,10 @@ def _state_five_elements(value: object) -> dict[str, float]:
     return result
 
 
-def _yijing_tier_cost(tier: int) -> int:
-    """升到第 N 阶要多少道行：一境界一阶那条线用的就是它。"""
-
-    return (0, 1, 2, 4, 6, 9, 13, 18, 25, 34)[tier]
-
-
 def _realm_order(lower_level: object) -> int:
     """境界序号：每境界五级，用现成的等级下限推，不新增字段（1~20）。"""
 
     return (_positive_int(lower_level, "境界.等级下限") - 1) // 5 + 1
-
-
-def _yijing_tier_cap(realm_order: int) -> int:
-    """该境界允许的意境阶上限：二十个境界对应九阶，第 20 境界正好九阶。"""
-
-    return max(1, min(9, -(-realm_order * 9 // 20)))
 
 
 def _state_redeemed(value: object) -> tuple[str, ...]:
@@ -2664,97 +2500,6 @@ def _state_redeemed(value: object) -> tuple[str, ...]:
     if len(set(items)) != len(items):
         raise CharacterStateError("人物.已兑换码不许重复")
     return items
-
-
-def _check_yijing_id(content_id: str) -> None:
-    """意境编号：六位数字，与其它编号实体同一形状。"""
-
-    if len(content_id) != 6 or not content_id.isdigit():
-        raise CharacterStateError("人物.意境.编号必须是六位数字")
-
-
-def _state_yijing(value: object) -> tuple[dict[str, int], int] | None:
-    """意境：状态里存「路」（编号 → 阶）与**六路共享**的道行；名称按编号现取。
-
-    旧存档里可能残留单路的「编号」「阶」：突破代码曾把这两个占位键写回。
-    读取时把它们迁进「路」；空的「编号」/0「阶」只是旧占位，直接丢弃。
-    """
-
-    if value is None:
-        return None
-    row = _state_mapping(value, "人物.意境")
-    if set(row) - {"路", "道行", "编号", "阶"}:
-        raise CharacterStateError("人物.意境只认「路」「道行」")
-    paths: dict[str, int] = {}
-    raw_paths = row.get("路")
-    if raw_paths is not None:
-        mapping = _state_mapping(raw_paths, "人物.意境.路")
-        for key, raw_tier in mapping.items():
-            content_id = str(key)
-            _check_yijing_id(content_id)
-            if isinstance(raw_tier, bool) or not isinstance(raw_tier, int) or not 1 <= raw_tier <= 9:
-                raise CharacterStateError("人物.意境.路.阶必须是1到9的整数（点过的路才有键）")
-            paths[content_id] = raw_tier
-    legacy_id = str(row.get("编号") or "").strip()
-    legacy_tier = row.get("阶", 0)
-    if legacy_id:
-        _check_yijing_id(legacy_id)
-        if (
-            isinstance(legacy_tier, bool)
-            or not isinstance(legacy_tier, int)
-            or not 1 <= legacy_tier <= 9
-        ):
-            raise CharacterStateError("人物.意境.旧档阶必须是1到9的整数")
-        paths.setdefault(legacy_id, legacy_tier)
-    elif legacy_tier not in (0, None):
-        raise CharacterStateError("人物.意境.旧档有阶却没有编号")
-    points = row.get("道行", 0)
-    if isinstance(points, bool) or not isinstance(points, int) or points < 0:
-        raise CharacterStateError("人物.意境.道行必须是不小于0的整数")
-    return paths, points
-
-
-def _yijing_profiles(
-    data: object, value: object, realm_id: object = None
-) -> tuple[YijingProfile, ...]:
-    """把状态里的（路 → 阶）补成带名称的意境档案；**同一份道行给每条路**。
-
-    一条都没点过就是空元组（人物面板与装配台整段不显示）。按编号排序，展示顺序稳定。
-    """
-
-    state = _state_yijing(value)
-    if state is None:
-        return ()
-    paths, points = state
-    if not paths:
-        return ()
-    cap = yijing_tier_cap_for(data, realm_id)
-    profiles: list[YijingProfile] = []
-    for content_id in sorted(paths):
-        tier = paths[content_id]
-        row = data.entity("意境", content_id)
-        name = _state_text(row.get("名称"), "意境.名称")
-        cost = _yijing_tier_cost(tier + 1) if tier < min(9, cap) else 0
-        profiles.append(
-            YijingProfile(
-                content_id=content_id,
-                name=name,
-                tier=tier,
-                daoxing=points,
-                next_cost=cost,
-                missing=max(0, cost - points) if cost else 0,
-            )
-        )
-    return tuple(profiles)
-
-
-def yijing_tier_cap_for(data: object, realm_id: object) -> int:
-    """按境界算意境阶上限：给面板与命令共用，避免各处各算一遍。"""
-
-    if not realm_id:
-        return 9
-    realm = data.entity("境界", str(realm_id))
-    return _yijing_tier_cap(_realm_order(realm.get("等级下限")))
 
 
 def _inventory_summary(

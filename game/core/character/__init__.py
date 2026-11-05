@@ -33,12 +33,9 @@ from .contracts import (
     CharacterStateError,
     CharacterStatus,
     CharacterTechniqueUpgradePlan,
-    CharacterYijingPlan,
-    CharacterYijingRefundPlan,
     EquippedContent,
     InventorySummary,
     WeaponProfile,
-    YijingProfile,
 )
 from .races import load_races
 from .service import CharacterService
@@ -77,11 +74,8 @@ __all__ = [
     "CharacterStateError",
     "CharacterStatus",
     "CharacterTechniqueUpgradePlan",
-    "CharacterYijingPlan",
-    "CharacterYijingRefundPlan",
     "EquippedContent",
     "InventorySummary",
     "WeaponProfile",
-    "YijingProfile",
     "load_races",
 ]

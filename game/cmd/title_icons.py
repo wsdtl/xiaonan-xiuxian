@@ -93,7 +93,6 @@ EXACT: dict[str, str] = {
     "可炼阵法": "game.blue_diamond",
     # 修行
     "根性": "game.leaf",
-    "意境": "game.swirl",
     "功法感悟": "game.manual",
     "修行构筑": "game.gear",
     "突破": "game.spark",
@@ -152,7 +151,6 @@ PREFIXES: tuple[tuple[str, str], ...] = (
     ("人物 · ", "game.role"),
     ("道侣 · ", "game.heart"),
     ("行路", "game.boot"),
-    ("意境", "game.swirl"),
     ("盾客", "game.role"),
     ("州 · ", "game.pin"),
     ("丹霞城", "game.pin"),

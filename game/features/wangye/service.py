@@ -28,7 +28,6 @@ from .contracts import (
 TOOL_PAGES = frozenset(
     {
         'baike',
-        'yijing',
         'assembly',
         'butian',
         'lianzhen',

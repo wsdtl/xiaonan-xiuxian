@@ -92,8 +92,7 @@ class ZhuangpeiFeature:
             "scopes": scopes, "scope": scope, "limits": limits,
             "sections": list(SECTIONS), "entries": list(entries.values()),
             "current": build, "ui": self._copy,
-            # 意境不在这一页：它有独立页面 `/yijing`（数据口在意境特性里），装配台只管构筑。
-        }
+            }
 
 
 

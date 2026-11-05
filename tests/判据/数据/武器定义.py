@@ -2,10 +2,10 @@
 
 域：数据
 规则来源：55 武器定义与赤手空拳基线
-判什么：每把武器有攻魂系数、六项非基础、意境引用；赤手空拳是 5:5。
+判什么：每把武器有攻魂系数、六项非基础、兵势九阶；赤手空拳是 5:5。
 不判什么：不判具体平衡值。
 覆盖：见 COVERS。
-反例：武器缺攻魂系数或引用不到意境。
+反例：武器缺攻魂系数或兵势。
 """
 COVERS = ("data/物品/内容/武器/", "game/core/item_catalog/")
 ALWAYS = False
@@ -26,7 +26,8 @@ def test_weapon_definitions(data_service) -> None:
         assert set(value.get("六项非基础") or {}) == {
             "暴击率", "暴击伤害", "命中率", "闪避率", "韧性", "穿透"
         }, content_id
-        assert data_service.entity("意境", value["意境"])
+        assert isinstance(value.get("兵势"), Mapping), content_id
+        assert tuple(value["兵势"].get("九阶") or ()) == tuple(range(1, 10)), content_id
         assert (ROOT / value["图片"]).is_file(), content_id
     bare = weapons["710001"]
     assert bare["名称"] == "赤手空拳"

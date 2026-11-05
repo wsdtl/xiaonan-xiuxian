@@ -61,7 +61,7 @@ Windows 用 `start.bat`，Linux/Docker 用 `bash start.sh`；脚本会先建并�
 
 证书目录 `certs/` 启动时自建；**HTTP 还是 HTTPS 由证书实际在不在决定**：没配或文件不在就走 HTTP，两个文件都在才走 HTTPS。
 
-地址取自 `.env` 的 `SERVER_HOST` 与 `SERVER_PORT`（本机 `0.0.0.0:8443`）。页面：`/baike`、`/game-console`、`/battle/<战报编号>`、`/world-map`、`/assembly`、`/yijing`。天道后台命令隐藏，密码由 `WEB_CONSOLE_PASSWORD` 提供。游戏进程不加载 `tools`。
+地址取自 `.env` 的 `SERVER_HOST` 与 `SERVER_PORT`（本机 `0.0.0.0:8443`）。页面：`/baike`、`/game-console`、`/battle/<战报编号>`、`/world-map`、`/assembly`。天道后台命令隐藏，密码由 `WEB_CONSOLE_PASSWORD` 提供。游戏进程不加载 `tools`。
 
 QQ 统一身份由 `assist_router` 维护：官方 openid 对齐到 QQ 号，游戏账号主键使用 QQ 号，openid 只作平台回复目标。未建立路由的 QQ 命令会回复“身份同步中，请稍后再发一次”；本地/后台命令不受影响。
 

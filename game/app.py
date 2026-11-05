@@ -83,7 +83,6 @@ from .features.xiantian_lingbao import InnateTreasureFeature
 from .features.xinglu import TravelFeature
 from .features.fanben import FanbenFeature
 from .features.xigen import XigenFeature
-from .features.yijing import YijingFeature
 from .features.duihuan import DuihuanFeature
 from .features.wangye import WangyeFeature
 from .features.yixing import YixingFeature
@@ -194,7 +193,6 @@ class FeatureServices:
     xigen: XigenFeature
     duihuan: DuihuanFeature
     wangye: WangyeFeature
-    yijing: YijingFeature
     yixing: YixingFeature
     zongmen: SectFeature
     jiezhi: JiezhiFeature
@@ -817,10 +815,6 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     xigen.initialize()
     duihuan = DuihuanFeature(data, character, asset, database, pool, item_catalog)
     duihuan.initialize()
-    yijing = YijingFeature(
-        data, character, asset, player_state, location, world, database
-    )
-    yijing.initialize()
     zongmen = SectFeature(
         data,
         sect,
@@ -1005,7 +999,6 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         xigen=xigen,
         duihuan=duihuan,
         wangye=wangye,
-        yijing=yijing,
         zongmen=zongmen,
         jiezhi=jiezhi,
         zongmen_wanzhen=zongmen_wanzhen,

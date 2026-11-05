@@ -2,10 +2,10 @@
 
 域：交易
 规则来源：商店只卖本地特产与最低阶武器
-判什么：所有商店货架非空，不出现气机/真意货架，武器只写 01 品级。
+判什么：所有商店货架非空，不出现真意货架，武器只写 01 品级。
 不判什么：不判价格。
 覆盖：见 COVERS。
-反例：商店重新上架气机/真意，或武器不是最低阶。
+反例：商店重新上架真意，或武器不是最低阶。
 """
 import json
 from pathlib import Path
@@ -22,7 +22,7 @@ def test_shop_weapons_only_lowest() -> None:
         value = json.loads(path.read_text(encoding="utf-8"))
         shelves = value.get("货架") or []
         assert shelves, path
-        assert all(row.get("池名") not in {"气机", "真意"} for row in shelves), path
+        assert all(row.get("池名") != "真意" for row in shelves), path
         assert any(
             str(row.get("池名") or "").startswith(("灵植-", "灵矿-"))
             for row in shelves

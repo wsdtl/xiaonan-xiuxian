@@ -114,8 +114,6 @@ class ItemInspectionFeature:
         )
         if detail.section == "血脉" and detail.fields.get("能觉醒"):
             rendered = (*rendered, *self._awakening_lines())
-        if detail.section == "意境":
-            rendered = (*rendered, *self._yijing_listener_lines(detail))
         use_location, use_purposes = self._use_profile(detail)
         return ItemInspectionResult(
             item_query,
@@ -196,27 +194,6 @@ class ItemInspectionFeature:
                 )
             )
         return tuple(previews)
-
-    def _yijing_listener_lines(self, detail: ItemDetail) -> tuple[str, ...]:
-        """意境七到九阶的质变监听：按原子能力渲染器出完整条件与数值。"""
-
-        tiers = detail.fields.get("质变监听")
-        if not isinstance(tiers, Mapping):
-            return ()
-        lines: list[str] = []
-        for tier in ("7", "8", "9"):
-            node = tiers.get(tier)
-            if not isinstance(node, Mapping):
-                continue
-            rendered, _unknown = render_listeners(
-                {"监听": [node]}
-            )
-            if rendered:
-                if lines:
-                    lines.append(" ")
-                lines.append(f"{tier}阶效果：")
-                lines.extend(rendered)
-        return tuple(lines)
 
     def _awakening_lines(self) -> tuple[str, ...]:
         """血脉觉醒档：按气血百分比给倍率，档位来自战斗规则数据集。"""

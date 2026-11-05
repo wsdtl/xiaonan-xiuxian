@@ -72,14 +72,6 @@
     "行为": "callback"
   },
   {
-    "编号": "location.zuowang",
-    "名称": "坐忘忘境",
-    "功能": "坐忘",
-    "命令": "坐忘",
-    "样式": "secondary",
-    "行为": "callback"
-  },
-  {
     "编号": "location.birth",
     "名称": "生育",
     "功能": "生育",
