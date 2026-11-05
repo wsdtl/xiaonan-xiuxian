@@ -406,7 +406,7 @@ class EnemyService:
                 self._data.pool_members(
                     tuple(
                         _texts(
-                            _mapping(role.get("本命武器"), "敌方修士.本命武器").get(
+                            _mapping(role.get("武器"), "敌方修士.武器").get(
                                 "器律池"
                             ),
                             "敌方修士.器律池",

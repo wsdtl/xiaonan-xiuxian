@@ -197,7 +197,9 @@ class CharacterService:
         if not isinstance(grade_rows, Sequence) or isinstance(grade_rows, (str, bytes)):
             raise JsonDataError("基础定义缺少品级.json")
         creation = _mapping(role_rule.get("创建"), "人物.json.创建")
-        _mapping(creation.get("初始本命武器"), "人物.json.创建.初始本命武器")
+        self._data.entity(
+            "武器", _text(creation.get("初始武器"), "人物.json.创建.初始武器")
+        )
         attributes = self._data.dataset("战斗字段定义").get("属性")
         self._five_element_rules = _mapping(
             self._data.dataset("战斗规则").get("五行"), "战斗/规则/五行.json"
@@ -2227,7 +2229,9 @@ class CharacterService:
             raise JsonDataError("人物.json.创建.姓名匹配规则无效") from exc
         self._data.entity("境界", str(creation.get("初始境界") or ""))
         _mapping(creation.get("初始出生地"), "人物.json.创建.初始出生地")
-        _mapping(creation.get("初始本命武器"), "人物.json.创建.初始本命武器")
+        self._data.entity(
+            "武器", _text(creation.get("初始武器"), "人物.json.创建.初始武器")
+        )
         _initial_items(self._role_rule)
         for dataset, item_id, grade, _ in _initial_items(self._role_rule):
             self._data.entity(dataset, item_id)

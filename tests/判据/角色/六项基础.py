@@ -22,4 +22,5 @@ def test_six_base_attributes() -> None:
     )
     assert value["修行槽位"] == {"功法": 6, "真意": 6}
     assert "属性覆盖" not in value
-    assert "气机" not in value["修行槽位"]
+    assert "初始本命武器" not in value["创建"]
+    assert value["创建"]["初始武器"] == "710001"
