@@ -28,7 +28,6 @@ from .contracts import (
     NearbyCultivatorPage,
     NearbyCultivatorView,
     NearbyOverview,
-    NearbyPageError,
     NearbyQueryResult,
     NearbyWorldLocation,
     NearbyWorldLocations,
@@ -288,31 +287,14 @@ class PositionFeature:
             return NearbyQueryResult(
                 "locations", locations=await self.nearby_locations(user_id)
             )
-        if parts[0] == "修士" and len(parts) <= 2:
-            try:
-                page = await self.nearby_cultivators_from_text(
-                    user_id, parts[1] if len(parts) == 2 else ""
-                )
-            except NearbyPageError as exc:
-                return NearbyQueryResult(
-                    "error",
-                    error_title=copy.cultivators_title,
-                    error_message=str(exc),
-                )
+        if parts == ["修士"]:
+            page = await self.nearby_cultivators(user_id)
             return NearbyQueryResult("cultivators", cultivators=page)
         return NearbyQueryResult(
             "error",
             error_title=copy.overview_title.format_map({"地点": "附近"}),
             error_message=copy.invalid_command,
         )
-
-    async def nearby_cultivators_from_text(
-        self, user_id: str, raw_page: str
-    ) -> NearbyCultivatorPage:
-        """从原始页码文本查看附近修士；页码合规由本玩法判定。"""
-
-        # 页码参数只做兼容，不再分页；永远返回最近 50 个可见用户。
-        return await self.nearby_cultivators(user_id, 1)
 
     async def nearby_cultivators(
         self, user_id: str, page: int = 1
