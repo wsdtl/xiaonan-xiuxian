@@ -222,7 +222,7 @@ class TeamFeature:
         normalized = str(query or "").strip()
         if not normalized:
             raise TeamFeatureError("target_missing")
-        # 邀请不限制距离：先按全局姓名找，再兼容用户编号。
+        # 邀请不限制距离：先按全局姓名找，也支持用户编号。
         found = await self._character.find_by_name(normalized)
         if found:
             profiles = await self._profiles((found,))

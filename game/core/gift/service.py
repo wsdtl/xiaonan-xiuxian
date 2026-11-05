@@ -62,7 +62,7 @@ class GiftService:
         profiles = await self._character.public_profiles(ids)
         matches = tuple(value.user_id for value in profiles if value.name == query)
         if not matches:
-            # 赠送不受距离限制：先按全局姓名找，再兼容按用户编号点名。
+            # 赠送不受距离限制：先按全局姓名找，也支持按用户编号点名。
             found = await self._character.find_by_name(query)
             if found:
                 return found

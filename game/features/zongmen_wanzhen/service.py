@@ -528,7 +528,7 @@ class WanzhenFeature:
         treasure: str,
         names: Mapping[str, str],
     ) -> bool:
-        """统一语法给的三件套是否与这条条目对得上；两槽都空时退回旧的模糊限定词。"""
+        """统一语法给的三件套是否与这条条目对得上；两槽都空时退回模糊限定词。"""
 
         if grade or treasure:
             return self._grade_hits(entry, grade) and self._treasure_hits(entry, treasure, names)

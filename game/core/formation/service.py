@@ -896,13 +896,13 @@ class FormationService:
         query = _request_text(identifier, "阵藏条目")
         snapshot = await self._asset.snapshot(user_id)
         entries = tuple(entry for entry in snapshot.entries if entry.category == "阵藏")
-        # 直中：内部拿的就是条目键（state_key），原样比即可。玩家手打的是中文名/旧写法，走下面的过滤；
+        # 直中：内部拿的就是条目键（state_key），原样比即可。玩家手打的是中文名/简写，走下面的过滤；
         # 扩展位（花括号）只用于存储，不作为输入面。
         direct = next((entry for entry in entries if entry.instance_key == query), None)
         if direct is not None:
             return direct.instance_key
         # 统一语法：品级可并进阵法名（`黄品周天星斗大阵[乾坤鼎]`）——先拆成品级与
-        # 灵宝两个独立的槽；旧的「阵法名 品级」与「阵法名[灵宝名]」仍然受理。
+        # 灵宝两个独立的槽；「阵法名 品级」与「阵法名[灵宝名]」仍然受理。
         name_part = query
         grade_word = ""
         treasure_word = ""

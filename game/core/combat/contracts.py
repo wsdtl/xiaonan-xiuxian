@@ -39,7 +39,7 @@ class CombatFormationSpec:
     grade: str = "黄品"
     position: int = 0
     materials: Mapping[str, float] = field(default_factory=dict)
-    #: 阵法主人所在的战斗编组；空串表示无主（测试/旧战斗构造）。
+    #: 阵法主人所在的战斗编组；空串表示无主。
     owner_group: str = ""
 
 
