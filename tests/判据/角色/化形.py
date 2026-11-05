@@ -18,6 +18,7 @@ ALWAYS = False
 
 
 def test_fanben_changes_race(services, data_service) -> None:
+    assert len(services.features.fanben._candidates) == 55
     user_id = "fanben-race"
     asyncio.run(
         services.core.character.create(
