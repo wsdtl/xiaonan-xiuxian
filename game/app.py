@@ -763,7 +763,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     )
     zhongzu = ZhongzuFeature(data, character)
     zhongzu.initialize()
-    najie = NajieFeature(data, asset, character)
+    najie = NajieFeature(data, asset)
     najie.initialize()
     jiaoyi = TradeFeature(data, trade)
     jiaoyi.initialize()

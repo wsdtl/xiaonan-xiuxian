@@ -122,13 +122,57 @@ class AssetService:
             for snapshot in snapshots
             if snapshot.address.state_type in _STATE_TYPES
         )
+        weapon_entries = self._weapon_entries(snapshots)
+        categories = self._categories
+        if weapon_entries:
+            categories = (
+                *categories,
+                AssetCategory("武器", "game.dagger", (AssetSubcategory("武器"),)),
+            )
         return AssetSnapshot(
             user_id=normalized_user_id,
-            categories=self._categories,
-            entries=entries,
+            categories=categories,
+            entries=(*entries, *weapon_entries),
             page_limit=self._page_limit,
             sort_rules=self._sort_rules,
         )
+
+    @staticmethod
+    def _weapon_entries(
+        snapshots: Sequence[StateSnapshot],
+    ) -> tuple[AssetEntry, ...]:
+        state = next(
+            (
+                snapshot.value
+                for snapshot in snapshots
+                if snapshot.address.state_type == "weapon"
+                and snapshot.address.state_key == "main"
+            ),
+            None,
+        )
+        if state is None:
+            return ()
+        equipped = str(mapping(state, "weapon/main").get("装备") or "")
+        instances = mapping(
+            mapping(state, "weapon/main").get("实例") or {}, "weapon/main.实例"
+        )
+        result: list[AssetEntry] = []
+        for uid, raw in instances.items():
+            value = mapping(raw, f"weapon/main.实例.{uid}")
+            result.append(
+                AssetEntry(
+                    category="武器",
+                    subcategory="武器",
+                    content_id=str(value.get("编号") or ""),
+                    instance_key=str(uid),
+                    name=str(value.get("名称") or ""),
+                    quantity=1,
+                    equipped_slots=("装备",) if str(uid) == equipped else (),
+                    level=int(value.get("等级") or 1),
+                    stage=str(value.get("器阶") or ""),
+                )
+            )
+        return tuple(result)
 
     def grade(self, grade_id: str) -> AssetGrade:
         self._require_initialized()
