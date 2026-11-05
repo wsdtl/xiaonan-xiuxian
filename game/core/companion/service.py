@@ -458,6 +458,7 @@ class CompanionService:
             MappingProxyType(cultivation),
             _state_text(weapon.get("名称"), "道侣实例.武器.名称"),
             weapon_level,
+            stage_name,
             _state_nonnegative_int(weapon.get("经验"), "道侣实例.武器.经验"),
             weapon_laws,
             tuple(
@@ -634,6 +635,7 @@ class CompanionService:
             before.cultivation,
             before.weapon_name,
             weapon.level_after,
+            before.weapon_stage,
             weapon.experience_after,
             before.weapon_laws,
             before.breakthrough_records,
@@ -764,6 +766,7 @@ class CompanionService:
             before.cultivation,
             before.weapon_name,
             before.weapon_level,
+            before.weapon_stage,
             before.weapon_experience,
             before.weapon_laws,
             records,
@@ -794,12 +797,12 @@ class CompanionService:
         law = self._data.entity("器律", str(law_id or "").strip())
         law_name = _text(law.get("名称"), "器律.名称")
         law_stage = _text(law.get("器阶"), "器律.器阶")
-        open_slots = self._forging.weapon_stage(before.weapon_level).open_law_slots
+        open_slots = self._forging.stage_by_name(before.weapon_stage).open_law_slots
         if slot > open_slots:
             raise CompanionCultivationError(
                 f"当前道侣武器只开放{open_slots}个器律孔"
             )
-        if not self._forging.law_allowed(before.weapon_level, law_stage):
+        if not self._forging.law_allowed_stage(before.weapon_stage, law_stage):
             raise CompanionCultivationError("该器律的器阶高于道侣武器")
         laws = list(before.weapon_laws)
         laws.extend([None] * (slot - len(laws)))
@@ -815,6 +818,7 @@ class CompanionService:
             before.cultivation,
             before.weapon_name,
             before.weapon_level,
+            before.weapon_stage,
             before.weapon_experience,
             tuple(laws),
             before.breakthrough_records,
@@ -1487,6 +1491,7 @@ class CompanionService:
             ),
             definition.weapon_name,
             definition.weapon_level,
+            definition.weapon_stage,
             definition.weapon_experience,
             definition.weapon_laws,
             (),
@@ -1718,6 +1723,9 @@ class CompanionService:
             MappingProxyType({}),
             _text(weapon.get("名称"), f"道侣 {companion_id}.武器.名称"),
             _positive_int(weapon.get("等级"), f"道侣 {companion_id}.武器.等级"),
+            self._forging.stage_by_name(
+                _text(weapon.get("器阶"), f"道侣 {companion_id}.武器.器阶")
+            ).name,
             _nonnegative_int(weapon.get("经验"), f"道侣 {companion_id}.武器.经验"),
             weapon_laws,
             _text(weapon.get("编号"), f"道侣 {companion_id}.武器.编号"),
@@ -1794,7 +1802,7 @@ def _instance_value(
     instance: CompanionInstance,
     forging: ForgingService,
 ) -> dict[str, object]:
-    stage_name = forging.weapon_stage(instance.weapon_level).name
+    stage_name = instance.weapon_stage
     return {
         "境界": instance.realm_id,
         "等级": instance.level,

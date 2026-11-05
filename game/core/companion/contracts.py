@@ -101,6 +101,7 @@ class CompanionDefinition:
     attribute_overrides: Mapping[str, int | float]
     weapon_name: str
     weapon_level: int
+    weapon_stage: str
     weapon_experience: int
     weapon_laws: tuple[str | None, ...]
     weapon_id: str = ""
@@ -143,6 +144,7 @@ class CompanionInstance:
     cultivation: Mapping[str, tuple[str, ...]]
     weapon_name: str
     weapon_level: int
+    weapon_stage: str
     weapon_experience: int
     weapon_laws: tuple[str, ...]
     breakthrough_records: tuple[Mapping[str, object], ...]

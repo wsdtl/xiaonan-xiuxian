@@ -120,8 +120,8 @@ class CompanionCultivationFeature:
             active = await self._companion.active_instance(user_id)
             definition = self._companion.definition(active.instance.companion_id)
             realm = self._growth.realm(active.instance.realm_id)
-            weapon_stage_definition = self._forging.weapon_stage(
-                active.instance.weapon_level
+            weapon_stage_definition = self._forging.stage_by_name(
+                active.instance.weapon_stage
             )
             weapon_stage = weapon_stage_definition.name
             open_law_slots = weapon_stage_definition.open_law_slots
