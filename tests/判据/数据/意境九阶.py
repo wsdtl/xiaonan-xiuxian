@@ -16,6 +16,16 @@ from collections.abc import Mapping
 from game.core.data import materialize
 
 
+def _has_ability(value, name: str) -> bool:
+    if isinstance(value, Mapping):
+        if value.get("能力") == name:
+            return True
+        return any(_has_ability(child, name) for child in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_has_ability(child, name) for child in value)
+    return False
+
+
 def test_yijing_nine_tiers(data_service) -> None:
     rows = data_service.entities("意境")
     assert len(rows) == 55
@@ -37,3 +47,5 @@ def test_yijing_nine_tiers(data_service) -> None:
         assert isinstance(value.get("载体"), Mapping), content_id
         assert isinstance(value.get("战斗档"), Mapping), content_id
         assert set(value.get("质变") or {}) == {"7", "8", "9"}, content_id
+    assert any(_has_ability(value, "追加攻击") for value in rows.values())
+    assert any(_has_ability(value, "造成伤害") for value in rows.values())
