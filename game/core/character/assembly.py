@@ -27,7 +27,7 @@ async def plan_assembly(
     ))
     states = {value.address.state_type: value for value in snapshots}
     if len(states) != 2:
-        raise CharacterStateError("人物缺少修行槽或本命武器")
+        raise CharacterStateError("人物缺少修行槽或武器")
     cultivation = dict(states["cultivation"].value)
     if service._sect_library is not None:
         cultivation = dict(await service._sect_library.effective_cultivation(user_id, cultivation))
@@ -72,7 +72,7 @@ async def plan_assembly(
     limit = service._forging.stage_by_name(stage_name).open_law_slots
     laws = list(build["器律"])
     if len(laws) > limit:
-        raise CharacterCultivationError(f"当前本命武器只开放{limit}个器律孔")
+        raise CharacterCultivationError(f"当前武器只开放{limit}个器律孔")
     laws.extend([None] * (limit - len(laws)))
     old_laws = list(weapon["器律"])
     old_laws.extend([None] * (limit - len(old_laws)))

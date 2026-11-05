@@ -87,7 +87,7 @@ EXACT: dict[str, str] = {
     # 炼丹、炼器、炼阵
     "可炼丹药": "game.pill",
     "丹效": "game.pill",
-    "本命武器": "game.dagger",
+    "武器": "game.dagger",
     "可选器阶": "game.dagger",
     "阵法": "game.blue_diamond",
     "可炼阵法": "game.blue_diamond",

@@ -31,7 +31,7 @@ class CharacterStateError(RuntimeError):
 
 
 class CharacterCultivationError(CharacterStateError, ValueError):
-    """人物培养请求不符合当前人物、道藏或本命武器状态。"""
+    """人物培养请求不符合当前人物、道藏或武器状态。"""
 
 
 @dataclass(frozen=True)

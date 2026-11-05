@@ -26,7 +26,7 @@ from .contracts import (
 
 _MODES = {"执行", "重定向", "暂缓", "不可使用"}
 _TARGETS = {"无", "人物或道侣"}
-_POSITIONS = {"无", "人物修行槽", "本命武器孔"}
+_POSITIONS = {"无", "人物修行槽", "武器孔"}
 _GRADES = {"必填", "可选", "不需要"}
 _RESULTS = {"equip", "forge", "law", "treasure", "medicine", "formation"}
 

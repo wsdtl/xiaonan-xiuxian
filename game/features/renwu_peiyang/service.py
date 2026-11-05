@@ -421,7 +421,7 @@ class CharacterCultivationFeature:
             profile = await self._character.profile(request.user_id)
         except StateConflictError as exc:
             raise CharacterCultivationConflictError(
-                "本命武器或器藏已经变化，请重试"
+                "武器或器藏已经变化，请重试"
             ) from exc
         except IdempotencyConflictError as exc:
             raise CharacterCultivationConflictError("请求编号已经用于其他操作") from exc

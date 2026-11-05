@@ -65,7 +65,7 @@ async def breakthrough_companion(user_id: str, message: str, message_context: Me
             "category": "修行",
             "summary": "把丹药或器律用于当前同行道侣",
             "usage": ("道侣使用 小还丹", "道侣使用 太白惊鸿 2"),
-            "side_effect": "恢复丹/战丹从共享纳戒消耗；器律覆入道侣本命武器孔位",
+            "side_effect": "恢复丹/战丹从共享纳戒消耗；器律覆入道侣武器孔位",
             "order": 72,
         },
     },

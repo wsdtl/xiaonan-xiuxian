@@ -393,7 +393,7 @@ class CompanionService:
             "经验",
             "属性",
             "修行槽",
-            "本命武器",
+            "武器",
             "突破记录",
             "资源",
             "自动用药",
@@ -589,7 +589,7 @@ class CompanionService:
         experience: int = 0,
         weapon_experience: int = 0,
     ) -> CompanionGrowthPlan:
-        """只为当前同行道侣结算人物与本命武器成长。"""
+        """只为当前同行道侣结算人物与武器成长。"""
 
         current = await self.active_instance(user_id)
         before = current.instance
@@ -603,7 +603,7 @@ class CompanionService:
             weapon = self._forging.advance_weapon(
                 level=before.weapon_level,
                 experience=before.weapon_experience,
-                gained=_request_nonnegative_int(weapon_experience, "道侣本命武器经验"),
+                gained=_request_nonnegative_int(weapon_experience, "道侣武器经验"),
             )
         except ValueError as exc:
             raise CompanionCultivationError(str(exc)) from exc
@@ -773,7 +773,7 @@ class CompanionService:
     async def plan_weapon_law(
         self, user_id: str, *, law_id: str, slot: int
     ) -> CompanionLawPlan:
-        """只覆炼当前同行道侣自己的本命武器。"""
+        """只覆炼当前同行道侣自己的武器。"""
 
         if isinstance(slot, bool) or not isinstance(slot, int) or slot < 1:
             raise CompanionCultivationError("器律孔位必须是正整数")
@@ -785,10 +785,10 @@ class CompanionService:
         open_slots = self._forging.weapon_stage(before.weapon_level).open_law_slots
         if slot > open_slots:
             raise CompanionCultivationError(
-                f"当前道侣本命武器只开放{open_slots}个器律孔"
+                f"当前道侣武器只开放{open_slots}个器律孔"
             )
         if not self._forging.law_allowed(before.weapon_level, law_stage):
-            raise CompanionCultivationError("该器律的器阶高于道侣本命武器")
+            raise CompanionCultivationError("该器律的器阶高于道侣武器")
         laws = list(before.weapon_laws)
         laws.extend([None] * (slot - len(laws)))
         replaced = laws[slot - 1]
@@ -938,11 +938,11 @@ class CompanionService:
         spirit: float,
         weapon_experience: int = 0,
     ) -> CompanionBattlePlan:
-        """只结算当前同行道侣的战后资源与本命武器经验。"""
+        """只结算当前同行道侣的战后资源与武器经验。"""
 
         current = await self.active_instance(user_id)
         before = current.instance
-        gained = _request_nonnegative_int(weapon_experience, "道侣本命武器经验")
+        gained = _request_nonnegative_int(weapon_experience, "道侣武器经验")
         advance = self._forging.advance_weapon(
             level=before.weapon_level,
             experience=before.weapon_experience,
@@ -995,7 +995,7 @@ class CompanionService:
 
         current = await self.active_instance(user_id)
         before = current.instance
-        gained = _request_nonnegative_int(weapon_experience, "道侣本命武器经验")
+        gained = _request_nonnegative_int(weapon_experience, "道侣武器经验")
         advance = self._forging.advance_weapon(
             level=before.weapon_level,
             experience=before.weapon_experience,
@@ -1670,10 +1670,10 @@ class CompanionService:
         fixed_build = MappingProxyType(fixed_build)
         weapon = _mapping(value.get("武器"), f"道侣 {companion_id}.武器")
         weapon_laws = tuple(
-            _text(raw, f"道侣 {companion_id}.本命武器.器律[]")
+            _text(raw, f"道侣 {companion_id}.武器.器律[]")
             for raw in _sequence(
                 weapon.get("器律"),
-                f"道侣 {companion_id}.本命武器.器律",
+                f"道侣 {companion_id}.武器.器律",
                 allow_empty=True,
             )
         )

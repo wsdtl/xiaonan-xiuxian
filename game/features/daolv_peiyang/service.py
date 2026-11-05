@@ -298,7 +298,7 @@ class CompanionCultivationFeature:
             view = await self.inspect(request.user_id)
         except StateConflictError as exc:
             raise CompanionCultivationConflictError(
-                "道侣本命武器或器藏已经变化，请重试"
+                "道侣武器或器藏已经变化，请重试"
             ) from exc
         except IdempotencyConflictError as exc:
             raise CompanionCultivationConflictError("请求编号已经用于其他操作") from exc

@@ -359,7 +359,7 @@ class CharacterService:
         cultivation = states.get(("cultivation", "main"))
         weapon = states.get(("weapon", "main"))
         if cultivation is None or weapon is None:
-            raise CharacterStateError("人物资产不完整：缺少修行槽或本命武器")
+            raise CharacterStateError("人物资产不完整：缺少修行槽或武器")
 
         realm_id = _state_text(character.get("境界"), "人物.境界")
         realm_name = _state_text(
@@ -795,7 +795,7 @@ class CharacterService:
         experience: int = 0,
         weapon_experience: int = 0,
     ) -> CharacterGrowthPlan:
-        """生成一次人物与其本命武器的独立成长变更。"""
+        """生成一次人物与其武器的独立成长变更。"""
 
         self._require_initialized()
         normalized_user_id = _required_user_id(user_id)
@@ -813,9 +813,9 @@ class CharacterService:
                 gained=_nonnegative_request_int(experience, "人物经验"),
             )
             weapon_advance = self._forging.advance_weapon(
-                level=_state_positive_int(weapon.get("等级"), "本命武器.等级"),
-                experience=_state_nonnegative_int(weapon.get("经验"), "本命武器.经验"),
-                gained=_nonnegative_request_int(weapon_experience, "本命武器经验"),
+                level=_state_positive_int(weapon.get("等级"), "武器.等级"),
+                experience=_state_nonnegative_int(weapon.get("经验"), "武器.经验"),
+                gained=_nonnegative_request_int(weapon_experience, "武器经验"),
             )
         except (GrowthError, ForgingError) as exc:
             raise CharacterCultivationError(str(exc)) from exc
@@ -1179,7 +1179,7 @@ class CharacterService:
         spirit_stones_delta: int = 0,
         weapon_experience: int = 0,
     ) -> CharacterBattlePlan:
-        """只结算战后资源、灵石和本命武器经验。"""
+        """只结算战后资源、灵石和武器经验。"""
 
         self._require_initialized()
         normalized_user_id = _required_user_id(user_id)
@@ -1197,11 +1197,11 @@ class CharacterService:
         stone_plan = await self._asset.plan_spirit_stone_change(
             normalized_user_id, stone_delta
         )
-        gained = _nonnegative_request_int(weapon_experience, "本命武器经验")
+        gained = _nonnegative_request_int(weapon_experience, "武器经验")
         try:
             advance = self._forging.advance_weapon(
-                level=_state_positive_int(weapon.get("等级"), "本命武器.等级"),
-                experience=_state_nonnegative_int(weapon.get("经验"), "本命武器.经验"),
+                level=_state_positive_int(weapon.get("等级"), "武器.等级"),
+                experience=_state_nonnegative_int(weapon.get("经验"), "武器.经验"),
                 gained=gained,
             )
         except ForgingError as exc:
@@ -1276,11 +1276,11 @@ class CharacterService:
         stone_plan = await self._asset.plan_spirit_stone_change(
             normalized_user_id, stone_delta
         )
-        gained = _nonnegative_request_int(weapon_experience, "本命武器经验")
+        gained = _nonnegative_request_int(weapon_experience, "武器经验")
         try:
             advance = self._forging.advance_weapon(
-                level=_state_positive_int(weapon.get("等级"), "本命武器.等级"),
-                experience=_state_nonnegative_int(weapon.get("经验"), "本命武器.经验"),
+                level=_state_positive_int(weapon.get("等级"), "武器.等级"),
+                experience=_state_nonnegative_int(weapon.get("经验"), "武器.经验"),
                 gained=gained,
             )
         except ForgingError as exc:
@@ -2075,7 +2075,7 @@ class CharacterService:
     async def plan_weapon_law(
         self, user_id: str, *, law_id: str, slot: int
     ) -> CharacterLawPlan:
-        """生成玩家本命武器指定孔位的器律覆炼。"""
+        """生成玩家武器指定孔位的器律覆炼。"""
 
         self._require_initialized()
         normalized_user_id = _required_user_id(user_id)
@@ -2088,7 +2088,7 @@ class CharacterService:
             StateAddress(normalized_user_id, "weapon", "main")
         )
         if snapshot is None:
-            raise CharacterStateError("人物缺少本命武器状态")
+            raise CharacterStateError("人物缺少武器状态")
         weapon_state = dict(_state_mapping(snapshot.value, "weapon/main"))
         weapon = _mutable_equipped_weapon(weapon_state)
         stage_name = _state_text(weapon.get("器阶"), "武器.器阶")
@@ -2197,7 +2197,7 @@ class CharacterService:
         if "character" not in by_type:
             raise CharacterNotFoundError("尚未创建人物")
         if "weapon" not in by_type:
-            raise CharacterStateError("人物缺少本命武器状态")
+            raise CharacterStateError("人物缺少武器状态")
         return by_type["character"], by_type["weapon"]
 
     def _breakthrough_medicine(
@@ -2292,14 +2292,14 @@ class CharacterService:
         open_slots = stage.open_law_slots
         raw_laws = weapon.get("器律")
         if not isinstance(raw_laws, Sequence) or isinstance(raw_laws, (str, bytes)):
-            raise CharacterStateError("本命武器.器律必须是编号数组")
+            raise CharacterStateError("武器.器律必须是编号数组")
         if len(raw_laws) > open_slots:
-            raise CharacterStateError("本命武器已装器律超过当前开放孔数")
+            raise CharacterStateError("武器已装器律超过当前开放孔数")
         equipped_laws: list[EquippedContent] = []
         for slot, raw in enumerate(raw_laws, start=1):
             if raw is None:
                 continue
-            content_id = _state_text(raw, f"本命武器.器律[{slot}]")
+            content_id = _state_text(raw, f"武器.器律[{slot}]")
             name = _state_text(
                 self._data.entity("器律", content_id).get("名称"),
                 f"器律 {content_id}.名称",

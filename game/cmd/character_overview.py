@@ -246,7 +246,7 @@ def overview(
             result.innate_treasure.authority,
         )
     weapon = character.weapon
-    builder.section("本命武器", icon="game.dagger")
+    builder.section("武器", icon="game.dagger")
     builder.row(
         ("名称", weapon.name),
         ("器阶", weapon.stage),
@@ -277,7 +277,7 @@ def companion(
     actions: Sequence[CommandAction] = (),
     cultivation: object | None = None,
 ) -> DocumentMessage:
-    """道侣面板与人物面板同构：身份/资源/属性/修行构筑/本命武器。"""
+    """道侣面板与人物面板同构：身份/资源/属性/修行构筑/武器。"""
 
     builder = (
         M.document()
@@ -312,7 +312,7 @@ def companion(
     builder.inline_section(
         "意境", M.status("未开启", tone="muted"), icon="game.swirl"
     )
-    builder.section("本命武器", icon="game.dagger")
+    builder.section("武器", icon="game.dagger")
     stage = str(getattr(cultivation, "weapon_stage", "") or "")
     laws = tuple(getattr(cultivation, "weapon_law_names", ()) or ())
     builder.row(
