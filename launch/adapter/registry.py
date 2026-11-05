@@ -62,15 +62,15 @@ def available_adapter_specs() -> dict[str, AdapterSpec]:
     """
 
     from . import local, qq_wh, qq_ws
-    from .local.manager import current_event as current_local_event
-    from .qq_protocol.manager import current_event, manager as qq_manager
+    from .local.manager import current_local_event, local_manager
+    from .qq_protocol.manager import current_qq_event, qq_manager
 
     return {
         "qq": AdapterSpec(
             name="qq",
             handler=qq_wh.QqEventHandler,
             manager=qq_manager,
-            has_context=lambda: current_event.get() is not None,
+            has_context=lambda: current_qq_event.get() is not None,
             http_mount=AdapterHttpMount(
                 path=qq_wh.QQ_EVENT_ROUTE,
                 router=qq_wh.router,
@@ -80,18 +80,19 @@ def available_adapter_specs() -> dict[str, AdapterSpec]:
             name="qq_ws",
             handler=qq_ws.QqWsEventHandler,
             manager=qq_manager,
-            has_context=lambda: current_event.get() is not None,
+            has_context=lambda: current_qq_event.get() is not None,
         ),
         "local": AdapterSpec(
             name="local",
             handler=local.LocalEventHandler,
-            manager=local.manager,
+            manager=local_manager,
             has_context=lambda: current_local_event.get() is not None,
         ),
     }
 
+    # 入站传输开关的合法取值。
 
-# 入站传输开关的合法取值。
+
 QQ_TRANSPORTS: dict[str, tuple[str, ...]] = {
     "webhook": ("qq", "local"),
     "websocket": ("qq_ws", "local"),
@@ -108,12 +109,10 @@ def qq_transport() -> str:
 
     from launch.config import config
 
-    value = str(
-        config.adapter.qq_transport or DEFAULT_QQ_TRANSPORT
-    ).strip().lower()
+    value = str(config.adapter.qq_transport or DEFAULT_QQ_TRANSPORT).strip().lower()
     if value not in QQ_TRANSPORTS:
         raise ValueError(
-            f"QQ_TRANSPORT 只能是 {'/'.join(QQ_TRANSPORTS)}，当前值是：{value}"
+            f"QQ_TRANSPORT 只能是 {'/'.join (QQ_TRANSPORTS )}，当前值是：{value }"
         )
     return value
 
@@ -301,7 +300,7 @@ class AdapterReplyManager:
 
 def _current_user_id() -> str:
     context = current_message_context()
-    return context.user_id if context is not None else "-"
+    return context.game_user_id if context is not None else "-"
 
 
 manager = AdapterReplyManager()

@@ -47,7 +47,6 @@ class _Definition:
 class InjuryService:
     """长期伤势的唯一状态所有者。"""
 
-
     def __init__(self, data: JsonDataService, database: DatabaseService) -> None:
         self._data = data
         self._database = database
@@ -81,7 +80,7 @@ class InjuryService:
             or treatment.get("自然恢复") is not False
         ):
             raise JsonDataError("长期伤势只能通过闭关完整轮次治疗")
-        # 治疗以完整轮次为单位，语义写在数据里（`闭关治疗.单位`），这里读死。
+            # 治疗以完整轮次为单位，语义写在数据里（`闭关治疗.单位`），这里读死。
         if treatment.get("单位") != "完整轮次":
             raise JsonDataError("长期伤势闭关治疗必须以完整轮次为单位")
 
@@ -91,7 +90,7 @@ class InjuryService:
         )
         definitions = {}
         for injury_id, value in self._data.entities("伤势").items():
-            contract.validate(value, "伤势", f"伤势 {injury_id}")
+            contract.validate(value, "伤势", f"伤势 {injury_id }")
             definitions[injury_id] = self._definition(injury_id, value)
         external_values = tuple(
             sorted(
@@ -118,7 +117,7 @@ class InjuryService:
         if set(by_realm) != realm_ids:
             raise JsonDataError("每个正式境界都必须拥有自生伤势")
         if any(len(values) != expected for values in by_realm.values()):
-            raise JsonDataError(f"每个境界必须恰好拥有{expected}种自生伤势")
+            raise JsonDataError(f"每个境界必须恰好拥有{expected }种自生伤势")
 
         self._definitions = MappingProxyType(definitions)
         self._external_definitions = external_values
@@ -144,22 +143,25 @@ class InjuryService:
             sum(value.category == "境界自生" for value in values),
         )
 
-    async def state(self, user_id: str, subject_key: str) -> InjuryState:
+    async def state(self, game_user_id: str, subject_key: str) -> InjuryState:
         self._require_initialized()
-        user = _text(user_id, "user_id")
+        user = _text(game_user_id, "user_id")
         subject = _subject_key(subject_key)
         snapshot = await self._database.get(StateAddress(user, STATE_TYPE, subject))
         if snapshot is None:
             return InjuryState(user, subject, (), 0)
         return self.restore(
-            snapshot.value, user_id=user, subject_key=subject, version=snapshot.version
+            snapshot.value,
+            game_user_id=user,
+            subject_key=subject,
+            version=snapshot.version,
         )
 
     def restore(
         self,
         value: Mapping[str, object],
         *,
-        user_id: str,
+        game_user_id: str,
         subject_key: str,
         version: int,
     ) -> InjuryState:
@@ -175,7 +177,7 @@ class InjuryService:
         if len({entry.injury_id for entry in entries}) != len(entries):
             raise InjuryError("同一主体的伤势编号不能重复保存")
         return InjuryState(
-            _text(user_id, "user_id"), stored_subject, entries, int(version)
+            _text(game_user_id, "user_id"), stored_subject, entries, int(version)
         )
 
     def serialize(self, state: InjuryState) -> dict[str, object]:
@@ -204,7 +206,7 @@ class InjuryService:
 
     def settlement_mutation(self, state: InjuryState) -> StateMutation:
         return StateMutation(
-            state.user_id,
+            state.game_user_id,
             STATE_TYPE,
             state.subject_key,
             self.serialize(state),
@@ -221,23 +223,24 @@ class InjuryService:
                 CombatStatusSpec(
                     name=definition.name,
                     category=_text(
-                        raw.get("类别"), f"伤势 {entry.injury_id}.战斗状态.类别"
+                        raw.get("类别"), f"伤势 {entry .injury_id }.战斗状态.类别"
                     ),
                     remaining_actions=_positive_int(
-                        raw.get("剩余行动"), f"伤势 {entry.injury_id}.战斗状态.剩余行动"
+                        raw.get("剩余行动"),
+                        f"伤势 {entry .injury_id }.战斗状态.剩余行动",
                     ),
                     duration_unit=_text(
-                        raw.get("持续单位"), f"伤势 {entry.injury_id}.战斗状态.持续单位"
+                        raw.get("持续单位"),
+                        f"伤势 {entry .injury_id }.战斗状态.持续单位",
                     ),
                     modifiers=tuple(
                         (str(key), float(value))
                         for key, value in _mapping(
-                            raw.get("属性", {}), f"伤势 {entry.injury_id}.战斗状态.属性"
+                            raw.get("属性", {}),
+                            f"伤势 {entry .injury_id }.战斗状态.属性",
                         ).items()
                     ),
-                    listeners=tuple(
-                        _mappings(raw.get("监听", ()), "战斗状态.监听")
-                    ),
+                    listeners=tuple(_mappings(raw.get("监听", ()), "战斗状态.监听")),
                     source=entry.injury_id,
                     source_name=definition.name,
                     metadata=(("伤势编号", entry.injury_id),),
@@ -324,9 +327,9 @@ class InjuryService:
         )
 
     async def plan_treatment(
-        self, user_id: str, subject_key: str, completed_rounds: int
+        self, game_user_id: str, subject_key: str, completed_rounds: int
     ) -> InjuryTreatment:
-        state = await self.state(user_id, subject_key)
+        state = await self.state(game_user_id, subject_key)
         rounds = _nonnegative_int(completed_rounds, "闭关完整轮数")
         if not state.entries or rounds == 0:
             return InjuryTreatment(state, None, ())
@@ -481,13 +484,13 @@ class InjuryService:
         injury_id = _text(value.get("编号"), "伤势状态.编号")
         definition = self._definitions.get(injury_id)
         if definition is None:
-            raise InjuryError(f"伤势状态引用未知编号：{injury_id}")
+            raise InjuryError(f"伤势状态引用未知编号：{injury_id }")
         stacks = _positive_int(value.get("层数"), "伤势状态.层数")
         if stacks > definition.maximum_stacks:
-            raise InjuryError(f"伤势 {injury_id} 层数超过定义上限")
+            raise InjuryError(f"伤势 {injury_id } 层数超过定义上限")
         progress = _nonnegative_int(value.get("疗养进度", 0), "伤势状态.疗养进度")
         if progress >= definition.treatment_rounds:
-            raise InjuryError(f"伤势 {injury_id} 疗养进度应已结算层数")
+            raise InjuryError(f"伤势 {injury_id } 疗养进度应已结算层数")
         sources = tuple(
             InjurySource(
                 _text(raw.get("战斗编号"), "伤势来源.战斗编号"),
@@ -513,9 +516,9 @@ class InjuryService:
     @staticmethod
     def _definition(injury_id: str, value: Mapping[str, object]) -> _Definition:
         raw = materialize(value)
-        category = _text(raw.get("来源类别"), f"伤势 {injury_id}.来源类别")
+        category = _text(raw.get("来源类别"), f"伤势 {injury_id }.来源类别")
         if category not in {"外来伤势", "境界自生"}:
-            raise JsonDataError(f"伤势 {injury_id} 来源类别不合法")
+            raise JsonDataError(f"伤势 {injury_id } 来源类别不合法")
         matcher = _mapping(raw.get("匹配", {}), "伤势.匹配")
         unknown_matchers = set(matcher) - {
             "属性任一",
@@ -524,16 +527,16 @@ class InjuryService:
         }
         if unknown_matchers:
             raise JsonDataError(
-                f"伤势 {injury_id} 使用未知匹配条件：{'、'.join(sorted(unknown_matchers))}"
+                f"伤势 {injury_id } 使用未知匹配条件：{'、'.join (sorted (unknown_matchers ))}"
             )
         match_status = str(raw.get("匹配状态") or "").strip()
         if category == "外来伤势" and not matcher and not match_status:
-            raise JsonDataError(f"外来伤势 {injury_id} 必须定义实际负面状态匹配条件")
+            raise JsonDataError(f"外来伤势 {injury_id } 必须定义实际负面状态匹配条件")
         if category == "境界自生" and matcher:
-            raise JsonDataError(f"境界自生伤势 {injury_id} 不能定义外来状态匹配条件")
+            raise JsonDataError(f"境界自生伤势 {injury_id } 不能定义外来状态匹配条件")
         return _Definition(
             injury_id,
-            _text(raw.get("名称"), f"伤势 {injury_id}.名称"),
+            _text(raw.get("名称"), f"伤势 {injury_id }.名称"),
             category,
             str(raw.get("境界") or "").strip(),
             str(raw.get("匹配状态") or "").strip(),
@@ -564,7 +567,7 @@ class InjuryService:
 
 
 def companion_subject(companion_id: str) -> str:
-    return f"companion:{_text(companion_id, '道侣编号')}"
+    return f"companion:{_text (companion_id ,'道侣编号')}"
 
 
 def _subject_key(value: object) -> str:
@@ -576,42 +579,40 @@ def _subject_key(value: object) -> str:
 
 def _mapping(value: object, path: str) -> dict[str, object]:
     if not isinstance(value, Mapping):
-        raise JsonDataError(f"{path} 必须是对象")
+        raise JsonDataError(f"{path } 必须是对象")
     return {str(key): item for key, item in value.items()}
 
 
 def _sequence(value: object, path: str) -> tuple[object, ...]:
     if not isinstance(value, (list, tuple)):
-        raise InjuryError(f"{path} 必须是数组")
+        raise InjuryError(f"{path } 必须是数组")
     return tuple(value)
 
 
 def _texts(value: object, path: str) -> tuple[str, ...]:
-    return tuple(_text(item, f"{path}[]") for item in _sequence(value, path))
+    return tuple(_text(item, f"{path }[]") for item in _sequence(value, path))
 
 
 def _mappings(value: object, path: str) -> tuple[Mapping[str, object], ...]:
-    return tuple(
-        _mapping(item, f"{path}[]") for item in _sequence(value, path)
-    )
+    return tuple(_mapping(item, f"{path }[]") for item in _sequence(value, path))
 
 
 def _text(value: object, path: str) -> str:
     result = str(value or "").strip()
     if not result:
-        raise InjuryError(f"{path} 不能为空")
+        raise InjuryError(f"{path } 不能为空")
     return result
 
 
 def _positive_int(value: object, path: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise InjuryError(f"{path} 必须是正整数")
+        raise InjuryError(f"{path } 必须是正整数")
     return value
 
 
 def _nonnegative_int(value: object, path: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise InjuryError(f"{path} 必须是非负整数")
+        raise InjuryError(f"{path } 必须是非负整数")
     return value
 
 

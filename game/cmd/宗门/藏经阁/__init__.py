@@ -1,4 +1,5 @@
 """宗门洞天专属藏经阁命令。"""
+
 from __future__ import annotations
 
 from game.app import current_game_services
@@ -32,14 +33,12 @@ from typing import Any
     },
 )
 async def cangjing(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
 ) -> None:
     feature = current_game_services().features.zongmen_cangjing
     copy = feature.copy()
     try:
-        entry = await feature.enter(
-            user_id, message_context.request_id, message
-        )
+        entry = await feature.enter(game_user_id, message_context.request_id, message)
     except CangjingFeatureError as exc:
         await send_game_reply(reply.error(copy, str(exc)), title="藏经阁")
         return
@@ -50,15 +49,13 @@ async def cangjing(
         )
     elif entry.kind == "prompt":
         await send_game_reply(
-            reply.borrow_prompt(
-                copy, entry.identifier, range(1, entry.slots + 1)
-            ),
+            reply.borrow_prompt(copy, entry.identifier, range(1, entry.slots + 1)),
             title="藏经阁",
         )
     elif entry.kind == "borrowed" and entry.borrowed is not None:
         await send_game_reply(
             reply.borrowed(copy, entry.borrowed),
-            title=f"藏经阁 {entry.borrowed.technique.name}",
+            title=f"藏经阁 {entry .borrowed .technique .name }",
         )
 
 

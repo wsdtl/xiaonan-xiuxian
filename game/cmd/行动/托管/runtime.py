@@ -39,14 +39,14 @@ def schedule_plan(session: HostingSession) -> None:
         "date",
         run_date=run_date,
         args=(session.session_id,),
-        id=f"{JOB_PREFIX}{session.session_id}",
+        id=f"{JOB_PREFIX }{session .session_id }",
         replace_existing=True,
         misfire_grace_time=86400,
     )
 
 
 def cancel_plan(session_id: str) -> None:
-    job_id = f"{JOB_PREFIX}{str(session_id or '').strip()}"
+    job_id = f"{JOB_PREFIX }{str (session_id or '').strip ()}"
     if not Scheduler.instance.running:
         return
     job = Scheduler.instance.get_job(job_id)
@@ -64,17 +64,17 @@ async def run_hosting_plan(session_id: str) -> None:
             if execution is None:
                 return
             result = await dispatch_local_message(
-                user_id=execution.leader_user_id,
+                game_user_id=execution.leader_user_id,
                 raw_message=execution.command,
                 event_id=execution.request_id,
             )
             success = result.matched and await hosting.verify_execution(execution)
             error = ""
             if not result.matched:
-                error = f"托管无法执行“{execution.command}”，该命令当前不可用。"
+                error = f"托管无法执行“{execution .command }”，该命令当前不可用。"
             elif not success:
                 error = _reply_error(result.replies, execution.command) or (
-                    f"“{execution.command}”没有完成，请查看人物当前状态。"
+                    f"“{execution .command }”没有完成，请查看人物当前状态。"
                 )
             current_session = await hosting.complete_execution(
                 execution,
@@ -106,10 +106,10 @@ def _reply_error(replies: Sequence[LocalReply], command: str = "") -> str:
         line = line.strip("*").strip()
         if line:
             parts.append(line)
-    # composer 的业务 closing 是后续建议，不属于托管错误正文。
+            # composer 的业务 closing 是后续建议，不属于托管错误正文。
     if parts and parts[-1].startswith("发送「"):
         parts.pop()
-    # 回包由 composer 加了人物头与命令标题；错误正文从第三行开始。
+        # 回包由 composer 加了人物头与命令标题；错误正文从第三行开始。
     if command and len(parts) >= 2 and command in parts[1]:
         parts = parts[2:]
     return " ".join(parts)[:240]

@@ -92,7 +92,7 @@ class TradeService:
             (self._asset.status().initialized, "资产核心"),
         ):
             if not ready:
-                raise RuntimeError(f"{label}必须先于地点交易核心启动")
+                raise RuntimeError(f"{label }必须先于地点交易核心启动")
         rules = _mapping(
             self._data.dataset("交易规则").get("商店"),
             "玩法/行动/交易/规则/商店.json",
@@ -107,27 +107,32 @@ class TradeService:
         shops = self._data.entities("地点商店")
         for file_id, value in shops.items():
             if not file_id.endswith("商店"):
-                raise JsonDataError(f"地点商店文件名必须以商店结尾：{file_id}")
+                raise JsonDataError(f"地点商店文件名必须以商店结尾：{file_id }")
             location_name = file_id.removesuffix("商店")
-            row = _mapping(value, f"地点商店.{file_id}")
+            row = _mapping(value, f"地点商店.{file_id }")
             unknown = set(row) - {"货架"}
             if unknown:
                 raise JsonDataError(
-                    f"地点商店 {location_name} 存在未知字段：{'、'.join(sorted(unknown))}"
+                    f"地点商店 {location_name } 存在未知字段：{'、'.join (sorted (unknown ))}"
                 )
             raw_shelves = row.get("货架")
-            if not isinstance(raw_shelves, Sequence) or isinstance(raw_shelves, (str, bytes)):
-                raise JsonDataError(f"地点商店 {location_name}.货架必须是数组")
+            if not isinstance(raw_shelves, Sequence) or isinstance(
+                raw_shelves, (str, bytes)
+            ):
+                raise JsonDataError(f"地点商店 {location_name }.货架必须是数组")
             listings: list[_Listing] = []
             seen: set[tuple[str, str]] = set()
             for index, raw in enumerate(raw_shelves):
                 listings.extend(
                     self._load_shelf(
-                        location_name, index, _mapping(raw, f"地点商店.{location_name}.货架[{index}]"), seen
+                        location_name,
+                        index,
+                        _mapping(raw, f"地点商店.{location_name }.货架[{index }]"),
+                        seen,
                     )
                 )
             if not listings:
-                raise JsonDataError(f"地点商店 {location_name}.货架不能为空")
+                raise JsonDataError(f"地点商店 {location_name }.货架不能为空")
             self._stores[location_name] = _Store(location_name, tuple(listings))
 
         trading_locations = {
@@ -151,9 +156,9 @@ class TradeService:
             self._maximum_quantity,
         )
 
-    async def overview(self, user_id: str) -> TradeOverview:
-        store = await self._current_store(user_id)
-        profile = await self._character.profile(user_id)
+    async def overview(self, game_user_id: str) -> TradeOverview:
+        store = await self._current_store(game_user_id)
+        profile = await self._character.profile(game_user_id)
         counts: dict[str, int] = {}
         for listing in store.listings:
             counts[listing.category] = counts.get(listing.category, 0) + len(
@@ -162,19 +167,22 @@ class TradeService:
         return TradeOverview(
             store.location_name,
             profile.spirit_stones,
-            tuple(TradeCategorySummary(category, count) for category, count in counts.items()),
+            tuple(
+                TradeCategorySummary(category, count)
+                for category, count in counts.items()
+            ),
         )
 
-    async def page(self, user_id: str, category: str, page: int = 1) -> TradePage:
+    async def page(self, game_user_id: str, category: str, page: int = 1) -> TradePage:
         normalized_category = str(category or "").strip()
         if not normalized_category:
             raise TradeError("交易类别不能为空")
         if isinstance(page, bool) or not isinstance(page, int) or page < 1:
             raise TradeError("交易页码必须是正整数")
-        store = await self._current_store(user_id)
+        store = await self._current_store(game_user_id)
         products = self._products(store, normalized_category)
         if not products:
-            raise TradeError(f"当前货架没有这一类商品：{normalized_category}")
+            raise TradeError(f"当前货架没有这一类商品：{normalized_category }")
         total_pages = max(1, ceil(len(products) / self._page_size))
         current_page = min(page, total_pages)
         start = (current_page - 1) * self._page_size
@@ -189,7 +197,7 @@ class TradeService:
         )
 
     async def purchase(self, command: TradePurchaseCommand) -> TradePurchaseResult:
-        user_id = _text(command.user_id, "user_id")
+        game_user_id = _text(command.game_user_id, "user_id")
         request_id = _text(command.request_id, "request_id")
         identifier = _text(command.identifier, "购买内容")
         if (
@@ -197,18 +205,20 @@ class TradeService:
             or not isinstance(command.quantity, int)
             or not 1 <= command.quantity <= self._maximum_quantity
         ):
-            raise TradeError(f"单次购买数量必须在1到{self._maximum_quantity}之间")
+            raise TradeError(f"单次购买数量必须在1到{self ._maximum_quantity }之间")
         try:
             grade_id = self._asset.grade(command.grade_id).grade_id
         except AssetStateError as exc:
             raise TradeError(str(exc)) from exc
-        committed = await self._database.committed_transaction(user_id, request_id)
+        committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
             if committed.receipt.business_type != "购买商品":
                 raise TradeConflictError("请求编号已经用于其他操作")
-            return self._replayed_result(identifier, grade_id, command.quantity, committed.payload)
+            return self._replayed_result(
+                identifier, grade_id, command.quantity, committed.payload
+            )
 
-        store = await self._current_store(user_id)
+        store = await self._current_store(game_user_id)
         matches = tuple(
             product
             for listing in store.listings
@@ -217,28 +227,27 @@ class TradeService:
             and (product.content_id == identifier or product.name == identifier)
         )
         if len(matches) != 1:
-            raise TradeError(f"当前货架未找到唯一商品：{grade_id}{identifier}")
+            raise TradeError(f"当前货架未找到唯一商品：{grade_id }{identifier }")
         product = matches[0]
         total_price = product.unit_price * command.quantity
         if product.category == "武器":
             try:
                 currency = await self._character.plan_spirit_stone_change(
-                    user_id, delta=-total_price
+                    game_user_id, delta=-total_price
                 )
                 weapon_plans = [
                     await self._character.plan_weapon_purchase(
-                        user_id, content_id=product.content_id
+                        game_user_id, content_id=product.content_id
                     )
                     for _ in range(command.quantity)
                 ]
                 after = weapon_plans[-1][2]
                 receipt = await self._database.commit(
                     TransactionCommand(
-                        user_id,
+                        game_user_id,
                         request_id,
                         "购买商品",
-                        currency.operations
-                        + tuple(plan[1] for plan in weapon_plans),
+                        currency.operations + tuple(plan[1] for plan in weapon_plans),
                         {
                             "地点": store.location_name,
                             "请求标识": identifier,
@@ -278,14 +287,14 @@ class TradeService:
             )
         try:
             currency = await self._character.plan_spirit_stone_change(
-                user_id, delta=-total_price
+                game_user_id, delta=-total_price
             )
             delivery_plan = await self._delivery_plan(
-                user_id, product, command.quantity
+                game_user_id, product, command.quantity
             )
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id,
+                    game_user_id,
                     request_id,
                     "购买商品",
                     currency.operations + (delivery_plan.operation,),
@@ -329,51 +338,57 @@ class TradeService:
         row: Mapping[str, object],
         seen: set[tuple[str, str]],
     ) -> tuple[_Listing, ...]:
-        label = f"地点商店.{location_name}.货架[{index}]"
+        label = f"地点商店.{location_name }.货架[{index }]"
         unknown = set(row) - {"池名", "类别", "编号", "品级", "价格"}
         if unknown:
-            raise JsonDataError(f"{label} 存在未知字段：{'、'.join(sorted(unknown))}")
-        grade_ids = _positive_grade_ids(self._asset, row.get("品级"), f"{label}.品级")
+            raise JsonDataError(
+                f"{label } 存在未知字段：{'、'.join (sorted (unknown ))}"
+            )
+        grade_ids = _positive_grade_ids(self._asset, row.get("品级"), f"{label }.品级")
         raw_price = row.get("价格")
         by_reference = raw_price is None or raw_price == "参考价"
-        prices = {} if by_reference else _prices(raw_price, grade_ids, f"{label}.价格")
+        prices = {} if by_reference else _prices(raw_price, grade_ids, f"{label }.价格")
         pool = row.get("池名")
         category_value = row.get("类别")
         content_value = row.get("编号")
         if (pool is None) == (category_value is None):
-            raise JsonDataError(f"{label} 必须且只能写 池 或 类别")
+            raise JsonDataError(f"{label } 必须且只能写 池 或 类别")
         if pool is not None:
             if content_value is not None:
-                raise JsonDataError(f"{label}.池名 不能同时写 编号")
+                raise JsonDataError(f"{label }.池名 不能同时写 编号")
             category, members = self._pool_members(str(pool))
             if not members:
-                raise JsonDataError(f"{label}.池名 为空：{pool}")
+                raise JsonDataError(f"{label }.池名 为空：{pool }")
             delivery = _delivery_for(category)
             return tuple(
                 self._listing(
                     category,
                     content_id,
                     grade_ids,
-                    self._reference_prices(category, content_id, grade_ids, label)
-                    if by_reference
-                    else prices,
+                    (
+                        self._reference_prices(category, content_id, grade_ids, label)
+                        if by_reference
+                        else prices
+                    ),
                     delivery,
                     seen,
                     label,
                 )
                 for content_id in members
             )
-        category = _text(category_value, f"{label}.类别")
-        content_id = _text(content_value, f"{label}.编号")
+        category = _text(category_value, f"{label }.类别")
+        content_id = _text(content_value, f"{label }.编号")
         delivery = _delivery_for(category)
         return (
             self._listing(
                 category,
                 content_id,
                 grade_ids,
-                self._reference_prices(category, content_id, grade_ids, label)
-                if by_reference
-                else prices,
+                (
+                    self._reference_prices(category, content_id, grade_ids, label)
+                    if by_reference
+                    else prices
+                ),
                 delivery,
                 seen,
                 label,
@@ -393,12 +408,16 @@ class TradeService:
         try:
             raw = self._data.entity(category, content_id)
         except JsonDataError as exc:
-            raise JsonDataError(f"{label} 引用不存在的商品：{category}/{content_id}") from exc
-        name = _text(raw.get("名称"), f"{label}.商品名称")
+            raise JsonDataError(
+                f"{label } 引用不存在的商品：{category }/{content_id }"
+            ) from exc
+        name = _text(raw.get("名称"), f"{label }.商品名称")
         for grade_id in grade_ids:
             key = (category, content_id + ":" + grade_id)
             if key in seen:
-                raise JsonDataError(f"{label} 重复上架：{category}/{content_id}/{grade_id}")
+                raise JsonDataError(
+                    f"{label } 重复上架：{category }/{content_id }/{grade_id }"
+                )
             seen.add(key)
         return _Listing(category, content_id, name, grade_ids, prices, delivery)
 
@@ -412,12 +431,22 @@ class TradeService:
         try:
             raw = self._data.entity(category, content_id)
         except JsonDataError as exc:
-            raise JsonDataError(f"{label} 引用不存在的商品：{category}/{content_id}") from exc
+            raise JsonDataError(
+                f"{label } 引用不存在的商品：{category }/{content_id }"
+            ) from exc
         reference = raw.get("参考价")
-        if isinstance(reference, bool) or not isinstance(reference, int) or reference <= 0:
-            raise JsonDataError(f"{label} 商品没有正数参考价：{category}/{content_id}")
+        if (
+            isinstance(reference, bool)
+            or not isinstance(reference, int)
+            or reference <= 0
+        ):
+            raise JsonDataError(
+                f"{label } 商品没有正数参考价：{category }/{content_id }"
+            )
         return {
-            grade_id: max(1, int(reference * self._asset.grade(grade_id).price_multiplier))
+            grade_id: max(
+                1, int(reference * self._asset.grade(grade_id).price_multiplier)
+            )
             for grade_id in grade_ids
         }
 
@@ -435,7 +464,9 @@ class TradeService:
         for listing in store.listings:
             if listing.category == category:
                 result.extend(self._products_for_listing(listing))
-        return tuple(sorted(result, key=lambda value: (value.content_id, value.grade_id)))
+        return tuple(
+            sorted(result, key=lambda value: (value.content_id, value.grade_id))
+        )
 
     def _products_for_listing(self, listing: _Listing) -> tuple[TradeProduct, ...]:
         return tuple(
@@ -452,16 +483,12 @@ class TradeService:
         )
 
     async def _delivery_plan(
-        self, user_id: str, product: TradeProduct, quantity: int
+        self, game_user_id: str, product: TradeProduct, quantity: int
     ) -> "_DeliveryPlan":
         if product.delivery == "纳戒":
             plan = await self._asset.plan_inventory_changes(
-                user_id,
-                (
-                    InventoryAdjustment(
-                        product.content_id, product.grade_id, quantity
-                    ),
-                ),
+                game_user_id,
+                (InventoryAdjustment(product.content_id, product.grade_id, quantity),),
             )
             change = next(
                 item
@@ -472,11 +499,11 @@ class TradeService:
             return _DeliveryPlan(plan.operations[0], change.after_quantity)
         if product.delivery == "器藏":
             plan = await self._asset.plan_law_reserve_acquisition(
-                user_id, product.content_id, quantity
+                game_user_id, product.content_id, quantity
             )
             return _DeliveryPlan(plan.operation, plan.quantity_after)
         plan = await self._asset.plan_formation_reserve_acquisition(
-            user_id, product.content_id, product.grade_id
+            game_user_id, product.content_id, product.grade_id
         )
         return _DeliveryPlan(plan.operation, plan.quantity_after)
 
@@ -519,7 +546,15 @@ class TradeService:
             raise TradeConflictError("已提交交易事务无法还原") from exc
         return TradePurchaseResult(
             location_name,
-            TradeProduct(category, content_id, name, grade.grade_id, grade.name, unit_price, delivery),
+            TradeProduct(
+                category,
+                content_id,
+                name,
+                grade.grade_id,
+                grade.name,
+                unit_price,
+                delivery,
+            ),
             quantity,
             total_price,
             spirit_stones_after,
@@ -528,9 +563,9 @@ class TradeService:
             delivery_before=max(0, delivery_after - quantity),
         )
 
-    async def _current_store(self, user_id: str) -> _Store:
+    async def _current_store(self, game_user_id: str) -> _Store:
         self._require_initialized()
-        current = await self._location.current(_text(user_id, "user_id"))
+        current = await self._location.current(_text(game_user_id, "user_id"))
         location = self._world.locate(LocationQuery(xy=current.xy))
         if not location.location_name or "交易" not in location.available_functions:
             raise TradeError("当前位置没有交易功能")
@@ -563,16 +598,25 @@ def _delivery_for(category: str) -> str:
 def _prices(value: object, grade_ids: tuple[str, ...], label: str) -> Mapping[str, int]:
     raw = _mapping(value, label)
     if set(raw) != set(grade_ids):
-        raise JsonDataError(f"{label} 必须为每个品级写价格，且不能多写")
-    return {grade_id: _positive_int(raw.get(grade_id), f"{label}.{grade_id}") for grade_id in grade_ids}
+        raise JsonDataError(f"{label } 必须为每个品级写价格，且不能多写")
+    return {
+        grade_id: _positive_int(raw.get(grade_id), f"{label }.{grade_id }")
+        for grade_id in grade_ids
+    }
 
 
-def _positive_grade_ids(asset: AssetService, value: object, label: str) -> tuple[str, ...]:
+def _positive_grade_ids(
+    asset: AssetService, value: object, label: str
+) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是字符串数组")
+        raise JsonDataError(f"{label }必须是字符串数组")
     result = tuple(str(item).strip() for item in value)
-    if not result or any(not item for item in result) or len(result) != len(set(result)):
-        raise JsonDataError(f"{label}不能为空、重复或包含空值")
+    if (
+        not result
+        or any(not item for item in result)
+        or len(result) != len(set(result))
+    ):
+        raise JsonDataError(f"{label }不能为空、重复或包含空值")
     for grade_id in result:
         asset.grade(grade_id)
     return result
@@ -581,7 +625,7 @@ def _positive_grade_ids(asset: AssetService, value: object, label: str) -> tuple
 def _text(value: object, label: str) -> str:
     text = str(value or "").strip()
     if not text:
-        raise JsonDataError(f"{label}不能为空")
+        raise JsonDataError(f"{label }不能为空")
     return text
 
 

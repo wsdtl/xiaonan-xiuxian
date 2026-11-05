@@ -16,7 +16,11 @@ from .contracts import (
 import math
 from datetime import datetime, timezone
 
-from game.core.character import CharacterPublicProfile, CharacterService, CharacterStateError
+from game.core.character import (
+    CharacterPublicProfile,
+    CharacterService,
+    CharacterStateError,
+)
 from game.core.location import LocationService, SpaceChangeCommand
 from game.core.player_state import PlayerStateService
 from game.core.sect import SectConflictError, SectService
@@ -65,12 +69,12 @@ class SectFeature:
     def page_actions(self, page: str) -> tuple[SectAction, ...]:
         return actions(self._buttons, page)
 
-    async def can_manage(self, user_id: str) -> bool:
+    async def can_manage(self, game_user_id: str) -> bool:
         return True
 
-    async def page(self, user_id: str, *, now: datetime | None = None) -> SectPage:
-        invitation = await self._sect.pending_invitation(user_id, now=now)
-        member = await self._sect.membership(user_id)
+    async def page(self, game_user_id: str, *, now: datetime | None = None) -> SectPage:
+        invitation = await self._sect.pending_invitation(game_user_id, now=now)
+        member = await self._sect.membership(game_user_id)
         if member is None:
             if invitation is not None and not invitation.expired:
                 current = now or datetime.now(timezone.utc)
@@ -90,9 +94,9 @@ class SectFeature:
             raise SectFeatureError("宗门变化")
         members = await self._sect.members(member.sect_id)
         profiles = await self._character.public_profiles(
-            tuple(value.user_id for value in members)
+            tuple(value.game_user_id for value in members)
         )
-        names = {value.user_id: value.name for value in profiles}
+        names = {value.game_user_id: value.name for value in profiles}
         progress = (
             await self._progress.snapshot(member.sect_id) if self._progress else None
         )
@@ -100,177 +104,193 @@ class SectFeature:
             member.role,
             sect.name,
             names.get(sect.leader_user_id, sect.leader_user_id),
-            f"芥子空间 · {sect.space_name}",
+            f"芥子空间 · {sect .space_name }",
             sect.space_id,
             space_name=sect.space_name,
             members=tuple(
                 SectMemberView(
-                    value.user_id, names.get(value.user_id, value.user_id), value.role
+                    value.game_user_id,
+                    names.get(value.game_user_id, value.game_user_id),
+                    value.role,
                 )
                 for value in members
             ),
             sect_level=progress.level if progress else 0,
             maximum_sect_level=progress.maximum_level if progress else 0,
             total_contribution=progress.total_contribution if progress else 0,
-            next_level_contribution=progress.next_level_contribution if progress else None,
-            remaining_contribution=progress.remaining_contribution if progress else None,
+            next_level_contribution=(
+                progress.next_level_contribution if progress else None
+            ),
+            remaining_contribution=(
+                progress.remaining_contribution if progress else None
+            ),
             production_multiplier=progress.production_multiplier if progress else 1.0,
             gathering_multiplier=progress.gathering_multiplier if progress else 1.0,
-            facility_cost_multiplier=progress.facility_cost_multiplier if progress else 1.0,
+            facility_cost_multiplier=(
+                progress.facility_cost_multiplier if progress else 1.0
+            ),
         )
 
     async def enter(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> SectEntry:
         """解析宗门根命令；分支与参数合规只由本玩法判定。"""
 
         parts = str(raw_message or "").strip().split(maxsplit=2)
         if not parts:
-            return SectEntry("page", page=await self.page(user_id))
+            return SectEntry("page", page=await self.page(game_user_id))
         action = parts[0]
         target = parts[1].strip() if len(parts) >= 2 else ""
         extra = parts[2].strip() if len(parts) == 3 else ""
         if action == "创建" and target and not extra:
-            result = await self.create(user_id, request_id, target)
+            result = await self.create(game_user_id, request_id, target)
         elif action == "邀请" and target and not extra:
-            result = await self.invite(user_id, target, request_id)
+            result = await self.invite(game_user_id, target, request_id)
         elif action == "拒绝" and not target:
-            result = await self.reject(user_id, request_id)
+            result = await self.reject(game_user_id, request_id)
         elif action == "逐出" and target and not extra:
-            result = await self.kick(user_id, target, request_id)
+            result = await self.kick(game_user_id, target, request_id)
         elif action == "任命长老" and target and not extra:
-            result = await self.appoint_elder(user_id, target, request_id)
+            result = await self.appoint_elder(game_user_id, target, request_id)
         elif action == "罢免长老" and target and not extra:
-            result = await self.remove_elder(user_id, target, request_id)
+            result = await self.remove_elder(game_user_id, target, request_id)
         elif action == "转让" and target and not extra:
-            result = await self.transfer(user_id, target, request_id)
+            result = await self.transfer(game_user_id, target, request_id)
         elif action == "解散" and not target:
-            result = await self.disband(user_id, request_id)
+            result = await self.disband(game_user_id, request_id)
         else:
             return SectEntry("format")
         return SectEntry("operation", operation=result)
 
     async def create(
-        self, user_id: str, request_id: str, name: str
+        self, game_user_id: str, request_id: str, name: str
     ) -> SectOperationResult:
-        current = await self._location.current(user_id)
+        current = await self._location.current(game_user_id)
         if current.space_type != "地表":
             raise SectFeatureError("not_surface")
         try:
-            sect = await self._sect.create(user_id, request_id, name, current.xy)
+            sect = await self._sect.create(game_user_id, request_id, name, current.xy)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        return SectOperationResult("创建", sect.name, await self.page(user_id))
+        return SectOperationResult("创建", sect.name, await self.page(game_user_id))
 
     async def invite(
-        self, user_id: str, target: str, request_id: str
+        self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
-        profile = await self._resolve_nearby(user_id, target)
-        await self._require_mutable(profile.user_id)
+        profile = await self._resolve_nearby(game_user_id, target)
+        await self._require_mutable(profile.game_user_id)
         try:
-            await self._sect.invite(user_id, profile.user_id, request_id)
+            await self._sect.invite(game_user_id, profile.game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        return SectOperationResult("邀请", profile.name, await self.page(user_id))
+        return SectOperationResult("邀请", profile.name, await self.page(game_user_id))
 
-    async def accept(self, user_id: str, request_id: str) -> SectOperationResult:
-        invitation = await self._sect.pending_invitation(user_id)
+    async def accept(self, game_user_id: str, request_id: str) -> SectOperationResult:
+        invitation = await self._sect.pending_invitation(game_user_id)
         if invitation is None:
             raise SectFeatureError("invitation_missing")
         try:
-            await self._sect.accept(user_id, request_id)
+            await self._sect.accept(game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        return SectOperationResult("接受", invitation.sect_name, await self.page(user_id))
+        return SectOperationResult(
+            "接受", invitation.sect_name, await self.page(game_user_id)
+        )
 
-    async def reject(self, user_id: str, request_id: str) -> SectOperationResult:
-        invitation = await self._sect.pending_invitation(user_id)
+    async def reject(self, game_user_id: str, request_id: str) -> SectOperationResult:
+        invitation = await self._sect.pending_invitation(game_user_id)
         if invitation is None:
             raise SectFeatureError("invitation_missing")
         inviter = await self._profile(invitation.inviter_user_id)
         try:
-            await self._sect.reject(user_id, request_id)
+            await self._sect.reject(game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        return SectOperationResult("拒绝", inviter.name, await self.page(user_id))
+        return SectOperationResult("拒绝", inviter.name, await self.page(game_user_id))
 
-    async def leave(self, user_id: str, request_id: str) -> SectOperationResult:
+    async def leave(self, game_user_id: str, request_id: str) -> SectOperationResult:
         try:
-            await self._sect.leave(user_id, request_id)
+            await self._sect.leave(game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
         finally:
-            await self._clear_borrowed(user_id, request_id)
-        return SectOperationResult("退出", "", await self.page(user_id))
+            await self._clear_borrowed(game_user_id, request_id)
+        return SectOperationResult("退出", "", await self.page(game_user_id))
 
     async def kick(
-        self, user_id: str, target: str, request_id: str
+        self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
-        member = await self._resolve_member(user_id, target)
-        current = await self._location.current(member.user_id)
+        member = await self._resolve_member(game_user_id, target)
+        current = await self._location.current(member.game_user_id)
         if current.space_type != "地表":
             await self._location.change_space(
                 SpaceChangeCommand(
-                    member.user_id,
-                    f"{request_id}:space",
-                    (member.user_id,),
+                    member.game_user_id,
+                    f"{request_id }:space",
+                    (member.game_user_id,),
                     "地表",
                     "",
                 )
             )
         try:
-            await self._sect.kick(user_id, member.user_id, request_id)
+            await self._sect.kick(game_user_id, member.game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
         finally:
-            await self._clear_borrowed(member.user_id, request_id)
-        return SectOperationResult("逐出", member.name, await self.page(user_id))
+            await self._clear_borrowed(member.game_user_id, request_id)
+        return SectOperationResult("逐出", member.name, await self.page(game_user_id))
 
     async def transfer(
-        self, user_id: str, target: str, request_id: str
+        self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
-        member = await self._resolve_member(user_id, target)
+        member = await self._resolve_member(game_user_id, target)
         try:
-            await self._sect.transfer(user_id, member.user_id, request_id)
+            await self._sect.transfer(game_user_id, member.game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        return SectOperationResult("转让", member.name, await self.page(user_id))
+        return SectOperationResult("转让", member.name, await self.page(game_user_id))
 
     async def appoint_elder(
-        self, user_id: str, target: str, request_id: str
+        self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
-        member = await self._resolve_member(user_id, target)
+        member = await self._resolve_member(game_user_id, target)
         try:
-            await self._sect.appoint_elder(user_id, member.user_id, request_id)
+            await self._sect.appoint_elder(
+                game_user_id, member.game_user_id, request_id
+            )
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        return SectOperationResult("任命长老", member.name, await self.page(user_id))
+        return SectOperationResult(
+            "任命长老", member.name, await self.page(game_user_id)
+        )
 
     async def remove_elder(
-        self, user_id: str, target: str, request_id: str
+        self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
-        member = await self._resolve_member(user_id, target)
+        member = await self._resolve_member(game_user_id, target)
         try:
-            await self._sect.remove_elder(user_id, member.user_id, request_id)
+            await self._sect.remove_elder(game_user_id, member.game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        return SectOperationResult("罢免长老", member.name, await self.page(user_id))
+        return SectOperationResult(
+            "罢免长老", member.name, await self.page(game_user_id)
+        )
 
-    async def disband(self, user_id: str, request_id: str) -> SectOperationResult:
-        member = await self._sect.membership(user_id)
+    async def disband(self, game_user_id: str, request_id: str) -> SectOperationResult:
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectFeatureError("not_member")
         members = await self._sect.members(member.sect_id)
         try:
-            await self._sect.disband(user_id, request_id)
+            await self._sect.disband(game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
         finally:
             for value in members:
-                await self._clear_borrowed(value.user_id, request_id)
-        return SectOperationResult("解散", "", await self.page(user_id))
+                await self._clear_borrowed(value.game_user_id, request_id)
+        return SectOperationResult("解散", "", await self.page(game_user_id))
 
-    async def _clear_borrowed(self, user_id: str, request_id: str) -> None:
+    async def _clear_borrowed(self, game_user_id: str, request_id: str) -> None:
         """成员关系终止后清掉藏经阁借阅并还原原功法（规则的三条失效条件）。
 
         三条失效条件都走成员删除：退出与逐出删一个人的成员记录，解散清空全部成员记录。
@@ -281,11 +301,11 @@ class SectFeature:
         if self._library is None:
             return
         try:
-            keep = await self._library.clear_target(user_id)
-            plan = await self._character.plan_restore_borrowed(user_id, keep)
+            keep = await self._library.clear_target(game_user_id)
+            plan = await self._character.plan_restore_borrowed(game_user_id, keep)
             await self._library.commit_clear(
-                user_id,
-                f"{request_id}:清除借阅",
+                game_user_id,
+                f"{request_id }:清除借阅",
                 plan.operations,
                 plan.cleared,
             )
@@ -294,7 +314,9 @@ class SectFeature:
         except SectLibraryError as exc:
             raise SectFeatureError("借阅功法清理失败") from exc
 
-    async def _resolve_nearby(self, user_id: str, query: str) -> CharacterPublicProfile:
+    async def _resolve_nearby(
+        self, game_user_id: str, query: str
+    ) -> CharacterPublicProfile:
         normalized = str(query or "").strip()
         if not normalized:
             raise SectFeatureError("target_missing")
@@ -308,17 +330,23 @@ class SectFeature:
             return profiles[0]
         raise SectFeatureError("target_not_found")
 
-    async def _resolve_member(self, user_id: str, query: str) -> CharacterPublicProfile:
-        member = await self._sect.membership(user_id)
+    async def _resolve_member(
+        self, game_user_id: str, query: str
+    ) -> CharacterPublicProfile:
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectFeatureError("not_member")
         normalized = str(query or "").strip()
         if not normalized:
             raise SectFeatureError("target_missing")
         profiles = await self._profiles(
-            tuple(value.user_id for value in await self._sect.members(member.sect_id))
+            tuple(
+                value.game_user_id for value in await self._sect.members(member.sect_id)
+            )
         )
-        exact = next((value for value in profiles if value.user_id == normalized), None)
+        exact = next(
+            (value for value in profiles if value.game_user_id == normalized), None
+        )
         if exact is not None:
             return exact
         matches = tuple(value for value in profiles if value.name == normalized)
@@ -328,19 +356,24 @@ class SectFeature:
             raise SectFeatureError("target_ambiguous")
         return matches[0]
 
-    async def _profiles(self, user_ids: tuple[str, ...]) -> tuple[CharacterPublicProfile, ...]:
+    async def _profiles(
+        self, user_ids: tuple[str, ...]
+    ) -> tuple[CharacterPublicProfile, ...]:
         profiles = await self._character.public_profiles(user_ids)
         if len(profiles) != len(user_ids):
             raise SectFeatureError("sect_changed")
         return profiles
 
-    async def _profile(self, user_id: str) -> CharacterPublicProfile:
-        profiles = await self._profiles((user_id,))
+    async def _profile(self, game_user_id: str) -> CharacterPublicProfile:
+        profiles = await self._profiles((game_user_id,))
         return profiles[0]
 
-    async def _require_mutable(self, user_id: str) -> None:
-        result = await self._player_state.authorize(user_id, "自主空闲或休息且可行动")
+    async def _require_mutable(self, game_user_id: str) -> None:
+        result = await self._player_state.authorize(
+            game_user_id, "自主空闲或休息且可行动"
+        )
         if not result.allowed:
             raise SectFeatureError("target_busy")
+
 
 __all__ = ["SectFeature"]

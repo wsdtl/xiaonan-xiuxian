@@ -48,13 +48,11 @@ async def _handle_qq_event(request: Request) -> dict[str, Any]:
             response = await QqEventHandler.validation(payload)
         except ValueError as exc:
             logger.opt(colors=True).warning(
-                f"{C.warn('QQ 回调验证失败')} {C.kv('reason', exc)}"
+                f"{C .warn ('QQ 回调验证失败')} {C .kv ('reason',exc )}"
             )
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        logger.opt(colors=True).success(
-            f"{C.ok('QQ 回调验证已响应')}"
-        )
+        logger.opt(colors=True).success(f"{C .ok ('QQ 回调验证已响应')}")
         return response
 
     _verify_event_signature(request, config.get("QQ_BOT_SECRET", "").strip(), body)
@@ -64,9 +62,13 @@ async def _handle_qq_event(request: Request) -> dict[str, Any]:
 async def _read_request_body(request: Request) -> bytes:
     """按上限读取原始 JSON body，保留签名校验所需的逐字节内容。"""
 
-    content_type = str(request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    content_type = (
+        str(request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    )
     if content_type != "application/json":
-        raise HTTPException(status_code=415, detail="QQ 回调 Content-Type 必须是 application/json")
+        raise HTTPException(
+            status_code=415, detail="QQ 回调 Content-Type 必须是 application/json"
+        )
 
     content_length = str(request.headers.get("content-length") or "").strip()
     if content_length:
@@ -101,7 +103,9 @@ def _verify_event_signature(request: Request, bot_secret: str, body: bytes) -> N
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     if not required:
-        logger.opt(colors=True).warning(f"{C.warn('QQ 普通事件签名校验已关闭，仅限本地调试')}")
+        logger.opt(colors=True).warning(
+            f"{C .warn ('QQ 普通事件签名校验已关闭，仅限本地调试')}"
+        )
         return
 
     try:
@@ -122,12 +126,14 @@ def _verify_event_signature(request: Request, bot_secret: str, body: bytes) -> N
 
 
 def _qq_event_signature_required() -> bool:
-    raw = str(config.get("QQ_EVENT_SIGNATURE_REQUIRED", "true") or "true").strip().lower()
+    raw = (
+        str(config.get("QQ_EVENT_SIGNATURE_REQUIRED", "true") or "true").strip().lower()
+    )
     if raw in {"1", "true", "yes", "on"}:
         return True
     if raw in {"0", "false", "no", "off"}:
         return False
-    raise ValueError(f"QQ_EVENT_SIGNATURE_REQUIRED 只能是 true/false，当前值是：{raw}")
+    raise ValueError(f"QQ_EVENT_SIGNATURE_REQUIRED 只能是 true/false，当前值是：{raw }")
 
 
 def _read_payload(body: bytes) -> dict[str, Any]:
@@ -140,7 +146,9 @@ def _read_payload(body: bytes) -> dict[str, Any]:
     try:
         payload = json.loads(body)
     except Exception as exc:
-        logger.opt(colors=True, exception=exc).warning(f"{C.warn('QQ 回调 JSON 无效')}")
+        logger.opt(colors=True, exception=exc).warning(
+            f"{C .warn ('QQ 回调 JSON 无效')}"
+        )
         raise HTTPException(status_code=400, detail="JSON 无效") from exc
 
     if not isinstance(payload, dict):

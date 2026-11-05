@@ -1,4 +1,5 @@
 """组合根的使用端口适配：把各 feature 接到统一使用网关上。"""
+
 from __future__ import annotations
 
 from typing import Any
@@ -22,20 +23,22 @@ def build_use_ports(
     buzhen: Any,
 ) -> dict[str, UsePort]:
     async def describe_peiyang(request: UseRequest) -> UseDescription:
-        target = await renwu_peiyang.resolve_use_target(request.user_id, request.item_id)
-        options = tuple(
-            UseOption("", slot, str(slot)) for slot in target.slots
+        target = await renwu_peiyang.resolve_use_target(
+            request.game_user_id, request.item_id
         )
+        options = tuple(UseOption("", slot, str(slot)) for slot in target.slots)
         return UseDescription(
-            display=f"{request.grade}{target.name}",
+            display=f"{request .grade }{target .name }",
             options=options,
             position_default="1" if options else "",
         )
 
     async def execute_peiyang(request: UseRequest) -> object:
-        target = await renwu_peiyang.resolve_use_target(request.user_id, request.item_id)
+        target = await renwu_peiyang.resolve_use_target(
+            request.game_user_id, request.item_id
+        )
         return await renwu_peiyang.use(
-            request.user_id,
+            request.game_user_id,
             request.request_id,
             target,
             request.grade,
@@ -43,10 +46,10 @@ def build_use_ports(
         )
 
     async def describe_law(request: UseRequest) -> UseDescription:
-        player = await renwu_peiyang.resolve_use_target(request.user_id, request.item_id)
-        options = tuple(
-            UseOption("", slot, str(slot)) for slot in player.slots
+        player = await renwu_peiyang.resolve_use_target(
+            request.game_user_id, request.item_id
         )
+        options = tuple(UseOption("", slot, str(slot)) for slot in player.slots)
         return UseDescription(
             display=request.name,
             options=options,
@@ -54,9 +57,11 @@ def build_use_ports(
         )
 
     async def execute_law(request: UseRequest) -> object:
-        target = await renwu_peiyang.resolve_use_target(request.user_id, request.item_id)
+        target = await renwu_peiyang.resolve_use_target(
+            request.game_user_id, request.item_id
+        )
         return await renwu_peiyang.use(
-            request.user_id,
+            request.game_user_id,
             request.request_id,
             target,
             request.grade,
@@ -69,17 +74,17 @@ def build_use_ports(
     async def execute_treasure(request: UseRequest) -> object:
         return await xiantian_lingbao.equip(
             InnateTreasureEquipRequest(
-                request.user_id, request.request_id, request.item_id
+                request.game_user_id, request.request_id, request.item_id
             )
         )
 
     async def describe_fudan(request: UseRequest) -> UseDescription:
-        return UseDescription(display=f"{request.grade}{request.name}")
+        return UseDescription(display=f"{request .grade }{request .name }")
 
     async def execute_fudan(request: UseRequest) -> object:
         return await fudan.use(
             MedicineUseRequest(
-                request.user_id,
+                request.game_user_id,
                 request.request_id,
                 "人物",
                 request.item_id,
@@ -98,9 +103,7 @@ def build_use_ports(
                 treasure=request.treasure,
             )
         )
-        return await buzhen.arm(
-            request.user_id, request.request_id, identifier
-        )
+        return await buzhen.arm(request.game_user_id, request.request_id, identifier)
 
     return {
         "renwu_peiyang": UsePort(describe_peiyang, execute_peiyang),

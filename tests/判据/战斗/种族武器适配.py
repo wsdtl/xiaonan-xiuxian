@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：种族适配没有进入战斗快照，所有种族拿同一把武器数值相同。
 """
+
 import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
@@ -17,34 +18,34 @@ ALWAYS = False
 
 
 def test_race_weapon_affinity(services, data_service) -> None:
-    user_id = "race-affinity"
+    game_user_id = "race-affinity"
     asyncio.run(
         services.core.character.create(
             CharacterCreateCommand(
-                user_id, "create-race", "妖族甲", "男", (15, 17), "妖族"
+                game_user_id, "create-race", "妖族甲", "男", (15, 17), "妖族"
             )
         )
     )
     uids, mutation, _ = asyncio.run(
         services.core.character.plan_weapon_batch(
-            user_id, (("710002", "凡器", 1),)
+            game_user_id, (("710002", "凡器", 1),)
         )
     )
     uid = uids[0]
     asyncio.run(
         services.core.database.commit(
-            TransactionCommand(user_id, "buy-race", "测试武器", (mutation,), {})
+            TransactionCommand(game_user_id, "buy-race", "测试武器", (mutation,), {})
         )
     )
     equip = asyncio.run(
-        services.core.character.plan_weapon_equip(user_id, weapon_uid=uid)
+        services.core.character.plan_weapon_equip(game_user_id, weapon_uid=uid)
     )
     asyncio.run(
         services.core.database.commit(
-            TransactionCommand(user_id, "equip-race", "测试装备", (equip,), {})
+            TransactionCommand(game_user_id, "equip-race", "测试装备", (equip,), {})
         )
     )
-    spec = asyncio.run(services.core.character.combatant(user_id))
+    spec = asyncio.run(services.core.character.combatant(game_user_id))
     coefficients = data_service.entity("武器", "710002")["攻魂系数"]
     assert spec.attack_ratio == coefficients["攻击"] * 0.6
     assert spec.soul_ratio == coefficients["神识"] * 0.6

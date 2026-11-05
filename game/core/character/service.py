@@ -125,7 +125,6 @@ def _apply_speed_percentage(
 class CharacterService:
     """拥有玩家角色状态写权限的唯一核心服务。"""
 
-
     def __init__(
         self,
         data: JsonDataService,
@@ -228,7 +227,7 @@ class CharacterService:
         self._initial_race = str(creation.get("初始种族") or "").strip()
         if self._initial_race not in self._races:
             raise JsonDataError(
-                f"人物.json.创建.初始种族不是登记的种族：{self._initial_race or '<空>'}"
+                f"人物.json.创建.初始种族不是登记的种族：{self ._initial_race or '<空>'}"
             )
         self._validate_static_rules()
         self._initialized = True
@@ -299,8 +298,8 @@ class CharacterService:
                 if started.tzinfo is None:
                     started = started.replace(tzinfo=timezone.utc)
                 days = (datetime.now(timezone.utc) - started).total_seconds() / 86400
-        # 真正驱动年龄的是**修行日数**（数据库提交时按天盖戳，见 database/service.py）：
-        # 离开多久都只算回来的那一天，所以久未回归不会顶到上限。没盖过戳时退回现实天数。
+                # 真正驱动年龄的是**修行日数**（数据库提交时按天盖戳，见 database/service.py）：
+                # 离开多久都只算回来的那一天，所以久未回归不会顶到上限。没盖过戳时退回现实天数。
         trained = int(character.get("修行日数") or 0)
         progress = trained if trained else days * ratio
         return int(base + progress)
@@ -313,26 +312,27 @@ class CharacterService:
         growth = self._growth.cultivator_attribute_growth(max(0, level - 1))
         result = dict(attributes)
         for name, amount in growth.items():
-            result[str(name)] = max(0.0, float(result.get(str(name), 0.0)) - float(amount))
+            result[str(name)] = max(
+                0.0, float(result.get(str(name), 0.0)) - float(amount)
+            )
         return result
-
 
     def status(self) -> CharacterStatus:
         initial_items = _initial_items(self._role_rule) if self._initialized else ()
         return CharacterStatus(
             initialized=self._initialized,
-            role_name=str(self._role_rule.get("角色类型") or "")
-            if self._initialized
-            else "",
+            role_name=(
+                str(self._role_rule.get("角色类型") or "") if self._initialized else ""
+            ),
             gender_count=len(self._gender_values),
             initial_item_count=len(initial_items),
         )
 
-    async def profile(self, user_id: str) -> CharacterProfile:
+    async def profile(self, game_user_id: str) -> CharacterProfile:
         """读取一个人物的完整角色事实，不补造缺失状态。"""
 
         self._require_initialized()
-        normalized_user_id = str(user_id or "").strip()
+        normalized_user_id = str(game_user_id or "").strip()
         if not normalized_user_id:
             raise ValueError("user_id 不能为空")
         snapshots = await self._database.list_for_user(normalized_user_id)
@@ -351,7 +351,7 @@ class CharacterService:
         realm_id = _state_text(character.get("境界"), "人物.境界")
         realm_name = _state_text(
             self._data.entity("境界", realm_id).get("名称"),
-            f"境界 {realm_id}.名称",
+            f"境界 {realm_id }.名称",
         )
         if self._sect_library is not None:
             cultivation = await self._sect_library.effective_cultivation(
@@ -368,7 +368,9 @@ class CharacterService:
         race = _state_text(character.get("种族"), "人物.种族")
         # 寿元上限 = 当前境界的寿元 × 种族的寿元系数。
         lifespan = int(
-            round(self._growth.realm(realm_id).lifespan * self.race_lifespan_factor(race))
+            round(
+                self._growth.realm(realm_id).lifespan * self.race_lifespan_factor(race)
+            )
         )
         lifetime = self._age(character, lifespan)
         age, lifespan_full = _clamp_age(lifetime, lifespan)
@@ -384,7 +386,7 @@ class CharacterService:
                 )
             resources = _clamp_life_resources(resources, attributes)
         return CharacterProfile(
-            user_id=normalized_user_id,
+            game_user_id=normalized_user_id,
             name=_state_text(character.get("姓名"), "人物.姓名"),
             gender=_state_text(character.get("性别"), "人物.性别"),
             character_type=_state_text(character.get("角色类型"), "人物.角色类型"),
@@ -424,11 +426,11 @@ class CharacterService:
         claim = await self._database.get_shared_entity_by_name("角色姓名", wanted)
         if claim is not None:
             return str(claim.entity_id)
-        for user_id, value in await self._database.list_state_values(
+        for game_user_id, value in await self._database.list_state_values(
             "character", "main"
         ):
             if isinstance(value, Mapping) and str(value.get("姓名") or "") == wanted:
-                return user_id
+                return game_user_id
         return None
 
     async def public_profiles(
@@ -439,22 +441,27 @@ class CharacterService:
         self._require_initialized()
         normalized = _user_ids(user_ids)
         snapshots = await self._database.get_many(
-            tuple(StateAddress(user_id, "character", "main") for user_id in normalized)
+            tuple(
+                StateAddress(game_user_id, "character", "main")
+                for game_user_id in normalized
+            )
         )
-        by_user = {snapshot.address.user_id: snapshot.value for snapshot in snapshots}
+        by_user = {
+            snapshot.address.game_user_id: snapshot.value for snapshot in snapshots
+        }
         result: list[CharacterPublicProfile] = []
-        for user_id in normalized:
-            value = by_user.get(user_id)
+        for game_user_id in normalized:
+            value = by_user.get(game_user_id)
             if value is None:
                 continue
             realm_id = _state_text(value.get("境界"), "人物.境界")
             realm_name = _state_text(
                 self._data.entity("境界", realm_id).get("名称"),
-                f"境界 {realm_id}.名称",
+                f"境界 {realm_id }.名称",
             )
             result.append(
                 CharacterPublicProfile(
-                    user_id=user_id,
+                    game_user_id=game_user_id,
                     name=_state_text(value.get("姓名"), "人物.姓名"),
                     gender=_state_text(value.get("性别"), "人物.性别"),
                     realm_id=realm_id,
@@ -472,19 +479,24 @@ class CharacterService:
         self._require_initialized()
         normalized = _user_ids(user_ids)
         snapshots = await self._database.get_many(
-            tuple(StateAddress(user_id, "character", "main") for user_id in normalized)
+            tuple(
+                StateAddress(game_user_id, "character", "main")
+                for game_user_id in normalized
+            )
         )
-        by_user = {snapshot.address.user_id: snapshot.value for snapshot in snapshots}
+        by_user = {
+            snapshot.address.game_user_id: snapshot.value for snapshot in snapshots
+        }
         if len(by_user) != len(normalized):
             raise CharacterStateError("宗门成员缺少人物主体")
         return tuple(
             (
-                user_id,
+                game_user_id,
                 _state_nonnegative_int(
-                    by_user[user_id].get("宗门贡献", 0), "人物.宗门贡献"
+                    by_user[game_user_id].get("宗门贡献", 0), "人物.宗门贡献"
                 ),
             )
-            for user_id in normalized
+            for game_user_id in normalized
         )
 
     def _bingshi_battle(
@@ -501,29 +513,35 @@ class CharacterService:
 
         if not body:
             return (), {}, 0.0
-        carrier = _mapping(body.get("载体"), f"武器 {weapon_id}.兵势.载体")
-        amp = _mapping(carrier.get("增幅"), f"武器 {weapon_id}.兵势.增幅")
-        per_tier = _mapping(amp.get("每阶"), f"武器 {weapon_id}.兵势.增幅.每阶")
-        baseline = _mapping(amp.get("基准"), f"武器 {weapon_id}.兵势.增幅.基准")
+        carrier = _mapping(body.get("载体"), f"武器 {weapon_id }.兵势.载体")
+        amp = _mapping(carrier.get("增幅"), f"武器 {weapon_id }.兵势.增幅")
+        per_tier = _mapping(amp.get("每阶"), f"武器 {weapon_id }.兵势.增幅.每阶")
+        baseline = _mapping(amp.get("基准"), f"武器 {weapon_id }.兵势.增幅.基准")
         modifiers: list[tuple[str, float]] = []
         for name, spec in per_tier.items():
             key = str(name)
-            cell = _mapping(spec, f"兵势.增幅.每阶.{key}")
-            step = float(_number(cell.get("数值"), f"兵势.增幅.每阶.{key}.数值"))
-            owner = _state_text(cell.get("归属"), f"兵势.增幅.每阶.{key}.归属")
+            cell = _mapping(spec, f"兵势.增幅.每阶.{key }")
+            step = float(_number(cell.get("数值"), f"兵势.增幅.每阶.{key }.数值"))
+            owner = _state_text(cell.get("归属"), f"兵势.增幅.每阶.{key }.归属")
             if owner == "状态修正":
                 modifiers.append((key, float(baseline.get(key, 0)) + step * 0))
                 continue
-            base = _number(attributes.get(key, 0), f"兵势.{key}")
+            base = _number(attributes.get(key, 0), f"兵势.{key }")
             attributes[key] = base + step * 0
         raw_listeners = body.get("质变监听") or {}
-        listeners = [
-            dict(value)
-            for value in raw_listeners.values()
-            if isinstance(value, Mapping)
-        ] if isinstance(raw_listeners, Mapping) else []
-        counter = _mapping(body.get("战斗档"), f"武器 {weapon_id}.兵势.战斗档")
-        counter_name = _state_text(counter.get("计量"), f"武器 {weapon_id}.兵势.战斗档.计量")
+        listeners = (
+            [
+                dict(value)
+                for value in raw_listeners.values()
+                if isinstance(value, Mapping)
+            ]
+            if isinstance(raw_listeners, Mapping)
+            else []
+        )
+        counter = _mapping(body.get("战斗档"), f"武器 {weapon_id }.兵势.战斗档")
+        counter_name = _state_text(
+            counter.get("计量"), f"武器 {weapon_id }.兵势.战斗档.计量"
+        )
         listeners.append(
             {
                 "能力": "监听事件",
@@ -550,8 +568,12 @@ class CharacterService:
             listeners.append(
                 {
                     "能力": "监听事件",
-                    "事件": _state_text(rise.get("事件"), f"武器 {weapon_id}.兵势.战斗档.涨.事件"),
-                    "观察角色": _state_text(rise.get("观察"), f"武器 {weapon_id}.兵势.战斗档.涨.观察"),
+                    "事件": _state_text(
+                        rise.get("事件"), f"武器 {weapon_id }.兵势.战斗档.涨.事件"
+                    ),
+                    "观察角色": _state_text(
+                        rise.get("观察"), f"武器 {weapon_id }.兵势.战斗档.涨.观察"
+                    ),
                     "阵营关系": "自身",
                     "效果": [
                         {
@@ -566,7 +588,7 @@ class CharacterService:
                 }
             )
         status = CombatStatusSpec(
-            name=f"兵势·{weapon_name}",
+            name=f"兵势·{weapon_name }",
             category="增益",
             remaining_actions=999,
             duration_unit="状态承受者行动",
@@ -579,7 +601,7 @@ class CharacterService:
         return (status,), {}, 0.0
 
     async def combatant(
-        self, user_id: str, *, profile: CharacterProfile | None = None
+        self, game_user_id: str, *, profile: CharacterProfile | None = None
     ) -> CombatantSpec:
         """把人物事实转换成战斗核心公共快照。
 
@@ -589,27 +611,29 @@ class CharacterService:
         传进来的人物对不上号时也退回自己读，绝不拿错人。
         """
 
-        normalized = str(user_id or "").strip()
-        if profile is None or profile.user_id != normalized:
-            profile = await self.profile(user_id)
+        normalized = str(game_user_id or "").strip()
+        if profile is None or profile.game_user_id != normalized:
+            profile = await self.profile(game_user_id)
         attributes = dict(profile.attributes)
         attributes.setdefault("血气上限", attributes.get("气血上限", 1))
         resources = dict(profile.resources)
         weapon = self._data.entity("武器", profile.weapon.content_id)
         coefficients = _mapping(
-            weapon.get("攻魂系数"), f"武器 {profile.weapon.content_id}.攻魂系数"
+            weapon.get("攻魂系数"), f"武器 {profile .weapon .content_id }.攻魂系数"
         )
         race = self._races.get(profile.race, {})
-        affinity = _mapping(race.get("武器适配") or {}, f"种族 {profile.race}.武器适配")
+        affinity = _mapping(
+            race.get("武器适配") or {}, f"种族 {profile .race }.武器适配"
+        )
         affinity_value = float(affinity.get(profile.weapon.content_id, 1.0))
         attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
         soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
         for name, value in _mapping(
-            weapon.get("六项非基础"), f"武器 {profile.weapon.content_id}.六项非基础"
+            weapon.get("六项非基础"), f"武器 {profile .weapon .content_id }.六项非基础"
         ).items():
-            attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(
-                value
-            ) * affinity_value
+            attributes[str(name)] = (
+                float(attributes.get(str(name), 0.0)) + float(value) * affinity_value
+            )
         bingshi_statuses, growth_percentages, speed_percentage = self._bingshi_battle(
             profile.weapon.bingshi,
             profile.weapon.content_id,
@@ -625,7 +649,7 @@ class CharacterService:
             CombatBuildRef(
                 section=value.category,
                 content_id=value.content_id,
-                instance_id=f"{profile.user_id}:{value.category}:{value.slot}",
+                instance_id=f"{profile .game_user_id }:{value .category }:{value .slot }",
                 born_order=value.slot,
                 power_multiplier=(
                     float(self._asset.grade(value.grade).ability_multiplier)
@@ -649,7 +673,7 @@ class CharacterService:
             attributes, raw_growth, growth_percentages
         )
         return CombatantSpec(
-            id=f"player:{profile.user_id}",
+            id=f"player:{profile .game_user_id }",
             name=profile.name,
             dna=dna,
             bloodline_disabled=bool(profile.lifespan_full),
@@ -663,9 +687,9 @@ class CharacterService:
             spirit=float(resources.get("精神", attributes.get("精神上限", 0))),
             soul=float(resources.get("神魂", attributes.get("神魂上限", 0))),
             auto_medicine=profile.automatic_medicine,
-            owner_id=profile.user_id,
-            controller_id=profile.user_id,
-            inventory_owner_id=profile.user_id,
+            owner_id=profile.game_user_id,
+            controller_id=profile.game_user_id,
+            inventory_owner_id=profile.game_user_id,
             gender=profile.gender,
             five_elements=dict(profile.five_elements),
             prepared_statuses=bingshi_statuses,
@@ -682,7 +706,7 @@ class CharacterService:
         realm = self._data.entity("境界", realm_id)
         realm_name = str(realm.get("名称") or "").strip()
         if not realm_name:
-            raise JsonDataError(f"初始境界缺少名称：{realm_id}")
+            raise JsonDataError(f"初始境界缺少名称：{realm_id }")
         initial_level = _positive_int(self._role_rule.get("等级"), "人物初始等级")
         if not _in_range(initial_level, realm.get("等级下限"), realm.get("等级上限")):
             raise JsonDataError("初始等级不属于初始境界")
@@ -694,30 +718,34 @@ class CharacterService:
         weapon_state = self._weapon_state(creation)
         item_rows = _initial_items(self._role_rule)
         operations = [
-            StateMutation(command.user_id, "character", "main", character_state, 0),
+            StateMutation(
+                command.game_user_id, "character", "main", character_state, 0
+            ),
             SharedEntityMutation(
                 "角色姓名",
-                command.user_id,
+                command.game_user_id,
                 {"名称": command.name},
                 0,
             ),
-            StateMutation(command.user_id, "cultivation", "main", cultivation_state, 0),
-            StateMutation(command.user_id, "weapon", "main", weapon_state, 0),
-            self._player_state.initial_mutation(command.user_id),
-            self._location.initial_mutation(command.user_id, command.birth_xy),
+            StateMutation(
+                command.game_user_id, "cultivation", "main", cultivation_state, 0
+            ),
+            StateMutation(command.game_user_id, "weapon", "main", weapon_state, 0),
+            self._player_state.initial_mutation(command.game_user_id),
+            self._location.initial_mutation(command.game_user_id, command.birth_xy),
         ]
         operations.extend(
-            self._asset.initial_inventory_mutations(command.user_id, item_rows)
+            self._asset.initial_inventory_mutations(command.game_user_id, item_rows)
         )
         _dna, dna_mutation = await self._bloodline_service().plan_dna(
-            command.user_id, command.gender
+            command.game_user_id, command.gender
         )
         if dna_mutation is not None:
             operations.append(dna_mutation)
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id=command.user_id,
+                    game_user_id=command.game_user_id,
                     request_id=command.request_id,
                     business_type="创建人物",
                     operations=tuple(operations),
@@ -734,13 +762,13 @@ class CharacterService:
             raise CharacterInputError("姓名已被使用") from exc
         except StateConflictError as exc:
             existing = await self._database.get(
-                StateAddress(command.user_id, "character", "main")
+                StateAddress(command.game_user_id, "character", "main")
             )
             if existing is not None:
                 raise CharacterAlreadyExistsError("该用户已经创建过人物") from exc
             raise
         return CharacterCreationResult(
-            user_id=command.user_id,
+            game_user_id=command.game_user_id,
             name=command.name,
             gender=command.gender,
             realm_id=realm_id,
@@ -753,7 +781,7 @@ class CharacterService:
 
     async def plan_growth(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         experience: int = 0,
         weapon_experience: int = 0,
@@ -761,7 +789,7 @@ class CharacterService:
         """生成一次人物与其武器的独立成长变更。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         character_snapshot, weapon_snapshot = await self._growth_snapshots(
             normalized_user_id
         )
@@ -785,7 +813,9 @@ class CharacterService:
         character["等级"] = cultivator_advance.level_after
         character["经验"] = cultivator_advance.experience_after
         # 种族不再提供成长倍率（种族只留寿元系数）：等级成长直接并入，不乘任何倍率。
-        grown = self._growth.cultivator_attribute_growth(cultivator_advance.levels_gained)
+        grown = self._growth.cultivator_attribute_growth(
+            cultivator_advance.levels_gained
+        )
         profile = await self.profile(normalized_user_id)
         if profile.dna and not profile.lifespan_full:
             # 这里只并入基础加法；觉醒随战内气血，归战斗的「行动开始」。
@@ -822,12 +852,12 @@ class CharacterService:
         )
 
     async def plan_absorb_experience(
-        self, user_id: str, *, experience: int
+        self, game_user_id: str, *, experience: int
     ) -> CharacterAbsorptionPlan:
         """生成不允许越过当前境界等级上限的修为承接计划。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "character", "main")
         )
@@ -872,16 +902,16 @@ class CharacterService:
         )
 
     async def plan_medicine_setting(
-        self, user_id: str, *, enabled: bool
+        self, game_user_id: str, *, enabled: bool
     ) -> CharacterMedicineSettingPlan:
         """生成只改变自动用药开关的状态变更。"""
 
         if not isinstance(enabled, bool):
             raise CharacterCultivationError("自动用药开关必须是布尔值")
-        user, snapshot, character = await self._medicine_state(user_id)
+        user, snapshot, character = await self._medicine_state(game_user_id)
         if _state_bool(character.get("自动用药"), "人物.自动用药") == enabled:
             raise CharacterCultivationError(
-                f"自动用药已经{'开启' if enabled else '关闭'}"
+                f"自动用药已经{'开启'if enabled else '关闭'}"
             )
         character["自动用药"] = enabled
         return CharacterMedicineSettingPlan(
@@ -890,23 +920,23 @@ class CharacterService:
         )
 
     async def plan_recovery(
-        self, user_id: str, *, resource: str, recovery_percent: float
+        self, game_user_id: str, *, resource: str, recovery_percent: float
     ) -> CharacterRecoveryPlan:
         """按人物资源上限生成一次主动恢复。"""
 
-        user, snapshot, character = await self._medicine_state(user_id)
+        user, snapshot, character = await self._medicine_state(game_user_id)
         normalized_resource = _medicine_resource(resource)
         percent = _positive_number(recovery_percent, "恢复百分比")
         attributes = _state_mapping(character.get("属性"), "人物.属性")
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
         maximum = _number(
-            attributes.get(f"{normalized_resource}上限"), f"{normalized_resource}上限"
+            attributes.get(f"{normalized_resource }上限"), f"{normalized_resource }上限"
         )
         before = bounded_number(
-            resources.get(normalized_resource), maximum, f"当前{normalized_resource}"
+            resources.get(normalized_resource), maximum, f"当前{normalized_resource }"
         )
         if before >= maximum:
-            raise CharacterCultivationError(f"人物{normalized_resource}已满")
+            raise CharacterCultivationError(f"人物{normalized_resource }已满")
         after = min(maximum, before + maximum * percent / 100)
         resources[normalized_resource] = _clean_number(after)
         character["资源"] = resources
@@ -919,7 +949,7 @@ class CharacterService:
         )
 
     async def plan_identity_change(
-        self, user_id: str, *, race: str
+        self, game_user_id: str, *, race: str
     ) -> CharacterIdentityPlan:
         """把人物换成另一个种族（换种族丹用）。
 
@@ -927,15 +957,15 @@ class CharacterService:
         但卡池来源、寿元系数都是现算的派生值，改完立刻跟着换。
         """
 
-        user, snapshot, character = await self._medicine_state(user_id)
+        user, snapshot, character = await self._medicine_state(game_user_id)
         wanted = str(race or "").strip()
         if not wanted:
             raise CharacterCultivationError("换种族丹没有指明目标种族")
         if wanted not in self._races:
-            raise JsonDataError(f"未登记的种族：{wanted}")
+            raise JsonDataError(f"未登记的种族：{wanted }")
         before = _state_text(character.get("种族"), "人物.种族")
         if before == wanted:
-            raise CharacterCultivationError(f"你已经就是{wanted}")
+            raise CharacterCultivationError(f"你已经就是{wanted }")
         character["种族"] = wanted
         return CharacterIdentityPlan(
             before,
@@ -944,19 +974,21 @@ class CharacterService:
         )
 
     async def plan_succession(
-        self, user_id: str, *, gender: str, race: str
+        self, game_user_id: str, *, gender: str, race: str
     ) -> CharacterSuccessionPlan:
         """传位换壳：只改性别、种族、诞生时间与修行日数，姓名保留。"""
 
         from datetime import datetime, timezone
 
-        user, snapshot, character = await self._medicine_state(user_id)
+        user, snapshot, character = await self._medicine_state(game_user_id)
         wanted_gender = str(gender or "").strip()
         if wanted_gender not in self._gender_values:
-            raise CharacterInputError(f"性别只能填写{'或'.join(self._gender_values)}")
+            raise CharacterInputError(
+                f"性别只能填写{'或'.join (self ._gender_values )}"
+            )
         wanted_race = str(race or "").strip()
         if wanted_race not in self._races:
-            raise JsonDataError(f"未登记的种族：{wanted_race}")
+            raise JsonDataError(f"未登记的种族：{wanted_race }")
         character["性别"] = wanted_gender
         character["种族"] = wanted_race
         # 新壳从初始年龄重新开始；年龄的锚点是诞生时间 + 修行日数。
@@ -969,7 +1001,7 @@ class CharacterService:
         )
 
     async def plan_five_elements_change(
-        self, user_id: str, *, seed: str
+        self, game_user_id: str, *, seed: str
     ) -> CharacterFiveElementsPlan:
         """把五行根性整体重掷一次（洗根丹用）。
 
@@ -979,7 +1011,7 @@ class CharacterService:
         掷到第几次也算得出来，重放因此仍然一致。
         """
 
-        user, snapshot, character = await self._medicine_state(user_id)
+        user, snapshot, character = await self._medicine_state(game_user_id)
         before = _state_five_elements(character.get("五行根性"))
         source = random.Random(seed)
         after = before
@@ -998,15 +1030,15 @@ class CharacterService:
         )
 
     async def plan_code_redemption(
-        self, user_id: str, *, code_id: str, limit: int, spirit_stones: int = 0
+        self, game_user_id: str, *, code_id: str, limit: int, spirit_stones: int = 0
     ) -> CharacterRedemptionPlan:
         """兑换码的人物侧交割：记一次兑换，并可同时发放灵石。
 
-        每人限次只看状态里的「已兑换码」，**不看请求编号**——请求编号管的是同一条请求重放，
-    换一条请求就能再兑一次，那是两回事。灵石与兑换记录同址，所以合成一份变更。
+            每人限次只看状态里的「已兑换码」，**不看请求编号**——请求编号管的是同一条请求重放，
+        换一条请求就能再兑一次，那是两回事。灵石与兑换记录同址，所以合成一份变更。
         """
 
-        user, snapshot, character = await self._medicine_state(user_id)
+        user, snapshot, character = await self._medicine_state(game_user_id)
         wanted = str(code_id or "").strip()
         if len(wanted) != 6 or not wanted.isdigit():
             raise CharacterCultivationError("兑换码编号必须是六位数字")
@@ -1026,22 +1058,20 @@ class CharacterService:
             used + 1,
             before_stones,
             after_stones,
-            (
-                StateMutation(user, "character", "main", character, snapshot.version),
-            )
+            (StateMutation(user, "character", "main", character, snapshot.version),)
             + stone_plan.operations,
         )
 
     async def plan_battle_medicine(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         medicine: PreparedBattleMedicine | None,
         require_empty: bool = False,
     ) -> CharacterBattleMedicinePlan:
         """寄存或清除人物下一场正式战斗使用的战丹。"""
 
-        user, snapshot, character = await self._medicine_state(user_id)
+        user, snapshot, character = await self._medicine_state(game_user_id)
         before = _prepared_battle_medicine(character.get("待战战丹"), "人物.待战战丹")
         if require_empty and before is not None:
             raise CharacterCultivationError("人物已有待战战丹")
@@ -1054,9 +1084,11 @@ class CharacterService:
             StateMutation(user, "character", "main", character, snapshot.version),
         )
 
-    async def _medicine_state(self, user_id: str) -> tuple[str, StateSnapshot, dict[str, object]]:
+    async def _medicine_state(
+        self, game_user_id: str
+    ) -> tuple[str, StateSnapshot, dict[str, object]]:
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "character", "main")
         )
@@ -1070,7 +1102,7 @@ class CharacterService:
 
     async def plan_battle_settlement(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         health: float,
         spirit: float,
@@ -1080,7 +1112,7 @@ class CharacterService:
         """只结算战后资源、灵石和武器经验。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         character_snapshot, weapon_snapshot = await self._growth_snapshots(
             normalized_user_id
         )
@@ -1134,7 +1166,7 @@ class CharacterService:
 
     async def plan_battle_delta(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         health_delta: float,
         spirit_delta: float,
@@ -1148,7 +1180,7 @@ class CharacterService:
         """
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         character_snapshot, weapon_snapshot = await self._growth_snapshots(
             normalized_user_id
         )
@@ -1212,7 +1244,7 @@ class CharacterService:
 
     async def plan_retreat_settlement(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         experience: int,
         health_recovery_ratio: float,
@@ -1222,7 +1254,7 @@ class CharacterService:
         """合并闭关经验与资源恢复，只修改人物主体。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "character", "main")
         )
@@ -1297,7 +1329,7 @@ class CharacterService:
 
     async def plan_borrow_slot(
         self,
-        user_id: str,
+        game_user_id: str,
         slot: int,
         content_id: str,
         grade_id: str,
@@ -1305,13 +1337,15 @@ class CharacterService:
     ) -> "CharacterSlotPlan":
         """藏经阁借阅：把某一格功法换成借来的那本，并记住原本的功法。"""
 
-        snapshot = await self._database.get(StateAddress(user_id, "cultivation", "main"))
+        snapshot = await self._database.get(
+            StateAddress(game_user_id, "cultivation", "main")
+        )
         if snapshot is None:
             raise CharacterStateError("人物缺少修行构筑")
         cultivation = dict(_mapping(snapshot.value, "cultivation/main"))
         slots = list(_state_slots(cultivation.get("功法"), "功法"))
         if slot < 1 or slot > len(slots):
-            raise CharacterStateError(f"人物只有{len(slots)}个功法槽")
+            raise CharacterStateError(f"人物只有{len (slots )}个功法槽")
         current = slots[slot - 1]
         original = current
         if isinstance(current, Mapping):
@@ -1326,13 +1360,21 @@ class CharacterService:
         cultivation["功法"] = slots
         return CharacterSlotPlan(
             snapshot.version,
-            (StateMutation(user_id, "cultivation", "main", cultivation, snapshot.version),),
+            (
+                StateMutation(
+                    game_user_id, "cultivation", "main", cultivation, snapshot.version
+                ),
+            ),
         )
 
-    async def plan_restore_borrowed(self, user_id: str, keep_sect_id: str) -> "CharacterSlotPlan":
+    async def plan_restore_borrowed(
+        self, game_user_id: str, keep_sect_id: str
+    ) -> "CharacterSlotPlan":
         """离开宗门：把借自其他宗门的槽还原成原本的功法；没有可清的就返回空计划。"""
 
-        snapshot = await self._database.get(StateAddress(user_id, "cultivation", "main"))
+        snapshot = await self._database.get(
+            StateAddress(game_user_id, "cultivation", "main")
+        )
         if snapshot is None:
             return CharacterSlotPlan(0, ())
         cultivation = dict(_mapping(snapshot.value, "cultivation/main"))
@@ -1354,13 +1396,17 @@ class CharacterService:
         cultivation["功法"] = slots
         return CharacterSlotPlan(
             snapshot.version,
-            (StateMutation(user_id, "cultivation", "main", cultivation, snapshot.version),),
+            (
+                StateMutation(
+                    game_user_id, "cultivation", "main", cultivation, snapshot.version
+                ),
+            ),
             cleared,
         )
 
     async def plan_equip(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         category: str,
         content_id: str,
@@ -1375,7 +1421,7 @@ class CharacterService:
         """
 
         normalized_user_id, normalized_category, normalized_content_id, grade = (
-            self._equip_target(user_id, category, slot, content_id, grade_id)
+            self._equip_target(game_user_id, category, slot, content_id, grade_id)
         )
         snapshot, cultivation, slots = await self._equip_slots(
             normalized_user_id, normalized_category, slot
@@ -1389,7 +1435,10 @@ class CharacterService:
         }
         cultivation[normalized_category] = slots
         content_name, reserve_operation = await self._equip_source(
-            normalized_user_id, normalized_category, normalized_content_id, grade.grade_id
+            normalized_user_id,
+            normalized_category,
+            normalized_content_id,
+            grade.grade_id,
         )
         replaced_id, replaced_grade_id = self._equip_replaced_ids(replaced)
         return CharacterEquipPlan(
@@ -1419,24 +1468,30 @@ class CharacterService:
         return limits
 
     async def plan_assembly(
-        self, user_id: str,
+        self,
+        game_user_id: str,
         build: Mapping[str, Sequence[Mapping[str, str] | None]],
     ) -> CharacterAssemblyPlan:
         """整套计划只校验最终构筑；保持槽位不重复消耗，所有写入一次提交。"""
         from .assembly import plan_assembly
 
         self._require_initialized()
-        return await plan_assembly(self, user_id, build)
+        return await plan_assembly(self, game_user_id, build)
 
     def _equip_target(
-        self, user_id: str, category: str, slot: int, content_id: str, grade_id: str
+        self,
+        game_user_id: str,
+        category: str,
+        slot: int,
+        content_id: str,
+        grade_id: str,
     ) -> tuple[str, str, str, AssetGrade]:
         """入参校验：编号、类别、槽位，并把实体记录与品级取出来。
 
         实体记录与品级放在同一个 `try` 里，报错统一转成修行错误——这一段别拆开。
         """
 
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         normalized_category = str(category or "").strip()
         if normalized_category not in {"功法", "真意"}:
             raise CharacterCultivationError("人物只能装配功法或真意")
@@ -1456,18 +1511,20 @@ class CharacterService:
             raise CharacterCultivationError(str(exc)) from exc
         return normalized_user_id, normalized_category, normalized_content_id, grade
 
-    async def _equip_slots(self, user_id: str, category: str, slot: int) -> tuple[StateSnapshot, dict[str, object], list[object | None]]:
+    async def _equip_slots(
+        self, game_user_id: str, category: str, slot: int
+    ) -> tuple[StateSnapshot, dict[str, object], list[object | None]]:
         """读修行快照并取出该类别的槽位；顺手校验槽位号在范围内。"""
 
         snapshot = await self._database.get(
-            StateAddress(user_id, "cultivation", "main")
+            StateAddress(game_user_id, "cultivation", "main")
         )
         if snapshot is None:
             raise CharacterStateError("人物缺少修行槽状态")
         cultivation = dict(_state_mapping(snapshot.value, "cultivation/main"))
         slots = list(_state_slots(cultivation.get(category), category))
         if slot > len(slots):
-            raise CharacterCultivationError(f"{category}槽位只有{len(slots)}个")
+            raise CharacterCultivationError(f"{category }槽位只有{len (slots )}个")
         return snapshot, cultivation, slots
 
     def _equip_replaced(
@@ -1478,10 +1535,10 @@ class CharacterService:
         for equipped_slot, raw in enumerate(slots, start=1):
             if raw is None or equipped_slot == slot:
                 continue
-            equipped = _state_mapping(raw, f"{category}槽[{equipped_slot}]")
-            if _state_text(equipped.get("编号"), f"{category}槽.编号") == content_id:
+            equipped = _state_mapping(raw, f"{category }槽[{equipped_slot }]")
+            if _state_text(equipped.get("编号"), f"{category }槽.编号") == content_id:
                 raise CharacterCultivationError(
-                    f"该{category}已装配在{equipped_slot}号槽"
+                    f"该{category }已装配在{equipped_slot }号槽"
                 )
         replaced = slots[slot - 1]
         if replaced is not None:
@@ -1494,13 +1551,13 @@ class CharacterService:
         return replaced
 
     async def _equip_source(
-        self, user_id: str, category: str, content_id: str, grade_id: str
+        self, game_user_id: str, category: str, content_id: str, grade_id: str
     ) -> tuple[str, StateMutation | None]:
         """内容从哪来：功法与真意都查道藏唯一所有权。"""
 
         try:
             ownership = await self._asset.cultivation_ownership(
-                user_id, category, content_id, grade_id
+                game_user_id, category, content_id, grade_id
             )
             return ownership.name, None
         except (AssetStateError, ValueError) as exc:
@@ -1518,12 +1575,12 @@ class CharacterService:
         )
 
     async def plan_spirit_stone_change(
-        self, user_id: str, *, delta: int, contribution_delta: int = 0
+        self, game_user_id: str, *, delta: int, contribution_delta: int = 0
     ) -> CharacterSpiritStonePlan:
         """生成灵石余额变更，并可在同一角色状态中增加宗门贡献。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         stone_delta = _request_int(delta, "灵石变化")
         gained_contribution = _nonnegative_request_int(
             contribution_delta, "宗门贡献变化"
@@ -1540,7 +1597,7 @@ class CharacterService:
         after = before + stone_delta
         if after < 0:
             raise CharacterCultivationError(
-                f"灵石不足：现有{before}，需要{-stone_delta}"
+                f"灵石不足：现有{before }，需要{-stone_delta }"
             )
         stone_plan = await self._asset.plan_spirit_stone_change(
             normalized_user_id, stone_delta
@@ -1567,12 +1624,12 @@ class CharacterService:
         )
 
     async def plan_contribution_change(
-        self, user_id: str, *, delta: int
+        self, game_user_id: str, *, delta: int
     ) -> CharacterContributionPlan:
         """生成个人宗门贡献变更；贡献随角色保存，不属于宗门状态。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         contribution_delta = _nonnegative_request_int(delta, "宗门贡献变化")
         if contribution_delta == 0:
             raise CharacterCultivationError("宗门贡献变化不能为零")
@@ -1600,13 +1657,13 @@ class CharacterService:
 
     async def plan_technique_grade_sync(
         self,
-        user_id: str,
+        game_user_id: str,
         upgrades: Sequence[tuple[str, str]],
     ) -> CharacterTechniqueUpgradePlan:
         """把已装配功法同步到本次取得的最高品级。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         highest: dict[str, str] = {}
         for content_id, grade_id in upgrades:
             normalized_content_id = str(content_id or "").strip()
@@ -1633,7 +1690,7 @@ class CharacterService:
         for index, raw in enumerate(slots):
             if raw is None:
                 continue
-            entry = dict(_state_mapping(raw, f"功法槽[{index + 1}]"))
+            entry = dict(_state_mapping(raw, f"功法槽[{index +1 }]"))
             if isinstance(entry.get("藏经阁借阅"), Mapping):
                 continue
             content_id = _state_text(entry.get("编号"), "功法槽.编号")
@@ -1663,7 +1720,9 @@ class CharacterService:
             ),
         )
 
-    async def breakthrough_preview(self, user_id: str) -> CharacterBreakthroughPreview:
+    async def breakthrough_preview(
+        self, game_user_id: str
+    ) -> CharacterBreakthroughPreview:
         """只读：当前境界、下一境界与「能不能突破」。
 
         口径与 `plan_breakthrough` 的校验逐条一致（满级 → 有下一境界 → 该境界还没突破过），
@@ -1671,7 +1730,7 @@ class CharacterService:
         """
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "character", "main")
         )
@@ -1687,7 +1746,7 @@ class CharacterService:
                 realm_name=realm.name,
                 level=level,
                 maximum_level=realm.maximum_level,
-                reason=f"达到{realm.maximum_level}级后才能突破{realm.name}",
+                reason=f"达到{realm .maximum_level }级后才能突破{realm .name }",
             )
         try:
             next_realm = self._growth.next_realm(realm_id)
@@ -1725,7 +1784,7 @@ class CharacterService:
 
     async def plan_breakthrough(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         medicine_id: str,
         permanent_attribute_ratio: float = 0.0,
@@ -1734,7 +1793,7 @@ class CharacterService:
         """校验突破丹并结算人物境界、永久属性和积压经验。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "character", "main")
         )
@@ -1746,7 +1805,7 @@ class CharacterService:
         level_before = _state_positive_int(character.get("等级"), "人物.等级")
         if level_before != current_realm.maximum_level:
             raise CharacterCultivationError(
-                f"达到{current_realm.maximum_level}级后才能突破{current_realm.name}"
+                f"达到{current_realm .maximum_level }级后才能突破{current_realm .name }"
             )
         next_realm = self._growth.next_realm(current_realm_id)
         medicine, permanent = self._breakthrough_medicine(
@@ -1819,12 +1878,12 @@ class CharacterService:
 
     async def plan_weapon_batch(
         self,
-        user_id: str,
+        game_user_id: str,
         rows: Sequence[tuple[str, str, int]],
     ) -> tuple[tuple[str, ...], StateMutation, int]:
         """一次生成多把武器实例，只产生一个状态变更；返回 uid 列表。"""
 
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "weapon", "main")
         )
@@ -1838,7 +1897,7 @@ class CharacterService:
             stage_name = self._forging.stage_by_name(stage).name
             if isinstance(level, bool) or not isinstance(level, int) or level < 1:
                 raise CharacterStateError("武器实例等级必须是正整数")
-            uid = f"weapon-{uuid.uuid4().hex[:16]}"
+            uid = f"weapon-{uuid .uuid4 ().hex [:16 ]}"
             instances[uid] = {
                 "唯一编号": uid,
                 "编号": _text(weapon.get("编号"), "武器.编号"),
@@ -1865,19 +1924,21 @@ class CharacterService:
         )
 
     async def plan_weapon_purchase(
-        self, user_id: str, *, content_id: str, stage: str = "凡器"
+        self, game_user_id: str, *, content_id: str, stage: str = "凡器"
     ) -> tuple[str, StateMutation, int]:
         """生成一把新武器实例并入当前装备容器；返回 uid、变更、实例总数。"""
 
         uids, mutation, count = await self.plan_weapon_batch(
-            user_id, ((content_id, stage, 1),)
+            game_user_id, ((content_id, stage, 1),)
         )
         return uids[0], mutation, count
 
-    async def weapon_instances(self, user_id: str) -> tuple[Mapping[str, object], ...]:
+    async def weapon_instances(
+        self, game_user_id: str
+    ) -> tuple[Mapping[str, object], ...]:
         """当前人物持有的全部武器实例。"""
 
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "weapon", "main")
         )
@@ -1886,16 +1947,16 @@ class CharacterService:
         state = _state_mapping(snapshot.value, "weapon/main")
         instances = _state_mapping(state.get("实例"), "武器.实例")
         return tuple(
-            dict(_state_mapping(value, f"武器.实例.{uid}"))
+            dict(_state_mapping(value, f"武器.实例.{uid }"))
             for uid, value in sorted(instances.items())
         )
 
     async def plan_weapon_equip(
-        self, user_id: str, *, weapon_uid: str
+        self, game_user_id: str, *, weapon_uid: str
     ) -> StateMutation:
         """切换当前装备武器；不改变武器实例本身。"""
 
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "weapon", "main")
         )
@@ -1905,7 +1966,7 @@ class CharacterService:
         instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
         uid = _text(weapon_uid, "武器.装备")
         if uid not in instances:
-            raise CharacterStateError(f"武器实例不存在：{uid}")
+            raise CharacterStateError(f"武器实例不存在：{uid }")
         state["装备"] = uid
         return StateMutation(
             normalized_user_id, "weapon", "main", state, snapshot.version
@@ -1934,9 +1995,9 @@ class CharacterService:
         target_instances = dict(_state_mapping(target.get("实例"), "武器.实例"))
         uid = _text(weapon_uid, "武器.装备")
         if uid not in source_instances:
-            raise CharacterStateError(f"武器实例不存在：{uid}")
+            raise CharacterStateError(f"武器实例不存在：{uid }")
         if uid in target_instances:
-            raise CharacterStateError(f"目标已有同一武器实例：{uid}")
+            raise CharacterStateError(f"目标已有同一武器实例：{uid }")
         target_instances[uid] = source_instances.pop(uid)
         source["实例"] = source_instances
         target["实例"] = target_instances
@@ -1950,12 +2011,12 @@ class CharacterService:
         )
 
     async def plan_weapon_law(
-        self, user_id: str, *, law_id: str, slot: int
+        self, game_user_id: str, *, law_id: str, slot: int
     ) -> CharacterLawPlan:
         """生成玩家武器指定孔位的器律覆炼。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         if isinstance(slot, bool) or not isinstance(slot, int) or slot < 1:
             raise CharacterCultivationError("器律孔位必须是正整数")
         law = self._data.entity("器律", str(law_id or "").strip())
@@ -1971,7 +2032,7 @@ class CharacterService:
         stage_name = _state_text(weapon.get("器阶"), "武器.器阶")
         open_slots = self._forging.stage_by_name(stage_name).open_law_slots
         if slot > open_slots:
-            raise CharacterCultivationError(f"当前武器只开放{open_slots}个器律孔")
+            raise CharacterCultivationError(f"当前武器只开放{open_slots }个器律孔")
         if not self._forging.law_allowed_stage(stage_name, law_stage):
             raise CharacterCultivationError("该器律的器阶高于当前武器")
         laws = list(_state_law_slots(weapon.get("器律"), "武器.器律"))
@@ -1994,12 +2055,12 @@ class CharacterService:
         )
 
     async def plan_breakthrough_correction(
-        self, user_id: str, *, source_medicine_id: str
+        self, game_user_id: str, *, source_medicine_id: str
     ) -> CharacterBreakthroughCorrectionPlan:
         """为尚未补正的人物纯突破节点写入一项永久属性。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "character", "main")
         )
@@ -2039,11 +2100,11 @@ class CharacterService:
             ),
         )
 
-    async def plan_gender_change(self, user_id: str) -> CharacterGenderPlan:
+    async def plan_gender_change(self, game_user_id: str) -> CharacterGenderPlan:
         """只把玩家性别切换到另一项正式性别。"""
 
         self._require_initialized()
-        normalized_user_id = _required_user_id(user_id)
+        normalized_user_id = _required_user_id(game_user_id)
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "character", "main")
         )
@@ -2068,11 +2129,13 @@ class CharacterService:
             dna_operation,
         )
 
-    async def _growth_snapshots(self, user_id: str) -> tuple[StateSnapshot, StateSnapshot]:
+    async def _growth_snapshots(
+        self, game_user_id: str
+    ) -> tuple[StateSnapshot, StateSnapshot]:
         snapshots = await self._database.get_many(
             (
-                StateAddress(user_id, "character", "main"),
-                StateAddress(user_id, "weapon", "main"),
+                StateAddress(game_user_id, "character", "main"),
+                StateAddress(game_user_id, "weapon", "main"),
             )
         )
         by_type = {snapshot.address.state_type: snapshot for snapshot in snapshots}
@@ -2097,7 +2160,7 @@ class CharacterService:
             raise CharacterCultivationError("该突破丹不对应下一境界")
         permanent = _mapping(effect.get("永久属性", {}), "突破丹.永久属性")
         return medicine, {
-            str(name): _number(raw, f"突破丹.永久属性.{name}")
+            str(name): _number(raw, f"突破丹.永久属性.{name }")
             for name, raw in permanent.items()
         }
 
@@ -2124,7 +2187,7 @@ class CharacterService:
         for dataset, item_id, grade, _ in _initial_items(self._role_rule):
             self._data.entity(dataset, item_id)
             if grade not in self._grade_values:
-                raise JsonDataError(f"人物初始物品使用未知品级：{item_id} -> {grade}")
+                raise JsonDataError(f"人物初始物品使用未知品级：{item_id } -> {grade }")
         if not self._attributes:
             raise JsonDataError("战斗定义.属性不能为空")
 
@@ -2138,21 +2201,21 @@ class CharacterService:
             if not isinstance(raw_slots, Sequence) or isinstance(
                 raw_slots, (str, bytes)
             ):
-                raise CharacterStateError(f"修行槽.{category}必须是数组")
+                raise CharacterStateError(f"修行槽.{category }必须是数组")
             slot_counts.append((category, len(raw_slots)))
             for slot, raw in enumerate(raw_slots, start=1):
                 if raw is None:
                     continue
-                entry = _state_mapping(raw, f"修行槽.{category}[{slot}]")
+                entry = _state_mapping(raw, f"修行槽.{category }[{slot }]")
                 content_id = _state_text(
-                    entry.get("编号"), f"修行槽.{category}[{slot}].编号"
+                    entry.get("编号"), f"修行槽.{category }[{slot }].编号"
                 )
                 grade = _state_text(
-                    entry.get("品级"), f"修行槽.{category}[{slot}].品级"
+                    entry.get("品级"), f"修行槽.{category }[{slot }].品级"
                 )
                 name = _state_text(
                     self._data.entity(category, content_id).get("名称"),
-                    f"{category} {content_id}.名称",
+                    f"{category } {content_id }.名称",
                 )
                 equipped.append(
                     EquippedContent(
@@ -2181,15 +2244,15 @@ class CharacterService:
         for slot, raw in enumerate(raw_laws, start=1):
             if raw is None:
                 continue
-            content_id = _state_text(raw, f"武器.器律[{slot}]")
+            content_id = _state_text(raw, f"武器.器律[{slot }]")
             name = _state_text(
                 self._data.entity("器律", content_id).get("名称"),
-                f"器律 {content_id}.名称",
+                f"器律 {content_id }.名称",
             )
             equipped_laws.append(EquippedContent("器律", slot, content_id, name))
         content_id = _state_text(weapon.get("编号"), "武器.编号")
         definition = self._data.entity("武器", content_id)
-        bingshi = _mapping(definition.get("兵势"), f"武器 {content_id}.兵势")
+        bingshi = _mapping(definition.get("兵势"), f"武器 {content_id }.兵势")
         return WeaponProfile(
             name=_state_text(weapon.get("名称"), "武器.名称"),
             level=level,
@@ -2203,7 +2266,7 @@ class CharacterService:
         )
 
     def _validate_command(self, command: CharacterCreateCommand) -> None:
-        if not command.user_id.strip() or not command.request_id.strip():
+        if not command.game_user_id.strip() or not command.request_id.strip():
             raise CharacterInputError("身份和请求编号不能为空")
         if not command.birth_xy or len(command.birth_xy) != 2:
             raise CharacterInputError("出生地坐标无效")
@@ -2216,20 +2279,20 @@ class CharacterService:
         maximum = int(name_rule["最长长度"])
         if not minimum <= len(name) <= maximum:
             raise CharacterInputError(
-                f"姓名长度必须在 {minimum} 到 {maximum} 个字符之间"
+                f"姓名长度必须在 {minimum } 到 {maximum } 个字符之间"
             )
         if name.startswith("·") or name.endswith("·") or name.count("·") > 1:
             raise CharacterInputError("姓名里的「·」只能有一个，且不能在首尾")
         pattern = str(name_rule["匹配"])
         if re.fullmatch(pattern, name) is None:
             raise CharacterInputError("姓名只能使用中文、字母或数字")
-        # 名字不许"长得像指称"：像了就会和编号撞车（查看 100005 到底是人还是丹药）。
-        # 编号是 6 位（项目规范：2 位前缀 + 4 位流水），所以名字里出现 6 位以上连续数字即算 id 化；
-        # 中文数字混排（如"晓楠3号"）不算。
+            # 名字不许"长得像指称"：像了就会和编号撞车（查看 100005 到底是人还是丹药）。
+            # 编号是 6 位（项目规范：2 位前缀 + 4 位流水），所以名字里出现 6 位以上连续数字即算 id 化；
+            # 中文数字混排（如"晓楠3号"）不算。
         name_id_width = 6
-        if name.isdigit() or re.search(rf"\d{{{name_id_width},}}", name):
+        if name.isdigit() or re.search(rf"\d{{{name_id_width },}}", name):
             raise CharacterInputError("姓名不能写成编号或物品指称的样子")
-        # 再让唯一解析口兜一层：能解析成指称、且带品级/灵宝/扩展位的名字同样拒掉。
+            # 再让唯一解析口兜一层：能解析成指称、且带品级/灵宝/扩展位的名字同样拒掉。
         try:
             parsed = parse_item_ref(name)
         except ItemRefError:
@@ -2238,23 +2301,23 @@ class CharacterService:
             raise CharacterInputError("姓名不能写成编号或物品指称的样子")
         if command.gender not in self._gender_values:
             choices = "或".join(self._gender_values)
-            raise CharacterInputError(f"性别只能填写{choices}")
+            raise CharacterInputError(f"性别只能填写{choices }")
         if command.race and command.race not in self._races:
-            raise CharacterInputError(f"种族只能填写登记的种族：{command.race}")
+            raise CharacterInputError(f"种族只能填写登记的种族：{command .race }")
 
     def _character_state(
         self, command: CharacterCreateCommand, realm_id: str
     ) -> dict[str, object]:
         base = _mapping(self._role_rule.get("基础属性"), "人物.json.基础属性")
         attributes: dict[str, object] = {
-            name: _mapping(raw, f"属性.{name}").get("默认值")
+            name: _mapping(raw, f"属性.{name }").get("默认值")
             for name, raw in self._attributes.items()
         }
         attributes.update(base)
         blood = _number(attributes.get("气血上限"), "气血上限")
         spirit = _number(attributes.get("精神上限"), "精神上限")
         soul = _number(attributes.get("神魂上限"), "神魂上限")
-        source = random.Random(f"人物五行:{command.user_id}")
+        source = random.Random(f"人物五行:{command .game_user_id }")
         five_elements = generate_five_elements(self._five_element_rules, source)
         from datetime import datetime, timezone
 
@@ -2280,21 +2343,21 @@ class CharacterService:
     def _cultivation_state(self) -> dict[str, object]:
         slots = _mapping(self._role_rule.get("修行槽位"), "人物.json.修行槽位")
         return {
-            category: [None] * _positive_int(slots.get(category), f"{category}槽位")
+            category: [None] * _positive_int(slots.get(category), f"{category }槽位")
             for category in ("功法", "真意")
         }
 
     def _weapon_state(self, creation: Mapping[str, object]) -> dict[str, object]:
         content_id = _text(creation.get("初始武器"), "人物.json.创建.初始武器")
         weapon = self._data.entity("武器", content_id)
-        uid = f"weapon-{uuid.uuid4().hex[:16]}"
+        uid = f"weapon-{uuid .uuid4 ().hex [:16 ]}"
         return {
             "装备": uid,
             "实例": {
                 uid: {
                     "唯一编号": uid,
                     "编号": content_id,
-                    "名称": _text(weapon.get("名称"), f"武器 {content_id}.名称"),
+                    "名称": _text(weapon.get("名称"), f"武器 {content_id }.名称"),
                     "等级": 1,
                     "经验": 0,
                     "器阶": "凡器",
@@ -2315,13 +2378,13 @@ def _state_mapping(value: object, label: str) -> Mapping[str, object]:
 def _equipped_weapon(state: Mapping[str, object]) -> Mapping[str, object]:
     uid = _state_text(state.get("装备"), "武器.装备")
     instances = _state_mapping(state.get("实例"), "武器.实例")
-    return _state_mapping(instances.get(uid), f"武器.实例.{uid}")
+    return _state_mapping(instances.get(uid), f"武器.实例.{uid }")
 
 
 def _mutable_equipped_weapon(state: dict[str, object]) -> dict[str, object]:
     uid = _state_text(state.get("装备"), "武器.装备")
     instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
-    weapon = dict(_state_mapping(instances.get(uid), f"武器.实例.{uid}"))
+    weapon = dict(_state_mapping(instances.get(uid), f"武器.实例.{uid }"))
     instances[uid] = weapon
     state["实例"] = instances
     return weapon
@@ -2336,7 +2399,9 @@ def _clamp_life_resources(
     result = dict(resources)
     for resource, attribute in caps.items():
         if resource in result and attribute in attributes:
-            result[resource] = min(float(result[resource]), float(attributes[attribute]))
+            result[resource] = min(
+                float(result[resource]), float(attributes[attribute])
+            )
     return result
 
 
@@ -2354,6 +2419,7 @@ def _clamp_age(lifetime: int, lifespan: int) -> tuple[int, bool]:
         return 0, True
     return min(lifetime, lifespan), lifetime >= lifespan
 
+
 def _state_text(value: object, label: str) -> str:
     return strict_text(value, label, error=CharacterStateError)
 
@@ -2365,10 +2431,10 @@ def _prepared_battle_medicine(
         return None
     row = _state_mapping(value, label)
     if set(row) != {"编号", "品级"}:
-        raise CharacterStateError(f"{label}字段不完整")
+        raise CharacterStateError(f"{label }字段不完整")
     return PreparedBattleMedicine(
-        _state_text(row.get("编号"), f"{label}.编号"),
-        _state_text(row.get("品级"), f"{label}.品级"),
+        _state_text(row.get("编号"), f"{label }.编号"),
+        _state_text(row.get("品级"), f"{label }.品级"),
     )
 
 
@@ -2389,7 +2455,7 @@ def _medicine_resource(value: object) -> str:
 
 def _positive_number(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-        raise CharacterCultivationError(f"{label}必须是正数")
+        raise CharacterCultivationError(f"{label }必须是正数")
     return float(value)
 
 
@@ -2411,10 +2477,8 @@ def _nonnegative_request_int(value: object, label: str) -> int:
 
 def _request_int(value: object, label: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise CharacterCultivationError(f"{label}必须是整数")
+        raise CharacterCultivationError(f"{label }必须是整数")
     return value
-
-
 
 
 def _required_user_id(value: object) -> str:
@@ -2426,23 +2490,23 @@ def _required_user_id(value: object) -> str:
 
 def _state_slots(value: object, category: str) -> tuple[object | None, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise CharacterStateError(f"修行槽.{category}必须是数组")
+        raise CharacterStateError(f"修行槽.{category }必须是数组")
     return tuple(value)
 
 
 def _state_law_slots(value: object, label: str) -> tuple[str | None, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise CharacterStateError(f"{label}必须是数组")
+        raise CharacterStateError(f"{label }必须是数组")
     result: list[str | None] = []
     for index, raw in enumerate(value, start=1):
-        result.append(None if raw is None else _state_text(raw, f"{label}[{index}]"))
+        result.append(None if raw is None else _state_text(raw, f"{label }[{index }]"))
     return tuple(result)
 
 
 def _state_records(value: object, label: str) -> tuple[Mapping[str, object], ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise CharacterStateError(f"{label}必须是数组")
-    return tuple(_state_mapping(raw, f"{label}[]") for raw in value)
+        raise CharacterStateError(f"{label }必须是数组")
+    return tuple(_state_mapping(raw, f"{label }[]") for raw in value)
 
 
 def _add_numbers(
@@ -2451,7 +2515,7 @@ def _add_numbers(
     result: dict[str, int | float] = {}
     for name, raw in source.items():
         if isinstance(raw, bool) or not isinstance(raw, (int, float)):
-            raise CharacterStateError(f"属性.{name}必须是数值")
+            raise CharacterStateError(f"属性.{name }必须是数值")
         result[str(name)] = raw
     for name, raw in additions.items():
         before = result.get(str(name), 0)
@@ -2466,7 +2530,9 @@ def _subtract_numbers(
     """从生效属性里扣掉一份来源；结果不落到负数。"""
 
     result: dict[str, int | float] = {
-        str(name): raw for name, raw in source.items() if isinstance(raw, (int, float)) and not isinstance(raw, bool)
+        str(name): raw
+        for name, raw in source.items()
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool)
     }
     for name, raw in subtractions.items():
         before = float(result.get(str(name), 0.0))
@@ -2495,7 +2561,7 @@ def _state_numbers(value: object, label: str) -> tuple[tuple[str, int | float], 
     result: list[tuple[str, int | float]] = []
     for name, raw in fields.items():
         if isinstance(raw, bool) or not isinstance(raw, (int, float)):
-            raise CharacterStateError(f"{label}.{name}必须是数值")
+            raise CharacterStateError(f"{label }.{name }必须是数值")
         result.append((str(name), raw))
     return tuple(result)
 
@@ -2541,7 +2607,7 @@ def _inventory_summary(
     states: Mapping[tuple[str, str], Mapping[str, object]],
 ) -> InventorySummary:
     quantities = tuple(
-        _state_positive_int(value.get("数量"), f"背包.{state_key}.数量")
+        _state_positive_int(value.get("数量"), f"背包.{state_key }.数量")
         for (state_type, state_key), value in states.items()
         if state_type == "inventory"
     )
@@ -2556,7 +2622,7 @@ def _strings(value: object) -> tuple[str, ...]:
 
 def _number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise JsonDataError(f"{label}必须是数值")
+        raise JsonDataError(f"{label }必须是数值")
     return value
 
 
@@ -2566,7 +2632,7 @@ def _request_ratio(value: object, label: str) -> float:
         or not isinstance(value, (int, float))
         or not 0 <= value <= 1
     ):
-        raise CharacterCultivationError(f"{label}必须在0至1之间")
+        raise CharacterCultivationError(f"{label }必须在0至1之间")
     return float(value)
 
 
@@ -2584,7 +2650,7 @@ def _initial_items(
         raise JsonDataError("人物.json.初始物品必须是字典列表")
     result: list[tuple[str, str, str, int]] = []
     for index, raw in enumerate(raw_items):
-        entry = _mapping(raw, f"人物.json.初始物品[{index}]")
+        entry = _mapping(raw, f"人物.json.初始物品[{index }]")
         dataset = str(entry.get("数据集") or "").strip()
         item_id = str(entry.get("编号") or "").strip()
         grade = str(entry.get("品级") or "").strip()
@@ -2597,7 +2663,7 @@ def _initial_items(
             or not isinstance(quantity, int)
             or quantity < 1
         ):
-            raise JsonDataError(f"人物.json.初始物品[{index}]字段无效")
+            raise JsonDataError(f"人物.json.初始物品[{index }]字段无效")
         result.append((dataset, item_id, grade, quantity))
     if len({(dataset, item_id, grade) for dataset, item_id, grade, _ in result}) != len(
         result

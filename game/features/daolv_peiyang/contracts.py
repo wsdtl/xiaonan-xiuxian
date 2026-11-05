@@ -53,14 +53,14 @@ class CompanionCultivationView:
 
 @dataclass(frozen=True)
 class CompanionBreakthroughRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     medicine: str
 
 
 @dataclass(frozen=True)
 class CompanionLawRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     law: str
     slot: int
@@ -81,8 +81,6 @@ class CompanionLawResult:
     law_name: str
     slot: int
     replayed: bool
-
-
 
 
 @dataclass(frozen=True)

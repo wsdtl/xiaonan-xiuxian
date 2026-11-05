@@ -13,6 +13,7 @@ class GiftAction:
     behavior: str
     style: str
 
+
 from collections.abc import Mapping
 
 from game.core.asset import AssetService
@@ -34,9 +35,15 @@ class GiftEntry:
     item_name: str = ""
 
 
-
 class GiftFeature:
-    def __init__(self, data: JsonDataService, gift: GiftService, item_catalog: ItemCatalogService, character: CharacterService, asset: AssetService) -> None:
+    def __init__(
+        self,
+        data: JsonDataService,
+        gift: GiftService,
+        item_catalog: ItemCatalogService,
+        character: CharacterService,
+        asset: AssetService,
+    ) -> None:
         self._data = data
         self._gift = gift
         self._items = item_catalog
@@ -49,8 +56,11 @@ class GiftFeature:
         buttons = self._data.dataset("赠送按钮").get("按钮") or ()
         self._format_actions = tuple(
             GiftAction(
-                str(row["编号"]), str(row["名称"]), str(row["命令"]),
-                str(row["行为"]), str(row["样式"]),
+                str(row["编号"]),
+                str(row["名称"]),
+                str(row["命令"]),
+                str(row["行为"]),
+                str(row["样式"]),
             )
             for row in buttons
             if isinstance(row, Mapping)
@@ -64,28 +74,29 @@ class GiftFeature:
 
         return self._format_actions
 
-
-    def text(self, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
+    def text(
+        self, section: str, key: str, values: Mapping[str, object] | None = None
+    ) -> str:
         if self._copy is None:
             raise RuntimeError("赠送玩法尚未初始化")
         group = self._copy.get(section) if section else self._copy
         result = group.get(key) if isinstance(group, Mapping) else None
         if not isinstance(result, str):
-            raise TypeError(f"赠送展示缺少文本：{key}")
+            raise TypeError(f"赠送展示缺少文本：{key }")
         return result.format_map(values or {})
 
     async def enter(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> GiftEntry:
         """解析赠送根命令；分支与参数合规只由本玩法判定。"""
 
         parts = str(raw_message or "").split()
         if len(parts) == 3 and parts[1] == "灵石":
-            target = await self.resolve_target(user_id, parts[0])
+            target = await self.resolve_target(game_user_id, parts[0])
             target_name = await self.target_name(target)
             result = await self.send(
                 GiftSendCommand(
-                    user_id,
+                    game_user_id,
                     target,
                     request_id,
                     spirit_stones=self._positive(parts[2]),
@@ -101,13 +112,12 @@ class GiftFeature:
             ref = parse_item_ref(parts[1])
             item_word, grade = ref.item, ref.grade
             quantity = self._positive(parts[2])
-        target = await self.resolve_target(user_id, parts[0])
+        target = await self.resolve_target(game_user_id, parts[0])
         target_name = await self.target_name(target)
         item_id = self.resolve_item(item_word)
         if not grade:
             candidates = tuple(
-                (stack.name, stack.grade_id)
-                for stack in self._asset.grades()
+                (stack.name, stack.grade_id) for stack in self._asset.grades()
             )
             item_name = self._items.inspect(item_id).name
             return GiftEntry(
@@ -119,7 +129,7 @@ class GiftFeature:
             )
         result = await self.send(
             GiftSendCommand(
-                user_id,
+                game_user_id,
                 target,
                 request_id,
                 item_id=item_id,
@@ -134,8 +144,8 @@ class GiftFeature:
             raise ValueError("数量必须是正整数")
         return int(value)
 
-    async def resolve_target(self, user_id: str, query: str) -> str:
-        return await self._gift.resolve_target(user_id, query)
+    async def resolve_target(self, game_user_id: str, query: str) -> str:
+        return await self._gift.resolve_target(game_user_id, query)
 
     async def target_name(self, target_user_id: str) -> str:
         profiles = await self._character.public_profiles((target_user_id,))

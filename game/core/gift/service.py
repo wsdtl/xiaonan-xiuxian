@@ -28,7 +28,15 @@ BASIC_ITEM_CATEGORIES = frozenset({"灵植", "灵矿", "兽宝"})
 
 class GiftService:
 
-    def __init__(self, data: JsonDataService, database: DatabaseService, location: LocationService, character: CharacterService, asset: AssetService, item_catalog: ItemCatalogService) -> None:
+    def __init__(
+        self,
+        data: JsonDataService,
+        database: DatabaseService,
+        location: LocationService,
+        character: CharacterService,
+        asset: AssetService,
+        item_catalog: ItemCatalogService,
+    ) -> None:
         self._data = data
         self._database = database
         self._location = location
@@ -49,18 +57,20 @@ class GiftService:
         if not isinstance(allowed, (list, tuple)) or not allowed:
             raise JsonDataError("玩家赠送.允许物品类别不能为空")
         self._allowed = frozenset(str(value) for value in allowed)
-        self._maximum_quantity = _positive_int(rules.get("单次数量上限"), "玩家赠送.单次数量上限")
+        self._maximum_quantity = _positive_int(
+            rules.get("单次数量上限"), "玩家赠送.单次数量上限"
+        )
         self._same_location_required = bool(rules.get("双方必须同地", True))
         self._initialized = True
 
-    async def resolve_target(self, user_id: str, query: str) -> str:
-        candidates = await self._location.nearby_players(user_id)
-        ids = tuple(value.user_id for value in candidates.values)
+    async def resolve_target(self, game_user_id: str, query: str) -> str:
+        candidates = await self._location.nearby_players(game_user_id)
+        ids = tuple(value.game_user_id for value in candidates.values)
         query = _text(query, "赠送目标")
         if query in ids:
             return query
         profiles = await self._character.public_profiles(ids)
-        matches = tuple(value.user_id for value in profiles if value.name == query)
+        matches = tuple(value.game_user_id for value in profiles if value.name == query)
         if not matches:
             # 赠送不受距离限制：先按全局姓名找，也支持按用户编号点名。
             found = await self._character.find_by_name(query)
@@ -76,12 +86,14 @@ class GiftService:
 
     async def send(self, command: GiftSendCommand) -> GiftResult:
         self._require_initialized()
-        sender = _text(command.user_id, "赠送者")
+        sender = _text(command.game_user_id, "赠送者")
         target = _text(command.target_user_id, "接收者")
         request_id = _text(command.request_id, "请求编号")
         if sender == target:
             raise GiftError("不能赠送给自己")
-        cached = await self._database.get(StateAddress(sender, RESULT_STATE, request_id))
+        cached = await self._database.get(
+            StateAddress(sender, RESULT_STATE, request_id)
+        )
         if cached is not None:
             return self._result(cached.value, replayed=True)
         if self._same_location_required:
@@ -94,7 +106,9 @@ class GiftService:
         if command.spirit_stones > 0:
             if command.item_id or command.grade_id or command.quantity:
                 raise GiftError("灵石赠送不能同时填写物品参数")
-            quantity = _bounded(command.spirit_stones, self._maximum_quantity, "灵石数量")
+            quantity = _bounded(
+                command.spirit_stones, self._maximum_quantity, "灵石数量"
+            )
             try:
                 plan = await self._character.plan_spirit_stone_change(
                     sender, delta=-quantity
@@ -123,28 +137,39 @@ class GiftService:
                 )
                 outgoing = await self._asset.plan_inventory_changes(
                     sender,
-                    (
-                        InventoryAdjustment(
-                            item.item_id, grade.grade_id, -quantity
-                        ),
-                    ),
+                    (InventoryAdjustment(item.item_id, grade.grade_id, -quantity),),
                 )
                 incoming = await self._asset.plan_inventory_changes(
                     target,
-                    (
-                        InventoryAdjustment(
-                            item.item_id, grade.grade_id, quantity
-                        ),
-                    ),
+                    (InventoryAdjustment(item.item_id, grade.grade_id, quantity),),
                 )
             except InventoryChangeError as exc:
                 raise GiftError(str(exc)) from exc
             kind, item_id, grade_id = item.category, item.item_id, grade.grade_id
             operations = (*outgoing.operations, *incoming.operations)
-        value = {"请求编号": request_id, "赠送者": sender, "接收者": target, "类别": kind, "数量": quantity, "物品编号": item_id, "品级": grade_id}
-        operations = (*operations, StateMutation(sender, RESULT_STATE, request_id, value, 0))
+        value = {
+            "请求编号": request_id,
+            "赠送者": sender,
+            "接收者": target,
+            "类别": kind,
+            "数量": quantity,
+            "物品编号": item_id,
+            "品级": grade_id,
+        }
+        operations = (
+            *operations,
+            StateMutation(sender, RESULT_STATE, request_id, value, 0),
+        )
         try:
-            receipt = await self._database.commit(TransactionCommand(sender, request_id, "玩家赠送", tuple(operations), {"接收者": target}))
+            receipt = await self._database.commit(
+                TransactionCommand(
+                    sender,
+                    request_id,
+                    "玩家赠送",
+                    tuple(operations),
+                    {"接收者": target},
+                )
+            )
         except StateConflictError as exc:
             raise GiftError("资产已经变化，请重试") from exc
         return self._result(value, replayed=receipt.replayed)
@@ -152,7 +177,6 @@ class GiftService:
     def _require_initialized(self) -> None:
         if not self._initialized:
             raise RuntimeError("玩家赠送核心尚未初始化")
-
 
     def _result(self, value: Mapping[str, object], *, replayed: bool) -> GiftResult:
         """把落库的赠送事实转成公共结果，并补上展示用的两个名字。
@@ -184,8 +208,13 @@ class GiftService:
 
 
 def _bounded(value: object, maximum: int, label: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1 or value > maximum:
-        raise GiftError(f"{label}必须在1至{maximum}之间")
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or value < 1
+        or value > maximum
+    ):
+        raise GiftError(f"{label }必须在1至{maximum }之间")
     return value
 
 

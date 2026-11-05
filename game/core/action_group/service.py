@@ -64,24 +64,24 @@ class ActionGroupService:
         normalized = str(action or "").strip()
         if not self.allows(normalized):
             raise JsonDataError(
-                f"{owner}声明的同行动作「{normalized or '<空>'}」不在"
-                f"宗门.同行.共同行动里：{'、'.join(self.common_actions())}"
+                f"{owner }声明的同行动作「{normalized or '<空>'}」不在"
+                f"宗门.同行.共同行动里：{'、'.join (self .common_actions ())}"
             )
 
-    async def resolve(self, user_id: str) -> ActionGroup:
+    async def resolve(self, game_user_id: str) -> ActionGroup:
         self._require_initialized()
-        team_membership = await self._team.membership(user_id)
-        follow = await self._sect.follow_membership(user_id)
+        team_membership = await self._team.membership(game_user_id)
+        follow = await self._sect.follow_membership(game_user_id)
         if team_membership is not None and follow is not None:
             raise ActionGroupError("fellowship_conflict")
         if follow is not None:
-            if follow.leader_user_id != user_id:
+            if follow.leader_user_id != game_user_id:
                 raise ActionGroupError("member_cannot_start")
             return ActionGroup(
                 "sect", follow.leader_user_id, follow.member_user_ids, follow.sect_id
             )
         try:
-            participants = await self._team.action_participants(user_id)
+            participants = await self._team.action_participants(game_user_id)
         except TeamConflictError as exc:
             if exc.code == "member_cannot_start":
                 raise ActionGroupError("member_cannot_start") from exc
@@ -93,12 +93,12 @@ class ActionGroupService:
             team_membership.team.team_id if team_membership is not None else "",
         )
 
-    async def group_for_user(self, user_id: str) -> ActionGroup:
+    async def group_for_user(self, game_user_id: str) -> ActionGroup:
         """返回用户当前行动组；允许跟随者查询，但不授予发起权限。"""
 
         self._require_initialized()
-        team_membership = await self._team.membership(user_id)
-        follow = await self._sect.follow_membership(user_id)
+        team_membership = await self._team.membership(game_user_id)
+        follow = await self._sect.follow_membership(game_user_id)
         if team_membership is not None and follow is not None:
             raise ActionGroupError("fellowship_conflict")
         if follow is not None:
@@ -116,13 +116,13 @@ class ActionGroupService:
                 team.member_user_ids,
                 team.team_id,
             )
-        normalized = str(user_id or "").strip()
+        normalized = str(game_user_id or "").strip()
         if not normalized:
             raise ValueError("user_id不能为空")
         return ActionGroup("personal", normalized, (normalized,))
 
-    async def participants(self, user_id: str) -> tuple[str, ...]:
-        return (await self.resolve(user_id)).participant_user_ids
+    async def participants(self, game_user_id: str) -> tuple[str, ...]:
+        return (await self.resolve(game_user_id)).participant_user_ids
 
     def _require_initialized(self) -> None:
         if not self._initialized:
@@ -138,10 +138,10 @@ def _actions(value: object, label: str) -> tuple[str, ...]:
         or not value
         or not all(isinstance(item, str) and item.strip() for item in value)
     ):
-        raise JsonDataError(f"{label}必须是非空字符串数组")
+        raise JsonDataError(f"{label }必须是非空字符串数组")
     normalized = tuple(item.strip() for item in value)
     if len(set(normalized)) != len(normalized):
-        raise JsonDataError(f"{label}不能有重复动作")
+        raise JsonDataError(f"{label }不能有重复动作")
     return normalized
 
 

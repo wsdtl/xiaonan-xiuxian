@@ -31,7 +31,7 @@ from launch.adapter import MessageContext
     },
 )
 async def upgrade(
-    user_id: str,
+    game_user_id: str,
     message: str,
     message_context: MessageContext,
     manager: Any,
@@ -39,13 +39,13 @@ async def upgrade(
     feature = current_game_services().features.shengjie
     try:
         value = await feature.enter_upgrade(
-            user_id, message_context.request_id, message
+            game_user_id, message_context.request_id, message
         )
         await send_game_reply(
             reply.upgraded(feature.copy(), value),
             title=(
-                f"升阶 {value.source_grade_name}{value.item_name}"
-                f" → {value.target_grade_name}"
+                f"升阶 {value .source_grade_name }{value .item_name }"
+                f" → {value .target_grade_name }"
             ),
         )
     except ShengjieError as exc:
@@ -80,14 +80,14 @@ async def upgrade(
     },
 )
 async def plan(
-    user_id: str,
+    game_user_id: str,
     message: str,
     message_context: MessageContext,
     manager: Any,
 ) -> None:
     feature = current_game_services().features.shengjie
     try:
-        value = await feature.enter_plan(user_id, message)
+        value = await feature.enter_plan(game_user_id, message)
         await send_game_reply(
             reply.plan(feature.copy(), value),
             title="升阶方案",

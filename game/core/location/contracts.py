@@ -28,7 +28,7 @@ class LocationServiceStatus:
 
 @dataclass(frozen=True)
 class PlayerLocation:
-    user_id: str
+    game_user_id: str
     xy: tuple[int, int]
     version: int
     updated_at: str
@@ -38,7 +38,7 @@ class PlayerLocation:
 
 @dataclass(frozen=True)
 class NearbyPlayerLocation:
-    user_id: str
+    game_user_id: str
     xy: tuple[int, int]
     distance_squared_meters: int
     space_type: str = "地表"
@@ -56,7 +56,7 @@ class NearbyPlayerCandidates:
 
 @dataclass(frozen=True)
 class LocationMoveCommand:
-    user_id: str
+    game_user_id: str
     request_id: str
     expected_origin_xy: tuple[int, int]
     destination_xy: tuple[int, int]
@@ -64,7 +64,7 @@ class LocationMoveCommand:
 
 @dataclass(frozen=True)
 class LocationMoveResult:
-    user_id: str
+    game_user_id: str
     origin_xy: tuple[int, int]
     destination_xy: tuple[int, int]
     changed: bool

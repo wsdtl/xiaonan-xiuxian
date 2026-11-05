@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：连击伤害、攻击、神识等派生值重新进入人物模板。
 """
+
 import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
@@ -18,13 +19,15 @@ ALWAYS = False
 
 
 def test_overview_shows_base_attributes_only(services) -> None:
-    user_id = "overview-base"
+    game_user_id = "overview-base"
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, "create-overview", "面板甲", "男", (15, 17), "")
+            CharacterCreateCommand(
+                game_user_id, "create-overview", "面板甲", "男", (15, 17), ""
+            )
         )
     )
-    result = asyncio.run(services.features.chakan_juese.inspect(user_id))
+    result = asyncio.run(services.features.chakan_juese.inspect(game_user_id))
     text = render_plain_text(overview(result, "米").document)
     assert "基础属性" in text
     for name in ("力量", "气血上限", "神魂上限", "精神上限", "防御", "速度"):

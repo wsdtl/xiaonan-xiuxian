@@ -76,7 +76,7 @@ class AlchemyAssessment:
 
 @dataclass(frozen=True)
 class AlchemyPreview:
-    user_id: str
+    game_user_id: str
     location_name: str
     facility: CraftFacility | None
     recipe: AlchemyRecipe
@@ -98,7 +98,7 @@ class AlchemyRecipeEntry:
 
 @dataclass(frozen=True)
 class AlchemyOverview:
-    user_id: str
+    game_user_id: str
     location_name: str
     facility: CraftFacility | None
     category_counts: tuple[tuple[str, int], ...]
@@ -106,7 +106,7 @@ class AlchemyOverview:
 
 @dataclass(frozen=True)
 class AlchemyRecipeList:
-    user_id: str
+    game_user_id: str
     location_name: str
     facility: CraftFacility | None
     category: str

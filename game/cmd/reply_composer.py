@@ -37,17 +37,19 @@ def _ensure_display_title(title: str) -> str:
     """标题是展示字段：带编号的值直接拒绝，逼调用点在源头写中文名。"""
 
     if _ID_TITLE.search(title):
-        raise ValueError(f"命令标题不能包含编号：{title}")
+        raise ValueError(f"命令标题不能包含编号：{title }")
     return title
 
 
-async def _identity_text(user_id: str) -> str:
+async def _identity_text(game_user_id: str) -> str:
     """人物头：昵称 境界 等级；没建档就写「未建档」。"""
 
     from game.app import current_game_services
 
     try:
-        return await current_game_services().features.chakan_juese.identity_text(user_id)
+        return await current_game_services().features.chakan_juese.identity_text(
+            game_user_id
+        )
     except Exception:  # noqa: BLE001 - 玩法没起也不该挡住回复
         return "未建档"
 
@@ -64,7 +66,9 @@ def compose_player_reply(
     if not isinstance(message, DocumentMessage):
         return message
     document = message.document
-    if any(isinstance(block, (HeaderBlock, CommandTitleBlock)) for block in document.blocks):
+    if any(
+        isinstance(block, (HeaderBlock, CommandTitleBlock)) for block in document.blocks
+    ):
         raise ValueError("业务正文不能包含人物头或命令标题块")
     blocks = []
     if identity:
@@ -117,13 +121,13 @@ async def send_game_reply(
         raise TypeError("玩家回包只接受 message.Message")
     if isinstance(payload, ImageMessage):
         return await manager.send(payload, is_log=is_log, request_id=request_id)
-    # 原文不是展示数据：没显式给标题就只写命令词，绝不回显参数/编号。
+        # 原文不是展示数据：没显式给标题就只写命令词，绝不回显参数/编号。
     display_title = _ensure_display_title(
         title.strip() if title is not None else context.command.strip()
     )
     decorated = compose_player_reply(
         payload,
-        identity=await _identity_text(context.user_id),
+        identity=await _identity_text(context.game_user_id),
         title=display_title,
         icon="game.cmd",
     )

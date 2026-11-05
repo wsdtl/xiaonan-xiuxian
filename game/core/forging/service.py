@@ -119,7 +119,7 @@ class ForgingService:
             (self._innate_treasure.status().initialized, "先天灵宝核心"),
         ):
             if not ready:
-                raise RuntimeError(f"{label}必须先于炼器核心启动")
+                raise RuntimeError(f"{label }必须先于炼器核心启动")
         rules = self._data.dataset("炼器规则")
         self._weapon_rule = MappingProxyType(
             dict(_mapping(self._data.dataset("装备规则").get("武器"), "装备规则.武器"))
@@ -134,11 +134,14 @@ class ForgingService:
         # 器阶和品级一样是单表：身份、孔位、等级参考、矿材参数都在这里。
         # **没有强度系数**：器律的强度来自它所在的解锁池（后天灵宝池的内容本身就更强），
         # 设计上刻意不引入品阶/倍率，所以这里只校验顺序与解锁范围。
-        orders = tuple(_positive_int(row.get("阶序"), "器阶规则.器阶[].阶序") for row in rows)
+        orders = tuple(
+            _positive_int(row.get("阶序"), "器阶规则.器阶[].阶序") for row in rows
+        )
         if orders != tuple(range(1, len(rows) + 1)):
             raise JsonDataError("器阶阶序必须是 1..N 且与数组顺序一致")
         self._law_stages = tuple(
-            stage.name for stage, order in zip(self._stages, orders)
+            stage.name
+            for stage, order in zip(self._stages, orders)
             if order >= _LAW_STAGE_FLOOR
         )
         self._stage_by_name = MappingProxyType(
@@ -173,7 +176,9 @@ class ForgingService:
         self._require_initialized()
         return _entity_name(self._data, _text(item_id, "材料编号"))
 
-    def requirements(self, identifier: str, quantity: int = 1) -> tuple[MaterialRequirement, ...]:
+    def requirements(
+        self, identifier: str, quantity: int = 1
+    ) -> tuple[MaterialRequirement, ...]:
         """把一件器律的材料表按数量展开成升阶要求。"""
 
         self._require_initialized()
@@ -181,9 +186,9 @@ class ForgingService:
         law = self._resolve_law(identifier)
         result: list[MaterialRequirement] = []
         for raw in law.materials:
-            category = _text(raw.get("类别"), f"{law.name}.材料.类别")
+            category = _text(raw.get("类别"), f"{law .name }.材料.类别")
             item_id = str(raw.get("编号") or "")
-            need = _positive_int(raw.get("数量"), f"{law.name}.材料.数量") * count
+            need = _positive_int(raw.get("数量"), f"{law .name }.材料.数量") * count
             minimum = self._asset.grade(str(raw.get("最低品级") or "黄品"))
             result.append(
                 MaterialRequirement(category, item_id, need, minimum.grade_id)
@@ -227,7 +232,7 @@ class ForgingService:
             or not isinstance(level, int)
             or not 1 <= level <= maximum
         ):
-            raise ForgingError(f"武器等级必须在1至{maximum}之间")
+            raise ForgingError(f"武器等级必须在1至{maximum }之间")
         if level == maximum:
             return 0
         curve = _mapping(self._weapon_rule.get("经验"), "武器.经验")
@@ -246,10 +251,8 @@ class ForgingService:
         multiplier = 1.0
         for prefix in ("中段", "高段", "终段"):
             multiplier += _number(
-                late.get(f"{prefix}系数"), f"武器.经验.后段.{prefix}系数"
-            ) * progress ** _number(
-                late.get(f"{prefix}幂次"), f"武器.经验.后段.{prefix}幂次"
-            )
+                late.get(f"{prefix }系数"), f"武器.经验.后段.{prefix }系数"
+            ) * progress ** _number(late.get(f"{prefix }幂次"), f"武器.经验.后段.{prefix }幂次")
         return max(1, math.floor(base * multiplier))
 
     def advance_weapon(
@@ -307,7 +310,7 @@ class ForgingService:
                 return stage
         if level > self._stages[-1].maximum_level:
             return self._stages[-1]
-        raise ForgingError(f"武器等级没有对应器阶：{level}")
+        raise ForgingError(f"武器等级没有对应器阶：{level }")
 
     def law_allowed_stage(self, weapon_stage: str, law_stage: str) -> bool:
         current = self.stage_by_name(weapon_stage)
@@ -320,8 +323,8 @@ class ForgingService:
     def law_allowed(self, weapon_level: int, law_stage: str) -> bool:
         return self.law_allowed_stage(self.weapon_stage(weapon_level).name, law_stage)
 
-    async def overview(self, user_id: str) -> ForgingOverview:
-        normalized = _request_text(user_id, "user_id")
+    async def overview(self, game_user_id: str) -> ForgingOverview:
+        normalized = _request_text(game_user_id, "user_id")
         environment = await self._environment(normalized)
         return ForgingOverview(
             normalized,
@@ -333,8 +336,8 @@ class ForgingService:
             ),
         )
 
-    async def list_laws(self, user_id: str, stage: str) -> ForgingLawList:
-        normalized = _request_text(user_id, "user_id")
+    async def list_laws(self, game_user_id: str, stage: str) -> ForgingLawList:
+        normalized = _request_text(game_user_id, "user_id")
         normalized_stage = str(stage or "").strip()
         if normalized_stage not in self._law_stages:
             raise ForgingError(f"未知器律器阶：{normalized_stage or '<空>'}")
@@ -348,16 +351,13 @@ class ForgingService:
             environment.location_name,
             environment.facility,
             normalized_stage,
-            tuple(
-                ForgingLawEntry(law, False, 0)
-                for law in laws
-            ),
+            tuple(ForgingLawEntry(law, False, 0) for law in laws),
         )
 
     async def preview(
-        self, user_id: str, identifier: str, quantity: int = 1
+        self, game_user_id: str, identifier: str, quantity: int = 1
     ) -> ForgingPreview:
-        normalized = _request_text(user_id, "user_id")
+        normalized = _request_text(game_user_id, "user_id")
         count = _positive_int(quantity, "炼制数量")
         law = self._resolve_law(identifier)
         environment = await self._environment(normalized)
@@ -368,9 +368,9 @@ class ForgingService:
         )
 
     async def forge(
-        self, user_id: str, request_id: str, identifier: str, quantity: int = 1
+        self, game_user_id: str, request_id: str, identifier: str, quantity: int = 1
     ) -> ForgingResult:
-        normalized = _request_text(user_id, "user_id")
+        normalized = _request_text(game_user_id, "user_id")
         request = _request_text(request_id, "request_id")
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
             raise ForgingError("炼制数量必须是正整数")
@@ -420,7 +420,9 @@ class ForgingService:
                                 material.item_id, material.grade_id, quantity
                             )
                         )
-                        returned.append(f"{material.grade_name}{material.name} × {quantity}")
+                        returned.append(
+                            f"{material .grade_name }{material .name } × {quantity }"
+                        )
                         remaining -= quantity
                     if not remaining:
                         break
@@ -477,7 +479,7 @@ class ForgingService:
 
     def _replayed_result(
         self,
-        user_id: str,
+        game_user_id: str,
         law: ForgingLaw,
         payload: Mapping[str, object],
     ) -> ForgingResult:
@@ -506,7 +508,7 @@ class ForgingService:
         except (KeyError, TypeError, ValueError) as exc:
             raise ForgingConflictError("已提交炼器事务无法还原") from exc
         preview = ForgingPreview(
-            user_id,
+            game_user_id,
             location_name,
             facility,
             law,
@@ -521,7 +523,7 @@ class ForgingService:
 
     def _build_preview(
         self,
-        user_id: str,
+        game_user_id: str,
         environment: CraftEnvironment,
         law: ForgingLaw,
         entries: tuple[AssetEntry, ...],
@@ -533,7 +535,7 @@ class ForgingService:
         unit_cost = self._cost_rules.cost("炼器", law.stage) if self._cost_rules else 0
         cost = unit_cost * quantity
         return ForgingPreview(
-            user_id,
+            game_user_id,
             environment.location_name,
             environment.facility,
             value.law,
@@ -556,9 +558,9 @@ class ForgingService:
         minerals: list[ForgingMaterial] = []
         missing: list[ForgingMissingMaterial] = []
         for raw in law.materials:
-            category = _text(raw.get("类别"), f"{law.name}.材料.类别")
+            category = _text(raw.get("类别"), f"{law .name }.材料.类别")
             item_id = str(raw.get("编号") or "")
-            need = _positive_int(raw.get("数量"), f"{law.name}.材料.数量") * quantity
+            need = _positive_int(raw.get("数量"), f"{law .name }.材料.数量") * quantity
             if facility is not None:
                 need = material_quantity(need, facility.material_saving_bp)
             minimum = self._asset.grade(str(raw.get("最低品级") or "黄品"))
@@ -597,7 +599,8 @@ class ForgingService:
                 missing.append(
                     ForgingMissingMaterial(
                         category,
-                        f"{minimum.name}及以上{category}" + (f"（{item_id}）" if item_id else ""),
+                        f"{minimum .name }及以上{category }"
+                        + (f"（{item_id }）" if item_id else ""),
                         need,
                     )
                 )
@@ -605,18 +608,18 @@ class ForgingService:
             law, tuple(beasts), tuple(minerals), tuple(missing), not missing
         )
 
-    async def _material_entries(self, user_id: str) -> tuple[AssetEntry, ...]:
-        snapshot = await self._asset.snapshot(user_id)
+    async def _material_entries(self, game_user_id: str) -> tuple[AssetEntry, ...]:
+        snapshot = await self._asset.snapshot(game_user_id)
         return tuple(
             entry
             for entry in snapshot.entries
             if entry.category == "基础物品" and entry.subcategory in {"兽宝", "灵矿"}
         )
 
-    async def _environment(self, user_id: str) -> CraftEnvironment:
+    async def _environment(self, game_user_id: str) -> CraftEnvironment:
         self._require_initialized()
         return await current_environment(
-            self._location, self._world, user_id, "炼器"
+            self._location, self._world, game_user_id, "炼器"
         )
 
     def _resolve_law(self, identifier: str) -> ForgingLaw:
@@ -633,17 +636,17 @@ class ForgingService:
         result: dict[str, ForgingLaw] = {}
         names: set[str] = set()
         for law_id, raw in self._data.entities("器律").items():
-            name = _text(raw.get("名称"), f"器律 {law_id}.名称")
+            name = _text(raw.get("名称"), f"器律 {law_id }.名称")
             if name in names:
-                raise JsonDataError(f"器律名称重复：{name}")
+                raise JsonDataError(f"器律名称重复：{name }")
             names.add(name)
-            stage = _text(raw.get("器阶"), f"器律 {law_id}.器阶")
+            stage = _text(raw.get("器阶"), f"器律 {law_id }.器阶")
             materials = tuple(
-                _mapping(item, f"器律 {name}.材料[]")
-                for item in _sequence(raw.get("材料", ()), f"器律 {name}.材料")
+                _mapping(item, f"器律 {name }.材料[]")
+                for item in _sequence(raw.get("材料", ()), f"器律 {name }.材料")
             )
             if not materials:
-                raise JsonDataError(f"器律 {name} 缺少材料表")
+                raise JsonDataError(f"器律 {name } 缺少材料表")
             result[law_id] = ForgingLaw(law_id, name, stage, materials)
         return result
 
@@ -663,7 +666,7 @@ class ForgingService:
         for law in self._laws.values():
             stage = self._stage_by_name.get(law.stage)
             if stage is None or law.stage == "凡器":
-                raise JsonDataError(f"器律使用未知器阶：{law.name} -> {law.stage}")
+                raise JsonDataError(f"器律使用未知器阶：{law .name } -> {law .stage }")
         forging = _mapping(law_rule.get("炼制"), "器则.炼制")
         if (
             forging.get("产出数量") != 1
@@ -698,14 +701,14 @@ def _payload_materials(
     label: str,
 ) -> tuple[ForgingMaterial, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise TypeError(f"炼器事务.{label}必须是数组")
+        raise TypeError(f"炼器事务.{label }必须是数组")
     result: list[ForgingMaterial] = []
     for raw in value:
         if not isinstance(raw, Mapping):
-            raise TypeError(f"炼器事务.{label}材料必须是对象")
-        item_id = _payload_text(raw.get("编号"), f"炼器事务.{label}.编号")
-        grade = asset.grade(_payload_text(raw.get("品级"), f"炼器事务.{label}.品级"))
-        category = _payload_text(raw.get("类别"), f"炼器事务.{label}.类别")
+            raise TypeError(f"炼器事务.{label }材料必须是对象")
+        item_id = _payload_text(raw.get("编号"), f"炼器事务.{label }.编号")
+        grade = asset.grade(_payload_text(raw.get("品级"), f"炼器事务.{label }.品级"))
+        category = _payload_text(raw.get("类别"), f"炼器事务.{label }.类别")
         result.append(
             ForgingMaterial(
                 item_id,
@@ -713,8 +716,8 @@ def _payload_materials(
                 grade.grade_id,
                 grade.name,
                 category,
-                _payload_text(raw.get("关系"), f"炼器事务.{label}.关系"),
-                _payload_positive_int(raw.get("数量"), f"炼器事务.{label}.数量"),
+                _payload_text(raw.get("关系"), f"炼器事务.{label }.关系"),
+                _payload_positive_int(raw.get("数量"), f"炼器事务.{label }.数量"),
             )
         )
     return tuple(result)
@@ -754,13 +757,11 @@ def _item_ids(data: JsonDataService, category: str) -> set[str]:
 
 
 def _entity_name(data: JsonDataService, item_id: str) -> str:
-    return _text(data.entity("基础物品", item_id).get("名称"), f"物品 {item_id}.名称")
+    return _text(data.entity("基础物品", item_id).get("名称"), f"物品 {item_id }.名称")
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:
     return tuple(_text(raw, label) for raw in _sequence(value, label))
-
-
 
 
 def _request_text(value: object, label: str) -> str:
@@ -776,9 +777,9 @@ def _integer_pair(value: object, label: str) -> tuple[int, int]:
     if len(values) != 2 or any(
         isinstance(raw, bool) or not isinstance(raw, int) for raw in values
     ):
-        raise JsonDataError(f"{label}必须是两个整数")
+        raise JsonDataError(f"{label }必须是两个整数")
     if values[0] > values[1]:
-        raise JsonDataError(f"{label}下限不能大于上限")
+        raise JsonDataError(f"{label }下限不能大于上限")
     return int(values[0]), int(values[1])
 
 

@@ -13,7 +13,7 @@ class WangyeConflictError(RuntimeError):
 
 @dataclass(frozen=True)
 class WangyeScope:
-    user_id: str
+    game_user_id: str
     name: str
 
 
@@ -47,10 +47,10 @@ class WebToolsPage:
 
 
 __all__ = [
-    'WangyeConflictError',
-    'WangyeError',
-    'WangyeScope',
-    'WebTool',
-    'WebToolGroup',
-    'WebToolsPage',
+    "WangyeConflictError",
+    "WangyeError",
+    "WangyeScope",
+    "WebTool",
+    "WebToolGroup",
+    "WebToolsPage",
 ]

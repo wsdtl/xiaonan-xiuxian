@@ -53,9 +53,11 @@ class FormationArmFeature:
             raise RuntimeError("布阵玩法尚未初始化")
         return self._copy
 
-    async def arm(self, user_id: str, request_id: str, identifier: str) -> FormationArmResult:
+    async def arm(
+        self, game_user_id: str, request_id: str, identifier: str
+    ) -> FormationArmResult:
         try:
-            return await self._formation.arm(user_id, request_id, identifier)
+            return await self._formation.arm(game_user_id, request_id, identifier)
         except FormationChoiceError:
             # 「阵藏里有多条」不是错误，是要玩家挑一件：原样放行，让命令层铺选择卡。
             raise

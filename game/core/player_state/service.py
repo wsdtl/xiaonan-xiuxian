@@ -6,7 +6,13 @@ from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import Any
 
-from game.core.data import ContractSet, JsonDataService, materialize, mapping, strict_text
+from game.core.data import (
+    ContractSet,
+    JsonDataService,
+    materialize,
+    mapping,
+    strict_text,
+)
 from game.core.database import (
     DatabaseService,
     StateAddress,
@@ -46,7 +52,6 @@ CHARACTER_REQUIREMENTS = frozenset({"不限", "未创建", "已创建"})
 class PlayerStateService:
     """解释状态定义、检查守卫并原子更新三槽快照。"""
 
-
     def __init__(self, data: JsonDataService, database: DatabaseService) -> None:
         self._data = data
         self._database = database
@@ -83,7 +88,7 @@ class PlayerStateService:
         for state_type, entries in states.items():
             for state_id, rule in entries.items():
                 contract.validate(
-                    rule, "人物状态", f"人物状态 {state_type}.{state_id}"
+                    rule, "人物状态", f"人物状态 {state_type }.{state_id }"
                 )
         initial_states = _mapping(documents.get("初始状态"), "初始状态.json")
         guard_rules = _index_guard_rules(documents.get("状态守卫"))
@@ -134,9 +139,9 @@ class PlayerStateService:
         try:
             return self._state_types_by_id[normalized]
         except KeyError as exc:
-            raise PlayerStateRuleError(f"未知状态编号：{normalized}") from exc
+            raise PlayerStateRuleError(f"未知状态编号：{normalized }") from exc
 
-    def initial_mutation(self, user_id: str) -> StateMutation:
+    def initial_mutation(self, game_user_id: str) -> StateMutation:
         """返回创建人物总事务所需的三槽初始快照。"""
 
         self._require_initialized()
@@ -144,7 +149,7 @@ class PlayerStateService:
             state_type: {"状态编号": state_id, "上下文": {}}
             for state_type, state_id in self._initial_states.items()
         }
-        return StateMutation(user_id, STATE_TYPE, STATE_KEY, value, 0)
+        return StateMutation(game_user_id, STATE_TYPE, STATE_KEY, value, 0)
 
     def validate_guard_rule(self, rule_name: str) -> None:
         """供统一启动契约校验命令引用。"""
@@ -152,18 +157,18 @@ class PlayerStateService:
         self._require_initialized()
         normalized = _text(rule_name, "状态守卫规则")
         if normalized not in self._guard_rules:
-            raise PlayerStateRuleError(f"未知状态守卫规则：{normalized}")
+            raise PlayerStateRuleError(f"未知状态守卫规则：{normalized }")
 
-    async def current(self, user_id: str) -> PlayerStateSnapshot | None:
+    async def current(self, game_user_id: str) -> PlayerStateSnapshot | None:
         self._require_initialized()
         snapshot = await self._database.get(
-            StateAddress(user_id, STATE_TYPE, STATE_KEY)
+            StateAddress(game_user_id, STATE_TYPE, STATE_KEY)
         )
         if snapshot is None:
             return None
         slots = self._parse_snapshot(snapshot.value)
         return PlayerStateSnapshot(
-            user_id=user_id,
+            game_user_id=game_user_id,
             states=MappingProxyType(slots),
             version=snapshot.version,
             updated_at=snapshot.updated_at,
@@ -171,7 +176,7 @@ class PlayerStateService:
 
     async def session_active(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         state_id: str,
         context_key: str,
@@ -179,7 +184,7 @@ class PlayerStateService:
     ) -> bool:
         """当前行为是否正是这一场会话；不读任何玩法历史。"""
 
-        snapshot = await self.current(user_id)
+        snapshot = await self.current(game_user_id)
         if snapshot is None:
             return False
         behavior = snapshot.states.get("行为")
@@ -196,13 +201,14 @@ class PlayerStateService:
         normalized = _user_ids(user_ids)
         snapshots = await self._database.get_many(
             tuple(
-                StateAddress(user_id, STATE_TYPE, STATE_KEY) for user_id in normalized
+                StateAddress(game_user_id, STATE_TYPE, STATE_KEY)
+                for game_user_id in normalized
             )
         )
-        by_user = {snapshot.address.user_id: snapshot for snapshot in snapshots}
+        by_user = {snapshot.address.game_user_id: snapshot for snapshot in snapshots}
         result: list[PublicPlayerState] = []
-        for user_id in normalized:
-            snapshot = by_user.get(user_id)
+        for game_user_id in normalized:
+            snapshot = by_user.get(game_user_id)
             if snapshot is None:
                 continue
             slots = self._parse_snapshot(snapshot.value)
@@ -213,7 +219,7 @@ class PlayerStateService:
                 for state_type, slot in slots.items()
                 if bool(self._states[state_type][slot.state_id]["附近公开"])
             )
-            result.append(PublicPlayerState(user_id, appears, names))
+            result.append(PublicPlayerState(game_user_id, appears, names))
         return tuple(result)
 
     async def current_many(
@@ -225,19 +231,20 @@ class PlayerStateService:
         normalized = _user_ids(user_ids)
         snapshots = await self._database.get_many(
             tuple(
-                StateAddress(user_id, STATE_TYPE, STATE_KEY) for user_id in normalized
+                StateAddress(game_user_id, STATE_TYPE, STATE_KEY)
+                for game_user_id in normalized
             )
         )
-        by_user = {snapshot.address.user_id: snapshot for snapshot in snapshots}
+        by_user = {snapshot.address.game_user_id: snapshot for snapshot in snapshots}
         return tuple(
             PlayerStateSnapshot(
-                user_id,
+                game_user_id,
                 MappingProxyType(self._parse_snapshot(snapshot.value)),
                 snapshot.version,
                 snapshot.updated_at,
             )
-            for user_id in normalized
-            if (snapshot := by_user.get(user_id)) is not None
+            for game_user_id in normalized
+            if (snapshot := by_user.get(game_user_id)) is not None
         )
 
     async def plan_context_update(
@@ -250,16 +257,16 @@ class PlayerStateService:
         expected_state_id = _text(command.expected_state_id, "预期状态编号")
         if self._state_types_by_id.get(expected_state_id) != state_type:
             raise PlayerStateRuleError(
-                f"{state_type}不存在状态编号：{expected_state_id}"
+                f"{state_type }不存在状态编号：{expected_state_id }"
             )
-        snapshot = await self.current(command.user_id)
+        snapshot = await self.current(command.game_user_id)
         if snapshot is None:
             raise PlayerStateCharacterMissingError("尚未创建人物")
         current_slot = snapshot.states[state_type]
         if current_slot.state_id != expected_state_id:
             raise PlayerStateConflictError(
-                f"{state_type}状态已经从{self._states[state_type][expected_state_id]['名称']}"
-                f"变为{current_slot.name}"
+                f"{state_type }状态已经从{self ._states [state_type ][expected_state_id ]['名称']}"
+                f"变为{current_slot .name }"
             )
         value = self._snapshot_value(snapshot)
         value[state_type] = {
@@ -272,12 +279,12 @@ class PlayerStateService:
             else command.expected_version
         )
         return StateTransitionPlan(
-            user_id=command.user_id,
+            game_user_id=command.game_user_id,
             state_type=state_type,
             previous_state_id=current_slot.state_id,
             current_state_id=current_slot.state_id,
             mutation=StateMutation(
-                command.user_id,
+                command.game_user_id,
                 STATE_TYPE,
                 STATE_KEY,
                 value,
@@ -285,37 +292,58 @@ class PlayerStateService:
             ),
         )
 
-    async def authorize(self, user_id: str, rule_name: str) -> StateGuardResult:
+    async def authorize(self, game_user_id: str, rule_name: str) -> StateGuardResult:
         """按人物是否存在及三个状态槽的组合规则判断命令准入。"""
 
         self._require_initialized()
         rule = self._guard_rule(rule_name)
         if _rule_needs_reading(rule):
             character = await self._database.get(
-                StateAddress(user_id, CHARACTER_STATE_TYPE, CHARACTER_STATE_KEY)
+                StateAddress(game_user_id, CHARACTER_STATE_TYPE, CHARACTER_STATE_KEY)
             )
             snapshot = await self._database.get(
-                StateAddress(user_id, STATE_TYPE, STATE_KEY)
+                StateAddress(game_user_id, STATE_TYPE, STATE_KEY)
             )
         else:
             character, snapshot = None, None
-        return self._decide(user_id, rule, character, snapshot)
+        return self._decide(game_user_id, rule, character, snapshot)
 
-    async def plan_guard(self, user_id: str, rule_name: str) -> tuple[StateMutation, ...]:
+    async def plan_guard(
+        self, game_user_id: str, rule_name: str
+    ) -> tuple[StateMutation, ...]:
         """校验既有人物守卫，并让业务事务同时验证人物与状态版本。"""
         self._require_initialized()
         rule = self._guard_rule(rule_name)
         if not _rule_needs_reading(rule):
             return ()
-        addresses = tuple(StateAddress(user_id, kind, "main") for kind in (CHARACTER_STATE_TYPE, STATE_TYPE))
-        records = {row.address.state_type: row for row in await self._database.get_many(addresses)}
-        decision = self._decide(user_id, rule, records.get(CHARACTER_STATE_TYPE), records.get(STATE_TYPE))
+        addresses = tuple(
+            StateAddress(game_user_id, kind, "main")
+            for kind in (CHARACTER_STATE_TYPE, STATE_TYPE)
+        )
+        records = {
+            row.address.state_type: row
+            for row in await self._database.get_many(addresses)
+        }
+        decision = self._decide(
+            game_user_id,
+            rule,
+            records.get(CHARACTER_STATE_TYPE),
+            records.get(STATE_TYPE),
+        )
         if not decision.allowed:
             raise PlayerStateConflictError(decision.reason)
         if len(records) != 2:
             raise PlayerStateCharacterMissingError("守卫事务计划只适用于已创建人物")
-        return tuple(StateMutation(user_id, row.address.state_type, row.address.state_key, row.value, row.version)
-                     for row in records.values())
+        return tuple(
+            StateMutation(
+                game_user_id,
+                row.address.state_type,
+                row.address.state_key,
+                row.value,
+                row.version,
+            )
+            for row in records.values()
+        )
 
     async def authorize_many(
         self, user_ids: tuple[str, ...], rule_name: str
@@ -333,24 +361,24 @@ class PlayerStateService:
             return tuple(StateGuardResult(True) for _ in normalized)
 
         addresses = tuple(
-            StateAddress(user_id, state_type, state_key)
-            for user_id in dict.fromkeys(normalized)
+            StateAddress(game_user_id, state_type, state_key)
+            for game_user_id in dict.fromkeys(normalized)
             for state_type, state_key in (
                 (CHARACTER_STATE_TYPE, CHARACTER_STATE_KEY),
                 (STATE_TYPE, STATE_KEY),
             )
         )
         loaded = {
-            (snapshot.address.user_id, snapshot.address.state_type): snapshot
+            (snapshot.address.game_user_id, snapshot.address.state_type): snapshot
             for snapshot in await self._database.get_many(addresses)
         }
         results: list[StateGuardResult] = []
-        for user_id in normalized:
+        for game_user_id in normalized:
             result = self._decide(
-                user_id,
+                game_user_id,
                 rule,
-                loaded.get((user_id, CHARACTER_STATE_TYPE)),
-                loaded.get((user_id, STATE_TYPE)),
+                loaded.get((game_user_id, CHARACTER_STATE_TYPE)),
+                loaded.get((game_user_id, STATE_TYPE)),
             )
             results.append(result)
             if not result.allowed:
@@ -363,12 +391,12 @@ class PlayerStateService:
         normalized_rule = _text(rule_name, "状态守卫规则")
         rule = self._guard_rules.get(normalized_rule)
         if rule is None:
-            raise PlayerStateRuleError(f"未知状态守卫规则：{normalized_rule}")
+            raise PlayerStateRuleError(f"未知状态守卫规则：{normalized_rule }")
         return rule
 
     def _decide(
         self,
-        user_id: str,
+        game_user_id: str,
         rule: Mapping[str, Any],
         character: StateSnapshot | None,
         snapshot: StateSnapshot | None,
@@ -381,17 +409,19 @@ class PlayerStateService:
 
         character_requirement = str(rule["人物要求"])
         state_requirements = _mapping(
-            rule["状态要求"], f"状态守卫.{rule['名称']}.状态要求"
+            rule["状态要求"], f"状态守卫.{rule ['名称']}.状态要求"
         )
         resource_requirements = _mapping(
-            rule.get("资源要求", {}), f"状态守卫.{rule['名称']}.资源要求"
+            rule.get("资源要求", {}), f"状态守卫.{rule ['名称']}.资源要求"
         )
-        if character_requirement == "不限" and not state_requirements and not resource_requirements:
+        if (
+            character_requirement == "不限"
+            and not state_requirements
+            and not resource_requirements
+        ):
             return StateGuardResult(True)
 
-        states = (
-            self._parse_snapshot(snapshot.value) if snapshot is not None else None
-        )
+        states = self._parse_snapshot(snapshot.value) if snapshot is not None else None
         if (character is None) != (snapshot is None):
             raise PlayerStateRuleError("人物与玩家状态快照不完整，请联系管理者处理")
 
@@ -409,7 +439,7 @@ class PlayerStateService:
         )
         failures: list[str] = []
         for state_type, raw_allowed in state_requirements.items():
-            allowed = _strings(raw_allowed, f"状态守卫.{rule['名称']}.{state_type}")
+            allowed = _strings(raw_allowed, f"状态守卫.{rule ['名称']}.{state_type }")
             current_slot = states[state_type]
             if current_slot.state_id in allowed:
                 continue
@@ -418,33 +448,31 @@ class PlayerStateService:
             )
             failures.append(
                 self._guard_failure_reason(
-                    user_id,
+                    game_user_id,
                     state_type,
                     current_slot,
                     allowed_names,
                 )
             )
         if character is not None:
-            resources = _mapping(
-                character.value.get("资源", {}), "人物.资源"
-            )
+            resources = _mapping(character.value.get("资源", {}), "人物.资源")
             for resource_name, raw_requirement in resource_requirements.items():
                 requirement = _mapping(
                     raw_requirement,
-                    f"状态守卫.{rule['名称']}.资源要求.{resource_name}",
+                    f"状态守卫.{rule ['名称']}.资源要求.{resource_name }",
                 )
                 threshold = _nonnegative_number(
                     requirement.get("大于"),
-                    f"状态守卫.{rule['名称']}.资源要求.{resource_name}.大于",
+                    f"状态守卫.{rule ['名称']}.资源要求.{resource_name }.大于",
                 )
                 current = _nonnegative_number(
-                    resources.get(resource_name), f"人物.资源.{resource_name}"
+                    resources.get(resource_name), f"人物.资源.{resource_name }"
                 )
                 if current <= threshold:
                     failures.append(
                         "血气已经耗尽，请先闭关恢复后再行动"
                         if resource_name == "血气"
-                        else f"{resource_name}不足，当前无法行动"
+                        else f"{resource_name }不足，当前无法行动"
                     )
         if failures:
             return StateGuardResult(False, "；".join(failures), current_names)
@@ -452,16 +480,16 @@ class PlayerStateService:
 
     def _guard_failure_reason(
         self,
-        user_id: str,
+        game_user_id: str,
         state_type: str,
         slot: StateSlot,
         allowed_names: str,
     ) -> str:
         if state_type != "行为":
-            return f"{state_type}为{slot.name}，需要{allowed_names}"
+            return f"{state_type }为{slot .name }，需要{allowed_names }"
         activity = self._states[state_type][slot.state_id].get("活动提示")
         if not isinstance(activity, Mapping):
-            return f"{state_type}为{slot.name}，需要{allowed_names}"
+            return f"{state_type }为{slot .name }，需要{allowed_names }"
         activity_name = str(activity.get("活动") or "").strip()
         progress_command = str(activity.get("进度命令") or "").strip()
         owner = str(slot.context.get("发起者") or "").strip()
@@ -471,13 +499,13 @@ class PlayerStateService:
             and not isinstance(participant_count, bool)
             and participant_count > 1
         )
-        if owner and owner != user_id:
-            current = f"正在跟随领队{activity_name}"
+        if owner and owner != game_user_id:
+            current = f"正在跟随领队{activity_name }"
         elif grouped:
-            current = f"正在带领同行修士{activity_name}"
+            current = f"正在带领同行修士{activity_name }"
         else:
-            current = f"正在{activity_name}"
-        return f"{current}。当前不能执行该行动，可使用“{progress_command}”查看进度"
+            current = f"正在{activity_name }"
+        return f"{current }。当前不能执行该行动，可使用“{progress_command }”查看进度"
 
     async def transition(
         self, command: StateTransitionCommand
@@ -487,9 +515,9 @@ class PlayerStateService:
         plan = await self.plan_transition(command)
         receipt = await self._database.commit(
             TransactionCommand(
-                user_id=command.user_id,
+                game_user_id=command.game_user_id,
                 request_id=command.request_id,
-                business_type=f"玩家状态:{plan.state_type}变更",
+                business_type=f"玩家状态:{plan .state_type }变更",
                 operations=(plan.mutation,),
                 payload={
                     "状态类型": plan.state_type,
@@ -499,7 +527,7 @@ class PlayerStateService:
             )
         )
         return StateTransitionResult(
-            user_id=command.user_id,
+            game_user_id=command.game_user_id,
             state_type=plan.state_type,
             previous_state_id=plan.previous_state_id,
             current_state_id=plan.current_state_id,
@@ -525,22 +553,24 @@ class PlayerStateService:
         state_type = _state_type(command.state_type)
         target_state_id = _text(command.target_state_id, "目标状态编号")
         if self._state_types_by_id.get(target_state_id) != state_type:
-            raise PlayerStateRuleError(f"{state_type}不存在状态编号：{target_state_id}")
-        if snapshot is None or snapshot.user_id != command.user_id:
-            snapshot = await self.current(command.user_id)
+            raise PlayerStateRuleError(
+                f"{state_type }不存在状态编号：{target_state_id }"
+            )
+        if snapshot is None or snapshot.game_user_id != command.game_user_id:
+            snapshot = await self.current(command.game_user_id)
         if snapshot is None:
             raise PlayerStateCharacterMissingError("尚未创建人物")
         current_slot = snapshot.states[state_type]
         if target_state_id == current_slot.state_id:
-            raise PlayerStateConflictError(f"人物已经处于{current_slot.name}")
+            raise PlayerStateConflictError(f"人物已经处于{current_slot .name }")
         allowed = _strings(
             self._states[state_type][current_slot.state_id].get("可转入"),
-            f"{current_slot.name}.可转入",
+            f"{current_slot .name }.可转入",
         )
         if target_state_id not in allowed:
             target_name = str(self._states[state_type][target_state_id]["名称"])
             raise PlayerStateConflictError(
-                f"{state_type}状态不能从{current_slot.name}转为{target_name}"
+                f"{state_type }状态不能从{current_slot .name }转为{target_name }"
             )
 
         expected = (
@@ -554,12 +584,12 @@ class PlayerStateService:
             "上下文": materialize(_mapping(command.context, "玩家状态上下文")),
         }
         return StateTransitionPlan(
-            user_id=command.user_id,
+            game_user_id=command.game_user_id,
             state_type=state_type,
             previous_state_id=current_slot.state_id,
             current_state_id=target_state_id,
             mutation=StateMutation(
-                command.user_id,
+                command.game_user_id,
                 STATE_TYPE,
                 STATE_KEY,
                 value,
@@ -569,7 +599,7 @@ class PlayerStateService:
 
     async def plan_finish_behavior(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         expected_version: int | None = None,
         snapshot: PlayerStateSnapshot | None = None,
@@ -580,16 +610,16 @@ class PlayerStateService:
         """
 
         if snapshot is None:
-            snapshot = await self.current(user_id)
+            snapshot = await self.current(game_user_id)
         if snapshot is None:
             raise PlayerStateCharacterMissingError("尚未创建人物")
         current = snapshot.states["行为"]
         target = self._states["行为"][current.state_id].get("结束后")
         if target is None:
-            raise PlayerStateConflictError(f"当前行为{current.name}不能结束")
+            raise PlayerStateConflictError(f"当前行为{current .name }不能结束")
         return await self.plan_transition(
             StateTransitionCommand(
-                user_id=user_id,
+                game_user_id=game_user_id,
                 request_id="plan-only",
                 state_type="行为",
                 target_state_id=str(target),
@@ -602,23 +632,23 @@ class PlayerStateService:
 
     async def finish_behavior(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         *,
         expected_version: int | None = None,
     ) -> StateTransitionResult:
         """按行为状态定义的结束目标完成当前行为。"""
 
-        snapshot = await self.current(user_id)
+        snapshot = await self.current(game_user_id)
         if snapshot is None:
             raise PlayerStateCharacterMissingError("尚未创建人物")
         current = snapshot.states["行为"]
         target = self._states["行为"][current.state_id].get("结束后")
         if target is None:
-            raise PlayerStateConflictError(f"当前行为{current.name}不能结束")
+            raise PlayerStateConflictError(f"当前行为{current .name }不能结束")
         return await self.transition(
             StateTransitionCommand(
-                user_id=user_id,
+                game_user_id=game_user_id,
                 request_id=request_id,
                 state_type="行为",
                 target_state_id=str(target),
@@ -630,21 +660,21 @@ class PlayerStateService:
 
     async def interrupt_behavior(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         *,
         expected_version: int | None = None,
     ) -> StateTransitionResult:
         """仅在 JSON 允许时中断当前行为。"""
 
-        snapshot = await self.current(user_id)
+        snapshot = await self.current(game_user_id)
         if snapshot is None:
             raise PlayerStateCharacterMissingError("尚未创建人物")
         current = snapshot.states["行为"]
         if not bool(self._states["行为"][current.state_id].get("可中断")):
-            raise PlayerStateConflictError(f"当前行为{current.name}不能中断")
+            raise PlayerStateConflictError(f"当前行为{current .name }不能中断")
         return await self.finish_behavior(
-            user_id,
+            game_user_id,
             request_id,
             expected_version=(
                 snapshot.version if expected_version is None else expected_version
@@ -663,98 +693,96 @@ class PlayerStateService:
         seen_ids: set[str] = set()
         for state_type, entries in states.items():
             if not entries:
-                raise PlayerStateRuleError(f"{state_type}状态不能为空")
+                raise PlayerStateRuleError(f"{state_type }状态不能为空")
             overlap = seen_ids & set(entries)
             if overlap:
                 raise PlayerStateRuleError(
-                    f"人物状态编号重复：{'、'.join(sorted(overlap))}"
+                    f"人物状态编号重复：{'、'.join (sorted (overlap ))}"
                 )
             seen_ids.update(entries)
             names: set[str] = set()
             for state_id, state in entries.items():
-                name = _text(state.get("名称"), f"{state_type}.{state_id}.名称")
+                name = _text(state.get("名称"), f"{state_type }.{state_id }.名称")
                 if name in names:
-                    raise PlayerStateRuleError(f"{state_type}状态名称重复：{name}")
+                    raise PlayerStateRuleError(f"{state_type }状态名称重复：{name }")
                 names.add(name)
-                transitions = _strings(state.get("可转入"), f"{name}.可转入")
+                transitions = _strings(state.get("可转入"), f"{name }.可转入")
                 unknown = set(transitions) - set(entries)
                 if unknown:
                     raise PlayerStateRuleError(
-                        f"{name}.可转入包含其他类型或未知状态：{'、'.join(sorted(unknown))}"
+                        f"{name }.可转入包含其他类型或未知状态：{'、'.join (sorted (unknown ))}"
                     )
                 if state_type == "行为":
                     ending = state.get("结束后")
                     if ending is not None and str(ending) not in entries:
-                        raise PlayerStateRuleError(f"{name}.结束后不是行为状态")
+                        raise PlayerStateRuleError(f"{name }.结束后不是行为状态")
                     if not isinstance(state.get("可中断"), bool):
-                        raise PlayerStateRuleError(f"{name}.可中断必须是布尔值")
+                        raise PlayerStateRuleError(f"{name }.可中断必须是布尔值")
                     if not isinstance(state.get("附近出现"), bool):
-                        raise PlayerStateRuleError(f"{name}.附近出现必须是布尔值")
+                        raise PlayerStateRuleError(f"{name }.附近出现必须是布尔值")
                     activity = state.get("活动提示")
                     if activity is not None:
-                        activity_rule = _mapping(activity, f"{name}.活动提示")
+                        activity_rule = _mapping(activity, f"{name }.活动提示")
                         if set(activity_rule) != {"活动", "进度命令"}:
                             raise PlayerStateRuleError(
-                                f"{name}.活动提示必须只包含活动和进度命令"
+                                f"{name }.活动提示必须只包含活动和进度命令"
                             )
-                        _text(activity_rule.get("活动"), f"{name}.活动提示.活动")
+                        _text(activity_rule.get("活动"), f"{name }.活动提示.活动")
                         _text(
                             activity_rule.get("进度命令"),
-                            f"{name}.活动提示.进度命令",
+                            f"{name }.活动提示.进度命令",
                         )
                 if not isinstance(state.get("附近公开"), bool):
-                    raise PlayerStateRuleError(f"{name}.附近公开必须是布尔值")
+                    raise PlayerStateRuleError(f"{name }.附近公开必须是布尔值")
 
             initial = str(initial_states[state_type])
             if initial not in entries:
-                raise PlayerStateRuleError(f"{state_type}初始状态不存在：{initial}")
+                raise PlayerStateRuleError(f"{state_type }初始状态不存在：{initial }")
 
         for name, rule in guard_rules.items():
             unknown_fields = set(rule) - {"名称", "人物要求", "状态要求", "资源要求"}
             if unknown_fields:
                 raise PlayerStateRuleError(
-                    f"状态守卫{name}包含未知字段：{'、'.join(sorted(unknown_fields))}"
+                    f"状态守卫{name }包含未知字段：{'、'.join (sorted (unknown_fields ))}"
                 )
-            requirement = _text(rule.get("人物要求"), f"状态守卫.{name}.人物要求")
+            requirement = _text(rule.get("人物要求"), f"状态守卫.{name }.人物要求")
             if requirement not in CHARACTER_REQUIREMENTS:
                 raise PlayerStateRuleError(
-                    f"状态守卫{name}使用未知人物要求：{requirement}"
+                    f"状态守卫{name }使用未知人物要求：{requirement }"
                 )
-            requirements = _mapping(rule.get("状态要求"), f"状态守卫.{name}.状态要求")
+            requirements = _mapping(rule.get("状态要求"), f"状态守卫.{name }.状态要求")
             if requirement == "未创建" and requirements:
                 raise PlayerStateRuleError(
-                    f"状态守卫{name}不能要求未创建人物同时具有状态"
+                    f"状态守卫{name }不能要求未创建人物同时具有状态"
                 )
             for state_type, raw_allowed in requirements.items():
                 normalized_type = _state_type(state_type)
-                allowed = _strings(raw_allowed, f"状态守卫.{name}.{normalized_type}")
+                allowed = _strings(raw_allowed, f"状态守卫.{name }.{normalized_type }")
                 if not allowed:
                     raise PlayerStateRuleError(
-                        f"状态守卫{name}.{normalized_type}不能为空"
+                        f"状态守卫{name }.{normalized_type }不能为空"
                     )
                 unknown = set(allowed) - set(states[normalized_type])
                 if unknown:
                     raise PlayerStateRuleError(
-                        f"状态守卫{name}.{normalized_type}包含未知状态：{'、'.join(sorted(unknown))}"
+                        f"状态守卫{name }.{normalized_type }包含未知状态：{'、'.join (sorted (unknown ))}"
                     )
-            resources = _mapping(
-                rule.get("资源要求", {}), f"状态守卫.{name}.资源要求"
-            )
+            resources = _mapping(rule.get("资源要求", {}), f"状态守卫.{name }.资源要求")
             for resource_name, raw_requirement in resources.items():
                 if resource_name not in {"血气", "精神", "神魂"}:
                     raise PlayerStateRuleError(
-                        f"状态守卫{name}使用未知人物资源：{resource_name}"
+                        f"状态守卫{name }使用未知人物资源：{resource_name }"
                     )
                 resource_rule = _mapping(
-                    raw_requirement, f"状态守卫.{name}.资源要求.{resource_name}"
+                    raw_requirement, f"状态守卫.{name }.资源要求.{resource_name }"
                 )
                 if set(resource_rule) != {"大于"}:
                     raise PlayerStateRuleError(
-                        f"状态守卫{name}.{resource_name}必须只定义大于"
+                        f"状态守卫{name }.{resource_name }必须只定义大于"
                     )
                 _nonnegative_number(
                     resource_rule.get("大于"),
-                    f"状态守卫.{name}.资源要求.{resource_name}.大于",
+                    f"状态守卫.{name }.资源要求.{resource_name }.大于",
                 )
 
     def _parse_snapshot(self, value: Mapping[str, Any]) -> dict[str, StateSlot]:
@@ -762,16 +790,16 @@ class PlayerStateService:
             raise PlayerStateRuleError("数据库玩家状态必须完整包含行为、队伍和控制")
         result: dict[str, StateSlot] = {}
         for state_type in STATE_TYPES:
-            raw_slot = _mapping(value[state_type], f"玩家状态.{state_type}")
+            raw_slot = _mapping(value[state_type], f"玩家状态.{state_type }")
             state_id = _text(
-                raw_slot.get("状态编号"), f"玩家状态.{state_type}.状态编号"
+                raw_slot.get("状态编号"), f"玩家状态.{state_type }.状态编号"
             )
             if self._state_types_by_id.get(state_id) != state_type:
                 raise PlayerStateRuleError(
-                    f"数据库中的{state_type}状态未定义：{state_id}"
+                    f"数据库中的{state_type }状态未定义：{state_id }"
                 )
             context = materialize(
-                _mapping(raw_slot.get("上下文", {}), f"玩家状态.{state_type}.上下文")
+                _mapping(raw_slot.get("上下文", {}), f"玩家状态.{state_type }.上下文")
             )
             result[state_type] = StateSlot(
                 state_type=state_type,
@@ -810,9 +838,9 @@ def _index_states(value: object, label: str) -> dict[str, Mapping[str, Any]]:
     rows = _dictionary_list(value, label)
     result: dict[str, Mapping[str, Any]] = {}
     for index, row in enumerate(rows):
-        state_id = _text(row.get("编号"), f"{label}[{index}].编号")
+        state_id = _text(row.get("编号"), f"{label }[{index }].编号")
         if state_id in result:
-            raise PlayerStateRuleError(f"{label}存在重复编号：{state_id}")
+            raise PlayerStateRuleError(f"{label }存在重复编号：{state_id }")
         result[state_id] = row
     return result
 
@@ -821,19 +849,19 @@ def _index_guard_rules(value: object) -> dict[str, Mapping[str, Any]]:
     rows = _dictionary_list(value, "状态守卫.json")
     result: dict[str, Mapping[str, Any]] = {}
     for index, row in enumerate(rows):
-        name = _text(row.get("名称"), f"状态守卫.json[{index}].名称")
+        name = _text(row.get("名称"), f"状态守卫.json[{index }].名称")
         if name in result:
-            raise PlayerStateRuleError(f"状态守卫名称重复：{name}")
+            raise PlayerStateRuleError(f"状态守卫名称重复：{name }")
         result[name] = row
     return result
 
 
 def _dictionary_list(value: object, label: str) -> tuple[Mapping[str, Any], ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise PlayerStateRuleError(f"{label}必须是字典列表")
+        raise PlayerStateRuleError(f"{label }必须是字典列表")
     rows = tuple(value)
     if not rows or any(not isinstance(row, Mapping) for row in rows):
-        raise PlayerStateRuleError(f"{label}必须是非空字典列表")
+        raise PlayerStateRuleError(f"{label }必须是非空字典列表")
     return rows
 
 
@@ -847,26 +875,26 @@ def _text(value: object, label: str) -> str:
 
 def _nonnegative_number(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise PlayerStateRuleError(f"{label}必须是非负数")
+        raise PlayerStateRuleError(f"{label }必须是非负数")
     result = float(value)
     if result < 0:
-        raise PlayerStateRuleError(f"{label}必须是非负数")
+        raise PlayerStateRuleError(f"{label }必须是非负数")
     return result
 
 
 def _strings(value: object, label: str) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise PlayerStateRuleError(f"{label}必须是字符串数组")
+        raise PlayerStateRuleError(f"{label }必须是字符串数组")
     result = tuple(_text(item, label) for item in value)
     if len(result) != len(set(result)):
-        raise PlayerStateRuleError(f"{label}不能包含重复值")
+        raise PlayerStateRuleError(f"{label }不能包含重复值")
     return result
 
 
 def _state_type(value: object) -> str:
     normalized = _text(value, "状态类型")
     if normalized not in STATE_TYPES:
-        raise PlayerStateRuleError(f"未知状态类型：{normalized}")
+        raise PlayerStateRuleError(f"未知状态类型：{normalized }")
     return normalized
 
 

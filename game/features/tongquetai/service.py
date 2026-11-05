@@ -18,7 +18,12 @@ from game.core.cultivation_transfer import (
     CultivationTransferError,
     CultivationTransferService,
 )
-from game.core.data import JsonDataError, JsonDataService, nonempty_text, nonnegative_int
+from game.core.data import (
+    JsonDataError,
+    JsonDataService,
+    nonempty_text,
+    nonnegative_int,
+)
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
@@ -89,26 +94,28 @@ class TongquetaiFeature:
             (self._innate_treasure.status().initialized, "先天灵宝核心"),
         ):
             if not ready:
-                raise RuntimeError(f"{label}必须先于铜雀台玩法启动")
+                raise RuntimeError(f"{label }必须先于铜雀台玩法启动")
         document = self._data.dataset("铜雀台展示").get("文本")
         if not isinstance(document, Mapping):
             raise JsonDataError("铜雀台展示缺少文本.json")
         for section in ("预览", "结算", "错误"):
             if not isinstance(document.get(section), Mapping):
-                raise JsonDataError(f"铜雀台展示缺少{section}")
+                raise JsonDataError(f"铜雀台展示缺少{section }")
         buttons = document.get("按钮")
         if not isinstance(buttons, Sequence) or isinstance(buttons, (str, bytes)):
             raise JsonDataError("铜雀台展示.按钮必须是数组")
         self._buttons = tuple(_button(raw, index) for index, raw in enumerate(buttons))
         self._copy = document
 
-    def copy(self, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
+    def copy(
+        self, section: str, key: str, values: Mapping[str, object] | None = None
+    ) -> str:
         if self._copy is None:
             raise RuntimeError("铜雀台玩法尚未初始化")
         group = self._copy.get(section)
         value = group.get(key) if isinstance(group, Mapping) else None
         if not isinstance(value, str) or not value.strip():
-            raise RuntimeError(f"铜雀台展示缺少文本：{section}.{key}")
+            raise RuntimeError(f"铜雀台展示缺少文本：{section }.{key }")
         return value.format_map(values or {})
 
     def format_actions(self) -> tuple[TongquetaiAction, ...]:
@@ -116,8 +123,11 @@ class TongquetaiFeature:
 
         return tuple(
             TongquetaiAction(
-                str(button["编号"]), str(button["名称"]), str(button["命令"]),
-                str(button["行为"]), str(button["样式"]),
+                str(button["编号"]),
+                str(button["名称"]),
+                str(button["命令"]),
+                str(button["行为"]),
+                str(button["样式"]),
             )
             for button in self._buttons
             if button["条件"] == "格式"
@@ -131,15 +141,15 @@ class TongquetaiFeature:
             or (button["条件"] == "有护契丹" and has_medicine)
         )
 
-    async def preview(self, user_id: str) -> TongquetaiPreview:
-        context = await self._context(user_id)
+    async def preview(self, game_user_id: str) -> TongquetaiPreview:
+        context = await self._context(game_user_id)
         protected = await self._outcome(
-            user_id, "护契", context["values"].protected_amount
+            game_user_id, "护契", context["values"].protected_amount
         )
         severed = await self._outcome(
-            user_id, "离契", context["values"].severed_amount
+            game_user_id, "离契", context["values"].severed_amount
         )
-        stack = await self._medicine_stack(user_id)
+        stack = await self._medicine_stack(game_user_id)
         return TongquetaiPreview(
             context["location"],
             context["profile"].name,
@@ -156,42 +166,44 @@ class TongquetaiFeature:
         )
 
     async def settle(self, request: TongquetaiRequest) -> TongquetaiSettlement:
-        user_id = _text(request.user_id, "user_id")
+        game_user_id = _text(request.game_user_id, "user_id")
         request_id = _text(request.request_id, "request_id")
         mode = _mode(request.mode)
-        committed = await self._database.committed_transaction(user_id, request_id)
+        committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
             if committed.receipt.business_type != "铜雀台夺元":
                 raise TongquetaiConflictError("请求编号已经用于其他操作")
             if committed.payload.get("模式") != mode:
                 raise TongquetaiConflictError("夺元模式与已提交事务不一致")
             return _settlement(committed.payload, replayed=True)
-        context = await self._context(user_id)
+        context = await self._context(game_user_id)
         offered = (
             context["values"].protected_amount
             if mode == "护契"
             else context["values"].severed_amount
         )
         absorption = await self._character.plan_absorb_experience(
-            user_id, experience=offered
+            game_user_id, experience=offered
         )
-        reset = await self._companion.plan_cultivation_reset(user_id)
+        reset = await self._companion.plan_cultivation_reset(game_user_id)
         medicine_grade_name = ""
         operations = [absorption.operation, reset.operation]
         affection_before = Decimal(0)
         try:
             if mode == "护契":
-                stack = await self._medicine_stack(user_id)
+                stack = await self._medicine_stack(game_user_id)
                 if stack is None:
                     raise TongquetaiError("纳戒中没有守真定契丹")
                 inventory = await self._asset.plan_inventory_changes(
-                    user_id,
+                    game_user_id,
                     (InventoryAdjustment(stack.item_id, stack.grade.grade_id, -1),),
                 )
-                operations = list(inventory.operations) + operations + [reset.active_guard]
+                operations = (
+                    list(inventory.operations) + operations + [reset.active_guard]
+                )
                 medicine_grade_name = stack.grade.name
                 relation = await self._companion.relation(
-                    user_id, context["instance"].companion_id
+                    game_user_id, context["instance"].companion_id
                 )
                 affection_before = relation.current_affection
                 # 护契：实例已被重置为初境一级（新的身体），结契时间也刷新——
@@ -200,13 +212,13 @@ class TongquetaiFeature:
 
                 operations.append(
                     await self._companion.refresh_contract_time(
-                        user_id,
+                        game_user_id,
                         context["instance"].companion_id,
                         datetime.now().astimezone().isoformat(timespec="seconds"),
                     )
                 )
             else:
-                severance = await self._companion.plan_severance(user_id)
+                severance = await self._companion.plan_severance(game_user_id)
                 operations.extend(severance.operations)
                 affection_before = severance.affection_before
             payload = {
@@ -227,23 +239,29 @@ class TongquetaiFeature:
             }
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id,
+                    game_user_id,
                     request_id,
                     "铜雀台夺元",
                     tuple(operations),
                     payload,
                 )
             )
-        except (InventoryChangeError, CharacterCultivationError, CompanionCultivationError) as exc:
+        except (
+            InventoryChangeError,
+            CharacterCultivationError,
+            CompanionCultivationError,
+        ) as exc:
             raise TongquetaiError(str(exc)) from exc
         except StateConflictError as exc:
-            raise TongquetaiConflictError("人物、道侣关系或纳戒已经变化，请重新预览") from exc
+            raise TongquetaiConflictError(
+                "人物、道侣关系或纳戒已经变化，请重新预览"
+            ) from exc
         except IdempotencyConflictError as exc:
             raise TongquetaiConflictError("请求编号已经用于其他操作") from exc
         return _settlement(payload, replayed=receipt.replayed)
 
-    async def _context(self, user_id: str) -> dict[str, object]:
-        user = _text(user_id, "user_id")
+    async def _context(self, game_user_id: str) -> dict[str, object]:
+        user = _text(game_user_id, "user_id")
         authorization = await self._player_state.authorize(
             user, self._transfer.guard_rule
         )
@@ -266,7 +284,7 @@ class TongquetaiFeature:
                         treasure.treasure_id,
                         treasure.name,
                         treasure.authority,
-                        f"离契转化率提高到{severed_rate}%",
+                        f"离契转化率提高到{severed_rate }%",
                     )
             values = self._transfer.values(
                 level=active.instance.level,
@@ -274,7 +292,11 @@ class TongquetaiFeature:
                 severed_rate=severed_rate,
             )
             profile = await self._character.profile(user)
-        except (LocationError, CompanionCultivationError, CultivationTransferError) as exc:
+        except (
+            LocationError,
+            CompanionCultivationError,
+            CultivationTransferError,
+        ) as exc:
             raise TongquetaiError(str(exc)) from exc
         definition = self._companion.definition(active.instance.companion_id)
         medicine = self._data.entity("丹药", self._transfer.medicine_id)
@@ -288,8 +310,12 @@ class TongquetaiFeature:
             "treasure_activation": activation,
         }
 
-    async def _outcome(self, user_id: str, mode: str, offered: int) -> TongquetaiOutcome:
-        plan = await self._character.plan_absorb_experience(user_id, experience=offered)
+    async def _outcome(
+        self, game_user_id: str, mode: str, offered: int
+    ) -> TongquetaiOutcome:
+        plan = await self._character.plan_absorb_experience(
+            game_user_id, experience=offered
+        )
         return TongquetaiOutcome(
             mode,
             offered,
@@ -297,8 +323,10 @@ class TongquetaiFeature:
             plan.experience_discarded,
         )
 
-    async def _medicine_stack(self, user_id: str) -> InventoryStack | None:
-        stacks = await self._asset.inventory_stacks(user_id, self._transfer.medicine_id)
+    async def _medicine_stack(self, game_user_id: str) -> InventoryStack | None:
+        stacks = await self._asset.inventory_stacks(
+            game_user_id, self._transfer.medicine_id
+        )
         return min(stacks, key=lambda stack: stack.grade.order) if stacks else None
 
 
@@ -347,11 +375,13 @@ def _payload_activation(value: object) -> InnateTreasureActivation | None:
 
 def _button(value: object, index: int) -> Mapping[str, object]:
     if not isinstance(value, Mapping):
-        raise JsonDataError(f"铜雀台按钮[{index}]必须是对象")
+        raise JsonDataError(f"铜雀台按钮[{index }]必须是对象")
     expected = {"编号", "名称", "命令", "条件", "行为", "样式"}
     if set(value) != expected:
-        raise JsonDataError(f"铜雀台按钮[{index}]字段不完整")
-    result = {key: _text(value.get(key), f"铜雀台按钮[{index}].{key}") for key in expected}
+        raise JsonDataError(f"铜雀台按钮[{index }]字段不完整")
+    result = {
+        key: _text(value.get(key), f"铜雀台按钮[{index }].{key }") for key in expected
+    }
     if result["条件"] not in {"始终", "有护契丹", "格式"}:
         raise JsonDataError("铜雀台按钮条件无效")
     if result["行为"] not in {"callback", "send", "fill", "link"}:

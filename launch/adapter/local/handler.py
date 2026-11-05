@@ -18,11 +18,10 @@ from ..context import (
     MessageContext,
     ReplyTarget,
 )
-from ..identity import route_fields
 from ..request_scope import request_scope
 from ..shared_dispatch import MessageDispatchMixin
 from .event import LocalCommandEvent, local_command_event
-from .manager import LocalDispatchResult, current_event, manager
+from .manager import LocalDispatchResult, current_local_event, local_manager
 
 TextCommands = str | list[str] | tuple[str, ...]
 RegexCommands = Pattern | list[Pattern] | tuple[Pattern, ...]
@@ -70,15 +69,15 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
     async def shutdown() -> None:
         """关闭本地驱动器。"""
 
-        await manager.shutdown()
+        await local_manager.shutdown()
 
     @staticmethod
     async def dispatch(
         event: LocalCommandEvent | None = None,
         *,
-        user_id: str = "",
+        game_user_id: str = "",
         raw_message: str = "",
-        sender_name: str = "",
+        sender_nickname: str = "",
         conversation_type: str = CONVERSATION_PRIVATE,
         event_id: str = "",
     ) -> LocalDispatchResult:
@@ -86,31 +85,31 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
 
         if event is None:
             event = local_command_event(
-                user_id=user_id,
+                game_user_id=game_user_id,
                 raw_message=raw_message,
-                sender_name=sender_name,
+                sender_nickname=sender_nickname,
                 conversation_type=conversation_type,
                 event_id=event_id,
             )
         result = LocalDispatchResult(event=event)
-        result_token = manager.bind_result(result)
-        event_token = current_event.set(event)
+        result_token = local_manager.bind_result(result)
+        event_token = current_local_event.set(event)
         try:
             # 一条消息 = 一次请求：业务挂在这段范围里的资源（核心库连接复用）随消息收尾。
             with request_scope():
                 emit_message_event(
                     event_from_incoming(
                         adapter="local",
-                        bot_key="local",
+                        official_bot_key="local",
                         transport="local",
-                        user_id=event.user_id,
+                        game_user_id=event.game_user_id,
                         request_id=event.event_id,
-                        group_id="",
+                        group_openid="",
                         message_id=event.event_id,
                         occurred_at=time.time(),
                         message_type="text",
                         content=event.raw_message,
-                        sender_name=event.sender_name,
+                        sender_nickname=event.sender_nickname,
                     )
                 )
                 matched = await LocalEventHandler._match_event(event)
@@ -120,7 +119,7 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
                     logger.opt(colors=True).debug(
                         C.join(
                             C.warn("本地消息未命中命令"),
-                            C.kv("user", event.user_id or "-"),
+                            C.kv("user", event.game_user_id or "-"),
                             C.kv("message", event.raw_message),
                         )
                     )
@@ -131,7 +130,7 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
                     execution_plan,
                     event,
                     message_context=LocalEventHandler._message_context,
-                    manager=manager,
+                    manager=local_manager,
                 ):
                     return result
 
@@ -140,14 +139,14 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
                         item,
                         event,
                         message_context=LocalEventHandler._message_context,
-                        manager=manager,
+                        manager=local_manager,
                         raw_message=event.raw_message,
                     )
 
                 return result
         finally:
-            current_event.reset(event_token)
-            manager.reset_result(result_token)
+            current_local_event.reset(event_token)
+            local_manager.reset_result(result_token)
 
     @staticmethod
     def fullmatch(
@@ -237,26 +236,25 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
     ) -> MessageContext:
         """生成本地驱动器的显式消息上下文。"""
 
-        route = route_fields(bot_key="local", user_id=event.user_id)
         reply_target = ReplyTarget(
             adapter="local",
-            user_id=event.user_id,
-            target_id=event.user_id,
+            game_user_id=event.game_user_id,
+            delivery_target_id=event.game_user_id,
             conversation_type=event.conversation_type,
             driver_target=event,
         )
         return MessageContext(
             adapter="local",
-            user_id=event.user_id,
+            game_user_id=event.game_user_id,
             request_id=event.event_id,
             command=item.command,
             message=item.message,
             raw_message=event.raw_message,
             conversation_type=event.conversation_type,
             reply_target=reply_target,
-            sender_name=event.sender_name,
-            route_user_id=route["route_user_id"],
-            route_group_id=route["route_group_id"],
+            sender_nickname=event.sender_nickname,
+            qq_uin="",
+            qq_group_id="",
         )
 
     @staticmethod

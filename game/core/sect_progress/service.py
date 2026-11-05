@@ -47,9 +47,15 @@ class SectProgressService:
             raise JsonDataError("宗门等级阈值必须递增")
         gains = _mapping(level.get("增益"), "宗门.等级.增益")
         self._thresholds = thresholds
-        self._production = _multipliers(gains.get("生产数量倍率"), maximum, "生产数量倍率")
-        self._gathering = _multipliers(gains.get("采集数量倍率"), maximum, "采集数量倍率")
-        self._facility_cost = _multipliers(gains.get("炼制灵石消耗倍率"), maximum, "炼制灵石消耗倍率")
+        self._production = _multipliers(
+            gains.get("生产数量倍率"), maximum, "生产数量倍率"
+        )
+        self._gathering = _multipliers(
+            gains.get("采集数量倍率"), maximum, "采集数量倍率"
+        )
+        self._facility_cost = _multipliers(
+            gains.get("炼制灵石消耗倍率"), maximum, "炼制灵石消耗倍率"
+        )
         self._initialized = True
         return self.status()
 
@@ -63,7 +69,7 @@ class SectProgressService:
         total = sum(
             contribution
             for _, contribution in await self._character.contributions(
-                tuple(member.user_id for member in members)
+                tuple(member.game_user_id for member in members)
             )
         )
         level_index = 0
@@ -86,11 +92,7 @@ class SectProgressService:
             self._production[level_index],
             self._gathering[level_index],
             self._facility_cost[level_index],
-            (
-                max(0, next_threshold - total)
-                if next_threshold is not None
-                else None
-            ),
+            (max(0, next_threshold - total) if next_threshold is not None else None),
         )
 
     def _require(self) -> None:
@@ -100,27 +102,32 @@ class SectProgressService:
 
 def _positive_or_zero_ints(value: object, label: str) -> tuple[int, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是整数数组")
+        raise JsonDataError(f"{label }必须是整数数组")
     result = tuple(value)
-    if any(isinstance(item, bool) or not isinstance(item, int) or item < 0 for item in result):
-        raise JsonDataError(f"{label}必须是非负整数数组")
+    if any(
+        isinstance(item, bool) or not isinstance(item, int) or item < 0
+        for item in result
+    ):
+        raise JsonDataError(f"{label }必须是非负整数数组")
     return result
 
 
 def _multipliers(value: object, maximum: int, label: str) -> tuple[float, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"宗门.等级.增益.{label}必须是数字数组")
-    if any(isinstance(item, bool) or not isinstance(item, (int, float)) for item in value):
-        raise JsonDataError(f"宗门.等级.增益.{label}必须是数字数组")
+        raise JsonDataError(f"宗门.等级.增益.{label }必须是数字数组")
+    if any(
+        isinstance(item, bool) or not isinstance(item, (int, float)) for item in value
+    ):
+        raise JsonDataError(f"宗门.等级.增益.{label }必须是数字数组")
     result = tuple(float(item) for item in value)
     if len(result) != maximum or any(
         not math.isfinite(item) or item <= 0 for item in result
     ):
-        raise JsonDataError(f"宗门.等级.增益.{label}长度或数值无效")
+        raise JsonDataError(f"宗门.等级.增益.{label }长度或数值无效")
     if tuple(sorted(result)) != result and label != "炼制灵石消耗倍率":
-        raise JsonDataError(f"宗门.等级.增益.{label}必须递增")
+        raise JsonDataError(f"宗门.等级.增益.{label }必须递增")
     if label == "炼制灵石消耗倍率" and tuple(sorted(result, reverse=True)) != result:
-        raise JsonDataError(f"宗门.等级.增益.{label}必须递减")
+        raise JsonDataError(f"宗门.等级.增益.{label }必须递减")
     return result
 
 

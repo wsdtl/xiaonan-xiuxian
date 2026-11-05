@@ -27,7 +27,6 @@ from .rules import (
     matched,
 )
 
-
 #: 玩家 DNA 的独立状态；与族谱状态分开，DNA 归核心，族谱归玩法。
 DNA_STATE_TYPE = "bloodline_dna"
 DNA_STATE_KEY = "main"
@@ -105,9 +104,7 @@ class BloodlineService:
         return BloodlineStatus(self._initialized, count)
 
     async def _value(self, owner: str, state_type: str) -> dict[str, object]:
-        snapshot = await self._database.get(
-            StateAddress(owner, state_type, "main")
-        )
+        snapshot = await self._database.get(StateAddress(owner, state_type, "main"))
         return (
             dict(snapshot.value)
             if snapshot is not None and isinstance(snapshot.value, Mapping)
@@ -117,20 +114,20 @@ class BloodlineService:
     async def _snapshot(self, owner: str, state_type: str):
         return await self._database.get(StateAddress(owner, state_type, "main"))
 
-    async def stored_dna(self, user_id: str) -> str:
+    async def stored_dna(self, game_user_id: str) -> str:
         """只读玩家 DNA；没有就是空串。"""
 
         self._require_initialized()
-        value = await self._value(user_id, DNA_STATE_TYPE)
+        value = await self._value(game_user_id, DNA_STATE_TYPE)
         return str(value.get("DNA") or "")
 
     async def plan_dna(
-        self, user_id: str, gender: str
+        self, game_user_id: str, gender: str
     ) -> tuple[str, StateMutation | None]:
         """给建人物用：返回 DNA 与要并进同一笔事务的写入操作。"""
 
         self._require_initialized()
-        snapshot = await self._snapshot(user_id, DNA_STATE_TYPE)
+        snapshot = await self._snapshot(game_user_id, DNA_STATE_TYPE)
         value = (
             dict(snapshot.value)
             if snapshot is not None and isinstance(snapshot.value, Mapping)
@@ -139,25 +136,25 @@ class BloodlineService:
         dna = str(value.get("DNA") or "")
         if dna and dna_matches_gender(dna, gender):
             return dna, None
-        # 旧 DNA 与指定性别不一致时重定，保证 G6 奇偶只由实例性别决定。
+            # 旧 DNA 与指定性别不一致时重定，保证 G6 奇偶只由实例性别决定。
         dna = self.random_dna(gender)
         return dna, StateMutation(
-            user_id,
+            game_user_id,
             DNA_STATE_TYPE,
             DNA_STATE_KEY,
             {"DNA": dna},
             snapshot.version if snapshot is not None else 0,
         )
 
-    async def ensure_dna(self, user_id: str, gender: str) -> str:
+    async def ensure_dna(self, game_user_id: str, gender: str) -> str:
         """读玩家 DNA；没有就落新状态（供缺 DNA 的异常路径补齐）。"""
 
-        dna, mutation = await self.plan_dna(user_id, gender)
+        dna, mutation = await self.plan_dna(game_user_id, gender)
         if mutation is not None:
             await self._database.commit(
                 TransactionCommand(
-                    user_id=user_id,
-                    request_id="定DNA:%s" % user_id,
+                    game_user_id=game_user_id,
+                    request_id="定DNA:%s" % game_user_id,
                     business_type="血脉定DNA",
                     operations=(mutation,),
                     payload={"DNA": dna},
@@ -165,33 +162,33 @@ class BloodlineService:
             )
         return dna
 
-    async def dna_mutation(self, user_id: str, dna: str) -> StateMutation:
+    async def dna_mutation(self, game_user_id: str, dna: str) -> StateMutation:
         """给传位用：把新壳 DNA 写进同一笔事务。"""
 
         self._require_initialized()
-        snapshot = await self._snapshot(user_id, DNA_STATE_TYPE)
+        snapshot = await self._snapshot(game_user_id, DNA_STATE_TYPE)
         return StateMutation(
-            user_id,
+            game_user_id,
             DNA_STATE_TYPE,
             DNA_STATE_KEY,
             {"DNA": str(dna or "")},
             snapshot.version if snapshot is not None else 0,
         )
 
-    async def genealogy_snapshot(self, user_id: str):
+    async def genealogy_snapshot(self, game_user_id: str):
         """族谱状态快照；没有就返回 None。"""
 
         self._require_initialized()
-        return await self._snapshot(user_id, GENEALOGY_STATE_TYPE)
+        return await self._snapshot(game_user_id, GENEALOGY_STATE_TYPE)
 
     def genealogy_mutation(
-        self, user_id: str, value: Mapping[str, object], expected_version: int
+        self, game_user_id: str, value: Mapping[str, object], expected_version: int
     ) -> StateMutation:
         """族谱写入操作；让调用方并进自己的事务。"""
 
         self._require_initialized()
         return StateMutation(
-            user_id,
+            game_user_id,
             GENEALOGY_STATE_TYPE,
             GENEALOGY_STATE_KEY,
             dict(value),
@@ -211,9 +208,7 @@ class BloodlineService:
         """给道侣定 DNA 用：已有就返回空操作。"""
 
         self._require_initialized()
-        snapshot = await self._snapshot(
-            companion_code, COMPANION_DNA_STATE_TYPE
-        )
+        snapshot = await self._snapshot(companion_code, COMPANION_DNA_STATE_TYPE)
         value = (
             dict(snapshot.value)
             if snapshot is not None and isinstance(snapshot.value, Mapping)
@@ -238,7 +233,7 @@ class BloodlineService:
         if mutation is not None:
             await self._database.commit(
                 TransactionCommand(
-                    user_id=companion_code,
+                    game_user_id=companion_code,
                     request_id="定道侣DNA:%s" % companion_code,
                     business_type="血脉定道侣DNA",
                     operations=(mutation,),

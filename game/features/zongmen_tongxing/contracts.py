@@ -14,7 +14,7 @@ class SectFollowFeatureError(RuntimeError):
 
 @dataclass(frozen=True)
 class SectFollowMemberView:
-    user_id: str
+    game_user_id: str
     name: str
     role: str
 

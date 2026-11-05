@@ -98,7 +98,7 @@ class GatheringProgress:
 
 @dataclass(frozen=True)
 class GatheringUserSummary:
-    user_id: str
+    game_user_id: str
     character_name: str
     assisting_companion_name: str
     items: tuple[GatheredItem, ...]
@@ -123,9 +123,7 @@ class GatheringSettlement:
     def companion_count(self) -> int:
         """本次结算实际带入的同行道侣数，按用户结果统计。"""
 
-        return sum(
-            1 for user in self.users if user.assisting_companion_name
-        )
+        return sum(1 for user in self.users if user.assisting_companion_name)
 
 
 __all__ = [

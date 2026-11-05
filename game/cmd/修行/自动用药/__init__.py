@@ -17,17 +17,26 @@ from typing import Any
 
 
 async def _setting(
-    target: str, *, user_id: str, message: str, message_context: MessageContext, manager: Any
+    target: str,
+    *,
+    game_user_id: str,
+    message: str,
+    message_context: MessageContext,
+    manager: Any,
 ) -> None:
     feature = current_game_services().features.fudan
     value = message.strip()
     if value not in {"开", "关"}:
-        await send_game_reply(reply.error(feature, feature.copy("错误", "自动用药"), feature.format_actions()))
+        await send_game_reply(
+            reply.error(
+                feature, feature.copy("错误", "自动用药"), feature.format_actions()
+            )
+        )
         return
     try:
         result = await feature.set_automatic(
             AutoMedicineRequest(
-                user_id,
+                game_user_id,
                 message_context.request_id,
                 target,
                 value == "开",
@@ -46,16 +55,21 @@ async def _setting(
         "help": {
             "category": "修行",
             "summary": "单独设置人物的战斗自动用药开关",
-            "usage": ("自动用药 开", "自动用药 开或关",),
+            "usage": (
+                "自动用药 开",
+                "自动用药 开或关",
+            ),
             "side_effect": "只改变人物开关，不影响道侣",
             "order": 100,
         },
     },
 )
-async def set_character_automatic(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def set_character_automatic(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     await _setting(
         "人物",
-        user_id=user_id,
+        game_user_id=game_user_id,
         message=message,
         message_context=message_context,
         manager=manager,
@@ -70,16 +84,21 @@ async def set_character_automatic(user_id: str, message: str, message_context: M
         "help": {
             "category": "修行",
             "summary": "单独设置当前同行道侣的战斗自动用药开关",
-            "usage": ("道侣自动用药 开", "道侣自动用药 开或关",),
+            "usage": (
+                "道侣自动用药 开",
+                "道侣自动用药 开或关",
+            ),
             "side_effect": "只改变当前同行道侣开关，不影响人物",
             "order": 110,
         },
     },
 )
-async def set_companion_automatic(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def set_companion_automatic(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     await _setting(
         "道侣",
-        user_id=user_id,
+        game_user_id=game_user_id,
         message=message,
         message_context=message_context,
         manager=manager,

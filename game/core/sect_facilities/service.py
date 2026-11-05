@@ -112,19 +112,21 @@ class SectFacilityService:
             dataset, key = building_sources[facility_type]
             value = _mapping(
                 self._data.dataset(dataset).get(key),
-                f"炼制.建筑.{facility_type}",
+                f"炼制.建筑.{facility_type }",
             )
-            supported = _texts(value.get("支持品级"), f"炼制.建筑.{facility_type}.支持品级")
+            supported = _texts(
+                value.get("支持品级"), f"炼制.建筑.{facility_type }.支持品级"
+            )
             self._facilities[facility_type] = SectFacility(
                 facility_type,
-                _text(value.get("名称"), f"炼制.建筑.{facility_type}.名称"),
-                _text(value.get("范围"), f"炼制.建筑.{facility_type}.范围"),
+                _text(value.get("名称"), f"炼制.建筑.{facility_type }.名称"),
+                _text(value.get("范围"), f"炼制.建筑.{facility_type }.范围"),
                 supported,
             )
         costs = self._data.dataset("灵石消耗").get("灵石消耗")
         base = _mapping(costs.get("基础"), "炼制.灵石消耗.基础")
         self._base_cost = {
-            kind: _positive_int(base.get(kind), f"炼制.灵石消耗.基础.{kind}")
+            kind: _positive_int(base.get(kind), f"炼制.灵石消耗.基础.{kind }")
             for kind in _FACILITY_TYPES
         }
         grade_rows = self._data.dataset("基础定义").get("品级")
@@ -132,12 +134,12 @@ class SectFacilityService:
             raise JsonDataError("品级.json 必须是数组")
         self._grade_multiplier = {}
         for index, raw in enumerate(grade_rows):
-            row = _mapping(raw, f"品级[{index}]")
-            name = _text(row.get("名称"), f"品级[{index}].名称")
+            row = _mapping(raw, f"品级[{index }]")
+            name = _text(row.get("名称"), f"品级[{index }].名称")
             if name in self._grade_multiplier:
-                raise JsonDataError(f"品级名称重复：{name}")
+                raise JsonDataError(f"品级名称重复：{name }")
             self._grade_multiplier[name] = _positive_int(
-                row.get("宗门炼制倍率"), f"品级[{index}].宗门炼制倍率"
+                row.get("宗门炼制倍率"), f"品级[{index }].宗门炼制倍率"
             )
         self._stage_multiplier = _positive_map(
             costs.get("器阶倍率"), "炼制.灵石消耗.器阶倍率"
@@ -173,13 +175,13 @@ class SectFacilityService:
             raise SectFacilityError("设施消耗规则缺少对应品级或器阶")
         return self._base_cost[facility_type] * multiplier
 
-    async def in_cave(self, user_id: str) -> bool:
+    async def in_cave(self, game_user_id: str) -> bool:
         self._require_runtime()
-        member = await self._sect.membership(user_id)
+        member = await self._sect.membership(game_user_id)
         if member is None:
             return False
         sect = await self._sect.sect(member.sect_id)
-        current = await self._location.current(user_id)
+        current = await self._location.current(game_user_id)
         return (
             sect is not None
             and current.space_type == "芥子空间"
@@ -187,16 +189,16 @@ class SectFacilityService:
         )
 
     async def forging_page(
-        self, user_id: str, stage: str = "", page: int = 1
+        self, game_user_id: str, stage: str = "", page: int = 1
     ) -> SectFacilityPage:
-        member, entries, stones = await self._context(user_id)
+        member, entries, stones = await self._context(game_user_id)
         facility = self.facility("炼器")
         if not stage:
             values = tuple(
                 SectFacilityEntry(
                     name,
                     name,
-                    f"{len(self._forging.laws(name))}道器律",
+                    f"{len (self ._forging .laws (name ))}道器律",
                     True,
                 )
                 for name in ("灵器", "法器", "法宝", "后天灵宝")
@@ -208,7 +210,7 @@ class SectFacilityService:
             SectFacilityEntry(
                 law.law_id,
                 law.name,
-                f"材料{len(law.materials)}项",
+                f"材料{len (law .materials )}项",
                 self._forging.assess(law.law_id, entries).can_forge,
             )
             for law in selected
@@ -218,16 +220,16 @@ class SectFacilityService:
         )
 
     async def alchemy_page(
-        self, user_id: str, category: str = "", page: int = 1
+        self, game_user_id: str, category: str = "", page: int = 1
     ) -> SectFacilityPage:
-        member, entries, stones = await self._context(user_id)
+        member, entries, stones = await self._context(game_user_id)
         facility = self.facility("炼丹")
         if not category:
             values = tuple(
                 SectFacilityEntry(
                     name,
                     name,
-                    f"{len(self._alchemy.recipes(name))}种丹药",
+                    f"{len (self ._alchemy .recipes (name ))}种丹药",
                     True,
                 )
                 for name in ("恢复丹", "战丹", "突破丹", "特殊丹")
@@ -239,7 +241,7 @@ class SectFacilityService:
             SectFacilityEntry(
                 recipe.recipe_id,
                 recipe.medicine_name,
-                f"材料{len(recipe.materials)}项",
+                f"材料{len (recipe .materials )}项",
                 self._alchemy.assess(recipe.recipe_id, entries).can_refine,
             )
             for recipe in selected
@@ -248,8 +250,10 @@ class SectFacilityService:
             facility, member.role, stones, category, values, current, total
         )
 
-    async def formation_page(self, user_id: str, page: int = 1) -> SectFacilityPage:
-        member, _, stones = await self._context(user_id)
+    async def formation_page(
+        self, game_user_id: str, page: int = 1
+    ) -> SectFacilityPage:
+        member, _, stones = await self._context(game_user_id)
         facility = self.facility("炼阵")
         current, total, selected = _paginate(self._formation.formations(), page, 20)
         values = tuple(
@@ -266,9 +270,9 @@ class SectFacilityService:
         )
 
     async def preview_forging(
-        self, user_id: str, identifier: str
+        self, game_user_id: str, identifier: str
     ) -> SectForgingPreview:
-        member, entries, stones = await self._context(user_id)
+        member, entries, stones = await self._context(game_user_id)
         assessment = self._forging.assess(identifier, entries)
         cost = self.cost("炼器", assessment.law.stage)
         cost = await self._discounted_cost(member.sect_id, cost)
@@ -277,9 +281,9 @@ class SectFacilityService:
         )
 
     async def preview_alchemy(
-        self, user_id: str, identifier: str, grade: str = "黄品"
+        self, game_user_id: str, identifier: str, grade: str = "黄品"
     ) -> SectAlchemyPreview:
-        member, entries, stones = await self._context(user_id)
+        member, entries, stones = await self._context(game_user_id)
         assessment = self._alchemy.assess(identifier, entries, grade)
         cost = self.cost("炼丹", assessment.medicine_grade_name)
         cost = await self._discounted_cost(member.sect_id, cost)
@@ -289,16 +293,16 @@ class SectFacilityService:
 
     async def preview_formation(
         self,
-        user_id: str,
+        game_user_id: str,
         identifier: str,
         grade: str,
         investments: Mapping[str, int] | None = None,
     ) -> SectFormationPreview:
-        member, entries, stones = await self._context(user_id)
+        member, entries, stones = await self._context(game_user_id)
         assessment = self._formation.assess(identifier, grade, entries, investments)
         grade_key = str(assessment.grade_name)
         if not grade_key.endswith("品"):
-            grade_key = f"{grade_key}品"
+            grade_key = f"{grade_key }品"
         cost = self.cost("炼阵", grade_key)
         if grade_key == "圣品":
             cost += sum(item.required for item in assessment.requirements) * 1_000
@@ -315,28 +319,27 @@ class SectFacilityService:
 
     @_translate_asset_errors
     async def forge(
-        self, user_id: str, request_id: str, identifier: str
+        self, game_user_id: str, request_id: str, identifier: str
     ) -> SectCraftResult:
-        member = await self._member_in_cave(user_id)
-        replay = await self._replay(user_id, request_id, "宗门炼器", identifier)
+        member = await self._member_in_cave(game_user_id)
+        replay = await self._replay(game_user_id, request_id, "宗门炼器", identifier)
         if replay is not None:
             return replay
-        preview = await self.preview_forging(user_id, identifier)
+        preview = await self.preview_forging(game_user_id, identifier)
         if not preview.assessment.can_forge:
             raise SectFacilityError("兽宝和灵矿不足以炼成该器律")
         materials = (
-            preview.assessment.beast_materials
-            + preview.assessment.mineral_materials
+            preview.assessment.beast_materials + preview.assessment.mineral_materials
         )
         inventory = await self._asset.plan_inventory_changes(
-            user_id,
+            game_user_id,
             tuple(
                 InventoryAdjustment(item.item_id, item.grade_id, -item.quantity)
                 for item in materials
             ),
         )
         plan = await self._sect_assets.plan_craft(
-            user_id,
+            game_user_id,
             member.sect_id,
             preview.spirit_stone_cost,
             materials,
@@ -352,7 +355,7 @@ class SectFacilityService:
             plan.contribution,
         )
         replayed = await self._commit(
-            user_id,
+            game_user_id,
             request_id,
             "宗门炼器",
             (*inventory.operations, *plan.operations),
@@ -363,29 +366,29 @@ class SectFacilityService:
     @_translate_asset_errors
     async def refine(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         identifier: str,
         grade: str = "黄品",
     ) -> SectCraftResult:
-        member = await self._member_in_cave(user_id)
-        replay = await self._replay(user_id, request_id, "宗门炼丹", identifier)
+        member = await self._member_in_cave(game_user_id)
+        replay = await self._replay(game_user_id, request_id, "宗门炼丹", identifier)
         if replay is not None:
             return replay
-        preview = await self.preview_alchemy(user_id, identifier, grade)
+        preview = await self.preview_alchemy(game_user_id, identifier, grade)
         assessment = preview.assessment
         if not assessment.can_refine:
             raise SectFacilityError("材料不足以炼成该丹药")
         materials = assessment.materials
         inventory = await self._asset.plan_inventory_changes(
-            user_id,
+            game_user_id,
             tuple(
                 InventoryAdjustment(item.item_id, item.grade_id, -item.quantity)
                 for item in materials
             ),
         )
         plan = await self._sect_assets.plan_craft(
-            user_id,
+            game_user_id,
             member.sect_id,
             preview.spirit_stone_cost,
             materials,
@@ -405,7 +408,7 @@ class SectFacilityService:
             plan.contribution,
         )
         replayed = await self._commit(
-            user_id,
+            game_user_id,
             request_id,
             "宗门炼丹",
             (*inventory.operations, *plan.operations),
@@ -416,33 +419,35 @@ class SectFacilityService:
     @_translate_asset_errors
     async def form(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         identifier: str,
         grade: str,
         investments: Mapping[str, int] | None = None,
     ) -> SectCraftResult:
-        member = await self._member_in_cave(user_id)
-        request_key = f"{identifier}:{grade}"
-        replay = await self._replay(user_id, request_id, "宗门炼阵", request_key)
+        member = await self._member_in_cave(game_user_id)
+        request_key = f"{identifier }:{grade }"
+        replay = await self._replay(game_user_id, request_id, "宗门炼阵", request_key)
         if replay is not None:
             return replay
         preview = await self.preview_formation(
-            user_id, identifier, grade, investments
+            game_user_id, identifier, grade, investments
         )
         assessment = preview.assessment
         if not assessment.can_form:
             raise SectFacilityError("兽宝、灵矿和灵植不足以炼成该阵法")
-        actual = tuple((item.category, item.required) for item in assessment.requirements)
+        actual = tuple(
+            (item.category, item.required) for item in assessment.requirements
+        )
         inventory = await self._asset.plan_inventory_changes(
-            user_id,
+            game_user_id,
             tuple(
                 InventoryAdjustment(item.item_id, item.grade_id, -item.quantity)
                 for item in assessment.materials
             ),
         )
         plan = await self._sect_assets.plan_craft(
-            user_id,
+            game_user_id,
             member.sect_id,
             preview.spirit_stone_cost,
             assessment.materials,
@@ -464,7 +469,7 @@ class SectFacilityService:
             plan.contribution,
         )
         replayed = await self._commit(
-            user_id,
+            game_user_id,
             request_id,
             "宗门炼阵",
             (*inventory.operations, *plan.operations),
@@ -473,37 +478,41 @@ class SectFacilityService:
         return _result(preview.facility, payload, replayed, plan.treasure_activation)
 
     async def _context(
-        self, user_id: str
+        self, game_user_id: str
     ) -> tuple[SectMember, tuple[AssetEntry, ...], int]:
-        member = await self._member_in_cave(user_id)
-        snapshot = await self._asset.snapshot(user_id)
+        member = await self._member_in_cave(game_user_id)
+        snapshot = await self._asset.snapshot(game_user_id)
         entries = tuple(
             item
             for item in snapshot.entries
             if item.category == "基础物品"
             and item.subcategory in {"兽宝", "灵植", "灵矿"}
         )
-        return member, entries, await self._asset.spirit_stone_balance(user_id)
+        return member, entries, await self._asset.spirit_stone_balance(game_user_id)
 
-    async def _member_in_cave(self, user_id: str) -> SectMember:
+    async def _member_in_cave(self, game_user_id: str) -> SectMember:
         self._require_runtime()
-        member = await self._sect.membership(user_id)
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectFacilityError("尚未加入宗门")
         sect = await self._sect.sect(member.sect_id)
-        current = await self._location.current(user_id)
-        if sect is None or current.space_type != "芥子空间" or current.space_id != sect.space_id:
+        current = await self._location.current(game_user_id)
+        if (
+            sect is None
+            or current.space_type != "芥子空间"
+            or current.space_id != sect.space_id
+        ):
             raise SectFacilityError("只有在本宗园区才能使用炼制")
         return member
 
     async def _replay(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         business_type: str,
         request_key: str,
     ) -> SectCraftResult | None:
-        committed = await self._database.committed_transaction(user_id, request_id)
+        committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is None:
             return None
         payload = committed.payload
@@ -521,7 +530,7 @@ class SectFacilityService:
 
     async def _commit(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         business_type: str,
         operations: Sequence[object],
@@ -530,7 +539,7 @@ class SectFacilityService:
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id,
+                    game_user_id,
                     str(request_id or "").strip(),
                     business_type,
                     tuple(operations),
@@ -568,14 +577,21 @@ class SectFacilityService:
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:
-    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or not value or any(not str(item).strip() for item in value):
-        raise JsonDataError(f"{label}必须是非空字符串列表")
+    if (
+        not isinstance(value, Sequence)
+        or isinstance(value, (str, bytes))
+        or not value
+        or any(not str(item).strip() for item in value)
+    ):
+        raise JsonDataError(f"{label }必须是非空字符串列表")
     return tuple(str(item).strip() for item in value)
 
 
 def _positive_map(value: object, label: str) -> dict[str, int]:
     raw = _mapping(value, label)
-    return {str(key): _positive_int(item, f"{label}.{key}") for key, item in raw.items()}
+    return {
+        str(key): _positive_int(item, f"{label }.{key }") for key, item in raw.items()
+    }
 
 
 def _paginate(values: Sequence, page: int, page_size: int) -> tuple[int, int, Sequence]:
@@ -583,7 +599,7 @@ def _paginate(values: Sequence, page: int, page_size: int) -> tuple[int, int, Se
         raise SectFacilityError("页码必须是正整数")
     page_count = max(1, (len(values) + page_size - 1) // page_size)
     if page > page_count:
-        raise SectFacilityError(f"页码超出范围：1至{page_count}")
+        raise SectFacilityError(f"页码超出范围：1至{page_count }")
     start = (page - 1) * page_size
     return page, page_count, values[start : start + page_size]
 

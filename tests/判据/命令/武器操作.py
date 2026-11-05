@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：命令只注册、不提交状态，或转赠只改发送方。
 """
+
 import asyncio
 from types import SimpleNamespace
 
@@ -18,10 +19,12 @@ COVERS = ("game/cmd/",)
 ALWAYS = False
 
 
-def _create(services, user_id: str, name: str) -> None:
+def _create(services, game_user_id: str, name: str) -> None:
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, f"create-{user_id}", name, "男", (15, 17), "")
+            CharacterCreateCommand(
+                game_user_id, f"create-{game_user_id }", name, "男", (15, 17), ""
+            )
         )
     )
 
@@ -58,11 +61,7 @@ def test_weapon_commands_change_state(services, monkeypatch) -> None:
 
     calls.clear()
     context = SimpleNamespace(request_id="cmd-gift")
-    asyncio.run(
-        command.gift_weapon(
-            "cmd-weapon-a", f"命令乙 {uid}", context, None
-        )
-    )
+    asyncio.run(command.gift_weapon("cmd-weapon-a", f"命令乙 {uid }", context, None))
     target = asyncio.run(services.core.character.profile("cmd-weapon-b"))
     assert uid in {value.uid for value in target.weapons}
     assert len(calls) == 1

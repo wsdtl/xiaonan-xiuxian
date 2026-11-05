@@ -7,6 +7,7 @@
 求子请求本身住在非资产日志库（见 store.py）：它只活很短一段时间，过期即失效，
 不进玩家存档、不占角色服务的写入权。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -103,12 +104,14 @@ class HunpeiFeature:
             (self._world.status().initialized, "世界核心"),
         ):
             if not ready:
-                raise RuntimeError(f"{label}必须先于婚配玩法启动")
+                raise RuntimeError(f"{label }必须先于婚配玩法启动")
         rule_block = self._data.dataset("婚配规则")
         body = rule_block.get("婚配")
         if not isinstance(body, Mapping):
             raise RuntimeError("婚配规则数据集缺少「婚配」块")
-        self._copy, self._buttons = load_hunpei_presentation(self._data.dataset("婚配展示"))
+        self._copy, self._buttons = load_hunpei_presentation(
+            self._data.dataset("婚配展示")
+        )
         self._limit = int(body.get("每代胎数上限") or DEFAULT_BIRTH_LIMIT)
         # 两个地点功能各自有配置；生育丹必须同编号、同消耗。
         birth_gate = self._world.feature_config(BIRTH_FUNCTION)
@@ -156,25 +159,29 @@ class HunpeiFeature:
         if not self._initialized:
             raise RuntimeError("婚配玩法微服务尚未初始化")
 
-    async def view(self, user_id: str) -> BirthView:
+    async def view(self, game_user_id: str) -> BirthView:
         """生育前的状态：能不能生、为什么不能。"""
 
         self._require_initialized()
-        active = await self._companion.active(user_id)
+        active = await self._companion.active(game_user_id)
         if active is None:
             return BirthView("", "", False, "没有同行道侣", 0, 0, self._limit)
-        # 道侣的名字与性别都在它的定义里（ActiveCompanion 只存编号与版本号）。
+            # 道侣的名字与性别都在它的定义里（ActiveCompanion 只存编号与版本号）。
         mate_code = str(getattr(active, "companion_id", "") or "")
         mate_name = self._companion.definition(mate_code).name if mate_code else ""
         try:
-            profile = await self._character.profile(user_id)
+            profile = await self._character.profile(game_user_id)
         except CharacterNotFoundError as exc:
             raise HunpeiError("尚未创建人物") from exc
-        snapshot = await self._bloodline.genealogy_snapshot(user_id)
-        value = dict(snapshot.value) if snapshot is not None and isinstance(snapshot.value, Mapping) else {}
+        snapshot = await self._bloodline.genealogy_snapshot(game_user_id)
+        value = (
+            dict(snapshot.value)
+            if snapshot is not None and isinstance(snapshot.value, Mapping)
+            else {}
+        )
         generation = int(value.get("代次") or 0)
         used = int(value.get("胎次") or 0)
-        can, reason = await self._check(user_id, profile.gender, active, used)
+        can, reason = await self._check(game_user_id, profile.gender, active, used)
         return BirthView(
             companion_code=mate_code,
             companion_name=mate_name,
@@ -186,106 +193,118 @@ class HunpeiFeature:
         )
 
     async def _own_ready(
-        self, user_id: str, function: str
+        self, game_user_id: str, function: str
     ) -> tuple[object, dict, int, int, str]:
         """两条路共用的前置：寿元、胎次、生育丹、地点。返回 (档案, 状态值, 代次, 胎次, 拒绝原因)。"""
 
-        profile = await self._character.profile(user_id)
-        snapshot = await self._bloodline.genealogy_snapshot(user_id)
-        value = dict(snapshot.value) if snapshot is not None and isinstance(snapshot.value, Mapping) else {}
+        profile = await self._character.profile(game_user_id)
+        snapshot = await self._bloodline.genealogy_snapshot(game_user_id)
+        value = (
+            dict(snapshot.value)
+            if snapshot is not None and isinstance(snapshot.value, Mapping)
+            else {}
+        )
         generation = int(value.get("代次") or 0)
         used = int(value.get("胎次") or 0)
         if bool(getattr(profile, "lifespan_full", False)):
             return profile, value, generation, used, "你寿元将尽，须先传位"
         if used >= self._limit:
-            return profile, value, generation, used, "本代胎数已满（%d 胎）" % self._limit
+            return (
+                profile,
+                value,
+                generation,
+                used,
+                "本代胎数已满（%d 胎）" % self._limit,
+            )
         if self._medicine_code:
-            stacks = await self._asset.inventory_stacks(user_id, self._medicine_code)
+            stacks = await self._asset.inventory_stacks(
+                game_user_id, self._medicine_code
+            )
             total = sum(int(getattr(stack, "quantity", 0) or 0) for stack in stacks)
             if total < max(1, self._medicine_cost):
                 return profile, value, generation, used, "没有生育丹"
         if function:
-            functions = await self._functions_at(user_id)
+            functions = await self._functions_at(game_user_id)
             if function not in functions:
                 return profile, value, generation, used, "须在%s" % LOCATION_LABEL
         return profile, value, generation, used, ""
 
-    async def _functions_at(self, user_id: str) -> tuple[str, ...]:
+    async def _functions_at(self, game_user_id: str) -> tuple[str, ...]:
         """目标玩家所在地点开放的正式功能；洞天/非地表不供应。"""
 
-        current = await self._location.current(user_id)
+        current = await self._location.current(game_user_id)
         if current.space_type != "地表":
             return ()
         return tuple(
             self._world.locate(LocationQuery(xy=current.xy)).available_functions
         )
 
-    async def _hospital_ready(self, user_id: str) -> str:
+    async def _hospital_ready(self, game_user_id: str) -> str:
         """求子的另一方：只需要站在妇产科医院；生育丹由求方出。"""
 
-        functions = await self._functions_at(user_id)
+        functions = await self._functions_at(game_user_id)
         if ASK_FUNCTION not in functions:
             return "须在%s" % LOCATION_LABEL
         return ""
 
-    async def _check(self, user_id: str, gender: str, active: object, used: int) -> tuple[bool, str]:
+    async def _check(
+        self, game_user_id: str, gender: str, active: object, used: int
+    ) -> tuple[bool, str]:
         """规则里的六条条件，逐条落实（道侣那一路）。"""
 
         # 寿元、胎次、生育丹、地点：与求子共用同一段前置。
-        _, _, _, _, reason = await self._own_ready(user_id, BIRTH_FUNCTION)
+        _, _, _, _, reason = await self._own_ready(game_user_id, BIRTH_FUNCTION)
         if reason:
             return False, reason
-        # 道侣的性别要从它的定义里取：ActiveCompanion 只存道侣编号与版本号。
+            # 道侣的性别要从它的定义里取：ActiveCompanion 只存道侣编号与版本号。
         mate_id = str(getattr(active, "companion_id", "") or "")
         if mate_id and gender:
             mate_gender = str(self._companion.definition(mate_id).gender or "")
             if mate_gender and gender == mate_gender:
                 return False, "双方并非异性"
-        # 道侣寿元将尽：血脉失效，也不能再生养（补救的路是夺元重置）。
-        if mate_id and await self._companion.lifespan_full(user_id, mate_id):
+                # 道侣寿元将尽：血脉失效，也不能再生养（补救的路是夺元重置）。
+        if mate_id and await self._companion.lifespan_full(game_user_id, mate_id):
             return False, "道侣寿元将尽"
         return True, ""
 
-    async def _nearby_player(
-        self, user_id: str, wanted: str
-    ) -> object | None:
+    async def _nearby_player(self, game_user_id: str, wanted: str) -> object | None:
         """附近可见玩家里按名字或编号找一位；本地修士不是求子目标，不参与。"""
 
-        candidates = await self._location.nearby_players(user_id)
-        ids = tuple(value.user_id for value in candidates.values)
+        candidates = await self._location.nearby_players(game_user_id)
+        ids = tuple(value.game_user_id for value in candidates.values)
         if not ids:
             return None
         profiles, states = await asyncio.gather(
             self._character.public_profiles(ids),
             self._player_state.public_many(ids),
         )
-        state_by_user = {state.user_id: state for state in states}
+        state_by_user = {state.game_user_id: state for state in states}
         for profile in profiles:
-            state = state_by_user.get(profile.user_id)
+            state = state_by_user.get(profile.game_user_id)
             if state is None or not state.appears_nearby:
                 continue
-            if wanted in (profile.name, profile.user_id):
+            if wanted in (profile.name, profile.game_user_id):
                 return profile
         return None
 
-    async def ask(self, user_id: str, target_query: str) -> BirthAsk:
+    async def ask(self, game_user_id: str, target_query: str) -> BirthAsk:
         """向附近一位异性玩家发出求子请求（异步：等对方回应）。"""
 
         self._require_initialized()
-        profile, _, _, _, reason = await self._own_ready(user_id, ASK_FUNCTION)
+        profile, _, _, _, reason = await self._own_ready(game_user_id, ASK_FUNCTION)
         if reason:
             raise BirthDeniedError(reason)
         wanted = str(target_query or "").strip()
         if not wanted:
             raise HunpeiError("求子要写对方的名字")
-        person = await self._nearby_player(user_id, wanted)
+        person = await self._nearby_player(game_user_id, wanted)
         if person is None:
             raise HunpeiError("附近没有这位修士")
-        target_id = str(getattr(person, "user_id", "") or "")
+        target_id = str(getattr(person, "game_user_id", "") or "")
         target_name = str(getattr(person, "name", "") or "")
         if not target_id:
             raise HunpeiError("附近没有这位修士")
-        if target_id == user_id:
+        if target_id == game_user_id:
             raise HunpeiError("不能向自己求子")
         target_reason = await self._hospital_ready(target_id)
         if target_reason:
@@ -294,12 +313,12 @@ class HunpeiFeature:
         own_gender = str(getattr(profile, "gender", "") or "")
         if not own_gender or not target_gender or own_gender == target_gender:
             raise BirthDeniedError("求子必须一男一女")
-        if self._requests.open_from(user_id) is not None:
+        if self._requests.open_from(game_user_id) is not None:
             raise HunpeiError("你已有一条求子请求还没被回应")
-        request_id = "求子:%s:%d" % (user_id, int(self._now() * 1000))
+        request_id = "求子:%s:%d" % (game_user_id, int(self._now() * 1000))
         row = self._requests.create(
             request_id=request_id,
-            asker_id=user_id,
+            asker_id=game_user_id,
             asker_name=str(getattr(profile, "name", "") or ""),
             target_id=target_id,
             target_name=target_name,
@@ -312,11 +331,11 @@ class HunpeiFeature:
             expires_at=row.expires_at,
         )
 
-    async def pending(self, user_id: str) -> tuple[BirthRequestView, ...]:
+    async def pending(self, game_user_id: str) -> tuple[BirthRequestView, ...]:
         """别人发给我的、还没回应的求子请求。"""
 
         self._require_initialized()
-        rows = self._requests.open_for(user_id)
+        rows = self._requests.open_for(game_user_id)
         return tuple(
             BirthRequestView(
                 request_id=row.request_id,
@@ -328,7 +347,9 @@ class HunpeiFeature:
             for row in rows
         )
 
-    async def respond(self, user_id: str, request_query: str, agree: bool) -> BirthRespond:
+    async def respond(
+        self, game_user_id: str, request_query: str, agree: bool
+    ) -> BirthRespond:
         """回应一条求子请求：同意就当场结算，孩子归求方。"""
 
         self._require_initialized()
@@ -336,11 +357,11 @@ class HunpeiFeature:
         row = (
             self._requests.find(wanted)
             if wanted
-            else self._requests.latest_open_for(user_id)
+            else self._requests.latest_open_for(game_user_id)
         )
         if row is None:
             raise HunpeiError("没有待处理的求子请求")
-        if row.target_id != user_id:
+        if row.target_id != game_user_id:
             raise HunpeiError("这条求子请求不是发给你的")
         if row.expires_at <= self._now():
             raise HunpeiError("这份求子请求已经过期")
@@ -360,7 +381,7 @@ class HunpeiFeature:
         _, _, _, _, asker_reason = await self._own_ready(row.asker_id, ASK_FUNCTION)
         if asker_reason:
             raise BirthDeniedError("求方现在不能求子：%s" % asker_reason)
-        target_reason = await self._hospital_ready(user_id)
+        target_reason = await self._hospital_ready(game_user_id)
         if target_reason:
             raise BirthDeniedError("你这边现在不能求子：%s" % target_reason)
         if not self._requests.mark(row.request_id, DONE):
@@ -374,10 +395,14 @@ class HunpeiFeature:
             result=result,
         )
 
-    async def _deliver(self, asker_id: str, target_id: str, request_id: str) -> BirthResult:
+    async def _deliver(
+        self, asker_id: str, target_id: str, request_id: str
+    ) -> BirthResult:
         """求子的结算：用双方 DNA 生一个孩子，记进**求方**族谱。"""
 
-        profile, value, generation, used, reason = await self._own_ready(asker_id, ASK_FUNCTION)
+        profile, value, generation, used, reason = await self._own_ready(
+            asker_id, ASK_FUNCTION
+        )
         if reason:
             raise BirthDeniedError("求方现在不能生育：%s" % reason)
         target_reason = await self._hospital_ready(target_id)
@@ -411,19 +436,25 @@ class HunpeiFeature:
         )
         snapshot = await self._bloodline.genealogy_snapshot(asker_id)
         rows = value.get("族谱")
-        rows = [dict(r) for r in rows if isinstance(r, Mapping)] if isinstance(rows, Sequence) and not isinstance(rows, (str, bytes)) else []
-        rows.append({
-            "编号": code,
-            "族谱名": newborn.name,
-            "玩家名": "",
-            "性别": sex,
-            "种族": newborn.race,
-            "代次": generation,
-            "父编号": father_id,
-            "母编号": mother_id,
-            "DNA": child_dna,
-            "已传位": False,
-        })
+        rows = (
+            [dict(r) for r in rows if isinstance(r, Mapping)]
+            if isinstance(rows, Sequence) and not isinstance(rows, (str, bytes))
+            else []
+        )
+        rows.append(
+            {
+                "编号": code,
+                "族谱名": newborn.name,
+                "玩家名": "",
+                "性别": sex,
+                "种族": newborn.race,
+                "代次": generation,
+                "父编号": father_id,
+                "母编号": mother_id,
+                "DNA": child_dna,
+                "已传位": False,
+            }
+        )
         value["族谱"] = rows
         value["胎次"] = used + 1
         value.setdefault("代次", generation)
@@ -438,7 +469,7 @@ class HunpeiFeature:
         )
         await self._database.commit(
             TransactionCommand(
-                user_id=asker_id,
+                game_user_id=asker_id,
                 request_id="求子:%s" % request_id,
                 business_type="婚配求子",
                 operations=(
@@ -449,7 +480,12 @@ class HunpeiFeature:
                     ),
                     *tuple(medicine_plan.operations),
                 ),
-                payload={"新生儿": code, "DNA": child_dna, "胎次": value["胎次"], "求子请求": request_id},
+                payload={
+                    "新生儿": code,
+                    "DNA": child_dna,
+                    "胎次": value["胎次"],
+                    "求子请求": request_id,
+                },
             )
         )
         return BirthResult(
@@ -463,15 +499,15 @@ class HunpeiFeature:
             medicine_name="",
         )
 
-    async def birth(self, user_id: str) -> BirthResult:
+    async def birth(self, game_user_id: str) -> BirthResult:
         """生育：消耗生育丹、生成新生儿、入族谱（对象是当前同行道侣）。"""
 
         self._require_initialized()
-        state = await self.view(user_id)
+        state = await self.view(game_user_id)
         if not state.can_birth:
             raise BirthDeniedError(state.reason)
-        own_profile = await self._character.profile(user_id)
-        own_dna = await self._bloodline.ensure_dna(user_id, own_profile.gender)
+        own_profile = await self._character.profile(game_user_id)
+        own_dna = await self._bloodline.ensure_dna(game_user_id, own_profile.gender)
         companion_definition = self._companion.definition(state.companion_code)
         mother_dna = await self.companion_dna(state.companion_code)
         sex = "女" if self._random.random() < 0.5 else "男"
@@ -487,29 +523,39 @@ class HunpeiFeature:
             bloodlines=self._bloodline.bloodlines(child_dna),
             generation=generation,
         )
-        snapshot = await self._bloodline.genealogy_snapshot(user_id)
-        value = dict(snapshot.value) if snapshot is not None and isinstance(snapshot.value, Mapping) else {}
+        snapshot = await self._bloodline.genealogy_snapshot(game_user_id)
+        value = (
+            dict(snapshot.value)
+            if snapshot is not None and isinstance(snapshot.value, Mapping)
+            else {}
+        )
         rows = value.get("族谱")
-        rows = [dict(r) for r in rows if isinstance(r, Mapping)] if isinstance(rows, Sequence) and not isinstance(rows, (str, bytes)) else []
-        rows.append({
-            "编号": code,
-            "族谱名": newborn.name,
-            "玩家名": "",
-            "性别": sex,
-            "种族": newborn.race,
-            "代次": generation,
-            "父编号": "",
-            "母编号": state.companion_code,
-            "DNA": child_dna,
-            "已传位": False,
-        })
+        rows = (
+            [dict(r) for r in rows if isinstance(r, Mapping)]
+            if isinstance(rows, Sequence) and not isinstance(rows, (str, bytes))
+            else []
+        )
+        rows.append(
+            {
+                "编号": code,
+                "族谱名": newborn.name,
+                "玩家名": "",
+                "性别": sex,
+                "种族": newborn.race,
+                "代次": generation,
+                "父编号": "",
+                "母编号": state.companion_code,
+                "DNA": child_dna,
+                "已传位": False,
+            }
+        )
         value["族谱"] = rows
         value["胎次"] = state.births_this_generation + 1
         value.setdefault("代次", generation)
         value.setdefault("DNA", own_dna)
         # 正式扣丹：与族谱写在同一次事务里，要么都成、要么都不成。
         medicine_plan = await self._asset.plan_inventory_changes(
-            user_id,
+            game_user_id,
             (
                 InventoryAdjustment(
                     self._medicine_code, "01", -max(1, self._medicine_cost)
@@ -518,12 +564,12 @@ class HunpeiFeature:
         )
         await self._database.commit(
             TransactionCommand(
-                user_id=user_id,
-                request_id="生育:%s:%d" % (user_id, len(rows)),
+                game_user_id=game_user_id,
+                request_id="生育:%s:%d" % (game_user_id, len(rows)),
                 business_type="婚配生育",
                 operations=(
                     self._bloodline.genealogy_mutation(
-                        user_id,
+                        game_user_id,
                         value,
                         snapshot.version if snapshot is not None else 0,
                     ),
@@ -548,7 +594,7 @@ class HunpeiFeature:
 
         if not companion_code:
             return "000000000000"
-        # 道侣的性别是实体定义，不是随机数；DNA 的 G6 必须服从实例性别。
+            # 道侣的性别是实体定义，不是随机数；DNA 的 G6 必须服从实例性别。
         gender = self._companion.definition(companion_code).gender
         dna, mutation = await self._bloodline.companion_dna_mutation(
             companion_code, gender
@@ -556,7 +602,7 @@ class HunpeiFeature:
         if mutation is not None:
             await self._database.commit(
                 TransactionCommand(
-                    user_id=companion_code,
+                    game_user_id=companion_code,
                     request_id="定道侣DNA:%s" % companion_code,
                     business_type="血脉定道侣DNA",
                     operations=(mutation,),

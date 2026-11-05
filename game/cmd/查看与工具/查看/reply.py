@@ -42,12 +42,11 @@ def inspection(
     if result.detail is None and result.candidates:
         reply = (
             M.document()
-
             .section("名称不唯一", icon="game.pin_doc")
             .line(
                 M.status("需要选择", tone="warning"),
                 _normalize_brackets(
-                    f" “{result.query}”对应多项资料，请选择编号查看。"
+                    f" “{result .query }”对应多项资料，请选择编号查看。"
                 ),
             )
             .section("候选")
@@ -57,12 +56,12 @@ def inspection(
                 index,
                 M.command(
                     M.text(
-                        f"{candidate.section} · {candidate.name}",
+                        f"{candidate .section } · {candidate .name }",
                         tone=_category_tone(candidate.section),
                     ),
-                    f"查看 {candidate.item_id}",
+                    f"查看 {candidate .item_id }",
                 ),
-                f" · {candidate.item_id}",
+                f" · {candidate .item_id }",
             )
         return reply.build()
     if result.detail is None:
@@ -71,7 +70,7 @@ def inspection(
             .section("查看失败", icon="game.pin_doc")
             .line(
                 M.status("未找到", tone="danger"),
-                _normalize_brackets(f" “{result.query}”没有对应资料。"),
+                _normalize_brackets(f" “{result .query }”没有对应资料。"),
             )
             .small("请检查编号或完整名称是否正确。")
             .build()
@@ -100,11 +99,11 @@ def inspection(
         for preview in previews:
             reply.section("丹效", icon=icon)
             if flavor:
-                reply.line(f"说明：{flavor}")
+                reply.line(f"说明：{flavor }")
             if not detail.fields.get("无品级"):
-                label = f"品级：{preview.name}"
+                label = f"品级：{preview .name }"
                 if preview.quantity:
-                    label += f" · 持有 {preview.quantity}"
+                    label += f" · 持有 {preview .quantity }"
                 reply.line(label)
             effect = preview.fields.get("使用效果")
             lines = list(preview.rendered)
@@ -123,11 +122,11 @@ def inspection(
                     ]
                     lines.insert(
                         0,
-                        f"用途：{kind}上限的{_compact_number(percent)}%",
+                        f"用途：{kind }上限的{_compact_number (percent )}%",
                     )
             for line in lines:
                 if purpose_text and line.startswith("用途："):
-                    line = f"用途：{purpose_text}"
+                    line = f"用途：{purpose_text }"
                 reply.line(_normalize_brackets(line))
             if isinstance(effect, Mapping):
                 permanent = effect.get("永久属性")
@@ -135,19 +134,19 @@ def inspection(
                     reply.line(
                         "永久属性："
                         + "、".join(
-                            f"{key}+{_compact_number(value)}"
+                            f"{key }+{_compact_number (value )}"
                             for key, value in permanent.items()
                         )
                     )
             if result.use_location:
-                reply.line(_linked_line(f"使用地点：{result.use_location}", detail))
+                reply.line(_linked_line(f"使用地点：{result .use_location }", detail))
     elif previews and detail.section in {"功法", "真意", "器律"}:
         for preview in previews:
             scaled = replace(detail, fields=MappingProxyType(preview.fields))
             lines = _build_description_lines(scaled, preview.rendered)
             groups = _card_groups(lines, detail.section)
-            reply.section(f"{detail.section}：{detail.name}", icon=icon)
-            reply.line(f"品级：{preview.name} · 能力 ×{preview.multiplier:g}")
+            reply.section(f"{detail .section }：{detail .name }", icon=icon)
+            reply.line(f"品级：{preview .name } · 能力 ×{preview .multiplier :g}")
             for line in groups[0]:
                 reply.line(_normalize_brackets(line))
             for title, body in groups[1]:
@@ -156,18 +155,18 @@ def inspection(
                     reply.line(_normalize_brackets(line))
     elif previews and detail.section == "阵法":
         for preview in previews:
-            reply.section(f"阵势：{preview.name}", icon=icon)
+            reply.section(f"阵势：{preview .name }", icon=icon)
             reply.line(
                 "持有：未持有"
                 if not preview.quantity
-                else f"持有：{preview.quantity} 个"
+                else f"持有：{preview .quantity } 个"
             )
             monitor = detail.fields.get("宏观监测")
             if isinstance(monitor, Sequence) and not isinstance(monitor, (str, bytes)):
                 reply.line("监测：" + "、".join(map(str, monitor)))
             core = detail.fields.get("阵法核心")
             if core:
-                reply.line(f"核心：{core}")
+                reply.line(f"核心：{core }")
             for line in preview.extra_lines:
                 reply.line(_normalize_brackets(line))
     else:
@@ -183,7 +182,7 @@ def inspection(
         if lines:
             detail_title = _detail_title(detail.category)
             if detail.section in {"功法", "真意", "器律"}:
-                detail_title = f"{detail.section}：{detail.name}"
+                detail_title = f"{detail .section }：{detail .name }"
             reply.section(detail_title, icon=icon)
             for line in lines:
                 linked = _linked_line(line, detail)
@@ -217,7 +216,7 @@ def _append_baike(reply, base_url: str, item_id: str) -> None:
 
     if not base_url or not item_id:
         return
-    url = f"{base_url}?q={item_id}"
+    url = f"{base_url }?q={item_id }"
     reply.action(Action("baike.open", "打开百科", url, behavior="link"))
 
 
@@ -225,7 +224,7 @@ def _compact_number(value: object) -> str:
     if isinstance(value, bool):
         return str(value)
     if isinstance(value, (int, float)):
-        return str(int(value)) if float(value).is_integer() else f"{float(value):g}"
+        return str(int(value)) if float(value).is_integer() else f"{float (value ):g}"
     return str(value)
 
 
@@ -234,7 +233,7 @@ def _card_heading(line: str, section: str) -> str | None:
 
     for prefix, icon in (("主动：", "⚔️"), ("被动：", "🛡️"), ("常驻：", "♾️")):
         if line.startswith(prefix):
-            return f"{icon} {section}{prefix[:-1]}能力："
+            return f"{icon } {section }{prefix [:-1 ]}能力："
     return None
 
 
@@ -263,23 +262,23 @@ def _linked_line(line: str, detail) -> tuple | None:
     if section == "丹药" and line.startswith("使用地点："):
         value = line.removeprefix("使用地点：").strip()
         if value:
-            return M.text("使用地点：") + (M.command(value, f"去 {value}"),)
+            return M.text("使用地点：") + (M.command(value, f"去 {value }"),)
     if section == "敌人" and line.startswith("种族："):
         value = line.removeprefix("种族：").strip()
         if value:
-            return M.text("种族：") + (M.command(value, f"查看 {value}"),)
+            return M.text("种族：") + (M.command(value, f"查看 {value }"),)
     if section == "敌人" and line.startswith("构筑："):
         value = line.removeprefix("构筑：").strip()
         if value:
-            return M.text("构筑：") + (M.command(value, f"查看 {value}"),)
+            return M.text("构筑：") + (M.command(value, f"查看 {value }"),)
     if section == "境界" and line.startswith("下一境界："):
         value = line.removeprefix("下一境界：").strip()
         if value:
-            return M.text("下一境界：") + (M.command(value, f"查看 {value}"),)
+            return M.text("下一境界：") + (M.command(value, f"查看 {value }"),)
     if section in {"构筑", "敌人"} and line.startswith("建议种族："):
         value = line.removeprefix("建议种族：").strip()
         if value:
-            return M.text("建议种族：") + (M.command(value, f"查看 {value}"),)
+            return M.text("建议种族：") + (M.command(value, f"查看 {value }"),)
     if section in {"构筑", "敌人"} and line.startswith(("功法（", "真意（")):
         head, _, tail = line.partition("：")
         names = [name for name in tail.split("、") if name]
@@ -288,14 +287,12 @@ def _linked_line(line: str, detail) -> tuple | None:
             for index, name in enumerate(names):
                 if index:
                     content += M.text("、")
-                content += (M.command(name, f"查看 {name}"),)
+                content += (M.command(name, f"查看 {name }"),)
             return content
     return None
 
 
-_GRADE_SECTIONS = frozenset(
-    {"丹药", "基础物品", "功法", "真意", "器律", "阵法"}
-)
+_GRADE_SECTIONS = frozenset({"丹药", "基础物品", "功法", "真意", "器律", "阵法"})
 
 
 def _with_held_grade(
@@ -315,10 +312,10 @@ def _with_held_grade(
         if not grades:
             return ("品级：未持有",) + lines
         names = "、".join(item.name.removesuffix("品") for item in grades)
-        return (f"品级：持有 {names}",) + lines
+        return (f"品级：持有 {names }",) + lines
     if not grades:
         return ("品级：黄品",) + lines
-    head = tuple(f"品级：{item.name}" for item in grades)
+    head = tuple(f"品级：{item .name }" for item in grades)
     return head + lines
 
 
@@ -382,6 +379,7 @@ def _category_tone(category: str) -> str:
         "伤势": "danger",
     }.get(category, "emphasis")
 
+
 def companion(
     copy: PositionCopy,
     view: CompanionView,
@@ -402,7 +400,7 @@ def cultivator(
 
     builder = M.document()
     builder.section(copy.cultivator_view, icon=copy.cultivator_icon).line(
-        M.command(profile.name, f"查看 {profile.user_id}"),
+        M.command(profile.name, f"查看 {profile .game_user_id }"),
         " · ",
         copy.cultivator_summary.format_map(
             {

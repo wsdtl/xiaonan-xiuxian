@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：开始能过、结算报错，或用户结果丢失。
 """
+
 import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
@@ -17,20 +18,22 @@ ALWAYS = False
 
 
 def test_exploration_start_and_settle(services) -> None:
-    user_id = "explore-full"
+    game_user_id = "explore-full"
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, "create-explore", "探险甲", "男", (15, 17), "")
+            CharacterCreateCommand(
+                game_user_id, "create-explore", "探险甲", "男", (15, 17), ""
+            )
         )
     )
     started = asyncio.run(
         services.core.exploration.start(
-            ExplorationStartCommand(user_id, "start-explore", (user_id,))
+            ExplorationStartCommand(game_user_id, "start-explore", (game_user_id,))
         )
     )
     settled = asyncio.run(
         services.core.exploration.settle(
-            user_id, "settle-explore", now=started.ends_at
+            game_user_id, "settle-explore", now=started.ends_at
         )
     )
     assert settled.battle_count == started.battle_count

@@ -39,17 +39,17 @@ from typing import Any
         },
     },
 )
-async def sect_command(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def sect_command(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     services = current_game_services()
     feature = services.features.zongmen
     if str(message or "").strip().split()[:1] == ["解散"]:
         await services.features.jiezhi.evict_own_sect(
-            user_id, f"{message_context.request_id}:evict"
+            game_user_id, f"{message_context .request_id }:evict"
         )
     try:
-        entry = await feature.enter(
-            user_id, message_context.request_id, message
-        )
+        entry = await feature.enter(game_user_id, message_context.request_id, message)
     except SectFeatureError as exc:
         await send_game_reply(reply.error(feature.copy(), exc.code), title="宗门")
         return
@@ -59,7 +59,7 @@ async def sect_command(user_id: str, message: str, message_context: MessageConte
             title="宗门",
         )
     elif entry.kind == "page" and entry.page is not None:
-        title = f"宗门 {entry.page.name}" if entry.page.name else "宗门"
+        title = f"宗门 {entry .page .name }" if entry.page.name else "宗门"
         await send_game_reply(
             reply.page(
                 feature.copy(), entry.page, feature.page_actions(entry.page.page)
@@ -72,22 +72,20 @@ async def sect_command(user_id: str, message: str, message_context: MessageConte
             space = current_game_services().features.jiezhi
             try:
                 entered = await space.enter(
-                    user_id, f"{message_context.request_id}:space"
+                    game_user_id, f"{message_context .request_id }:space"
                 )
-                view = await space.view(user_id)
+                view = await space.view(game_user_id)
             except JiezhiError:
                 pass
             else:
                 await send_game_reply(
                     space_reply.entered(space, entered), title="创建宗门"
                 )
-                await send_game_reply(
-                    space_reply.plaza(space, view), title="宗门广场"
-                )
+                await send_game_reply(space_reply.plaza(space, view), title="宗门广场")
                 return
-        title = f"宗门 {operation.action}"
+        title = f"宗门 {operation .action }"
         if operation.target_name:
-            title += f" {operation.target_name}"
+            title += f" {operation .target_name }"
         await send_game_reply(
             reply.operation(
                 feature.copy(),
@@ -98,12 +96,12 @@ async def sect_command(user_id: str, message: str, message_context: MessageConte
         )
 
 
-async def _space_enter(user_id: str, message_context: MessageContext) -> None:
+async def _space_enter(game_user_id: str, message_context: MessageContext) -> None:
     services = current_game_services()
     feature = services.features.jiezhi
     try:
-        result = await feature.enter(user_id, message_context.request_id)
-        view = await feature.view(user_id)
+        result = await feature.enter(game_user_id, message_context.request_id)
+        view = await feature.view(game_user_id)
     except JiezhiError as exc:
         await send_game_reply(
             M.document()
@@ -135,16 +133,16 @@ async def _space_enter(user_id: str, message_context: MessageContext) -> None:
     },
 )
 async def enter_sect_space(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
 ) -> None:
-    await _space_enter(user_id, message_context)
+    await _space_enter(game_user_id, message_context)
 
 
-async def _space_leave(user_id: str, message_context: MessageContext) -> None:
+async def _space_leave(game_user_id: str, message_context: MessageContext) -> None:
     services = current_game_services()
     feature = services.features.jiezhi
     try:
-        result = await feature.leave(user_id, message_context.request_id)
+        result = await feature.leave(game_user_id, message_context.request_id)
     except JiezhiError as exc:
         await send_game_reply(
             M.document()
@@ -175,9 +173,9 @@ async def _space_leave(user_id: str, message_context: MessageContext) -> None:
     },
 )
 async def leave_sect_space(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
 ) -> None:
-    await _space_leave(user_id, message_context)
+    await _space_leave(game_user_id, message_context)
 
 
 @GameCommand.command(
@@ -196,12 +194,12 @@ async def leave_sect_space(
     },
 )
 async def join_sect(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
 ) -> None:
     services = current_game_services()
     feature = services.features.zongmen
     space = services.features.jiezhi
-    if not await space.can_join_sect_alone(user_id):
+    if not await space.can_join_sect_alone(game_user_id):
         await send_game_reply(
             M.document()
             .section("加入宗门", icon="game.seed")
@@ -211,16 +209,20 @@ async def join_sect(
         )
         return
     try:
-        result = await feature.accept(user_id, message_context.request_id)
+        result = await feature.accept(game_user_id, message_context.request_id)
     except SectFeatureError as exc:
         await send_game_reply(reply.error(feature.copy(), exc.code), title="加入宗门")
         return
     try:
-        entered = await space.enter(user_id, f"{message_context.request_id}:space")
-        view = await space.view(user_id)
+        entered = await space.enter(
+            game_user_id, f"{message_context .request_id }:space"
+        )
+        view = await space.view(game_user_id)
     except JiezhiError as exc:
         await send_game_reply(
-            reply.operation(feature.copy(), result, feature.page_actions(result.page.page)),
+            reply.operation(
+                feature.copy(), result, feature.page_actions(result.page.page)
+            ),
             title="加入宗门",
         )
         return
@@ -246,15 +248,15 @@ async def join_sect(
     },
 )
 async def quit_sect(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
 ) -> None:
     feature = current_game_services().features.zongmen
     space = current_game_services().features.jiezhi
     try:
-        current = await space.current(user_id)
+        current = await space.current(game_user_id)
         if current.space_type != "地表":
-            await space.leave(user_id, f"{message_context.request_id}:space")
-        result = await feature.leave(user_id, message_context.request_id)
+            await space.leave(game_user_id, f"{message_context .request_id }:space")
+        result = await feature.leave(game_user_id, message_context.request_id)
     except (SectFeatureError, JiezhiError) as exc:
         code = exc.code if isinstance(exc, SectFeatureError) else str(exc)
         await send_game_reply(reply.error(feature.copy(), code), title="退出宗门")

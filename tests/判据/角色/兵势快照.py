@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：兵势只写在武器定义，战斗快照读不到。
 """
+
 import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
@@ -18,15 +19,17 @@ ALWAYS = False
 
 
 def test_bingshi_enters_snapshot(services) -> None:
-    user_id = "bingshi-snapshot"
+    game_user_id = "bingshi-snapshot"
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, "create-bingshi", "兵势甲", "男", (15, 17), "")
+            CharacterCreateCommand(
+                game_user_id, "create-bingshi", "兵势甲", "男", (15, 17), ""
+            )
         )
     )
-    profile = asyncio.run(services.core.character.profile(user_id))
+    profile = asyncio.run(services.core.character.profile(game_user_id))
     assert profile.weapon.bingshi
-    spec = asyncio.run(services.core.character.combatant(user_id))
+    spec = asyncio.run(services.core.character.combatant(game_user_id))
     assert any(status.name.startswith("兵势") for status in spec.prepared_statuses)
     target = CombatantSpec(
         id="bingshi-snapshot-target",
@@ -56,33 +59,31 @@ def test_bingshi_enters_snapshot(services) -> None:
         )
     )
     assert any(
-        status.name.startswith("兵势")
-        for status in result.left_results[0].statuses
+        status.name.startswith("兵势") for status in result.left_results[0].statuses
     )
     before = profile.weapon.bingshi
     uids, mutation, _ = asyncio.run(
         services.core.character.plan_weapon_batch(
-            user_id, (("710002", "凡器", 1),)
+            game_user_id, (("710002", "凡器", 1),)
         )
     )
     asyncio.run(
         services.core.database.commit(
-            TransactionCommand(user_id, "swap-weapon", "测试换武器", (mutation,), {})
+            TransactionCommand(
+                game_user_id, "swap-weapon", "测试换武器", (mutation,), {}
+            )
         )
     )
     equip = asyncio.run(
-        services.core.character.plan_weapon_equip(user_id, weapon_uid=uids[0])
+        services.core.character.plan_weapon_equip(game_user_id, weapon_uid=uids[0])
     )
     asyncio.run(
         services.core.database.commit(
-            TransactionCommand(user_id, "swap-equip", "测试换武器", (equip,), {})
+            TransactionCommand(game_user_id, "swap-equip", "测试换武器", (equip,), {})
         )
     )
-    swapped = asyncio.run(services.core.character.profile(user_id))
+    swapped = asyncio.run(services.core.character.profile(game_user_id))
     assert swapped.weapon.name == "青锋剑"
     assert swapped.weapon.bingshi != before
-    swapped_spec = asyncio.run(services.core.character.combatant(user_id))
-    assert any(
-        "青锋剑" in status.name
-        for status in swapped_spec.prepared_statuses
-    )
+    swapped_spec = asyncio.run(services.core.character.combatant(game_user_id))
+    assert any("青锋剑" in status.name for status in swapped_spec.prepared_statuses)

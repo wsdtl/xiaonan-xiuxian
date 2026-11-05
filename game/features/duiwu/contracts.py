@@ -28,7 +28,7 @@ class TeamAction:
 
 @dataclass(frozen=True)
 class TeamMemberView:
-    user_id: str
+    game_user_id: str
     name: str
     role: str
 

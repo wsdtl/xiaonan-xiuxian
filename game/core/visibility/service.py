@@ -40,9 +40,9 @@ class VisibilityService:
     def status(self) -> bool:
         return self._initialized
 
-    async def is_public(self, user_id: str) -> bool:
+    async def is_public(self, game_user_id: str) -> bool:
         self._require_initialized()
-        record = await self._database.get_shared_entity(ENTITY, user_id)
+        record = await self._database.get_shared_entity(ENTITY, game_user_id)
         return bool(record is not None and dict(record.value).get("公开"))
 
     async def scopes(self) -> list[VisibilityScope]:
@@ -50,38 +50,44 @@ class VisibilityService:
 
         self._require_initialized()
         records = await self._database.list_shared_entities(ENTITY)
-        ids = tuple(record.entity_id for record in records if dict(record.value).get("公开"))
+        ids = tuple(
+            record.entity_id for record in records if dict(record.value).get("公开")
+        )
         if not ids:
             return []
         profiles = await self._character.public_profiles(ids)
-        return [VisibilityScope(profile.user_id, profile.name) for profile in profiles]
+        return [
+            VisibilityScope(profile.game_user_id, profile.name) for profile in profiles
+        ]
 
-    async def set_public(self, user_id: str, request_id: str, enabled: bool) -> bool:
+    async def set_public(
+        self, game_user_id: str, request_id: str, enabled: bool
+    ) -> bool:
         """开或关；两个命令各管一头，所以收的是明确目标状态。"""
 
         self._require_initialized()
-        committed = await self._database.committed_transaction(user_id, request_id)
+        committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
             if committed.receipt.business_type != BUSINESS:
                 raise VisibilityConflictError("请求编号已经用于其他操作")
             return bool(committed.payload.get("公开"))
         try:
-            await self._character.profile(user_id)
+            await self._character.profile(game_user_id)
         except CharacterNotFoundError as exc:
             raise VisibilityError("尚未创建人物") from exc
-        record = await self._database.get_shared_entity(ENTITY, user_id)
+        record = await self._database.get_shared_entity(ENTITY, game_user_id)
         current = bool(record is not None and dict(record.value).get("公开"))
         if current == enabled:
             return enabled
         command = TransactionCommand(
-            user_id,
+            game_user_id,
             request_id,
             BUSINESS,
             (
                 SharedEntityMutation(
                     ENTITY,
-                    user_id,
-                    {"名称": user_id, "公开": enabled},
+                    game_user_id,
+                    {"名称": game_user_id, "公开": enabled},
                     0 if record is None else record.version,
                 ),
             ),
@@ -90,7 +96,9 @@ class VisibilityService:
         try:
             await self._database.commit(command)
         except (StateConflictError, IdempotencyConflictError) as exc:
-            replay = await self._database.committed_transaction(user_id, request_id)
+            replay = await self._database.committed_transaction(
+                game_user_id, request_id
+            )
             if replay is not None:
                 return bool(replay.payload.get("公开"))
             raise VisibilityError("开关状态已经变化，请重试") from exc

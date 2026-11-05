@@ -39,13 +39,17 @@ from typing import Any
         },
     },
 )
-async def create_character(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def create_character(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     try:
-        result = await current_game_services().features.chuangjian_renwu.create_from_text(
-            user_id,
-            message_context.request_id,
-            message,
-            default_name=message_context.sender_name,
+        result = (
+            await current_game_services().features.chuangjian_renwu.create_from_text(
+                game_user_id,
+                message_context.request_id,
+                message,
+                default_name=message_context.sender_name,
+            )
         )
     except CreateCharacterFormatError:
         await send_game_reply(reply.invalid_create_format(), title="创建人物")
@@ -58,7 +62,7 @@ async def create_character(user_id: str, message: str, message_context: MessageC
         return
     await send_game_reply(
         reply.created(result, result.altitude_unit),
-        title=f"创建人物 {result.name}",
+        title=f"创建人物 {result .name }",
     )
 
 
@@ -76,14 +80,16 @@ async def create_character(user_id: str, message: str, message_context: MessageC
         },
     },
 )
-async def show_character(user_id: str, manager: Any) -> None:
+async def show_character(game_user_id: str, manager: Any) -> None:
     try:
-        result = await current_game_services().features.chakan_juese.inspect(user_id)
+        result = await current_game_services().features.chakan_juese.inspect(
+            game_user_id
+        )
     except CharacterOverviewError:
         await send_game_reply(reply.overview_error())
         return
     xuemai = current_game_services().features.xuemai
-    dna = await xuemai.dna(user_id)
+    dna = await xuemai.dna(game_user_id)
     await send_game_reply(
         reply.overview(
             result,
@@ -108,17 +114,17 @@ async def show_character(user_id: str, manager: Any) -> None:
         },
     },
 )
-async def show_companion_archive(user_id: str, manager: Any) -> None:
+async def show_companion_archive(game_user_id: str, manager: Any) -> None:
     feature = current_game_services().features.daolv_peiyang
     try:
-        view = await feature.inspect(user_id)
+        view = await feature.inspect(game_user_id)
     except CompanionCultivationFeatureError:
         await send_game_reply(reply.companion_missing(feature.copy("道侣", "未同行")))
         return
     if not await send_companion_page(
-        user_id,
+        game_user_id,
         view.definition.companion_id,
-        title=f"道侣存档 {view.definition.name}",
+        title=f"道侣存档 {view .definition .name }",
     ):
         await send_game_reply(reply.companion_missing(feature.copy("道侣", "未同行")))
 

@@ -25,11 +25,10 @@ def log_db_path() -> pathlib.Path:
 
 def log_connection() -> sqlite3.Connection:
     connection = sqlite3.connect(log_db_path())
-    connection.execute(
-        """
+    connection.execute("""
         CREATE TABLE IF NOT EXISTS log_committed_transactions (
             transaction_id TEXT PRIMARY KEY,
-            user_id        TEXT NOT NULL,
+            game_user_id        TEXT NOT NULL,
             request_id     TEXT NOT NULL,
             business_type  TEXT NOT NULL,
             changes_json   TEXT NOT NULL,
@@ -37,34 +36,57 @@ def log_connection() -> sqlite3.Connection:
             expires_at     REAL NOT NULL,
             scope          TEXT NOT NULL DEFAULT ''
         )
-        """
-    )
+        """)
+    columns = {
+        row[1]
+        for row in connection.execute("PRAGMA table_info(log_committed_transactions)")
+    }
+    if "user_id" in columns and "game_user_id" not in columns:
+        connection.execute(
+            "ALTER TABLE log_committed_transactions "
+            "RENAME COLUMN user_id TO game_user_id"
+        )
     connection.execute(
         "CREATE INDEX IF NOT EXISTS ix_log_committed_user_request "
-        "ON log_committed_transactions(scope, user_id, request_id)"
+        "ON log_committed_transactions(scope, game_user_id, request_id)"
     )
     return connection
 
 
-def read_receipt_on(connection, scope: str, user_id: str, request_id: str):
+def read_receipt_on(connection, scope: str, game_user_id: str, request_id: str):
     """收一个现成连接的回读：提交路径要在自己的事务里查，所以原语成对提供。"""
 
     return connection.execute(
         "SELECT transaction_id, business_type, changes_json, committed_at "
         "FROM log_committed_transactions "
-        "WHERE scope = ? AND user_id = ? AND request_id = ? AND expires_at > ?",
-        (scope, user_id, request_id, time.time()),
+        "WHERE scope = ? AND game_user_id = ? AND request_id = ? AND expires_at > ?",
+        (scope, game_user_id, request_id, time.time()),
     ).fetchone()
 
 
-def write_receipt_on(connection, scope, transaction_id, user_id, request_id, business_type, changes_json, committed_at) -> None:
+def write_receipt_on(
+    connection,
+    scope,
+    transaction_id,
+    game_user_id,
+    request_id,
+    business_type,
+    changes_json,
+    committed_at,
+) -> None:
     connection.execute(
         "INSERT OR REPLACE INTO log_committed_transactions "
-        "(transaction_id, user_id, request_id, business_type, changes_json, committed_at, expires_at, scope) "
+        "(transaction_id, game_user_id, request_id, business_type, changes_json, committed_at, expires_at, scope) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            transaction_id, user_id, request_id, business_type, changes_json,
-            committed_at, time.time() + RECEIPT_TTL_SECONDS, scope,
+            transaction_id,
+            game_user_id,
+            request_id,
+            business_type,
+            changes_json,
+            committed_at,
+            time.time() + RECEIPT_TTL_SECONDS,
+            scope,
         ),
     )
 
@@ -105,14 +127,27 @@ class TransactionLogService:
             raise RuntimeError("事务流水微服务尚未初始化")
         return self._status
 
-    def read_receipt(self, scope: str, user_id: str, request_id: str):
-        return read_receipt(scope, user_id, request_id)
+    def read_receipt(self, scope: str, game_user_id: str, request_id: str):
+        return read_receipt(scope, game_user_id, request_id)
 
     def write_receipt(
-        self, scope, transaction_id, user_id, request_id, business_type, changes_json, committed_at
+        self,
+        scope,
+        transaction_id,
+        game_user_id,
+        request_id,
+        business_type,
+        changes_json,
+        committed_at,
     ) -> None:
         write_receipt(
-            scope, transaction_id, user_id, request_id, business_type, changes_json, committed_at
+            scope,
+            transaction_id,
+            game_user_id,
+            request_id,
+            business_type,
+            changes_json,
+            committed_at,
         )
 
     def count_receipts(self, scope: str) -> int:
@@ -125,20 +160,34 @@ class TransactionLogService:
         return prune_expired(now=now, batch_size=batch_size)
 
 
-def read_receipt(scope: str, user_id: str, request_id: str):
+def read_receipt(scope: str, game_user_id: str, request_id: str):
     connection = log_connection()
     try:
-        return read_receipt_on(connection, scope, user_id, request_id)
+        return read_receipt_on(connection, scope, game_user_id, request_id)
     finally:
         connection.close()
 
 
-def write_receipt(scope, transaction_id, user_id, request_id, business_type, changes_json, committed_at) -> None:
+def write_receipt(
+    scope,
+    transaction_id,
+    game_user_id,
+    request_id,
+    business_type,
+    changes_json,
+    committed_at,
+) -> None:
     connection = log_connection()
     try:
         write_receipt_on(
-            connection, scope, transaction_id, user_id, request_id,
-            business_type, changes_json, committed_at,
+            connection,
+            scope,
+            transaction_id,
+            game_user_id,
+            request_id,
+            business_type,
+            changes_json,
+            committed_at,
         )
         connection.commit()
     finally:
@@ -167,22 +216,22 @@ def prune_receipts(scope: str, keep_per_user: int) -> int:
         owners = [
             str(row[0])
             for row in connection.execute(
-                "SELECT DISTINCT user_id FROM log_committed_transactions WHERE scope = ?",
+                "SELECT DISTINCT game_user_id FROM log_committed_transactions WHERE scope = ?",
                 (scope,),
             ).fetchall()
         ]
         for owner in owners:
             found = int(
                 connection.execute(
-                    "SELECT COUNT(*) FROM log_committed_transactions WHERE scope = ? AND user_id = ?",
+                    "SELECT COUNT(*) FROM log_committed_transactions WHERE scope = ? AND game_user_id = ?",
                     (scope, owner),
                 ).fetchone()[0]
             )
             if found <= keep_per_user:
                 continue
             connection.execute(
-                "DELETE FROM log_committed_transactions WHERE scope = ? AND user_id = ? AND rowid NOT IN "
-                "(SELECT rowid FROM log_committed_transactions WHERE scope = ? AND user_id = ? ORDER BY rowid DESC LIMIT ?)",
+                "DELETE FROM log_committed_transactions WHERE scope = ? AND game_user_id = ? AND rowid NOT IN "
+                "(SELECT rowid FROM log_committed_transactions WHERE scope = ? AND game_user_id = ? ORDER BY rowid DESC LIMIT ?)",
                 (scope, owner, scope, owner, keep_per_user),
             )
             removed += found - keep_per_user

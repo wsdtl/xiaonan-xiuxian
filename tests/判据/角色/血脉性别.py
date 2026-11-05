@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：灵兽数据写女，实例却因随机 G6 变成男。
 """
+
 import asyncio
 import uuid
 
@@ -32,7 +33,7 @@ def test_enemy_instances_use_data_gender(services) -> None:
             pool_names=(pool,),
             count=3,
             seed=100 + index,
-            instance_prefix=f"gender-audit-{index}",
+            instance_prefix=f"gender-audit-{index }",
         )
         for instance in instances:
             raw = definitions[instance.combatant.content_id]
@@ -49,12 +50,12 @@ def test_companion_dna_uses_companion_gender(services) -> None:
 
 def test_succession_resets_identity_and_keeps_name(services) -> None:
     suffix = uuid.uuid4().hex
-    user_id = f"succession-{suffix}"
+    game_user_id = f"succession-{suffix }"
     name = "传位测试"
     asyncio.run(
         services.core.character.create(
             CharacterCreateCommand(
-                user_id, f"create-{suffix}", name, "男", (15, 17), "人族"
+                game_user_id, f"create-{suffix }", name, "男", (15, 17), "人族"
             )
         )
     )
@@ -62,7 +63,7 @@ def test_succession_resets_identity_and_keeps_name(services) -> None:
     target_race = next(race for race in races if race != "人族")
     plan = asyncio.run(
         services.core.character.plan_succession(
-            user_id, gender="女", race=target_race
+            game_user_id, gender="女", race=target_race
         )
     )
     value = dict(plan.operation.value)

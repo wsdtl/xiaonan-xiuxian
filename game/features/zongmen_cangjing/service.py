@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from game.core.sect_library import SectBorrowResult, SectLibraryError, SectLibraryService
+from game.core.sect_library import (
+    SectBorrowResult,
+    SectLibraryError,
+    SectLibraryService,
+)
 
 from collections.abc import Mapping
 from math import ceil
@@ -59,11 +63,15 @@ class CangjingFeature:
             raise RuntimeError("藏经阁玩法已经初始化")
         if not self._library.status().initialized:
             raise RuntimeError("藏经阁核心必须先于藏经阁玩法启动")
-        rule = require_mapping(self._data.dataset("藏经阁借阅规则").get("藏经阁"), "藏经阁规则")
+        rule = require_mapping(
+            self._data.dataset("藏经阁借阅规则").get("藏经阁"), "藏经阁规则"
+        )
         borrowing = require_mapping(rule.get("借阅"), "藏经阁.借阅")
         self._page_limit = _positive_int(rule.get("每页上限"), "藏经阁.每页上限")
         self._guard_rule = _text(borrowing.get("状态守卫"), "藏经阁.借阅.状态守卫")
-        raw_copy = require_mapping(self._data.dataset("藏经阁页面文案").get("文本"), "藏经阁展示")
+        raw_copy = require_mapping(
+            self._data.dataset("藏经阁页面文案").get("文本"), "藏经阁展示"
+        )
         self._copy = CangjingCopy(
             MappingProxyType({str(key): str(value) for key, value in raw_copy.items()})
         )
@@ -96,19 +104,22 @@ class CangjingFeature:
         )
 
     async def enter(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> CangjingEntry:
         """解析藏经阁根命令；分支与参数合规只由本玩法判定。"""
 
         copy = self.copy()
         parts = str(raw_message or "").strip().split(maxsplit=1)
         if not parts:
-            return CangjingEntry("page", page=await self.page(user_id, 1))
+            return CangjingEntry("page", page=await self.page(game_user_id, 1))
         action = parts[0]
         rest = parts[1].strip() if len(parts) > 1 else ""
         if action.isdecimal():
             return CangjingEntry(
-                "page", page=await self.page(user_id, self._positive(action, "藏经阁页码"))
+                "page",
+                page=await self.page(
+                    game_user_id, self._positive(action, "藏经阁页码")
+                ),
             )
         if action != "借阅":
             raise CangjingFeatureError(copy.text["分支"])
@@ -117,7 +128,7 @@ class CangjingFeature:
             raise CangjingFeatureError(copy.text["借阅写法"])
         identifier = words[0]
         if len(words) == 1:
-            slots = await self.borrow_slots(user_id)
+            slots = await self.borrow_slots(game_user_id)
             if slots < 1:
                 raise CangjingFeatureError("没有可用的功法槽")
             return CangjingEntry("prompt", identifier=identifier, slots=slots)
@@ -126,30 +137,30 @@ class CangjingFeature:
         slot = self._positive(words[1], "功法槽位")
         return CangjingEntry(
             "borrowed",
-            borrowed=await self.borrow(user_id, request_id, identifier, slot),
+            borrowed=await self.borrow(game_user_id, request_id, identifier, slot),
         )
 
     def _positive(self, value: str, label: str) -> int:
         if not value.isdecimal() or int(value) < 1:
-            raise CangjingFeatureError(f"{label}必须是正整数")
+            raise CangjingFeatureError(f"{label }必须是正整数")
         return int(value)
 
-    async def borrow_slots(self, user_id: str) -> int:
+    async def borrow_slots(self, game_user_id: str) -> int:
         """先确认在洞天且可行动，再返回可借入的功法槽数量。"""
 
         if self._copy is None:
             raise RuntimeError("藏经阁玩法尚未初始化")
-        await self._require_cave(user_id)
-        result = await self._player_state.authorize(user_id, self._guard_rule)
+        await self._require_cave(game_user_id)
+        result = await self._player_state.authorize(game_user_id, self._guard_rule)
         if not result.allowed:
             raise CangjingFeatureError(result.reason)
         return int(self._character.assembly_limits().get("功法", 0))
 
-    async def page(self, user_id: str, page: int = 1) -> CangjingPage:
-        await self._require_cave(user_id)
+    async def page(self, game_user_id: str, page: int = 1) -> CangjingPage:
+        await self._require_cave(game_user_id)
         page_number = _positive_int(page, "藏经阁页码", CangjingFeatureError)
         try:
-            view = await self._library.view(user_id)
+            view = await self._library.view(game_user_id)
         except SectLibraryError as exc:
             raise CangjingFeatureError(str(exc)) from exc
         page_count = max(1, ceil(len(view.techniques) / self._page_limit))
@@ -162,24 +173,26 @@ class CangjingFeature:
             view.techniques[offset : offset + self._page_limit],
         )
 
-    async def borrow(self, user_id: str, request_id: str, identifier: str, slot: int) -> SectBorrowResult:
-        await self._require_cave(user_id)
-        result = await self._player_state.authorize(user_id, self._guard_rule)
+    async def borrow(
+        self, game_user_id: str, request_id: str, identifier: str, slot: int
+    ) -> SectBorrowResult:
+        await self._require_cave(game_user_id)
+        result = await self._player_state.authorize(game_user_id, self._guard_rule)
         if not result.allowed:
             raise CangjingFeatureError(result.reason)
         try:
             member, technique = await self._library.borrow_target(
-                user_id, identifier, slot
+                game_user_id, identifier, slot
             )
             plan = await self._character.plan_borrow_slot(
-                user_id,
+                game_user_id,
                 slot,
                 technique.content_id,
                 technique.grade_id,
                 member.sect_id,
             )
             return await self._library.commit_borrow(
-                user_id,
+                game_user_id,
                 request_id,
                 member,
                 technique,
@@ -191,12 +204,12 @@ class CangjingFeature:
         except SectLibraryError as exc:
             raise CangjingFeatureError(str(exc)) from exc
 
-    async def _require_cave(self, user_id: str) -> None:
-        member = await self._sect.membership(user_id)
+    async def _require_cave(self, game_user_id: str) -> None:
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise CangjingFeatureError("尚未加入宗门")
         sect = await self._sect.sect(member.sect_id)
-        current = await self._location.current(user_id)
+        current = await self._location.current(game_user_id)
         if (
             sect is None
             or current.space_type != "芥子空间"

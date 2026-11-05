@@ -183,14 +183,13 @@ _prune_log_receipts = transaction_log.prune_receipts
 _RECEIPT_TTL_SECONDS = transaction_log.RECEIPT_TTL_SECONDS
 
 
-
-
-
 def _pack_json(text: str) -> str:
     """把大载荷压成 gz:base64 存库；读时由 _unpack_json 透明还原。"""
     if not text or text.startswith(_PACK_PREFIX):
         return text
-    return _PACK_PREFIX + base64.b64encode(zlib.compress(text.encode("utf-8"), 6)).decode("ascii")
+    return _PACK_PREFIX + base64.b64encode(
+        zlib.compress(text.encode("utf-8"), 6)
+    ).decode("ascii")
 
 
 def _unpack_json(stored: object) -> str:
@@ -198,10 +197,11 @@ def _unpack_json(stored: object) -> str:
     text = str(stored)
     if not text.startswith(_PACK_PREFIX):
         return text
-    return zlib.decompress(base64.b64decode(text[len(_PACK_PREFIX):])).decode("utf-8")
+    return zlib.decompress(base64.b64decode(text[len(_PACK_PREFIX) :])).decode("utf-8")
+
+    # 玩家存档：每玩家一行，行内为 { 类型/键: {value, version, updated_at} }。
 
 
-# 玩家存档：每玩家一行，行内为 { 类型/键: {value, version, updated_at} }。
 _ENTRY_VALUE = "value"
 _ENTRY_VERSION = "version"
 _ENTRY_UPDATED = "updated_at"
@@ -209,36 +209,46 @@ _ENTRY_UPDATED = "updated_at"
 
 #: `player_state` 的期望列：建表 DDL 与「补缺列」都从这里出，只此一处。
 _PLAYER_STATE_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("user_id", "TEXT PRIMARY KEY"),
+    ("game_user_id", "TEXT PRIMARY KEY"),
     ("state_json", "TEXT NOT NULL"),
     ("version", "INTEGER NOT NULL CHECK (version > 0)"),
     ("updated_at", "TEXT NOT NULL"),
 )
 
 
-def _sync_columns(connection, table: str, expected: tuple[tuple[str, str], ...]) -> None:
+def _rename_legacy_column(connection, table: str, old: str, new: str) -> None:
+    """一次性旧列迁移；新库无旧列时无动作。"""
+    actual = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+    if old in actual and new not in actual:
+        connection.execute(f"ALTER TABLE {table} RENAME COLUMN {old} TO {new}")
+
+
+def _sync_columns(
+    connection, table: str, expected: tuple[tuple[str, str], ...]
+) -> None:
     """把表结构对齐到期望列：只补缺列，不删不改（O(表列数)，不碰任何行）。
 
     `ALTER TABLE ADD COLUMN` 不幂等（重复执行报错），所以先问 `PRAGMA table_info`。
     只比列名集合：类型与默认值不比——SQLite 改类型要重建表，代价远超收益。
     """
 
-    actual = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+    actual = {row[1] for row in connection.execute(f"PRAGMA table_info({table })")}
     for name, ddl in expected:
         if name not in actual:
-            connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+            connection.execute(f"ALTER TABLE {table } ADD COLUMN {name } {ddl }")
+
 
 def _logical_key(state_type: str, state_key: str) -> str:
-    return f"{state_type}/{state_key}"
+    return f"{state_type }/{state_key }"
 
 
 def _load_logical_state(
-    connection: sqlite3.Connection, user_id: str
+    connection: sqlite3.Connection, game_user_id: str
 ) -> dict[str, dict[str, object]]:
     """读出某玩家全部逻辑状态（只认 player_state，一人一行）。"""
     entries: dict[str, dict[str, object]] = {}
     row = connection.execute(
-        "SELECT state_json FROM player_state WHERE user_id = ?", (user_id,)
+        "SELECT state_json FROM player_state WHERE game_user_id = ?", (game_user_id,)
     ).fetchone()
     if row is None:
         return entries
@@ -246,21 +256,29 @@ def _load_logical_state(
         entries[str(key)] = entry
     return entries
 
-def _store_logical_state(connection: sqlite3.Connection, user_id: str, payload, committed_at: str) -> None:
+
+def _store_logical_state(
+    connection: sqlite3.Connection, game_user_id: str, payload, committed_at: str
+) -> None:
     """整体写回 player_state 单行（每人一行）。"""
-    current = connection.execute("SELECT version FROM player_state WHERE user_id = ?", (user_id,)).fetchone()
+    current = connection.execute(
+        "SELECT version FROM player_state WHERE game_user_id = ?", (game_user_id,)
+    ).fetchone()
     next_row_version = (int(current[0]) + 1) if current is not None else 1
-    connection.execute("DELETE FROM player_state WHERE user_id = ?", (user_id,))
     connection.execute(
-        "INSERT INTO player_state (user_id, state_json, version, updated_at)"
+        "DELETE FROM player_state WHERE game_user_id = ?", (game_user_id,)
+    )
+    connection.execute(
+        "INSERT INTO player_state (game_user_id, state_json, version, updated_at)"
         " VALUES (?, ?, ?, ?)",
         (
-            user_id,
+            game_user_id,
             json.dumps(payload, ensure_ascii=False, sort_keys=True),
             next_row_version,
             committed_at,
         ),
     )
+
 
 class SQLiteStateStore:
     """玩家状态、位置与幂等事务的 SQLite 仓储。"""
@@ -277,28 +295,27 @@ class SQLiteStateStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._write_lock, self._connect() as connection:
             connection.execute("PRAGMA journal_mode=WAL")
-            connection.executescript(
-                """
+            connection.executescript("""
                                                 CREATE TABLE IF NOT EXISTS player_location (
-                    user_id TEXT PRIMARY KEY,
+                    game_user_id TEXT PRIMARY KEY,
                     x INTEGER NOT NULL,
                     y INTEGER NOT NULL,
                     version INTEGER NOT NULL CHECK (version > 0),
                     updated_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS player_space (
-                    user_id TEXT PRIMARY KEY,
+                    game_user_id TEXT PRIMARY KEY,
                     space_type TEXT NOT NULL,
                     space_id TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS player_state (
-                user_id TEXT PRIMARY KEY,
+                game_user_id TEXT PRIMARY KEY,
                 state_json TEXT NOT NULL,
                 version INTEGER NOT NULL CHECK (version > 0),
                 updated_at TEXT NOT NULL
             );
                 CREATE INDEX IF NOT EXISTS ix_player_location_xy
-                ON player_location(x, y, user_id);
+                ON player_location(x, y, game_user_id);
                 CREATE TABLE IF NOT EXISTS shared_entity (
                     entity_type TEXT NOT NULL,
                     entity_id TEXT NOT NULL,
@@ -312,18 +329,25 @@ class SQLiteStateStore:
                 CREATE TABLE IF NOT EXISTS shared_member (
                     entity_type TEXT NOT NULL,
                     entity_id TEXT NOT NULL,
-                    user_id TEXT NOT NULL,
+                    game_user_id TEXT NOT NULL,
                     role TEXT NOT NULL,
                     join_order INTEGER NOT NULL CHECK (join_order > 0),
                     version INTEGER NOT NULL CHECK (version > 0),
                     updated_at TEXT NOT NULL,
-                    PRIMARY KEY (entity_type, entity_id, user_id),
-                    UNIQUE (entity_type, user_id)
+                    PRIMARY KEY (entity_type, entity_id, game_user_id),
+                    UNIQUE (entity_type, game_user_id)
                 );
                 CREATE INDEX IF NOT EXISTS ix_shared_member_entity
-                ON shared_member(entity_type, entity_id, join_order, user_id);
-                """
-            )
+                ON shared_member(entity_type, entity_id, join_order, game_user_id);
+                """)
+            # 旧列迁移必须先于补列；否则带 PRIMARY KEY 的新列无法 ADD。
+            for table in (
+                "player_state",
+                "player_location",
+                "player_space",
+                "shared_member",
+            ):
+                _rename_legacy_column(connection, table, "user_id", "game_user_id")
             # 老库补缺列（新库由上面的 DDL 一次到位）；只补列，O(1)，不碰任何行。
             _sync_columns(connection, "player_state", _PLAYER_STATE_COLUMNS)
         self._initialized = True
@@ -338,7 +362,9 @@ class SQLiteStateStore:
             stamp = int(self.path.stat().st_ctime)
         except OSError:
             stamp = 0
-        return hashlib.sha1(f"{self.path.resolve()}|{stamp}".encode("utf-8")).hexdigest()[:16]
+        return hashlib.sha1(
+            f"{self .path .resolve ()}|{stamp }".encode("utf-8")
+        ).hexdigest()[:16]
 
     def counts(self) -> tuple[int, int, int, int, int, int]:
         self._require_initialized()
@@ -413,9 +439,7 @@ class SQLiteStateStore:
         value = json.loads(str(row[2]))
         if not isinstance(value, dict):
             raise DatabaseError("共享实体 JSON 根值必须是对象")
-        value = _shared_entity_view(
-            value, entity_type, str(row[0]), str(row[1])
-        )
+        value = _shared_entity_view(value, entity_type, str(row[0]), str(row[1]))
         return SharedEntityRecord(
             entity_type,
             str(row[0]),
@@ -424,9 +448,7 @@ class SQLiteStateStore:
             str(row[4]),
         )
 
-    def list_shared_entities(
-        self, entity_type: str
-    ) -> tuple[SharedEntityRecord, ...]:
+    def list_shared_entities(self, entity_type: str) -> tuple[SharedEntityRecord, ...]:
         self._require_initialized()
         _validate_text(entity_type, "entity_type")
         with self._connect(reusable=True) as connection:
@@ -444,36 +466,38 @@ class SQLiteStateStore:
             value = json.loads(str(row[2]))
             if not isinstance(value, dict):
                 raise DatabaseError("共享实体 JSON 根值必须是对象")
-            value = _shared_entity_view(
-                value, entity_type, str(row[0]), str(row[1])
-            )
+            value = _shared_entity_view(value, entity_type, str(row[0]), str(row[1]))
             result.append(
                 SharedEntityRecord(
-                    entity_type, str(row[0]), freeze_json(value), int(row[3]), str(row[4])
+                    entity_type,
+                    str(row[0]),
+                    freeze_json(value),
+                    int(row[3]),
+                    str(row[4]),
                 )
             )
         return tuple(result)
 
     def get_shared_member(
-        self, entity_type: str, user_id: str
+        self, entity_type: str, game_user_id: str
     ) -> SharedMemberRecord | None:
         self._require_initialized()
         _validate_text(entity_type, "entity_type")
-        _validate_text(user_id, "user_id")
+        _validate_text(game_user_id, "game_user_id")
         with self._connect(reusable=True) as connection:
             row = connection.execute(
                 """
                 SELECT entity_id, role, join_order, version, updated_at
                 FROM shared_member
-                WHERE entity_type = ? AND user_id = ?
+                WHERE entity_type = ? AND game_user_id = ?
                 """,
-                (entity_type, user_id),
+                (entity_type, game_user_id),
             ).fetchone()
         return (
             SharedMemberRecord(
                 entity_type,
                 str(row[0]),
-                user_id,
+                game_user_id,
                 str(row[1]),
                 int(row[2]),
                 int(row[3]),
@@ -484,25 +508,25 @@ class SQLiteStateStore:
         )
 
     def get_shared_members(
-        self, entity_type: str, user_ids: tuple[str, ...]
+        self, entity_type: str, game_user_ids: tuple[str, ...]
     ) -> tuple[SharedMemberRecord, ...]:
         self._require_initialized()
         _validate_text(entity_type, "entity_type")
-        if not user_ids:
+        if not game_user_ids:
             return ()
-        if len(user_ids) != len(set(user_ids)):
-            raise ValueError("user_ids不能重复")
-        for user_id in user_ids:
-            _validate_text(user_id, "user_id")
-        placeholders = ", ".join("?" for _ in user_ids)
+        if len(game_user_ids) != len(set(game_user_ids)):
+            raise ValueError("game_user_ids不能重复")
+        for game_user_id in game_user_ids:
+            _validate_text(game_user_id, "game_user_id")
+        placeholders = ", ".join("?" for _ in game_user_ids)
         with self._connect(reusable=True) as connection:
             rows = connection.execute(
                 f"""
-                SELECT entity_id, user_id, role, join_order, version, updated_at
+                SELECT entity_id, game_user_id, role, join_order, version, updated_at
                 FROM shared_member
-                WHERE entity_type = ? AND user_id IN ({placeholders})
+                WHERE entity_type = ? AND game_user_id IN ({placeholders })
                 """,
-                (entity_type, *user_ids),
+                (entity_type, *game_user_ids),
             ).fetchall()
         return tuple(
             SharedMemberRecord(
@@ -526,10 +550,10 @@ class SQLiteStateStore:
         with self._connect(reusable=True) as connection:
             rows = connection.execute(
                 """
-                SELECT user_id, role, join_order, version, updated_at
+                SELECT game_user_id, role, join_order, version, updated_at
                 FROM shared_member
                 WHERE entity_type = ? AND entity_id = ?
-                ORDER BY join_order, user_id
+                ORDER BY join_order, game_user_id
                 """,
                 (entity_type, entity_id),
             ).fetchall()
@@ -550,7 +574,7 @@ class SQLiteStateStore:
         self._require_initialized()
         _validate_address(address)
         with self._connect(reusable=True) as connection:
-            entries = _load_logical_state(connection, address.user_id)
+            entries = _load_logical_state(connection, address.game_user_id)
         entry = entries.get(_logical_key(address.state_type, address.state_key))
         if entry is None:
             return None
@@ -564,31 +588,31 @@ class SQLiteStateStore:
     def list_state_values(
         self, state_type: str, state_key: str
     ) -> tuple[tuple[str, object], ...]:
-        """按逻辑键扫全部玩家，返回 (user_id, value)；只供全服姓名索引这类查询。"""
+        """按逻辑键扫全部玩家，返回 (game_user_id, value)；只供全服姓名索引这类查询。"""
         self._require_initialized()
         _validate_text(state_type, "state_type")
         _validate_text(state_key, "state_key")
         logical = _logical_key(state_type, state_key)
         with self._connect(reusable=True) as connection:
             rows = connection.execute(
-                "SELECT user_id, state_json FROM player_state"
+                "SELECT game_user_id, state_json FROM player_state"
             ).fetchall()
         values: list[tuple[str, object]] = []
-        for user_id, raw in rows:
+        for game_user_id, raw in rows:
             entry = json.loads(str(raw)).get(logical)
             if isinstance(entry, Mapping) and _ENTRY_VALUE in entry:
-                values.append((str(user_id), freeze_json(entry[_ENTRY_VALUE])))
+                values.append((str(game_user_id), freeze_json(entry[_ENTRY_VALUE])))
         return tuple(values)
 
     def list_for_user(
-        self, user_id: str, state_type: str | None = None
+        self, game_user_id: str, state_type: str | None = None
     ) -> tuple[StateSnapshot, ...]:
         self._require_initialized()
-        _validate_text(user_id, "user_id")
+        _validate_text(game_user_id, "game_user_id")
         if state_type is not None:
             _validate_text(state_type, "state_type")
         with self._connect(reusable=True) as connection:
-            entries = _load_logical_state(connection, user_id)
+            entries = _load_logical_state(connection, game_user_id)
         snapshots: list[StateSnapshot] = []
         for key in sorted(entries, key=lambda name: tuple(name.split("/", 1))):
             key_type, key_name = key.split("/", 1)
@@ -597,7 +621,7 @@ class SQLiteStateStore:
             entry = entries[key]
             snapshots.append(
                 StateSnapshot(
-                    StateAddress(user_id, key_type, key_name),
+                    StateAddress(game_user_id, key_type, key_name),
                     freeze_json(entry[_ENTRY_VALUE]),
                     int(entry[_ENTRY_VERSION]),
                     str(entry[_ENTRY_UPDATED]),
@@ -614,12 +638,12 @@ class SQLiteStateStore:
         for address in addresses:
             _validate_address(address)
         if len(addresses) != len(
-            {(item.user_id, item.state_type, item.state_key) for item in addresses}
+            {(item.game_user_id, item.state_type, item.state_key) for item in addresses}
         ):
             raise ValueError("批量状态地址不能重复")
         found: dict[tuple[str, str, str], StateSnapshot] = {}
         with self._connect(reusable=True) as connection:
-            for owner in sorted({item.user_id for item in addresses}):
+            for owner in sorted({item.game_user_id for item in addresses}):
                 for key, entry in _load_logical_state(connection, owner).items():
                     key_type, key_name = key.split("/", 1)
                     found[(owner, key_type, key_name)] = StateSnapshot(
@@ -629,29 +653,29 @@ class SQLiteStateStore:
                         str(entry[_ENTRY_UPDATED]),
                     )
         return tuple(
-            found[(address.user_id, address.state_type, address.state_key)]
+            found[(address.game_user_id, address.state_type, address.state_key)]
             for address in addresses
-            if (address.user_id, address.state_type, address.state_key) in found
+            if (address.game_user_id, address.state_type, address.state_key) in found
         )
 
-    def get_location(self, user_id: str) -> LocationRecord | None:
+    def get_location(self, game_user_id: str) -> LocationRecord | None:
         self._require_initialized()
-        _validate_text(user_id, "user_id")
+        _validate_text(game_user_id, "game_user_id")
         with self._connect(reusable=True) as connection:
             row = connection.execute(
                 """
                 SELECT p.x, p.y, p.version, p.updated_at,
                        COALESCE(s.space_type, '地表'), COALESCE(s.space_id, '')
                 FROM player_location AS p
-                LEFT JOIN player_space AS s ON s.user_id = p.user_id
-                WHERE p.user_id = ?
+                LEFT JOIN player_space AS s ON s.game_user_id = p.game_user_id
+                WHERE p.game_user_id = ?
                 """,
-                (user_id,),
+                (game_user_id,),
             ).fetchone()
         if row is None:
             return None
         return LocationRecord(
-            user_id,
+            game_user_id,
             (int(row[0]), int(row[1])),
             int(row[2]),
             str(row[3]),
@@ -659,26 +683,28 @@ class SQLiteStateStore:
             str(row[5]),
         )
 
-    def get_locations(self, user_ids: tuple[str, ...]) -> tuple[LocationRecord, ...]:
+    def get_locations(
+        self, game_user_ids: tuple[str, ...]
+    ) -> tuple[LocationRecord, ...]:
         """批量读一批人的地表位置：一条连接读完，缺行的人不出现（顺序同输入）。"""
 
         self._require_initialized()
-        if not user_ids:
+        if not game_user_ids:
             return ()
-        for user_id in user_ids:
-            _validate_text(user_id, "user_id")
-        unique = tuple(dict.fromkeys(user_ids))
+        for game_user_id in game_user_ids:
+            _validate_text(game_user_id, "game_user_id")
+        unique = tuple(dict.fromkeys(game_user_ids))
         found: dict[str, LocationRecord] = {}
         with self._connect(reusable=True) as connection:
             for chunk in _chunks(unique, 300):
                 placeholders = ", ".join("?" for _ in chunk)
                 rows = connection.execute(
                     f"""
-                    SELECT p.user_id, p.x, p.y, p.version, p.updated_at,
+                    SELECT p.game_user_id, p.x, p.y, p.version, p.updated_at,
                            COALESCE(s.space_type, '地表'), COALESCE(s.space_id, '')
                     FROM player_location AS p
-                    LEFT JOIN player_space AS s ON s.user_id = p.user_id
-                    WHERE p.user_id IN ({placeholders})
+                    LEFT JOIN player_space AS s ON s.game_user_id = p.game_user_id
+                    WHERE p.game_user_id IN ({placeholders })
                     """,
                     chunk,
                 ).fetchall()
@@ -691,7 +717,9 @@ class SQLiteStateStore:
                         str(row[5]),
                         str(row[6]),
                     )
-        return tuple(found[user_id] for user_id in unique if user_id in found)
+        return tuple(
+            found[game_user_id] for game_user_id in unique if game_user_id in found
+        )
 
     def nearby_locations(
         self,
@@ -702,19 +730,19 @@ class SQLiteStateStore:
         radius_meters: int,
         cell_size_meters: int,
         limit: int,
-        exclude_user_id: str,
+        exclude_game_user_id: str,
     ) -> tuple[NearbyLocationRecord, ...]:
         self._require_initialized()
         origin_x, origin_y = _validate_xy(origin_xy)
         _validate_space(space_type, space_id)
-        _validate_text(exclude_user_id, "exclude_user_id")
+        _validate_text(exclude_game_user_id, "exclude_game_user_id")
         for value, label in (
             (radius_meters, "radius_meters"),
             (cell_size_meters, "cell_size_meters"),
             (limit, "limit"),
         ):
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-                raise ValueError(f"{label} 必须是正整数")
+                raise ValueError(f"{label } 必须是正整数")
         cell_radius = (radius_meters + cell_size_meters - 1) // cell_size_meters
         radius_squared = radius_meters * radius_meters
         cells = sorted(
@@ -739,21 +767,21 @@ class SQLiteStateStore:
                     break
                 rows = connection.execute(
                     """
-                    SELECT p.user_id,
+                    SELECT p.game_user_id,
                            COALESCE(s.space_type, '地表'), COALESCE(s.space_id, '')
                     FROM player_location AS p
-                    LEFT JOIN player_space AS s ON s.user_id = p.user_id
-                    WHERE p.x = ? AND p.y = ? AND p.user_id <> ?
+                    LEFT JOIN player_space AS s ON s.game_user_id = p.game_user_id
+                    WHERE p.x = ? AND p.y = ? AND p.game_user_id <> ?
                       AND COALESCE(s.space_type, '地表') = ?
                       AND COALESCE(s.space_id, '') = ?
-                    ORDER BY p.user_id
+                    ORDER BY p.game_user_id
                     LIMIT ?
                     """,
-                    (x, y, exclude_user_id, space_type, space_id, remaining),
+                    (x, y, exclude_game_user_id, space_type, space_id, remaining),
                 ).fetchall()
                 result.extend(
                     NearbyLocationRecord(
-                        user_id=str(row[0]),
+                        game_user_id=str(row[0]),
                         xy=(x, y),
                         horizontal_distance_squared_meters=distance_squared,
                         space_type=str(row[1]),
@@ -769,27 +797,27 @@ class SQLiteStateStore:
         space_type: str,
         space_id: str,
         limit: int,
-        exclude_user_id: str,
+        exclude_game_user_id: str,
     ) -> tuple[NearbyLocationRecord, ...]:
         self._require_initialized()
         _validate_space(space_type, space_id)
-        _validate_text(exclude_user_id, "exclude_user_id")
+        _validate_text(exclude_game_user_id, "exclude_game_user_id")
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
             raise ValueError("limit 必须是正整数")
         with self._connect(reusable=True) as connection:
             rows = connection.execute(
                 """
-                SELECT p.user_id, p.x, p.y,
+                SELECT p.game_user_id, p.x, p.y,
                        COALESCE(s.space_type, '地表'), COALESCE(s.space_id, '')
                 FROM player_location AS p
-                LEFT JOIN player_space AS s ON s.user_id = p.user_id
-                WHERE p.user_id <> ?
+                LEFT JOIN player_space AS s ON s.game_user_id = p.game_user_id
+                WHERE p.game_user_id <> ?
                   AND COALESCE(s.space_type, '地表') = ?
                   AND COALESCE(s.space_id, '') = ?
-                ORDER BY p.user_id
+                ORDER BY p.game_user_id
                 LIMIT ?
                 """,
-                (exclude_user_id, space_type, space_id, limit),
+                (exclude_game_user_id, space_type, space_id, limit),
             ).fetchall()
         return tuple(
             NearbyLocationRecord(
@@ -802,19 +830,23 @@ class SQLiteStateStore:
             for row in rows
         )
 
-    def committed_transaction(self, user_id: str, request_id: str) -> CommittedTransaction | None:
+    def committed_transaction(
+        self, game_user_id: str, request_id: str
+    ) -> CommittedTransaction | None:
         """只读取得一次已经提交的幂等事务（回执住在日志库）。"""
 
         self._require_initialized()
-        row = _read_log_receipt(self._receipt_scope(), user_id, request_id)
+        row = _read_log_receipt(self._receipt_scope(), game_user_id, request_id)
         if row is None:
             return None
         stored = json.loads(_unpack_json(row[2]))
         payload = stored.get("payload")
         if not isinstance(payload, dict):
             raise DatabaseError("已提交事务缺少对象载荷")
-        command = TransactionCommand(user_id, request_id, str(row[1]), (), {})
-        return CommittedTransaction(_receipt_from_row(command, row, replayed=True), freeze_json(payload))
+        command = TransactionCommand(game_user_id, request_id, str(row[1]), (), {})
+        return CommittedTransaction(
+            _receipt_from_row(command, row, replayed=True), freeze_json(payload)
+        )
 
     def commit(self, command: TransactionCommand) -> TransactionReceipt:
         self._require_initialized()
@@ -830,7 +862,10 @@ class SQLiteStateStore:
             log_connection.execute("BEGIN IMMEDIATE")
             try:
                 existing = _read_log_receipt_on(
-                    log_connection, self._receipt_scope(), command.user_id, command.request_id
+                    log_connection,
+                    self._receipt_scope(),
+                    command.game_user_id,
+                    command.request_id,
                 )
                 if existing is not None:
                     stored = json.loads(_unpack_json(existing[2]))
@@ -887,16 +922,21 @@ class SQLiteStateStore:
                 log_connection.close()
                 raise
         _write_log_receipt_on(
-            log_connection, self._receipt_scope(), transaction_id, command.user_id,
-            command.request_id, command.business_type,
-            _pack_json(_encode_ready(changes_json)), committed_at,
+            log_connection,
+            self._receipt_scope(),
+            transaction_id,
+            command.game_user_id,
+            command.request_id,
+            command.business_type,
+            _pack_json(_encode_ready(changes_json)),
+            committed_at,
         )
         log_connection.commit()
         log_connection.close()
         _prune_log_receipts(self._receipt_scope(), _RECEIPT_LIMIT_PER_USER)
         return TransactionReceipt(
             transaction_id=transaction_id,
-            user_id=command.user_id,
+            game_user_id=command.game_user_id,
             request_id=command.request_id,
             business_type=command.business_type,
             committed_at=committed_at,
@@ -948,7 +988,7 @@ class SQLiteStateStore:
         )
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA synchronous=NORMAL")
-        connection.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
+        connection.execute(f"PRAGMA busy_timeout={self .busy_timeout_ms }")
         return connection
 
 
@@ -957,23 +997,23 @@ def _apply_mutation(
     mutation: StateMutation,
     committed_at: str,
 ) -> MutationChange:
-    entries = _load_logical_state(connection, mutation.user_id)
+    entries = _load_logical_state(connection, mutation.game_user_id)
     key = _logical_key(mutation.state_type, mutation.state_key)
     entry = entries.get(key)
     current_version = int(entry[_ENTRY_VERSION]) if entry is not None else 0
     if current_version != mutation.expected_version:
         raise StateConflictError(
-            f"状态版本冲突：{mutation.state_type}/{mutation.state_key} "
-            f"期望 {mutation.expected_version}，实际 {current_version}"
+            f"状态版本冲突：{mutation .state_type }/{mutation .state_key } "
+            f"期望 {mutation .expected_version }，实际 {current_version }"
         )
     if mutation.value is None:
         if entry is None:
             raise StateConflictError("不能删除不存在的状态")
         entries.pop(key)
-        _store_logical_state(connection, mutation.user_id, entries, committed_at)
+        _store_logical_state(connection, mutation.game_user_id, entries, committed_at)
         return MutationChange(
             "player_state",
-            mutation.user_id,
+            mutation.game_user_id,
             mutation.state_type,
             mutation.state_key,
             "delete",
@@ -986,10 +1026,10 @@ def _apply_mutation(
         _ENTRY_VERSION: next_version,
         _ENTRY_UPDATED: committed_at,
     }
-    _store_logical_state(connection, mutation.user_id, entries, committed_at)
+    _store_logical_state(connection, mutation.game_user_id, entries, committed_at)
     return MutationChange(
         "player_state",
-        mutation.user_id,
+        mutation.game_user_id,
         mutation.state_type,
         mutation.state_key,
         "insert" if entry is None else "update",
@@ -1004,27 +1044,27 @@ def _apply_location_mutation(
     committed_at: str,
 ) -> MutationChange:
     row = connection.execute(
-        "SELECT version FROM player_location WHERE user_id = ?",
-        (mutation.user_id,),
+        "SELECT version FROM player_location WHERE game_user_id = ?",
+        (mutation.game_user_id,),
     ).fetchone()
     current_version = int(row[0]) if row is not None else 0
     if current_version != mutation.expected_version:
         raise StateConflictError(
-            f"位置版本冲突：期望 {mutation.expected_version}，实际 {current_version}"
+            f"位置版本冲突：期望 {mutation .expected_version }，实际 {current_version }"
         )
     if mutation.xy is None:
         if row is None:
             raise StateConflictError("不能删除不存在的位置")
         connection.execute(
-            "DELETE FROM player_location WHERE user_id = ?",
-            (mutation.user_id,),
+            "DELETE FROM player_location WHERE game_user_id = ?",
+            (mutation.game_user_id,),
         )
         connection.execute(
-            "DELETE FROM player_space WHERE user_id = ?", (mutation.user_id,)
+            "DELETE FROM player_space WHERE game_user_id = ?", (mutation.game_user_id,)
         )
         return MutationChange(
             "player_location",
-            mutation.user_id,
+            mutation.game_user_id,
             "location",
             "main",
             "delete",
@@ -1037,10 +1077,10 @@ def _apply_location_mutation(
     if row is None:
         connection.execute(
             """
-            INSERT INTO player_location (user_id, x, y, version, updated_at)
+            INSERT INTO player_location (game_user_id, x, y, version, updated_at)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (mutation.user_id, x, y, next_version, committed_at),
+            (mutation.game_user_id, x, y, next_version, committed_at),
         )
         operation = "insert"
     else:
@@ -1048,9 +1088,9 @@ def _apply_location_mutation(
             """
             UPDATE player_location
             SET x = ?, y = ?, version = ?, updated_at = ?
-            WHERE user_id = ?
+            WHERE game_user_id = ?
             """,
-            (x, y, next_version, committed_at, mutation.user_id),
+            (x, y, next_version, committed_at, mutation.game_user_id),
         )
         operation = "update"
     space_type = str(mutation.space_type or "").strip()
@@ -1058,17 +1098,17 @@ def _apply_location_mutation(
     _validate_space(space_type, space_id)
     connection.execute(
         """
-        INSERT INTO player_space (user_id, space_type, space_id)
+        INSERT INTO player_space (game_user_id, space_type, space_id)
         VALUES (?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET
+        ON CONFLICT(game_user_id) DO UPDATE SET
             space_type = excluded.space_type,
             space_id = excluded.space_id
         """,
-        (mutation.user_id, space_type, space_id),
+        (mutation.game_user_id, space_type, space_id),
     )
     return MutationChange(
         "player_location",
-        mutation.user_id,
+        mutation.game_user_id,
         "location",
         "main",
         operation,
@@ -1178,14 +1218,14 @@ def _apply_shared_member_mutation(
     committed_at: str,
 ) -> MutationChange:
     _validate_text(mutation.entity_type, "entity_type")
-    _validate_text(mutation.user_id, "user_id")
+    _validate_text(mutation.game_user_id, "game_user_id")
     existing = connection.execute(
         """
         SELECT entity_id, version
         FROM shared_member
-        WHERE entity_type = ? AND user_id = ?
+        WHERE entity_type = ? AND game_user_id = ?
         """,
-        (mutation.entity_type, mutation.user_id),
+        (mutation.entity_type, mutation.game_user_id),
     ).fetchone()
     current_version = int(existing[1]) if existing is not None else 0
     if current_version != mutation.expected_version:
@@ -1194,12 +1234,12 @@ def _apply_shared_member_mutation(
         if existing is None:
             raise StateConflictError("不能删除不存在的共享成员")
         connection.execute(
-            "DELETE FROM shared_member WHERE entity_type = ? AND user_id = ?",
-            (mutation.entity_type, mutation.user_id),
+            "DELETE FROM shared_member WHERE entity_type = ? AND game_user_id = ?",
+            (mutation.entity_type, mutation.game_user_id),
         )
         return MutationChange(
             "shared_member",
-            mutation.user_id,
+            mutation.game_user_id,
             mutation.entity_type,
             str(existing[0]),
             "delete",
@@ -1216,13 +1256,13 @@ def _apply_shared_member_mutation(
             connection.execute(
                 """
                 INSERT INTO shared_member (
-                    entity_type, entity_id, user_id, role, join_order, version, updated_at
+                    entity_type, entity_id, game_user_id, role, join_order, version, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     mutation.entity_type,
                     mutation.entity_id,
-                    mutation.user_id,
+                    mutation.game_user_id,
                     mutation.role,
                     mutation.join_order,
                     next_version,
@@ -1235,7 +1275,7 @@ def _apply_shared_member_mutation(
                 """
                 UPDATE shared_member
                 SET entity_id = ?, role = ?, join_order = ?, version = ?, updated_at = ?
-                WHERE entity_type = ? AND user_id = ?
+                WHERE entity_type = ? AND game_user_id = ?
                 """,
                 (
                     mutation.entity_id,
@@ -1244,7 +1284,7 @@ def _apply_shared_member_mutation(
                     next_version,
                     committed_at,
                     mutation.entity_type,
-                    mutation.user_id,
+                    mutation.game_user_id,
                 ),
             )
             operation = "update"
@@ -1252,7 +1292,7 @@ def _apply_shared_member_mutation(
         raise SharedConstraintError("共享成员归属或顺序违反唯一约束") from exc
     return MutationChange(
         "shared_member",
-        mutation.user_id,
+        mutation.game_user_id,
         mutation.entity_type,
         mutation.entity_id,
         operation,
@@ -1281,7 +1321,7 @@ def _receipt_from_row(
     changes = tuple(
         MutationChange(
             str(change.get("scope", "player_state")),
-            str(change["user_id"]),
+            str(change["game_user_id"]),
             str(change["state_type"]),
             str(change["state_key"]),
             str(change["operation"]),
@@ -1292,7 +1332,7 @@ def _receipt_from_row(
     )
     return TransactionReceipt(
         transaction_id=str(row[0]),
-        user_id=command.user_id,
+        game_user_id=command.game_user_id,
         request_id=command.request_id,
         business_type=str(row[1]),
         committed_at=str(row[3]),
@@ -1303,7 +1343,7 @@ def _receipt_from_row(
 
 def _validate_command(command: TransactionCommand) -> None:
     for value, label in (
-        (command.user_id, "user_id"),
+        (command.game_user_id, "game_user_id"),
         (command.request_id, "request_id"),
         (command.business_type, "business_type"),
     ):
@@ -1318,22 +1358,26 @@ def _validate_command(command: TransactionCommand) -> None:
         ):
             raise ValueError("expected_version 不能小于 0")
         if isinstance(operation, StateMutation):
-            _validate_text(operation.user_id, "operation.user_id")
+            _validate_text(operation.game_user_id, "operation.game_user_id")
             _validate_text(operation.state_type, "state_type")
             _validate_text(operation.state_key, "state_key")
-            address = (operation.user_id, operation.state_type, operation.state_key)
+            address = (
+                operation.game_user_id,
+                operation.state_type,
+                operation.state_key,
+            )
         elif isinstance(operation, LocationMutation):
-            _validate_text(operation.user_id, "operation.user_id")
+            _validate_text(operation.game_user_id, "operation.game_user_id")
             _validate_space(operation.space_type, operation.space_id)
-            address = (operation.user_id, "location", "main")
+            address = (operation.game_user_id, "location", "main")
         elif isinstance(operation, SharedEntityMutation):
             _validate_text(operation.entity_type, "entity_type")
             _validate_text(operation.entity_id, "entity_id")
             address = ("shared_entity", operation.entity_type, operation.entity_id)
         elif isinstance(operation, SharedMemberMutation):
             _validate_text(operation.entity_type, "entity_type")
-            _validate_text(operation.user_id, "operation.user_id")
-            address = ("shared_member", operation.entity_type, operation.user_id)
+            _validate_text(operation.game_user_id, "operation.game_user_id")
+            address = ("shared_member", operation.entity_type, operation.game_user_id)
             if operation.entity_id is not None:
                 _validate_text(operation.entity_id, "entity_id")
         else:
@@ -1357,14 +1401,14 @@ def _validate_command(command: TransactionCommand) -> None:
 
 
 def _validate_address(address: StateAddress) -> None:
-    _validate_text(address.user_id, "user_id")
+    _validate_text(address.game_user_id, "game_user_id")
     _validate_text(address.state_type, "state_type")
     _validate_text(address.state_key, "state_key")
 
 
 def _validate_text(value: object, label: str) -> None:
     if not isinstance(value, str) or not value or value != value.strip():
-        raise ValueError(f"{label} 必须是无首尾空白的非空字符串")
+        raise ValueError(f"{label } 必须是无首尾空白的非空字符串")
 
 
 def _validate_space(space_type: object, space_id: object) -> None:
@@ -1400,7 +1444,7 @@ def _command_json(
 def _change_json(change: MutationChange) -> dict[str, object]:
     return {
         "scope": change.scope,
-        "user_id": change.user_id,
+        "game_user_id": change.game_user_id,
         "state_type": change.state_type,
         "state_key": change.state_key,
         "operation": change.operation,
@@ -1410,16 +1454,15 @@ def _change_json(change: MutationChange) -> dict[str, object]:
 
 
 def _operation_json(
-    operation: StateMutation
-    | LocationMutation
-    | SharedEntityMutation
-    | SharedMemberMutation,
+    operation: (
+        StateMutation | LocationMutation | SharedEntityMutation | SharedMemberMutation
+    ),
     storages: dict[tuple[str, str], Mapping[str, object]] | None = None,
 ) -> dict[str, object]:
     if isinstance(operation, StateMutation):
         return {
             "kind": "state",
-            "user_id": operation.user_id,
+            "game_user_id": operation.game_user_id,
             "state_type": operation.state_type,
             "state_key": operation.state_key,
             "value": _json_value(operation.value),
@@ -1428,7 +1471,7 @@ def _operation_json(
     if isinstance(operation, LocationMutation):
         return {
             "kind": "location",
-            "user_id": operation.user_id,
+            "game_user_id": operation.game_user_id,
             "xy": list(operation.xy) if operation.xy is not None else None,
             "expected_version": operation.expected_version,
             "space_type": operation.space_type,
@@ -1461,7 +1504,7 @@ def _operation_json(
         return {
             "kind": "shared_member",
             "entity_type": operation.entity_type,
-            "user_id": operation.user_id,
+            "game_user_id": operation.game_user_id,
             "entity_id": operation.entity_id,
             "role": operation.role,
             "join_order": operation.join_order,
@@ -1487,14 +1530,12 @@ def _json_value(value: object) -> object:
             if not isinstance(key, str) or not key:
                 raise ValueError("JSON 对象键必须是非空字符串")
             if key in result:
-                raise ValueError(f"JSON 对象存在重复键：{key}")
+                raise ValueError(f"JSON 对象存在重复键：{key }")
             result[key] = _json_value(raw)
         return result
     if isinstance(value, (list, tuple)):
         return [_json_value(item) for item in value]
     return value
-
-
 
 
 def _encode(value: object) -> str:
@@ -1538,14 +1579,10 @@ def _shared_entity_storage(
     if identity_field is not None:
         declared_id = str(value.get(identity_field) or "").strip()
         if declared_id and declared_id != entity_id:
-            raise ValueError(f"共享实体{identity_field}必须与实体地址一致")
+            raise ValueError(f"共享实体{identity_field }必须与实体地址一致")
         identity_fields.add(identity_field)
     return _json_value(
-        {
-            key: raw
-            for key, raw in value.items()
-            if key not in identity_fields
-        }
+        {key: raw for key, raw in value.items() if key not in identity_fields}
     )
 
 

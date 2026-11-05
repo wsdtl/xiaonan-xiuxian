@@ -111,7 +111,7 @@ class AlchemyService:
             (self._innate_treasure.status().initialized, "先天灵宝核心"),
         ):
             if not ready:
-                raise RuntimeError(f"{label}必须先于炼丹核心启动")
+                raise RuntimeError(f"{label }必须先于炼丹核心启动")
         rules = self._data.dataset("炼药规则")
         dan_rule = _mapping(rules.get("丹则"), "炼药规则.丹则")
         self._town_max_grade_id = _text(
@@ -142,9 +142,9 @@ class AlchemyService:
             self._data.dataset("炼丹展示").get("炼丹-分页"), "炼丹展示.炼丹-分页"
         )
         self._page_limit = _positive_int(
-            _mapping(
-                self._data.dataset("炼药规则").get("丹则"), "炼药规则.丹则"
-            ).get("每页上限"),
+            _mapping(self._data.dataset("炼药规则").get("丹则"), "炼药规则.丹则").get(
+                "每页上限"
+            ),
             "炼丹.每页上限",
         )
         if tuple(_texts(paging.get("分类顺序"), "炼丹分页.分类顺序")) != _CATEGORIES:
@@ -168,7 +168,9 @@ class AlchemyService:
         self._require_initialized()
         return self._resolve_recipe(identifier).name
 
-    def requirements(self, identifier: str, quantity: int = 1) -> tuple[MaterialRequirement, ...]:
+    def requirements(
+        self, identifier: str, quantity: int = 1
+    ) -> tuple[MaterialRequirement, ...]:
         """把一颗丹药的材料表按数量展开成升阶要求。"""
 
         self._require_initialized()
@@ -176,9 +178,9 @@ class AlchemyService:
         recipe = self._resolve_recipe(identifier)
         result: list[MaterialRequirement] = []
         for raw in recipe.materials:
-            category = _text(raw.get("类别"), f"{recipe.name}.材料.类别")
+            category = _text(raw.get("类别"), f"{recipe .name }.材料.类别")
             item_id = str(raw.get("编号") or "")
-            need = _positive_int(raw.get("数量"), f"{recipe.name}.材料.数量") * count
+            need = _positive_int(raw.get("数量"), f"{recipe .name }.材料.数量") * count
             minimum = self._asset.grade(str(raw.get("最低品级") or "黄品"))
             result.append(
                 MaterialRequirement(category, item_id, need, minimum.grade_id)
@@ -192,7 +194,11 @@ class AlchemyService:
             raise AlchemyError(f"未知丹药分类：{normalized or '<空>'}")
         return tuple(
             sorted(
-                (recipe for recipe in self._recipes.values() if recipe.category == normalized),
+                (
+                    recipe
+                    for recipe in self._recipes.values()
+                    if recipe.category == normalized
+                ),
                 key=lambda value: value.recipe_id,
             )
         )
@@ -209,8 +215,8 @@ class AlchemyService:
         recipe = self._resolve_recipe(identifier)
         return self._assess_materials(recipe, entries, grade_name, facility, quantity)
 
-    async def overview(self, user_id: str) -> AlchemyOverview:
-        normalized = _request_text(user_id, "user_id")
+    async def overview(self, game_user_id: str) -> AlchemyOverview:
+        normalized = _request_text(game_user_id, "user_id")
         environment = await self._environment(normalized)
         return AlchemyOverview(
             normalized,
@@ -219,16 +225,18 @@ class AlchemyService:
             tuple(
                 (
                     category,
-                    sum(recipe.category == category for recipe in self._recipes.values()),
+                    sum(
+                        recipe.category == category for recipe in self._recipes.values()
+                    ),
                 )
                 for category in _CATEGORIES
             ),
         )
 
     async def list_recipes(
-        self, user_id: str, category: str, page: int = 1
+        self, game_user_id: str, category: str, page: int = 1
     ) -> AlchemyRecipeList:
-        normalized = _request_text(user_id, "user_id")
+        normalized = _request_text(game_user_id, "user_id")
         normalized_category = str(category or "").strip()
         if normalized_category not in _CATEGORIES:
             raise AlchemyError(f"未知丹药分类：{normalized_category or '<空>'}")
@@ -247,47 +255,50 @@ class AlchemyService:
         )
         page_count = max(1, (len(recipes) + self._page_limit - 1) // self._page_limit)
         if page > page_count:
-            raise AlchemyError(f"页码超出范围：1至{page_count}")
+            raise AlchemyError(f"页码超出范围：1至{page_count }")
         selected = recipes[(page - 1) * self._page_limit : page * self._page_limit]
         return AlchemyRecipeList(
             normalized,
             environment.location_name,
             environment.facility,
             normalized_category,
-            tuple(
-                AlchemyRecipeEntry(recipe, False, 0)
-                for recipe in selected
-            ),
+            tuple(AlchemyRecipeEntry(recipe, False, 0) for recipe in selected),
             page,
             page_count,
         )
 
     async def preview(
         self,
-        user_id: str,
+        game_user_id: str,
         identifier: str,
         grade_name: str = "黄品",
         quantity: int = 1,
     ) -> AlchemyPreview:
-        normalized = _request_text(user_id, "user_id")
+        normalized = _request_text(game_user_id, "user_id")
         count = _positive_int(quantity, "炼制数量")
         recipe = self._resolve_recipe(identifier)
         environment = await self._environment(normalized)
         entries = await self._material_entries(normalized)
         stones = await self._asset.spirit_stone_balance(normalized)
         return self._build_preview(
-            normalized, environment, recipe, entries, grade_name, quantity=count, stones=stones
+            normalized,
+            environment,
+            recipe,
+            entries,
+            grade_name,
+            quantity=count,
+            stones=stones,
         )
 
     async def refine(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         identifier: str,
         grade_name: str = "黄品",
         quantity: int = 1,
     ) -> AlchemyResult:
-        normalized = _request_text(user_id, "user_id")
+        normalized = _request_text(game_user_id, "user_id")
         request = _request_text(request_id, "request_id")
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
             raise AlchemyError("炼制数量必须是正整数")
@@ -318,9 +329,7 @@ class AlchemyService:
                     preview.materials,
                     key=lambda item: (-item.quantity, item.item_id, item.grade_id),
                 )
-                returned_quantity = min(
-                    returned.quantity, int(effect.values["数量"])
-                )
+                returned_quantity = min(returned.quantity, int(effect.values["数量"]))
                 adjustments.append(
                     InventoryAdjustment(
                         returned.item_id, returned.grade_id, returned_quantity
@@ -330,7 +339,7 @@ class AlchemyService:
                     treasure.treasure_id,
                     treasure.name,
                     treasure.authority,
-                    f"返还{returned.grade_name}{returned.name} × {returned_quantity}",
+                    f"返还{returned .grade_name }{returned .name } × {returned_quantity }",
                 )
             elif effect.ability == "增加成丹":
                 added = int(effect.values["数量"])
@@ -339,7 +348,7 @@ class AlchemyService:
                     treasure.treasure_id,
                     treasure.name,
                     treasure.authority,
-                    f"额外成丹 × {added}",
+                    f"额外成丹 × {added }",
                 )
         adjustments.append(
             InventoryAdjustment(
@@ -399,7 +408,7 @@ class AlchemyService:
 
     def _replayed_result(
         self,
-        user_id: str,
+        game_user_id: str,
         recipe: AlchemyRecipe,
         payload: Mapping[str, object],
     ) -> AlchemyResult:
@@ -424,7 +433,7 @@ class AlchemyService:
         except (KeyError, TypeError, ValueError) as exc:
             raise AlchemyConflictError("已提交炼丹事务无法还原") from exc
         preview = AlchemyPreview(
-            user_id,
+            game_user_id,
             location_name,
             facility,
             recipe,
@@ -440,7 +449,7 @@ class AlchemyService:
 
     def _build_preview(
         self,
-        user_id: str,
+        game_user_id: str,
         environment: CraftEnvironment,
         recipe: AlchemyRecipe,
         entries: tuple[AssetEntry, ...],
@@ -465,14 +474,10 @@ class AlchemyService:
                 grade = town_max_grade
             grade_id, grade_name_value = grade.grade_id, grade.name
         cost_grade = "黄品" if grade_name_value == "无品级" else grade_name_value
-        unit_cost = (
-            self._cost_rules.cost("炼丹", cost_grade)
-            if self._cost_rules
-            else 0
-        )
+        unit_cost = self._cost_rules.cost("炼丹", cost_grade) if self._cost_rules else 0
         cost = unit_cost * quantity
         return AlchemyPreview(
-            user_id,
+            game_user_id,
             environment.location_name,
             environment.facility,
             value.recipe,
@@ -501,9 +506,9 @@ class AlchemyService:
         matched: list[AlchemyMaterial] = []
         missing: list[AlchemyMissingMaterial] = []
         for raw in recipe.materials:
-            category = _text(raw.get("类别"), f"{recipe.name}.材料.类别")
+            category = _text(raw.get("类别"), f"{recipe .name }.材料.类别")
             item_id = str(raw.get("编号") or "")
-            base_count = _positive_int(raw.get("数量"), f"{recipe.name}.材料.数量")
+            base_count = _positive_int(raw.get("数量"), f"{recipe .name }.材料.数量")
             need = max(base_count, ceil(base_count * factor)) * quantity
             if facility is not None:
                 need = material_quantity(need, facility.material_saving_bp)
@@ -543,7 +548,8 @@ class AlchemyService:
                 missing.append(
                     AlchemyMissingMaterial(
                         "材料",
-                        f"{minimum.name}及以上{category}" + (f"（{item_id}）" if item_id else ""),
+                        f"{minimum .name }及以上{category }"
+                        + (f"（{item_id }）" if item_id else ""),
                         need,
                     )
                 )
@@ -556,8 +562,8 @@ class AlchemyService:
             not missing,
         )
 
-    async def _material_entries(self, user_id: str) -> tuple[AssetEntry, ...]:
-        snapshot = await self._asset.snapshot(user_id)
+    async def _material_entries(self, game_user_id: str) -> tuple[AssetEntry, ...]:
+        snapshot = await self._asset.snapshot(game_user_id)
         return tuple(
             entry
             for entry in snapshot.entries
@@ -565,10 +571,10 @@ class AlchemyService:
             and entry.subcategory in {"兽宝", "灵植", "灵矿"}
         )
 
-    async def _environment(self, user_id: str) -> CraftEnvironment:
+    async def _environment(self, game_user_id: str) -> CraftEnvironment:
         self._require_initialized()
         return await current_environment(
-            self._location, self._world, user_id, "炼丹"
+            self._location, self._world, game_user_id, "炼丹"
         )
 
     def _resolve_recipe(self, identifier: str) -> AlchemyRecipe:
@@ -596,17 +602,17 @@ class AlchemyService:
             self._data.dataset("炼丹字段契约"), "玩法/炼制/炼丹/规则/炼丹字段契约.json"
         )
         for medicine_id, raw in self._data.entities("丹药").items():
-            contract.validate(raw, "丹药", f"丹药 {medicine_id}")
-            name = _text(raw.get("名称"), f"丹药 {medicine_id}.名称")
+            contract.validate(raw, "丹药", f"丹药 {medicine_id }")
+            name = _text(raw.get("名称"), f"丹药 {medicine_id }.名称")
             materials = tuple(
-                _mapping(item, f"丹药 {name}.材料[]")
-                for item in _sequence(raw.get("材料", ()), f"丹药 {name}.材料")
+                _mapping(item, f"丹药 {name }.材料[]")
+                for item in _sequence(raw.get("材料", ()), f"丹药 {name }.材料")
             )
             if name in names:
-                raise JsonDataError(f"丹药名称重复：{name}")
+                raise JsonDataError(f"丹药名称重复：{name }")
             category = _RECIPE_CATEGORIES.get(medicine_id[:2], "")
             if category not in _CATEGORIES:
-                raise JsonDataError(f"丹药类别错误：{name} -> {category}")
+                raise JsonDataError(f"丹药类别错误：{name } -> {category }")
             names.add(name)
             result[medicine_id] = AlchemyRecipe(
                 medicine_id,
@@ -656,7 +662,7 @@ def _payload_materials(
     label: str,
 ) -> tuple[AlchemyMaterial, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise TypeError(f"炼丹事务.{label}必须是数组")
+        raise TypeError(f"炼丹事务.{label }必须是数组")
     return tuple(_payload_material(raw, asset, data, label) for raw in value)
 
 
@@ -668,19 +674,19 @@ def _payload_material(
 ) -> AlchemyMaterial | None:
     if value is None:
         return None
-    raw = _mapping(value, f"炼丹事务.{label}")
-    item_id = _payload_text(raw.get("编号"), f"炼丹事务.{label}.编号")
-    grade = asset.grade(_payload_text(raw.get("品级"), f"炼丹事务.{label}.品级"))
-    category = _payload_text(raw.get("类别"), f"炼丹事务.{label}.类别")
+    raw = _mapping(value, f"炼丹事务.{label }")
+    item_id = _payload_text(raw.get("编号"), f"炼丹事务.{label }.编号")
+    grade = asset.grade(_payload_text(raw.get("品级"), f"炼丹事务.{label }.品级"))
+    category = _payload_text(raw.get("类别"), f"炼丹事务.{label }.类别")
     return AlchemyMaterial(
         item_id,
         _entity_name(data, item_id),
         grade.grade_id,
         grade.name,
-        _payload_text(raw.get("用途"), f"炼丹事务.{label}.用途"),
+        _payload_text(raw.get("用途"), f"炼丹事务.{label }.用途"),
         category,
-        _payload_text(raw.get("关系"), f"炼丹事务.{label}.关系"),
-        _payload_positive_int(raw.get("数量"), f"炼丹事务.{label}.数量"),
+        _payload_text(raw.get("关系"), f"炼丹事务.{label }.关系"),
+        _payload_positive_int(raw.get("数量"), f"炼丹事务.{label }.数量"),
     )
 
 
@@ -693,13 +699,11 @@ def _item_ids(data: JsonDataService, category: str) -> set[str]:
 
 
 def _entity_name(data: JsonDataService, item_id: str) -> str:
-    return _text(data.entity("基础物品", item_id).get("名称"), f"物品 {item_id}.名称")
+    return _text(data.entity("基础物品", item_id).get("名称"), f"物品 {item_id }.名称")
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:
     return tuple(_text(raw, label) for raw in _sequence(value, label))
-
-
 
 
 def _request_text(value: object, label: str) -> str:

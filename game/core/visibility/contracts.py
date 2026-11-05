@@ -15,7 +15,7 @@ class VisibilityConflictError(VisibilityError):
 
 @dataclass(frozen=True)
 class VisibilityScope:
-    user_id: str
+    game_user_id: str
     name: str
 
 

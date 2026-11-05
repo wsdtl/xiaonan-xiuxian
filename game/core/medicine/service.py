@@ -57,22 +57,16 @@ class MedicineService:
             raise JsonDataError("玩法/服丹/规则/服丹.json 必须是对象")
         self._rules = rules
         auto = _mapping(rules.get("自动用药"), "服丹.自动用药")
-        threshold_range = _number_range(
-            auto.get("阈值范围"), "服丹.自动用药.阈值范围"
-        )
+        threshold_range = _number_range(auto.get("阈值范围"), "服丹.自动用药.阈值范围")
         threshold = _number(auto.get("阈值"), "服丹.自动用药.阈值")
         if not threshold_range[0] <= threshold <= threshold_range[1]:
             raise JsonDataError("服丹.自动用药.阈值超出JSON定义范围")
         self._threshold = threshold
         self._default_auto = _bool(auto.get("默认开启"), "服丹.自动用药.默认开启")
-        self._selection_strategy = _text(
-            auto.get("选药策略"), "服丹.自动用药.选药策略"
-        )
+        self._selection_strategy = _text(auto.get("选药策略"), "服丹.自动用药.选药策略")
         if self._selection_strategy != "缺口优先":
             raise JsonDataError("服丹.自动用药.选药策略目前必须是缺口优先")
-        self._selection_order = _strings(
-            auto.get("选药排序"), "服丹.自动用药.选药排序"
-        )
+        self._selection_order = _strings(auto.get("选药排序"), "服丹.自动用药.选药排序")
         if self._selection_order != (
             "最少溢出",
             "最大实际恢复",
@@ -80,8 +74,8 @@ class MedicineService:
             "编号升序",
         ):
             raise JsonDataError("服丹.自动用药.选药排序不符合正式执行顺序")
-        if auto.get("共享库存键") != "user_id":
-            raise JsonDataError("服丹.自动用药.共享库存键必须是user_id")
+        if auto.get("共享库存键") != "game_user_id":
+            raise JsonDataError("服丹.自动用药.共享库存键必须是game_user_id")
         if auto.get("人物与道侣独立开关") is not True:
             raise JsonDataError("人物与道侣必须使用独立自动用药开关")
         recovery_rules = _mapping(rules.get("恢复丹"), "服丹.恢复丹")
@@ -115,8 +109,8 @@ class MedicineService:
             raise JsonDataError("战丹在正式战斗创建失败时必须保留")
         if battle_rules.get("人物与道侣独立") is not True:
             raise JsonDataError("人物与道侣必须独立寄存战丹")
-        if battle_rules.get("共享库存键") != "user_id":
-            raise JsonDataError("战丹共享库存键必须是user_id")
+        if battle_rules.get("共享库存键") != "game_user_id":
+            raise JsonDataError("战丹共享库存键必须是game_user_id")
         active_rules = _mapping(rules.get("主动服用"), "服丹.主动服用")
         if _strings(active_rules.get("目标"), "服丹.主动服用.目标") != (
             "人物",
@@ -181,12 +175,12 @@ class MedicineService:
         return self._setting_guard_rule
 
     async def recovery_stacks(
-        self, user_id: str
+        self, game_game_user_id: str
     ) -> tuple[RecoveryMedicineStack, ...]:
         """把纳戒事实解释成可供主动或自动服用的恢复丹堆叠。"""
 
         self._require_initialized()
-        snapshot = await self._asset.snapshot(user_id)
+        snapshot = await self._asset.snapshot(game_game_user_id)
         result: list[RecoveryMedicineStack] = []
         for entry in snapshot.entries:
             if entry.category != "基础物品" or entry.subcategory != "恢复丹":
@@ -220,7 +214,7 @@ class MedicineService:
             if str(value.get("名称") or "").strip() == query
         )
         if len(matches) != 1:
-            raise MedicineError(f"未找到唯一丹药：{query}")
+            raise MedicineError(f"未找到唯一丹药：{query }")
         return matches[0]
 
     def recovery(self, medicine_id: str, grade_id: str) -> RecoveryMedicine:
@@ -236,7 +230,7 @@ class MedicineService:
             raise MedicineError("恢复丹资源类型无效")
         base = effect.get("恢复百分比")
         if isinstance(base, bool) or not isinstance(base, (int, float)) or base <= 0:
-            raise JsonDataError(f"恢复丹 {normalized} 缺少正数恢复百分比")
+            raise JsonDataError(f"恢复丹 {normalized } 缺少正数恢复百分比")
         grade = self._asset.grade(grade_id)
         return RecoveryMedicine(
             normalized,
@@ -268,7 +262,10 @@ class MedicineService:
         attributes = _mapping(prepared.get("属性", {}), "战丹.战前状态.属性")
         prepared = dict(prepared)
         prepared["属性"] = {
-            str(name): _clean_number(_number(value, f"战丹.战前状态.属性.{name}") * float(grade.ability_multiplier))
+            str(name): _clean_number(
+                _number(value, f"战丹.战前状态.属性.{name }")
+                * float(grade.ability_multiplier)
+            )
             for name, value in attributes.items()
         }
         return BattleMedicine(
@@ -290,10 +287,20 @@ class MedicineService:
                 for child_key, child_value in list(value.items()):
                     if child_key in {"数值", "属性"} and isinstance(child_value, dict):
                         for name, raw in list(child_value.items()):
-                            if isinstance(raw, (int, float)) and not isinstance(raw, bool):
-                                child_value[name] = _clean_number(float(raw) * multiplier)
-                    elif child_key in {"数值", "属性"} and isinstance(child_value, (int, float)) and not isinstance(child_value, bool):
-                        value[child_key] = _clean_number(float(child_value) * multiplier)
+                            if isinstance(raw, (int, float)) and not isinstance(
+                                raw, bool
+                            ):
+                                child_value[name] = _clean_number(
+                                    float(raw) * multiplier
+                                )
+                    elif (
+                        child_key in {"数值", "属性"}
+                        and isinstance(child_value, (int, float))
+                        and not isinstance(child_value, bool)
+                    ):
+                        value[child_key] = _clean_number(
+                            float(child_value) * multiplier
+                        )
                     else:
                         visit(child_value, child_key)
             elif isinstance(value, list):
@@ -310,13 +317,17 @@ class MedicineService:
         if not isinstance(modifiers_value, Mapping):
             raise JsonDataError("战丹.战前状态.属性必须是对象")
         modifiers = tuple(
-            (str(name), _number(value, f"战丹.战前状态.属性.{name}"))
+            (str(name), _number(value, f"战丹.战前状态.属性.{name }"))
             for name, value in modifiers_value.items()
         )
         name = _text(raw.get("名称"), "战丹.战前状态.名称")
         category = _text(raw.get("类别"), "战丹.战前状态.类别")
         remaining = raw.get("剩余行动")
-        if isinstance(remaining, bool) or not isinstance(remaining, int) or remaining < 1:
+        if (
+            isinstance(remaining, bool)
+            or not isinstance(remaining, int)
+            or remaining < 1
+        ):
             raise JsonDataError("战丹.战前状态.剩余行动必须是正整数")
         duration = _text(raw.get("持续单位"), "战丹.战前状态.持续单位")
         return CombatStatusSpec(
@@ -330,7 +341,10 @@ class MedicineService:
             ),
             source="丹药",
             source_name=medicine.name,
-            metadata=(("丹药编号", medicine.medicine_id), ("品级编号", medicine.grade_id)),
+            metadata=(
+                ("丹药编号", medicine.medicine_id),
+                ("品级编号", medicine.grade_id),
+            ),
         )
 
     def medicine_name(self, medicine_id: str) -> str:
@@ -344,8 +358,8 @@ class MedicineService:
         normalized = self._required_id(medicine_id)
         raw = self._all().get(normalized)
         if raw is None:
-            raise MedicineError(f"未找到丹药编号：{normalized}")
-        return _text(raw.get("名称"), f"丹药.{normalized}.名称")
+            raise MedicineError(f"未找到丹药编号：{normalized }")
+        return _text(raw.get("名称"), f"丹药.{normalized }.名称")
 
     def is_recovery(self, medicine_id: str) -> bool:
         return self._required_id(medicine_id) in self._recovery
@@ -377,7 +391,7 @@ class MedicineService:
             if isinstance(permanent_value, Mapping):
                 for name, value in dict(permanent_value).items():
                     if isinstance(value, bool) or not isinstance(value, (int, float)):
-                        raise MedicineError(f"突破丹.永久属性.{name} 必须是数值")
+                        raise MedicineError(f"突破丹.永久属性.{name } 必须是数值")
                     permanent.append((str(name), value))
             found.append(
                 BreakthroughMedicine(
@@ -406,7 +420,7 @@ class MedicineService:
         effect_contract = self._effect_contract()
 
         for medicine_id, raw in self._data.entities("丹药").items():
-            label = f"丹药 {medicine_id}"
+            label = f"丹药 {medicine_id }"
             validator.validate_declared_fields(
                 raw,
                 category_required,
@@ -416,14 +430,16 @@ class MedicineService:
             )
             effect_value = raw.get("使用效果")
             if effect_value is None:
-                raise JsonDataError(f"{label}：物品契约要求填写使用效果")
-            effect = _mapping(effect_value, f"{label}.使用效果")
-            effect_type = _text(effect.get("类型"), f"{label}.使用效果.类型")
+                raise JsonDataError(f"{label }：物品契约要求填写使用效果")
+            effect = _mapping(effect_value, f"{label }.使用效果")
+            effect_type = _text(effect.get("类型"), f"{label }.使用效果.类型")
             if effect_type not in effect_contract:
-                raise JsonDataError(f"{label}：使用效果类型未在契约中声明 {effect_type}")
+                raise JsonDataError(
+                    f"{label }：使用效果类型未在契约中声明 {effect_type }"
+                )
             required, optional = effect_contract[effect_type]
             validator.validate_declared_fields(
-                effect, required, optional, f"{label}.使用效果"
+                effect, required, optional, f"{label }.使用效果"
             )
             self._medicines[medicine_id] = raw
             if effect_type in {"恢复血气", "恢复精神"}:
@@ -468,7 +484,9 @@ class MedicineService:
             entry = _mapping(raw, "公共字段[]")
             if str(entry.get("类别") or "").strip() != "编号实体":
                 continue
-            return _strings(entry.get("必填字段", []), "公共字段.必填字段", allow_empty=True)
+            return _strings(
+                entry.get("必填字段", []), "公共字段.必填字段", allow_empty=True
+            )
         raise JsonDataError("物品契约缺少「编号实体」公共字段声明")
 
     def _effect_contract(self) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
@@ -482,10 +500,18 @@ class MedicineService:
             entry = _mapping(raw, "使用效果[]")
             effect_type = _text(entry.get("类型"), "使用效果.类型")
             if effect_type in contract:
-                raise JsonDataError(f"使用效果契约重复声明类型：{effect_type}")
+                raise JsonDataError(f"使用效果契约重复声明类型：{effect_type }")
             contract[effect_type] = (
-                _strings(entry.get("必填字段", []), f"使用效果.{effect_type}.必填字段", allow_empty=True),
-                _strings(entry.get("可选字段", []), f"使用效果.{effect_type}.可选字段", allow_empty=True),
+                _strings(
+                    entry.get("必填字段", []),
+                    f"使用效果.{effect_type }.必填字段",
+                    allow_empty=True,
+                ),
+                _strings(
+                    entry.get("可选字段", []),
+                    f"使用效果.{effect_type }.可选字段",
+                    allow_empty=True,
+                ),
             )
         if not contract:
             raise JsonDataError("使用效果契约不能为空")
@@ -499,7 +525,7 @@ class MedicineService:
         if not normalized:
             raise MedicineError("丹药编号不能为空")
         if normalized not in self._all():
-            raise MedicineError(f"丹药不存在：{normalized}")
+            raise MedicineError(f"丹药不存在：{normalized }")
         return normalized
 
     def _require_initialized(self) -> None:
@@ -509,31 +535,31 @@ class MedicineService:
 
 def _mappings(value: object, label: str) -> tuple[Mapping[str, object], ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是对象数组")
-    return tuple(_mapping(item, f"{label}[]") for item in value)
+        raise JsonDataError(f"{label }必须是对象数组")
+    return tuple(_mapping(item, f"{label }[]") for item in value)
 
 
 def _strings(
     value: object, label: str, *, allow_empty: bool = False
 ) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是字符串数组")
+        raise JsonDataError(f"{label }必须是字符串数组")
     result = tuple(str(item).strip() for item in value)
     if (
         (not allow_empty and not result)
         or any(not item for item in result)
         or len(result) != len(set(result))
     ):
-        raise JsonDataError(f"{label}不能为空或重复")
+        raise JsonDataError(f"{label }不能为空或重复")
     return result
 
 
 def _number_range(value: object, label: str) -> tuple[float, float]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是两个数值")
-    values = tuple(_number(item, f"{label}[]") for item in value)
+        raise JsonDataError(f"{label }必须是两个数值")
+    values = tuple(_number(item, f"{label }[]") for item in value)
     if len(values) != 2 or values[0] > values[1]:
-        raise JsonDataError(f"{label}必须是递增的两个数值")
+        raise JsonDataError(f"{label }必须是递增的两个数值")
     return values
 
 

@@ -26,20 +26,24 @@ from typing import Any
         },
     },
 )
-async def hosting_command(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def hosting_command(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.tuoguan
     try:
         activities = tuple(str(message or "").split())
         value = (
-            await feature.start(user_id, message_context.request_id, activities)
+            await feature.start(game_user_id, message_context.request_id, activities)
             if activities
-            else await feature.current(user_id)
+            else await feature.current(game_user_id)
         )
         if value.action == "开启" and value.session is not None:
             runtime.schedule_plan(value.session)
         await send_game_reply(reply.result(feature.copy(), value))
     except HostingFeatureError as exc:
-        await send_game_reply(reply.error(feature.copy(), exc.code, feature.format_actions()))
+        await send_game_reply(
+            reply.error(feature.copy(), exc.code, feature.format_actions())
+        )
 
 
 @GameCommand.fullmatch(
@@ -56,15 +60,19 @@ async def hosting_command(user_id: str, message: str, message_context: MessageCo
         },
     },
 )
-async def resume_hosting(user_id: str, message_context: MessageContext, manager: Any) -> None:
+async def resume_hosting(
+    game_user_id: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.tuoguan
     try:
-        value = await feature.resume(user_id, message_context.request_id)
+        value = await feature.resume(game_user_id, message_context.request_id)
         if value.session is not None:
             runtime.schedule_plan(value.session)
         await send_game_reply(reply.result(feature.copy(), value))
     except HostingFeatureError as exc:
-        await send_game_reply(reply.error(feature.copy(), exc.code, feature.format_actions()))
+        await send_game_reply(
+            reply.error(feature.copy(), exc.code, feature.format_actions())
+        )
 
 
 @GameCommand.fullmatch(
@@ -81,15 +89,19 @@ async def resume_hosting(user_id: str, message_context: MessageContext, manager:
         },
     },
 )
-async def cancel_hosting(user_id: str, message_context: MessageContext, manager: Any) -> None:
+async def cancel_hosting(
+    game_user_id: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.tuoguan
     try:
-        value = await feature.cancel(user_id, message_context.request_id)
+        value = await feature.cancel(game_user_id, message_context.request_id)
         if value.session is not None:
             runtime.cancel_plan(value.session.session_id)
         await send_game_reply(reply.result(feature.copy(), value))
     except HostingFeatureError as exc:
-        await send_game_reply(reply.error(feature.copy(), exc.code, feature.format_actions()))
+        await send_game_reply(
+            reply.error(feature.copy(), exc.code, feature.format_actions())
+        )
 
 
 __all__ = []

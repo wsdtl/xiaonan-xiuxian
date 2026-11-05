@@ -17,7 +17,7 @@ def _feature():
     return current_game_services().features.zongmen_zhan
 
 
-async def _view(user_id: str, message_context: MessageContext, raw: str) -> None:
+async def _view(game_user_id: str, message_context: MessageContext, raw: str) -> None:
     feature = _feature()
     try:
         if raw in {"接受", "拒绝", "撤回"}:
@@ -26,16 +26,22 @@ async def _view(user_id: str, message_context: MessageContext, raw: str) -> None
                 "拒绝": feature.reject,
                 "撤回": feature.withdraw,
             }[raw]
-            await send_game_reply(reply.view(feature, await method(user_id, message_context.request_id)))
+            await send_game_reply(
+                reply.view(
+                    feature, await method(game_user_id, message_context.request_id)
+                )
+            )
             return
         parts = raw.split()
         if len(parts) == 1:
-            value = await feature.challenge(user_id, parts[0], message_context.request_id)
+            value = await feature.challenge(
+                game_user_id, parts[0], message_context.request_id
+            )
             await send_game_reply(reply.view(feature, value))
             return
         if not raw:
             try:
-                value = await feature.current(user_id, message_context.request_id)
+                value = await feature.current(game_user_id, message_context.request_id)
             except SectWarError:
                 await send_game_reply(reply.intro(feature))
                 return
@@ -50,7 +56,9 @@ async def _view(user_id: str, message_context: MessageContext, raw: str) -> None
             )
         )
     except SectWarError as exc:
-        await send_game_reply(reply.error(feature, feature.error(exc), feature.format_actions("约战格式")))
+        await send_game_reply(
+            reply.error(feature, feature.error(exc), feature.format_actions("约战格式"))
+        )
 
 
 @GameCommand.command(
@@ -74,9 +82,9 @@ async def _view(user_id: str, message_context: MessageContext, raw: str) -> None
     },
 )
 async def sect_war_root(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
 ) -> None:
-    await _view(user_id, message_context, str(message or "").strip())
+    await _view(game_user_id, message_context, str(message or "").strip())
 
 
 __all__ = []

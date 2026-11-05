@@ -164,9 +164,9 @@ class MessageConsoleService:
         if not normalized:
             raise ValueError("命令不能为空")
         if len(normalized) > MAX_COMMAND_LENGTH:
-            raise ValueError(f"命令不能超过 {MAX_COMMAND_LENGTH} 个字符")
+            raise ValueError(f"命令不能超过 {MAX_COMMAND_LENGTH } 个字符")
         result = await dispatch_local_message(
-            user_id=CONSOLE_USER_ID,
+            game_user_id=CONSOLE_USER_ID,
             raw_message=normalized,
             sender_name=CONSOLE_SENDER_NAME,
         )
@@ -176,7 +176,7 @@ class MessageConsoleService:
                     adapter="local",
                     bot_key="console",
                     transport="local",
-                    user_id=CONSOLE_USER_ID,
+                    game_user_id=CONSOLE_USER_ID,
                     request_id=result.event.event_id,
                     group_id="",
                     message_id=result.event.event_id,
@@ -258,7 +258,7 @@ class MessageConsoleService:
             sender_name = (
                 "晓楠修仙"
                 if event.direction == "outgoing"
-                else event.user_id or "未知用户"
+                else event.game_user_id or "未知用户"
             )
         normalized = MessageEvent(
             direction=event.direction,
@@ -266,7 +266,7 @@ class MessageConsoleService:
             bot_key=event.bot_key,
             transport=event.transport,
             request_id=event.request_id,
-            user_id=event.user_id,
+            game_user_id=event.game_user_id,
             group_id=event.group_id,
             message_id=event.message_id,
             occurred_at=event.occurred_at,
@@ -280,7 +280,7 @@ class MessageConsoleService:
             direction=normalized.direction,
             adapter=normalized.adapter,
             request_id=normalized.request_id,
-            user_id=normalized.user_id,
+            game_user_id=normalized.game_user_id,
             sender_name=normalized.sender_name,
             message_type=normalized.message_type,
             content=normalized.content,
@@ -347,6 +347,7 @@ service = MessageConsoleService(
     media_dir=game_config.console.media_dir,
 )
 
+
 def _record_from_row(row: MessageFlowRow) -> ConsoleFlowRecord:
     interactions: list[MessageInteraction] = []
     try:
@@ -380,7 +381,7 @@ def _record_from_row(row: MessageFlowRow) -> ConsoleFlowRecord:
         direction=str(row.direction),
         adapter=str(row.adapter),
         request_id=str(row.request_id),
-        user_id=str(row.user_id),
+        game_user_id=str(row.game_user_id),
         sender_name=str(row.sender_name),
         message_type=str(row.message_type),
         content=str(row.content),

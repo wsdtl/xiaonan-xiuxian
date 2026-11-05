@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：只有第一套能装，后续构筑被旧所有权或槽位卡住。
 """
+
 import asyncio
 
 from game.core.asset import CultivationAcquisition
@@ -18,10 +19,12 @@ ALWAYS = False
 
 
 def test_all_builds_assemble(services, data_service) -> None:
-    user_id = "all-builds"
+    game_user_id = "all-builds"
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, "create-builds", "全构筑甲", "男", (15, 17), "")
+            CharacterCreateCommand(
+                game_user_id, "create-builds", "全构筑甲", "男", (15, 17), ""
+            )
         )
     )
     builds = data_service.entities("构筑")
@@ -32,11 +35,13 @@ def test_all_builds_assemble(services, data_service) -> None:
         for content_id in build[category]
     )
     plan = asyncio.run(
-        services.core.asset.plan_cultivation_acquisitions(user_id, acquisitions)
+        services.core.asset.plan_cultivation_acquisitions(game_user_id, acquisitions)
     )
     asyncio.run(
         services.core.database.commit(
-            TransactionCommand(user_id, "own-builds", "测试取得", plan.operations, {})
+            TransactionCommand(
+                game_user_id, "own-builds", "测试取得", plan.operations, {}
+            )
         )
     )
     for build_id, build in builds.items():
@@ -47,22 +52,20 @@ def test_all_builds_assemble(services, data_service) -> None:
             for category in ("功法", "真意")
         }
         assembly = asyncio.run(
-            services.core.character.plan_assembly(
-                user_id, {**slots, "器律": []}
-            )
+            services.core.character.plan_assembly(game_user_id, {**slots, "器律": []})
         )
         asyncio.run(
             services.core.database.commit(
                 TransactionCommand(
-                    user_id,
-                    f"assemble-{build_id}",
+                    game_user_id,
+                    f"assemble-{build_id }",
                     "测试整套装配",
                     assembly.operations,
                     {},
                 )
             )
         )
-        profile = asyncio.run(services.core.character.profile(user_id))
+        profile = asyncio.run(services.core.character.profile(game_user_id))
         assert len(profile.equipped_content) == 12, build_id
-        spec = asyncio.run(services.core.character.combatant(user_id))
+        spec = asyncio.run(services.core.character.combatant(game_user_id))
         assert len(spec.build) == 12, build_id

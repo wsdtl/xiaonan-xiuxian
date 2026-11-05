@@ -97,6 +97,7 @@ class _Mode:
 @dataclass(frozen=True)
 class _GatheringDraft:
     """一次采集里，逐位参与者那一段要用的全部输入。"""
+
     mode: _Mode
     owner: str
     participants: tuple[str, ...]
@@ -111,7 +112,6 @@ class _GatheringDraft:
 
 class GatheringService:
     """拥有采药与采矿会话、结果快照和最终结算的唯一核心边界。"""
-
 
     def __init__(
         self,
@@ -188,10 +188,12 @@ class GatheringService:
         started_at = _utc(command.started_at)
         maximum_ends_at = started_at + timedelta(seconds=mode.maximum_seconds)
         session_id = hashlib.sha256(
-            f"{mode.kind}\0{owner}\0{request_id}".encode()
+            f"{mode .kind }\0{owner }\0{request_id }".encode()
         ).hexdigest()[:24]
 
-        locations = [await self._location.current(user_id) for user_id in participants]
+        locations = [
+            await self._location.current(game_user_id) for game_user_id in participants
+        ]
         if any(
             not self._location.same_place(locations[0], value)
             for value in locations[1:]
@@ -202,22 +204,37 @@ class GatheringService:
         location = self._world.locate(LocationQuery(xy=locations[0].xy))
         pool_names = _pool_names(location, mode.resource_category)
         if not pool_names:
-            raise GatheringConflictError(f"当前地形没有{mode.resource_category}资源池")
+            raise GatheringConflictError(
+                f"当前地形没有{mode .resource_category }资源池"
+            )
 
         transitions = []
         user_results: dict[str, dict[str, object]] = {}
         source = random.Random(seed)
         public_profiles = {
-            value.user_id: value
+            value.game_user_id: value
             for value in await self._character.public_profiles(participants)
         }
-        draft = _GatheringDraft(mode, owner, participants, pool_names, public_profiles, request_id, session_id, source, transitions, user_results)
+        draft = _GatheringDraft(
+            mode,
+            owner,
+            participants,
+            pool_names,
+            public_profiles,
+            request_id,
+            session_id,
+            source,
+            transitions,
+            user_results,
+        )
         total_units = await self._plan_gathering_participants(draft)
         companion_count = sum(
             1 for result in user_results.values() if result.get("道侣相助")
         )
 
-        place_name = location.location_name or f"{location.region}·{location.terrain}"
+        place_name = (
+            location.location_name or f"{location .region }·{location .terrain }"
+        )
         session_value = {
             "玩法": mode.kind,
             "开始请求": request_id,
@@ -241,13 +258,13 @@ class GatheringService:
             StateMutation(owner, SESSION_STATE, session_id, session_value, 0),
             *(plan.mutation for plan in transitions),
         ]
-        for user_id in participants:
+        for game_user_id in participants:
             previous = await self._database.get(
-                StateAddress(user_id, LATEST_STATE, mode.kind)
+                StateAddress(game_user_id, LATEST_STATE, mode.kind)
             )
             operations.append(
                 StateMutation(
-                    user_id,
+                    game_user_id,
                     LATEST_STATE,
                     mode.kind,
                     {"玩法": mode.kind, "发起者": owner, "采集编号": session_id},
@@ -257,9 +274,9 @@ class GatheringService:
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id=owner,
+                    game_user_id=owner,
                     request_id=request_id,
-                    business_type=f"{mode.kind}开始",
+                    business_type=f"{mode .kind }开始",
                     operations=tuple(operations),
                     payload={"采集编号": session_id, "参与用户": list(participants)},
                 )
@@ -285,19 +302,19 @@ class GatheringService:
         """逐位参与者算采集结果，返回总单位数；只写进 user_results，不改别处。"""
         total_units = 0
 
-        for user_id in draft.participants:
+        for game_user_id in draft.participants:
             guard = await self._player_state.authorize(
-                user_id, "空闲或托管且可行动"
+                game_user_id, "空闲或托管且可行动"
             )
             if not guard.allowed:
-                name = draft.public_profiles.get(user_id)
+                name = draft.public_profiles.get(game_user_id)
                 raise GatheringConflictError(
-                    f"{name.name if name else '有参与用户'}无法开始{draft.mode.kind}：{guard.reason}"
+                    f"{name .name if name else '有参与用户'}无法开始{draft .mode .kind }：{guard .reason }"
                 )
             draft.transitions.append(
                 await self._player_state.plan_transition(
                     StateTransitionCommand(
-                        user_id=user_id,
+                        game_user_id=game_user_id,
                         request_id=draft.request_id,
                         state_type="行为",
                         target_state_id=draft.mode.state_id,
@@ -309,28 +326,33 @@ class GatheringService:
                     )
                 )
             )
-            profile = await self._character.profile(user_id)
-            companion_name = await self._assisting_companion_name(user_id)
+            profile = await self._character.profile(game_user_id)
+            companion_name = await self._assisting_companion_name(game_user_id)
             unit_count = 1 + int(bool(companion_name))
             total_units += unit_count
-            gathering_multiplier = await self._gathering_multiplier(user_id)
+            gathering_multiplier = await self._gathering_multiplier(game_user_id)
             treasure_ratio = 0.0
             activation: InnateTreasureActivation | None = None
-            active_treasure = await self._innate_treasure.active(user_id)
-            if active_treasure is not None and active_treasure.effect.node == "采集开始":
+            active_treasure = await self._innate_treasure.active(game_user_id)
+            if (
+                active_treasure is not None
+                and active_treasure.effect.node == "采集开始"
+            ):
                 effect = active_treasure.effect
-                applies = effect.ability == "提高通用采集" or (
-                    effect.ability == "提高采药" and draft.mode.kind == "采药"
-                ) or (effect.ability == "提高采矿" and draft.mode.kind == "采矿")
+                applies = (
+                    effect.ability == "提高通用采集"
+                    or (effect.ability == "提高采药" and draft.mode.kind == "采药")
+                    or (effect.ability == "提高采矿" and draft.mode.kind == "采矿")
+                )
                 if applies:
                     treasure_ratio = float(effect.values["比例"])
                     activation = InnateTreasureActivation(
                         active_treasure.treasure_id,
                         active_treasure.name,
                         active_treasure.authority,
-                        f"{draft.mode.kind}收获提高{treasure_ratio:.0%}，每种最低增加1份",
+                        f"{draft .mode .kind }收获提高{treasure_ratio :.0%}，每种最低增加1份",
                     )
-            draft.user_results[user_id] = {
+            draft.user_results[game_user_id] = {
                 "人物": profile.name,
                 "道侣相助": companion_name,
                 "采集单位": unit_count,
@@ -343,22 +365,21 @@ class GatheringService:
                     unit_count,
                     draft.source,
                     gathering_multiplier,
-                    await self._sect_grade_floor(user_id),
+                    await self._sect_grade_floor(game_user_id),
                 ),
             }
 
         return total_units
 
-
     async def progress(
         self,
         kind: str,
-        user_id: str,
+        game_user_id: str,
         *,
         now: datetime | None = None,
     ) -> GatheringProgress:
         mode = self._mode(kind)
-        normalized_user_id = _user_id(user_id)
+        normalized_user_id = _user_id(game_user_id)
         owner, session_id, session = await self._session_for(mode, normalized_user_id)
         settlement = await self._database.get(
             StateAddress(owner, SETTLEMENT_STATE, session_id)
@@ -416,13 +437,13 @@ class GatheringService:
     async def settle(
         self,
         kind: str,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         *,
         now: datetime | None = None,
     ) -> GatheringSettlement:
         mode = self._mode(kind)
-        normalized_user_id = _user_id(user_id)
+        normalized_user_id = _user_id(game_user_id)
         owner, session_id, session = await self._session_for(
             mode, normalized_user_id, require_active=False
         )
@@ -435,7 +456,7 @@ class GatheringService:
             ):
                 return self._settlement(session_id, existing.value, replayed=True)
             raise GatheringStateError(
-                f"本次{mode.kind}已经结算，当前没有进行中的{mode.kind}"
+                f"本次{mode .kind }已经结算，当前没有进行中的{mode .kind }"
             )
         if not await self._player_state.session_active(
             normalized_user_id,
@@ -443,9 +464,9 @@ class GatheringService:
             context_key="采集编号",
             session_id=session_id,
         ):
-            raise GatheringStateError(f"当前没有进行中的{mode.kind}")
+            raise GatheringStateError(f"当前没有进行中的{mode .kind }")
         if normalized_user_id != owner:
-            raise GatheringLeaderRequiredError(f"本次{mode.kind}由领队统一结束")
+            raise GatheringLeaderRequiredError(f"本次{mode .kind }由领队统一结束")
         settled_at = _utc(now)
         started_at = _parse_time(session.get("开始时间"), "采集.开始时间")
         completed = self._completed_rounds(mode, started_at, settled_at)
@@ -454,7 +475,9 @@ class GatheringService:
         operations: list[StateMutation] = []
         summaries: list[dict[str, object]] = []
         for participant in participants:
-            raw = _mapping(raw_results.get(participant), f"采集.用户结果.{participant}")
+            raw = _mapping(
+                raw_results.get(participant), f"采集.用户结果.{participant }"
+            )
             items = _apply_treasure_bonus(
                 _unlocked_items(raw.get("预定收获"), completed),
                 _ratio(raw.get("灵宝增益比例"), "采集.灵宝增益比例"),
@@ -506,24 +529,22 @@ class GatheringService:
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id=owner,
+                    game_user_id=owner,
                     request_id=_text(request_id, "request_id"),
-                    business_type=f"{mode.kind}结束",
+                    business_type=f"{mode .kind }结束",
                     operations=tuple(operations),
                     payload={"采集编号": session_id, "完成轮数": completed},
                 )
             )
         except StateConflictError as exc:
             raise GatheringConflictError(str(exc)) from exc
-        return self._settlement(
-            session_id, settlement_value, replayed=receipt.replayed
-        )
+        return self._settlement(session_id, settlement_value, replayed=receipt.replayed)
 
-    async def _assisting_companion_name(self, user_id: str) -> str:
-        active = await self._companion.active(user_id)
+    async def _assisting_companion_name(self, game_user_id: str) -> str:
+        active = await self._companion.active(game_user_id)
         if active is None:
             return ""
-        instance = await self._companion.instance(user_id, active.companion_id)
+        instance = await self._companion.instance(game_user_id, active.companion_id)
         if instance is None:
             raise GatheringStateError("同行道侣缺少实例")
         health = _number(instance.resources.get("血气"), "同行道侣.血气")
@@ -555,7 +576,7 @@ class GatheringService:
             record = self._data.entity_record("基础物品", entry.entity_id)
             if record.number_category != mode.resource_category:
                 raise GatheringStateError(
-                    f"{mode.kind}资源池混入{record.number_category}：{entry.entity_id}"
+                    f"{mode .kind }资源池混入{record .number_category }：{entry .entity_id }"
                 )
             grade = self._asset.draw_drop_grade(seed=source.getrandbits(64))
             if self._asset.grade(grade_floor).order > grade.order:
@@ -572,7 +593,7 @@ class GatheringService:
             )
         return result
 
-    async def _sect_grade_floor(self, user_id: str) -> str:
+    async def _sect_grade_floor(self, game_user_id: str) -> str:
         """宗门等级带来的采集品级下限（没入宗就是最低档）。
 
         等级越高，保底品级越高：5 级起至少玄品、10 级起至少地品、15 级起至少天品。
@@ -580,7 +601,7 @@ class GatheringService:
 
         if self._sect is None or self._progress is None:
             return "01"
-        membership = await self._sect.membership(user_id)
+        membership = await self._sect.membership(game_user_id)
         if membership is None:
             return "01"
         level = int((await self._progress.snapshot(membership.sect_id)).level)
@@ -592,10 +613,10 @@ class GatheringService:
             return "02"
         return "01"
 
-    async def _gathering_multiplier(self, user_id: str) -> float:
+    async def _gathering_multiplier(self, game_user_id: str) -> float:
         if self._sect is None or self._progress is None:
             return 1.0
-        membership = await self._sect.membership(user_id)
+        membership = await self._sect.membership(game_user_id)
         if membership is None:
             return 1.0
         return (await self._progress.snapshot(membership.sect_id)).gathering_multiplier
@@ -612,10 +633,10 @@ class GatheringService:
         latest = await self._database.get(StateAddress(owner, LATEST_STATE, mode.kind))
         if latest is None:
             return None
-        value = _mapping(latest.value, f"最近{mode.kind}")
-        if _text(value.get("发起者"), f"最近{mode.kind}.发起者") != owner:
+        value = _mapping(latest.value, f"最近{mode .kind }")
+        if _text(value.get("发起者"), f"最近{mode .kind }.发起者") != owner:
             return None
-        session_id = _text(value.get("采集编号"), f"最近{mode.kind}.采集编号")
+        session_id = _text(value.get("采集编号"), f"最近{mode .kind }.采集编号")
         session = await self._database.get(
             StateAddress(owner, SESSION_STATE, session_id)
         )
@@ -651,23 +672,23 @@ class GatheringService:
         if committed is None:
             return False
         return (
-            committed.receipt.business_type == f"{kind}结束"
+            committed.receipt.business_type == f"{kind }结束"
             and str(committed.payload.get("采集编号") or "") == session_id
         )
 
     async def _session_for(
-        self, mode: _Mode, user_id: str, *, require_active: bool = True
+        self, mode: _Mode, game_user_id: str, *, require_active: bool = True
     ) -> tuple[str, str, Mapping[str, object]]:
         latest = await self._database.get(
-            StateAddress(user_id, LATEST_STATE, mode.kind)
+            StateAddress(game_user_id, LATEST_STATE, mode.kind)
         )
         if latest is None:
-            raise GatheringStateError(f"当前没有可查看的{mode.kind}")
-        value = _mapping(latest.value, f"最近{mode.kind}")
-        if _text(value.get("玩法"), f"最近{mode.kind}.玩法") != mode.kind:
+            raise GatheringStateError(f"当前没有可查看的{mode .kind }")
+        value = _mapping(latest.value, f"最近{mode .kind }")
+        if _text(value.get("玩法"), f"最近{mode .kind }.玩法") != mode.kind:
             raise GatheringStateError("最近采集玩法与状态键不一致")
-        owner = _text(value.get("发起者"), f"最近{mode.kind}.发起者")
-        session_id = _text(value.get("采集编号"), f"最近{mode.kind}.采集编号")
+        owner = _text(value.get("发起者"), f"最近{mode .kind }.发起者")
+        session_id = _text(value.get("采集编号"), f"最近{mode .kind }.采集编号")
         session = await self._database.get(
             StateAddress(owner, SESSION_STATE, session_id)
         )
@@ -676,12 +697,12 @@ class GatheringService:
         if _text(session.value.get("玩法"), "采集.玩法") != mode.kind:
             raise GatheringStateError("采集会话玩法不匹配")
         if require_active and not await self._player_state.session_active(
-            user_id,
+            game_user_id,
             state_id=mode.state_id,
             context_key="采集编号",
             session_id=session_id,
         ):
-            raise GatheringStateError(f"当前没有进行中的{mode.kind}")
+            raise GatheringStateError(f"当前没有进行中的{mode .kind }")
         return owner, session_id, session.value
 
     def _settlement(
@@ -723,13 +744,15 @@ class GatheringService:
 
 
 def _parse_mode(kind: str, value: object) -> _Mode:
-    rules = _rule_mapping(value, f"规则/玩法/{kind}.json")
-    seconds = _rule_positive_int(rules.get("每轮秒数"), f"{kind}.每轮秒数")
-    maximum = _rule_positive_int(rules.get("最多轮数"), f"{kind}.最多轮数")
-    duration = _rule_positive_int(rules.get("持续秒数"), f"{kind}.持续秒数")
-    participants = _rule_positive_int(rules.get("参与用户上限"), f"{kind}.参与用户上限")
+    rules = _rule_mapping(value, f"规则/玩法/{kind }.json")
+    seconds = _rule_positive_int(rules.get("每轮秒数"), f"{kind }.每轮秒数")
+    maximum = _rule_positive_int(rules.get("最多轮数"), f"{kind }.最多轮数")
+    duration = _rule_positive_int(rules.get("持续秒数"), f"{kind }.持续秒数")
+    participants = _rule_positive_int(
+        rules.get("参与用户上限"), f"{kind }.参与用户上限"
+    )
     if seconds * maximum != duration:
-        raise JsonDataError(f"{kind}持续秒数必须等于每轮秒数乘最多轮数")
+        raise JsonDataError(f"{kind }持续秒数必须等于每轮秒数乘最多轮数")
     expected = {
         "允许提前结束": True,
         "提前结束轮数": "向下取整",
@@ -738,32 +761,32 @@ def _parse_mode(kind: str, value: object) -> _Mode:
     if any(
         rules.get(key) != expected_value for key, expected_value in expected.items()
     ):
-        raise JsonDataError(f"{kind}提前结束或品级来源不符合采集契约")
-    companion = _rule_mapping(rules.get("同行道侣"), f"{kind}.同行道侣")
+        raise JsonDataError(f"{kind }提前结束或品级来源不符合采集契约")
+    companion = _rule_mapping(rules.get("同行道侣"), f"{kind }.同行道侣")
     if companion != {
         "方式": "相助",
         "每名玩家上限": 1,
         "血气要求": "大于0",
     }:
-        raise JsonDataError(f"{kind}同行道侣必须按有血气的一名道侣相助")
-    settlement = _rule_mapping(rules.get("结算"), f"{kind}.结算")
+        raise JsonDataError(f"{kind }同行道侣必须按有血气的一名道侣相助")
+    settlement = _rule_mapping(rules.get("结算"), f"{kind }.结算")
     if settlement != {
         "归属": "所属玩家纳戒",
         "时机": "结束时一次写入",
         "参与用户分别结算": True,
     }:
-        raise JsonDataError(f"{kind}结算必须分别写入所属玩家纳戒")
+        raise JsonDataError(f"{kind }结算必须分别写入所属玩家纳戒")
     return _Mode(
         kind,
-        _rule_text(rules.get("资源类别"), f"{kind}.资源类别"),
-        _rule_text(rules.get("行为状态"), f"{kind}.行为状态"),
+        _rule_text(rules.get("资源类别"), f"{kind }.资源类别"),
+        _rule_text(rules.get("行为状态"), f"{kind }.行为状态"),
         seconds,
         maximum,
         duration,
         _rule_positive_int(
-            rules.get("每单位每轮抽取次数"), f"{kind}.每单位每轮抽取次数"
+            rules.get("每单位每轮抽取次数"), f"{kind }.每单位每轮抽取次数"
         ),
-        _rule_positive_int(rules.get("每次物品数量"), f"{kind}.每次物品数量"),
+        _rule_positive_int(rules.get("每次物品数量"), f"{kind }.每次物品数量"),
         participants,
     )
 
@@ -773,7 +796,7 @@ def _pool_names(location: LocationView, resource_category: str) -> tuple[str, ..
         return location.plant_pool
     if resource_category == "灵矿":
         return location.mineral_pool
-    raise JsonDataError(f"未知采集资源类别：{resource_category}")
+    raise JsonDataError(f"未知采集资源类别：{resource_category }")
 
 
 def _user_summary(value: Mapping[str, object]) -> GatheringUserSummary:
@@ -842,7 +865,7 @@ def _participants(owner: str, values: tuple[str, ...], maximum: int) -> tuple[st
 
 def _stable_seed(kind: str, owner: str, request_id: str) -> int:
     return int.from_bytes(
-        hashlib.sha256(f"{kind}\0{owner}\0{request_id}".encode()).digest()[:8]
+        hashlib.sha256(f"{kind }\0{owner }\0{request_id }".encode()).digest()[:8]
     )
 
 
@@ -865,14 +888,14 @@ def _sequence(
     value: object, label: str, *, allow_empty: bool = False
 ) -> Sequence[object]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise GatheringStateError(f"{label}必须是数组")
+        raise GatheringStateError(f"{label }必须是数组")
     if not allow_empty and not value:
-        raise GatheringStateError(f"{label}不能为空")
+        raise GatheringStateError(f"{label }不能为空")
     return value
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(raw, f"{label}[]") for raw in _sequence(value, label))
+    return tuple(_text(raw, f"{label }[]") for raw in _sequence(value, label))
 
 
 def _text(value: object, label: str) -> str:
@@ -880,8 +903,8 @@ def _text(value: object, label: str) -> str:
 
 
 def _user_id(value: object) -> str:
-        """取有效的 user_id：非空文本（去空白），否则抛 ValueError。逻辑在 data/fields.py 一份。"""
-        return nonempty_text(value, "user_id", error=ValueError)
+    """取有效的 user_id：非空文本（去空白），否则抛 ValueError。逻辑在 data/fields.py 一份。"""
+    return nonempty_text(value, "user_id", error=ValueError)
 
 
 def _positive_int(value: object, label: str) -> int:
@@ -894,14 +917,14 @@ def _nonnegative_int(value: object, label: str) -> int:
 
 def _number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise GatheringStateError(f"{label}必须是数值")
+        raise GatheringStateError(f"{label }必须是数值")
     return value
 
 
 def _ratio(value: object, label: str) -> float:
     number = float(_number(value, label))
     if not 0 <= number <= 1:
-        raise GatheringStateError(f"{label}必须在0至1之间")
+        raise GatheringStateError(f"{label }必须在0至1之间")
     return number
 
 

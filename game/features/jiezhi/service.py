@@ -116,29 +116,29 @@ class JiezhiFeature:
             return str(errors[code])
         return code
 
-    async def current(self, user_id: str):
-        return await self._location.current(user_id)
+    async def current(self, game_user_id: str):
+        return await self._location.current(game_user_id)
 
-    async def in_own_space(self, user_id: str) -> bool:
-        member = await self._sect.membership(user_id)
+    async def in_own_space(self, game_user_id: str) -> bool:
+        member = await self._sect.membership(game_user_id)
         if member is None:
             return False
         sect = await self._sect.sect(member.sect_id)
-        current = await self._location.current(user_id)
+        current = await self._location.current(game_user_id)
         return (
             sect is not None
             and current.space_type == SPACE_TYPE
             and current.space_id == sect.space_id
         )
 
-    async def view(self, user_id: str) -> SpaceView:
-        member = await self._sect.membership(user_id)
+    async def view(self, game_user_id: str) -> SpaceView:
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise JiezhiError("未入宗门")
         sect = await self._sect.sect(member.sect_id)
         if sect is None:
             raise JiezhiError("空间不存在")
-        if not await self.in_own_space(user_id):
+        if not await self.in_own_space(game_user_id):
             raise JiezhiError("无空间")
         definition = self.definition()
         return SpaceView(
@@ -148,9 +148,9 @@ class JiezhiFeature:
             definition.general_commands,
         )
 
-    async def enter(self, user_id: str, request_id: str) -> SpaceEntryResult:
-        current = await self._location.current(user_id)
-        member = await self._sect.membership(user_id)
+    async def enter(self, game_user_id: str, request_id: str) -> SpaceEntryResult:
+        current = await self._location.current(game_user_id)
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise JiezhiError("未入宗门")
         if current.space_type != "地表":
@@ -160,13 +160,13 @@ class JiezhiFeature:
                 and current.space_type == SPACE_TYPE
                 and current.space_id == sect.space_id
             ):
-                view = await self.view(user_id)
+                view = await self.view(game_user_id)
                 return SpaceEntryResult(
                     "进入", view.sect_name, view.space_name, self._place_name(current)
                 )
             raise JiezhiError("他宗空间")
 
-        leader, participants, team = await self._group(user_id)
+        leader, participants, team = await self._group(game_user_id)
         leader_member = await self._sect.membership(leader)
         if leader_member is None:
             raise JiezhiError("队长无宗门")
@@ -186,16 +186,20 @@ class JiezhiFeature:
         if team:
             for target in rejected:
                 try:
-                    await self._team.kick(leader, target, f"{request_id}:kick:{target}")
+                    await self._team.kick(
+                        leader, target, f"{request_id }:kick:{target }"
+                    )
                 except TeamConflictError as exc:
                     raise JiezhiError(str(exc)) from exc
-                await self._drop_at_anchor(target, sect.anchor_xy, f"{request_id}:drop:{target}")
+                await self._drop_at_anchor(
+                    target, sect.anchor_xy, f"{request_id }:drop:{target }"
+                )
         elif rejected:
             raise JiezhiError("队员无权限")
         try:
             changed = await self._location.change_space(
                 SpaceChangeCommand(
-                    user_id,
+                    game_user_id,
                     request_id,
                     tuple(admitted),
                     SPACE_TYPE,
@@ -215,9 +219,9 @@ class JiezhiFeature:
             changed.replayed,
         )
 
-    async def leave(self, user_id: str, request_id: str) -> SpaceEntryResult:
-        current = await self._location.current(user_id)
-        member = await self._sect.membership(user_id)
+    async def leave(self, game_user_id: str, request_id: str) -> SpaceEntryResult:
+        current = await self._location.current(game_user_id)
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise JiezhiError("未入宗门")
         sect = await self._sect.sect(member.sect_id)
@@ -227,11 +231,11 @@ class JiezhiFeature:
             or current.space_id != sect.space_id
         ):
             raise JiezhiError("离开失败")
-        leader, participants, _ = await self._group(user_id)
+        leader, participants, _ = await self._group(game_user_id)
         try:
             changed = await self._location.change_space(
                 SpaceChangeCommand(
-                    user_id,
+                    game_user_id,
                     request_id,
                     tuple(participants),
                     "地表",
@@ -251,26 +255,26 @@ class JiezhiFeature:
             changed.replayed,
         )
 
-    async def can_join_sect_alone(self, user_id: str) -> bool:
+    async def can_join_sect_alone(self, game_user_id: str) -> bool:
         return (
-            await self._team.membership(user_id) is None
-            and await self._sect.follow_membership(user_id) is None
+            await self._team.membership(game_user_id) is None
+            and await self._sect.follow_membership(game_user_id) is None
         )
 
-    async def evict_own_sect(self, user_id: str, request_id: str) -> None:
-        member = await self._sect.membership(user_id)
+    async def evict_own_sect(self, game_user_id: str, request_id: str) -> None:
+        member = await self._sect.membership(game_user_id)
         if member is None:
             return
         sect = await self._sect.sect(member.sect_id)
         if sect is not None:
             await self.evict_sect(sect.space_id, request_id)
 
-    async def evict_user(self, user_id: str, request_id: str) -> None:
-        current = await self._location.current(user_id)
+    async def evict_user(self, game_user_id: str, request_id: str) -> None:
+        current = await self._location.current(game_user_id)
         if current.space_type == "地表":
             return
         await self._location.change_space(
-            SpaceChangeCommand(user_id, request_id, (user_id,), "地表", "")
+            SpaceChangeCommand(game_user_id, request_id, (game_user_id,), "地表", "")
         )
 
     async def evict_sect(self, space_id: str, request_id: str) -> None:
@@ -283,45 +287,47 @@ class JiezhiFeature:
         for record in records:
             await self._location.change_space(
                 SpaceChangeCommand(
-                    record.user_id,
-                    f"{request_id}:{record.user_id}",
-                    (record.user_id,),
+                    record.game_user_id,
+                    f"{request_id }:{record .game_user_id }",
+                    (record.game_user_id,),
                     "地表",
                     "",
                 )
             )
 
-    async def _group(self, user_id: str) -> tuple[str, tuple[str, ...], bool]:
-        membership = await self._team.membership(user_id)
+    async def _group(self, game_user_id: str) -> tuple[str, tuple[str, ...], bool]:
+        membership = await self._team.membership(game_user_id)
         if membership is not None:
-            if membership.user_id != membership.team.leader_user_id:
+            if membership.game_user_id != membership.team.leader_user_id:
                 raise JiezhiError("队员无权限")
             return (
                 membership.team.leader_user_id,
                 tuple(membership.team.member_user_ids),
                 True,
             )
-        follow = await self._sect.follow_membership(user_id)
+        follow = await self._sect.follow_membership(game_user_id)
         if follow is not None:
-            if follow.leader_user_id != user_id:
+            if follow.leader_user_id != game_user_id:
                 raise JiezhiError("不是宗主")
             return follow.leader_user_id, tuple(follow.member_user_ids), False
-        return user_id, (user_id,), False
+        return game_user_id, (game_user_id,), False
 
     async def _drop_at_anchor(
-        self, user_id: str, anchor: tuple[int, int], request_id: str
+        self, game_user_id: str, anchor: tuple[int, int], request_id: str
     ) -> None:
-        current = await self._location.current(user_id)
+        current = await self._location.current(game_user_id)
         if current.space_type != "地表":
             await self._location.change_space(
-                SpaceChangeCommand(user_id, request_id, (user_id,), "地表", "")
+                SpaceChangeCommand(
+                    game_user_id, request_id, (game_user_id,), "地表", ""
+                )
             )
-            current = await self._location.current(user_id)
+            current = await self._location.current(game_user_id)
         if current.xy == anchor:
             return
         try:
             await self._location.move(
-                LocationMoveCommand(user_id, request_id, current.xy, anchor)
+                LocationMoveCommand(game_user_id, request_id, current.xy, anchor)
             )
         except Exception as exc:
             raise JiezhiError(str(exc)) from exc
@@ -335,7 +341,7 @@ class JiezhiFeature:
 def _text(value: object, label: str) -> str:
     normalized = str(value or "").strip()
     if not normalized:
-        raise JsonDataError(f"{label}不能为空")
+        raise JsonDataError(f"{label }不能为空")
     return normalized
 
 
@@ -345,7 +351,7 @@ def _texts(value: object, label: str) -> tuple[str, ...]:
 
 def _sequence(value: object, label: str) -> tuple[object, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是数组")
+        raise JsonDataError(f"{label }必须是数组")
     return tuple(value)
 
 

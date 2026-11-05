@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from game.core.hosting import HostingSession, HostingExecution, HostingError, HostingService
+from game.core.hosting import (
+    HostingSession,
+    HostingExecution,
+    HostingError,
+    HostingService,
+)
 
 from game.core.data import JsonDataService
 
@@ -28,41 +33,40 @@ class HostingFeature:
 
         return self.copy().format_actions
 
-
     def copy(self) -> HostingCopy:
         if self._copy is None:
             raise RuntimeError("托管玩法微服务尚未初始化")
         return self._copy
 
     async def start(
-        self, user_id: str, request_id: str, activities: tuple[str, ...]
+        self, game_user_id: str, request_id: str, activities: tuple[str, ...]
     ) -> HostingResult:
         try:
-            session = await self._hosting.start(user_id, request_id, activities)
+            session = await self._hosting.start(game_user_id, request_id, activities)
         except HostingError as exc:
             raise HostingFeatureError(exc.code) from exc
         return HostingResult("开启", session)
 
-    async def current(self, user_id: str) -> HostingResult:
+    async def current(self, game_user_id: str) -> HostingResult:
         try:
-            session = await self._hosting.current(user_id)
+            session = await self._hosting.current(game_user_id)
             if session is not None:
                 return HostingResult("查看", session)
-            latest = await self._hosting.latest(user_id)
+            latest = await self._hosting.latest(game_user_id)
         except HostingError as exc:
             raise HostingFeatureError(exc.code) from exc
         return HostingResult("查看", latest, active=False)
 
-    async def resume(self, user_id: str, request_id: str) -> HostingResult:
+    async def resume(self, game_user_id: str, request_id: str) -> HostingResult:
         try:
-            session = await self._hosting.resume(user_id, request_id)
+            session = await self._hosting.resume(game_user_id, request_id)
         except HostingError as exc:
             raise HostingFeatureError(exc.code) from exc
         return HostingResult("继续", session)
 
-    async def cancel(self, user_id: str, request_id: str) -> HostingResult:
+    async def cancel(self, game_user_id: str, request_id: str) -> HostingResult:
         try:
-            session = await self._hosting.cancel(user_id, request_id)
+            session = await self._hosting.cancel(game_user_id, request_id)
         except HostingError as exc:
             raise HostingFeatureError(exc.code) from exc
         return HostingResult("取消", session, active=False)

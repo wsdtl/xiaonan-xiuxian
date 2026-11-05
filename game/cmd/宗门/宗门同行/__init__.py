@@ -33,12 +33,12 @@ from typing import Any
         },
     },
 )
-async def sect_follow_command(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def sect_follow_command(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.zongmen_tongxing
     try:
-        entry = await feature.enter(
-            user_id, message_context.request_id, message
-        )
+        entry = await feature.enter(game_user_id, message_context.request_id, message)
     except SectFollowFeatureError as exc:
         await send_game_reply(
             reply.error(feature.copy(), exc.code, feature.page_actions("格式")),
@@ -59,9 +59,9 @@ async def sect_follow_command(user_id: str, message: str, message_context: Messa
         )
     elif entry.kind == "result" and entry.result is not None:
         result = entry.result
-        title = f"宗门同行 {result.action}"
+        title = f"宗门同行 {result .action }"
         if result.target_name:
-            title += f" {result.target_name}"
+            title += f" {result .target_name }"
         await send_game_reply(
             reply.operation(
                 feature.copy(),

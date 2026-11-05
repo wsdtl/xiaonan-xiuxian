@@ -42,7 +42,7 @@ class InnateTreasure:
 
 @dataclass(frozen=True)
 class InnateTreasureCollection:
-    user_id: str
+    game_user_id: str
     owned: tuple[InnateTreasure, ...]
     active: InnateTreasure | None
     version: int

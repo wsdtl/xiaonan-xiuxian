@@ -28,7 +28,7 @@ _SUBCOMMANDS = ("族谱",)
         },
     },
 )
-async def xuemai(user_id: str, message: str, manager: Any) -> None:
+async def xuemai(game_user_id: str, message: str, manager: Any) -> None:
     services = current_game_services()
     feature = services.features.xuemai
     copy = feature.copy()
@@ -39,10 +39,11 @@ async def xuemai(user_id: str, message: str, manager: Any) -> None:
         )
         return
     try:
-        view = await feature.genealogy(user_id, param.query)
+        view = await feature.genealogy(game_user_id, param.query)
         await send_game_reply(reply.genealogy(copy, view), title="血脉 族谱")
     except (GenealogyQueryError, XuemaiError) as exc:
         await send_game_reply(reply.error(copy, str(exc)), title="血脉")
+
 
 @GameCommand.command(
     cmd=("传位",),
@@ -58,7 +59,7 @@ async def xuemai(user_id: str, message: str, manager: Any) -> None:
         },
     },
 )
-async def succession(user_id: str, message: str, manager: Any) -> None:
+async def succession(game_user_id: str, message: str, manager: Any) -> None:
     services = current_game_services()
     feature = services.features.xuemai
     copy = feature.copy()
@@ -67,10 +68,10 @@ async def succession(user_id: str, message: str, manager: Any) -> None:
         await send_game_reply(reply.succession_usage(copy), title="传位")
         return
     try:
-        result = await feature.succession(user_id, child)
+        result = await feature.succession(game_user_id, child)
         await send_game_reply(
             reply.succession(copy, result),
-            title=f"传位 {result.new_name}",
+            title=f"传位 {result .new_name }",
         )
     except (GenealogyQueryError, XuemaiError) as exc:
         await send_game_reply(reply.error(copy, str(exc)), title="传位")

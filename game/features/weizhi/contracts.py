@@ -121,9 +121,10 @@ class CompanionView:
     weapon_experience: int = 0
     race: str = ""
 
+
 @dataclass(frozen=True)
 class NearbyCultivatorView:
-    user_id: str
+    game_user_id: str
     name: str
     gender: str
     realm_name: str

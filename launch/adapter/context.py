@@ -29,25 +29,25 @@ class ReplyTarget:
     """
 
     adapter: str
-    user_id: str
-    target_id: str
+    platform_user_id: str
+    delivery_target_id: str
     conversation_type: str
     driver_target: Any = None
 
     def __post_init__(self) -> None:
         adapter = str(self.adapter or "").strip().lower()
-        user_id = str(self.user_id or "").strip()
-        target_id = str(self.target_id or "").strip()
+        platform_user_id = str(self.platform_user_id or "").strip()
+        delivery_target_id = str(self.delivery_target_id or "").strip()
         conversation_type = str(self.conversation_type or "").strip().lower()
         if not adapter:
             raise ValueError("ReplyTarget 缺少 adapter")
-        if not target_id:
-            raise ValueError("ReplyTarget 缺少 target_id")
+        if not delivery_target_id:
+            raise ValueError("ReplyTarget 缺少 delivery_target_id")
         if conversation_type not in {CONVERSATION_PRIVATE, CONVERSATION_GROUP}:
             raise ValueError(f"ReplyTarget 会话类型无效：{self.conversation_type}")
         object.__setattr__(self, "adapter", adapter)
-        object.__setattr__(self, "user_id", user_id)
-        object.__setattr__(self, "target_id", target_id)
+        object.__setattr__(self, "platform_user_id", platform_user_id)
+        object.__setattr__(self, "delivery_target_id", delivery_target_id)
         object.__setattr__(self, "conversation_type", conversation_type)
 
 
@@ -63,45 +63,43 @@ class MessageContext:
     """
 
     adapter: str
-    user_id: str
+    game_user_id: str
     request_id: str
     command: str
     message: str
     raw_message: str
     conversation_type: str
     reply_target: ReplyTarget
-    sender_name: str = ""
-    route_user_id: str = ""
-    route_group_id: str = ""
+    sender_nickname: str = ""
+    qq_uin: str = ""
+    qq_group_id: str = ""
 
     def __post_init__(self) -> None:
         adapter = str(self.adapter or "").strip().lower()
-        user_id = str(self.user_id or "").strip()
+        game_user_id = str(self.game_user_id or "").strip()
         request_id = str(self.request_id or "").strip()
         conversation_type = str(self.conversation_type or "").strip().lower()
-        route_user_id = str(self.route_user_id or "").strip()
-        route_group_id = str(self.route_group_id or "").strip()
-        if not user_id:
-            raise ValueError("MessageContext 缺少 user_id")
+        qq_uin = str(self.qq_uin or "").strip()
+        qq_group_id = str(self.qq_group_id or "").strip()
+        if not game_user_id:
+            raise ValueError("MessageContext 缺少 game_user_id")
         if not request_id:
             raise ValueError("MessageContext 缺少 request_id")
         if self.reply_target.adapter != adapter:
             raise ValueError("MessageContext 与 ReplyTarget 的 adapter 不一致")
         if self.reply_target.conversation_type != conversation_type:
             raise ValueError("MessageContext 与 ReplyTarget 的会话类型不一致")
-        if (
-            self.reply_target.user_id
-            and self.reply_target.user_id != user_id
-            and not (user_id == route_user_id and route_user_id)
-        ):
-            raise ValueError("MessageContext 与 ReplyTarget 的 user_id 不一致")
+        if qq_uin and game_user_id != qq_uin:
+            raise ValueError("MessageContext 的 game_user_id 与 qq_uin 不一致")
         object.__setattr__(self, "adapter", adapter)
-        object.__setattr__(self, "user_id", user_id)
+        object.__setattr__(self, "game_user_id", game_user_id)
         object.__setattr__(self, "request_id", request_id)
         object.__setattr__(self, "conversation_type", conversation_type)
-        object.__setattr__(self, "sender_name", " ".join(str(self.sender_name or "").split()))
-        object.__setattr__(self, "route_user_id", route_user_id)
-        object.__setattr__(self, "route_group_id", route_group_id)
+        object.__setattr__(
+            self, "sender_nickname", " ".join(str(self.sender_nickname or "").split())
+        )
+        object.__setattr__(self, "qq_uin", qq_uin)
+        object.__setattr__(self, "qq_group_id", qq_group_id)
 
 
 @dataclass(frozen=True)
@@ -140,7 +138,9 @@ _current_message_context: ContextVar[MessageContext | None] = ContextVar(
 )
 
 
-def set_current_message_context(context: MessageContext) -> Token[MessageContext | None]:
+def set_current_message_context(
+    context: MessageContext,
+) -> Token[MessageContext | None]:
     """设置当前消息上下文，并返回可 reset 的 token。"""
 
     return _current_message_context.set(context)

@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：攻击仍直接由武器攻击加成。
 """
+
 import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
@@ -16,13 +17,15 @@ ALWAYS = False
 
 
 def test_attack_and_soul_ratio(services, data_service) -> None:
-    user_id = "ratio-a"
+    game_user_id = "ratio-a"
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, "create-ratio", "比值甲", "男", (15, 17), "")
+            CharacterCreateCommand(
+                game_user_id, "create-ratio", "比值甲", "男", (15, 17), ""
+            )
         )
     )
-    spec = asyncio.run(services.core.character.combatant(user_id))
+    spec = asyncio.run(services.core.character.combatant(game_user_id))
     assert spec.attributes["力量"] == 5
     assert spec.attack_ratio == 0.6
     assert spec.soul_ratio == 0.6

@@ -27,17 +27,17 @@ async def game_access_guard(context: CommandGuardContext) -> CommandGuardDecisio
     if not rule_name:
         reason = "游戏命令缺少状态守卫规则"
         return CommandGuardDecision.block(_blocked_message(reason), reason=reason)
-    user_id = context.message_context.user_id
+    game_user_id = context.message_context.game_user_id
     services = current_game_services()
     # 「托管中」是**附加**准入：它要么读得到存档、要么就不生效。存档读不出来只该让这条
     # 附加判断落空，不该把整条命令挡掉——准入本身由 authorize 按规则判，而「不需要看盘」
     # 的规则（人物要求不限 + 无状态 + 无资源，例如「始终可用」）在那边根本不读存档。
     # 所以修好这一步之后，帮助 / 查看 / 地图 / 装配台 这类命令在存档坏掉时仍然可用。
     try:
-        snapshot = await services.core.player_state.current(user_id)
+        snapshot = await services.core.player_state.current(game_user_id)
     except Exception as error:  # noqa: BLE001 - 附加判断，读不到就跳过
         logger.opt(colors=True, exception=error).warning(
-            C.warn("读取玩家状态失败，跳过托管检查") + f" user_id={user_id}"
+            C.warn("读取玩家状态失败，跳过托管检查") + f" user_id={game_user_id }"
         )
         snapshot = None
     try:
@@ -49,7 +49,7 @@ async def game_access_guard(context: CommandGuardContext) -> CommandGuardDecisio
         ):
             phase = str(hosting_metadata.get("phase") or "")
             allowed = await services.core.hosting.authorize_execution(
-                user_id=user_id,
+                game_user_id=game_user_id,
                 request_id=context.message_context.request_id,
                 activity=str(hosting_metadata.get("activity") or ""),
                 phase=phase,
@@ -65,16 +65,14 @@ async def game_access_guard(context: CommandGuardContext) -> CommandGuardDecisio
             if allowed or viewing:
                 return CommandGuardDecision.allow()
             reason = "当前活动由托管计划统一控制，可查看托管状态或取消托管"
-            return CommandGuardDecision.block(
-                _blocked_message(reason), reason=reason
-            )
-        result = await services.core.player_state.authorize(user_id, rule_name)
+            return CommandGuardDecision.block(_blocked_message(reason), reason=reason)
+        result = await services.core.player_state.authorize(game_user_id, rule_name)
     except Exception as error:  # noqa: BLE001 - guard failures must fail closed
         # 失败即拒绝是对的，但不能像以前那样把异常吞掉：库里一旦读不出状态，服务端
         # 日志里必须留下原文，否则只能看到一句「请稍后重试」而查不到真正原因。
         logger.opt(colors=True, exception=error).warning(
             C.warn("状态守卫失败，按失败即拒绝处理")
-            + f" user_id={user_id} rule={rule_name}"
+            + f" user_id={game_user_id } rule={rule_name }"
         )
         reason = "状态检查失败，请稍后重试"
         return CommandGuardDecision.block(_blocked_message(reason), reason=reason)

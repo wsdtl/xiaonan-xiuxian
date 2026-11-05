@@ -1,4 +1,5 @@
 """道侣使用的独立解析与转发：只读道侣使用档案，不读玩家使用档案。"""
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -18,11 +19,11 @@ class DaolvUsePorts(Protocol):
     """组合根注入的两个端口；本玩法不 import 别的 feature。"""
 
     async def medicine(
-        self, user_id: str, request_id: str, medicine: str, grade: str
+        self, game_user_id: str, request_id: str, medicine: str, grade: str
     ) -> object: ...
 
     async def law(
-        self, user_id: str, request_id: str, law: str, slot: int
+        self, game_user_id: str, request_id: str, law: str, slot: int
     ) -> object: ...
 
 
@@ -69,46 +70,46 @@ class DaolvShiyongFeature:
         for key in _TEXT_KEYS:
             value = str(text.get(key) or "").strip()
             if not value:
-                raise JsonDataError(f"道侣使用规则.文本缺少：{key}")
+                raise JsonDataError(f"道侣使用规则.文本缺少：{key }")
             self._text[key] = value
         rows = sequence(document.get("使用方式"), "道侣使用规则.使用方式")
         if not rows:
             raise JsonDataError("道侣使用规则.使用方式不能为空")
         rules: dict[str, Mapping[str, object]] = {}
         for index, raw in enumerate(rows):
-            row = mapping(raw, f"道侣使用规则.使用方式[{index}]")
+            row = mapping(raw, f"道侣使用规则.使用方式[{index }]")
             prefix = str(row.get("前缀") or "").strip()
             mode = str(row.get("方式") or "").strip()
             if prefix not in _EXECUTE_PREFIXES | {_REDIRECT_PREFIX}:
-                raise JsonDataError(f"道侣使用规则不能登记该前缀：{prefix}")
+                raise JsonDataError(f"道侣使用规则不能登记该前缀：{prefix }")
             if prefix in rules:
-                raise JsonDataError(f"道侣使用规则前缀重复：{prefix}")
+                raise JsonDataError(f"道侣使用规则前缀重复：{prefix }")
             if mode not in {"执行", "重定向"}:
-                raise JsonDataError(f"道侣使用规则方式不合法：{prefix} {mode}")
+                raise JsonDataError(f"道侣使用规则方式不合法：{prefix } {mode }")
             if mode == "执行":
                 result = str(row.get("结果") or "").strip()
                 if prefix in {"10", "12"} and result != "medicine":
-                    raise JsonDataError(f"道侣使用规则 {prefix} 只能是丹药")
+                    raise JsonDataError(f"道侣使用规则 {prefix } 只能是丹药")
                 if prefix == "70" and result != "law":
                     raise JsonDataError("道侣使用规则 70 只能是器律")
                 grade = str(row.get("品级") or "").strip()
                 if prefix in {"10", "12"} and grade != "可选":
-                    raise JsonDataError(f"道侣使用规则 {prefix} 品级必须是可选")
+                    raise JsonDataError(f"道侣使用规则 {prefix } 品级必须是可选")
                 if prefix == "70" and grade != "不需要":
                     raise JsonDataError("道侣使用规则 70 品级必须是不需要")
             else:
                 title = str(row.get("标题") or "").strip()
                 message = str(row.get("提示") or "").strip()
                 actions = []
-                for action in sequence(row.get("帮助"), f"道侣使用规则.{prefix}.帮助"):
-                    entry = mapping(action, f"道侣使用规则.{prefix}.帮助[]")
+                for action in sequence(row.get("帮助"), f"道侣使用规则.{prefix }.帮助"):
+                    entry = mapping(action, f"道侣使用规则.{prefix }.帮助[]")
                     label = str(entry.get("名称") or "").strip()
                     command = str(entry.get("命令") or "").strip()
                     if not label or not command:
-                        raise JsonDataError(f"道侣使用规则 {prefix} 帮助动作不完整")
+                        raise JsonDataError(f"道侣使用规则 {prefix } 帮助动作不完整")
                     actions.append(DaolvShiyongAction(label, command))
                 if not title or not message or not actions:
-                    raise JsonDataError(f"道侣使用规则 {prefix} 重定向不完整")
+                    raise JsonDataError(f"道侣使用规则 {prefix } 重定向不完整")
                 row = dict(row)
                 row["_标题"] = title
                 row["_提示"] = message
@@ -124,11 +125,11 @@ class DaolvShiyongFeature:
         self._require_initialized()
         value = self._text.get(key)
         if not value:
-            raise RuntimeError(f"道侣使用规则缺少文本：{key}")
+            raise RuntimeError(f"道侣使用规则缺少文本：{key }")
         return value
 
     async def use(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> DaolvShiyongResult:
         self._require_initialized()
         parts = str(raw_message or "").split()
@@ -159,7 +160,7 @@ class DaolvShiyongFeature:
                 raise DaolvShiyongError(self.copy("写法"))
             try:
                 result = await self._ports.medicine(
-                    user_id, request_id, item_id, ref.grade
+                    game_user_id, request_id, item_id, ref.grade
                 )
             except (ValueError, RuntimeError) as exc:
                 raise DaolvShiyongError(str(exc)) from exc
@@ -170,7 +171,7 @@ class DaolvShiyongFeature:
             raise DaolvShiyongError(self.copy("不需要品级"))
         try:
             result = await self._ports.law(
-                user_id, request_id, item_id, int(parts[1])
+                game_user_id, request_id, item_id, int(parts[1])
             )
         except (ValueError, RuntimeError) as exc:
             raise DaolvShiyongError(str(exc)) from exc

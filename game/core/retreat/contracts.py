@@ -124,7 +124,7 @@ class RetreatCharacterSummary:
 
 @dataclass(frozen=True)
 class RetreatUserSummary:
-    user_id: str
+    game_user_id: str
     character_name: str
     characters: tuple[RetreatCharacterSummary, ...]
     insights: tuple[RetreatInsight, ...]

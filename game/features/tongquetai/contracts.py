@@ -41,7 +41,7 @@ class TongquetaiPreview:
 
 @dataclass(frozen=True)
 class TongquetaiRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     mode: str
 
@@ -63,8 +63,6 @@ class TongquetaiSettlement:
     medicine_grade_name: str
     replayed: bool
     treasure_activation: InnateTreasureActivation | None = None
-
-
 
 
 @dataclass(frozen=True)

@@ -15,6 +15,7 @@ class _SheshiAction:
     behavior: str
     style: str
 
+
 from game.core.formation import FormationChoiceError
 
 from game.core.sect_facilities import (
@@ -69,14 +70,21 @@ class SectFacilityFeature:
         for name in ("百炼堂", "丹鼎阁", "演阵台"):
             section = texts[name]
             if not isinstance(section, Mapping):
-                raise JsonDataError(f"{name}展示缺少文本.json")
+                raise JsonDataError(f"{name }展示缺少文本.json")
             raw[name] = section
             rows = button_rows[name]
             if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
-                raise JsonDataError(f"{name}按钮必须是字典列表")
+                raise JsonDataError(f"{name }按钮必须是字典列表")
             buttons.extend(row for row in rows if isinstance(row, Mapping))
         self._format_buttons = tuple(
-            (str(row["页面"]), str(row["编号"]), str(row["名称"]), str(row["命令"]), str(row["行为"]), str(row["样式"]))
+            (
+                str(row["页面"]),
+                str(row["编号"]),
+                str(row["名称"]),
+                str(row["命令"]),
+                str(row["行为"]),
+                str(row["样式"]),
+            )
             for row in buttons
         )
         paging = self._data.dataset("炼丹展示").get("炼丹-分页")
@@ -119,10 +127,16 @@ class SectFacilityFeature:
 
         return tuple(
             _SheshiAction(entry_id, entry_name, command, behavior, style)
-            for (page_id, entry_id, entry_name, command, behavior, style) in self._format_buttons
+            for (
+                page_id,
+                entry_id,
+                entry_name,
+                command,
+                behavior,
+                style,
+            ) in self._format_buttons
             if page_id == page
         )
-
 
     def copy(self) -> Mapping[str, Mapping[str, str]]:
         if self._copy is None:
@@ -132,17 +146,17 @@ class SectFacilityFeature:
     async def page(
         self,
         facility: str,
-        user_id: str,
+        game_user_id: str,
         section: str = "",
         page: int = 1,
     ) -> SectFacilityPage:
         try:
             if facility == "炼器":
-                return await self._facilities.forging_page(user_id, section, page)
+                return await self._facilities.forging_page(game_user_id, section, page)
             if facility == "炼丹":
-                return await self._facilities.alchemy_page(user_id, section, page)
+                return await self._facilities.alchemy_page(game_user_id, section, page)
             if facility == "炼阵":
-                return await self._facilities.formation_page(user_id, page)
+                return await self._facilities.formation_page(game_user_id, page)
         except FormationChoiceError:
             raise
         except (SectFacilityError, ValueError) as exc:
@@ -152,23 +166,23 @@ class SectFacilityFeature:
     async def preview(
         self,
         facility: str,
-        user_id: str,
+        game_user_id: str,
         identifier: str,
         grade: str = "",
         investments: Mapping[str, int] | None = None,
     ) -> SectForgingPreview | SectAlchemyPreview | SectFormationPreview:
         try:
             if facility == "炼器":
-                return await self._facilities.preview_forging(user_id, identifier)
+                return await self._facilities.preview_forging(game_user_id, identifier)
             if facility == "炼丹":
                 return await self._facilities.preview_alchemy(
-                    user_id, identifier, grade or "黄品"
+                    game_user_id, identifier, grade or "黄品"
                 )
             if facility == "炼阵":
                 if not grade:
                     raise SectFacilityError("炼阵必须指定品级")
                 return await self._facilities.preview_formation(
-                    user_id, identifier, grade, investments
+                    game_user_id, identifier, grade, investments
                 )
         except FormationChoiceError:
             raise
@@ -179,7 +193,7 @@ class SectFacilityFeature:
     async def craft(
         self,
         facility: str,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         identifier: str,
         grade: str = "",
@@ -187,19 +201,22 @@ class SectFacilityFeature:
     ) -> SectCraftResult:
         try:
             if facility == "炼器":
-                return await self._facilities.forge(user_id, request_id, identifier)
+                return await self._facilities.forge(
+                    game_user_id, request_id, identifier
+                )
             if facility == "炼丹":
                 return await self._facilities.refine(
-                    user_id, request_id, identifier, grade or "黄品"
+                    game_user_id, request_id, identifier, grade or "黄品"
                 )
             if facility == "炼阵":
                 return await self._facilities.form(
-                    user_id, request_id, identifier, grade, investments
+                    game_user_id, request_id, identifier, grade, investments
                 )
         except FormationChoiceError:
             raise
         except (SectFacilityError, ValueError) as exc:
             raise SectFacilityFeatureError(str(exc)) from exc
         raise SectFacilityFeatureError("未知炼制")
+
 
 __all__ = ["SectFacilityFeature", "SectFacilityFeatureError"]

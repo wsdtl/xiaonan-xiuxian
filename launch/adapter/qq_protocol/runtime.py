@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from launch.log import C, logger
 from launch.message_events import emit_message_event, event_from_incoming
 
+from ..identity import resolve_qq_uin
 from .client import client
 from .dedupe import QqEventDeduplicator
 from .event import QqMessageEvent
@@ -68,7 +69,7 @@ class QqDriverRuntime:
             self._event_queue = asyncio.Queue(maxsize=self.settings.max_waiting_events)
             for index in range(self.settings.event_workers):
                 task = asyncio.create_task(
-                    self._event_worker(index), name=f"qq-event-worker-{index}"
+                    self._event_worker(index), name=f"qq-event-worker-{index }"
                 )
                 self._event_workers.add(task)
                 task.add_done_callback(self._event_workers.discard)
@@ -84,7 +85,7 @@ class QqDriverRuntime:
             for index in range(self.settings.interaction_ack_workers):
                 task = asyncio.create_task(
                     self._interaction_worker(index),
-                    name=f"qq-interaction-ack-worker-{index}",
+                    name=f"qq-interaction-ack-worker-{index }",
                 )
                 self._interaction_workers.add(task)
                 task.add_done_callback(self._interaction_workers.discard)
@@ -108,7 +109,7 @@ class QqDriverRuntime:
         self._event_log_parts = None
 
     async def enqueue_event(
-        self, event: QqMessageEvent, *, transport: str, bot_key: str
+        self, event: QqMessageEvent, *, transport: str, official_bot_key: str
     ) -> None:
         """非阻塞地把已经解析的 QQ 事件送入后台队列。"""
 
@@ -122,7 +123,7 @@ class QqDriverRuntime:
             )
             return
 
-        if not await self._reserve_user_event(event.user_id):
+        if not await self._reserve_user_event(event.platform_user_id):
             logger.opt(colors=True).warning(
                 C.join(
                     C.warn("QQ 单用户事件排队已满"),
@@ -133,7 +134,7 @@ class QqDriverRuntime:
             return
 
         if not await self._reserve_waiting_event():
-            await self._release_user_event(event.user_id)
+            await self._release_user_event(event.platform_user_id)
             logger.opt(colors=True).warning(
                 C.join(
                     C.warn("QQ webhook 后台队列已满"),
@@ -144,7 +145,7 @@ class QqDriverRuntime:
 
         if not await self._deduplicator.remember_once(event):
             await self._release_waiting_event()
-            await self._release_user_event(event.user_id)
+            await self._release_user_event(event.platform_user_id)
             logger.opt(colors=True).warning(
                 C.join(
                     C.warn("QQ 重复事件已跳过"),
@@ -158,7 +159,7 @@ class QqDriverRuntime:
         except asyncio.QueueFull:
             await self._deduplicator.forget(event)
             await self._release_waiting_event()
-            await self._release_user_event(event.user_id)
+            await self._release_user_event(event.platform_user_id)
             logger.opt(colors=True).warning(
                 C.join(
                     C.warn("QQ webhook 后台队列已满"),
@@ -170,16 +171,20 @@ class QqDriverRuntime:
         emit_message_event(
             event_from_incoming(
                 adapter="qq",
-                bot_key=bot_key,
+                official_bot_key=official_bot_key,
                 transport=transport,
-                user_id=event.user_id,
+                game_user_id=resolve_qq_uin(
+                    official_bot_key=official_bot_key,
+                    platform_user_id=event.platform_user_id,
+                )
+                or event.platform_user_id,
                 request_id=event.event_id or event.message_id,
-                group_id=event.group_id,
+                group_openid=event.group_openid,
                 message_id=event.message_id,
                 occurred_at=event.occurred_at,
                 message_type="text",
                 content=event.content,
-                sender_name=event.sender_name,
+                sender_nickname=event.sender_nickname,
             )
         )
 
@@ -245,7 +250,7 @@ class QqDriverRuntime:
 
     async def _run_event_task(self, event: QqMessageEvent) -> None:
         async def run_with_limits() -> bool:
-            user_lock = await self._user_lock(event.user_id)
+            user_lock = await self._user_lock(event.platform_user_id)
             async with user_lock:
                 if self._process_event is None:
                     raise RuntimeError("QQ 事件处理器尚未绑定")
@@ -265,7 +270,7 @@ class QqDriverRuntime:
             )
         finally:
             await self._release_waiting_event()
-            await self._release_user_event(event.user_id)
+            await self._release_user_event(event.platform_user_id)
 
     async def _ack_interaction(self, interaction_id: str) -> None:
         try:
@@ -326,7 +331,7 @@ class QqDriverRuntime:
             except asyncio.QueueEmpty:
                 return dropped
             await self._release_waiting_event()
-            await self._release_user_event(event.user_id)
+            await self._release_user_event(event.platform_user_id)
             queue.task_done()
             dropped += 1
 
@@ -342,27 +347,27 @@ class QqDriverRuntime:
             if self._waiting_events > 0:
                 self._waiting_events -= 1
 
-    async def _reserve_user_event(self, user_id: str) -> bool:
+    async def _reserve_user_event(self, platform_user_id: str) -> bool:
         async with self._user_guard:
-            count = self._user_counts.get(user_id, 0)
+            count = self._user_counts.get(platform_user_id, 0)
             if count >= self.settings.user_max_waiting_events:
                 return False
-            self._user_counts[user_id] = count + 1
-            self._user_locks.setdefault(user_id, asyncio.Lock())
+            self._user_counts[platform_user_id] = count + 1
+            self._user_locks.setdefault(platform_user_id, asyncio.Lock())
             return True
 
-    async def _release_user_event(self, user_id: str) -> None:
+    async def _release_user_event(self, platform_user_id: str) -> None:
         async with self._user_guard:
-            count = self._user_counts.get(user_id, 0) - 1
+            count = self._user_counts.get(platform_user_id, 0) - 1
             if count > 0:
-                self._user_counts[user_id] = count
+                self._user_counts[platform_user_id] = count
                 return
-            self._user_counts.pop(user_id, None)
-            self._user_locks.pop(user_id, None)
+            self._user_counts.pop(platform_user_id, None)
+            self._user_locks.pop(platform_user_id, None)
 
-    async def _user_lock(self, user_id: str) -> asyncio.Lock:
+    async def _user_lock(self, platform_user_id: str) -> asyncio.Lock:
         async with self._user_guard:
-            return self._user_locks.setdefault(user_id, asyncio.Lock())
+            return self._user_locks.setdefault(platform_user_id, asyncio.Lock())
 
     def _shutdown_interaction_executor(self) -> None:
         executor = self._interaction_executor

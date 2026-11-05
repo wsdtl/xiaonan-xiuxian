@@ -22,7 +22,6 @@ from .contracts import (
 )
 from .storage import SQLiteStateStore
 
-
 #: 盖「修行日」的对象：人物主状态。写在数据库提交这一层，是因为全库只有这一个是玩家动作的公共出口
 #: ——命令派发器在 `launch/`（不许动），也没有每日/签到钩子。系统定时任务写的是别的状态，不会误盖。
 TRAINING_TARGET = ("character", "main")
@@ -104,15 +103,17 @@ class DatabaseService:
         return await asyncio.to_thread(self._store.get, address)
 
     async def list_for_user(
-        self, user_id: str, *, state_type: str | None = None
+        self, game_user_id: str, *, state_type: str | None = None
     ) -> tuple[StateSnapshot, ...]:
         self._require_initialized()
-        return await asyncio.to_thread(self._store.list_for_user, user_id, state_type)
+        return await asyncio.to_thread(
+            self._store.list_for_user, game_user_id, state_type
+        )
 
     async def list_state_values(
         self, state_type: str, state_key: str
     ) -> tuple[tuple[str, object], ...]:
-        """扫全服某个逻辑状态键，返回 (user_id, value)。"""
+        """扫全服某个逻辑状态键，返回 (game_user_id, value)。"""
         self._require_initialized()
         return await asyncio.to_thread(
             self._store.list_state_values, state_type, state_key
@@ -124,15 +125,15 @@ class DatabaseService:
         self._require_initialized()
         return await asyncio.to_thread(self._store.get_many, addresses)
 
-    async def get_location(self, user_id: str) -> LocationRecord | None:
+    async def get_location(self, game_user_id: str) -> LocationRecord | None:
         self._require_initialized()
-        return await asyncio.to_thread(self._store.get_location, user_id)
+        return await asyncio.to_thread(self._store.get_location, game_user_id)
 
     async def get_locations(
-        self, user_ids: tuple[str, ...]
+        self, game_user_ids: tuple[str, ...]
     ) -> tuple[LocationRecord, ...]:
         self._require_initialized()
-        return await asyncio.to_thread(self._store.get_locations, user_ids)
+        return await asyncio.to_thread(self._store.get_locations, game_user_ids)
 
     async def get_shared_entity(
         self, entity_type: str, entity_id: str
@@ -157,19 +158,19 @@ class DatabaseService:
         return await asyncio.to_thread(self._store.list_shared_entities, entity_type)
 
     async def get_shared_member(
-        self, entity_type: str, user_id: str
+        self, entity_type: str, game_user_id: str
     ) -> SharedMemberRecord | None:
         self._require_initialized()
         return await asyncio.to_thread(
-            self._store.get_shared_member, entity_type, user_id
+            self._store.get_shared_member, entity_type, game_user_id
         )
 
     async def get_shared_members(
-        self, entity_type: str, user_ids: tuple[str, ...]
+        self, entity_type: str, game_user_ids: tuple[str, ...]
     ) -> tuple[SharedMemberRecord, ...]:
         self._require_initialized()
         return await asyncio.to_thread(
-            self._store.get_shared_members, entity_type, user_ids
+            self._store.get_shared_members, entity_type, game_user_ids
         )
 
     async def list_shared_members(
@@ -189,7 +190,7 @@ class DatabaseService:
         radius_meters: int,
         cell_size_meters: int,
         limit: int,
-        exclude_user_id: str,
+        exclude_game_user_id: str,
     ) -> tuple[NearbyLocationRecord, ...]:
         self._require_initialized()
         return await asyncio.to_thread(
@@ -200,7 +201,7 @@ class DatabaseService:
             radius_meters=radius_meters,
             cell_size_meters=cell_size_meters,
             limit=limit,
-            exclude_user_id=exclude_user_id,
+            exclude_game_user_id=exclude_game_user_id,
         )
 
     async def space_locations(
@@ -209,7 +210,7 @@ class DatabaseService:
         space_type: str,
         space_id: str,
         limit: int,
-        exclude_user_id: str,
+        exclude_game_user_id: str,
     ):
         self._require_initialized()
         return await asyncio.to_thread(
@@ -217,7 +218,7 @@ class DatabaseService:
             space_type=space_type,
             space_id=space_id,
             limit=limit,
-            exclude_user_id=exclude_user_id,
+            exclude_game_user_id=exclude_game_user_id,
         )
 
     async def commit(self, command: TransactionCommand) -> TransactionReceipt:
@@ -225,12 +226,12 @@ class DatabaseService:
         return await asyncio.to_thread(self._store.commit, _stamp_training_day(command))
 
     async def committed_transaction(
-        self, user_id: str, request_id: str
+        self, game_user_id: str, request_id: str
     ) -> CommittedTransaction | None:
         self._require_initialized()
         return await asyncio.to_thread(
             self._store.committed_transaction,
-            user_id,
+            game_user_id,
             request_id,
         )
 

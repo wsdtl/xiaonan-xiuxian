@@ -9,7 +9,7 @@ class GiftError(RuntimeError):
 
 @dataclass(frozen=True)
 class GiftSendCommand:
-    user_id: str
+    game_user_id: str
     target_user_id: str
     request_id: str
     spirit_stones: int = 0
@@ -21,7 +21,7 @@ class GiftSendCommand:
 @dataclass(frozen=True)
 class GiftResult:
     request_id: str
-    user_id: str
+    game_user_id: str
     target_user_id: str
     kind: str
     quantity: int

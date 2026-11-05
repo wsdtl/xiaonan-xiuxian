@@ -25,10 +25,10 @@ from typing import Any
         },
     },
 )
-async def show_najie(user_id: str, message: str, manager: Any) -> None:
+async def show_najie(game_user_id: str, message: str, manager: Any) -> None:
     feature = current_game_services().features.najie
     try:
-        entry = await feature.enter_query(user_id, message)
+        entry = await feature.enter_query(game_user_id, message)
         if entry.kind == "home" and entry.home is not None:
             message_value = reply.home(entry.home)
         elif entry.kind == "category" and entry.category is not None:

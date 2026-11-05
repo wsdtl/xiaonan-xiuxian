@@ -61,7 +61,7 @@ class PromotionService:
             raise JsonDataError("升阶允许类别不能为空或重复")
         for category in self._allowed_categories:
             if category not in {"灵植", "灵矿", "兽宝"}:
-                raise JsonDataError(f"升阶只允许基础材料类别：{category}")
+                raise JsonDataError(f"升阶只允许基础材料类别：{category }")
         max_grade = self._asset.grade(
             _text(rules.get("目标品级上限"), "基础物品升阶规则.目标品级上限")
         )
@@ -99,7 +99,7 @@ class PromotionService:
         try:
             face = units[target_grade_id]
         except KeyError as exc:
-            raise PromotionError(f"目标品级没有灵石面值：{target_grade_id}") from exc
+            raise PromotionError(f"目标品级没有灵石面值：{target_grade_id }") from exc
         return face * self._every
 
     def _item(self, item_id: str) -> tuple[Mapping[str, object], str]:
@@ -107,13 +107,13 @@ class PromotionService:
         try:
             value = self._data.entity("基础物品", normalized)
         except JsonDataError as exc:
-            raise PromotionError(f"基础物品不存在：{normalized}") from exc
+            raise PromotionError(f"基础物品不存在：{normalized }") from exc
         record = self._data.entity_record("基础物品", normalized)
         category = str(record.number_category or "")
         if category not in self._allowed_categories:
             raise PromotionError(f"该类别不能升阶：{category or '未知'}")
         if str(value.get("名称") or "").strip() == "":
-            raise PromotionError(f"基础物品缺少名称：{normalized}")
+            raise PromotionError(f"基础物品缺少名称：{normalized }")
         return value, category
 
     def _pair(self, source_grade_id: str, target_grade_id: str):
@@ -122,7 +122,9 @@ class PromotionService:
         if source.order >= target.order:
             raise PromotionError("目标品级必须高于来源品级")
         if target.order > self._asset.grade(self._max_grade_id).order:
-            raise PromotionError(f"升阶目标不能超过{self._asset.grade(self._max_grade_id).name}")
+            raise PromotionError(
+                f"升阶目标不能超过{self ._asset .grade (self ._max_grade_id ).name }"
+            )
         if not self._allow_jump and target.order != source.order + 1:
             raise PromotionError("升阶规则不允许跳级")
         return source, target
@@ -130,12 +132,12 @@ class PromotionService:
     def _quantity(self, quantity: int) -> int:
         value = _positive_int(quantity, "升阶数量")
         if value > self._batch_limit:
-            raise PromotionError(f"一次最多升阶{self._batch_limit}件")
+            raise PromotionError(f"一次最多升阶{self ._batch_limit }件")
         return value
 
     async def plan_upgrade(
         self,
-        user_id: str,
+        game_user_id: str,
         item_id: str,
         source_grade_id: str,
         target_grade_id: str,
@@ -147,7 +149,7 @@ class PromotionService:
         value, _ = self._item(item_id)
         source, target = self._pair(source_grade_id, target_grade_id)
         count = self._quantity(quantity)
-        stacks = await self._asset.inventory_stacks(user_id, item_id)
+        stacks = await self._asset.inventory_stacks(game_user_id, item_id)
         available = sum(
             stack.quantity
             for stack in stacks
@@ -155,22 +157,22 @@ class PromotionService:
         )
         if available < count:
             raise PromotionError(
-                f"{source.name}{value.get('名称')}数量不足：现有{available}，需要{count}"
+                f"{source .name }{value .get ('名称')}数量不足：现有{available }，需要{count }"
             )
         unit = self._unit_cost(target.grade_id)
         total = unit * count
-        before = await self._asset.spirit_stone_balance(user_id)
+        before = await self._asset.spirit_stone_balance(game_user_id)
         after = before - total
         if after < 0:
-            raise PromotionError(f"灵石不足：现有{before}，需要{total}")
+            raise PromotionError(f"灵石不足：现有{before }，需要{total }")
         item_plan = await self._asset.plan_inventory_changes(
-            user_id,
+            game_user_id,
             (
                 InventoryAdjustment(item_id, source.grade_id, -count),
                 InventoryAdjustment(item_id, target.grade_id, count),
             ),
         )
-        stone_plan = await self._asset.plan_spirit_stone_change(user_id, -total)
+        stone_plan = await self._asset.plan_spirit_stone_change(game_user_id, -total)
         line = UpgradeLine(
             item_id,
             _text(value.get("名称"), "升阶物品名称"),
@@ -193,7 +195,7 @@ class PromotionService:
 
     async def plan_requirements(
         self,
-        user_id: str,
+        game_user_id: str,
         requirements: Sequence[MaterialRequirement],
         *,
         line_limit: int | None = None,
@@ -204,11 +206,18 @@ class PromotionService:
         if not requirements:
             raise PromotionError("升阶方案至少需要一条材料要求")
         normalized_requirements = tuple(self._requirement(raw) for raw in requirements)
-        limit = self._line_limit if line_limit is None else _positive_int(line_limit, "方案行数")
-        snapshot = await self._asset.snapshot(user_id)
+        limit = (
+            self._line_limit
+            if line_limit is None
+            else _positive_int(line_limit, "方案行数")
+        )
+        snapshot = await self._asset.snapshot(game_user_id)
         available: dict[tuple[str, str], int] = {}
         for entry in snapshot.entries:
-            if entry.category != "基础物品" or entry.subcategory not in self._allowed_categories:
+            if (
+                entry.category != "基础物品"
+                or entry.subcategory not in self._allowed_categories
+            ):
                 continue
             key = (entry.content_id, entry.grade_id)
             available[key] = available.get(key, 0) + entry.quantity
@@ -239,7 +248,7 @@ class PromotionService:
                 need -= take
             if need <= 0:
                 continue
-            # 再用低品库存升到最低品级；低品先升，保留高品。
+                # 再用低品库存升到最低品级；低品先升，保留高品。
             target = self._asset.grade(requirement.minimum_grade_id)
             lower = sorted(
                 (
@@ -287,8 +296,8 @@ class PromotionService:
                     )
                 )
         if len(lines) > limit:
-            raise PromotionError(f"升阶方案超过{limit}条，请拆分或减少数量")
-        before = await self._asset.spirit_stone_balance(user_id)
+            raise PromotionError(f"升阶方案超过{limit }条，请拆分或减少数量")
+        before = await self._asset.spirit_stone_balance(game_user_id)
         after = before - total
         return MaterialPlan(
             tuple(lines),
@@ -303,13 +312,13 @@ class PromotionService:
     def _requirement(self, raw: MaterialRequirement) -> MaterialRequirement:
         category = _text(raw.category, "材料要求.类别")
         if category not in self._allowed_categories:
-            raise PromotionError(f"该类别不能升阶：{category}")
+            raise PromotionError(f"该类别不能升阶：{category }")
         quantity = _positive_int(raw.quantity, "材料要求.数量")
         minimum = self._asset.grade(raw.minimum_grade_id)
         if raw.item_id:
             value, actual = self._item(raw.item_id)
             if actual != category:
-                raise PromotionError(f"材料编号与类别不一致：{raw.item_id}")
+                raise PromotionError(f"材料编号与类别不一致：{raw .item_id }")
         return MaterialRequirement(category, raw.item_id, quantity, minimum.grade_id)
 
     def _validate_no_arbitrage(self) -> None:
@@ -321,9 +330,9 @@ class PromotionService:
             record = self._data.entity_record("基础物品", item_id)
             if record.number_category not in self._allowed_categories:
                 continue
-            reference = _number(value.get("参考价"), f"{item_id}.参考价")
+            reference = _number(value.get("参考价"), f"{item_id }.参考价")
             if reference <= 0:
-                raise JsonDataError(f"基础物品参考价必须为正：{item_id}")
+                raise JsonDataError(f"基础物品参考价必须为正：{item_id }")
             base = Decimal(str(reference))
             for target in grades:
                 if target.order > max_order:
@@ -336,8 +345,8 @@ class PromotionService:
                     if cost < gain:
                         raise JsonDataError(
                             "升阶面值不足，存在套利："
-                            f"{item_id} {source.name}→{target.name} "
-                            f"成本{cost} 价值增量{gain}"
+                            f"{item_id } {source .name }→{target .name } "
+                            f"成本{cost } 价值增量{gain }"
                         )
 
 

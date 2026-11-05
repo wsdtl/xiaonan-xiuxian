@@ -24,9 +24,11 @@ from typing import Any
         },
     },
 )
-async def show_spirit_stone(user_id: str, message_context: Any, manager: Any) -> None:
+async def show_spirit_stone(
+    game_user_id: str, message_context: Any, manager: Any
+) -> None:
     feature = current_game_services().features.najie
-    view = await feature.spirit_stone(user_id)
+    view = await feature.spirit_stone(game_user_id)
     await send_game_reply(reply.spirit_stone(feature.copy_spirit_stone(), view))
 
 
@@ -44,7 +46,7 @@ async def show_spirit_stone(user_id: str, message_context: Any, manager: Any) ->
         },
     },
 )
-async def show_status(user_id: str, message_context: Any, manager: Any) -> None:
+async def show_status(game_user_id: str, message_context: Any, manager: Any) -> None:
     feature = current_game_services().features.weizhi
-    view = await feature.status_summary(user_id)
+    view = await feature.status_summary(game_user_id)
     await send_game_reply(reply.status(feature.status_copy(), view))

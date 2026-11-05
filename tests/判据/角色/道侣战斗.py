@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：道侣只能查看，不能进战斗。
 """
+
 import asyncio
 
 from game.core.companion.service import _instance_value
@@ -16,33 +17,33 @@ COVERS = ("game/core/companion/",)
 ALWAYS = False
 
 
-def _seed(services, user_id: str, companion_id: str) -> None:
+def _seed(services, game_user_id: str, companion_id: str) -> None:
     definition = services.core.companion.definition(companion_id)
     instance = services.core.companion._new_instance(definition, None)
     value = _instance_value(instance, services.core.forging)
     asyncio.run(
         services.core.database.commit(
             TransactionCommand(
-                user_id,
-                f"companion-init-{companion_id}",
+                game_user_id,
+                f"companion-init-{companion_id }",
                 "测试道侣",
                 (
                     StateMutation(
-                        user_id,
+                        game_user_id,
                         "companion_instance",
                         definition.companion_id,
                         value,
                         0,
                     ),
                     StateMutation(
-                        user_id,
+                        game_user_id,
                         "companion_active",
                         "main",
                         {"道侣编号": definition.companion_id},
                         0,
                     ),
                     StateMutation(
-                        user_id,
+                        game_user_id,
                         "companion_relation",
                         definition.companion_id,
                         {
@@ -62,14 +63,13 @@ def _seed(services, user_id: str, companion_id: str) -> None:
 
 def test_companion_combat_snapshot(services) -> None:
     for companion_id in ("500001", "500002"):
-        user_id = f"companion-combat-{companion_id}"
-        _seed(services, user_id, companion_id)
-        spec = asyncio.run(services.core.companion.combatant(user_id))
+        game_user_id = f"companion-combat-{companion_id }"
+        _seed(services, game_user_id, companion_id)
+        spec = asyncio.run(services.core.companion.combatant(game_user_id))
         assert spec is not None, companion_id
         assert len(spec.build) == 12, companion_id
         assert spec.attack_ratio > 0, companion_id
         assert spec.soul_ratio >= 0, companion_id
         assert any(
-            status.name.startswith("兵势")
-            for status in spec.prepared_statuses
+            status.name.startswith("兵势") for status in spec.prepared_statuses
         ), companion_id

@@ -78,16 +78,16 @@ class SectLibraryService:
     def status(self) -> SectLibraryStatus:
         return SectLibraryStatus(self._initialized)
 
-    async def view(self, user_id: str) -> SectLibraryView:
-        member = await self._member(user_id)
+    async def view(self, game_user_id: str) -> SectLibraryView:
+        member = await self._member(game_user_id)
         return SectLibraryView(member.sect_id, await self._techniques(member.sect_id))
 
     async def borrow_target(
-        self, user_id: str, identifier: str, slot: int
+        self, game_user_id: str, identifier: str, slot: int
     ) -> tuple[SectMember, SectTechnique]:
         """校验会员、槽位与功法，返回目标；人物槽位计划由角色/玩法层完成。"""
 
-        member = await self._member(user_id)
+        member = await self._member(game_user_id)
         if isinstance(slot, bool) or not isinstance(slot, int) or slot < 1:
             raise SectLibraryError("功法槽位必须是正整数")
         technique = self._resolve(await self._techniques(member.sect_id), identifier)
@@ -95,7 +95,7 @@ class SectLibraryService:
 
     async def commit_borrow(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         member: SectMember,
         technique: SectTechnique,
@@ -108,7 +108,7 @@ class SectLibraryService:
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id,
+                    game_user_id,
                     request_id,
                     "藏经阁借阅",
                     tuple(operations),
@@ -124,17 +124,17 @@ class SectLibraryService:
             raise SectLibraryConflictError("人物构筑刚刚发生变化，请重试") from exc
         return SectBorrowResult(slot, technique, receipt.replayed)
 
-    async def clear_target(self, user_id: str) -> str:
+    async def clear_target(self, game_user_id: str) -> str:
         """离开宗门时，返回仍然保留借阅的有效宗门编号（空串表示全清）。"""
 
         self._require_initialized()
-        user = _rule_text(user_id, "user_id")
+        user = _rule_text(game_user_id, "user_id")
         member = await self._sect.membership(user)
         return member.sect_id if member is not None else ""
 
     async def commit_clear(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         operations: Sequence[StateMutation],
         cleared: int,
@@ -142,7 +142,7 @@ class SectLibraryService:
         """提交角色核心规划好的还原操作；没有操作就不写事务。"""
 
         self._require_initialized()
-        user = _rule_text(user_id, "user_id")
+        user = _rule_text(game_user_id, "user_id")
         if not operations:
             return 0
         try:
@@ -160,12 +160,12 @@ class SectLibraryService:
         return cleared
 
     async def effective_cultivation(
-        self, user_id: str, cultivation: Mapping[str, object]
+        self, game_user_id: str, cultivation: Mapping[str, object]
     ) -> Mapping[str, object]:
         """宗门关系有效时保留借阅，否则只在读取视图中恢复原功法。"""
 
         self._require_initialized()
-        member = await self._sect.membership(user_id)
+        member = await self._sect.membership(game_user_id)
         value = dict(cultivation)
         techniques = list(_slots(value.get("功法"), "功法"))
         changed = False
@@ -189,7 +189,7 @@ class SectLibraryService:
         highest: dict[str, str] = {}
         for member in members:
             snapshots = await self._database.list_for_user(
-                member.user_id, state_type="cultivation_library"
+                member.game_user_id, state_type="cultivation_library"
             )
             for snapshot in snapshots:
                 value = _mapping(snapshot.value, "个人道藏")
@@ -225,9 +225,9 @@ class SectLibraryService:
             raise SectLibraryError("藏经阁中没有找到唯一功法")
         return matches[0]
 
-    async def _member(self, user_id: str) -> SectMember:
+    async def _member(self, game_user_id: str) -> SectMember:
         self._require_initialized()
-        member = await self._sect.membership(user_id)
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectLibraryError("尚未加入宗门")
         return member

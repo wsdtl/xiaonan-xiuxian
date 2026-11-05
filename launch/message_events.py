@@ -68,13 +68,13 @@ class MessageEvent:
     bot_key: str
     transport: str
     request_id: str
-    user_id: str
+    game_user_id: str
     group_id: str
     message_id: str
     occurred_at: float
     message_type: str
     content: str
-    sender_name: str = ""
+    sender_nickname: str = ""
     image: object = ""
     interactions: tuple[MessageInteraction, ...] = ()
 
@@ -142,14 +142,14 @@ def event_from_incoming(
     adapter: str,
     bot_key: str,
     transport: str,
-    user_id: object,
+    game_user_id: object,
     request_id: object,
     group_id: object,
     message_id: object,
     occurred_at: float,
     message_type: object = "text",
     content: object = "",
-    sender_name: object = "",
+    sender_nickname: object = "",
 ) -> MessageEvent:
     """整理驱动器收到的消息事件。"""
 
@@ -159,13 +159,13 @@ def event_from_incoming(
         bot_key=_clean_token(bot_key, "unknown"),
         transport=_clean_token(transport, "unknown"),
         request_id=_clean_token(request_id),
-        user_id=_clean_token(user_id),
+        game_user_id=_clean_token(game_user_id),
         group_id=_clean_token(group_id),
         message_id=_clean_token(message_id),
         occurred_at=float(occurred_at),
         message_type=_normalize_message_type(message_type),
         content=_clean_content(content),
-        sender_name=_clean_token(sender_name),
+        sender_nickname=_clean_token(sender_nickname),
     )
 
 
@@ -174,7 +174,7 @@ def event_from_outgoing(
     adapter: str,
     bot_key: str,
     transport: str,
-    user_id: object,
+    game_user_id: object,
     request_id: object,
     group_id: object,
     message_id: object,
@@ -190,7 +190,7 @@ def event_from_outgoing(
         bot_key=_clean_token(bot_key, "unknown"),
         transport=_clean_token(transport, "unknown"),
         request_id=_clean_token(request_id),
-        user_id=_clean_token(user_id),
+        game_user_id=_clean_token(game_user_id),
         group_id=_clean_token(group_id),
         message_id=_clean_token(message_id),
         occurred_at=float(occurred_at),
@@ -216,7 +216,7 @@ def snapshot_from_message(message: object) -> MessageSnapshot:
             default_tone: str = "",
             force_formula: bool = False,
         ) -> str:
-            action_id = f"command-link-{len(interactions) + 1}"
+            action_id = f"command-link-{len (interactions )+1 }"
             interactions.append(
                 MessageInteraction(
                     kind="command_link",
@@ -235,7 +235,7 @@ def snapshot_from_message(message: object) -> MessageSnapshot:
                 default_tone=default_tone,
                 force_formula=force_formula,
             )
-            return f"[{label}](webcmd://{action_id})"
+            return f"[{label }](webcmd://{action_id })"
 
         return MessageSnapshot(
             message_type="markdown",
@@ -366,14 +366,16 @@ def _native_keyboard_interactions(keyboard: object) -> tuple[MessageInteraction,
                 MessageInteraction(
                     kind="action",
                     action_id=str(
-                        button.get("id") or f"native-{len(interactions) + 1}"
+                        button.get("id") or f"native-{len (interactions )+1 }"
                     ),
                     label=label,
                     data=data,
                     behavior=behavior,
-                    style="primary"
-                    if _safe_int(render_data.get("style"), 0) == 1
-                    else "secondary",
+                    style=(
+                        "primary"
+                        if _safe_int(render_data.get("style"), 0) == 1
+                        else "secondary"
+                    ),
                     permission=permission,
                     specified_user_ids=tuple(
                         str(value)
@@ -399,7 +401,7 @@ def _extract_native_command_links(
         command = unquote(str((query.get("command") or [""])[0])).strip()
         if not command:
             return match.group(0)
-        action_id = f"command-link-{len(interactions) + 1}"
+        action_id = f"command-link-{len (interactions )+1 }"
         submit = str((query.get("enter") or ["true"])[0]).lower() == "true"
         reply = str((query.get("reply") or ["false"])[0]).lower() == "true"
         interactions.append(
@@ -414,7 +416,7 @@ def _extract_native_command_links(
                 submit=submit,
             )
         )
-        return f"[{match.group(1)}](webcmd://{action_id})"
+        return f"[{match .group (1 )}](webcmd://{action_id })"
 
     return _NATIVE_COMMAND_LINK_RE.sub(replace, content), tuple(interactions)
 

@@ -45,7 +45,7 @@ from .contracts import (
 
 
 def _has_cjk(value: str) -> bool:
-    return any('\u4e00' <= ch <= '\u9fff' for ch in value)
+    return any("\u4e00" <= ch <= "\u9fff" for ch in value)
 
 
 class WanzhenFeature:
@@ -81,14 +81,16 @@ class WanzhenFeature:
             raise RuntimeError("万珍殿玩法已经初始化")
         if not self._assets.status().initialized:
             raise RuntimeError("宗门公共资产核心必须先于万珍殿玩法启动")
-        rule = require_mapping(self._data.dataset("万珍殿存储规则").get("万珍殿"), "万珍殿规则")
+        rule = require_mapping(
+            self._data.dataset("万珍殿存储规则").get("万珍殿"), "万珍殿规则"
+        )
         storing = require_mapping(rule.get("存入"), "万珍殿.存入")
         distribution = require_mapping(rule.get("发放"), "万珍殿.发放")
         store_guard = _text(storing.get("状态守卫"), "万珍殿.存入.状态守卫")
         grant_guard = _text(distribution.get("状态守卫"), "万珍殿.发放.状态守卫")
         if store_guard != grant_guard:
             raise JsonDataError("万珍殿存入和发放必须使用同一状态守卫")
-        # 存入只收五类成品，声明写在数据里（`成品类别` 与 `存入.允许类别` 必须一致）。
+            # 存入只收五类成品，声明写在数据里（`成品类别` 与 `存入.允许类别` 必须一致）。
         if list(storing.get("允许类别") or ()) != list(rule.get("成品类别") or ()):
             raise JsonDataError("万珍殿存入允许类别必须与成品类别一致")
         self._guard_rule = store_guard
@@ -103,8 +105,10 @@ class WanzhenFeature:
             category_row = require_mapping(raw_category, "万珍殿分类[]")
             name = str(category_row.get("名称") or "").strip()
             subcategories = category_row.get("子类")
-            if not name or not isinstance(subcategories, Sequence) or isinstance(
-                subcategories, (str, bytes)
+            if (
+                not name
+                or not isinstance(subcategories, Sequence)
+                or isinstance(subcategories, (str, bytes))
             ):
                 raise JsonDataError("万珍殿分类名称与子类必须完整")
             sub = tuple(str(value or "").strip() for value in subcategories)
@@ -112,7 +116,9 @@ class WanzhenFeature:
                 raise JsonDataError("万珍殿子类不能为空")
             categories.append((name, sub))
         self._categories = tuple(categories)
-        raw_copy = require_mapping(self._data.dataset("万珍殿页面文案").get("文本"), "万珍殿展示")
+        raw_copy = require_mapping(
+            self._data.dataset("万珍殿页面文案").get("文本"), "万珍殿展示"
+        )
         self._copy = WanzhenCopy(
             MappingProxyType({str(key): str(value) for key, value in raw_copy.items()})
         )
@@ -166,27 +172,27 @@ class WanzhenFeature:
         )
 
     async def enter(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> WanzhenEntry:
         """解析万珍殿根命令；分支与参数合规只由本玩法判定。"""
 
         raw = str(raw_message or "").strip()
         head, _, rest = raw.partition(" ")
         if head == "捐入":
-            return await self._enter_donate(user_id, request_id, rest)
+            return await self._enter_donate(game_user_id, request_id, rest)
         if head == "发放":
-            return await self._enter_grant(user_id, request_id, rest)
+            return await self._enter_grant(game_user_id, request_id, rest)
         if head == "领取":
-            return await self._enter_claim(user_id, request_id, rest)
+            return await self._enter_claim(game_user_id, request_id, rest)
         parts = raw.split()
         if len(parts) > 2:
             raise WanzhenFeatureError("格式：万珍殿 [类别] [页码]")
         category = parts[0] if parts else "全部"
         page = self._positive(parts[1], "万珍殿页码") if len(parts) == 2 else 1
-        return WanzhenEntry("page", page=await self.page(user_id, category, page))
+        return WanzhenEntry("page", page=await self.page(game_user_id, category, page))
 
     async def _enter_donate(
-        self, user_id: str, request_id: str, raw: str
+        self, game_user_id: str, request_id: str, raw: str
     ) -> WanzhenEntry:
         parts = str(raw or "").split()
         categories = {name for name, _sub in self._categories}
@@ -208,7 +214,7 @@ class WanzhenFeature:
                 grade = ""
                 treasure = ""
             identifier = await self._formation_key(
-                user_id, wanted, grade=grade, treasure=treasure
+                game_user_id, wanted, grade=grade, treasure=treasure
             )
             grade_or_key, quantity = identifier, 1
         elif category == "器律" and len(parts) == 3:
@@ -226,7 +232,7 @@ class WanzhenFeature:
         return WanzhenEntry(
             "transferred",
             transfer=await self.donate(
-                user_id,
+                game_user_id,
                 request_id,
                 category,
                 identifier,
@@ -236,58 +242,56 @@ class WanzhenFeature:
         )
 
     async def _enter_grant(
-        self, user_id: str, request_id: str, raw: str
+        self, game_user_id: str, request_id: str, raw: str
     ) -> WanzhenEntry:
         parts = str(raw or "").split()
         if len(parts) not in {2, 3}:
             raise WanzhenFeatureError("格式：万珍殿 发放 目标 条目编号 [数量]")
         quantity = self._positive(parts[2], "数量") if len(parts) == 3 else 1
-        entry_key = await self.resolve_vault_entry(user_id, parts[1])
+        entry_key = await self.resolve_vault_entry(game_user_id, parts[1])
         return WanzhenEntry(
             "transferred",
             transfer=await self.grant(
-                user_id, request_id, parts[0], entry_key, quantity
+                game_user_id, request_id, parts[0], entry_key, quantity
             ),
         )
 
     async def _enter_claim(
-        self, user_id: str, request_id: str, raw: str
+        self, game_user_id: str, request_id: str, raw: str
     ) -> WanzhenEntry:
         parts = str(raw or "").split()
         if len(parts) not in {1, 2}:
             raise WanzhenFeatureError("格式：万珍殿 领取 条目 [数量]")
         quantity = self._positive(parts[1], "数量") if len(parts) == 2 else 1
-        entry_key = await self.resolve_vault_entry(user_id, parts[0])
+        entry_key = await self.resolve_vault_entry(game_user_id, parts[0])
         return WanzhenEntry(
             "transferred",
-            transfer=await self.claim(
-                user_id, request_id, entry_key, quantity
-            ),
+            transfer=await self.claim(game_user_id, request_id, entry_key, quantity),
         )
 
     async def _formation_key(
-        self, user_id: str, wanted: str, *, grade: str = "", treasure: str = ""
+        self, game_user_id: str, wanted: str, *, grade: str = "", treasure: str = ""
     ) -> str:
         return await self.resolve_formation_entry(
-            user_id, str(wanted or "").strip(), grade=grade, treasure=treasure
+            game_user_id, str(wanted or "").strip(), grade=grade, treasure=treasure
         )
 
     def _positive(self, value: str, label: str) -> int:
         if not value.isdecimal() or int(value) < 1:
-            raise WanzhenFeatureError(f"{label}必须是正整数")
+            raise WanzhenFeatureError(f"{label }必须是正整数")
         return int(value)
 
     async def page(
-        self, user_id: str, category: str = "全部", page: int = 1
+        self, game_user_id: str, category: str = "全部", page: int = 1
     ) -> WanzhenPage:
-        await self._require_cave(user_id)
+        await self._require_cave(game_user_id)
         normalized = str(category or "全部").strip()
         allowed = ("全部", *(name for name, _sub in self._categories))
         if normalized not in allowed:
             raise WanzhenFeatureError(f"万珍殿不支持分类：{normalized or '<空>'}")
         page_number = _positive_int(page, "万珍殿页码", WanzhenFeatureError)
         try:
-            vault = await self._assets.wanzhen(user_id)
+            vault = await self._assets.wanzhen(game_user_id)
         except SectAssetError as exc:
             raise WanzhenFeatureError(str(exc)) from exc
         entries = tuple(
@@ -332,24 +336,28 @@ class WanzhenFeature:
         含中文是**名字写法**——`名称`、`品级前缀 名称`、`名称[灵宝名]`，`数字[名字]` 这种混写不认。
         万珍殿发放、宗门战锁阵都用这一份，别各写一套。
         """
-        text = str(query or '').strip()
+        text = str(query or "").strip()
         if not text:
             return None
-        if ':' in text:
+        if ":" in text:
             for entry in entries:
                 if entry.entry_key == text:
                     return entry
             return None
-        mode = 'id' if text.isdecimal() else ('name' if _has_cjk(text) else 'raw')
-        if mode == 'raw':
+        mode = "id" if text.isdecimal() else ("name" if _has_cjk(text) else "raw")
+        if mode == "raw":
             return None
-        grade_hint = ''
+        grade_hint = ""
         parts = text.split(None, 1)
-        if len(parts) == 2 and not _has_cjk(parts[0]) and parts[0].endswith(('品', '阶')):
+        if (
+            len(parts) == 2
+            and not _has_cjk(parts[0])
+            and parts[0].endswith(("品", "阶"))
+        ):
             grade_hint, text = parts[0], parts[1].strip()
-        bare = ''
-        if text.endswith(']') and '[' in text:
-            head, _, bare = text[:-1].partition('[')
+        bare = ""
+        if text.endswith("]") and "[" in text:
+            head, _, bare = text[:-1].partition("[")
             head, bare = head.strip(), bare.strip()
             if head.isdecimal():
                 return None
@@ -371,8 +379,7 @@ class WanzhenFeature:
                         "count": len(matched),
                         "name": text,
                         "entries": "、".join(
-                            entry.grade_name + entry.entry_key
-                            for entry in matched[:4]
+                            entry.grade_name + entry.entry_key for entry in matched[:4]
                         ),
                     },
                 )
@@ -380,43 +387,50 @@ class WanzhenFeature:
         return None
 
     @staticmethod
-    def _entry_hits(entry: SectAssetEntry, text: str, mode: str, grade_hint: str, bare: str, names: dict[str, str]) -> bool:
+    def _entry_hits(
+        entry: SectAssetEntry,
+        text: str,
+        mode: str,
+        grade_hint: str,
+        bare: str,
+        names: dict[str, str],
+    ) -> bool:
         """一条条目是否命中玩家写法。"""
 
-        if mode == 'id':
-            if str(getattr(entry, 'content_id', '')) != text:
+        if mode == "id":
+            if str(getattr(entry, "content_id", "")) != text:
                 return False
-        elif str(getattr(entry, 'name', '')) != text:
+        elif str(getattr(entry, "name", "")) != text:
             return False
-        if grade_hint and grade_hint not in str(getattr(entry, 'grade_name', '')):
+        if grade_hint and grade_hint not in str(getattr(entry, "grade_name", "")):
             return False
         if bare:
-            identifier = str(getattr(entry, 'treasure_id', '') or '')
+            identifier = str(getattr(entry, "treasure_id", "") or "")
             if not identifier or names.get(identifier, identifier) != bare:
                 return False
         return True
 
-    async def resolve_vault_entry(self, user_id: str, query: str) -> str:
+    async def resolve_vault_entry(self, game_user_id: str, query: str) -> str:
         """万珍殿里把玩家写法换成条目键；认不出就**原样返回**，由核心按自己的话回绝。
 
         发放与宗门战锁阵共用这一份——它们看的都是本宗万珍殿。
         """
         try:
-            vault = await self._assets.wanzhen(user_id)
+            vault = await self._assets.wanzhen(game_user_id)
         except SectAssetError as exc:
             # 未入宗之类的核心异常别让它冒到派发层；翻成本层的话，文案保持核心那句。
             raise WanzhenFeatureError(str(exc)) from exc
         entry = self.match_entry(vault.entries, query)
-        return entry.entry_key if entry is not None else str(query or '').strip()
+        return entry.entry_key if entry is not None else str(query or "").strip()
 
-    async def own_products(self, user_id: str) -> tuple[WanzhenOwnProduct, ...]:
+    async def own_products(self, game_user_id: str) -> tuple[WanzhenOwnProduct, ...]:
         """玩家自己持有的成品——只读台「我有什么可以捐」的事实来源。
 
         名称取自条目自带的 `name`（不再按类别逐个试取）；灵宝那两栏走核心的类型投影
         （`treasure_line`/`effect_text`），本包不另写一份能力摘要。
         """
 
-        snapshot = await self._asset.snapshot(user_id)
+        snapshot = await self._asset.snapshot(game_user_id)
         names = self._treasure_names(snapshot.entries)
         products: list[WanzhenOwnProduct] = []
         for entry in snapshot.entries:
@@ -438,7 +452,9 @@ class WanzhenFeature:
                     entry_key=str(getattr(entry, "instance_key", "")),
                     grade_id=str(getattr(entry, "grade_id", "")),
                     quantity=int(getattr(entry, "quantity", 0) or 0),
-                    name=str(getattr(entry, "name", "") or getattr(entry, "content_id", "")),
+                    name=str(
+                        getattr(entry, "name", "") or getattr(entry, "content_id", "")
+                    ),
                     treasure_id=identifier,
                     treasure_name=treasure_name,
                     treasure_effect=treasure_effect,
@@ -447,7 +463,7 @@ class WanzhenFeature:
         return tuple(products)
 
     async def resolve_formation_entry(
-        self, user_id: str, wanted: str, *, grade: str = "", treasure: str = ""
+        self, game_user_id: str, wanted: str, *, grade: str = "", treasure: str = ""
     ) -> str:
         """把玩家写的阵法换成他**个人阵藏**里的条目键。
 
@@ -457,7 +473,7 @@ class WanzhenFeature:
         """
 
         text = str(wanted or "").strip()
-        entries = await self._asset.formation_entries(user_id)
+        entries = await self._asset.formation_entries(game_user_id)
         names = self._treasure_names(entries)
         matched = [
             entry
@@ -478,8 +494,7 @@ class WanzhenFeature:
                         "count": len(matched),
                         "name": text,
                         "entries": "、".join(
-                            self._formation_label(entry, names)
-                            for entry in matched[:4]
+                            self._formation_label(entry, names) for entry in matched[:4]
                         ),
                     },
                 )
@@ -496,7 +511,9 @@ class WanzhenFeature:
         """统一语法给的三件套是否与这条条目对得上。"""
 
         if grade or treasure:
-            return self._grade_hits(entry, grade) and self._treasure_hits(entry, treasure, names)
+            return self._grade_hits(entry, grade) and self._treasure_hits(
+                entry, treasure, names
+            )
         return True
 
     def _grade_hits(self, entry: AssetEntry, grade: str) -> bool:
@@ -511,7 +528,9 @@ class WanzhenFeature:
         }
         return any(word and word.startswith(text) for word in words)
 
-    def _treasure_hits(self, entry: AssetEntry, treasure: str, names: Mapping[str, str]) -> bool:
+    def _treasure_hits(
+        self, entry: AssetEntry, treasure: str, names: Mapping[str, str]
+    ) -> bool:
         """灵宝槽：灵宝名或编号前缀对得上即可；空槽不设限；写了灵宝但条目没有就不算命中。"""
 
         text = str(treasure or "").strip()
@@ -520,7 +539,9 @@ class WanzhenFeature:
         identifier = str(getattr(entry, "treasure_id", "") or "")
         if not identifier:
             return False
-        return names.get(identifier, identifier).startswith(text) or identifier.startswith(text)
+        return names.get(identifier, identifier).startswith(
+            text
+        ) or identifier.startswith(text)
 
     def _formation_label(self, entry: AssetEntry, names: Mapping[str, str]) -> str:
         """「品级名称[灵宝名]」——回绝文案里摆候选用的写法（统一语法：连写不分隔）。"""
@@ -534,20 +555,20 @@ class WanzhenFeature:
 
     async def donate(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         category: str,
         identifier: str,
         grade_or_key: str,
         quantity: int,
     ) -> WanzhenTransferResult:
-        await self._require_write(user_id)
+        await self._require_write(game_user_id)
         content_id = self._resolve_content(category, identifier)
         if category == "阵法":
             content_id, grade_or_key, quantity = "", identifier, 1
         try:
             result = await self._assets.donate_product(
-                user_id,
+                game_user_id,
                 request_id,
                 category,
                 content_id,
@@ -562,17 +583,17 @@ class WanzhenFeature:
 
     async def grant(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         target: str,
         entry_key: str,
         quantity: int,
     ) -> WanzhenTransferResult:
-        await self._require_write(user_id)
-        target_id, target_name = await self._resolve_member(user_id, target)
+        await self._require_write(game_user_id)
+        target_id, target_name = await self._resolve_member(game_user_id, target)
         try:
             result = await self._assets.grant_product(
-                user_id, request_id, target_id, entry_key, quantity
+                game_user_id, request_id, target_id, entry_key, quantity
             )
         except SectAssetError as exc:
             raise WanzhenFeatureError(str(exc)) from exc
@@ -582,18 +603,18 @@ class WanzhenFeature:
 
     async def claim(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         entry_key: str,
         quantity: int,
     ) -> WanzhenTransferResult:
         """宗主/长老从万珍殿直接取一份到自己阵藏/纳戒。"""
 
-        await self._require_write(user_id)
-        profile = await self._character.profile(user_id)
+        await self._require_write(game_user_id)
+        profile = await self._character.profile(game_user_id)
         try:
             result = await self._assets.grant_product(
-                user_id, request_id, user_id, entry_key, quantity
+                game_user_id, request_id, game_user_id, entry_key, quantity
             )
         except SectAssetError as exc:
             raise WanzhenFeatureError(str(exc)) from exc
@@ -618,7 +639,7 @@ class WanzhenFeature:
                 raise WanzhenFeatureError(
                     self._line(
                         "丹药找不到",
-                        f"纳戒里没有「{query}」这味丹药",
+                        f"纳戒里没有「{query }」这味丹药",
                         {"name": query},
                     )
                 )
@@ -639,41 +660,41 @@ class WanzhenFeature:
         )
         if len(matches) != 1:
             raise WanzhenFeatureError(
-                f"没有找到唯一{normalized_category}：{query or '<空>'}"
+                f"没有找到唯一{normalized_category }：{query or '<空>'}"
             )
         return matches[0]
 
-    async def _resolve_member(self, user_id: str, query: str) -> tuple[str, str]:
-        member = await self._sect.membership(user_id)
+    async def _resolve_member(self, game_user_id: str, query: str) -> tuple[str, str]:
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise WanzhenFeatureError("尚未加入宗门")
         members = await self._sect.members(member.sect_id)
         profiles = await self._character.public_profiles(
-            tuple(value.user_id for value in members)
+            tuple(value.game_user_id for value in members)
         )
         normalized = str(query or "").strip()
         direct = next(
-            (value for value in profiles if value.user_id == normalized), None
+            (value for value in profiles if value.game_user_id == normalized), None
         )
         if direct is not None:
-            return direct.user_id, direct.name
+            return direct.game_user_id, direct.name
         matches = tuple(value for value in profiles if value.name == normalized)
         if len(matches) != 1:
             raise WanzhenFeatureError("没有找到唯一的本宗成员")
-        return matches[0].user_id, matches[0].name
+        return matches[0].game_user_id, matches[0].name
 
-    async def _require_write(self, user_id: str) -> None:
-        await self._require_cave(user_id)
-        result = await self._player_state.authorize(user_id, self._guard_rule)
+    async def _require_write(self, game_user_id: str) -> None:
+        await self._require_cave(game_user_id)
+        result = await self._player_state.authorize(game_user_id, self._guard_rule)
         if not result.allowed:
             raise WanzhenFeatureError(result.reason)
 
-    async def _require_cave(self, user_id: str) -> None:
-        member = await self._sect.membership(user_id)
+    async def _require_cave(self, game_user_id: str) -> None:
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise WanzhenFeatureError("尚未加入宗门")
         sect = await self._sect.sect(member.sect_id)
-        current = await self._location.current(user_id)
+        current = await self._location.current(game_user_id)
         if (
             sect is None
             or current.space_type != "芥子空间"

@@ -10,7 +10,7 @@ class DuelError(RuntimeError):
 
 @dataclass(frozen=True)
 class DuelStartCommand:
-    user_id: str
+    game_user_id: str
     target_user_id: str
     request_id: str
     created_at: datetime | None = None
@@ -19,7 +19,7 @@ class DuelStartCommand:
 @dataclass(frozen=True)
 class DuelChallenge:
     challenge_id: str
-    user_id: str
+    game_user_id: str
     target_user_id: str
     target_leader_user_id: str
     user_participants: tuple[str, ...]

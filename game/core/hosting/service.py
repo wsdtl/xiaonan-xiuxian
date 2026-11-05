@@ -127,7 +127,7 @@ class HostingService:
         for name, state_id in control_states.items():
             state = self._data.entity("人物状态", state_id)
             if state.get("名称") != name:
-                raise JsonDataError(f"托管控制状态与人物状态不一致：{name}")
+                raise JsonDataError(f"托管控制状态与人物状态不一致：{name }")
 
         self._control_states = MappingProxyType(control_states)
         self._mode_names = MappingProxyType(mode_names)
@@ -164,14 +164,14 @@ class HostingService:
 
     async def start(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         activities: Sequence[object],
         *,
         now: datetime | None = None,
     ) -> HostingSession:
         self._require_initialized()
-        normalized_user = _text(user_id, "user_id")
+        normalized_user = _text(game_user_id, "user_id")
         normalized_request = _text(request_id, "request_id")
         sequence = self.normalize_activities(activities)
         committed = await self._database.committed_transaction(
@@ -192,7 +192,9 @@ class HostingService:
         if len(snapshots) != len(group.participant_user_ids):
             raise HostingError("state_incomplete")
         for snapshot in snapshots:
-            guard = await self._player_state.authorize(snapshot.user_id, "可开启托管")
+            guard = await self._player_state.authorize(
+                snapshot.game_user_id, "可开启托管"
+            )
             if not guard.allowed:
                 raise HostingError(
                     "already_hosting"
@@ -203,9 +205,9 @@ class HostingService:
 
         started_at = _utc(now)
         digest = hashlib.sha256(
-            f"{normalized_user}\0{normalized_request}".encode()
+            f"{normalized_user }\0{normalized_request }".encode()
         ).hexdigest()[:24]
-        session_id = f"host-{digest}"
+        session_id = f"host-{digest }"
         value = {
             "名称": session_id,
             "托管编号": session_id,
@@ -238,11 +240,13 @@ class HostingService:
                 (
                     await self._player_state.plan_transition(
                         StateTransitionCommand(
-                            snapshot.user_id,
+                            snapshot.game_user_id,
                             "托管计划",
                             CONTROL_TYPE,
                             self._control_states["托管中"],
-                            self._control_context(group, snapshot.user_id, session_id),
+                            self._control_context(
+                                group, snapshot.game_user_id, session_id
+                            ),
                             expected_version=snapshot.version,
                         )
                     )
@@ -250,7 +254,7 @@ class HostingService:
             )
         await self._database.commit(
             TransactionCommand(
-                user_id=normalized_user,
+                game_user_id=normalized_user,
                 request_id=normalized_request,
                 business_type="托管:启动",
                 operations=tuple(operations),
@@ -259,9 +263,9 @@ class HostingService:
         )
         return _session_from_value(value)
 
-    async def current(self, user_id: str) -> HostingSession | None:
+    async def current(self, game_user_id: str) -> HostingSession | None:
         self._require_initialized()
-        normalized = _text(user_id, "user_id")
+        normalized = _text(game_user_id, "user_id")
         snapshot = await self._player_state.current(normalized)
         if (
             snapshot is None
@@ -281,16 +285,16 @@ class HostingService:
             raise HostingError("session_invalid")
         return session
 
-    async def latest(self, user_id: str) -> HostingSession | None:
+    async def latest(self, game_user_id: str) -> HostingSession | None:
         self._require_initialized()
         snapshot = await self._database.get(
-            StateAddress(_text(user_id, "user_id"), LATEST_STATE, LATEST_KEY)
+            StateAddress(_text(game_user_id, "user_id"), LATEST_STATE, LATEST_KEY)
         )
         return _session_from_value(snapshot.value) if snapshot is not None else None
 
-    async def cancel(self, user_id: str, request_id: str) -> HostingSession:
+    async def cancel(self, game_user_id: str, request_id: str) -> HostingSession:
         self._require_initialized()
-        normalized_user = _text(user_id, "user_id")
+        normalized_user = _text(game_user_id, "user_id")
         normalized_request = _text(request_id, "request_id")
         # 取消可能与本地驱动器认领/完成同一时间发生。每次冲突都重新读取
         # 计划和参与者状态，最多短重试三次；不持有进程锁，避免阻塞其他玩家。
@@ -333,7 +337,7 @@ class HostingService:
             try:
                 await self._database.commit(
                     TransactionCommand(
-                        user_id=normalized_user,
+                        game_user_id=normalized_user,
                         request_id=normalized_request,
                         business_type="托管:取消",
                         operations=tuple(operations),
@@ -349,10 +353,10 @@ class HostingService:
         raise HostingError("cancel_conflict")
 
     async def resume(
-        self, user_id: str, request_id: str, *, now: datetime | None = None
+        self, game_user_id: str, request_id: str, *, now: datetime | None = None
     ) -> HostingSession:
         self._require_initialized()
-        normalized_user = _text(user_id, "user_id")
+        normalized_user = _text(game_user_id, "user_id")
         normalized_request = _text(request_id, "request_id")
         committed = await self._database.committed_transaction(
             normalized_user, normalized_request
@@ -380,7 +384,7 @@ class HostingService:
                 "运行状态": RUNNING,
                 "下次触发时间": _utc(now).isoformat(),
                 "最近错误": None,
-                "最近提示": f"托管已经恢复，将继续{session.current_activity}。",
+                "最近提示": f"托管已经恢复，将继续{session .current_activity }。",
             }
         )
         await self._database.commit(
@@ -444,7 +448,7 @@ class HostingService:
             else activity.end_command
         )
         count = session.execution_count + 1
-        request_id = f"{session.session_id}-{count:06d}-{execution_phase}"
+        request_id = f"{session .session_id }-{count :06d}-{execution_phase }"
         value = materialize(record.value)
         value.update(
             {
@@ -454,14 +458,14 @@ class HostingService:
                 "当前请求": request_id,
                 "下次触发时间": current.isoformat(),
                 "最近错误": None,
-                "最近提示": f"正在自动执行“{command}”。",
+                "最近提示": f"正在自动执行“{command }”。",
             }
         )
         try:
             await self._database.commit(
                 TransactionCommand(
                     session.leader_user_id,
-                    f"claim-{request_id}",
+                    f"claim-{request_id }",
                     "托管:认领步骤",
                     (
                         SharedEntityMutation(
@@ -490,14 +494,14 @@ class HostingService:
     async def authorize_execution(
         self,
         *,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         activity: str,
         phase: str,
     ) -> bool:
         if not self._initialized or phase not in {"start", "end"}:
             return False
-        snapshot = await self._player_state.current(str(user_id or "").strip())
+        snapshot = await self._player_state.current(str(game_user_id or "").strip())
         if (
             snapshot is None
             or snapshot.states[CONTROL_TYPE].state_id != self._control_states["托管中"]
@@ -513,7 +517,7 @@ class HostingService:
         expected_phase = EXECUTE_START if phase == "start" else EXECUTE_END
         return bool(
             session.status == RUNNING
-            and session.leader_user_id == user_id
+            and session.leader_user_id == game_user_id
             and session.current_activity == activity
             and session.phase == expected_phase
             and str(record.value.get("当前请求") or "") == request_id
@@ -558,7 +562,7 @@ class HostingService:
             return await self._pause_record(
                 record,
                 session,
-                _clean_error(error) or f"“{execution.command}”没有完成。",
+                _clean_error(error) or f"“{execution .command }”没有完成。",
             )
 
         current = _utc(now)
@@ -574,8 +578,8 @@ class HostingService:
                         current + timedelta(seconds=self._activity_seconds)
                     ).isoformat(),
                     "最近提示": (
-                        f"{execution.activity}已经开始，将在30分钟后执行“"
-                        f"{self._activities[execution.activity].end_command}”。"
+                        f"{execution .activity }已经开始，将在30分钟后执行“"
+                        f"{self ._activities [execution .activity ].end_command }”。"
                     ),
                 }
             )
@@ -586,8 +590,8 @@ class HostingService:
                 return await self._finish_plan(
                     record,
                     session,
-                    f"{execution.activity}已经完成，本次托管达到24小时上限。",
-                    request_id=f"complete-{execution.request_id}",
+                    f"{execution .activity }已经完成，本次托管达到24小时上限。",
+                    request_id=f"complete-{execution .request_id }",
                 )
             value.update(
                 {
@@ -596,8 +600,8 @@ class HostingService:
                     "下次触发时间": current.isoformat(),
                     "完成循环": cycle_count,
                     "最近提示": (
-                        f"{execution.activity}已经完成，下一项为"
-                        f"{session.activities[next_index]}。"
+                        f"{execution .activity }已经完成，下一项为"
+                        f"{session .activities [next_index ]}。"
                     ),
                 }
             )
@@ -605,7 +609,7 @@ class HostingService:
             await self._database.commit(
                 TransactionCommand(
                     session.leader_user_id,
-                    f"complete-{execution.request_id}",
+                    f"complete-{execution .request_id }",
                     "托管:完成步骤",
                     (
                         SharedEntityMutation(
@@ -631,17 +635,17 @@ class HostingService:
         commands: set[str] = set()
         for raw_name, raw_definition in definitions.items():
             name = _text(raw_name, "托管.活动名称")
-            definition = _mapping(raw_definition, f"托管.活动.{name}")
-            state_id = _text(definition.get("行为状态"), f"托管.活动.{name}.行为状态")
+            definition = _mapping(raw_definition, f"托管.活动.{name }")
+            state_id = _text(definition.get("行为状态"), f"托管.活动.{name }.行为状态")
             state = self._data.entity("人物状态", state_id)
             if self._player_state.state_type(state_id) != "行为":
-                raise JsonDataError(f"托管活动{name}没有引用行为状态")
-            end_state_id = _text(state.get("结束后"), f"托管.活动.{name}.结束后")
+                raise JsonDataError(f"托管活动{name }没有引用行为状态")
+            end_state_id = _text(state.get("结束后"), f"托管.活动.{name }.结束后")
             start_command = _text(
-                definition.get("开始命令"), f"托管.活动.{name}.开始命令"
+                definition.get("开始命令"), f"托管.活动.{name }.开始命令"
             )
             end_command = _text(
-                definition.get("结束命令"), f"托管.活动.{name}.结束命令"
+                definition.get("结束命令"), f"托管.活动.{name }.结束命令"
             )
             if start_command in commands or end_command in commands:
                 raise JsonDataError("不同托管活动不能复用开始或结束命令")
@@ -654,13 +658,13 @@ class HostingService:
         return result
 
     def _control_context(
-        self, group: ActionGroup, user_id: str, session_id: str
+        self, group: ActionGroup, game_user_id: str, session_id: str
     ) -> dict[str, object]:
         role = (
             self._role_names["personal"]
             if group.mode == "personal"
             else self._role_names[
-                "leader" if user_id == group.leader_user_id else "follower"
+                "leader" if game_user_id == group.leader_user_id else "follower"
             ]
         )
         return {
@@ -701,7 +705,7 @@ class HostingService:
                 (
                     await self._player_state.plan_transition(
                         StateTransitionCommand(
-                            snapshot.user_id,
+                            snapshot.game_user_id,
                             "托管计划",
                             CONTROL_TYPE,
                             self._control_states["自主"],
@@ -717,13 +721,13 @@ class HostingService:
         self, session: HostingSession, value: Mapping[str, object]
     ) -> list[StateMutation]:
         operations = []
-        for user_id in session.participant_user_ids:
+        for game_user_id in session.participant_user_ids:
             previous = await self._database.get(
-                StateAddress(user_id, LATEST_STATE, LATEST_KEY)
+                StateAddress(game_user_id, LATEST_STATE, LATEST_KEY)
             )
             operations.append(
                 StateMutation(
-                    user_id,
+                    game_user_id,
                     LATEST_STATE,
                     LATEST_KEY,
                     materialize(value),
@@ -751,14 +755,14 @@ class HostingService:
                 "当前命令": None,
                 "当前请求": None,
                 "最近错误": error,
-                "最近提示": f"托管已经暂停：{error}",
+                "最近提示": f"托管已经暂停：{error }",
             }
         )
         try:
             await self._database.commit(
                 TransactionCommand(
                     session.leader_user_id,
-                    f"pause-{session.session_id}-{session.execution_count:06d}",
+                    f"pause-{session .session_id }-{session .execution_count :06d}",
                     "托管:暂停",
                     (
                         SharedEntityMutation(
@@ -808,7 +812,7 @@ class HostingService:
         await self._database.commit(
             TransactionCommand(
                 session.leader_user_id,
-                request_id or f"expire-{session.session_id}",
+                request_id or f"expire-{session .session_id }",
                 "托管:到期",
                 tuple(operations),
                 {"计划": finished, "提示": message},
@@ -880,16 +884,16 @@ def _string_mapping(value: object, label: str) -> dict[str, str]:
     raw = _mapping(value, label)
     result = {str(key): str(item or "").strip() for key, item in raw.items()}
     if any(not key or not item for key, item in result.items()):
-        raise JsonDataError(f"{label}不能包含空键或空值")
+        raise JsonDataError(f"{label }不能包含空键或空值")
     return result
 
 
 def _strings(value: object, label: str) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是字符串数组")
+        raise JsonDataError(f"{label }必须是字符串数组")
     result = tuple(str(item or "").strip() for item in value)
     if not result or any(not item for item in result):
-        raise JsonDataError(f"{label}不能包含空值")
+        raise JsonDataError(f"{label }不能包含空值")
     return result
 
 

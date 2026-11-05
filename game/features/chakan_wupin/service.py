@@ -35,7 +35,6 @@ from .contracts import (
     ItemInspectionResult,
 )
 
-
 #: 种族在登记表里的编号前缀（唯一不由数据索引提供的一类）。
 _RACE_PREFIX = "55"
 
@@ -92,7 +91,7 @@ class ItemInspectionFeature:
             return query, ""
         return ref.item, ref.grade
 
-    async def inspect(self, query: str, user_id: str = "") -> ItemInspectionResult:
+    async def inspect(self, query: str, game_user_id: str = "") -> ItemInspectionResult:
         if not self._initialized:
             raise RuntimeError("查看实体玩法微服务尚未初始化")
         normalized = " ".join(str(query or "").split())
@@ -106,8 +105,8 @@ class ItemInspectionFeature:
         requested = None
         if grade_token:
             requested = self._asset.grade(grade_token)
-        held = await self._held_grades(user_id, detail.item_id)
-        previews = await self._grade_previews(detail, requested, held, user_id)
+        held = await self._held_grades(game_user_id, detail.item_id)
+        previews = await self._grade_previews(detail, requested, held, game_user_id)
         rendered = (
             *self._breakthrough_realm_lines(detail),
             *_rendered_lines(detail),
@@ -132,7 +131,7 @@ class ItemInspectionFeature:
         detail: ItemDetail,
         requested: object | None,
         held: tuple[HeldGrade, ...],
-        user_id: str,
+        game_user_id: str,
     ) -> tuple[GradePreview, ...]:
         """丹药/构筑/阵法按品级算一份展示快照。"""
 
@@ -140,7 +139,7 @@ class ItemInspectionFeature:
             return ()
         if detail.section == "阵法":
             grades = tuple(self._asset.grades())
-            quantities = await self._formation_quantities(user_id, detail.item_id)
+            quantities = await self._formation_quantities(game_user_id, detail.item_id)
         else:
             if detail.fields.get("无品级"):
                 # 特殊丹无品级：仍走一份展示快照，但回复层不印品级行。
@@ -164,23 +163,21 @@ class ItemInspectionFeature:
             extra: tuple[str, ...] = ()
             if detail.section == "阵法":
                 try:
-                    assessment = self._formation.assess(
-                        detail.item_id, grade.name, ()
-                    )
+                    assessment = self._formation.assess(detail.item_id, grade.name, ())
                 except (FormationError, JsonDataError, KeyError):
                     assessment = None
                 if assessment is not None:
                     extra = (
-                        f"承载：{_clean_number(assessment.capacity)}",
-                        f"冲击：{_clean_number(assessment.impact)}",
-                        f"节点：{assessment.nodes}",
-                        f"传导：{_clean_number(assessment.transmission)}",
+                        f"承载：{_clean_number (assessment .capacity )}",
+                        f"冲击：{_clean_number (assessment .impact )}",
+                        f"节点：{assessment .nodes }",
+                        f"传导：{_clean_number (assessment .transmission )}",
                     )
                     detection = assessment.detection
                     if detection is not None:
                         extra += (
-                            f"检测：{detection.field} {detection.relation}"
-                            f"（{_clean_number(float(detection.coefficient) * multiplier)}）",
+                            f"检测：{detection .field } {detection .relation }"
+                            f"（{_clean_number (float (detection .coefficient )*multiplier )}）",
                         )
             previews.append(
                 GradePreview(
@@ -211,12 +208,12 @@ class ItemInspectionFeature:
             high = row.get("上限")
             multiplier = _clean_number(row.get("倍率"))
             if low is not None and high is not None:
-                label = f"气血 {low}%~{high}%"
+                label = f"气血 {low }%~{high }%"
             elif low is not None:
-                label = f"气血 ≥{low}%"
+                label = f"气血 ≥{low }%"
             else:
-                label = f"气血 <{high}%"
-            lines.append(f"{label}：×{multiplier}")
+                label = f"气血 <{high }%"
+            lines.append(f"{label }：×{multiplier }")
         return tuple(lines)
 
     def _use_profile(self, detail: ItemDetail) -> tuple[str, tuple[str, ...]]:
@@ -261,12 +258,12 @@ class ItemInspectionFeature:
         return "", ()
 
     async def _formation_quantities(
-        self, user_id: str, formation_id: str
+        self, game_user_id: str, formation_id: str
     ) -> dict[str, int]:
-        if not str(user_id or "").strip():
+        if not str(game_user_id or "").strip():
             return {}
         try:
-            entries = await self._asset.formation_entries(user_id)
+            entries = await self._asset.formation_entries(game_user_id)
         except AssetStateError:
             return {}
         counts: dict[str, int] = {}
@@ -335,7 +332,9 @@ class ItemInspectionFeature:
         if not identifier:
             return None
         if identifier.startswith(_RACE_PREFIX):
-            race = self._character.races().get(identifier) or self._find_race(identifier)
+            race = self._character.races().get(identifier) or self._find_race(
+                identifier
+            )
             if race is None:
                 return None
             return BaikeDetail(
@@ -347,7 +346,11 @@ class ItemInspectionFeature:
                 self.references(identifier, race),
             )
         record = next(
-            (item for item in self._data.numbered_entities() if item.entity_id == identifier),
+            (
+                item
+                for item in self._data.numbered_entities()
+                if item.entity_id == identifier
+            ),
             None,
         )
         if record is None:
@@ -389,7 +392,12 @@ class ItemInspectionFeature:
                     visit(path, child)
                 return
             text = str(node or "").strip()
-            if len(text) != 6 or not text.isdigit() or text == entity_id or text in seen:
+            if (
+                len(text) != 6
+                or not text.isdigit()
+                or text == entity_id
+                or text in seen
+            ):
                 return
             target = catalog.get(text)
             if target is None:
@@ -417,7 +425,11 @@ class ItemInspectionFeature:
             )
             for entity in self._data.numbered_entities()
         ]
-        return tuple(sorted((row for row in rows if row.entity_id), key=lambda row: row.entity_id))
+        return tuple(
+            sorted(
+                (row for row in rows if row.entity_id), key=lambda row: row.entity_id
+            )
+        )
 
     def _prefix_rows(self, entries: Sequence[BaikeEntry]) -> tuple[BaikePrefixRow, ...]:
         """登记表里的前缀各数一数有多少条。
@@ -426,7 +438,9 @@ class ItemInspectionFeature:
         """
 
         document = self._data.dataset("基础定义").get("编号") or {}
-        registry = document.get("编号前缀") or () if isinstance(document, Mapping) else ()
+        registry = (
+            document.get("编号前缀") or () if isinstance(document, Mapping) else ()
+        )
         counted: dict[str, int] = {}
         for entry in entries:
             key = entry.entity_id[:2]
@@ -460,7 +474,6 @@ class ItemInspectionFeature:
                 raise JsonDataError("敌人展示缺少文本.json")
             self._mask_text = value
         return self._mask_text
-
 
     def enemy_identifiers(self) -> frozenset[str]:
         """敌人能被查的所有写法：编号与名字。"""
@@ -497,9 +510,7 @@ class ItemInspectionFeature:
         if not number:
             return None
         entry = self._data.entity("敌人", number)
-        fields = {
-            str(key): value for key, value in entry.items() if key != "编号"
-        }
+        fields = {str(key): value for key, value in entry.items() if key != "编号"}
         stage = self._enemy_stage(entry)
         if stage:
             fields["境界"] = stage
@@ -520,7 +531,11 @@ class ItemInspectionFeature:
         level = entry.get("等级")
         if not isinstance(tiers, Sequence) or isinstance(tiers, (str, bytes)):
             return ""
-        if not isinstance(level, Sequence) or isinstance(level, (str, bytes)) or len(level) != 2:
+        if (
+            not isinstance(level, Sequence)
+            or isinstance(level, (str, bytes))
+            or len(level) != 2
+        ):
             return ""
         low, high = int(level[0]), int(level[1])
         names: list[str] = []
@@ -528,7 +543,11 @@ class ItemInspectionFeature:
             if not isinstance(tier, Mapping):
                 continue
             span = tier.get("等级范围")
-            if not isinstance(span, Sequence) or isinstance(span, (str, bytes)) or len(span) != 2:
+            if (
+                not isinstance(span, Sequence)
+                or isinstance(span, (str, bytes))
+                or len(span) != 2
+            ):
                 continue
             if max(low, int(span[0])) <= min(high, int(span[1])):
                 name = str(tier.get("阶梯") or "").strip()
@@ -536,13 +555,15 @@ class ItemInspectionFeature:
                     names.append(name)
         return " ~ ".join(names)
 
-    async def _held_grades(self, user_id: str, content_id: str) -> tuple[HeldGrade, ...]:
+    async def _held_grades(
+        self, game_user_id: str, content_id: str
+    ) -> tuple[HeldGrade, ...]:
         """执行者持有该编号的品级。没创建人物、没持有，都按「未持有」处理。
 
         查看是公开查询：实体本身没有品级，能显示的唯一品级事实就是「我手里那份是哪一品」。
         """
 
-        normalized = str(user_id or "").strip()
+        normalized = str(game_user_id or "").strip()
         if not normalized:
             return ()
         try:
@@ -585,8 +606,8 @@ class ItemInspectionFeature:
                 continue
             resolved.append(related)
             pending.extend(_entity_references(related.fields))
-        # 境界链是单向的（每个境界只写「下一境界」），要显示「从哪一段突破过来」得反查一次：
-        # 扫全库找出 `下一境界` 指向已解析境界的那一条，一并放进 related 供渲染层用。
+            # 境界链是单向的（每个境界只写「下一境界」），要显示「从哪一段突破过来」得反查一次：
+            # 扫全库找出 `下一境界` 指向已解析境界的那一条，一并放进 related 供渲染层用。
         for one in tuple(resolved):
             previous_id = self._previous_realm_id(one.item_id)
             if previous_id and previous_id not in seen:
@@ -615,7 +636,7 @@ class ItemInspectionFeature:
         source = self._entity_name(self._previous_realm_id(target_id))
         if not (source and target):
             return ()
-        return (f"境界突破：{source} → {target}",)
+        return (f"境界突破：{source } → {target }",)
 
     def _entity_name(self, entity_id: str) -> str:
         """编号实体的显示名；查不到就给空串（渲染层据此决定印不印那一行）。"""
@@ -648,12 +669,11 @@ def _entity_references(value: object) -> Iterator[str]:
     elif isinstance(value, str) and value.isdigit() and len(value) == 6:
         yield value
 
+        #: 正文由能力树现算的领域。构筑四类、丹药、战场环境走 `render_body`；
+        #: 伤势的战斗状态走 `render_listeners`。其余领域没有能力树，正文在命令层成形。
 
-#: 正文由能力树现算的领域。构筑四类、丹药、战场环境走 `render_body`；
-#: 伤势的战斗状态走 `render_listeners`。其余领域没有能力树，正文在命令层成形。
-_ABILITY_TREE_SECTIONS = frozenset(
-    {"功法", "真意", "器律", "丹药", "战场环境", "血脉"}
-)
+
+_ABILITY_TREE_SECTIONS = frozenset({"功法", "真意", "器律", "丹药", "战场环境", "血脉"})
 
 
 def _rendered_lines(detail: ItemDetail) -> tuple[str, ...]:
@@ -670,7 +690,9 @@ def _rendered_lines(detail: ItemDetail) -> tuple[str, ...]:
         state = detail.fields.get("战斗状态")
         if isinstance(state, Mapping):
             merged = dict(state)
-            merged.setdefault("名称", str(detail.name or detail.fields.get("名称") or ""))
+            merged.setdefault(
+                "名称", str(detail.name or detail.fields.get("名称") or "")
+            )
             stacking = detail.fields.get("叠加")
             if isinstance(stacking, Mapping) and "层数上限" in stacking:
                 merged["层数上限"] = stacking["层数上限"]
@@ -680,9 +702,7 @@ def _rendered_lines(detail: ItemDetail) -> tuple[str, ...]:
     return ()
 
 
-_GRADE_SECTIONS = frozenset(
-    {"丹药", "功法", "真意", "器律", "阵法"}
-)
+_GRADE_SECTIONS = frozenset({"丹药", "功法", "真意", "器律", "阵法"})
 _SCALE_KEYS = frozenset(
     {
         "数值",
@@ -700,7 +720,7 @@ _SCALE_KEYS = frozenset(
 
 def _clean_number(value: object) -> str:
     number = round(float(value), 4)
-    return str(int(number)) if number == int(number) else f"{number:g}"
+    return str(int(number)) if number == int(number) else f"{number :g}"
 
 
 def _plain(value: object) -> object:
@@ -730,13 +750,18 @@ def _scale_node(value: object, multiplier: float) -> None:
                     value[key] = round(float(raw) * multiplier, 4)
                 elif isinstance(raw, dict):
                     for name, number in list(raw.items()):
-                        if isinstance(number, (int, float)) and not isinstance(number, bool):
+                        if isinstance(number, (int, float)) and not isinstance(
+                            number, bool
+                        ):
                             raw[name] = round(float(number) * multiplier, 4)
                 elif isinstance(raw, list):
                     value[key] = [
-                        round(float(item) * multiplier, 4)
-                        if isinstance(item, (int, float)) and not isinstance(item, bool)
-                        else item
+                        (
+                            round(float(item) * multiplier, 4)
+                            if isinstance(item, (int, float))
+                            and not isinstance(item, bool)
+                            else item
+                        )
                         for item in raw
                     ]
             else:

@@ -1,4 +1,5 @@
 """统一使用入口的稳定契约：档案、计划、结果与端口。"""
+
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
@@ -34,7 +35,7 @@ class UseProfile:
 
 @dataclass(frozen=True)
 class UseRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     item_id: str
     name: str = ""

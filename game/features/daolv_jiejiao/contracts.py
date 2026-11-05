@@ -77,7 +77,7 @@ class CompanionConversation:
 
 @dataclass(frozen=True)
 class CompanionGiftRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     companion: str
     item: str
@@ -109,7 +109,7 @@ class CompanionGiftResult:
 
 @dataclass(frozen=True)
 class CompanionInvitationRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     companion: str
 
@@ -126,7 +126,7 @@ class CompanionInvitationResult:
 
 @dataclass(frozen=True)
 class CompanionFarewellRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     companion: str
 

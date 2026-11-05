@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：武器仍是单件字段，或转移后 uid/等级丢失。
 """
+
 import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
@@ -24,10 +25,12 @@ COVERS = (
 ALWAYS = False
 
 
-def _create(services, user_id: str, name: str) -> None:
+def _create(services, game_user_id: str, name: str) -> None:
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, f"create-{user_id}", name, "男", (15, 17), "")
+            CharacterCreateCommand(
+                game_user_id, f"create-{game_user_id }", name, "男", (15, 17), ""
+            )
         )
     )
 
@@ -89,7 +92,9 @@ def test_weapon_instances(services) -> None:
     )
     asyncio.run(
         services.core.database.commit(
-            TransactionCommand("weapon-a", "grow-w", "测试武器成长", growth.operations, {})
+            TransactionCommand(
+                "weapon-a", "grow-w", "测试武器成长", growth.operations, {}
+            )
         )
     )
     grown = asyncio.run(services.core.character.profile("weapon-a"))

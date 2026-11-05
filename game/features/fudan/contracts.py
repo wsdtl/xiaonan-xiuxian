@@ -17,7 +17,7 @@ class MedicineFeatureConflictError(RuntimeError):
 
 @dataclass(frozen=True)
 class MedicineUseRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     target: str
     medicine: str
@@ -26,7 +26,7 @@ class MedicineUseRequest:
 
 @dataclass(frozen=True)
 class AutoMedicineRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     target: str
     enabled: bool
@@ -55,8 +55,6 @@ class AutoMedicineResult:
     target_name: str
     enabled: bool
     replayed: bool
-
-
 
 
 @dataclass(frozen=True)

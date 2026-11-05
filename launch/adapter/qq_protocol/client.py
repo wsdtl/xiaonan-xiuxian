@@ -52,8 +52,16 @@ class QqOpenApiClient:
         client_secret: str | None = None,
     ) -> None:
         self.api_base = QQ_OPEN_API_BASE.rstrip("/")
-        self.app_id = config.get("QQ_BOT_APP_ID", "").strip() if app_id is None else str(app_id or "").strip()
-        self.client_secret = config.get("QQ_BOT_SECRET", "").strip() if client_secret is None else str(client_secret or "").strip()
+        self.app_id = (
+            config.get("QQ_BOT_APP_ID", "").strip()
+            if app_id is None
+            else str(app_id or "").strip()
+        )
+        self.client_secret = (
+            config.get("QQ_BOT_SECRET", "").strip()
+            if client_secret is None
+            else str(client_secret or "").strip()
+        )
         self._access_token = ""
         self._access_token_expires_at = 0.0
         self._access_token_lock = Lock()
@@ -70,7 +78,7 @@ class QqOpenApiClient:
 
     def send_c2c_payload(
         self,
-        user_id: str,
+        platform_user_id: str,
         payload: dict,
         message_id: str = "",
         event_id: str = "",
@@ -79,7 +87,7 @@ class QqOpenApiClient:
         """按 QQ OpenAPI 消息载荷回复 C2C 私聊消息。"""
 
         return self._post_openapi(
-            f"/v2/users/{user_id}/messages",
+            f"/v2/users/{platform_user_id }/messages",
             self._reply_payload(payload, message_id, event_id, is_wakeup=is_wakeup),
         )
 
@@ -90,7 +98,7 @@ class QqOpenApiClient:
         if not value:
             return {}
         return self._put_openapi(
-            f"/interactions/{value}",
+            f"/interactions/{value }",
             {"code": int(code)},
             log_title="QQ 按钮回调已确认",
         )
@@ -106,7 +114,7 @@ class QqOpenApiClient:
         url = str(result.get("url") or "").strip()
         if not url:
             raise RuntimeError(
-                f"QQ 网关接口未返回 url：{json.dumps(result, ensure_ascii=False)}"
+                f"QQ 网关接口未返回 url：{json .dumps (result ,ensure_ascii =False )}"
             )
 
         limit = (
@@ -122,14 +130,16 @@ class QqOpenApiClient:
             "max_concurrency": _positive_int(limit.get("max_concurrency"), 1),
         }
 
-    def upload_c2c_image(self, user_id: str, image_bytes: bytes) -> str:
+    def upload_c2c_image(self, platform_user_id: str, image_bytes: bytes) -> str:
         """上传 C2C 私聊图片，返回发消息接口可使用的 file_info。"""
 
-        return self._upload_image_file_info(f"/v2/users/{user_id}/files", image_bytes)
+        return self._upload_image_file_info(
+            f"/v2/users/{platform_user_id }/files", image_bytes
+        )
 
     def send_group_payload(
         self,
-        group_id: str,
+        group_openid: str,
         payload: dict,
         message_id: str = "",
         event_id: str = "",
@@ -137,14 +147,16 @@ class QqOpenApiClient:
         """按 QQ OpenAPI 消息载荷回复群消息。"""
 
         return self._post_openapi(
-            f"/v2/groups/{group_id}/messages",
+            f"/v2/groups/{group_openid }/messages",
             self._reply_payload(payload, message_id, event_id),
         )
 
-    def upload_group_image(self, group_id: str, image_bytes: bytes) -> str:
+    def upload_group_image(self, group_openid: str, image_bytes: bytes) -> str:
         """上传群聊图片，返回发消息接口可使用的 file_info。"""
 
-        return self._upload_image_file_info(f"/v2/groups/{group_id}/files", image_bytes)
+        return self._upload_image_file_info(
+            f"/v2/groups/{group_openid }/files", image_bytes
+        )
 
     @staticmethod
     def _reply_payload(
@@ -182,10 +194,14 @@ class QqOpenApiClient:
         )
         file_info = str(result.get("file_info") or "").strip()
         if not file_info:
-            raise RuntimeError(f"QQ 图片上传未返回 file_info：{json.dumps(result, ensure_ascii=False)}")
+            raise RuntimeError(
+                f"QQ 图片上传未返回 file_info：{json .dumps (result ,ensure_ascii =False )}"
+            )
         return file_info
 
-    def _post_openapi(self, path: str, payload: dict, log_title: str = "QQ 发消息成功") -> dict:
+    def _post_openapi(
+        self, path: str, payload: dict, log_title: str = "QQ 发消息成功"
+    ) -> dict:
         """调用 QQ OpenAPI，遇到 token 失效时刷新后重试一次。"""
 
         return self._request_openapi("POST", path, payload, log_title)
@@ -200,7 +216,9 @@ class QqOpenApiClient:
 
         return self._request_openapi("PUT", path, payload, log_title)
 
-    def _request_openapi(self, method: str, path: str, payload: dict, log_title: str) -> dict:
+    def _request_openapi(
+        self, method: str, path: str, payload: dict, log_title: str
+    ) -> dict:
         """调用 QQ OpenAPI，并对可安全重放的瞬时错误做有限重试。"""
 
         token_refreshed = False
@@ -223,12 +241,18 @@ class QqOpenApiClient:
                 transient_retries += 1
                 self._wait_before_retry(path, exc, transient_retries)
             except QqOpenApiTransportError as exc:
-                if not retry_safe or not exc.retryable or transient_retries >= QQ_OPENAPI_MAX_TRANSIENT_RETRIES:
+                if (
+                    not retry_safe
+                    or not exc.retryable
+                    or transient_retries >= QQ_OPENAPI_MAX_TRANSIENT_RETRIES
+                ):
                     raise
                 transient_retries += 1
                 self._wait_before_retry(path, exc, transient_retries)
 
-    def _request_openapi_once(self, method: str, path: str, payload: dict, log_title: str) -> dict:
+    def _request_openapi_once(
+        self, method: str, path: str, payload: dict, log_title: str
+    ) -> dict:
         """执行一次 OpenAPI 请求，不做业务层重试。"""
 
         token = self.get_access_token()
@@ -237,7 +261,7 @@ class QqOpenApiClient:
             self.api_base + path,
             payload,
             {
-                "Authorization": f"QQBot {token}",
+                "Authorization": f"QQBot {token }",
                 "Content-Type": "application/json",
             },
         )
@@ -246,7 +270,9 @@ class QqOpenApiClient:
 
         result = json.loads(raw) if raw else {}
         if isinstance(result, dict) and int(result.get("code") or 0) != 0:
-            raise RuntimeError(f"QQ OpenAPI 返回异常：{json.dumps(result, ensure_ascii=False)}")
+            raise RuntimeError(
+                f"QQ OpenAPI 返回异常：{json .dumps (result ,ensure_ascii =False )}"
+            )
 
         logger.opt(colors=True).debug(
             C.join(
@@ -279,7 +305,7 @@ class QqOpenApiClient:
                 *self._path_log_parts(path),
                 C.kv("attempt", attempt),
                 C.kv("status", getattr(error, "status_code", "network")),
-                C.kv("delay", f"{delay:.2f}s"),
+                C.kv("delay", f"{delay :.2f}s"),
             )
         )
         self._sleep(delay)
@@ -299,7 +325,9 @@ class QqOpenApiClient:
                     )
             except ValueError:
                 pass
-        return min(QQ_OPENAPI_MAX_RETRY_DELAY_SECONDS, 0.25 * (2 ** max(0, attempt - 1)))
+        return min(
+            QQ_OPENAPI_MAX_RETRY_DELAY_SECONDS, 0.25 * (2 ** max(0, attempt - 1))
+        )
 
     def get_access_token(self) -> str:
         """获取并缓存 QQ app access token。"""
@@ -348,13 +376,13 @@ class QqOpenApiClient:
             {"Content-Type": "application/json"},
         )
         if status_code >= 400:
-            raise RuntimeError(f"获取 QQ access_token 失败：{status_code} {raw}")
+            raise RuntimeError(f"获取 QQ access_token 失败：{status_code } {raw }")
 
         data = json.loads(raw)
         token = str(data.get("access_token") or "").strip()
         expires_in = int(data.get("expires_in") or 0)
         if not token:
-            raise RuntimeError(f"获取 QQ access_token 返回异常：{raw}")
+            raise RuntimeError(f"获取 QQ access_token 返回异常：{raw }")
 
         self._access_token = token
         self._access_token_expires_at = time.time() + expires_in
@@ -387,11 +415,15 @@ class QqOpenApiClient:
             raise QqOpenApiTransportError(str(exc), retryable=retryable) from exc
 
         raw = response.data.decode("utf-8", errors="replace") if response.data else ""
-        response_headers = {str(key).lower(): str(value) for key, value in response.headers.items()}
+        response_headers = {
+            str(key).lower(): str(value) for key, value in response.headers.items()
+        }
         return int(response.status), raw, response_headers
 
     @staticmethod
-    def _openapi_result_log_parts(path: str, payload: dict, result: object) -> list[str]:
+    def _openapi_result_log_parts(
+        path: str, payload: dict, result: object
+    ) -> list[str]:
         """生成 OpenAPI 成功日志摘要，避免把返回整包刷进日志。"""
 
         result_data = result if isinstance(result, dict) else {}
@@ -429,6 +461,7 @@ class QqOpenApiClient:
             ]
         return [C.kv("path", path)]
 
+
 def _positive_int(value: object, default: int, *, allow_zero: bool = False) -> int:
     """把网关返回的数值字段安全转成正整数。"""
 
@@ -444,11 +477,15 @@ def _positive_int(value: object, default: int, *, allow_zero: bool = False) -> i
 class QqOpenApiError(RuntimeError):
     """QQ OpenAPI HTTP 层异常。"""
 
-    def __init__(self, status_code: int, detail: str, *, headers: dict[str, str] | None = None) -> None:
+    def __init__(
+        self, status_code: int, detail: str, *, headers: dict[str, str] | None = None
+    ) -> None:
         self.status_code = status_code
         self.detail = detail
-        self.headers = {str(key).lower(): str(value) for key, value in (headers or {}).items()}
-        super().__init__(f"QQ 发消息失败：{status_code} {detail}")
+        self.headers = {
+            str(key).lower(): str(value) for key, value in (headers or {}).items()
+        }
+        super().__init__(f"QQ 发消息失败：{status_code } {detail }")
 
 
 class QqOpenApiTransportError(RuntimeError):
@@ -457,7 +494,7 @@ class QqOpenApiTransportError(RuntimeError):
     def __init__(self, detail: str, *, retryable: bool) -> None:
         self.detail = detail
         self.retryable = retryable
-        super().__init__(f"QQ HTTP 请求失败：{detail}")
+        super().__init__(f"QQ HTTP 请求失败：{detail }")
 
 
 client = QqOpenApiClient()

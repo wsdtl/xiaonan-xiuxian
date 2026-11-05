@@ -82,7 +82,7 @@ class CompanionCultivationFeature:
             (self._database.status().initialized, "数据库核心"),
         ):
             if not ready:
-                raise RuntimeError(f"{label}必须先于道侣培养玩法启动")
+                raise RuntimeError(f"{label }必须先于道侣培养玩法启动")
         dataset = self._data.dataset("培养展示")
         self._copy = require_mapping(
             dataset.get("文本"), "玩法/修行/人物培养/展示/文本.json"
@@ -93,11 +93,15 @@ class CompanionCultivationFeature:
         buttons = self._copy.get("按钮") or ()
         self._format_actions = tuple(
             DaolvPeiyangAction(
-                str(row["编号"]), str(row["名称"]), str(row["命令"]),
-                str(row["行为"]), str(row["样式"]),
+                str(row["编号"]),
+                str(row["名称"]),
+                str(row["命令"]),
+                str(row["行为"]),
+                str(row["样式"]),
             )
             for row in buttons
-            if isinstance(row, Mapping) and str(row.get("编号") or "").startswith("daolv_peiyang.")
+            if isinstance(row, Mapping)
+            and str(row.get("编号") or "").startswith("daolv_peiyang.")
         )
         self._initialized = True
 
@@ -106,18 +110,19 @@ class CompanionCultivationFeature:
 
         return self._format_actions
 
-
     def copy(self, section: str, key: str) -> str:
         self._require_initialized()
-        value = require_mapping(self._copy.get(section), f"培养文本.{section}").get(key)
+        value = require_mapping(self._copy.get(section), f"培养文本.{section }").get(
+            key
+        )
         if not isinstance(value, str) or not value.strip():
-            raise RuntimeError(f"培养展示缺少文本：{section}.{key}")
+            raise RuntimeError(f"培养展示缺少文本：{section }.{key }")
         return value.strip()
 
-    async def inspect(self, user_id: str) -> CompanionCultivationView:
+    async def inspect(self, game_user_id: str) -> CompanionCultivationView:
         self._require_initialized()
         try:
-            active = await self._companion.active_instance(user_id)
+            active = await self._companion.active_instance(game_user_id)
             definition = self._companion.definition(active.instance.companion_id)
             realm = self._growth.realm(active.instance.realm_id)
             weapon_stage_definition = self._forging.stage_by_name(
@@ -151,19 +156,19 @@ class CompanionCultivationFeature:
                 ),
                 self._growth.experience_required(active.instance.level),
                 self._forging.weapon_experience_required(active.instance.weapon_level),
-                breakthrough=await self.breakthrough_offer(user_id),
+                breakthrough=await self.breakthrough_offer(game_user_id),
             )
         except (CompanionStateError, CompanionCultivationError, ValueError) as exc:
             raise CompanionCultivationFeatureError(str(exc)) from exc
 
-    async def breakthrough_offer(self, user_id: str) -> CompanionBreakthroughOffer:
+    async def breakthrough_offer(self, game_user_id: str) -> CompanionBreakthroughOffer:
         """道侣能不能突破、下一境界是什么、有哪些突破丹可用。
 
         与人物培养同一套分法：规则问道侣核心，候选问丹药核心，这一层只拼装。
         """
 
         try:
-            preview = await self._companion.breakthrough_preview(user_id)
+            preview = await self._companion.breakthrough_preview(game_user_id)
         except (CompanionStateError, CompanionCultivationError, ValueError) as exc:
             raise CompanionCultivationFeatureError(str(exc)) from exc
         if not preview.can_breakthrough:
@@ -183,7 +188,7 @@ class CompanionCultivationFeature:
         self._require_initialized()
         medicine = self._resolve_item(request.medicine, "丹药")
         committed = await self._database.committed_transaction(
-            request.user_id, request.request_id
+            request.game_user_id, request.request_id
         )
         if committed is not None:
             if committed.receipt.business_type != "道侣突破":
@@ -192,10 +197,10 @@ class CompanionCultivationFeature:
             if str(payload.get("丹药编号") or "") != medicine.item_id:
                 raise CompanionCultivationConflictError("请求编号已经用于其他突破")
             try:
-                active = await self._companion.active_instance(request.user_id)
+                active = await self._companion.active_instance(request.game_user_id)
                 if str(payload.get("道侣编号") or "") != active.instance.companion_id:
                     raise CompanionCultivationConflictError("同行道侣已经发生变化")
-                view = await self.inspect(request.user_id)
+                view = await self.inspect(request.game_user_id)
             except CompanionStateError as exc:
                 raise CompanionCultivationFeatureError(str(exc)) from exc
             return CompanionBreakthroughResult(
@@ -206,18 +211,18 @@ class CompanionCultivationFeature:
             )
         try:
             stack = await self._lowest_inventory_stack(
-                request.user_id, medicine.item_id
+                request.game_user_id, medicine.item_id
             )
             plan = await self._companion.plan_breakthrough(
-                request.user_id, medicine_id=medicine.item_id
+                request.game_user_id, medicine_id=medicine.item_id
             )
             inventory_plan = await self._assets.plan_inventory_changes(
-                request.user_id,
+                request.game_user_id,
                 (InventoryAdjustment(medicine.item_id, stack.grade.grade_id, -1),),
             )
             receipt = await self._database.commit(
                 TransactionCommand(
-                    request.user_id,
+                    request.game_user_id,
                     request.request_id,
                     "道侣突破",
                     inventory_plan.operations + plan.operations,
@@ -228,7 +233,7 @@ class CompanionCultivationFeature:
                     },
                 )
             )
-            view = await self.inspect(request.user_id)
+            view = await self.inspect(request.game_user_id)
         except StateConflictError as exc:
             raise CompanionCultivationConflictError(
                 "道侣或纳戒已经变化，请重试"
@@ -250,7 +255,7 @@ class CompanionCultivationFeature:
         self._require_initialized()
         law_id = self._resolve_entity("器律", request.law)
         committed = await self._database.committed_transaction(
-            request.user_id, request.request_id
+            request.game_user_id, request.request_id
         )
         if committed is not None:
             if committed.receipt.business_type != "道侣覆炼":
@@ -262,28 +267,26 @@ class CompanionCultivationFeature:
             ):
                 raise CompanionCultivationConflictError("请求编号已经用于其他覆炼")
             try:
-                active = await self._companion.active_instance(request.user_id)
+                active = await self._companion.active_instance(request.game_user_id)
                 if str(payload.get("道侣编号") or "") != active.instance.companion_id:
                     raise CompanionCultivationConflictError("同行道侣已经发生变化")
-                view = await self.inspect(request.user_id)
+                view = await self.inspect(request.game_user_id)
             except CompanionStateError as exc:
                 raise CompanionCultivationFeatureError(str(exc)) from exc
             law_name = str(payload.get("器律名称") or "").strip()
             if not law_name:
-                law_name = str(
-                    self._data.entity("器律", law_id).get("名称") or law_id
-                )
+                law_name = str(self._data.entity("器律", law_id).get("名称") or law_id)
             return CompanionLawResult(view, law_name, request.slot, True)
         try:
             plan = await self._companion.plan_weapon_law(
-                request.user_id, law_id=law_id, slot=request.slot
+                request.game_user_id, law_id=law_id, slot=request.slot
             )
             reserve_plan = await self._assets.plan_law_reserve_consumption(
-                request.user_id, law_id
+                request.game_user_id, law_id
             )
             receipt = await self._database.commit(
                 TransactionCommand(
-                    request.user_id,
+                    request.game_user_id,
                     request.request_id,
                     "道侣覆炼",
                     plan.operations + (reserve_plan.operation,),
@@ -295,7 +298,7 @@ class CompanionCultivationFeature:
                     },
                 )
             )
-            view = await self.inspect(request.user_id)
+            view = await self.inspect(request.game_user_id)
         except StateConflictError as exc:
             raise CompanionCultivationConflictError(
                 "道侣武器或器藏已经变化，请重试"
@@ -306,8 +309,10 @@ class CompanionCultivationFeature:
             raise CompanionCultivationFeatureError(str(exc)) from exc
         return CompanionLawResult(view, plan.law_name, plan.slot, receipt.replayed)
 
-    async def _lowest_inventory_stack(self, user_id: str, item_id: str) -> InventoryStack:
-        stacks = await self._assets.inventory_stacks(user_id, item_id)
+    async def _lowest_inventory_stack(
+        self, game_user_id: str, item_id: str
+    ) -> InventoryStack:
+        stacks = await self._assets.inventory_stacks(game_user_id, item_id)
         if not stacks:
             raise CompanionCultivationFeatureError("纳戒中没有该丹药")
         return stacks[0]
@@ -318,13 +323,13 @@ class CompanionCultivationFeature:
         except ItemCatalogError as exc:
             raise CompanionCultivationFeatureError(str(exc)) from exc
         if item.category != category:
-            raise CompanionCultivationFeatureError(f"该物品不是{category}")
+            raise CompanionCultivationFeatureError(f"该物品不是{category }")
         return item
 
     def _resolve_entity(self, section: str, identifier: str) -> str:
         query = str(identifier or "").strip()
         if not query:
-            raise CompanionCultivationFeatureError(f"{section}编号或名称不能为空")
+            raise CompanionCultivationFeatureError(f"{section }编号或名称不能为空")
         try:
             self._data.entity(section, query)
         except JsonDataError:
@@ -335,7 +340,7 @@ class CompanionCultivationFeature:
             )
             if len(matches) != 1:
                 raise CompanionCultivationFeatureError(
-                    f"{section}[{query}]目前不存在"
+                    f"{section }[{query }]目前不存在"
                 ) from None
             return matches[0]
         return query

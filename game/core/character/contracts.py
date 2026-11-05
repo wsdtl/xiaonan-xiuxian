@@ -45,7 +45,7 @@ class CharacterStatus:
 
 @dataclass(frozen=True)
 class CharacterCreateCommand:
-    user_id: str
+    game_user_id: str
     request_id: str
     name: str
     gender: str
@@ -56,7 +56,7 @@ class CharacterCreateCommand:
 
 @dataclass(frozen=True)
 class CharacterCreationResult:
-    user_id: str
+    game_user_id: str
     name: str
     gender: str
     realm_id: str
@@ -99,7 +99,7 @@ class InventorySummary:
 
 @dataclass(frozen=True)
 class CharacterPublicProfile:
-    user_id: str
+    game_user_id: str
     name: str
     gender: str
     realm_id: str
@@ -109,7 +109,7 @@ class CharacterPublicProfile:
 
 @dataclass(frozen=True)
 class CharacterProfile:
-    user_id: str
+    game_user_id: str
     name: str
     gender: str
     character_type: str
@@ -142,7 +142,6 @@ class CharacterProfile:
     #: 一生修行累计是否已把寿元上限用满（＝寿元将尽）：换种族/换境界会改上限，这个标志跟着重算。
     #: 后果：玩家与道侣的**血脉失效、不得生育**；玩家的补救是传位，道侣的补救看夺元重置。
     lifespan_full: bool = False
-
 
 
 @dataclass(frozen=True)

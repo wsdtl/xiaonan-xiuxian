@@ -23,7 +23,7 @@ class SectAction:
 
 @dataclass(frozen=True)
 class SectMemberView:
-    user_id: str
+    game_user_id: str
     name: str
     role: str
 

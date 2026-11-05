@@ -24,7 +24,6 @@ from .contracts import (
 )
 from .presentation import actions, load_presentation
 
-
 _Result = TypeVar("_Result")
 
 
@@ -50,38 +49,32 @@ class ForgingFeature:
         return self._copy
 
     async def enter_direct(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> ForgingEntry:
         """解析直接炼器；分支与参数合规只由本玩法判定。"""
 
         query = str(raw_message or "").strip()
         if not query:
-            return ForgingEntry("overview", overview=await self.overview(user_id))
+            return ForgingEntry("overview", overview=await self.overview(game_user_id))
         identifier, quantity = self._direct(query)
-        preview = await self.preview(user_id, identifier, quantity)
+        preview = await self.preview(game_user_id, identifier, quantity)
         if not preview.can_forge:
             return ForgingEntry("preview", preview=preview)
         return ForgingEntry(
             "completed",
-            result=await self.forge(
-                user_id, request_id, identifier, quantity
-            ),
+            result=await self.forge(game_user_id, request_id, identifier, quantity),
         )
 
-    async def enter_catalog(
-        self, user_id: str, raw_message: str
-    ) -> ForgingEntry:
+    async def enter_catalog(self, game_user_id: str, raw_message: str) -> ForgingEntry:
         """解析炼器目录；阶段/页码与单条预览由本玩法判定。"""
 
         query = str(raw_message or "").strip()
         if not query:
-            return ForgingEntry("overview", overview=await self.overview(user_id))
+            return ForgingEntry("overview", overview=await self.overview(game_user_id))
         if query in {"灵器", "法器", "法宝", "后天灵宝"}:
-            return ForgingEntry(
-                "law_list", laws=await self.laws(user_id, query)
-            )
+            return ForgingEntry("law_list", laws=await self.laws(game_user_id, query))
         return ForgingEntry(
-            "preview", preview=await self.preview(user_id, query), catalog=True
+            "preview", preview=await self.preview(game_user_id, query), catalog=True
         )
 
     def _direct(self, query: str) -> tuple[str, int]:
@@ -94,30 +87,34 @@ class ForgingFeature:
             raise ValueError("缺少器律名")
         return " ".join(parts), quantity
 
-    async def overview(self, user_id: str) -> ForgingOverview:
-        return await self._call(self._forging.overview(user_id))
+    async def overview(self, game_user_id: str) -> ForgingOverview:
+        return await self._call(self._forging.overview(game_user_id))
 
-    async def laws(self, user_id: str, stage: str) -> ForgingLawList:
-        return await self._call(self._forging.list_laws(user_id, stage))
+    async def laws(self, game_user_id: str, stage: str) -> ForgingLawList:
+        return await self._call(self._forging.list_laws(game_user_id, stage))
 
     def material_name(self, item_id: str) -> str:
         return self._forging.material_name(item_id)
 
-    async def preview(self, user_id: str, identifier: str, quantity: int = 1) -> ForgingPreview:
-        return await self._call(self._forging.preview(user_id, identifier, quantity))
-
-    async def forge(
-        self, user_id: str, request_id: str, identifier: str, quantity: int = 1
-    ) -> ForgingResult:
+    async def preview(
+        self, game_user_id: str, identifier: str, quantity: int = 1
+    ) -> ForgingPreview:
         return await self._call(
-            self._forging.forge(user_id, request_id, identifier, quantity)
+            self._forging.preview(game_user_id, identifier, quantity)
         )
 
+    async def forge(
+        self, game_user_id: str, request_id: str, identifier: str, quantity: int = 1
+    ) -> ForgingResult:
+        return await self._call(
+            self._forging.forge(game_user_id, request_id, identifier, quantity)
+        )
 
     def format_actions(self) -> tuple[object, ...]:
         """格式错误页的动作：只有「查看帮助」——完整用法在帮助组件里，不在错误里铺。"""
 
         return actions(self._buttons, "格式", set())
+
     def overview_actions(self) -> tuple[ForgingAction, ...]:
         return actions(self._buttons, "总览", set())
 

@@ -52,7 +52,6 @@ _ABILITY_FIELDS = {
 class InnateTreasureService:
     """先天灵宝的唯一规则解释和状态写入边界。"""
 
-
     def __init__(self, data: JsonDataService, database: DatabaseService) -> None:
         self._data = data
         self._database = database
@@ -83,10 +82,10 @@ class InnateTreasureService:
         )
         treasures = {}
         for treasure_id, raw in self._data.entities("先天灵宝").items():
-            contract.validate(raw, "先天灵宝", f"先天灵宝 {treasure_id}")
+            contract.validate(raw, "先天灵宝", f"先天灵宝 {treasure_id }")
             treasures[treasure_id] = _treasure(treasure_id, raw)
-        # 件数由 data 决定，代码只要求「非空」——原先写死 21 是代码越界，
-        # 委托方口径：data 驱动，data 有几件就解析几件。
+            # 件数由 data 决定，代码只要求「非空」——原先写死 21 是代码越界，
+            # 委托方口径：data 驱动，data 有几件就解析几件。
         if not treasures:
             raise JsonDataError("先天灵宝至少要有一件")
         names = {value.name: value.treasure_id for value in treasures.values()}
@@ -99,7 +98,10 @@ class InnateTreasureService:
 
     def status(self) -> InnateTreasureStatus:
         return InnateTreasureStatus(
-            self._initialized, len(self._treasures), 1 if self._initialized else 0, self._page_limit
+            self._initialized,
+            len(self._treasures),
+            1 if self._initialized else 0,
+            self._page_limit,
         )
 
     def treasures(self) -> tuple[InnateTreasure, ...]:
@@ -113,7 +115,7 @@ class InnateTreasureService:
         if treasure is None:
             treasure = self._treasures.get(self._by_name.get(query, ""))
         if treasure is None:
-            raise InnateTreasureError(f"未找到先天灵宝：{query}")
+            raise InnateTreasureError(f"未找到先天灵宝：{query }")
         return treasure
 
     def effect_for(
@@ -127,9 +129,9 @@ class InnateTreasureService:
             raise InnateTreasureError("活动快照引用了未知先天灵宝")
         return treasure.effect if treasure.effect.node == node else None
 
-    async def collection(self, user_id: str) -> InnateTreasureCollection:
+    async def collection(self, game_user_id: str) -> InnateTreasureCollection:
         self._require_initialized()
-        user = _text(user_id, "user_id")
+        user = _text(game_user_id, "user_id")
         snapshot = await self._database.get(StateAddress(user, STATE_TYPE, STATE_KEY))
         if snapshot is None:
             return InnateTreasureCollection(user, (), None, 0)
@@ -138,7 +140,7 @@ class InnateTreasureService:
         active_id = str(value.get("当前执掌") or "").strip()
         unknown = set(owned_ids) - set(self._treasures)
         if unknown:
-            raise InnateTreasureError(f"灵宝谱包含未知编号：{sorted(unknown)}")
+            raise InnateTreasureError(f"灵宝谱包含未知编号：{sorted (unknown )}")
         if active_id and active_id not in owned_ids:
             raise InnateTreasureError("当前执掌的先天灵宝不在灵宝谱中")
         return InnateTreasureCollection(
@@ -148,33 +150,41 @@ class InnateTreasureService:
             snapshot.version,
         )
 
-    async def active(self, user_id: str) -> InnateTreasure | None:
-        return (await self.collection(user_id)).active
+    async def active(self, game_user_id: str) -> InnateTreasure | None:
+        return (await self.collection(game_user_id)).active
 
     async def effect(
-        self, user_id: str, node: str
+        self, game_user_id: str, node: str
     ) -> tuple[InnateTreasure, InnateTreasureEffect] | None:
-        active = await self.active(user_id)
+        active = await self.active(game_user_id)
         if active is None or active.effect.node != node:
             return None
         return active, active.effect
 
-    async def plan_effect(self, user_id: str, node: str) -> tuple[InnateTreasureEffect | None, StateMutation]:
+    async def plan_effect(
+        self, game_user_id: str, node: str
+    ) -> tuple[InnateTreasureEffect | None, StateMutation]:
         """读取规则介入，并返回同笔业务提交所需的灵宝谱版本保护。"""
-        collection = await self.collection(user_id)
+        collection = await self.collection(game_user_id)
         active = collection.active
-        effect = active.effect if active is not None and active.effect.node == node else None
-        value = {"已获得": [item.treasure_id for item in collection.owned],
-                 "当前执掌": active.treasure_id if active else ""}
-        return effect, StateMutation(user_id, STATE_TYPE, STATE_KEY, value, collection.version)
+        effect = (
+            active.effect if active is not None and active.effect.node == node else None
+        )
+        value = {
+            "已获得": [item.treasure_id for item in collection.owned],
+            "当前执掌": active.treasure_id if active else "",
+        }
+        return effect, StateMutation(
+            game_user_id, STATE_TYPE, STATE_KEY, value, collection.version
+        )
 
     async def plan_acquire(
-        self, user_id: str, treasure_id: str
+        self, game_user_id: str, treasure_id: str
     ) -> InnateTreasureMutationPlan:
         """供后续秘境结算把一件灵宝永久收入玩家灵宝谱。"""
 
         treasure = self.resolve(treasure_id)
-        collection = await self.collection(user_id)
+        collection = await self.collection(game_user_id)
         if treasure.treasure_id in {value.treasure_id for value in collection.owned}:
             return InnateTreasureMutationPlan(treasure, None, True)
         owned = sorted(
@@ -183,7 +193,7 @@ class InnateTreasureService:
         return InnateTreasureMutationPlan(
             treasure,
             StateMutation(
-                collection.user_id,
+                collection.game_user_id,
                 STATE_TYPE,
                 STATE_KEY,
                 {
@@ -197,10 +207,10 @@ class InnateTreasureService:
         )
 
     async def plan_equip(
-        self, user_id: str, identifier: str
+        self, game_user_id: str, identifier: str
     ) -> InnateTreasureMutationPlan:
         treasure = self.resolve(identifier)
-        collection = await self.collection(user_id)
+        collection = await self.collection(game_user_id)
         owned_ids = [value.treasure_id for value in collection.owned]
         if treasure.treasure_id not in owned_ids:
             raise InnateTreasureError("灵宝谱中没有这件先天灵宝")
@@ -209,7 +219,7 @@ class InnateTreasureService:
         return InnateTreasureMutationPlan(
             treasure,
             StateMutation(
-                collection.user_id,
+                collection.game_user_id,
                 STATE_TYPE,
                 STATE_KEY,
                 {"已获得": owned_ids, "当前执掌": treasure.treasure_id},
@@ -253,7 +263,7 @@ class InnateTreasureService:
 
 
 def _treasure(treasure_id: str, value: object) -> InnateTreasure:
-    raw = _mapping(value, f"先天灵宝 {treasure_id}")
+    raw = _mapping(value, f"先天灵宝 {treasure_id }")
     if _text(raw.get("编号"), "先天灵宝.编号") != treasure_id:
         raise JsonDataError("先天灵宝编号与索引不一致")
     effect_raw = _mapping(raw.get("规则介入"), "先天灵宝.规则介入")
@@ -262,13 +272,13 @@ def _treasure(treasure_id: str, value: object) -> InnateTreasure:
     fields = set(effect_raw) - {"节点", "能力"}
     expected = _ABILITY_FIELDS.get(ability)
     if expected is None or fields != expected:
-        raise JsonDataError(f"先天灵宝能力字段不完整：{ability}")
+        raise JsonDataError(f"先天灵宝能力字段不完整：{ability }")
     values = {key: effect_raw[key] for key in sorted(fields)}
     for key, raw_value in values.items():
         if key in {"比例", "效率"}:
-            _positive_number(raw_value, f"先天灵宝.{ability}.{key}")
+            _positive_number(raw_value, f"先天灵宝.{ability }.{key }")
         elif key in {"数量", "最低数量", "次数", "进度"}:
-            _positive_int(raw_value, f"先天灵宝.{ability}.{key}")
+            _positive_int(raw_value, f"先天灵宝.{ability }.{key }")
         elif key == "材料" and raw_value not in {"兽宝", "灵矿", "灵植"}:
             raise JsonDataError("先天灵宝阵势材料只能是兽宝、灵矿或灵植")
     return InnateTreasure(
@@ -286,16 +296,16 @@ def _text(value: object, label: str) -> str:
 
 def _positive_number(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-        raise JsonDataError(f"{label}必须是正数")
+        raise JsonDataError(f"{label }必须是正数")
     return float(value)
 
 
 def _unique_ids(value: object, label: str) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise InnateTreasureError(f"{label}必须是编号数组")
-    result = tuple(_text(item, f"{label}[]") for item in value)
+        raise InnateTreasureError(f"{label }必须是编号数组")
+    result = tuple(_text(item, f"{label }[]") for item in value)
     if len(result) != len(set(result)):
-        raise InnateTreasureError(f"{label}不能重复")
+        raise InnateTreasureError(f"{label }不能重复")
     return result
 
 

@@ -1,4 +1,5 @@
 """采矿：采矿/挖矿与结束两条命令。"""
+
 from __future__ import annotations
 
 from game.app import current_game_services
@@ -9,15 +10,16 @@ from ...reply_composer import send_game_reply
 from launch.adapter import MessageContext
 from . import reply
 
+
 async def _render(
-    user_id: str, message_context: MessageContext, *, exiting: bool
+    game_user_id: str, message_context: MessageContext, *, exiting: bool
 ) -> None:
     feature = current_game_services().features.caikuang
     try:
         entry = await (
-            feature.exit(user_id, message_context.request_id)
+            feature.exit(game_user_id, message_context.request_id)
             if exiting
-            else feature.enter_bare(user_id, message_context.request_id)
+            else feature.enter_bare(game_user_id, message_context.request_id)
         )
     except OreGatheringFeatureError as exc:
         await send_game_reply(
@@ -59,8 +61,8 @@ async def _render(
         },
     },
 )
-async def ore_root(user_id: str, message_context: MessageContext) -> None:
-    await _render(user_id, message_context, exiting=False)
+async def ore_root(game_user_id: str, message_context: MessageContext) -> None:
+    await _render(game_user_id, message_context, exiting=False)
 
 
 @GameCommand.fullmatch(
@@ -78,8 +80,8 @@ async def ore_root(user_id: str, message_context: MessageContext) -> None:
         },
     },
 )
-async def ore_end(user_id: str, message_context: MessageContext) -> None:
-    await _render(user_id, message_context, exiting=True)
+async def ore_end(game_user_id: str, message_context: MessageContext) -> None:
+    await _render(game_user_id, message_context, exiting=True)
 
 
 __all__ = []

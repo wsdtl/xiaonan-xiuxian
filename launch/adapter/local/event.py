@@ -16,9 +16,9 @@ class LocalCommandEvent:
     """本地驱动器内部使用的规整命令事件。"""
 
     event_id: str
-    user_id: str
+    game_user_id: str
     raw_message: str
-    sender_name: str = ""
+    sender_nickname: str = ""
     conversation_type: str = CONVERSATION_PRIVATE
 
     def __post_init__(self) -> None:
@@ -27,17 +27,21 @@ class LocalCommandEvent:
             raise ValueError(f"未知本地会话类型：{self.conversation_type}")
         event_id = str(self.event_id or "").strip() or f"local-{uuid4().hex}"
         object.__setattr__(self, "event_id", event_id)
-        object.__setattr__(self, "user_id", str(self.user_id or "").strip())
+        object.__setattr__(self, "game_user_id", str(self.game_user_id or "").strip())
         object.__setattr__(self, "raw_message", str(self.raw_message or "").strip())
-        object.__setattr__(self, "sender_name", " ".join(str(self.sender_name or "").split()))
+        object.__setattr__(
+            self,
+            "sender_nickname",
+            " ".join(str(self.sender_nickname or "").split()),
+        )
         object.__setattr__(self, "conversation_type", conversation_type)
 
 
 def local_command_event(
     *,
-    user_id: str,
+    game_user_id: str,
     raw_message: str,
-    sender_name: str = "",
+    sender_nickname: str = "",
     conversation_type: str = CONVERSATION_PRIVATE,
     event_id: str = "",
 ) -> LocalCommandEvent:
@@ -45,8 +49,8 @@ def local_command_event(
 
     return LocalCommandEvent(
         event_id=event_id or f"local-{uuid4().hex}",
-        user_id=user_id,
+        game_user_id=game_user_id,
         raw_message=raw_message,
-        sender_name=sender_name,
+        sender_nickname=sender_nickname,
         conversation_type=conversation_type,
     )

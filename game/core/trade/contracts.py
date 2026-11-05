@@ -57,7 +57,7 @@ class TradePage:
 
 @dataclass(frozen=True)
 class TradePurchaseCommand:
-    user_id: str
+    game_user_id: str
     request_id: str
     identifier: str
     grade_id: str

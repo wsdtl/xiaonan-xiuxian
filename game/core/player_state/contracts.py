@@ -43,7 +43,7 @@ class StateSlot:
 
 @dataclass(frozen=True)
 class PlayerStateSnapshot:
-    user_id: str
+    game_user_id: str
     states: Mapping[str, StateSlot]
     version: int
     updated_at: str
@@ -51,14 +51,14 @@ class PlayerStateSnapshot:
 
 @dataclass(frozen=True)
 class PublicPlayerState:
-    user_id: str
+    game_user_id: str
     appears_nearby: bool
     names: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class StateContextUpdateCommand:
-    user_id: str
+    game_user_id: str
     state_type: str
     context: Mapping[str, Any]
     expected_state_id: str
@@ -67,7 +67,7 @@ class StateContextUpdateCommand:
 
 @dataclass(frozen=True)
 class StateTransitionCommand:
-    user_id: str
+    game_user_id: str
     request_id: str
     state_type: str
     target_state_id: str
@@ -77,7 +77,7 @@ class StateTransitionCommand:
 
 @dataclass(frozen=True)
 class StateTransitionResult:
-    user_id: str
+    game_user_id: str
     state_type: str
     previous_state_id: str
     current_state_id: str
@@ -87,7 +87,7 @@ class StateTransitionResult:
 
 @dataclass(frozen=True)
 class StateTransitionPlan:
-    user_id: str
+    game_user_id: str
     state_type: str
     previous_state_id: str
     current_state_id: str

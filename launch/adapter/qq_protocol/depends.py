@@ -10,7 +10,7 @@ from typing import Any
 
 from ..context import current_message_context
 from .event import QqMessageEvent
-from .manager import current_event
+from .manager import current_qq_event
 from .target import QqSendTarget
 
 
@@ -26,7 +26,7 @@ def current_qq_event() -> QqMessageEvent:
             return driver_target
         raise RuntimeError("当前 QQ 上下文缺少事件")
 
-    event = current_event.get()
+    event = current_qq_event.get()
     if isinstance(event, QqMessageEvent):
         return event
     raise RuntimeError("当前消息不是 QQ 上下文")
@@ -56,16 +56,16 @@ def current_qq_message_id() -> str:
     return current_qq_event().message_id
 
 
-def current_qq_user_id() -> str:
+def current_qq_platform_user_id() -> str:
     """读取当前 QQ 用户编号，与公共 user_id 完全一致。"""
 
-    return current_qq_event().user_id
+    return current_qq_event().platform_user_id
 
 
-def current_qq_group_id() -> str:
+def current_qq_group_openid() -> str:
     """读取当前 QQ 群编号；私聊事件返回空字符串。"""
 
-    return current_qq_event().group_id
+    return current_qq_event().group_openid
 
 
 def current_qq_interaction_id() -> str:

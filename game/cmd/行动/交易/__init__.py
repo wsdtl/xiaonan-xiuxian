@@ -34,10 +34,10 @@ from typing import Any
         },
     },
 )
-async def inspect_trade(user_id: str, message: str, manager: Any) -> None:
+async def inspect_trade(game_user_id: str, message: str, manager: Any) -> None:
     feature = current_game_services().features.jiaoyi
     try:
-        entry = await feature.enter_query(user_id, message)
+        entry = await feature.enter_query(game_user_id, message)
     except TradeFeatureError as exc:
         message = str(exc)
         if "当前位置没有交易功能" in message:
@@ -45,14 +45,14 @@ async def inspect_trade(user_id: str, message: str, manager: Any) -> None:
         if message.startswith("当前货架没有这一类商品"):
             actions = tuple(
                 TradeAction(
-                    f"trade.category.{index}",
+                    f"trade.category.{index }",
                     category.category,
-                    f"当地商城 {category.category}",
+                    f"当地商城 {category .category }",
                     "callback",
                     "secondary",
                 )
                 for index, category in enumerate(
-                    (await feature.overview(user_id)).categories, start=1
+                    (await feature.overview(game_user_id)).categories, start=1
                 )
             )
         else:
@@ -88,7 +88,9 @@ async def inspect_trade(user_id: str, message: str, manager: Any) -> None:
         },
     },
 )
-async def purchase_trade(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def purchase_trade(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.jiaoyi
     try:
         # 统一语法：<品级><物品> [数量]。
@@ -106,7 +108,7 @@ async def purchase_trade(user_id: str, message: str, message_context: MessageCon
     try:
         value = await feature.purchase(
             TradePurchaseCommand(
-                user_id,
+                game_user_id,
                 message_context.request_id,
                 item,
                 grade,
@@ -115,7 +117,7 @@ async def purchase_trade(user_id: str, message: str, message_context: MessageCon
         )
         await send_game_reply(
             reply.purchased(feature, value),
-            title=f"购买 {value.product.grade_name}{value.product.name}",
+            title=f"购买 {value .product .grade_name }{value .product .name }",
         )
     except TradeFeatureError as exc:
         await send_game_reply(

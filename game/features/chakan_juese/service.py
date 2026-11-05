@@ -62,7 +62,7 @@ class CharacterOverviewFeature:
             raise RuntimeError("托管核心必须先于查看角色玩法启动")
         self._initialized = True
 
-    async def identity_text(self, user_id: str) -> str:
+    async def identity_text(self, game_user_id: str) -> str:
         """人物头的文案：昵称 境界 等级；没建档就写「未建档」。
 
         回复层给每条回执加的人物头走这一口——**轻**：只读一次人物摘要，不做总览那份
@@ -70,35 +70,35 @@ class CharacterOverviewFeature:
         """
 
         try:
-            profile = await self._character.profile(user_id)
+            profile = await self._character.profile(game_user_id)
         except (CharacterNotFoundError, CharacterStateError):
             return "未建档"
         realm = str(getattr(profile, "realm_name", "") or "").strip()
         # 人物头正文：昵称 境界 Lv.等级。第一行那个 QQ at 由适配层补
         # （SendOptions.mention=MENTION_SENDER），正文里**不许**写 @昵称——
         # 判据「补 @ 不改动正文」就是防这件事的。
-        return f"{profile.name} {realm} Lv.{profile.level}".strip()
+        return f"{profile .name } {realm } Lv.{profile .level }".strip()
 
-    async def own_name(self, user_id: str) -> str:
+    async def own_name(self, game_user_id: str) -> str:
         try:
-            return (await self._character.profile(user_id)).name
+            return (await self._character.profile(game_user_id)).name
         except (CharacterNotFoundError, CharacterStateError):
             return ""
 
-    async def inspect(self, user_id: str) -> CharacterOverviewResult:
+    async def inspect(self, game_user_id: str) -> CharacterOverviewResult:
         if not self._initialized:
             raise RuntimeError("查看角色玩法微服务尚未初始化")
         try:
-            character = await self._character.profile(user_id)
+            character = await self._character.profile(game_user_id)
         except CharacterNotFoundError as exc:
             raise CharacterOverviewMissingError(str(exc)) from exc
         except CharacterStateError as exc:
             raise CharacterOverviewError(str(exc)) from exc
-        state = await self._player_state.current(user_id)
+        state = await self._player_state.current(game_user_id)
         if state is None:
             raise CharacterOverviewError("人物缺少玩家状态")
         try:
-            player_location = await self._location.current(user_id)
+            player_location = await self._location.current(game_user_id)
         except LocationMissingError as exc:
             raise CharacterOverviewError(str(exc)) from exc
         location = self._world.locate(LocationQuery(xy=player_location.xy))
@@ -108,11 +108,13 @@ class CharacterOverviewFeature:
             )
             for category, _ in character.cultivation_slots
         }
-        injuries = self._injury.summary(await self._injury.state(user_id, PLAYER_KEY))
+        injuries = self._injury.summary(
+            await self._injury.state(game_user_id, PLAYER_KEY)
+        )
         treasure_status = self._innate_treasure.status()
-        active_treasure = await self._innate_treasure.active(user_id)
+        active_treasure = await self._innate_treasure.active(game_user_id)
         try:
-            hosting = await self._hosting.current(user_id)
+            hosting = await self._hosting.current(game_user_id)
         except HostingError as exc:
             raise CharacterOverviewError(str(exc)) from exc
         return CharacterOverviewResult(
@@ -125,12 +127,14 @@ class CharacterOverviewFeature:
             states=tuple(
                 (
                     state_type,
-                    "托管暂停"
-                    if state_type == "控制"
-                    and slot.name == "托管中"
-                    and hosting is not None
-                    and hosting.status == "已暂停"
-                    else slot.name,
+                    (
+                        "托管暂停"
+                        if state_type == "控制"
+                        and slot.name == "托管中"
+                        and hosting is not None
+                        and hosting.status == "已暂停"
+                        else slot.name
+                    ),
                 )
                 for state_type, slot in state.states.items()
             ),

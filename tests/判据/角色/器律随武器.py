@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：转赠只移动武器等级，器律留在发送方或丢失。
 """
+
 import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
@@ -16,10 +17,12 @@ COVERS = ("game/core/character/", "game/core/forging/", "data/战斗/内容/器�
 ALWAYS = False
 
 
-def _create(services, user_id: str, name: str) -> None:
+def _create(services, game_user_id: str, name: str) -> None:
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, f"create-{user_id}", name, "男", (15, 17), "")
+            CharacterCreateCommand(
+                game_user_id, f"create-{game_user_id }", name, "男", (15, 17), ""
+            )
         )
     )
 
@@ -31,9 +34,7 @@ def test_law_travels_with_weapon(services, data_service) -> None:
     law_id = str(law["编号"])
     stage = str(law["器阶"])
     uids, mutation, _ = asyncio.run(
-        services.core.character.plan_weapon_batch(
-            "law-a", (("710002", stage, 1),)
-        )
+        services.core.character.plan_weapon_batch("law-a", (("710002", stage, 1),))
     )
     uid = uids[0]
     asyncio.run(
@@ -54,7 +55,9 @@ def test_law_travels_with_weapon(services, data_service) -> None:
     )
     asyncio.run(
         services.core.database.commit(
-            TransactionCommand("law-a", "law-law", "测试器律", (law_plan.operation,), {})
+            TransactionCommand(
+                "law-a", "law-law", "测试器律", (law_plan.operation,), {}
+            )
         )
     )
     before = asyncio.run(
@@ -62,9 +65,7 @@ def test_law_travels_with_weapon(services, data_service) -> None:
     ).value
     assert before["实例"][uid]["器律"] == (law_id,)
     left, right = asyncio.run(
-        services.core.character.plan_weapon_transfer(
-            "law-a", "law-b", weapon_uid=uid
-        )
+        services.core.character.plan_weapon_transfer("law-a", "law-b", weapon_uid=uid)
     )
     asyncio.run(
         services.core.database.commit(
@@ -80,13 +81,8 @@ def test_law_travels_with_weapon(services, data_service) -> None:
     )
     asyncio.run(
         services.core.database.commit(
-            TransactionCommand(
-                "law-b", "equip-target", "测试装备", (equip_target,), {}
-            )
+            TransactionCommand("law-b", "equip-target", "测试装备", (equip_target,), {})
         )
     )
     spec = asyncio.run(services.core.character.combatant("law-b"))
-    assert any(
-        ref.section == "器律" and ref.content_id == law_id
-        for ref in spec.build
-    )
+    assert any(ref.section == "器律" and ref.content_id == law_id for ref in spec.build)

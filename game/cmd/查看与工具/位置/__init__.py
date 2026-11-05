@@ -24,9 +24,9 @@ from typing import Any
         },
     },
 )
-async def show_position(user_id: str, manager: Any) -> None:
+async def show_position(game_user_id: str, manager: Any) -> None:
     feature = current_game_services().features.weizhi
-    result = await feature.current(user_id)
+    result = await feature.current(game_user_id)
     position_actions = feature.position_actions(result.location)
     await send_game_reply(
         reply.current(
@@ -51,10 +51,10 @@ async def show_position(user_id: str, manager: Any) -> None:
         },
     },
 )
-async def show_nearby(user_id: str, message: str, manager: Any) -> None:
+async def show_nearby(game_user_id: str, message: str, manager: Any) -> None:
     feature = current_game_services().features.weizhi
     copy = feature.copy()
-    entry = await feature.nearby_enter(user_id, message)
+    entry = await feature.nearby_enter(game_user_id, message)
     if entry.kind == "overview" and entry.overview is not None:
         await send_game_reply(
             reply.nearby_overview(

@@ -55,8 +55,11 @@ class InnateTreasureFeature:
         buttons = self._copy.get("按钮") or ()
         self._format_actions = tuple(
             LingbaoAction(
-                str(row["编号"]), str(row["名称"]), str(row["命令"]),
-                str(row["行为"]), str(row["样式"]),
+                str(row["编号"]),
+                str(row["名称"]),
+                str(row["命令"]),
+                str(row["行为"]),
+                str(row["样式"]),
             )
             for row in buttons
             if isinstance(row, Mapping)
@@ -68,20 +71,19 @@ class InnateTreasureFeature:
 
         return self._format_actions
 
-
     def copy(self, key: str, values: Mapping[str, object] | None = None) -> str:
         self._require_initialized()
         text = self._copy.get(key)
         if not isinstance(text, str) or not text.strip():
-            raise RuntimeError(f"先天灵宝展示缺少文本：{key}")
+            raise RuntimeError(f"先天灵宝展示缺少文本：{key }")
         return text.format_map(values or {})
 
     async def inspect_from_text(
-        self, user_id: str, raw_page: str
+        self, game_user_id: str, raw_page: str
     ) -> InnateTreasureView:
         """从原始页码文本查看；页码格式由本玩法判定。"""
 
-        return await self.inspect(user_id, self._page_from_text(raw_page))
+        return await self.inspect(game_user_id, self._page_from_text(raw_page))
 
     async def catalog_from_text(self, raw_page: str) -> InnateTreasureView:
         return await self.catalog(self._page_from_text(raw_page))
@@ -92,17 +94,19 @@ class InnateTreasureFeature:
             raise InnateTreasureFeatureError(self.copy("错误格式"))
         return int(text or 1)
 
-    async def inspect(self, user_id: str, page: int = 1) -> InnateTreasureView:
+    async def inspect(self, game_user_id: str, page: int = 1) -> InnateTreasureView:
         self._require_initialized()
         if isinstance(page, bool) or not isinstance(page, int) or page < 1:
             raise InnateTreasureFeatureError("页码必须是正整数")
         try:
-            collection = await self._treasures.collection(user_id)
+            collection = await self._treasures.collection(game_user_id)
         except InnateTreasureError as exc:
             raise InnateTreasureFeatureError(str(exc)) from exc
-        page_count = max(1, (len(collection.owned) + self._page_limit - 1) // self._page_limit)
+        page_count = max(
+            1, (len(collection.owned) + self._page_limit - 1) // self._page_limit
+        )
         if page > page_count:
-            raise InnateTreasureFeatureError(f"页码超出范围：1至{page_count}")
+            raise InnateTreasureFeatureError(f"页码超出范围：1至{page_count }")
         start = (page - 1) * self._page_limit
         return InnateTreasureView(
             collection.active,
@@ -122,9 +126,11 @@ class InnateTreasureFeature:
         if isinstance(page, bool) or not isinstance(page, int) or page < 1:
             raise InnateTreasureFeatureError("页码必须是正整数")
         everything = self._treasures.treasures()
-        page_count = max(1, (len(everything) + self._page_limit - 1) // self._page_limit)
+        page_count = max(
+            1, (len(everything) + self._page_limit - 1) // self._page_limit
+        )
         if page > page_count:
-            raise InnateTreasureFeatureError(f"页码超出范围：1至{page_count}")
+            raise InnateTreasureFeatureError(f"页码超出范围：1至{page_count }")
         start = (page - 1) * self._page_limit
         return InnateTreasureView(
             None,
@@ -139,7 +145,7 @@ class InnateTreasureFeature:
     ) -> InnateTreasureEquipResult:
         self._require_initialized()
         committed = await self._database.committed_transaction(
-            request.user_id, request.request_id
+            request.game_user_id, request.request_id
         )
         if committed is not None:
             if committed.receipt.business_type != "执掌先天灵宝":
@@ -149,12 +155,14 @@ class InnateTreasureFeature:
             )
             return InnateTreasureEquipResult(treasure, True)
         try:
-            plan = await self._treasures.plan_equip(request.user_id, request.treasure)
+            plan = await self._treasures.plan_equip(
+                request.game_user_id, request.treasure
+            )
             if plan.operation is None:
                 raise InnateTreasureFeatureError("先天灵宝槽没有发生变化")
             receipt = await self._database.commit(
                 TransactionCommand(
-                    request.user_id,
+                    request.game_user_id,
                     request.request_id,
                     "执掌先天灵宝",
                     (plan.operation,),
@@ -164,7 +172,9 @@ class InnateTreasureFeature:
         except StateConflictError as exc:
             raise InnateTreasureFeatureConflictError("灵宝谱已经变化，请重试") from exc
         except IdempotencyConflictError as exc:
-            raise InnateTreasureFeatureConflictError("请求编号已经用于其他操作") from exc
+            raise InnateTreasureFeatureConflictError(
+                "请求编号已经用于其他操作"
+            ) from exc
         except InnateTreasureError as exc:
             raise InnateTreasureFeatureError(str(exc)) from exc
         return InnateTreasureEquipResult(plan.treasure, receipt.replayed)

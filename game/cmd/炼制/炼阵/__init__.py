@@ -1,4 +1,5 @@
 """炼阵：总览、只读目录与直接炼阵。"""
+
 from __future__ import annotations
 
 from typing import Any
@@ -12,7 +13,9 @@ from . import reply
 
 
 def _error(feature: Any, message: str, command: str) -> object:
-    return reply.error(feature.copy(), message, feature.format_actions(), command=command)
+    return reply.error(
+        feature.copy(), message, feature.format_actions(), command=command
+    )
 
 
 def _render(feature: Any, entry: Any) -> object:
@@ -47,15 +50,17 @@ def _render(feature: Any, entry: Any) -> object:
         },
     },
 )
-async def formation_root(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def formation_root(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.lianzhen
     try:
-        entry = await feature.enter(
-            user_id, message_context.request_id, message
-        )
+        entry = await feature.enter(game_user_id, message_context.request_id, message)
         result = getattr(entry, "result", None)
-        preview = result.preview if result is not None else getattr(entry, "preview", None)
-        title = f"炼阵 {preview.formation.name}" if preview is not None else "炼阵"
+        preview = (
+            result.preview if result is not None else getattr(entry, "preview", None)
+        )
+        title = f"炼阵 {preview .formation .name }" if preview is not None else "炼阵"
         await send_game_reply(_render(feature, entry), title=title)
     except FormationChoiceError as exc:
         await send_game_reply(
@@ -79,10 +84,10 @@ async def formation_root(user_id: str, message: str, message_context: MessageCon
         },
     },
 )
-async def formation_catalog(user_id: str, message: str, manager: Any) -> None:
+async def formation_catalog(game_user_id: str, message: str, manager: Any) -> None:
     feature = current_game_services().features.lianzhen
     try:
-        entry = await feature.enter_catalog(user_id, message)
+        entry = await feature.enter_catalog(game_user_id, message)
         await send_game_reply(_render(feature, entry), title="炼阵目录")
     except FormationChoiceError as exc:
         await send_game_reply(

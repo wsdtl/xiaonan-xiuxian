@@ -61,7 +61,7 @@ class ShengjieFeature:
             (self._formation.status().initialized, "阵法核心"),
         ):
             if not ready:
-                raise RuntimeError(f"{label}必须先于升阶玩法启动")
+                raise RuntimeError(f"{label }必须先于升阶玩法启动")
         display = self._data.dataset("升阶展示").get("升阶")
         raw = display.get("升阶") if isinstance(display, Mapping) else None
         if not isinstance(raw, Mapping):
@@ -76,14 +76,14 @@ class ShengjieFeature:
     def _text(self, key: str) -> str:
         value = self.copy().get(key)
         if not isinstance(value, str) or not value.strip():
-            raise RuntimeError(f"升阶展示缺少文本：{key}")
+            raise RuntimeError(f"升阶展示缺少文本：{key }")
         return value
 
     def _format(self, key: str, values: dict[str, object]) -> str:
         return self._text(key).format_map(values)
 
     async def enter_upgrade(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> ShengjieResult:
         """解析升阶根命令；分支与参数合规由本玩法判定。"""
 
@@ -92,10 +92,10 @@ class ShengjieFeature:
             raise ShengjieError(self._text("写法"))
         quantity = self._quantity(parts[2]) if len(parts) == 3 else 1
         return await self.upgrade_from_text(
-            user_id, request_id, parts[0], parts[1], quantity
+            game_user_id, request_id, parts[0], parts[1], quantity
         )
 
-    async def enter_plan(self, user_id: str, raw_message: str) -> object:
+    async def enter_plan(self, game_user_id: str, raw_message: str) -> object:
         """解析升阶方案；分支与参数合规由本玩法判定。"""
 
         parts = str(raw_message or "").split()
@@ -106,7 +106,7 @@ class ShengjieFeature:
             if len(parts) not in (2, 3):
                 raise ShengjieError(self._text("方案类别写法"))
             quantity = self._quantity(parts[2]) if len(parts) == 3 else 1
-            return await self.plan_crafting(user_id, kind, parts[1], quantity)
+            return await self.plan_crafting(game_user_id, kind, parts[1], quantity)
         if kind in ("灵植", "灵矿", "兽宝"):
             if len(parts) == 3:
                 item_text, target_text, quantity_text = "", parts[1], parts[2]
@@ -115,7 +115,11 @@ class ShengjieFeature:
             else:
                 raise ShengjieError(self._text("方案材料写法"))
             return await self.plan_material(
-                user_id, kind, item_text, target_text, self._quantity(quantity_text)
+                game_user_id,
+                kind,
+                item_text,
+                target_text,
+                self._quantity(quantity_text),
             )
         raise ShengjieError(self._text("方案支持"))
 
@@ -130,7 +134,7 @@ class ShengjieFeature:
 
     async def upgrade_from_text(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         source_text: str,
         target_text: str,
@@ -139,12 +143,12 @@ class ShengjieFeature:
         item_id, source_grade = self._resolve_source(source_text)
         target = self._resolve_target(target_text)
         return await self.upgrade(
-            user_id, request_id, item_id, source_grade, target.grade_id, quantity
+            game_user_id, request_id, item_id, source_grade, target.grade_id, quantity
         )
 
     async def upgrade(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         item_id: str,
         source_grade_id: str,
@@ -152,7 +156,7 @@ class ShengjieFeature:
         quantity: int = 1,
     ) -> ShengjieResult:
         self._require_initialized()
-        committed = await self._database.committed_transaction(user_id, request_id)
+        committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
             if committed.receipt.business_type != "物品升阶":
                 raise ShengjieError("请求编号已经用于其他操作")
@@ -167,7 +171,7 @@ class ShengjieFeature:
             return self._result_from_payload(payload, replayed=True)
         try:
             plan = await self._promotion.plan_upgrade(
-                user_id, item_id, source_grade_id, target_grade_id, quantity
+                game_user_id, item_id, source_grade_id, target_grade_id, quantity
             )
         except PromotionError as exc:
             raise ShengjieError(str(exc)) from exc
@@ -188,7 +192,7 @@ class ShengjieFeature:
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id,
+                    game_user_id,
                     request_id,
                     "物品升阶",
                     plan.operations,
@@ -215,38 +219,38 @@ class ShengjieFeature:
         )
 
     async def plan_crafting(
-        self, user_id: str, kind: str, identifier: str, quantity: int = 1
+        self, game_user_id: str, kind: str, identifier: str, quantity: int = 1
     ) -> CraftingPlan:
         self._require_initialized()
         try:
             if kind == "炼丹":
                 name = self._alchemy.recipe_name(identifier)
                 requirements = self._alchemy.requirements(identifier, quantity)
-                command = "炼丹 黄品" + name + ("" if quantity == 1 else f" {quantity}")
+                command = (
+                    "炼丹 黄品" + name + ("" if quantity == 1 else f" {quantity }")
+                )
             elif kind == "炼器":
                 name = self._forging.law_name(identifier)
                 requirements = self._forging.requirements(identifier, quantity)
-                command = "炼器 " + name + ("" if quantity == 1 else f" {quantity}")
+                command = "炼器 " + name + ("" if quantity == 1 else f" {quantity }")
             elif kind == "炼阵":
                 grade, formation_name = self._formation_grade_and_name(identifier)
                 name = self._formation.formation_name(formation_name)
-                requirements = self._formation.requirements(
-                    name, grade.name, quantity
-                )
-                command = f"炼阵 {grade.name}{name}"
+                requirements = self._formation.requirements(name, grade.name, quantity)
+                command = f"炼阵 {grade .name }{name }"
             else:
                 raise ShengjieError(self._text("方案支持"))
         except (AlchemyError, ForgingError, FormationError, JsonDataError) as exc:
             raise ShengjieError(str(exc)) from exc
         try:
-            plan = await self._promotion.plan_requirements(user_id, requirements)
+            plan = await self._promotion.plan_requirements(game_user_id, requirements)
         except PromotionError as exc:
             raise ShengjieError(str(exc)) from exc
         return CraftingPlan(kind, name, plan, command)
 
     async def plan_material(
         self,
-        user_id: str,
+        game_user_id: str,
         category: str,
         item_text: str,
         target_text: str,
@@ -255,11 +259,9 @@ class ShengjieFeature:
         self._require_initialized()
         target = self._resolve_target(target_text)
         item_id = self.resolve_item_id(item_text, category) if item_text else ""
-        requirement = MaterialRequirement(
-            category, item_id, quantity, target.grade_id
-        )
+        requirement = MaterialRequirement(category, item_id, quantity, target.grade_id)
         try:
-            plan = await self._promotion.plan_requirements(user_id, (requirement,))
+            plan = await self._promotion.plan_requirements(game_user_id, (requirement,))
         except PromotionError as exc:
             raise ShengjieError(str(exc)) from exc
         return MaterialPlanView(category, target.grade_id, target.name, plan)
@@ -276,7 +278,8 @@ class ShengjieFeature:
             if str(value.get("名称") or "") == wanted
             and (
                 not category
-                or self._data.entity_record("基础物品", item_id).number_category == category
+                or self._data.entity_record("基础物品", item_id).number_category
+                == category
             )
         ]
         if not matches:
@@ -288,7 +291,10 @@ class ShengjieFeature:
     def _formation_grade_and_name(self, text: str):
         grades = {grade.name: grade.grade_id for grade in self._asset.grades()}
         grades.update(
-            {grade.name.removesuffix("品"): grade.grade_id for grade in self._asset.grades()}
+            {
+                grade.name.removesuffix("品"): grade.grade_id
+                for grade in self._asset.grades()
+            }
         )
         try:
             ref = parse_item_ref(text, grades=grades)
@@ -299,12 +305,12 @@ class ShengjieFeature:
         return self._asset.grade(ref.grade), ref.item
 
     def _resolve_source(self, text: str) -> tuple[str, str]:
-        grades = {
-            grade.name: grade.grade_id
-            for grade in self._asset.grades()
-        }
+        grades = {grade.name: grade.grade_id for grade in self._asset.grades()}
         grades.update(
-            {grade.name.removesuffix("品"): grade.grade_id for grade in self._asset.grades()}
+            {
+                grade.name.removesuffix("品"): grade.grade_id
+                for grade in self._asset.grades()
+            }
         )
         try:
             ref = parse_item_ref(text, grades=grades)

@@ -16,23 +16,27 @@ service = AssistRouterService()
 bind(service)
 
 
-def _resolve_user(bot_key: str, openid: str) -> str:
+def _resolve_qq_uin(*, official_bot_key: str, platform_user_id: str) -> str:
     try:
-        route = service.resolve_user(bot_key=bot_key, openid=openid)
+        route = service.resolve_user(
+            bot_key=official_bot_key, openid=platform_user_id
+        )
     except Exception:  # noqa: BLE001 - 解析失败不能拖垮 QQ 命令
         return ""
     return str(route.get("qq_uin") or "") if route else ""
 
 
-def _resolve_group(bot_key: str, group_openid: str) -> str:
+def _resolve_qq_group_id(*, official_bot_key: str, group_openid: str) -> str:
     try:
-        route = service.resolve_group(bot_key=bot_key, group_openid=group_openid)
+        route = service.resolve_group(
+            bot_key=official_bot_key, group_openid=group_openid
+        )
     except Exception:  # noqa: BLE001 - 解析失败不能拖垮 QQ 命令
         return ""
     return str(route.get("qq_group_id") or "") if route else ""
 
 
-register_identity_resolver(user=_resolve_user, group=_resolve_group)
+register_identity_resolver(qq_uin=_resolve_qq_uin, qq_group=_resolve_qq_group_id)
 
 
 @OnEvent.connect(priority=0)

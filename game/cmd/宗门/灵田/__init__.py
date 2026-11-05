@@ -1,4 +1,5 @@
 """灵田：本宗芥子空间的灵植生产地点。"""
+
 from __future__ import annotations
 
 from ...command import GameCommand
@@ -31,10 +32,14 @@ from typing import Any
     },
 )
 async def lingtian(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
 ) -> None:
     await production_common.dispatch(
-        "灵田", user_id, str(message or "").strip(), message_context.request_id, manager
+        "灵田",
+        game_user_id,
+        str(message or "").strip(),
+        message_context.request_id,
+        manager,
     )
 
 

@@ -90,21 +90,25 @@ class MaintenanceFeature:
         return MaintenanceReport(receipts=receipts, activity_keys=activity)
 
     async def _prune_activity(self) -> int:
-        owners = [str(uid) for uid, _value in await self._database.list_state_values("character", "main")]
+        owners = [
+            str(uid)
+            for uid, _value in await self._database.list_state_values(
+                "character", "main"
+            )
+        ]
         snapshots: dict[str, tuple] = {}
         total = 0
-        for user_id in owners:
-            values = await self._database.list_for_user(user_id)
-            snapshots[user_id] = values
+        for game_user_id in owners:
+            values = await self._database.list_for_user(game_user_id)
+            snapshots[game_user_id] = values
             total += sum(
-                1 for value in values
-                if value.address.state_type in ACTIVITY_TYPES
+                1 for value in values if value.address.state_type in ACTIVITY_TYPES
             )
         if total <= ACTIVITY_KEY_THRESHOLD:
             return 0
         keep_sessions: set[tuple[str, str, str]] = set()
         keep_battles: set[tuple[str, str]] = set()
-        for user_id, values in snapshots.items():
+        for game_user_id, values in snapshots.items():
             for value in values:
                 for latest_type, kind, id_field in LATEST_POINTERS:
                     if (
@@ -117,12 +121,12 @@ class MaintenanceFeature:
                     session_id = str(payload.get(id_field) or "")
                     if not owner or not session_id:
                         continue
-                    keep_sessions.add((owner, f"{kind}_session", session_id))
-                    keep_sessions.add((owner, f"{kind}_settlement", session_id))
+                    keep_sessions.add((owner, f"{kind }_session", session_id))
+                    keep_sessions.add((owner, f"{kind }_settlement", session_id))
                     if kind == "exploration":
                         keep_battles.add((owner, session_id))
         removed = 0
-        for user_id, values in snapshots.items():
+        for game_user_id, values in snapshots.items():
             deletes = []
             for value in values:
                 state_type = value.address.state_type
@@ -133,18 +137,18 @@ class MaintenanceFeature:
                     "exploration_session",
                     "exploration_settlement",
                 ):
-                    if (user_id, state_type, state_key) not in keep_sessions:
+                    if (game_user_id, state_type, state_key) not in keep_sessions:
                         deletes.append(value)
                 elif state_type == "exploration_battle":
                     session_id = state_key.split(":", 1)[0]
-                    if (user_id, session_id) not in keep_battles:
+                    if (game_user_id, session_id) not in keep_battles:
                         deletes.append(value)
             if not deletes:
                 continue
-            request_id = f"历史数据清理:{datetime.now(timezone.utc).isoformat()}:{user_id}"
+            request_id = f"历史数据清理:{datetime .now (timezone .utc ).isoformat ()}:{game_user_id }"
             operations = tuple(
                 StateMutation(
-                    user_id,
+                    game_user_id,
                     value.address.state_type,
                     value.address.state_key,
                     None,
@@ -154,7 +158,7 @@ class MaintenanceFeature:
             )
             await self._database.commit(
                 TransactionCommand(
-                    user_id,
+                    game_user_id,
                     request_id,
                     "历史数据清理",
                     operations,

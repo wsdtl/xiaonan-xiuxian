@@ -18,7 +18,6 @@ from game.core.trade import (
 
 from .contracts import TradeAction, TradeFeatureError, TradeQueryEntry
 
-
 _Result = TypeVar("_Result")
 
 
@@ -41,13 +40,16 @@ class TradeFeature:
             raise JsonDataError("交易展示缺少文本.json")
         for section in ("页面", "总览", "列表", "购买", "错误"):
             if not isinstance(copy.get(section), Mapping):
-                raise JsonDataError(f"交易展示缺少文本.{section}")
+                raise JsonDataError(f"交易展示缺少文本.{section }")
         self._copy = copy
         buttons = copy.get("按钮") or ()
         self._format_actions = tuple(
             TradeAction(
-                str(row["编号"]), str(row["名称"]), str(row["命令"]),
-                str(row["行为"]), str(row["样式"]),
+                str(row["编号"]),
+                str(row["名称"]),
+                str(row["命令"]),
+                str(row["行为"]),
+                str(row["样式"]),
             )
             for row in buttons
             if isinstance(row, Mapping)
@@ -58,24 +60,25 @@ class TradeFeature:
 
         return self._format_actions
 
-
-    def copy(self, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
+    def copy(
+        self, section: str, key: str, values: Mapping[str, object] | None = None
+    ) -> str:
         if self._copy is None:
             raise RuntimeError("交易玩法尚未初始化")
         group = self._copy.get(section)
         value = group.get(key) if isinstance(group, Mapping) else None
         if not isinstance(value, str) or not value.strip():
-            raise RuntimeError(f"交易展示缺少文本：{section}.{key}")
+            raise RuntimeError(f"交易展示缺少文本：{section }.{key }")
         return value.format_map(values or {})
 
-    async def enter_query(
-        self, user_id: str, raw_message: str
-    ) -> TradeQueryEntry:
+    async def enter_query(self, game_user_id: str, raw_message: str) -> TradeQueryEntry:
         """解析交易查询根命令；分支与页码由本玩法判定。"""
 
         parts = str(raw_message or "").strip().split()
         if not parts:
-            return TradeQueryEntry("overview", overview=await self.overview(user_id))
+            return TradeQueryEntry(
+                "overview", overview=await self.overview(game_user_id)
+            )
         if len(parts) > 2:
             raise TradeFeatureError(self.copy("错误", "交易格式"))
         page = 1
@@ -84,18 +87,16 @@ class TradeFeature:
                 raise TradeFeatureError("交易页码必须是正整数")
             page = int(parts[1])
         return TradeQueryEntry(
-            "page", page=await self.page(user_id, parts[0], page)
+            "page", page=await self.page(game_user_id, parts[0], page)
         )
 
-    async def overview(self, user_id: str) -> TradeOverview:
-        return await self._call(self._trade.overview(user_id))
+    async def overview(self, game_user_id: str) -> TradeOverview:
+        return await self._call(self._trade.overview(game_user_id))
 
-    async def page(self, user_id: str, category: str, page: int) -> TradePage:
-        return await self._call(self._trade.page(user_id, category, page))
+    async def page(self, game_user_id: str, category: str, page: int) -> TradePage:
+        return await self._call(self._trade.page(game_user_id, category, page))
 
-    async def purchase(
-        self, command: TradePurchaseCommand
-    ) -> TradePurchaseResult:
+    async def purchase(self, command: TradePurchaseCommand) -> TradePurchaseResult:
         return await self._call(self._trade.purchase(command))
 
     @staticmethod

@@ -21,7 +21,11 @@ from collections.abc import Callable
 from typing import Any
 
 from .command_guard import CommandGuardContext, run_command_guards
-from .context import MessageContext, reset_current_message_context, set_current_message_context
+from .context import (
+    MessageContext,
+    reset_current_message_context,
+    set_current_message_context,
+)
 from .depends import call_with_dependencies
 
 MessageContextFactory = Callable[[Any, Any], MessageContext]
@@ -122,13 +126,13 @@ class MessageDispatchMixin:
             await call_with_dependencies(
                 item.rule.func,
                 {
-                    "user_id": context.user_id,
+                    "game_user_id": context.game_user_id,
                     "message": item.message,
                     "manager": manager,
                     "cmd": item.command,
                     "raw_message": raw_message,
                     "message_context": context,
-                    "sender_name": context.sender_name,
+                    "sender_nickname": context.sender_nickname,
                     "reply_target": context.reply_target,
                     "match": item.match,
                 },

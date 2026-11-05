@@ -56,8 +56,8 @@ class SectFollowFeature:
     def page_actions(self, page: str) -> tuple[SectFollowAction, ...]:
         return actions(self._buttons, page)
 
-    async def page(self, user_id: str) -> SectFollowPage:
-        member = await self._sect.membership(user_id)
+    async def page(self, game_user_id: str) -> SectFollowPage:
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectFollowFeatureError("not_member")
         sect = await self._sect.sect(member.sect_id)
@@ -71,10 +71,10 @@ class SectFollowFeature:
                 maximum_members=self._sect.status().maximum_followers,
             )
         profiles = await self._profiles(group.member_user_ids)
-        names = {profile.user_id: profile.name for profile in profiles}
-        if user_id == group.leader_user_id:
+        names = {profile.game_user_id: profile.name for profile in profiles}
+        if game_user_id == group.leader_user_id:
             page = "宗主"
-        elif user_id in group.member_user_ids:
+        elif game_user_id in group.member_user_ids:
             page = "同行中"
         else:
             page = "可加入"
@@ -94,93 +94,95 @@ class SectFollowFeature:
         )
 
     async def enter(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> SectFollowEntry:
         """解析宗门同行根命令；分支与参数合规只由本玩法判定。"""
 
         parts = str(raw_message or "").strip().split(maxsplit=1)
         if not parts:
-            return SectFollowEntry("page", page=await self.page(user_id))
+            return SectFollowEntry("page", page=await self.page(game_user_id))
         action = parts[0]
         target = parts[1].strip() if len(parts) == 2 else ""
         if action == "召集" and not target:
-            result = await self.assemble(user_id, request_id)
+            result = await self.assemble(game_user_id, request_id)
         elif action == "加入" and not target:
-            result = await self.join(user_id, request_id)
+            result = await self.join(game_user_id, request_id)
         elif action == "离开" and not target:
-            result = await self.leave(user_id, request_id)
+            result = await self.leave(game_user_id, request_id)
         elif action == "请离" and target:
-            result = await self.kick(user_id, target, request_id)
+            result = await self.kick(game_user_id, target, request_id)
         elif action == "解散" and not target:
-            result = await self.disband(user_id, request_id)
+            result = await self.disband(game_user_id, request_id)
         else:
             return SectFollowEntry("format")
         return SectFollowEntry("result", result=result)
 
-    async def assemble(self, user_id: str, request_id: str) -> SectFollowResult:
-        await self._require_mutable(user_id)
-        await self._require_not_in_team(user_id)
+    async def assemble(self, game_user_id: str, request_id: str) -> SectFollowResult:
+        await self._require_mutable(game_user_id)
+        await self._require_not_in_team(game_user_id)
         try:
-            await self._sect.assemble(user_id, request_id)
+            await self._sect.assemble(game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFollowFeatureError(exc.code) from exc
-        return SectFollowResult("召集", "", await self.page(user_id))
+        return SectFollowResult("召集", "", await self.page(game_user_id))
 
-    async def join(self, user_id: str, request_id: str) -> SectFollowResult:
-        await self._require_mutable(user_id)
-        await self._require_not_in_team(user_id)
-        member = await self._sect.membership(user_id)
+    async def join(self, game_user_id: str, request_id: str) -> SectFollowResult:
+        await self._require_mutable(game_user_id)
+        await self._require_not_in_team(game_user_id)
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectFollowFeatureError("not_member")
         group = await self._sect.follow(member.sect_id)
         if group is None:
             raise SectFollowFeatureError("follow_not_started")
-        await self._require_same_location(user_id, group.leader_user_id)
+        await self._require_same_location(game_user_id, group.leader_user_id)
         try:
-            await self._sect.join_follow(user_id, request_id)
+            await self._sect.join_follow(game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFollowFeatureError(exc.code) from exc
-        return SectFollowResult("加入", "", await self.page(user_id))
+        return SectFollowResult("加入", "", await self.page(game_user_id))
 
-    async def leave(self, user_id: str, request_id: str) -> SectFollowResult:
-        await self._require_mutable(user_id)
+    async def leave(self, game_user_id: str, request_id: str) -> SectFollowResult:
+        await self._require_mutable(game_user_id)
         try:
-            await self._sect.leave_follow(user_id, request_id)
+            await self._sect.leave_follow(game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFollowFeatureError(exc.code) from exc
-        return SectFollowResult("离开", "", await self.page(user_id))
+        return SectFollowResult("离开", "", await self.page(game_user_id))
 
     async def kick(
-        self, user_id: str, target: str, request_id: str
+        self, game_user_id: str, target: str, request_id: str
     ) -> SectFollowResult:
-        await self._require_mutable(user_id)
-        profile = await self._resolve_follow_member(user_id, target)
-        await self._require_mutable(profile.user_id)
+        await self._require_mutable(game_user_id)
+        profile = await self._resolve_follow_member(game_user_id, target)
+        await self._require_mutable(profile.game_user_id)
         try:
-            await self._sect.kick_follow(user_id, profile.user_id, request_id)
+            await self._sect.kick_follow(game_user_id, profile.game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFollowFeatureError(exc.code) from exc
-        return SectFollowResult("请离", profile.name, await self.page(user_id))
+        return SectFollowResult("请离", profile.name, await self.page(game_user_id))
 
-    async def disband(self, user_id: str, request_id: str) -> SectFollowResult:
-        await self._require_mutable(user_id)
+    async def disband(self, game_user_id: str, request_id: str) -> SectFollowResult:
+        await self._require_mutable(game_user_id)
         try:
-            await self._sect.disband_follow(user_id, request_id)
+            await self._sect.disband_follow(game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFollowFeatureError(exc.code) from exc
-        return SectFollowResult("解散", "", await self.page(user_id))
+        return SectFollowResult("解散", "", await self.page(game_user_id))
 
     async def _resolve_follow_member(
-        self, user_id: str, query: str
+        self, game_user_id: str, query: str
     ) -> CharacterPublicProfile:
-        membership = await self._sect.follow_membership(user_id)
+        membership = await self._sect.follow_membership(game_user_id)
         if membership is None:
             raise SectFollowFeatureError("not_following")
         normalized = str(query or "").strip()
         if not normalized:
             raise SectFollowFeatureError("target_missing")
         profiles = await self._profiles(membership.member_user_ids)
-        exact = next((value for value in profiles if value.user_id == normalized), None)
+        exact = next(
+            (value for value in profiles if value.game_user_id == normalized), None
+        )
         if exact is not None:
             return exact
         matches = tuple(value for value in profiles if value.name == normalized)
@@ -198,13 +200,15 @@ class SectFollowFeature:
             raise SectFollowFeatureError("sect_changed")
         return profiles
 
-    async def _require_mutable(self, user_id: str) -> None:
-        guard = await self._player_state.authorize(user_id, "自主空闲或休息且可行动")
+    async def _require_mutable(self, game_user_id: str) -> None:
+        guard = await self._player_state.authorize(
+            game_user_id, "自主空闲或休息且可行动"
+        )
         if not guard.allowed:
             raise SectFollowFeatureError("actor_busy")
 
-    async def _require_not_in_team(self, user_id: str) -> None:
-        if await self._team.membership(user_id) is not None:
+    async def _require_not_in_team(self, game_user_id: str) -> None:
+        if await self._team.membership(game_user_id) is not None:
             raise SectFollowFeatureError("fellowship_conflict")
 
     async def _require_same_location(self, first: str, second: str) -> None:

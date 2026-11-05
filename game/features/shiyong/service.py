@@ -1,4 +1,5 @@
 """统一使用入口：只查档案、解析物品、转发端口。"""
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -76,20 +77,20 @@ class UseGatewayFeature:
             mode = str(value.get("方式") or "").strip()
             effect = str(value.get("效果") or "").strip()
             if len(prefix) != 2 or not prefix.isdecimal():
-                raise JsonDataError(f"使用规则前缀必须是 2 位数字：{prefix}")
+                raise JsonDataError(f"使用规则前缀必须是 2 位数字：{prefix }")
             group = profiles.setdefault(prefix, {})
             if effect in group:
-                raise JsonDataError(f"使用规则效果重复：{prefix} {effect}")
+                raise JsonDataError(f"使用规则效果重复：{prefix } {effect }")
             if mode not in _MODES:
-                raise JsonDataError(f"使用规则方式不合法：{prefix} {mode}")
+                raise JsonDataError(f"使用规则方式不合法：{prefix } {mode }")
             if mode == "执行":
                 profile = self._execute_profile(prefix, effect, value)
             else:
                 profile = self._redirect_profile(prefix, effect, value, mode)
             if not effect and group:
-                raise JsonDataError(f"使用规则同前缀必须用效果区分：{prefix}")
+                raise JsonDataError(f"使用规则同前缀必须用效果区分：{prefix }")
             if effect and "" in group:
-                raise JsonDataError(f"使用规则同前缀不能用空效果混排：{prefix}")
+                raise JsonDataError(f"使用规则同前缀不能用空效果混排：{prefix }")
             group[effect] = profile
         base = self._data.dataset("基础定义").get("编号")
         if not isinstance(base, Mapping):
@@ -104,7 +105,7 @@ class UseGatewayFeature:
         if missing or extra:
             raise JsonDataError(
                 "使用规则前缀与编号定义不一致："
-                f"缺 {sorted(missing)}，多 {sorted(extra)}"
+                f"缺 {sorted (missing )}，多 {sorted (extra )}"
             )
         self._profiles = profiles
         self._initialized = True
@@ -113,11 +114,11 @@ class UseGatewayFeature:
         self._require_initialized()
         value = self._text.get(key, "")
         if not value:
-            raise RuntimeError(f"使用规则缺少文本：{key}")
+            raise RuntimeError(f"使用规则缺少文本：{key }")
         return value
 
     async def enter(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> UseEntry:
         """解析使用根命令；分支与参数合规只由本玩法判定。"""
 
@@ -130,7 +131,7 @@ class UseGatewayFeature:
         args = tuple(parts[1:])
         plan = await self.plan(
             UseRequest(
-                user_id,
+                game_user_id,
                 request_id,
                 ref.item,
                 grade=ref.grade,
@@ -148,14 +149,14 @@ class UseGatewayFeature:
                 target = first
                 args = args[1:]
             elif first and not first.isdecimal():
-                raise UseError(f"目标不可用：{first}")
+                raise UseError(f"目标不可用：{first }")
             elif args or plan.profile.position == "无":
                 target = plan.description.target_default
         if args:
             if plan.profile.position == "无":
                 raise UseError("这件物品不需要位置")
             if len(args) != 1 or not args[0].isdecimal():
-                raise UseError(f"位置不可用：{args[0]}")
+                raise UseError(f"位置不可用：{args [0 ]}")
             position = int(args[0])
         if not options:
             return UseEntry(
@@ -168,7 +169,9 @@ class UseGatewayFeature:
             if not target:
                 filtered = options
             else:
-                filtered = tuple(option for option in options if option.target == target)
+                filtered = tuple(
+                    option for option in options if option.target == target
+                )
             if not position:
                 if len(filtered) == 1:
                     target = filtered[0].target
@@ -215,7 +218,7 @@ class UseGatewayFeature:
     def _option_commands(self, display: str, options: object) -> tuple[str, ...]:
         result = []
         for option in options:
-            parts = [f"使用 {display}"]
+            parts = [f"使用 {display }"]
             if option.target:
                 parts.append(option.target)
             if option.position:
@@ -231,19 +234,19 @@ class UseGatewayFeature:
             raise UseError(str(exc)) from exc
         group = self._profiles.get(detail.item_id[:2])
         if not group:
-            raise UseError(f"没有可用的使用档案：{detail.item_id}")
+            raise UseError(f"没有可用的使用档案：{detail .item_id }")
         profile = self._select_profile(group, detail)
         normalized = replace(request, item_id=detail.item_id, name=detail.name)
         if profile.mode != "执行":
             actions = list(profile.actions)
             if profile.location:
-                current = await self._location.current(request.user_id)
+                current = await self._location.current(request.game_user_id)
                 current_name = str(getattr(current, "location_name", "") or "")
                 if current_name != profile.location:
                     actions.append(
                         UseAction(
-                            f"去 {profile.location}",
-                            f"去 {profile.location}",
+                            f"去 {profile .location }",
+                            f"去 {profile .location }",
                         )
                     )
             return UseRedirect(profile.title, profile.message, tuple(actions))
@@ -251,7 +254,7 @@ class UseGatewayFeature:
             raise UseError(self.copy("缺品级"))
         port = self._ports.get(profile.port)
         if port is None:
-            raise UseError(f"使用端口没有接线：{profile.port}")
+            raise UseError(f"使用端口没有接线：{profile .port }")
         try:
             description = await port.describe(normalized)
         except UseError:
@@ -288,8 +291,7 @@ class UseGatewayFeature:
                     slots = {
                         option.position
                         for option in plan.description.options
-                        if profile.target == "无"
-                        or option.target == selected_target
+                        if profile.target == "无" or option.target == selected_target
                     }
                     if len(slots) == 1:
                         selected_position = next(iter(slots))
@@ -313,7 +315,7 @@ class UseGatewayFeature:
         )
         port = self._ports.get(profile.port)
         if port is None:
-            raise UseError(f"使用端口没有接线：{profile.port}")
+            raise UseError(f"使用端口没有接线：{profile .port }")
         try:
             result = await port.execute(request)
         except UseError:
@@ -348,15 +350,15 @@ class UseGatewayFeature:
         grade = str(value.get("品级") or "可选").strip()
         render_key = str(value.get("结果") or "").strip()
         if port not in self._ports:
-            raise JsonDataError(f"使用规则端口不存在：{prefix} {port}")
+            raise JsonDataError(f"使用规则端口不存在：{prefix } {port }")
         if target not in _TARGETS:
-            raise JsonDataError(f"使用规则目标不合法：{prefix} {target}")
+            raise JsonDataError(f"使用规则目标不合法：{prefix } {target }")
         if position not in _POSITIONS:
-            raise JsonDataError(f"使用规则位置不合法：{prefix} {position}")
+            raise JsonDataError(f"使用规则位置不合法：{prefix } {position }")
         if grade not in _GRADES:
-            raise JsonDataError(f"使用规则品级不合法：{prefix} {grade}")
+            raise JsonDataError(f"使用规则品级不合法：{prefix } {grade }")
         if render_key not in _RESULTS:
-            raise JsonDataError(f"使用规则结果不合法：{prefix} {render_key}")
+            raise JsonDataError(f"使用规则结果不合法：{prefix } {render_key }")
         return UseProfile(
             prefix=prefix,
             mode="执行",
@@ -380,16 +382,18 @@ class UseGatewayFeature:
         message = str(value.get("提示") or "").strip()
         location = str(value.get("地点") or "").strip()
         if not title or not message:
-            raise JsonDataError(f"使用规则提示不完整：{prefix}")
+            raise JsonDataError(f"使用规则提示不完整：{prefix }")
         actions = tuple(
-            UseAction(str(row.get("名称") or "").strip(), str(row.get("命令") or "").strip())
-            for row in sequence(value.get("帮助") or (), f"使用规则.{prefix}.帮助")
+            UseAction(
+                str(row.get("名称") or "").strip(), str(row.get("命令") or "").strip()
+            )
+            for row in sequence(value.get("帮助") or (), f"使用规则.{prefix }.帮助")
             if isinstance(row, Mapping)
         )
         if any(not action.label or not action.command for action in actions):
-            raise JsonDataError(f"使用规则帮助动作不完整：{prefix}")
+            raise JsonDataError(f"使用规则帮助动作不完整：{prefix }")
         if mode in {"重定向", "暂缓"} and not actions:
-            raise JsonDataError(f"使用规则重定向缺少帮助：{prefix}")
+            raise JsonDataError(f"使用规则重定向缺少帮助：{prefix }")
         return UseProfile(
             prefix=prefix,
             mode=mode,

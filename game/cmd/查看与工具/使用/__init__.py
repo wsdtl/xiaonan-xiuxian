@@ -1,4 +1,5 @@
 """物品统一使用入口：只查使用档案，按端口转发。"""
+
 from __future__ import annotations
 
 from typing import Any
@@ -42,16 +43,14 @@ def _copy_feature(plan: Any, target: str) -> Any:
     },
 )
 async def use_item(
-    user_id: str,
+    game_user_id: str,
     message: str,
     message_context: MessageContext,
     manager: Any,
 ) -> None:
     feature = current_game_services().features.shiyong
     try:
-        entry = await feature.enter(
-            user_id, message_context.request_id, message
-        )
+        entry = await feature.enter(game_user_id, message_context.request_id, message)
         name = (
             entry.plan.request.name
             if entry.plan is not None and entry.plan.request.name
@@ -60,7 +59,7 @@ async def use_item(
         if entry.kind == "redirect" and entry.redirect is not None:
             await send_game_reply(
                 reply.redirect(entry.redirect),
-                title=f"使用 {name or entry.redirect.title}",
+                title=f"使用 {name or entry .redirect .title }",
             )
         elif entry.kind == "branch":
             await send_game_reply(branch_menu(entry.commands), title="使用")
@@ -74,7 +73,7 @@ async def use_item(
                     entry.outcome,
                     _copy_feature(entry.plan, entry.target),
                 ),
-                title=f"使用 {name}" if name else "使用",
+                title=f"使用 {name }" if name else "使用",
             )
     except BranchParseError:
         await send_game_reply(reply.error(feature, feature.copy("写法")), title="使用")

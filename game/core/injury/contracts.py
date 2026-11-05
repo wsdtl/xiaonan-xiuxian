@@ -42,7 +42,7 @@ class InjuryEntry:
 
 @dataclass(frozen=True)
 class InjuryState:
-    user_id: str
+    game_user_id: str
     subject_key: str
     entries: tuple[InjuryEntry, ...]
     version: int

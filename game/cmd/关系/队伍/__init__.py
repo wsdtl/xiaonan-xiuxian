@@ -35,16 +35,14 @@ from typing import Any
         },
     },
 )
-async def team_command(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def team_command(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.duiwu
     try:
-        entry = await feature.enter(
-            user_id, message_context.request_id, message
-        )
+        entry = await feature.enter(game_user_id, message_context.request_id, message)
     except TeamFeatureError as exc:
-        await send_game_reply(
-            reply.error(feature.copy(), exc.code), title="队伍"
-        )
+        await send_game_reply(reply.error(feature.copy(), exc.code), title="队伍")
         return
     if entry.kind == "format":
         await send_game_reply(
@@ -53,16 +51,14 @@ async def team_command(user_id: str, message: str, message_context: MessageConte
         )
     elif entry.kind == "page" and entry.page is not None:
         await send_game_reply(
-            reply.page(
-                feature.copy(), entry.page, feature.page_actions(entry.page)
-            ),
+            reply.page(feature.copy(), entry.page, feature.page_actions(entry.page)),
             title="队伍",
         )
     elif entry.kind == "operation" and entry.operation is not None:
         operation = entry.operation
-        title = f"队伍 {operation.action}"
+        title = f"队伍 {operation .action }"
         if operation.target_name:
-            title += f" {operation.target_name}"
+            title += f" {operation .target_name }"
         await send_game_reply(
             reply.operation(
                 feature.copy(),

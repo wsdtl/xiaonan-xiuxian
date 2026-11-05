@@ -48,7 +48,6 @@ MAIN_KEY = "main"
 class TeamService:
     """拥有队伍聚合和队伍邀请写权限的唯一核心服务。"""
 
-
     def __init__(
         self,
         data: JsonDataService,
@@ -101,9 +100,7 @@ class TeamService:
         )
         self._ungrouped_state_id = _text(states.get("未组队"))
         self._grouped_state_id = _text(states.get("组队中"))
-        self._team_id_field = _text(
-            states.get("队伍编号字段")
-        )
+        self._team_id_field = _text(states.get("队伍编号字段"))
         self._role_field = _text(states.get("身份字段"))
         self._leader_role = _text(roles.get("队长"))
         self._member_role = _text(roles.get("队员"))
@@ -125,9 +122,9 @@ class TeamService:
             self._invitation_seconds,
         )
 
-    async def membership(self, user_id: str) -> TeamMembership | None:
+    async def membership(self, game_user_id: str) -> TeamMembership | None:
         self._require_initialized()
-        user = _text(user_id)
+        user = _text(game_user_id)
         state = await self._player_state.current(user)
         if state is None:
             raise TeamRuleError("character_missing")
@@ -149,10 +146,10 @@ class TeamService:
         return TeamMembership(user, role, team)
 
     async def pending_invitation(
-        self, user_id: str, *, now: datetime | None = None
+        self, game_user_id: str, *, now: datetime | None = None
     ) -> TeamInvitation | None:
         self._require_initialized()
-        target = _text(user_id)
+        target = _text(game_user_id)
         snapshot = await self._database.get(
             StateAddress(target, INVITATION_STATE, MAIN_KEY)
         )
@@ -166,7 +163,7 @@ class TeamService:
         self._require_initialized()
         states = await self._player_state.current_many(user_ids)
         state_team_ids = {
-            value.user_id: str(
+            value.game_user_id: str(
                 value.states["队伍"].context.get(self._team_id_field) or ""
             )
             for value in states
@@ -177,16 +174,14 @@ class TeamService:
             tuple(StateAddress(team_id, TEAM_STATE, MAIN_KEY) for team_id in team_ids)
         )
         counts = {
-            snapshot.address.user_id: len(
-                _texts(snapshot.value.get("成员"))
-            )
+            snapshot.address.game_user_id: len(_texts(snapshot.value.get("成员")))
             for snapshot in teams
         }
         return tuple(
             PublicTeamState(
-                state.user_id,
+                state.game_user_id,
                 bool(
-                    (team_id := state_team_ids.get(state.user_id, ""))
+                    (team_id := state_team_ids.get(state.game_user_id, ""))
                     and team_id in counts
                     and self._public_grouped
                 ),
@@ -195,12 +190,12 @@ class TeamService:
             for state in states
         )
 
-    async def action_participants(self, user_id: str) -> tuple[str, ...]:
+    async def action_participants(self, game_user_id: str) -> tuple[str, ...]:
         """返回行动玩家顺序；队员不能越过队长发起团队行动。"""
 
-        membership = await self.membership(user_id)
+        membership = await self.membership(game_user_id)
         if membership is None:
-            return (_text(user_id),)
+            return (_text(game_user_id),)
         if membership.role != self._leader_role:
             raise TeamConflictError("member_cannot_start")
         return membership.team.member_user_ids
@@ -227,7 +222,9 @@ class TeamService:
         if inviter_membership is None:
             team_id = _team_id(inviter, request)
             team = TeamSnapshot(team_id, inviter, (inviter,), 0, "")
-            operations.append(StateMutation(team_id, TEAM_STATE, MAIN_KEY, _team_value(team), 0))
+            operations.append(
+                StateMutation(team_id, TEAM_STATE, MAIN_KEY, _team_value(team), 0)
+            )
             operations.append(
                 (
                     await self._player_state.plan_transition(
@@ -284,10 +281,10 @@ class TeamService:
         )
 
     async def accept(
-        self, user_id: str, request_id: str, *, now: datetime | None = None
+        self, game_user_id: str, request_id: str, *, now: datetime | None = None
     ) -> TeamSnapshot:
         self._require_initialized()
-        target = _text(user_id)
+        target = _text(game_user_id)
         request = _text(request_id)
         snapshot = await self._database.get(
             StateAddress(target, INVITATION_STATE, MAIN_KEY)
@@ -301,7 +298,11 @@ class TeamService:
                 target,
                 request,
                 "清理失效队伍邀请",
-                (StateMutation(target, INVITATION_STATE, MAIN_KEY, None, snapshot.version),),
+                (
+                    StateMutation(
+                        target, INVITATION_STATE, MAIN_KEY, None, snapshot.version
+                    ),
+                ),
                 {"队伍编号": invitation.team_id},
             )
             raise TeamConflictError("invitation_expired")
@@ -341,15 +342,17 @@ class TeamService:
                     team.version,
                 ),
                 transition.mutation,
-                StateMutation(target, INVITATION_STATE, MAIN_KEY, None, snapshot.version),
+                StateMutation(
+                    target, INVITATION_STATE, MAIN_KEY, None, snapshot.version
+                ),
             ),
             {"队伍编号": team.team_id, "邀请者": invitation.inviter_user_id},
         )
         return updated
 
-    async def reject(self, user_id: str, request_id: str) -> str:
+    async def reject(self, game_user_id: str, request_id: str) -> str:
         self._require_initialized()
-        target = _text(user_id)
+        target = _text(game_user_id)
         snapshot = await self._database.get(
             StateAddress(target, INVITATION_STATE, MAIN_KEY)
         )
@@ -360,22 +363,28 @@ class TeamService:
             target,
             _text(request_id),
             "拒绝队伍邀请",
-            (StateMutation(target, INVITATION_STATE, MAIN_KEY, None, snapshot.version),),
+            (
+                StateMutation(
+                    target, INVITATION_STATE, MAIN_KEY, None, snapshot.version
+                ),
+            ),
             {"队伍编号": invitation.team_id},
         )
         return invitation.inviter_user_id
 
-    async def leave(self, user_id: str, request_id: str) -> None:
-        membership = await self._require_membership(user_id)
+    async def leave(self, game_user_id: str, request_id: str) -> None:
+        membership = await self._require_membership(game_user_id)
         await self._remove_member(
             membership,
-            membership.user_id,
+            membership.game_user_id,
             _text(request_id),
             "离开队伍",
         )
 
-    async def kick(self, user_id: str, target_user_id: str, request_id: str) -> None:
-        membership = await self._require_leader(user_id)
+    async def kick(
+        self, game_user_id: str, target_user_id: str, request_id: str
+    ) -> None:
+        membership = await self._require_leader(game_user_id)
         target = _text(target_user_id)
         if target == membership.team.leader_user_id:
             raise TeamConflictError("cannot_remove_leader")
@@ -389,11 +398,11 @@ class TeamService:
         )
 
     async def transfer(
-        self, user_id: str, target_user_id: str, request_id: str
+        self, game_user_id: str, target_user_id: str, request_id: str
     ) -> TeamSnapshot:
-        membership = await self._require_leader(user_id)
+        membership = await self._require_leader(game_user_id)
         target = _text(target_user_id)
-        if target == membership.user_id:
+        if target == membership.game_user_id:
             raise TeamConflictError("cannot_transfer_self")
         if target not in membership.team.member_user_ids:
             raise TeamConflictError("target_not_member")
@@ -409,7 +418,7 @@ class TeamService:
         )
         old_plan = await self._player_state.plan_context_update(
             StateContextUpdateCommand(
-                membership.user_id,
+                membership.game_user_id,
                 "队伍",
                 self._context(updated.team_id, self._member_role),
                 self._grouped_state_id,
@@ -424,7 +433,7 @@ class TeamService:
             )
         )
         await self._commit(
-            membership.user_id,
+            membership.game_user_id,
             _text(request_id),
             "移交队长",
             (
@@ -442,8 +451,8 @@ class TeamService:
         )
         return updated
 
-    async def disband(self, user_id: str, request_id: str) -> None:
-        membership = await self._require_leader(user_id)
+    async def disband(self, game_user_id: str, request_id: str) -> None:
+        membership = await self._require_leader(game_user_id)
         operations: list[StateMutation] = [
             StateMutation(
                 membership.team.team_id,
@@ -456,7 +465,7 @@ class TeamService:
         for member in membership.team.member_user_ids:
             operations.append((await self._ungroup_plan(member, request_id)).mutation)
         await self._commit(
-            membership.user_id,
+            membership.game_user_id,
             _text(request_id),
             "解散队伍",
             operations,
@@ -477,7 +486,9 @@ class TeamService:
                 StateMutation(team.team_id, TEAM_STATE, MAIN_KEY, None, team.version)
             ]
             for member in team.member_user_ids:
-                operations.append((await self._ungroup_plan(member, request_id)).mutation)
+                operations.append(
+                    (await self._ungroup_plan(member, request_id)).mutation
+                )
         elif not remaining:
             operations = [
                 StateMutation(team.team_id, TEAM_STATE, MAIN_KEY, None, team.version),
@@ -516,17 +527,19 @@ class TeamService:
             )
             operations.append((await self._ungroup_plan(target, request_id)).mutation)
         await self._commit(
-            actor.user_id,
+            actor.game_user_id,
             request_id,
             business_type,
             operations,
             {"队伍编号": team.team_id, "目标": target},
         )
 
-    async def _ungroup_plan(self, user_id: str, request_id: str) -> StateTransitionPlan:
+    async def _ungroup_plan(
+        self, game_user_id: str, request_id: str
+    ) -> StateTransitionPlan:
         return await self._player_state.plan_transition(
             StateTransitionCommand(
-                user_id,
+                game_user_id,
                 request_id,
                 "队伍",
                 self._ungrouped_state_id,
@@ -534,14 +547,14 @@ class TeamService:
             )
         )
 
-    async def _require_membership(self, user_id: str) -> TeamMembership:
-        membership = await self.membership(user_id)
+    async def _require_membership(self, game_user_id: str) -> TeamMembership:
+        membership = await self.membership(game_user_id)
         if membership is None:
             raise TeamConflictError("not_grouped")
         return membership
 
-    async def _require_leader(self, user_id: str) -> TeamMembership:
-        membership = await self._require_membership(user_id)
+    async def _require_leader(self, game_user_id: str) -> TeamMembership:
+        membership = await self._require_membership(game_user_id)
         if membership.role != self._leader_role:
             raise TeamConflictError("not_leader")
         return membership
@@ -566,7 +579,7 @@ class TeamService:
 
     async def _commit(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         business_type: str,
         operations: Sequence[StateMutation],
@@ -575,7 +588,7 @@ class TeamService:
         try:
             await self._database.commit(
                 TransactionCommand(
-                    user_id=user_id,
+                    game_user_id=game_user_id,
                     request_id=request_id,
                     business_type=business_type,
                     operations=tuple(operations),
@@ -593,8 +606,8 @@ class TeamService:
             raise RuntimeError("队伍核心微服务尚未初始化")
 
 
-def _team_id(user_id: str, request_id: str) -> str:
-    return f"team-{uuid5(NAMESPACE_URL, f'{user_id}\0{request_id}').hex[:20]}"
+def _team_id(game_user_id: str, request_id: str) -> str:
+    return f"team-{uuid5 (NAMESPACE_URL ,f'{game_user_id }\0{request_id }').hex [:20 ]}"
 
 
 def _team_value(team: TeamSnapshot) -> dict[str, object]:

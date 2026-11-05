@@ -95,7 +95,7 @@ class CreateCharacterFeature:
 
     async def create_from_text(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         raw_message: str,
         *,
@@ -135,7 +135,7 @@ class CreateCharacterFeature:
             name = await self._unique_default_name(name)
         return await self.create(
             CreateCharacterRequest(
-                user_id=user_id,
+                game_user_id=game_user_id,
                 request_id=request_id,
                 name=name,
                 gender=gender,
@@ -166,7 +166,7 @@ class CreateCharacterFeature:
                 return candidate
         serial = 2
         while serial < 10000:
-            tail = f"·{serial}"
+            tail = f"·{serial }"
             prefix = base[: max(1, maximum - len(tail))]
             candidate = prefix + tail
             if await self._character.find_by_name(candidate) is None:
@@ -181,7 +181,7 @@ class CreateCharacterFeature:
         try:
             created = await self._character.create(
                 CharacterCreateCommand(
-                    user_id=request.user_id,
+                    game_user_id=request.game_user_id,
                     request_id=request.request_id,
                     name=request.name,
                     gender=request.gender,
@@ -202,7 +202,7 @@ class CreateCharacterFeature:
             for dataset, item_id, grade, quantity in created.initial_items
         )
         return CreateCharacterResult(
-            user_id=created.user_id,
+            game_user_id=created.game_user_id,
             name=created.name,
             gender=created.gender,
             realm_id=created.realm_id,

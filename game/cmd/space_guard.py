@@ -12,10 +12,7 @@ from message import M
 
 def _block(message: str) -> CommandGuardDecision:
     return CommandGuardDecision.block(
-        M.document()
-        .section("芥子空间", icon="game.pin")
-        .line(message)
-        .build(),
+        M.document().section("芥子空间", icon="game.pin").line(message).build(),
         reason="space_route",
     )
 
@@ -27,7 +24,7 @@ async def _space_guard(context: CommandGuardContext) -> CommandGuardDecision:
     from game.app import current_game_services
 
     feature = current_game_services().features.jiezhi
-    current = await feature.current(context.user_id)
+    current = await feature.current(context.game_user_id)
     if policy == "地表":
         if current.space_type != "地表":
             return _block("此处是芥子空间，地点功能不可用。")
@@ -35,7 +32,10 @@ async def _space_guard(context: CommandGuardContext) -> CommandGuardDecision:
     if policy == "宗门":
         if current.space_type == "地表":
             try:
-                await feature.enter(context.user_id, f"{context.message_context.request_id}:space")
+                await feature.enter(
+                    context.game_user_id,
+                    f"{context .message_context .request_id }:space",
+                )
             except Exception as exc:
                 try:
                     message = feature.error(str(exc))
@@ -43,7 +43,7 @@ async def _space_guard(context: CommandGuardContext) -> CommandGuardDecision:
                     message = str(exc)
                 return _block(message)
             return CommandGuardDecision.allow()
-        if not await feature.in_own_space(context.user_id):
+        if not await feature.in_own_space(context.game_user_id):
             return _block("只有在本宗芥子空间才能使用该宗门功能。")
         return CommandGuardDecision.allow()
     if policy == "宗门根":
@@ -61,7 +61,10 @@ async def _space_guard(context: CommandGuardContext) -> CommandGuardDecision:
             return CommandGuardDecision.allow()
         if current.space_type == "地表":
             try:
-                await feature.enter(context.user_id, f"{context.message_context.request_id}:space")
+                await feature.enter(
+                    context.game_user_id,
+                    f"{context .message_context .request_id }:space",
+                )
             except Exception as exc:
                 if str(exc) in {"未入宗门", "无空间"}:
                     return CommandGuardDecision.allow()
@@ -70,7 +73,7 @@ async def _space_guard(context: CommandGuardContext) -> CommandGuardDecision:
                 except Exception:
                     message = str(exc)
                 return _block(message)
-        elif not await feature.in_own_space(context.user_id):
+        elif not await feature.in_own_space(context.game_user_id):
             return _block("只有在本宗芥子空间才能使用该宗门功能。")
         return CommandGuardDecision.allow()
     return _block("未知的芥子空间路由策略。")

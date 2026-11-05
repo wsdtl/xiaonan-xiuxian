@@ -26,7 +26,6 @@ from .contracts import (
 )
 from .presentation import actions, load_presentation
 
-
 _Result = TypeVar("_Result")
 
 
@@ -52,33 +51,31 @@ class AlchemyFeature:
         return self._copy
 
     async def enter_direct(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> AlchemyEntry:
         """解析直接炼丹；分支与参数合规只由本玩法判定。"""
 
         query = str(raw_message or "").strip()
         if not query:
-            return AlchemyEntry("overview", overview=await self.overview(user_id))
+            return AlchemyEntry("overview", overview=await self.overview(game_user_id))
         ref, quantity = self._direct(query)
-        return await self._finish(user_id, request_id, ref, quantity)
+        return await self._finish(game_user_id, request_id, ref, quantity)
 
-    async def enter_catalog(
-        self, user_id: str, raw_message: str
-    ) -> AlchemyEntry:
+    async def enter_catalog(self, game_user_id: str, raw_message: str) -> AlchemyEntry:
         """解析炼丹目录；类别、页码与单条预览由本玩法判定。"""
 
         query = str(raw_message or "").strip()
         if not query:
-            return AlchemyEntry("overview", overview=await self.overview(user_id))
+            return AlchemyEntry("overview", overview=await self.overview(game_user_id))
         parts = query.split()
         categories = {"恢复丹", "战丹", "突破丹", "特殊丹"}
         if parts[0] in categories and len(parts) <= 2:
             page = self._page_number(parts[1]) if len(parts) == 2 else 1
             return AlchemyEntry(
-                "recipes", recipes=await self.recipes(user_id, parts[0], page)
+                "recipes", recipes=await self.recipes(game_user_id, parts[0], page)
             )
         return await self._finish(
-            user_id, "", parse_item_ref(query), 1, allow_refine=False, catalog=True
+            game_user_id, "", parse_item_ref(query), 1, allow_refine=False, catalog=True
         )
 
     def _direct(self, query: str) -> tuple[object, int]:
@@ -101,7 +98,7 @@ class AlchemyFeature:
 
     async def _finish(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         ref: object,
         quantity: int,
@@ -113,48 +110,56 @@ class AlchemyFeature:
         grade = str(getattr(ref, "grade") or "")
         if not grade:
             # 先确认丹药存在；不存在时不能进入选品级。
-            await self.preview(user_id, item, "黄品", quantity)
+            await self.preview(game_user_id, item, "黄品", quantity)
             return AlchemyEntry("choose_grade", item=item)
-        preview = await self.preview(user_id, item, grade, quantity)
+        preview = await self.preview(game_user_id, item, grade, quantity)
         if not allow_refine or not preview.can_refine:
             return AlchemyEntry("preview", preview=preview, catalog=catalog)
         return AlchemyEntry(
             "completed",
-            result=await self.refine(
-                user_id, request_id, item, grade, quantity
-            ),
+            result=await self.refine(game_user_id, request_id, item, grade, quantity),
         )
 
-    async def overview(self, user_id: str) -> AlchemyOverview:
-        return await self._call(self._alchemy.overview(user_id))
+    async def overview(self, game_user_id: str) -> AlchemyOverview:
+        return await self._call(self._alchemy.overview(game_user_id))
 
-    async def recipes(self, user_id: str, category: str, page: int = 1) -> AlchemyRecipeList:
-        return await self._call(self._alchemy.list_recipes(user_id, category, page))
+    async def recipes(
+        self, game_user_id: str, category: str, page: int = 1
+    ) -> AlchemyRecipeList:
+        return await self._call(
+            self._alchemy.list_recipes(game_user_id, category, page)
+        )
 
     async def preview(
-        self, user_id: str, identifier: str, grade_name: str = "黄品", quantity: int = 1
+        self,
+        game_user_id: str,
+        identifier: str,
+        grade_name: str = "黄品",
+        quantity: int = 1,
     ) -> AlchemyPreview:
         return await self._call(
-            self._alchemy.preview(user_id, identifier, grade_name, quantity)
+            self._alchemy.preview(game_user_id, identifier, grade_name, quantity)
         )
 
     async def refine(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         identifier: str,
         grade_name: str = "黄品",
         quantity: int = 1,
     ) -> AlchemyResult:
         return await self._call(
-            self._alchemy.refine(user_id, request_id, identifier, grade_name, quantity)
+            self._alchemy.refine(
+                game_user_id, request_id, identifier, grade_name, quantity
+            )
         )
-
 
     def format_actions(self) -> tuple[object, ...]:
         """格式错误页的动作：只有「查看帮助」——完整用法在帮助组件里，不在错误里铺。"""
 
         return actions(self._buttons, "格式", set())
+
     def overview_actions(self) -> tuple[AlchemyAction, ...]:
         return actions(self._buttons, "总览", set())
 
@@ -165,7 +170,10 @@ class AlchemyFeature:
         if value.page < value.page_count:
             conditions.add("有下一页")
         result: list[AlchemyAction] = []
-        for condition, page in (("有上一页", value.page - 1), ("有下一页", value.page + 1)):
+        for condition, page in (
+            ("有上一页", value.page - 1),
+            ("有下一页", value.page + 1),
+        ):
             if condition in conditions:
                 result.extend(
                     actions(

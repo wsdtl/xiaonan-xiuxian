@@ -90,6 +90,7 @@ class _SettlementDraft:
 @dataclass(frozen=True)
 class _RetreatDraft:
     """一次闭关开始里，逐位参与者那一段要用的全部输入。"""
+
     command: RetreatStartCommand
     owner: str
     participants: tuple[str, ...]
@@ -101,7 +102,6 @@ class _RetreatDraft:
 
 class RetreatService:
     """拥有闭关会话、预计算结果和最终结算的唯一核心边界。"""
-
 
     def __init__(
         self,
@@ -185,9 +185,9 @@ class RetreatService:
         recovery = _mapping(self._rules.get("每轮恢复"), "闭关.每轮恢复")
         if recovery.get("最多恢复至上限") is not True:
             raise JsonDataError("闭关恢复必须限制在资源上限")
-        # 同行道侣按「并肩」算正式角色，且允许没有道侣（「可无」）。声明在数据里、
-        # 判定在结算处；这里读死，免得数据说一套、实现做另一套。
-        # 注意数据装载后已被冻结（数组是元组、对象是只读映射），要按结构比而不是按字面比。
+            # 同行道侣按「并肩」算正式角色，且允许没有道侣（「可无」）。声明在数据里、
+            # 判定在结算处；这里读死，免得数据说一套、实现做另一套。
+            # 注意数据装载后已被冻结（数组是元组、对象是只读映射），要按结构比而不是按字面比。
         companion_rule = self._rules.get("同行道侣")
         if not (
             isinstance(companion_rule, Sequence)
@@ -207,21 +207,21 @@ class RetreatService:
         )
         self._insight_probabilities: dict[str, float] = {}
         for category, gain_name in (("功法", "功法取得"), ("真意", "真意取得")):
-            insight = _mapping(self._rules.get(f"{category}感悟"), f"闭关.{category}感悟")
+            insight = _mapping(
+                self._rules.get(f"{category }感悟"), f"闭关.{category }感悟"
+            )
             expected = {
                 "判定对象": "玩家",
                 "每轮独立判定": True,
                 "候选来源": "玩家虚拟全池",
                 "抽取模式": ALLOW_REPEATS,
                 "品级来源": "随机奖励",
-                "取得规则": f"修行所得.{gain_name}",
+                "取得规则": f"修行所得.{gain_name }",
             }
             if any(insight.get(key) != value for key, value in expected.items()):
-                raise JsonDataError(
-                    f"闭关{category}感悟规则与当前玩家全池契约不一致"
-                )
+                raise JsonDataError(f"闭关{category }感悟规则与当前玩家全池契约不一致")
             self._insight_probabilities[category] = _ratio(
-                insight.get("概率"), f"闭关.{category}感悟.概率"
+                insight.get("概率"), f"闭关.{category }感悟.概率"
             )
         self._initialized = True
         return self.status()
@@ -257,10 +257,12 @@ class RetreatService:
         started_at = _utc(command.started_at)
         maximum_ends_at = started_at + timedelta(seconds=self.status().maximum_seconds)
         session_id = hashlib.sha256(
-            f"{owner}\0{command.request_id}".encode()
+            f"{owner }\0{command .request_id }".encode()
         ).hexdigest()[:24]
 
-        locations = [await self._location.current(user_id) for user_id in participants]
+        locations = [
+            await self._location.current(game_user_id) for game_user_id in participants
+        ]
         if any(
             not self._location.same_place(locations[0], value)
             for value in locations[1:]
@@ -275,11 +277,11 @@ class RetreatService:
         transitions = []
         user_results: dict[str, dict[str, object]] = {}
         source = random.Random(seed)
-        draft = _RetreatDraft(command, owner, participants, session_id, source, transitions, user_results)
-        formal_count = await self._plan_retreat_participants(draft)
-        companion_count = sum(
-            1 for result in user_results.values() if "道侣" in result
+        draft = _RetreatDraft(
+            command, owner, participants, session_id, source, transitions, user_results
         )
+        formal_count = await self._plan_retreat_participants(draft)
+        companion_count = sum(1 for result in user_results.values() if "道侣" in result)
 
         session_value = {
             "开始请求": command.request_id,
@@ -300,13 +302,13 @@ class RetreatService:
             StateMutation(owner, SESSION_STATE, session_id, session_value, 0),
             *(plan.mutation for plan in transitions),
         ]
-        for user_id in participants:
+        for game_user_id in participants:
             previous = await self._database.get(
-                StateAddress(user_id, LATEST_STATE, LATEST_KEY)
+                StateAddress(game_user_id, LATEST_STATE, LATEST_KEY)
             )
             operations.append(
                 StateMutation(
-                    user_id,
+                    game_user_id,
                     LATEST_STATE,
                     LATEST_KEY,
                     {"发起者": owner, "闭关编号": session_id},
@@ -316,7 +318,7 @@ class RetreatService:
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id=owner,
+                    game_user_id=owner,
                     request_id=command.request_id,
                     business_type="闭关开始",
                     operations=tuple(operations),
@@ -343,14 +345,16 @@ class RetreatService:
 
         formal_count = 0
 
-        for user_id in draft.participants:
-            guard = await self._player_state.authorize(user_id, "空闲或托管")
+        for game_user_id in draft.participants:
+            guard = await self._player_state.authorize(game_user_id, "空闲或托管")
             if not guard.allowed:
-                raise RetreatConflictError(f"{user_id}无法开始闭关：{guard.reason}")
+                raise RetreatConflictError(
+                    f"{game_user_id }无法开始闭关：{guard .reason }"
+                )
             draft.transitions.append(
                 await self._player_state.plan_transition(
                     StateTransitionCommand(
-                        user_id=user_id,
+                        game_user_id=game_user_id,
                         request_id=draft.command.request_id,
                         state_type="行为",
                         target_state_id=self._state_id,
@@ -362,31 +366,31 @@ class RetreatService:
                     )
                 )
             )
-            profile = await self._character.profile(user_id)
+            profile = await self._character.profile(game_user_id)
             profile_attributes = dict(profile.attributes)
             formal_count += 1
             activation: InnateTreasureActivation | None = None
             insight_attempts = 1
             round_experience = self._round_experience(profile.level)
             treatment_multiplier = 1
-            active_treasure = await self._innate_treasure.active(user_id)
+            active_treasure = await self._innate_treasure.active(game_user_id)
             if active_treasure is not None:
                 effect = active_treasure.effect
                 if effect.node in {"闭关开始", "闭关疗伤"}:
                     if effect.ability == "增加每轮感悟判定":
                         added = int(effect.values["次数"])
                         insight_attempts += added
-                        summary = f"每轮额外感悟判定 × {added}"
+                        summary = f"每轮额外感悟判定 × {added }"
                     elif effect.ability == "提高每轮经验":
                         ratio = float(effect.values["比例"])
                         before = round_experience
                         round_experience = max(
                             before + 1, math.ceil(before * (1 + ratio))
                         )
-                        summary = f"人物每轮经验 {before} → {round_experience}"
+                        summary = f"人物每轮经验 {before } → {round_experience }"
                     elif effect.ability == "增加每轮疗养进度":
                         treatment_multiplier += int(effect.values["进度"])
-                        summary = f"人物每轮疗养进度 × {treatment_multiplier}"
+                        summary = f"人物每轮疗养进度 × {treatment_multiplier }"
                     else:
                         summary = ""
                     if summary:
@@ -417,9 +421,11 @@ class RetreatService:
                 ),
                 "先天灵宝": activation_payload(activation),
             }
-            active = await self._companion.active(user_id)
+            active = await self._companion.active(game_user_id)
             if active is not None:
-                instance = await self._companion.instance(user_id, active.companion_id)
+                instance = await self._companion.instance(
+                    game_user_id, active.companion_id
+                )
                 if instance is None:
                     raise RetreatStateError("同行道侣缺少实例")
                 definition = self._companion.definition(active.companion_id)
@@ -430,15 +436,14 @@ class RetreatService:
                     "每轮经验": self._round_experience(instance.level),
                 }
                 formal_count += 1
-            draft.user_results[user_id] = result
+            draft.user_results[game_user_id] = result
 
         return formal_count
 
-
     async def progress(
-        self, user_id: str, *, now: datetime | None = None
+        self, game_user_id: str, *, now: datetime | None = None
     ) -> RetreatProgress:
-        normalized_user_id = _user_id(user_id)
+        normalized_user_id = _user_id(game_user_id)
         owner, session_id, session = await self._session_for(normalized_user_id)
         settlement = await self._database.get(
             StateAddress(owner, SETTLEMENT_STATE, session_id)
@@ -458,12 +463,24 @@ class RetreatService:
             remaining = 0
         results = _mapping(session.get("用户结果"), "闭关.用户结果")
         own = _mapping(results.get(normalized_user_id), "闭关.本人结果")
-        own_insights = _insights(
-            own.get("功法感悟"), completed, "功法"
-        ) + _insights(own.get("真意感悟"), completed, "真意")
+        own_insights = _insights(own.get("功法感悟"), completed, "功法") + _insights(
+            own.get("真意感悟"), completed, "真意"
+        )
         group_insights = sum(
-            len(_insights(_mapping(value, "闭关.用户结果[]").get("功法感悟"), completed, "功法"))
-            + len(_insights(_mapping(value, "闭关.用户结果[]").get("真意感悟"), completed, "真意"))
+            len(
+                _insights(
+                    _mapping(value, "闭关.用户结果[]").get("功法感悟"),
+                    completed,
+                    "功法",
+                )
+            )
+            + len(
+                _insights(
+                    _mapping(value, "闭关.用户结果[]").get("真意感悟"),
+                    completed,
+                    "真意",
+                )
+            )
             for value in results.values()
         )
         return RetreatProgress(
@@ -483,11 +500,11 @@ class RetreatService:
         )
 
     async def lifecycle(
-        self, user_id: str, *, now: datetime | None = None
+        self, game_user_id: str, *, now: datetime | None = None
     ) -> ActivityLifecycle:
         """从持久化会话恢复统一生命周期视图。"""
 
-        normalized = _user_id(user_id)
+        normalized = _user_id(game_user_id)
         owner, session_id, session = await self._session_for(normalized)
         settlement = await self._database.get(
             StateAddress(owner, SETTLEMENT_STATE, session_id)
@@ -515,12 +532,12 @@ class RetreatService:
 
     async def settle(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         *,
         now: datetime | None = None,
     ) -> RetreatSettlement:
-        normalized_user_id = _user_id(user_id)
+        normalized_user_id = _user_id(game_user_id)
         owner, session_id, session = await self._session_for(
             normalized_user_id, require_active=False
         )
@@ -571,7 +588,7 @@ class RetreatService:
         try:
             receipt = await self._database.commit(
                 plan.command(
-                    user_id=owner,
+                    game_user_id=owner,
                     request_id=request_id,
                     business_type="闭关出关",
                     payload={"闭关编号": session_id, "完成轮数": completed},
@@ -579,9 +596,7 @@ class RetreatService:
             )
         except StateConflictError as exc:
             raise RetreatConflictError(str(exc)) from exc
-        return self._settlement(
-            session_id, settlement_value, replayed=receipt.replayed
-        )
+        return self._settlement(session_id, settlement_value, replayed=receipt.replayed)
 
     async def _same_settlement_request(
         self, owner: str, session_id: str, request_id: str
@@ -599,13 +614,16 @@ class RetreatService:
     ) -> None:
         """逐位参与者算闭关结算，写进四张表；不动别处。"""
         for participant in draft.participants:
-            raw = _mapping(draft.raw_results.get(participant), f"闭关.用户结果.{participant}")
+            raw = _mapping(
+                draft.raw_results.get(participant), f"闭关.用户结果.{participant }"
+            )
             player = _mapping(raw.get("人物"), "闭关.人物")
             profile_attributes = dict(
                 (await self._character.profile(participant)).attributes
             )
             player_experience = (
-                _nonnegative_int(player.get("每轮经验"), "人物.每轮经验") * draft.completed
+                _nonnegative_int(player.get("每轮经验"), "人物.每轮经验")
+                * draft.completed
             )
             player_plan = await self._character.plan_retreat_settlement(
                 participant,
@@ -619,9 +637,7 @@ class RetreatService:
                 participant,
                 PLAYER_KEY,
                 draft.completed
-                * _positive_int(
-                    player.get("疗养进度倍率"), "人物.疗养进度倍率"
-                ),
+                * _positive_int(player.get("疗养进度倍率"), "人物.疗养进度倍率"),
             )
             if player_treatment.mutation is not None:
                 draft.result_operations.append(player_treatment.mutation)
@@ -648,7 +664,9 @@ class RetreatService:
                 }
             ]
             companion = raw.get("道侣")
-            await self._plan_companion_settlement(draft, characters, companion, participant)
+            await self._plan_companion_settlement(
+                draft, characters, companion, participant
+            )
             unlocked = _insights(
                 raw.get("功法感悟"), draft.completed, "功法"
             ) + _insights(raw.get("真意感悟"), draft.completed, "真意")
@@ -702,7 +720,13 @@ class RetreatService:
                 }
             )
 
-    async def _plan_companion_settlement(self, draft: _SettlementDraft, characters: list[dict[str, object]], companion: object, participant: str) -> None:
+    async def _plan_companion_settlement(
+        self,
+        draft: _SettlementDraft,
+        characters: list[dict[str, object]],
+        companion: object,
+        participant: str,
+    ) -> None:
         """道侣那一段：有它就一并结算与疗伤，登记进操作表与角色条目。"""
         if companion is not None:
             companion_value = _mapping(companion, "闭关.道侣")
@@ -824,10 +848,10 @@ class RetreatService:
         )
 
     async def _session_for(
-        self, user_id: str, *, require_active: bool = True
+        self, game_user_id: str, *, require_active: bool = True
     ) -> tuple[str, str, Mapping[str, object]]:
         latest = await self._database.get(
-            StateAddress(_user_id(user_id), LATEST_STATE, LATEST_KEY)
+            StateAddress(_user_id(game_user_id), LATEST_STATE, LATEST_KEY)
         )
         if latest is None:
             raise RetreatStateError("当前没有可查看的闭关")
@@ -840,7 +864,7 @@ class RetreatService:
         if session is None:
             raise RetreatStateError("闭关会话不存在")
         if require_active and not await self._player_state.session_active(
-            _user_id(user_id),
+            _user_id(game_user_id),
             state_id=self._state_id,
             context_key="闭关编号",
             session_id=session_id,
@@ -893,9 +917,7 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
                 spirit_max=float(
                     _number(row.get("精神上限"), "闭关结算.角色.精神上限")
                 ),
-                soul_max=float(
-                    _number(row.get("神魂上限"), "闭关结算.角色.神魂上限")
-                ),
+                soul_max=float(_number(row.get("神魂上限"), "闭关结算.角色.神魂上限")),
             ),
             tuple(
                 (
@@ -932,18 +954,18 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
     )
     insights = tuple(
         RetreatInsight(
-            _positive_int(row.get("轮次"), f"闭关结算.{category}感悟.轮次"),
-            _text(row.get("编号"), f"闭关结算.{category}感悟.编号"),
-            _text(row.get("品级"), f"闭关结算.{category}感悟.品级"),
+            _positive_int(row.get("轮次"), f"闭关结算.{category }感悟.轮次"),
+            _text(row.get("编号"), f"闭关结算.{category }感悟.编号"),
+            _text(row.get("品级"), f"闭关结算.{category }感悟.品级"),
             _insight_outcome(row.get("结果")),
             category,
         )
         for category in ("功法", "真意")
         for row in (
-            _mapping(raw, f"闭关结算.{category}感悟[]")
+            _mapping(raw, f"闭关结算.{category }感悟[]")
             for raw in _sequence(
-                value.get(f"{category}感悟"),
-                f"闭关结算.{category}感悟",
+                value.get(f"{category }感悟"),
+                f"闭关结算.{category }感悟",
                 allow_empty=True,
             )
         )
@@ -960,19 +982,19 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
 def _insights(
     value: object, completed_rounds: int, category: str = "功法"
 ) -> tuple[RetreatInsight, ...]:
-    label = f"{category}感悟"
+    label = f"{category }感悟"
     return tuple(
         RetreatInsight(
-            _positive_int(row.get("轮次"), f"{label}.轮次"),
-            _text(row.get("编号"), f"{label}.编号"),
-            _text(row.get("品级"), f"{label}.品级"),
+            _positive_int(row.get("轮次"), f"{label }.轮次"),
+            _text(row.get("编号"), f"{label }.编号"),
+            _text(row.get("品级"), f"{label }.品级"),
             category=category,
         )
         for row in (
-            _mapping(raw, f"{label}[]")
+            _mapping(raw, f"{label }[]")
             for raw in _sequence(value, label, allow_empty=True)
         )
-        if _positive_int(row.get("轮次"), f"{label}.轮次") <= completed_rounds
+        if _positive_int(row.get("轮次"), f"{label }.轮次") <= completed_rounds
     )
 
 
@@ -995,7 +1017,7 @@ def _payload_activation(value: object) -> InnateTreasureActivation | None:
 def _insight_outcome(value: object) -> str:
     outcome = _text(value, "闭关结算.感悟.结果")
     if outcome not in {"新得", "升品", "复悟"}:
-        raise RetreatStateError(f"未知感悟结果：{outcome}")
+        raise RetreatStateError(f"未知感悟结果：{outcome }")
     return outcome
 
 
@@ -1005,7 +1027,7 @@ def _participants(owner: str, values: tuple[str, ...], maximum: int) -> tuple[st
 
 def _stable_seed(owner: str, request_id: str) -> int:
     return int.from_bytes(
-        hashlib.sha256(f"{owner}\0{request_id}".encode()).digest()[:8]
+        hashlib.sha256(f"{owner }\0{request_id }".encode()).digest()[:8]
     )
 
 
@@ -1028,14 +1050,14 @@ def _sequence(
     value: object, label: str, *, allow_empty: bool = False
 ) -> Sequence[object]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise RetreatStateError(f"{label}必须是数组")
+        raise RetreatStateError(f"{label }必须是数组")
     if not allow_empty and not value:
-        raise RetreatStateError(f"{label}不能为空")
+        raise RetreatStateError(f"{label }不能为空")
     return value
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(raw, f"{label}[]") for raw in _sequence(value, label))
+    return tuple(_text(raw, f"{label }[]") for raw in _sequence(value, label))
 
 
 def _text(value: object, label: str) -> str:
@@ -1043,8 +1065,8 @@ def _text(value: object, label: str) -> str:
 
 
 def _user_id(value: object) -> str:
-        """取有效的 user_id：非空文本（去空白），否则抛 ValueError。逻辑在 data/fields.py 一份。"""
-        return nonempty_text(value, "user_id", error=ValueError)
+    """取有效的 user_id：非空文本（去空白），否则抛 ValueError。逻辑在 data/fields.py 一份。"""
+    return nonempty_text(value, "user_id", error=ValueError)
 
 
 def _positive_int(value: object, label: str) -> int:
@@ -1057,14 +1079,14 @@ def _nonnegative_int(value: object, label: str) -> int:
 
 def _number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise RetreatStateError(f"{label}必须是数值")
+        raise RetreatStateError(f"{label }必须是数值")
     return value
 
 
 def _ratio(value: object, label: str) -> float:
     number = _number(value, label)
     if not 0 <= number <= 1:
-        raise JsonDataError(f"{label}必须在0至1之间")
+        raise JsonDataError(f"{label }必须在0至1之间")
     return float(number)
 
 

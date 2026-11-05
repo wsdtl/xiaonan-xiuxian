@@ -1,4 +1,5 @@
 """探险：玩家侧只保留「探险」与「结束探险」。"""
+
 from __future__ import annotations
 
 from game.app import current_game_services
@@ -11,14 +12,14 @@ from . import reply
 
 
 async def _render(
-    user_id: str, message_context: MessageContext, *, exiting: bool
+    game_user_id: str, message_context: MessageContext, *, exiting: bool
 ) -> None:
     feature = current_game_services().features.tanxian
     try:
         entry = await (
-            feature.exit(user_id, message_context.request_id)
+            feature.exit(game_user_id, message_context.request_id)
             if exiting
-            else feature.enter_bare(user_id, message_context.request_id)
+            else feature.enter_bare(game_user_id, message_context.request_id)
         )
     except ExplorationFeatureError as exc:
         await send_game_reply(
@@ -61,8 +62,8 @@ async def _render(
         },
     },
 )
-async def exploration(user_id: str, message_context: MessageContext) -> None:
-    await _render(user_id, message_context, exiting=False)
+async def exploration(game_user_id: str, message_context: MessageContext) -> None:
+    await _render(game_user_id, message_context, exiting=False)
 
 
 @GameCommand.fullmatch(
@@ -80,10 +81,8 @@ async def exploration(user_id: str, message_context: MessageContext) -> None:
         },
     },
 )
-async def end_exploration(
-    user_id: str, message_context: MessageContext
-) -> None:
-    await _render(user_id, message_context, exiting=True)
+async def end_exploration(game_user_id: str, message_context: MessageContext) -> None:
+    await _render(game_user_id, message_context, exiting=True)
 
 
 __all__ = []

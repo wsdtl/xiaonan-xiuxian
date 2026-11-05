@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：购买后只增加计数器，人物武器实例没有增加。
 """
+
 import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
@@ -18,27 +19,31 @@ ALWAYS = False
 
 
 def test_buy_weapon_creates_instance(services) -> None:
-    user_id = "trade-weapon"
+    game_user_id = "trade-weapon"
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, "create-trade", "商店甲", "男", (60, 30), "")
+            CharacterCreateCommand(
+                game_user_id, "create-trade", "商店甲", "男", (60, 30), ""
+            )
         )
     )
     grant = asyncio.run(
-        services.core.asset.plan_spirit_stone_change(user_id, 2000)
+        services.core.asset.plan_spirit_stone_change(game_user_id, 2000)
     )
     asyncio.run(
         services.core.database.commit(
-            TransactionCommand(user_id, "grant-trade", "测试赠石", grant.operations, {})
+            TransactionCommand(
+                game_user_id, "grant-trade", "测试赠石", grant.operations, {}
+            )
         )
     )
     result = asyncio.run(
         services.core.trade.purchase(
-            TradePurchaseCommand(user_id, "buy-trade", "赤手空拳", "01")
+            TradePurchaseCommand(game_user_id, "buy-trade", "赤手空拳", "01")
         )
     )
     assert result.product.category == "武器"
     assert result.delivery_after == 2
-    profile = asyncio.run(services.core.character.profile(user_id))
+    profile = asyncio.run(services.core.character.profile(game_user_id))
     assert len(profile.weapons) == 2
     assert len({value.uid for value in profile.weapons}) == 2

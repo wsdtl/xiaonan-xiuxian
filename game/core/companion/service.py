@@ -90,7 +90,6 @@ _AFFECTION_QUANTUM = Decimal("0.1")
 class CompanionService:
     """拥有道侣静态身份和玩家个人道侣状态的核心边界。"""
 
-
     def __init__(
         self,
         data: JsonDataService,
@@ -168,11 +167,11 @@ class CompanionService:
             self._data.dataset(WORLD_CONTRACT_DATASET), WORLD_CONTRACT_PATH
         )
         for companion_id, value in self._data.entities("道侣").items():
-            contract.validate(value, "道侣", f"道侣 {companion_id}")
+            contract.validate(value, "道侣", f"道侣 {companion_id }")
             definition = self._definition(companion_id, value, realms, grade_ids)
             normalized_name = _normalize(definition.name)
             if normalized_name in by_name:
-                raise JsonDataError(f"道侣名称重复：{definition.name}")
+                raise JsonDataError(f"道侣名称重复：{definition .name }")
             definitions[companion_id] = definition
             by_name[normalized_name] = companion_id
             by_location.setdefault(definition.location_name, []).append(
@@ -197,14 +196,12 @@ class CompanionService:
             }
         )
         unknown = [
-            f"{definition.companion_id}:{definition.race}"
+            f"{definition .companion_id }:{definition .race }"
             for definition in definitions.values()
             if definition.race not in self._races
         ]
         if unknown:
-            raise JsonDataError(
-                f"道侣固定种族里有未登记的种族：{'、'.join(unknown)}"
-            )
+            raise JsonDataError(f"道侣固定种族里有未登记的种族：{'、'.join (unknown )}")
         self._initialized = True
         return self.status()
 
@@ -263,11 +260,13 @@ class CompanionService:
             if value.companion_id not in excluded
         )
 
-    async def relation(self, user_id: str, companion_id: str) -> CompanionRelation:
+    async def relation(self, game_user_id: str, companion_id: str) -> CompanionRelation:
         self._require_initialized()
         definition = self.definition(companion_id)
         snapshot = await self._database.get(
-            StateAddress(_user_id(user_id), RELATION_STATE, definition.companion_id)
+            StateAddress(
+                _user_id(game_user_id), RELATION_STATE, definition.companion_id
+            )
         )
         if snapshot is None:
             return CompanionRelation(
@@ -278,19 +277,19 @@ class CompanionService:
                 "",
                 0,
             )
-        value = _state_mapping(snapshot.value, f"{RELATION_STATE}/{companion_id}")
+        value = _state_mapping(snapshot.value, f"{RELATION_STATE }/{companion_id }")
         allowed = {"当前好感", "赠礼累计", "首次圆满时间", "首次邀约时间"}
         if unknown := set(value) - allowed:
             raise CompanionStateError(
-                f"道侣关系包含未知字段：{'、'.join(sorted(unknown))}"
+                f"道侣关系包含未知字段：{'、'.join (sorted (unknown ))}"
             )
         totals_value = _state_mapping(value.get("赠礼累计"), "道侣关系.赠礼累计")
         totals: dict[str, int] = {}
         for key, raw in totals_value.items():
             ref = parse_item_ref(str(key))
             if len(ref.item) != 6 or len(ref.grade) != 2:
-                raise CompanionStateError(f"赠礼累计键无效：{key}")
-            totals[str(key)] = _state_positive_int(raw, f"赠礼累计.{key}")
+                raise CompanionStateError(f"赠礼累计键无效：{key }")
+            totals[str(key)] = _state_positive_int(raw, f"赠礼累计.{key }")
         return self._relation_value(
             definition.companion_id, value, totals, snapshot.version
         )
@@ -311,10 +310,10 @@ class CompanionService:
             version,
         )
 
-    async def invited(self, user_id: str) -> tuple[InvitedCompanion, ...]:
+    async def invited(self, game_user_id: str) -> tuple[InvitedCompanion, ...]:
         """当前同行与已邀约过的道侣；按同行优先、好感降序排列。"""
 
-        normalized_user_id = _user_id(user_id)
+        normalized_user_id = _user_id(game_user_id)
         active = await self.active(normalized_user_id)
         active_id = active.companion_id if active is not None else ""
         snapshots = await self._database.list_for_user(normalized_user_id)
@@ -323,9 +322,7 @@ class CompanionService:
             if snapshot.address.state_type != RELATION_STATE:
                 continue
             companion_id = snapshot.address.state_key
-            value = _state_mapping(
-                snapshot.value, f"{RELATION_STATE}/{companion_id}"
-            )
+            value = _state_mapping(snapshot.value, f"{RELATION_STATE }/{companion_id }")
             if not _optional_text(value.get("首次邀约时间")):
                 continue
             definition = self.definition(companion_id)
@@ -334,8 +331,8 @@ class CompanionService:
             for key, raw in totals_value.items():
                 ref = parse_item_ref(str(key))
                 if len(ref.item) != 6 or len(ref.grade) != 2:
-                    raise CompanionStateError(f"赠礼累计键无效：{key}")
-                totals[str(key)] = _state_positive_int(raw, f"赠礼累计.{key}")
+                    raise CompanionStateError(f"赠礼累计键无效：{key }")
+                totals[str(key)] = _state_positive_int(raw, f"赠礼累计.{key }")
             relation = self._relation_value(
                 companion_id, value, totals, snapshot.version
             )
@@ -367,14 +364,14 @@ class CompanionService:
             )
         )
 
-    async def active(self, user_id: str) -> ActiveCompanion | None:
+    async def active(self, game_user_id: str) -> ActiveCompanion | None:
         self._require_initialized()
         snapshot = await self._database.get(
-            StateAddress(_user_id(user_id), ACTIVE_STATE, ACTIVE_KEY)
+            StateAddress(_user_id(game_user_id), ACTIVE_STATE, ACTIVE_KEY)
         )
         if snapshot is None:
             return None
-        value = _state_mapping(snapshot.value, f"{ACTIVE_STATE}/{ACTIVE_KEY}")
+        value = _state_mapping(snapshot.value, f"{ACTIVE_STATE }/{ACTIVE_KEY }")
         if set(value) != {"道侣编号"}:
             raise CompanionStateError("同行道侣状态必须只保存道侣编号")
         companion_id = _state_text(value.get("道侣编号"), "同行道侣.道侣编号")
@@ -382,16 +379,18 @@ class CompanionService:
         return ActiveCompanion(companion_id, snapshot.version)
 
     async def instance(
-        self, user_id: str, companion_id: str
+        self, game_user_id: str, companion_id: str
     ) -> CompanionInstance | None:
         self._require_initialized()
         definition = self.definition(companion_id)
         snapshot = await self._database.get(
-            StateAddress(_user_id(user_id), INSTANCE_STATE, definition.companion_id)
+            StateAddress(
+                _user_id(game_user_id), INSTANCE_STATE, definition.companion_id
+            )
         )
         if snapshot is None:
             return None
-        value = _state_mapping(snapshot.value, f"{INSTANCE_STATE}/{companion_id}")
+        value = _state_mapping(snapshot.value, f"{INSTANCE_STATE }/{companion_id }")
         expected = {
             "境界",
             "等级",
@@ -411,22 +410,22 @@ class CompanionService:
         self._growth.realm(realm_id)
         attributes_value = _state_mapping(value.get("属性"), "道侣实例.属性")
         attributes = {
-            str(key): _state_number(raw, f"道侣实例.属性.{key}")
+            str(key): _state_number(raw, f"道侣实例.属性.{key }")
             for key, raw in attributes_value.items()
         }
         five_elements = _state_five_elements(value.get("五行根性"))
         resources_value = _state_mapping(value.get("资源"), "道侣实例.资源")
         resources = {
-            name: _state_number(resources_value.get(name), f"道侣实例.资源.{name}")
+            name: _state_number(resources_value.get(name), f"道侣实例.资源.{name }")
             for name in ("血气", "精神", "神魂")
         }
         cultivation_value = _state_mapping(value.get("修行槽"), "道侣实例.修行槽")
         cultivation = {
             category: tuple(
-                _state_text(raw, f"道侣实例.修行槽.{category}[]")
+                _state_text(raw, f"道侣实例.修行槽.{category }[]")
                 for raw in _state_sequence(
                     cultivation_value.get(category),
-                    f"道侣实例.修行槽.{category}",
+                    f"道侣实例.修行槽.{category }",
                 )
             )
             for category in ("功法", "真意")
@@ -445,7 +444,9 @@ class CompanionService:
             if law_id is not None:
                 self._data.entity("器律", law_id)
         weapon_level = _state_positive_int(weapon.get("等级"), "道侣实例.武器.等级")
-        stage = self._forging.stage_by_name(_state_text(weapon.get("器阶"), "道侣实例.武器.器阶"))
+        stage = self._forging.stage_by_name(
+            _state_text(weapon.get("器阶"), "道侣实例.武器.器阶")
+        )
         stage_name, open_slots = stage.name, stage.open_law_slots
         if len(weapon_laws) > open_slots:
             raise CompanionStateError("道侣武器器律超过已开放孔位")
@@ -485,24 +486,24 @@ class CompanionService:
             weapon_id=_state_text(weapon.get("编号"), "道侣实例.武器.编号"),
         )
 
-    async def active_instance(self, user_id: str) -> ActiveCompanionInstance:
+    async def active_instance(self, game_user_id: str) -> ActiveCompanionInstance:
         """取得当前同行事实及其唯一培养实例。"""
 
-        active = await self.active(user_id)
+        active = await self.active(game_user_id)
         if active is None:
             raise CompanionCultivationError("当前没有同行道侣")
-        instance = await self.instance(user_id, active.companion_id)
+        instance = await self.instance(game_user_id, active.companion_id)
         if instance is None:
             raise CompanionStateError("当前同行道侣缺少培养实例")
         return ActiveCompanionInstance(active, instance)
 
-    async def combatant(self, user_id: str) -> CombatantSpec | None:
+    async def combatant(self, game_user_id: str) -> CombatantSpec | None:
         """返回当前同行道侣的战斗快照；没有同行道侣时返回空。"""
 
-        active = await self.active(user_id)
+        active = await self.active(game_user_id)
         if active is None:
             return None
-        instance = await self.instance(user_id, active.companion_id)
+        instance = await self.instance(game_user_id, active.companion_id)
         if instance is None:
             raise CompanionStateError("当前同行道侣缺少培养实例")
         definition = self.definition(instance.companion_id)
@@ -510,7 +511,7 @@ class CompanionService:
             CombatBuildRef(
                 section=category,
                 content_id=content_id,
-                instance_id=f"{user_id}:{instance.companion_id}:{category}:{index}",
+                instance_id=f"{game_user_id }:{instance .companion_id }:{category }:{index }",
                 born_order=index,
             )
             for category, content_ids in instance.cultivation.items()
@@ -519,13 +520,13 @@ class CompanionService:
             CombatBuildRef(
                 section="器律",
                 content_id=content_id,
-                instance_id=f"{user_id}:{instance.companion_id}:器律:{index}",
+                instance_id=f"{game_user_id }:{instance .companion_id }:器律:{index }",
                 born_order=index,
             )
             for index, content_id in enumerate(instance.weapon_laws, start=1)
             if content_id
         )
-        expired = await self.lifespan_full(user_id, instance.companion_id)
+        expired = await self.lifespan_full(game_user_id, instance.companion_id)
         attributes = dict(instance.attributes)
         attributes.setdefault("血气上限", attributes.get("气血上限", 1))
         resources = dict(instance.resources)
@@ -536,10 +537,12 @@ class CompanionService:
         affinity_value = float(affinity.get(definition.weapon_id, 1.0))
         attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
         soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
-        for name, value in _mapping(weapon.get("六项非基础"), "道侣武器.六项非基础").items():
-            attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(
-                value
-            ) * affinity_value
+        for name, value in _mapping(
+            weapon.get("六项非基础"), "道侣武器.六项非基础"
+        ).items():
+            attributes[str(name)] = (
+                float(attributes.get(str(name), 0.0)) + float(value) * affinity_value
+            )
         soul_maximum = float(attributes["神魂上限"])
         if soul_maximum <= 0:
             raise CompanionStateError("道侣神魂上限必须为正")
@@ -562,7 +565,7 @@ class CompanionService:
                         float(resources[resource]), float(attributes[cap])
                     )
         return CombatantSpec(
-            id=f"companion:{user_id}:{instance.companion_id}",
+            id=f"companion:{game_user_id }:{instance .companion_id }",
             name=definition.name,
             attributes=attributes,
             level=instance.level,
@@ -574,14 +577,14 @@ class CompanionService:
             spirit=float(resources["精神"]),
             soul=soul,
             auto_medicine=instance.automatic_medicine,
-            owner_id=user_id,
-            controller_id=user_id,
-            inventory_owner_id=user_id,
+            owner_id=game_user_id,
+            controller_id=game_user_id,
+            inventory_owner_id=game_user_id,
             gender=instance.gender,
             five_elements=dict(instance.five_elements),
             prepared_statuses=(
                 CombatStatusSpec(
-                    name=f"兵势·{weapon['名称']}",
+                    name=f"兵势·{weapon ['名称']}",
                     category="增益",
                     remaining_actions=999,
                     duration_unit="状态承受者行动",
@@ -609,14 +612,14 @@ class CompanionService:
 
     async def plan_growth(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         experience: int = 0,
         weapon_experience: int = 0,
     ) -> CompanionGrowthPlan:
         """只为当前同行道侣结算人物与武器成长。"""
 
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         try:
             cultivator = self._growth.advance_cultivator(
@@ -662,17 +665,19 @@ class CompanionService:
             after.level,
             before.weapon_level,
             after.weapon_level,
-            self._active_instance_operations(user_id, current, after),
+            self._active_instance_operations(game_user_id, current, after),
         )
 
-    async def breakthrough_preview(self, user_id: str) -> CompanionBreakthroughPreview:
+    async def breakthrough_preview(
+        self, game_user_id: str
+    ) -> CompanionBreakthroughPreview:
         """只读：当前同行道侣的境界、下一境界与「能不能突破」。
 
         口径与 `plan_breakthrough` 的校验逐条一致（满级 → 有下一境界 → 该道侣还没突破过），
         不能突破时给出带道侣名的原因，供卡片照直说。
         """
 
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         definition = self.definition(before.companion_id)
         realm = self._growth.realm(before.realm_id)
@@ -685,7 +690,7 @@ class CompanionService:
                 level=before.level,
                 maximum_level=realm.maximum_level,
                 reason=(
-                    f"{definition.name}达到{realm.maximum_level}级后才能突破{realm.name}"
+                    f"{definition .name }达到{realm .maximum_level }级后才能突破{realm .name }"
                 ),
             )
         try:
@@ -728,17 +733,17 @@ class CompanionService:
         )
 
     async def plan_breakthrough(
-        self, user_id: str, *, medicine_id: str
+        self, game_user_id: str, *, medicine_id: str
     ) -> CompanionBreakthroughPlan:
         """只为当前同行道侣生成独立突破。"""
 
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         realm = self._growth.realm(before.realm_id)
         if before.level != realm.maximum_level:
             raise CompanionCultivationError(
-                f"{self.definition(before.companion_id).name}达到"
-                f"{realm.maximum_level}级后才能突破{realm.name}"
+                f"{self .definition (before .companion_id ).name }达到"
+                f"{realm .maximum_level }级后才能突破{realm .name }"
             )
         next_realm = self._growth.next_realm(before.realm_id)
         medicine, permanent = self._breakthrough_medicine(
@@ -794,26 +799,24 @@ class CompanionService:
             next_realm.realm_id,
             next_realm.name,
             str(medicine.get("编号")),
-            self._active_instance_operations(user_id, current, after),
+            self._active_instance_operations(game_user_id, current, after),
         )
 
     async def plan_weapon_law(
-        self, user_id: str, *, law_id: str, slot: int
+        self, game_user_id: str, *, law_id: str, slot: int
     ) -> CompanionLawPlan:
         """只覆炼当前同行道侣自己的武器。"""
 
         if isinstance(slot, bool) or not isinstance(slot, int) or slot < 1:
             raise CompanionCultivationError("器律孔位必须是正整数")
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         law = self._data.entity("器律", str(law_id or "").strip())
         law_name = _text(law.get("名称"), "器律.名称")
         law_stage = _text(law.get("器阶"), "器律.器阶")
         open_slots = self._forging.stage_by_name(before.weapon_stage).open_law_slots
         if slot > open_slots:
-            raise CompanionCultivationError(
-                f"当前道侣武器只开放{open_slots}个器律孔"
-            )
+            raise CompanionCultivationError(f"当前道侣武器只开放{open_slots }个器律孔")
         if not self._forging.law_allowed_stage(before.weapon_stage, law_stage):
             raise CompanionCultivationError("该器律的器阶高于道侣武器")
         laws = list(before.weapon_laws)
@@ -847,16 +850,16 @@ class CompanionService:
             normalized_law_id,
             law_name,
             "" if replaced is None else replaced,
-            self._active_instance_operations(user_id, current, after),
+            self._active_instance_operations(game_user_id, current, after),
         )
 
     def _active_instance_operations(
         self,
-        user_id: str,
+        game_user_id: str,
         current: ActiveCompanionInstance,
         after: CompanionInstance,
     ) -> tuple[StateMutation, ...]:
-        normalized_user_id = _user_id(user_id)
+        normalized_user_id = _user_id(game_user_id)
         return (
             StateMutation(
                 normalized_user_id,
@@ -875,45 +878,45 @@ class CompanionService:
         )
 
     async def plan_medicine_setting(
-        self, user_id: str, *, enabled: bool
+        self, game_user_id: str, *, enabled: bool
     ) -> CompanionMedicineSettingPlan:
         """生成当前同行道侣的自动用药开关变更。"""
 
         if not isinstance(enabled, bool):
             raise CompanionCultivationError("自动用药开关必须是布尔值")
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         if before.automatic_medicine == enabled:
             raise CompanionCultivationError(
-                f"道侣自动用药已经{'开启' if enabled else '关闭'}"
+                f"道侣自动用药已经{'开启'if enabled else '关闭'}"
             )
         after = replace(before, automatic_medicine=enabled, version=before.version + 1)
         return CompanionMedicineSettingPlan(
             before.companion_id,
             enabled,
-            self._active_instance_operations(user_id, current, after),
+            self._active_instance_operations(game_user_id, current, after),
         )
 
     async def plan_recovery(
-        self, user_id: str, *, resource: str, recovery_percent: float
+        self, game_user_id: str, *, resource: str, recovery_percent: float
     ) -> CompanionRecoveryPlan:
         """按当前同行道侣的资源上限生成一次主动恢复。"""
 
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         normalized_resource = _medicine_resource(resource)
         percent = _positive_number(recovery_percent, "恢复百分比")
         maximum = _number(
-            before.attributes.get(f"{normalized_resource}上限"),
-            f"道侣{normalized_resource}上限",
+            before.attributes.get(f"{normalized_resource }上限"),
+            f"道侣{normalized_resource }上限",
         )
         current_value = bounded_number(
             before.resources.get(normalized_resource),
             maximum,
-            f"道侣当前{normalized_resource}",
+            f"道侣当前{normalized_resource }",
         )
         if current_value >= maximum:
-            raise CompanionCultivationError(f"道侣{normalized_resource}已满")
+            raise CompanionCultivationError(f"道侣{normalized_resource }已满")
         after_value = min(maximum, current_value + maximum * percent / 100)
         resources = dict(before.resources)
         resources[normalized_resource] = _clean_number(after_value)
@@ -928,19 +931,19 @@ class CompanionService:
             current_value,
             after_value,
             after_value - current_value,
-            self._active_instance_operations(user_id, current, after),
+            self._active_instance_operations(game_user_id, current, after),
         )
 
     async def plan_battle_medicine(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         medicine: PreparedBattleMedicine | None,
         require_empty: bool = False,
     ) -> CompanionBattleMedicinePlan:
         """寄存或清除当前同行道侣下一场正式战斗使用的战丹。"""
 
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         if require_empty and before.prepared_battle_medicine is not None:
             raise CompanionCultivationError("当前同行道侣已有待战战丹")
@@ -955,12 +958,12 @@ class CompanionService:
             before.companion_id,
             before.prepared_battle_medicine,
             medicine,
-            self._active_instance_operations(user_id, current, after),
+            self._active_instance_operations(game_user_id, current, after),
         )
 
     async def plan_battle_settlement(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         health: float,
         spirit: float,
@@ -968,7 +971,7 @@ class CompanionService:
     ) -> CompanionBattlePlan:
         """只结算当前同行道侣的战后资源与武器经验。"""
 
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         gained = _request_nonnegative_int(weapon_experience, "道侣武器经验")
         advance = self._forging.advance_weapon(
@@ -990,9 +993,7 @@ class CompanionService:
                 {
                     "血气": health_after,
                     "精神": spirit_after,
-                    "神魂": _state_number(
-                        before.resources.get("神魂"), "道侣.神魂"
-                    ),
+                    "神魂": _state_number(before.resources.get("神魂"), "道侣.神魂"),
                 }
             ),
             version=before.version + 1,
@@ -1003,7 +1004,7 @@ class CompanionService:
             spirit_after,
             gained,
             StateMutation(
-                _user_id(user_id),
+                _user_id(game_user_id),
                 INSTANCE_STATE,
                 before.companion_id,
                 _instance_value(after, self._forging),
@@ -1013,7 +1014,7 @@ class CompanionService:
 
     async def plan_battle_delta(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         health_delta: float,
         spirit_delta: float,
@@ -1021,7 +1022,7 @@ class CompanionService:
     ) -> CompanionBattlePlan:
         """按当前道侣实例合并战后资源增量；探险预演终值不整块覆盖。"""
 
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         gained = _request_nonnegative_int(weapon_experience, "道侣武器经验")
         advance = self._forging.advance_weapon(
@@ -1056,7 +1057,7 @@ class CompanionService:
             spirit_after,
             gained,
             StateMutation(
-                _user_id(user_id),
+                _user_id(game_user_id),
                 INSTANCE_STATE,
                 before.companion_id,
                 _instance_value(after, self._forging),
@@ -1066,7 +1067,7 @@ class CompanionService:
 
     async def plan_retreat_settlement(
         self,
-        user_id: str,
+        game_user_id: str,
         *,
         companion_id: str,
         experience: int,
@@ -1075,7 +1076,7 @@ class CompanionService:
     ) -> CompanionRetreatPlan:
         """为开始时锁定的同行道侣合并闭关经验与恢复。"""
 
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         expected_id = _text(companion_id, "闭关道侣编号")
         if before.companion_id != expected_id:
@@ -1121,9 +1122,7 @@ class CompanionService:
                 {
                     "血气": health,
                     "精神": spirit,
-                    "神魂": _state_number(
-                        before.resources.get("神魂"), "道侣.神魂"
-                    ),
+                    "神魂": _state_number(before.resources.get("神魂"), "道侣.神魂"),
                 }
             ),
             version=before.version + 1,
@@ -1142,7 +1141,7 @@ class CompanionService:
                 soul_max=soul_maximum,
             ),
             StateMutation(
-                _user_id(user_id),
+                _user_id(game_user_id),
                 INSTANCE_STATE,
                 before.companion_id,
                 _instance_value(after, self._forging),
@@ -1151,11 +1150,11 @@ class CompanionService:
         )
 
     async def plan_cultivation_reset(
-        self, user_id: str
+        self, game_user_id: str
     ) -> CompanionCultivationResetPlan:
         """把当前同行道侣的等级与突破所得全部退回初始状态。"""
 
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         definition = self.definition(before.companion_id)
         initial_realm = self._growth.realm_for_level(1)
@@ -1163,8 +1162,8 @@ class CompanionService:
         resources = {
             resource: bounded_number(
                 before.resources.get(resource),
-                attributes.get(f"{resource}上限"),
-                f"夺元后道侣{resource}",
+                attributes.get(f"{resource }上限"),
+                f"夺元后道侣{resource }",
             )
             for resource in ("血气", "精神", "神魂")
         }
@@ -1178,7 +1177,7 @@ class CompanionService:
             resources=MappingProxyType(resources),
             version=before.version + 1,
         )
-        user = _user_id(user_id)
+        user = _user_id(game_user_id)
         return CompanionCultivationResetPlan(
             before.companion_id,
             before.gender,
@@ -1204,14 +1203,16 @@ class CompanionService:
         )
 
     async def plan_breakthrough_correction(
-        self, user_id: str, *, source_medicine_id: str
+        self, game_user_id: str, *, source_medicine_id: str
     ) -> CompanionBreakthroughCorrectionPlan:
         """为当前同行道侣的纯突破节点写入一项永久属性。"""
 
-        current = await self.active_instance(user_id)
+        current = await self.active_instance(game_user_id)
         before = current.instance
         records = [dict(row) for row in before.breakthrough_records]
-        record = next((row for row in records if row.get("目标境界") == before.realm_id), None)
+        record = next(
+            (row for row in records if row.get("目标境界") == before.realm_id), None
+        )
         if record is None:
             raise CompanionCultivationError("当前境界没有可补正的突破节点")
         if record.get("补正来源丹药"):
@@ -1239,11 +1240,11 @@ class CompanionService:
             before.realm_id,
             str(source_medicine_id).strip(),
             tuple((str(key), value) for key, value in permanent.items()),
-            self._active_instance_operations(user_id, current, after),
+            self._active_instance_operations(game_user_id, current, after),
         )
 
     async def refresh_contract_time(
-        self, user_id: str, companion_id: str, occurred_at: str
+        self, game_user_id: str, companion_id: str, occurred_at: str
     ) -> StateMutation:
         """把「首次邀约时间」刷成指定时刻。
 
@@ -1251,7 +1252,7 @@ class CompanionService:
         于是道侣年龄归零、寿元将尽随之解除——这才是护契那条补救路。
         """
 
-        relation = await self.relation(user_id, companion_id)
+        relation = await self.relation(game_user_id, companion_id)
         after = CompanionRelation(
             relation.companion_id,
             relation.current_affection,
@@ -1261,18 +1262,18 @@ class CompanionService:
             relation.version + 1,
         )
         return StateMutation(
-            _user_id(user_id),
+            _user_id(game_user_id),
             RELATION_STATE,
             companion_id,
             _relation_value(after),
             relation.version,
         )
 
-    async def plan_severance(self, user_id: str) -> CompanionSeverancePlan:
+    async def plan_severance(self, game_user_id: str) -> CompanionSeverancePlan:
         """归零当前同行道侣好感并解除同行，保留全部历史事实。"""
 
-        current = await self.active_instance(user_id)
-        relation = await self.relation(user_id, current.instance.companion_id)
+        current = await self.active_instance(game_user_id)
+        relation = await self.relation(game_user_id, current.instance.companion_id)
         after = CompanionRelation(
             relation.companion_id,
             Decimal(0),
@@ -1281,7 +1282,7 @@ class CompanionService:
             relation.first_invited_at,
             relation.version + 1,
         )
-        user = _user_id(user_id)
+        user = _user_id(game_user_id)
         return CompanionSeverancePlan(
             relation.companion_id,
             relation.current_affection,
@@ -1318,13 +1319,13 @@ class CompanionService:
             raise CompanionCultivationError("该突破丹不对应道侣的下一境界")
         permanent = _mapping(effect.get("永久属性", {}), "突破丹.永久属性")
         return medicine, {
-            str(name): _number(raw, f"突破丹.永久属性.{name}")
+            str(name): _number(raw, f"突破丹.永久属性.{name }")
             for name, raw in permanent.items()
         }
 
     async def plan_gift(
         self,
-        user_id: str,
+        game_user_id: str,
         companion_id: str,
         *,
         item_id: str,
@@ -1336,16 +1337,18 @@ class CompanionService:
         definition = self.definition(companion_id)
         normalized_item_id = str(item_id or "").strip()
         if self.gift_preference(definition.companion_id, normalized_item_id) == "拒绝":
-            raise CompanionGiftError(f"{definition.name}不愿收下这件物品")
+            raise CompanionGiftError(f"{definition .name }不愿收下这件物品")
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
             raise CompanionGiftError("赠礼数量必须是正整数")
         gain = _positive_affection(affection_gain, "赠礼好感")
-        relation = await self.relation(user_id, definition.companion_id)
+        relation = await self.relation(game_user_id, definition.companion_id)
         after_affection = _quantize(relation.current_affection + gain)
         normalized_grade_id = str(grade_id or "").strip()
         if len(normalized_grade_id) != 2 or not normalized_grade_id.isdecimal():
             raise CompanionGiftError("赠礼品级编号无效")
-        gift_key = format_item_ref(ItemRef(item=normalized_item_id, grade=normalized_grade_id))
+        gift_key = format_item_ref(
+            ItemRef(item=normalized_item_id, grade=normalized_grade_id)
+        )
         totals = dict(relation.gift_totals)
         totals[gift_key] = totals.get(gift_key, 0) + quantity
         first_full = (
@@ -1366,7 +1369,7 @@ class CompanionService:
             after,
             first_full,
             StateMutation(
-                _user_id(user_id),
+                _user_id(game_user_id),
                 RELATION_STATE,
                 definition.companion_id,
                 _relation_value(after),
@@ -1376,7 +1379,7 @@ class CompanionService:
 
     async def plan_invitation(
         self,
-        user_id: str,
+        game_user_id: str,
         companion_id: str,
         *,
         player_gender: str,
@@ -1384,21 +1387,21 @@ class CompanionService:
         random_source: random.Random | None = None,
     ) -> CompanionInvitationPlan:
         definition = self.definition(companion_id)
-        relation = await self.relation(user_id, definition.companion_id)
+        relation = await self.relation(game_user_id, definition.companion_id)
         if relation.current_affection < self.rules().invitation_affection:
             raise CompanionInvitationError(
-                f"当前好感为{_display_affection(relation.current_affection)}，"
-                f"达到{_display_affection(self.rules().invitation_affection)}后才能邀约"
+                f"当前好感为{_display_affection (relation .current_affection )}，"
+                f"达到{_display_affection (self .rules ().invitation_affection )}后才能邀约"
             )
-        active = await self.active(user_id)
-        instance = await self.instance(user_id, definition.companion_id)
+        active = await self.active(game_user_id)
+        instance = await self.instance(game_user_id, definition.companion_id)
         if active is not None:
             if active.companion_id == definition.companion_id:
                 if instance is None:
                     raise CompanionStateError("同行道侣缺少轻实例")
                 return CompanionInvitationPlan(relation, instance, False, True, ())
             active_name = self.definition(active.companion_id).name
-            raise CompanionInvitationError(f"{active_name}正在与你同行，请先暂别")
+            raise CompanionInvitationError(f"{active_name }正在与你同行，请先暂别")
         first_invitation = not relation.first_invited_at
         if (
             (first_invitation or self.rules().check_gender_again)
@@ -1406,7 +1409,7 @@ class CompanionService:
             and str(player_gender or "").strip() == definition.gender
         ):
             reason = "首次邀约" if first_invitation else "再次邀约"
-            raise CompanionInvitationError(f"{reason}要求双方性别不同")
+            raise CompanionInvitationError(f"{reason }要求双方性别不同")
         if first_invitation:
             if instance is not None:
                 raise CompanionStateError("未曾邀约的道侣已经存在轻实例")
@@ -1426,7 +1429,7 @@ class CompanionService:
             )
             operations.append(
                 StateMutation(
-                    _user_id(user_id),
+                    _user_id(game_user_id),
                     RELATION_STATE,
                     definition.companion_id,
                     _relation_value(relation),
@@ -1435,7 +1438,7 @@ class CompanionService:
             )
             operations.append(
                 StateMutation(
-                    _user_id(user_id),
+                    _user_id(game_user_id),
                     INSTANCE_STATE,
                     definition.companion_id,
                     _instance_value(instance, self._forging),
@@ -1444,7 +1447,7 @@ class CompanionService:
             )
         operations.append(
             StateMutation(
-                _user_id(user_id),
+                _user_id(game_user_id),
                 ACTIVE_STATE,
                 ACTIVE_KEY,
                 {"道侣编号": definition.companion_id},
@@ -1460,19 +1463,19 @@ class CompanionService:
         )
 
     async def plan_farewell(
-        self, user_id: str, companion_id: str
+        self, game_user_id: str, companion_id: str
     ) -> CompanionFarewellPlan:
         definition = self.definition(companion_id)
-        active = await self.active(user_id)
+        active = await self.active(game_user_id)
         if active is None:
             raise CompanionFarewellError("当前没有同行道侣")
         if active.companion_id != definition.companion_id:
             active_name = self.definition(active.companion_id).name
-            raise CompanionFarewellError(f"当前与你同行的是{active_name}")
+            raise CompanionFarewellError(f"当前与你同行的是{active_name }")
         return CompanionFarewellPlan(
             definition.companion_id,
             StateMutation(
-                _user_id(user_id),
+                _user_id(game_user_id),
                 ACTIVE_STATE,
                 ACTIVE_KEY,
                 None,
@@ -1530,7 +1533,7 @@ class CompanionService:
         definition: CompanionDefinition,
     ) -> dict[str, int | float]:
         attributes = {
-            name: _number(_mapping(raw, f"属性.{name}").get("默认值"), name)
+            name: _number(_mapping(raw, f"属性.{name }").get("默认值"), name)
             for name, raw in self._attribute_definitions.items()
         }
         role = _mapping(
@@ -1547,9 +1550,7 @@ class CompanionService:
         )
         invitation = _mapping(value.get("邀约"), "道侣.邀约")
         gift_rules = _mapping(value.get("赠礼喜好"), "道侣.赠礼喜好")
-        acceptable_rule = _mapping(
-            gift_rules.get("合意推导"), "道侣.赠礼喜好.合意推导"
-        )
+        acceptable_rule = _mapping(gift_rules.get("合意推导"), "道侣.赠礼喜好.合意推导")
         if acceptable_rule != {
             "来源": "道侣.所在地地形",
             "条件": "与所在地地形相同",
@@ -1585,7 +1586,7 @@ class CompanionService:
             MappingProxyType(
                 {
                     category: _positive_int(
-                        slots_value.get(category), f"道侣.修行槽位.{category}"
+                        slots_value.get(category), f"道侣.修行槽位.{category }"
                     )
                     for category in ("功法", "真意")
                 }
@@ -1597,9 +1598,9 @@ class CompanionService:
         return tuple(
             (
                 realm_id,
-                _text(value.get("名称"), f"境界 {realm_id}.名称"),
-                _positive_int(value.get("等级下限"), f"境界 {realm_id}.等级下限"),
-                _positive_int(value.get("等级上限"), f"境界 {realm_id}.等级上限"),
+                _text(value.get("名称"), f"境界 {realm_id }.名称"),
+                _positive_int(value.get("等级下限"), f"境界 {realm_id }.等级下限"),
+                _positive_int(value.get("等级上限"), f"境界 {realm_id }.等级上限"),
             )
             for realm_id, value in self._data.entities("境界").items()
         )
@@ -1612,31 +1613,33 @@ class CompanionService:
         grade_ids: frozenset[str],
     ) -> CompanionDefinition:
         record = self._data.entity_record("道侣", companion_id)
-        location_name = _text(record.directory_owner, f"道侣 {companion_id}.归属地点")
-        level = _positive_int(value.get("等级"), f"道侣 {companion_id}.等级")
+        location_name = _text(record.directory_owner, f"道侣 {companion_id }.归属地点")
+        level = _positive_int(value.get("等级"), f"道侣 {companion_id }.等级")
         matches = tuple(
             (realm_id, realm_name)
             for realm_id, realm_name, minimum, maximum in realms
             if minimum <= level <= maximum
         )
         if len(matches) != 1:
-            raise JsonDataError(f"道侣 {companion_id} 的等级无法唯一归属境界")
-        join = _mapping(value.get("结交"), f"道侣 {companion_id}.结交")
+            raise JsonDataError(f"道侣 {companion_id } 的等级无法唯一归属境界")
+        join = _mapping(value.get("结交"), f"道侣 {companion_id }.结交")
         favorite_pools = tuple(
-            _text(raw, f"道侣 {companion_id}.结交.灵植池")
+            _text(raw, f"道侣 {companion_id }.结交.灵植池")
             for raw in _sequence(join.get("灵植池"), "道侣.结交.灵植池")
         )
         favorite_items = frozenset(self._data.pool_members(favorite_pools, "基础物品"))
         if not favorite_items:
-            raise JsonDataError(f"道侣 {companion_id} 的喜爱灵植池为空")
+            raise JsonDataError(f"道侣 {companion_id } 的喜爱灵植池为空")
         for item_id in favorite_items:
             if self._data.entity_record("基础物品", item_id).number_category != "灵植":
-                raise JsonDataError(f"道侣 {companion_id} 的喜爱池包含非灵植 {item_id}")
-        # 合意看道侣所在地的地形：地形就是灵植池名（灵植-丘陵/灵植-海岸）。
+                raise JsonDataError(
+                    f"道侣 {companion_id } 的喜爱池包含非灵植 {item_id }"
+                )
+                # 合意看道侣所在地的地形：地形就是灵植池名（灵植-丘陵/灵植-海岸）。
         location_terrain = self._world.locate(
             LocationQuery(location_name=location_name)
         ).terrain
-        acceptable_pool = f"灵植-{location_terrain}"
+        acceptable_pool = f"灵植-{location_terrain }"
         acceptable_pools = (
             ()
             if acceptable_pool in favorite_pools
@@ -1659,52 +1662,52 @@ class CompanionService:
         except JsonDataError:
             self._data.entity("丹药", reward.item_id)
         if reward.grade_id not in grade_ids:
-            raise JsonDataError(f"道侣 {companion_id} 使用未知回礼品级")
+            raise JsonDataError(f"道侣 {companion_id } 使用未知回礼品级")
         attributes: dict[str, object] = {}
-        build_id = _text(value.get("构筑"), f"道侣 {companion_id}.构筑")
+        build_id = _text(value.get("构筑"), f"道侣 {companion_id }.构筑")
         template = _mapping(
             self._data.entity("构筑", build_id),
-            f"道侣 {companion_id}.构筑",
+            f"道侣 {companion_id }.构筑",
         )
         slot_value = value.get("修行槽位")
         if slot_value is None:
             slots = self._rules.cultivation_slots
         else:
-            slot_map = _mapping(slot_value, f"道侣 {companion_id}.修行槽位")
+            slot_map = _mapping(slot_value, f"道侣 {companion_id }.修行槽位")
             slots = {
                 category: _positive_int(
                     slot_map.get(category),
-                    f"道侣 {companion_id}.修行槽位.{category}",
+                    f"道侣 {companion_id }.修行槽位.{category }",
                 )
                 for category in ("功法", "真意")
             }
         fixed_build: dict[str, tuple[str, ...]] = {}
         for category in ("功法", "真意"):
             ids = tuple(
-                _text(item, f"构筑 {build_id}.{category}[]")
+                _text(item, f"构筑 {build_id }.{category }[]")
                 for item in _sequence(
                     template.get(category),
-                    f"构筑 {build_id}.{category}",
+                    f"构筑 {build_id }.{category }",
                 )
             )
             expected = slots[category]
             if len(ids) != expected:
                 raise JsonDataError(
-                    f"道侣 {companion_id} 的构筑 {build_id}.{category} 有 {len(ids)} 条，"
-                    f"但修行槽位是 {expected}"
+                    f"道侣 {companion_id } 的构筑 {build_id }.{category } 有 {len (ids )} 条，"
+                    f"但修行槽位是 {expected }"
                 )
             if len(ids) != len(set(ids)):
                 raise JsonDataError(
-                    f"道侣 {companion_id} 的构筑 {build_id}.{category} 存在重复编号"
+                    f"道侣 {companion_id } 的构筑 {build_id }.{category } 存在重复编号"
                 )
             fixed_build[category] = ids
         fixed_build = MappingProxyType(fixed_build)
-        weapon = _mapping(value.get("武器"), f"道侣 {companion_id}.武器")
+        weapon = _mapping(value.get("武器"), f"道侣 {companion_id }.武器")
         weapon_laws = tuple(
-            _text(raw, f"道侣 {companion_id}.武器.器律[]")
+            _text(raw, f"道侣 {companion_id }.武器.器律[]")
             for raw in _sequence(
                 weapon.get("器律"),
-                f"道侣 {companion_id}.武器.器律",
+                f"道侣 {companion_id }.武器.器律",
                 allow_empty=True,
             )
         )
@@ -1713,10 +1716,10 @@ class CompanionService:
         realm_id, realm_name = matches[0]
         return CompanionDefinition(
             companion_id,
-            _text(value.get("名称"), f"道侣 {companion_id}.名称"),
-            _text(value.get("性别"), f"道侣 {companion_id}.性别"),
-            _text(value.get("种族"), f"道侣 {companion_id}.种族"),
-            _text(value.get("说明"), f"道侣 {companion_id}.说明"),
+            _text(value.get("名称"), f"道侣 {companion_id }.名称"),
+            _text(value.get("性别"), f"道侣 {companion_id }.性别"),
+            _text(value.get("种族"), f"道侣 {companion_id }.种族"),
+            _text(value.get("说明"), f"道侣 {companion_id }.说明"),
             location_name,
             realm_id,
             realm_name,
@@ -1737,14 +1740,14 @@ class CompanionService:
             ),
             fixed_build,
             MappingProxyType({}),
-            _text(weapon.get("名称"), f"道侣 {companion_id}.武器.名称"),
-            _positive_int(weapon.get("等级"), f"道侣 {companion_id}.武器.等级"),
+            _text(weapon.get("名称"), f"道侣 {companion_id }.武器.名称"),
+            _positive_int(weapon.get("等级"), f"道侣 {companion_id }.武器.等级"),
             self._forging.stage_by_name(
-                _text(weapon.get("器阶"), f"道侣 {companion_id}.武器.器阶")
+                _text(weapon.get("器阶"), f"道侣 {companion_id }.武器.器阶")
             ).name,
-            _nonnegative_int(weapon.get("经验"), f"道侣 {companion_id}.武器.经验"),
+            _nonnegative_int(weapon.get("经验"), f"道侣 {companion_id }.武器.经验"),
             weapon_laws,
-            _text(weapon.get("编号"), f"道侣 {companion_id}.武器.编号"),
+            _text(weapon.get("编号"), f"道侣 {companion_id }.武器.编号"),
         )
 
     def race_of(self, companion_id: str) -> str:
@@ -1758,17 +1761,17 @@ class CompanionService:
             raise CompanionStateError("道侣编号不能为空")
         return self.definition(normalized).race
 
-    async def lifespan_full(self, user_id: str, companion_id: str) -> bool:
+    async def lifespan_full(self, game_user_id: str, companion_id: str) -> bool:
         """这名道侣是否寿元将尽：年龄 ≥ 境界寿元 × 种族寿元系数。
 
         道侣没有修行日数，也不需要玩家的年龄——**年龄按结契至今的天数走**，
         所以玩家传位换壳不影响它。没结契或没实例时算未将尽。
         """
 
-        relation = await self.relation(user_id, companion_id)
+        relation = await self.relation(game_user_id, companion_id)
         if not relation.first_invited_at:
             raise CompanionStateError("道侣关系缺「首次邀约时间」，年龄无从算起")
-        instance = await self.instance(user_id, companion_id)
+        instance = await self.instance(game_user_id, companion_id)
         if instance is None:
             return False
         race = self.race_of(companion_id)
@@ -1852,10 +1855,10 @@ def _prepared_battle_medicine(
         return None
     row = _state_mapping(value, label)
     if set(row) != {"编号", "品级"}:
-        raise CompanionStateError(f"{label}字段不完整")
+        raise CompanionStateError(f"{label }字段不完整")
     return PreparedBattleMedicine(
-        _state_text(row.get("编号"), f"{label}.编号"),
-        _state_text(row.get("品级"), f"{label}.品级"),
+        _state_text(row.get("编号"), f"{label }.编号"),
+        _state_text(row.get("品级"), f"{label }.品级"),
     )
 
 
@@ -1876,7 +1879,7 @@ def _medicine_resource(value: object) -> str:
 
 def _positive_number(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-        raise CompanionCultivationError(f"{label}必须是正数")
+        raise CompanionCultivationError(f"{label }必须是正数")
     return float(value)
 
 
@@ -1905,10 +1908,8 @@ def _request_ratio(value: object, label: str) -> float:
         or not isinstance(value, (int, float))
         or not 0 <= value <= 1
     ):
-        raise CompanionCultivationError(f"{label}必须在0至1之间")
+        raise CompanionCultivationError(f"{label }必须在0至1之间")
     return float(value)
-
-
 
 
 def _affection_json(value: Decimal) -> int | float:
@@ -1930,9 +1931,9 @@ def _positive_affection(value: object, label: str) -> Decimal:
     try:
         result = Decimal(str(value))
     except (InvalidOperation, ValueError) as exc:
-        raise JsonDataError(f"{label}必须是十进制数") from exc
+        raise JsonDataError(f"{label }必须是十进制数") from exc
     if not result.is_finite() or result <= 0:
-        raise JsonDataError(f"{label}必须大于0")
+        raise JsonDataError(f"{label }必须大于0")
     return _quantize(result)
 
 
@@ -1940,9 +1941,9 @@ def _state_affection(value: object, label: str) -> Decimal:
     try:
         result = Decimal(str(value))
     except (InvalidOperation, ValueError) as exc:
-        raise CompanionStateError(f"{label}必须是十进制数") from exc
+        raise CompanionStateError(f"{label }必须是十进制数") from exc
     if not result.is_finite() or result < 0:
-        raise CompanionStateError(f"{label}不能小于0")
+        raise CompanionStateError(f"{label }不能小于0")
     return _quantize(result)
 
 
@@ -1957,7 +1958,10 @@ def _state_five_elements(value: object) -> dict[str, float]:
     if set(value) != expected:
         raise CompanionStateError("道侣实例.五行根性必须完整包含木火土金水")
     result = {str(key): float(raw) for key, raw in value.items()}
-    if any(raw < 0 or raw > 100 for raw in result.values()) or abs(sum(result.values()) - 100) > 1e-6:
+    if (
+        any(raw < 0 or raw > 100 for raw in result.values())
+        or abs(sum(result.values()) - 100) > 1e-6
+    ):
         raise CompanionStateError("道侣实例.五行根性每项须在0到100且总和为100")
     return result
 
@@ -1981,13 +1985,13 @@ def _state_sequence(
 
 
 def _text_sequence(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(raw, f"{label}[]") for raw in _sequence(value, label))
+    return tuple(_text(raw, f"{label }[]") for raw in _sequence(value, label))
 
 
 def _state_text(value: object, label: str) -> str:
     text = str(value or "").strip()
     if not text:
-        raise CompanionStateError(f"{label}不能为空")
+        raise CompanionStateError(f"{label }不能为空")
     return text
 
 
@@ -1997,7 +2001,7 @@ def _optional_text(value: object) -> str:
 
 def _number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise JsonDataError(f"{label}必须是数值")
+        raise JsonDataError(f"{label }必须是数值")
     return value
 
 
@@ -2011,7 +2015,7 @@ def _state_nonnegative_int(value: object, label: str) -> int:
 
 def _state_number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise CompanionStateError(f"{label}必须是数值")
+        raise CompanionStateError(f"{label }必须是数值")
     return value
 
 
@@ -2024,8 +2028,8 @@ def _normalize(value: object) -> str:
 
 
 def _user_id(value: object) -> str:
-        """取有效的 user_id：非空文本（去空白），否则抛 ValueError。逻辑在 data/fields.py 一份。"""
-        return nonempty_text(value, "user_id", error=ValueError)
+    """取有效的 user_id：非空文本（去空白），否则抛 ValueError。逻辑在 data/fields.py 一份。"""
+    return nonempty_text(value, "user_id", error=ValueError)
 
 
 __all__ = [

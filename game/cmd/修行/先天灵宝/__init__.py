@@ -25,11 +25,11 @@ from ...reply_composer import send_game_reply
         },
     },
 )
-async def show_innate_treasures(user_id: str, message: str) -> None:
+async def show_innate_treasures(game_user_id: str, message: str) -> None:
     feature = current_game_services().features.xiantian_lingbao
     try:
         await send_game_reply(
-            reply.view(feature, await feature.inspect_from_text(user_id, message)),
+            reply.view(feature, await feature.inspect_from_text(game_user_id, message)),
             title="先天灵宝",
         )
     except InnateTreasureFeatureError as exc:

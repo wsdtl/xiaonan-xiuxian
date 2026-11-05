@@ -50,11 +50,11 @@ class SectProductionFeature:
         for name in ("灵脉", "灵田"):
             section = texts[name]
             if not isinstance(section, Mapping):
-                raise JsonDataError(f"{name}展示缺少文本.json")
+                raise JsonDataError(f"{name }展示缺少文本.json")
             raw[name] = section
             buttons = button_rows[name]
             if not isinstance(buttons, Sequence) or isinstance(buttons, (str, bytes)):
-                raise JsonDataError(f"{name}按钮必须是字典列表")
+                raise JsonDataError(f"{name }按钮必须是字典列表")
             rows.extend(row for row in buttons if isinstance(row, Mapping))
         self._copy = raw
         self._buttons = tuple(
@@ -86,8 +86,8 @@ class SectProductionFeature:
         """该设施可选的地形（不需要宗门身份，页面据此把菜单摆出来）。"""
 
         for facility in self._production.status().facilities:
-            if facility.kind == str(kind or '').strip():
-                return tuple(getattr(facility, 'terrain_options', ()) or ())
+            if facility.kind == str(kind or "").strip():
+                return tuple(getattr(facility, "terrain_options", ()) or ())
         return ()
 
     def actions(self, view: SectProductionView) -> tuple[SectProductionAction, ...]:
@@ -109,87 +109,91 @@ class SectProductionFeature:
         )
 
     async def enter(
-        self, kind: str, user_id: str, request_id: str, query: str
+        self, kind: str, game_user_id: str, request_id: str, query: str
     ) -> SectProductionEntry:
         """解析资源设施根命令；分支与参数合规只由本玩法判定。"""
 
         args = str(query or "").split()
         if not args:
-            return SectProductionEntry(
-                "view", view=await self.view(kind, user_id)
-            )
+            return SectProductionEntry("view", view=await self.view(kind, game_user_id))
         if args == ["开启"]:
             return SectProductionEntry(
-                "started", result=await self.start(kind, user_id, request_id)
+                "started", result=await self.start(kind, game_user_id, request_id)
             )
         if args == ["收取"]:
             return SectProductionEntry(
-                "collected", result=await self.collect(kind, user_id, request_id)
+                "collected", result=await self.collect(kind, game_user_id, request_id)
             )
         if args[0] == "选地形" and len(args) <= 2:
             if len(args) == 1:
                 return SectProductionEntry(
-                    "terrains", view=await self.view(kind, user_id)
+                    "terrains", view=await self.view(kind, game_user_id)
                 )
             return SectProductionEntry(
                 "placed",
-                view=await self.select_terrain(kind, user_id, request_id, args[1]),
+                view=await self.select_terrain(kind, game_user_id, request_id, args[1]),
             )
         if args == ["清地形"]:
             return SectProductionEntry(
                 "placed",
-                view=await self.clear_terrain(kind, user_id, request_id),
+                view=await self.clear_terrain(kind, game_user_id, request_id),
             )
-        raise SectProductionFeatureError(f"格式：{self._usage(kind)}")
+        raise SectProductionFeatureError(f"格式：{self ._usage (kind )}")
 
     def _usage(self, kind: str) -> str:
         return (
-            f"{kind}、{kind} 开启、{kind} 收取、"
-            f"{kind} 选地形 [地形名] 或 {kind} 清地形"
+            f"{kind }、{kind } 开启、{kind } 收取、"
+            f"{kind } 选地形 [地形名] 或 {kind } 清地形"
         )
 
-    async def view(self, kind: str, user_id: str) -> SectProductionView:
+    async def view(self, kind: str, game_user_id: str) -> SectProductionView:
         try:
-            return await self._production.view(kind, user_id)
+            return await self._production.view(kind, game_user_id)
         except SectProductionError as exc:
             raise SectProductionFeatureError(str(exc)) from exc
 
-    async def collect(self, kind: str, user_id: str, request_id: str) -> SectProductionResult:
+    async def collect(
+        self, kind: str, game_user_id: str, request_id: str
+    ) -> SectProductionResult:
         try:
-            current = await self._production.view(kind, user_id)
+            current = await self._production.view(kind, game_user_id)
             if not current.started:
                 raise SectProductionFeatureError(
-                    f"{kind}尚未开启，请先发送：{kind} 开启"
+                    f"{kind }尚未开启，请先发送：{kind } 开启"
                 )
-            return await self._production.collect(kind, user_id, request_id)
+            return await self._production.collect(kind, game_user_id, request_id)
         except SectProductionError as exc:
             raise SectProductionFeatureError(str(exc)) from exc
 
-    async def start(self, kind: str, user_id: str, request_id: str) -> SectProductionResult:
+    async def start(
+        self, kind: str, game_user_id: str, request_id: str
+    ) -> SectProductionResult:
         try:
-            current = await self._production.view(kind, user_id)
+            current = await self._production.view(kind, game_user_id)
             if current.started:
-                raise SectProductionFeatureError(f"{kind}已经开启，无需重复开启")
-            result = await self._production.collect(kind, user_id, request_id)
+                raise SectProductionFeatureError(f"{kind }已经开启，无需重复开启")
+            result = await self._production.collect(kind, game_user_id, request_id)
             if not result.newly_started:
-                raise SectProductionFeatureError(f"{kind}刚刚由其他人开启，请重新查看")
+                raise SectProductionFeatureError(f"{kind }刚刚由其他人开启，请重新查看")
             return result
         except SectProductionError as exc:
             raise SectProductionFeatureError(str(exc)) from exc
 
     async def select_terrain(
-        self, kind: str, user_id: str, request_id: str, terrain: str
+        self, kind: str, game_user_id: str, request_id: str, terrain: str
     ) -> SectProductionView:
         try:
             return await self._production.select_terrain(
-                kind, user_id, request_id, terrain
+                kind, game_user_id, request_id, terrain
             )
         except SectProductionError as exc:
             raise SectProductionFeatureError(str(exc)) from exc
 
-    async def clear_terrain(self, kind: str, user_id: str, request_id: str) -> SectProductionView:
+    async def clear_terrain(
+        self, kind: str, game_user_id: str, request_id: str
+    ) -> SectProductionView:
         try:
-            return await self._production.clear_terrain(kind, user_id, request_id)
+            return await self._production.clear_terrain(kind, game_user_id, request_id)
         except SectProductionError as exc:
             raise SectProductionFeatureError(str(exc)) from exc
 

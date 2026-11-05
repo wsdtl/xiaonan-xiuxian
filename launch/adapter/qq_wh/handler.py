@@ -18,7 +18,7 @@ from ..base_handler import BaseMessageHandler
 from ..qq_protocol import processor
 from ..qq_protocol.client import client
 from ..qq_protocol.event import parse_message_event
-from ..qq_protocol.manager import manager
+from ..qq_protocol.manager import qq_manager
 from ..qq_protocol.rules import (
     RegexCommands,
     TextCommands,
@@ -45,13 +45,13 @@ class QqEventHandler(MessageDispatchMixin, BaseMessageHandler):
         """整理 QQ 命令索引并启动共享派发运行时。"""
 
         if not client.app_id:
-            logger.opt(colors=True).warning(f"{C.warn('QQ bot app_id 未配置')}")
+            logger.opt(colors=True).warning(f"{C .warn ('QQ bot app_id 未配置')}")
         if not client.client_secret:
             logger.opt(colors=True).warning(
-                f"{C.warn('QQ bot secret 未配置，开放平台回调验证会失败')}"
+                f"{C .warn ('QQ bot secret 未配置，开放平台回调验证会失败')}"
             )
         else:
-            logger.opt(colors=True).success(f"{C.ok('QQ bot 已启用')}")
+            logger.opt(colors=True).success(f"{C .ok ('QQ bot 已启用')}")
 
         await processor.start_dispatch_runtime(TRANSPORT)
         logger.opt(colors=True).success(
@@ -96,7 +96,7 @@ class QqEventHandler(MessageDispatchMixin, BaseMessageHandler):
         event = parse_message_event(payload, bot_name=processor.bot_name())
         if event is not None:
             event = replace(
-                event, transport=TRANSPORT, bot_key=client.app_id or "qq_wh"
+                event, transport=TRANSPORT, official_bot_key=client.app_id or "qq_wh"
             )
             logger.opt(colors=True).debug(
                 C.join(
@@ -106,7 +106,7 @@ class QqEventHandler(MessageDispatchMixin, BaseMessageHandler):
             )
             processor.driver_runtime.enqueue_interaction_ack(event)
             await processor.submit_event(
-                event, transport=TRANSPORT, bot_key=client.app_id or "qq_wh"
+                event, transport=TRANSPORT, official_bot_key=client.app_id or "qq_wh"
             )
         else:
             event_type = str(payload.get("t") or "").strip()
@@ -115,9 +115,11 @@ class QqEventHandler(MessageDispatchMixin, BaseMessageHandler):
             write = log.warning if is_unparsed_interaction else log.debug
             write(
                 C.join(
-                    C.warn("QQ 按钮事件无法解析")
-                    if is_unparsed_interaction
-                    else C.ok("QQ webhook 已确认"),
+                    (
+                        C.warn("QQ 按钮事件无法解析")
+                        if is_unparsed_interaction
+                        else C.ok("QQ webhook 已确认")
+                    ),
                     *processor.payload_log_parts(payload),
                 )
             )
@@ -192,4 +194,4 @@ class QqEventHandler(MessageDispatchMixin, BaseMessageHandler):
         }
 
 
-__all__ = ["ACK_RESPONSE", "QqEventHandler", "manager", "processor"]
+__all__ = ["ACK_RESPONSE", "QqEventHandler", "processor", "qq_manager"]

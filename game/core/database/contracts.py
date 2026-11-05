@@ -40,7 +40,7 @@ class DatabaseStatus:
 
 @dataclass(frozen=True)
 class StateAddress:
-    user_id: str
+    game_user_id: str
     state_type: str
     state_key: str
 
@@ -55,7 +55,7 @@ class StateSnapshot:
 
 @dataclass(frozen=True)
 class StateMutation:
-    user_id: str
+    game_user_id: str
     state_type: str
     state_key: str
     value: JsonObject | None
@@ -64,7 +64,7 @@ class StateMutation:
 
 @dataclass(frozen=True)
 class LocationMutation:
-    user_id: str
+    game_user_id: str
     xy: tuple[int, int] | None
     expected_version: int
     space_type: str = "地表"
@@ -82,7 +82,7 @@ class SharedEntityMutation:
 @dataclass(frozen=True)
 class SharedMemberMutation:
     entity_type: str
-    user_id: str
+    game_user_id: str
     entity_id: str | None
     role: str
     join_order: int
@@ -90,17 +90,14 @@ class SharedMemberMutation:
 
 
 DatabaseMutation = (
-    StateMutation
-    | LocationMutation
-    | SharedEntityMutation
-    | SharedMemberMutation
+    StateMutation | LocationMutation | SharedEntityMutation | SharedMemberMutation
 )
 
 
 @dataclass(frozen=True)
 class MutationChange:
     scope: str
-    user_id: str
+    game_user_id: str
     state_type: str
     state_key: str
     operation: str
@@ -110,7 +107,7 @@ class MutationChange:
 
 @dataclass(frozen=True)
 class TransactionCommand:
-    user_id: str
+    game_user_id: str
     request_id: str
     business_type: str
     operations: tuple[DatabaseMutation, ...]
@@ -129,7 +126,7 @@ class SettlementTransactionPlan:
     def command(
         self,
         *,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         business_type: str,
         payload: JsonObject,
@@ -141,7 +138,7 @@ class SettlementTransactionPlan:
         if not self.record_operations:
             raise ValueError("玩法结算必须保存不可变结算事实")
         return TransactionCommand(
-            user_id=user_id,
+            game_user_id=game_user_id,
             request_id=request_id,
             business_type=business_type,
             operations=(
@@ -157,7 +154,7 @@ class SettlementTransactionPlan:
 @dataclass(frozen=True)
 class TransactionReceipt:
     transaction_id: str
-    user_id: str
+    game_user_id: str
     request_id: str
     business_type: str
     committed_at: str
@@ -173,7 +170,7 @@ class CommittedTransaction:
 
 @dataclass(frozen=True)
 class LocationRecord:
-    user_id: str
+    game_user_id: str
     xy: tuple[int, int]
     version: int
     updated_at: str
@@ -183,7 +180,7 @@ class LocationRecord:
 
 @dataclass(frozen=True)
 class NearbyLocationRecord:
-    user_id: str
+    game_user_id: str
     xy: tuple[int, int]
     horizontal_distance_squared_meters: int
     space_type: str = "地表"
@@ -203,7 +200,7 @@ class SharedEntityRecord:
 class SharedMemberRecord:
     entity_type: str
     entity_id: str
-    user_id: str
+    game_user_id: str
     role: str
     join_order: int
     version: int

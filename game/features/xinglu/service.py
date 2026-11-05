@@ -60,24 +60,24 @@ class TravelFeature:
             raise RuntimeError("行路玩法微服务尚未初始化")
         destination = _destination_query(request.destination)
         try:
-            participants = await self._action_group.participants(request.user_id)
+            participants = await self._action_group.participants(request.game_user_id)
         except ActionGroupError as exc:
             if exc.code == "member_cannot_start":
                 raise TravelQueryError(
                     "当前正在跟随领队，只有领队可以发起行路（跟着走即可，无需自己发起）"
                 ) from exc
             raise TravelConflictError("同行状态刚刚发生变化") from exc
-        public_profiles = await self._character.public_profiles((request.user_id,))
+        public_profiles = await self._character.public_profiles((request.game_user_id,))
         if not public_profiles:
             raise TravelQueryError("尚未创建人物")
         character = public_profiles[0]
         participant_profiles = {
-            value.user_id: value
+            value.game_user_id: value
             for value in await self._character.public_profiles(participants)
         }
         try:
             replayed = await self._location.committed_move_many(
-                request.user_id, request.request_id, participants
+                request.game_user_id, request.request_id, participants
             )
         except LocationConflictError as exc:
             raise TravelConflictError(str(exc)) from exc
@@ -98,16 +98,16 @@ class TravelFeature:
                 replayed=True,
                 altitude_unit=self._world.altitude_unit,
             )
-        for user_id in participants:
+        for game_user_id in participants:
             guard = await self._player_state.authorize(
-                user_id, "自主空闲或休息且可行动"
+                game_user_id, "自主空闲或休息且可行动"
             )
             if not guard.allowed:
-                profile = participant_profiles.get(user_id)
+                profile = participant_profiles.get(game_user_id)
                 raise TravelQueryError(
-                    f"{profile.name if profile else '有参与用户'}当前不能行路：{guard.reason}"
+                    f"{profile .name if profile else '有参与用户'}当前不能行路：{guard .reason }"
                 )
-        current = await self._location.current(request.user_id)
+        current = await self._location.current(request.game_user_id)
         if current.space_type != "地表":
             raise TravelQueryError("当前身处特殊空间，不能直接行路")
         try:
@@ -126,7 +126,7 @@ class TravelFeature:
         try:
             moved = await self._location.move_many(
                 GroupLocationMoveCommand(
-                    owner_user_id=request.user_id,
+                    owner_user_id=request.game_user_id,
                     request_id=request.request_id,
                     participant_user_ids=participants,
                     expected_origin_xy=current.xy,

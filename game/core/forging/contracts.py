@@ -95,7 +95,7 @@ class ForgingAssessment:
 
 @dataclass(frozen=True)
 class ForgingPreview:
-    user_id: str
+    game_user_id: str
     location_name: str
     facility: CraftFacility | None
     law: ForgingLaw
@@ -116,7 +116,7 @@ class ForgingLawEntry:
 
 @dataclass(frozen=True)
 class ForgingOverview:
-    user_id: str
+    game_user_id: str
     location_name: str
     facility: CraftFacility | None
     stage_counts: tuple[tuple[str, int], ...]
@@ -124,7 +124,7 @@ class ForgingOverview:
 
 @dataclass(frozen=True)
 class ForgingLawList:
-    user_id: str
+    game_user_id: str
     location_name: str
     facility: CraftFacility | None
     stage: str

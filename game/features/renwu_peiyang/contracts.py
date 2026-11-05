@@ -18,7 +18,7 @@ class CharacterCultivationConflictError(RuntimeError):
 
 @dataclass(frozen=True)
 class CharacterEquipRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     category: str
     content: str
@@ -38,14 +38,14 @@ class CharacterUseTarget:
 
 @dataclass(frozen=True)
 class CharacterBreakthroughRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     medicine: str
 
 
 @dataclass(frozen=True)
 class CharacterLawRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     law: str
     slot: int
@@ -95,8 +95,6 @@ class CharacterLawResult:
     law_name: str
     slot: int
     replayed: bool
-
-
 
 
 @dataclass(frozen=True)

@@ -27,28 +27,33 @@ from typing import Any
         "help": {
             "category": "修行",
             "summary": "消耗对应突破丹为人物突破境界",
-            "usage": ("突破 小还丹", "突破 丹药编号或名称",),
+            "usage": (
+                "突破 小还丹",
+                "突破 丹药编号或名称",
+            ),
             "side_effect": "消耗纳戒中最低品级的一枚对应突破丹；须当前境界已满级且该境界还没突破过",
             "order": 32,
         },
     },
 )
-async def breakthrough_character(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def breakthrough_character(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.renwu_peiyang
     try:
         result = await feature.breakthrough(
             CharacterBreakthroughRequest(
-                user_id, message_context.request_id, message.strip()
+                game_user_id, message_context.request_id, message.strip()
             )
         )
         await send_game_reply(
             reply.breakthrough(feature, result),
-            title=f"突破 {result.medicine_name}",
+            title=f"突破 {result .medicine_name }",
         )
     except (CharacterCultivationFeatureError, CharacterCultivationConflictError) as exc:
         # 名字写错时别让人猜：把本境界的候选丹一并端出来（算不出来就照旧只报错）。
         try:
-            offer = await feature.breakthrough_offer(user_id)
+            offer = await feature.breakthrough_offer(game_user_id)
         except (CharacterCultivationFeatureError, CharacterCultivationConflictError):
             offer = None
         await send_game_reply(
@@ -72,7 +77,7 @@ async def breakthrough_character(user_id: str, message: str, message_context: Me
     },
 )
 async def equip_weapon(
-    user_id: str,
+    game_user_id: str,
     message: str,
     message_context: MessageContext,
     manager: Any,
@@ -80,9 +85,9 @@ async def equip_weapon(
     services = current_game_services()
     character = services.core.character
     try:
-        instances = await character.weapon_instances(user_id)
+        instances = await character.weapon_instances(game_user_id)
         snapshot = await services.core.database.get(
-            StateAddress(user_id, "weapon", "main")
+            StateAddress(game_user_id, "weapon", "main")
         )
         equipped = "" if snapshot is None else str(snapshot.value.get("装备") or "")
         token = message.strip()
@@ -94,9 +99,9 @@ async def equip_weapon(
                 uid = str(row.get("唯一编号") or "")
                 mark = " 当前" if uid == equipped else ""
                 builder.line(
-                    f"{name}（{content_id}） {row.get('器阶')} "
-                    f"等级{row.get('等级')}{mark}",
-                    f"装备武器 {uid}" if uid != equipped else "",
+                    f"{name }（{content_id }） {row .get ('器阶')} "
+                    f"等级{row .get ('等级')}{mark }",
+                    f"装备武器 {uid }" if uid != equipped else "",
                 )
             if not instances:
                 builder.line("没有武器实例。")
@@ -105,20 +110,21 @@ async def equip_weapon(
         matches = [
             row
             for row in instances
-            if token in {
+            if token
+            in {
                 str(row.get("唯一编号") or ""),
                 str(row.get("编号") or ""),
                 str(row.get("名称") or ""),
             }
         ]
         if len(matches) != 1:
-            raise CharacterStateError(f"没有唯一匹配的武器：{token}")
+            raise CharacterStateError(f"没有唯一匹配的武器：{token }")
         chosen = matches[0]
         uid = str(chosen.get("唯一编号") or "")
-        mutation = await character.plan_weapon_equip(user_id, weapon_uid=uid)
+        mutation = await character.plan_weapon_equip(game_user_id, weapon_uid=uid)
         await services.core.database.commit(
             TransactionCommand(
-                user_id,
+                game_user_id,
                 message_context.request_id,
                 "装备武器",
                 (mutation,),
@@ -128,7 +134,7 @@ async def equip_weapon(
         builder = M.document().section("武器", icon="game.dagger")
         builder.line(
             M.status("已装备", tone="positive"),
-            f"{chosen.get('名称')}（{chosen.get('编号')}）",
+            f"{chosen .get ('名称')}（{chosen .get ('编号')}）",
         )
         await send_game_reply(builder, title="装备武器")
     except (CharacterStateError, StateConflictError) as exc:
@@ -152,7 +158,7 @@ async def equip_weapon(
     },
 )
 async def gift_weapon(
-    user_id: str,
+    game_user_id: str,
     message: str,
     message_context: MessageContext,
     manager: Any,
@@ -166,27 +172,28 @@ async def gift_weapon(
         target_name, token = parts
         target_id = await character.find_by_name(target_name)
         if target_id is None:
-            raise CharacterStateError(f"找不到玩家：{target_name}")
-        instances = await character.weapon_instances(user_id)
+            raise CharacterStateError(f"找不到玩家：{target_name }")
+        instances = await character.weapon_instances(game_user_id)
         matches = [
             row
             for row in instances
-            if token in {
+            if token
+            in {
                 str(row.get("唯一编号") or ""),
                 str(row.get("编号") or ""),
                 str(row.get("名称") or ""),
             }
         ]
         if len(matches) != 1:
-            raise CharacterStateError(f"没有唯一匹配的武器：{token}")
+            raise CharacterStateError(f"没有唯一匹配的武器：{token }")
         chosen = matches[0]
         uid = str(chosen.get("唯一编号") or "")
         left, right = await character.plan_weapon_transfer(
-            user_id, target_id, weapon_uid=uid
+            game_user_id, target_id, weapon_uid=uid
         )
         await services.core.database.commit(
             TransactionCommand(
-                user_id,
+                game_user_id,
                 message_context.request_id,
                 "赠送武器",
                 (left, right),
@@ -196,7 +203,7 @@ async def gift_weapon(
         builder = M.document().section("武器", icon="game.dagger")
         builder.line(
             M.status("已转赠", tone="positive"),
-            f"{chosen.get('名称')}（{chosen.get('编号')}） → {target_name}",
+            f"{chosen .get ('名称')}（{chosen .get ('编号')}） → {target_name }",
         )
         await send_game_reply(builder, title="赠送武器")
     except (CharacterStateError, StateConflictError) as exc:

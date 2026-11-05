@@ -1,4 +1,5 @@
 """炼器：总览、只读目录与直接开炉。"""
+
 from __future__ import annotations
 
 from typing import Any
@@ -11,8 +12,11 @@ from ...reply_composer import send_game_reply
 from launch.adapter import MessageContext
 from . import reply
 
+
 def _error(feature: Any, message: str) -> object:
-    return reply.error(feature.copy(), message, feature.format_actions(), command="炼器")
+    return reply.error(
+        feature.copy(), message, feature.format_actions(), command="炼器"
+    )
 
 
 def _render(feature: Any, entry: Any) -> object:
@@ -59,15 +63,19 @@ def _render(feature: Any, entry: Any) -> object:
         },
     },
 )
-async def forging_root(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def forging_root(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.lianqi
     try:
         entry = await feature.enter_direct(
-            user_id, message_context.request_id, message
+            game_user_id, message_context.request_id, message
         )
         result = getattr(entry, "result", None)
-        preview = result.preview if result is not None else getattr(entry, "preview", None)
-        title = f"炼器 {preview.law.name}" if preview is not None else "炼器"
+        preview = (
+            result.preview if result is not None else getattr(entry, "preview", None)
+        )
+        title = f"炼器 {preview .law .name }" if preview is not None else "炼器"
         await send_game_reply(_render(feature, entry), title=title)
     except ValueError as exc:
         await send_game_reply(_error(feature, str(exc)), title="炼器")
@@ -89,10 +97,10 @@ async def forging_root(user_id: str, message: str, message_context: MessageConte
         },
     },
 )
-async def forging_catalog(user_id: str, message: str, manager: Any) -> None:
+async def forging_catalog(game_user_id: str, message: str, manager: Any) -> None:
     feature = current_game_services().features.lianqi
     try:
-        entry = await feature.enter_catalog(user_id, message)
+        entry = await feature.enter_catalog(game_user_id, message)
         await send_game_reply(_render(feature, entry), title="炼器目录")
     except ValueError as exc:
         await send_game_reply(_error(feature, str(exc)), title="炼器目录")

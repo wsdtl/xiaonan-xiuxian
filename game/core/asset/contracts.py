@@ -59,7 +59,7 @@ class AssetSortRules:
 
 @dataclass(frozen=True)
 class AssetSnapshot:
-    user_id: str
+    game_user_id: str
     categories: tuple[AssetCategory, ...]
     entries: tuple[AssetEntry, ...]
     page_limit: int

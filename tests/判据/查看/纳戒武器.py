@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：武器只存在于人物状态，纳戒完全看不到。
 """
+
 import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
@@ -16,26 +17,26 @@ ALWAYS = False
 
 
 def test_najie_lists_weapon(services) -> None:
-    user_id = "najie-weapon"
+    game_user_id = "najie-weapon"
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, "create-najie", "纳戒甲", "男", (15, 17), "")
+            CharacterCreateCommand(
+                game_user_id, "create-najie", "纳戒甲", "男", (15, 17), ""
+            )
         )
     )
-    home = asyncio.run(services.features.najie.home(user_id))
+    home = asyncio.run(services.features.najie.home(game_user_id))
     assert "武器" in {category.name for category in home.categories}
-    page = asyncio.run(services.features.najie.page(user_id, "武器", "武器", 1))
+    page = asyncio.run(services.features.najie.page(game_user_id, "武器", "武器", 1))
     assert len(page.entries) == 1
     assert page.entries[0].name == "赤手空拳"
     assert page.entries[0].equipped_slots == ("装备",)
     assert page.entries[0].stage == "凡器"
     assert page.entries[0].level == 1
     assert page.entries[0].instance_id
-    asset = asyncio.run(services.core.asset.snapshot(user_id))
+    asset = asyncio.run(services.core.asset.snapshot(game_user_id))
     assert "武器" in {category.name for category in asset.categories}
-    weapon_entries = tuple(
-        entry for entry in asset.entries if entry.category == "武器"
-    )
+    weapon_entries = tuple(entry for entry in asset.entries if entry.category == "武器")
     assert len(weapon_entries) == 1
     assert weapon_entries[0].instance_key == page.entries[0].instance_id
     assert weapon_entries[0].level == 1

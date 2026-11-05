@@ -1,4 +1,5 @@
 """道侣使用端口的组合根适配：只接服丹与道侣培养两个 feature。"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -14,17 +15,17 @@ class DaolvUsePorts:
     daolv_peiyang: Any
 
     async def medicine(
-        self, user_id: str, request_id: str, medicine: str, grade: str
+        self, game_user_id: str, request_id: str, medicine: str, grade: str
     ) -> object:
         return await self.fudan.use(
-            MedicineUseRequest(user_id, request_id, "道侣", medicine, grade)
+            MedicineUseRequest(game_user_id, request_id, "道侣", medicine, grade)
         )
 
     async def law(
-        self, user_id: str, request_id: str, law: str, slot: int
+        self, game_user_id: str, request_id: str, law: str, slot: int
     ) -> object:
         return await self.daolv_peiyang.forge_law(
-            CompanionLawRequest(user_id, request_id, law, slot)
+            CompanionLawRequest(game_user_id, request_id, law, slot)
         )
 
 

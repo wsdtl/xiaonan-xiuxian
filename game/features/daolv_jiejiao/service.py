@@ -19,7 +19,12 @@ from game.core.item_catalog import (
     ItemNotFoundError,
 )
 
-from game.core.asset import AssetGrade, AssetService, InventoryAdjustment, InventoryChangeError
+from game.core.asset import (
+    AssetGrade,
+    AssetService,
+    InventoryAdjustment,
+    InventoryChangeError,
+)
 
 import random
 from datetime import datetime
@@ -109,7 +114,7 @@ class CompanionInteractionFeature:
             (self._innate_treasure.status().initialized, "先天灵宝核心"),
         ):
             if not status:
-                raise RuntimeError(f"{label}必须先于道侣结交玩法启动")
+                raise RuntimeError(f"{label }必须先于道侣结交玩法启动")
         self._copy, self._buttons = load_companion_presentation(
             self._data.dataset("道侣展示")
         )
@@ -122,15 +127,15 @@ class CompanionInteractionFeature:
         return self._copy
 
     async def converse_from_text(
-        self, user_id: str, raw_message: str
+        self, game_user_id: str, raw_message: str
     ) -> CompanionConversation:
         query = str(raw_message or "").strip()
         if not query:
             raise CompanionQueryError(self._command_text("交谈格式"))
-        return await self.converse(user_id, query)
+        return await self.converse(game_user_id, query)
 
     async def gift_from_text(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> CompanionGiftResult:
         parts = str(raw_message or "").split()
         if len(parts) < 2 or len(parts) > 4:
@@ -163,46 +168,44 @@ class CompanionInteractionFeature:
             raise CompanionQueryError(self._command_text("赠礼数量"))
         return await self.gift(
             CompanionGiftRequest(
-                user_id, request_id, companion, item, grade, quantity
+                game_user_id, request_id, companion, item, grade, quantity
             )
         )
 
     async def invite_from_text(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> CompanionInvitationResult:
         query = str(raw_message or "").strip()
         if not query:
             raise CompanionQueryError(self._command_text("邀约格式"))
         return await self.invite(
-            CompanionInvitationRequest(user_id, request_id, query)
+            CompanionInvitationRequest(game_user_id, request_id, query)
         )
 
     async def farewell_from_text(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> CompanionFarewellResult:
         query = str(raw_message or "").strip()
         if not query:
             raise CompanionQueryError(self._command_text("暂别格式"))
         return await self.farewell(
-            CompanionFarewellRequest(user_id, request_id, query)
+            CompanionFarewellRequest(game_user_id, request_id, query)
         )
 
     def _command_text(self, key: str) -> str:
         return str(self.copy().text["命令"].get(key, "写法"))
 
-    async def inspect(self, user_id: str, companion: str) -> CompanionView:
+    async def inspect(self, game_user_id: str, companion: str) -> CompanionView:
         self._require_initialized()
         definition = self._resolve_companion(companion)
-        return await self._view(
-            user_id, definition.companion_id
-        )
+        return await self._view(game_user_id, definition.companion_id)
 
-    async def converse(self, user_id: str, companion: str) -> CompanionConversation:
+    async def converse(
+        self, game_user_id: str, companion: str
+    ) -> CompanionConversation:
         self._require_initialized()
         definition = self._resolve_companion(companion)
-        view = await self._view(
-            user_id, definition.companion_id
-        )
+        view = await self._view(game_user_id, definition.companion_id)
         return CompanionConversation(view, self._choice(definition.dialogue.daily))
 
     def _reward_detail(self, item_id: str) -> ItemDetail:
@@ -228,7 +231,7 @@ class CompanionInteractionFeature:
         self._require_initialized()
         definition = self._resolve_companion(request.companion)
         view = await self._view(
-            request.user_id,
+            request.game_user_id,
             definition.companion_id,
         )
         item = self._resolve_item(request.item)
@@ -260,7 +263,7 @@ class CompanionInteractionFeature:
         if isinstance(request.quantity, bool) or request.quantity < 1:
             raise CompanionQueryError("赠礼数量必须是正整数")
         grade = await self._gift_grade(
-            request.user_id,
+            request.game_user_id,
             item.item_id,
             request.grade,
         )
@@ -278,7 +281,7 @@ class CompanionInteractionFeature:
         activation: InnateTreasureActivation | None = None
         if preference == "偏爱":
             treasure_effect = await self._innate_treasure.effect(
-                request.user_id, "道侣赠礼"
+                request.game_user_id, "道侣赠礼"
             )
             if treasure_effect is not None:
                 treasure, effect = treasure_effect
@@ -292,7 +295,7 @@ class CompanionInteractionFeature:
                         treasure.treasure_id,
                         treasure.name,
                         treasure.authority,
-                        f"偏爱好感 {before_treasure} → {affection_gain}",
+                        f"偏爱好感 {before_treasure } → {affection_gain }",
                     )
         base_affection = (
             self._companion.rules().base_affection_per_item * request.quantity
@@ -300,7 +303,7 @@ class CompanionInteractionFeature:
         occurred_at = _now()
         try:
             relation_plan = await self._companion.plan_gift(
-                request.user_id,
+                request.game_user_id,
                 definition.companion_id,
                 item_id=item.item_id,
                 grade_id=grade.grade_id,
@@ -330,12 +333,12 @@ class CompanionInteractionFeature:
             )
         try:
             inventory_plan = await self._asset.plan_inventory_changes(
-                request.user_id,
+                request.game_user_id,
                 adjustments,
             )
             receipt = await self._database.commit(
                 TransactionCommand(
-                    request.user_id,
+                    request.game_user_id,
                     request.request_id,
                     "道侣赠礼",
                     inventory_plan.operations + (relation_plan.operation,),
@@ -354,7 +357,7 @@ class CompanionInteractionFeature:
             raise CompanionConflictError(str(exc)) from exc
         except IdempotencyConflictError:
             current = await self._view(
-                request.user_id,
+                request.game_user_id,
                 definition.companion_id,
             )
             return CompanionGiftResult(
@@ -378,7 +381,7 @@ class CompanionInteractionFeature:
                 activation,
             )
         current = await self._view(
-            request.user_id,
+            request.game_user_id,
             definition.companion_id,
         )
         return CompanionGiftResult(
@@ -405,8 +408,8 @@ class CompanionInteractionFeature:
     def _gift_dialogue(self, definition: CompanionDefinition, preference: str) -> str:
         if preference == "偏爱":
             return self._choice(definition.dialogue.accept_gift)
-        return self.copy().text["赠礼"]["合意话语"].format_map(
-            {"名称": definition.name}
+        return (
+            self.copy().text["赠礼"]["合意话语"].format_map({"名称": definition.name})
         )
 
     async def invite(
@@ -414,11 +417,11 @@ class CompanionInteractionFeature:
     ) -> CompanionInvitationResult:
         self._require_initialized()
         definition = self._resolve_companion(request.companion)
-        await self._ensure_accessible(request.user_id, definition.companion_id)
-        profile = await self._character.profile(request.user_id)
+        await self._ensure_accessible(request.game_user_id, definition.companion_id)
+        profile = await self._character.profile(request.game_user_id)
         try:
             plan = await self._companion.plan_invitation(
-                request.user_id,
+                request.game_user_id,
                 definition.companion_id,
                 player_gender=profile.gender,
                 occurred_at=_now(),
@@ -427,7 +430,7 @@ class CompanionInteractionFeature:
             raise CompanionQueryError(str(exc)) from exc
         if plan.already_active:
             view = await self._view(
-                request.user_id,
+                request.game_user_id,
                 definition.companion_id,
             )
             return CompanionInvitationResult(
@@ -441,7 +444,7 @@ class CompanionInteractionFeature:
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    request.user_id,
+                    request.game_user_id,
                     request.request_id,
                     "邀约道侣",
                     plan.operations,
@@ -451,7 +454,7 @@ class CompanionInteractionFeature:
         except StateConflictError as exc:
             raise CompanionConflictError(str(exc)) from exc
         view = await self._view(
-            request.user_id,
+            request.game_user_id,
             definition.companion_id,
         )
         return CompanionInvitationResult(
@@ -470,12 +473,12 @@ class CompanionInteractionFeature:
         definition = self._resolve_companion(request.companion)
         try:
             plan = await self._companion.plan_farewell(
-                request.user_id,
+                request.game_user_id,
                 definition.companion_id,
             )
             receipt = await self._database.commit(
                 TransactionCommand(
-                    request.user_id,
+                    request.game_user_id,
                     request.request_id,
                     "暂别道侣",
                     (plan.operation,),
@@ -514,11 +517,8 @@ class CompanionInteractionFeature:
 
         self._require_initialized()
         return tuple(
-            render_action(button, "")
-            for button in self._buttons
-            if button.page == page
+            render_action(button, "") for button in self._buttons if button.page == page
         )
-
 
     def farewell_actions(self, companion_id: str) -> tuple[CompanionAction, ...]:
         self._require_initialized()
@@ -531,20 +531,19 @@ class CompanionInteractionFeature:
 
     async def _view(
         self,
-        user_id: str,
+        game_user_id: str,
         companion_id: str,
     ) -> CompanionView:
         definition = self._companion.definition(companion_id)
-        await self._ensure_accessible(user_id, definition.companion_id)
-        relation = await self._companion.relation(user_id, definition.companion_id)
-        active = await self._companion.active(user_id)
-        profile = await self._character.profile(user_id)
+        await self._ensure_accessible(game_user_id, definition.companion_id)
+        relation = await self._companion.relation(game_user_id, definition.companion_id)
+        active = await self._companion.active(game_user_id)
+        profile = await self._character.profile(game_user_id)
         first_gender_allowed = (
             bool(relation.first_invited_at) or profile.gender != definition.gender
         )
         can_invite = (
-relation.current_affection
-            >= self._companion.rules().invitation_affection
+            relation.current_affection >= self._companion.rules().invitation_affection
             and active is None
             and first_gender_allowed
         )
@@ -560,13 +559,13 @@ relation.current_affection
             can_invite,
         )
 
-    async def roster(self, user_id: str) -> tuple[CompanionRosterView, ...]:
+    async def roster(self, game_user_id: str) -> tuple[CompanionRosterView, ...]:
         """当前同行与已邀约道侣的只读列表；不要求玩家站在对方地点。"""
 
-        entries = await self._companion.invited(user_id)
-        active = await self._companion.active(user_id)
-        profile = await self._character.profile(user_id)
-        current = await self._location.current(user_id)
+        entries = await self._companion.invited(game_user_id)
+        active = await self._companion.active(game_user_id)
+        profile = await self._character.profile(game_user_id)
+        current = await self._location.current(game_user_id)
         place = self._world.locate(LocationQuery(xy=current.xy))
         invitation = self._companion.rules().invitation_affection
         views: list[CompanionRosterView] = []
@@ -574,14 +573,13 @@ relation.current_affection
             definition = entry.definition
             relation = entry.relation
             first_gender_allowed = (
-                bool(relation.first_invited_at)
-                or profile.gender != definition.gender
+                bool(relation.first_invited_at) or profile.gender != definition.gender
             )
             at_location = (
                 entry.is_active or place.location_name == definition.location_name
             )
             can_invite = (
-relation.current_affection >= invitation
+                relation.current_affection >= invitation
                 and active is None
                 and first_gender_allowed
                 and at_location
@@ -599,30 +597,32 @@ relation.current_affection >= invitation
             )
         return tuple(views)
 
-    async def _ensure_accessible(self, user_id: str, companion_id: str) -> None:
+    async def _ensure_accessible(self, game_user_id: str, companion_id: str) -> None:
         definition = self._companion.definition(companion_id)
-        active = await self._companion.active(user_id)
+        active = await self._companion.active(game_user_id)
         if active is not None and active.companion_id == companion_id:
             return
-        current = await self._location.current(user_id)
+        current = await self._location.current(game_user_id)
         location = self._world.locate(LocationQuery(xy=current.xy))
         if location.location_name != definition.location_name:
             raise CompanionAccessError(
-                f"{definition.name}如今不在此处；可前往{definition.location_name}寻访"
+                f"{definition .name }如今不在此处；可前往{definition .location_name }寻访"
             )
 
-    async def _gift_grade(self, user_id: str, item_id: str, query: str) -> AssetGrade:
+    async def _gift_grade(
+        self, game_user_id: str, item_id: str, query: str
+    ) -> AssetGrade:
         if str(query or "").strip():
             try:
                 return self._asset.grade(query)
             except InventoryChangeError as exc:
                 raise CompanionQueryError(str(exc)) from exc
-        stacks = await self._asset.inventory_stacks(user_id, item_id)
+        stacks = await self._asset.inventory_stacks(game_user_id, item_id)
         if not stacks:
             raise CompanionQueryError("纳戒中没有这株灵植")
         if len(stacks) > 1:
             choices = "、".join(stack.grade.name for stack in stacks)
-            raise CompanionQueryError(f"这株灵植有多个品级，请明确指定：{choices}")
+            raise CompanionQueryError(f"这株灵植有多个品级，请明确指定：{choices }")
         return stacks[0].grade
 
     def _resolve_companion(self, value: str) -> CompanionDefinition:
@@ -636,9 +636,11 @@ relation.current_affection >= invitation
             return self._item_catalog.inspect(value)
         except ItemNameAmbiguousError as exc:
             choices = "、".join(
-                f"{item.name}({item.item_id})" for item in exc.candidates
+                f"{item .name }({item .item_id })" for item in exc.candidates
             )
-            raise CompanionQueryError(f"物品名称不唯一，请使用编号：{choices}") from exc
+            raise CompanionQueryError(
+                f"物品名称不唯一，请使用编号：{choices }"
+            ) from exc
         except ItemNotFoundError as exc:
             raise CompanionQueryError(str(exc)) from exc
 

@@ -33,7 +33,9 @@ from . import reply
         },
     },
 )
-async def start(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def start(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     action = str(message or "").strip()
     handler = {
         "接受": _accept,
@@ -41,22 +43,22 @@ async def start(user_id: str, message: str, message_context: MessageContext, man
         "撤回": _withdraw,
     }.get(action)
     if handler is not None:
-        await handler(user_id, message_context, manager)
+        await handler(game_user_id, message_context, manager)
         return
     feature = current_game_services().features.qiecuo
     try:
-        target = await feature.resolve_target(user_id, action)
+        target = await feature.resolve_target(game_user_id, action)
         target_name = await feature.target_name(target)
         value = await feature.start(
-            DuelStartCommand(user_id, target, message_context.request_id)
+            DuelStartCommand(game_user_id, target, message_context.request_id)
         )
         target_leader_name = await feature.target_name(value.target_leader_user_id)
-        challenger_name = await feature.target_name(user_id)
+        challenger_name = await feature.target_name(game_user_id)
         await send_game_reply(
             reply.challenge(
                 feature, value, target_name, target_leader_name, challenger_name
             ),
-            title=f"切磋 {target_name}",
+            title=f"切磋 {target_name }",
         )
     except (DuelError, ValueError) as exc:
         await send_game_reply(
@@ -65,30 +67,38 @@ async def start(user_id: str, message: str, message_context: MessageContext, man
         )
 
 
-async def _accept(user_id: str, message_context: MessageContext, manager: Any) -> None:
+async def _accept(
+    game_user_id: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.qiecuo
     try:
-        value = await feature.accept(user_id, message_context.request_id)
+        value = await feature.accept(game_user_id, message_context.request_id)
         challenger_name = await feature.target_name(value.user_participants[0])
         target_name = await feature.target_name(value.target_participants[0])
-        await send_game_reply(reply.result(feature, value, challenger_name, target_name))
+        await send_game_reply(
+            reply.result(feature, value, challenger_name, target_name)
+        )
     except (DuelError, ValueError) as exc:
         await send_game_reply(reply.error(feature, str(exc), feature.format_actions()))
 
 
-async def _reject(user_id: str, message_context: MessageContext, manager: Any) -> None:
+async def _reject(
+    game_user_id: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.qiecuo
     try:
-        await feature.reject(user_id, message_context.request_id)
+        await feature.reject(game_user_id, message_context.request_id)
         await send_game_reply(reply.rejected(feature))
     except (DuelError, ValueError) as exc:
         await send_game_reply(reply.error(feature, str(exc), feature.format_actions()))
 
 
-async def _withdraw(user_id: str, message_context: MessageContext, manager: Any) -> None:
+async def _withdraw(
+    game_user_id: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.qiecuo
     try:
-        value = await feature.withdraw(user_id, message_context.request_id)
+        value = await feature.withdraw(game_user_id, message_context.request_id)
         target_name = await feature.target_name(value.target_user_id)
         await send_game_reply(reply.withdrawn(feature, target_name))
     except (DuelError, ValueError) as exc:

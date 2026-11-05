@@ -30,24 +30,22 @@ from typing import Any
         },
     },
 )
-async def inspect_entity(user_id: str, message: str, manager: Any) -> None:
+async def inspect_entity(game_user_id: str, message: str, manager: Any) -> None:
     query = " ".join(str(message or "").split())
     if not query:
         await send_game_reply(reply.missing_query())
         return
 
     chakan = current_game_services().features.chakan_juese
-    own_name = await chakan.own_name(user_id)
+    own_name = await chakan.own_name(game_user_id)
     if own_name and query == own_name:
         try:
-            overview = await chakan.inspect(user_id)
+            overview = await chakan.inspect(game_user_id)
         except CharacterOverviewError:
-            await send_game_reply(
-                reply.overview_error(), title=f"查看 {own_name}"
-            )
+            await send_game_reply(reply.overview_error(), title=f"查看 {own_name }")
             return
         xuemai = current_game_services().features.xuemai
-        dna = await xuemai.dna(user_id)
+        dna = await xuemai.dna(game_user_id)
         await send_game_reply(
             reply.overview(
                 overview,
@@ -55,11 +53,11 @@ async def inspect_entity(user_id: str, message: str, manager: Any) -> None:
                 dna=dna,
                 bloodlines=xuemai.bloodlines(dna),
             ),
-            title=f"查看 {own_name}",
+            title=f"查看 {own_name }",
         )
         return
 
-    #: 敌人走 30 段专属分派：它们是命名实体池，不在 item_catalog 的编号索引里。
+        #: 敌人走 30 段专属分派：它们是命名实体池，不在 item_catalog 的编号索引里。
     if query in current_game_services().features.chakan_wupin.enemy_identifiers():
         feature = current_game_services().features.chakan_wupin
         detail = feature.inspect_enemy(query)
@@ -75,15 +73,17 @@ async def inspect_entity(user_id: str, message: str, manager: Any) -> None:
         )
         await send_game_reply(
             reply.inspection(result, public_url("baike")),
-            title=f"查看 {detail.name}" if detail else None,
+            title=f"查看 {detail .name }" if detail else None,
         )
         return
-    #: 已结交的道侣可以按编号或姓名进完整个人页；没有实例就继续走静态实体。
+        #: 已结交的道侣可以按编号或姓名进完整个人页；没有实例就继续走静态实体。
     weizhi = current_game_services().features.weizhi
-    if await _send_companion_page(user_id, query, weizhi):
+    if await _send_companion_page(game_user_id, query, weizhi):
         return
 
-    result = await current_game_services().features.chakan_wupin.inspect(query, user_id)
+    result = await current_game_services().features.chakan_wupin.inspect(
+        query, game_user_id
+    )
     actions: tuple[Any, ...] = ()
     detail = result.detail
     if detail is not None and detail.section == "道侣":
@@ -92,37 +92,38 @@ async def inspect_entity(user_id: str, message: str, manager: Any) -> None:
         # 不能让它把查看整条命令弄成报错。
         companions = current_game_services().features.daolv_jiejiao
         try:
-            view = await companions.inspect(user_id, detail.item_id)
+            view = await companions.inspect(game_user_id, detail.item_id)
         except CompanionAccessError:
             view = None
         if view is not None:
             actions = companions.actions("查看", view)
-        #: 已经结交的道侣：名字/编号都能进完整个人页；未结交仍是静态模板。
-        if await _send_companion_page(user_id, detail.item_id, weizhi):
+            #: 已经结交的道侣：名字/编号都能进完整个人页；未结交仍是静态模板。
+        if await _send_companion_page(game_user_id, detail.item_id, weizhi):
             return
-    #: 静态数据实体（物品/功法/道侣模板/敌人）优先于动态在场者，认不出才当"附近的人"。
+            #: 静态数据实体（物品/功法/道侣模板/敌人）优先于动态在场者，认不出才当"附近的人"。
     if result.detail is None:
-        person = await weizhi.inspect_cultivator(user_id, query)
+        person = await weizhi.inspect_cultivator(game_user_id, query)
         if person is not None:
             await send_game_reply(
                 reply.cultivator(
                     weizhi.copy(), person, weizhi.nearby_cultivator_actions(1, False)
                 ),
-                title=f"查看 {person.name}",
+                title=f"查看 {person .name }",
             )
             return
     await send_game_reply(
         reply.inspection(result, public_url("baike"), actions),
-        title=f"查看 {detail.name}" if detail is not None else None,
+        title=f"查看 {detail .name }" if detail is not None else None,
     )
 
 
-async def _send_companion_page(user_id: str, companion_id: str, weizhi: Any) -> bool:
+async def _send_companion_page(
+    game_user_id: str, companion_id: str, weizhi: Any
+) -> bool:
     """已结交道侣的完整个人页；没有实例就退回静态模板。"""
 
     del weizhi
-    return await send_companion_page(user_id, companion_id)
-
+    return await send_companion_page(game_user_id, companion_id)
 
 
 __all__ = ["router"]

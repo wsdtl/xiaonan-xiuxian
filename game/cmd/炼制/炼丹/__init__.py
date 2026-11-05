@@ -1,4 +1,5 @@
 """炼丹：总览、只读目录与直接炼制。"""
+
 from __future__ import annotations
 
 from typing import Any
@@ -12,8 +13,11 @@ from ...reply_composer import send_game_reply
 from launch.adapter import MessageContext
 from . import reply
 
+
 def _error(feature: Any, message: str) -> object:
-    return reply.error(feature.copy(), message, feature.format_actions(), command="炼丹")
+    return reply.error(
+        feature.copy(), message, feature.format_actions(), command="炼丹"
+    )
 
 
 def _render(feature: Any, entry: Any) -> object:
@@ -56,17 +60,19 @@ def _render(feature: Any, entry: Any) -> object:
     },
 )
 async def alchemy_root(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
 ) -> None:
     feature = current_game_services().features.liandan
     try:
         entry = await feature.enter_direct(
-            user_id, message_context.request_id, message
+            game_user_id, message_context.request_id, message
         )
         result = getattr(entry, "result", None)
-        preview = result.preview if result is not None else getattr(entry, "preview", None)
+        preview = (
+            result.preview if result is not None else getattr(entry, "preview", None)
+        )
         title = (
-            f"炼丹 {preview.medicine_grade_name}{preview.recipe.medicine_name}"
+            f"炼丹 {preview .medicine_grade_name }{preview .recipe .medicine_name }"
             if preview is not None
             else "炼丹"
         )
@@ -98,10 +104,10 @@ async def alchemy_root(
         },
     },
 )
-async def alchemy_catalog(user_id: str, message: str, manager: Any) -> None:
+async def alchemy_catalog(game_user_id: str, message: str, manager: Any) -> None:
     feature = current_game_services().features.liandan
     try:
-        entry = await feature.enter_catalog(user_id, message)
+        entry = await feature.enter_catalog(game_user_id, message)
         await send_game_reply(_render(feature, entry), title="炼丹目录")
     except ItemRefError as exc:
         await send_game_reply(_error(feature, str(exc)), title="炼丹目录")

@@ -123,7 +123,9 @@ class SectWarService:
             raise RuntimeError("异步玩法生命周期核心必须先于宗门战核心启动")
         if not self._injury.status().initialized:
             raise RuntimeError("长期伤势核心必须先于宗门战核心启动")
-        rule = _mapping(self._data.dataset("宗门战对局规则").get("宗门战"), "宗门战.json")
+        rule = _mapping(
+            self._data.dataset("宗门战对局规则").get("宗门战"), "宗门战.json"
+        )
         battle = _mapping(rule.get("战斗"), "宗门战.战斗")
         participants = _mapping(rule.get("参战"), "宗门战.参战")
         challenge = _mapping(rule.get("约战"), "宗门战.约战")
@@ -152,16 +154,18 @@ class SectWarService:
         return SectWarStatus(self._initialized, self._seconds, self._maximum)
 
     async def challenge(
-        self, user_id: str, target_name: str, request_id: str
+        self, game_user_id: str, target_name: str, request_id: str
     ) -> SectWarView:
-        member = await self._leader_in_follow(user_id)
+        member = await self._leader_in_follow(game_user_id)
         target = await self._db.get_shared_entity_by_name("宗门", target_name.strip())
         if target is None or target.entity_id == member.sect_id:
             raise SectWarError("target_invalid")
-        # 战书列表整份读一次（每次三十几毫秒，见 `_current_record`）：先用它结过期战书，
-        # 再用同一份挑「有没有在打的」——原先这三步各读一遍。
+            # 战书列表整份读一次（每次三十几毫秒，见 `_current_record`）：先用它结过期战书，
+            # 再用同一份挑「有没有在打的」——原先这三步各读一遍。
         records = await self._db.list_shared_entities(ENTITY_TYPE)
-        if await self._expire_for_sects((member.sect_id, target.entity_id), user_id, records):
+        if await self._expire_for_sects(
+            (member.sect_id, target.entity_id), game_user_id, records
+        ):
             records = await self._db.list_shared_entities(ENTITY_TYPE)
         if self._has_active(records, member.sect_id) or self._has_active(
             records, target.entity_id
@@ -170,7 +174,7 @@ class SectWarService:
         war_id = uuid4().hex[:20]
         now = _now()
         value = {
-            "名称": f"宗门战-{war_id}",
+            "名称": f"宗门战-{war_id }",
             "宗门战编号": war_id,
             "状态": "待应战",
             "甲方": member.sect_id,
@@ -186,7 +190,7 @@ class SectWarService:
             "战报编号": "",
         }
         await self._commit(
-            user_id,
+            game_user_id,
             request_id,
             "发起宗门战",
             (SharedEntityMutation(ENTITY_TYPE, war_id, value, 0),),
@@ -194,13 +198,11 @@ class SectWarService:
         )
         return await self._view(value)
 
-    async def accept_and_start(
-        self, user_id: str, request_id: str
-    ) -> SectWarView:
+    async def accept_and_start(self, game_user_id: str, request_id: str) -> SectWarView:
         """接受即开战：预检、快照名单、先写日志、一次事务。"""
 
-        member = await self._leader_in_follow(user_id)
-        record = await self._current_record(member.sect_id, user_id)
+        member = await self._leader_in_follow(game_user_id)
+        record = await self._current_record(member.sect_id, game_user_id)
         value = dict(record.value)
         if value.get("状态") != "待应战" or value.get("乙方") != member.sect_id:
             raise SectWarError("cannot_accept")
@@ -226,11 +228,11 @@ class SectWarService:
         right_ids = tuple(defender_follow.member_user_ids)
         left_companions = 0
         right_companions = 0
-        for user_id in left_ids:
-            if await self._companion.active(user_id) is not None:
+        for game_user_id in left_ids:
+            if await self._companion.active(game_user_id) is not None:
                 left_companions += 1
-        for user_id in right_ids:
-            if await self._companion.active(user_id) is not None:
+        for game_user_id in right_ids:
+            if await self._companion.active(game_user_id) is not None:
                 right_companions += 1
         value["甲方成员"] = list(left_ids)
         value["乙方成员"] = list(right_ids)
@@ -255,7 +257,7 @@ class SectWarService:
                 )
                 operations.append(plan.mutation)
         return await self._fight(
-            user_id,
+            game_user_id,
             request_id,
             record,
             value,
@@ -264,29 +266,29 @@ class SectWarService:
             tuple(operations),
         )
 
-    async def reject(self, user_id: str, request_id: str) -> SectWarView:
-        member = await self._leader_in_follow(user_id)
-        record = await self._current_record(member.sect_id, user_id)
+    async def reject(self, game_user_id: str, request_id: str) -> SectWarView:
+        member = await self._leader_in_follow(game_user_id)
+        record = await self._current_record(member.sect_id, game_user_id)
         value = record.value
         if value.get("状态") != "待应战" or value.get("乙方") != member.sect_id:
             raise SectWarError("cannot_reject")
         return await self._terminate(
-            user_id, request_id, record, "已拒绝", "拒绝宗门战"
+            game_user_id, request_id, record, "已拒绝", "拒绝宗门战"
         )
 
-    async def withdraw(self, user_id: str, request_id: str) -> SectWarView:
-        member = await self._leader_in_follow(user_id)
-        record = await self._current_record(member.sect_id, user_id)
+    async def withdraw(self, game_user_id: str, request_id: str) -> SectWarView:
+        member = await self._leader_in_follow(game_user_id)
+        record = await self._current_record(member.sect_id, game_user_id)
         value = record.value
         if value.get("状态") != "待应战" or value.get("甲方") != member.sect_id:
             raise SectWarError("cannot_withdraw")
         return await self._terminate(
-            user_id, request_id, record, "已撤回", "撤回宗门战"
+            game_user_id, request_id, record, "已撤回", "撤回宗门战"
         )
 
     async def _fight(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         record: SharedEntityRecord,
         value: dict[str, object],
@@ -459,7 +461,7 @@ class SectWarService:
                 ),
             )
         await self._commit(
-            user_id,
+            game_user_id,
             request_id,
             "接受并开始宗门战",
             tuple(operations),
@@ -467,26 +469,26 @@ class SectWarService:
         )
         return await self._view(value)
 
-    async def current(self, user_id: str, request_id: str = "") -> SectWarView:
-        member = await self._member(user_id)
-        record = await self._current_record(member.sect_id, user_id)
+    async def current(self, game_user_id: str, request_id: str = "") -> SectWarView:
+        member = await self._member(game_user_id)
+        record = await self._current_record(member.sect_id, game_user_id)
         if record.value.get("状态") == "战斗中" and _now() >= _time(
             record.value.get("结束时间")
         ):
             return await self._settle(
-                user_id,
-                request_id or f"sect-war-settle:{record.entity_id}",
+                game_user_id,
+                request_id or f"sect-war-settle:{record .entity_id }",
                 record,
             )
         return await self._view(record.value)
 
     async def lifecycle(
-        self, user_id: str, *, now: datetime | None = None
+        self, game_user_id: str, *, now: datetime | None = None
     ) -> ActivityLifecycle:
         """从宗门战书恢复统一生命周期视图，不触发自动结算。"""
 
-        member = await self._member(user_id)
-        record = await self._current_record(member.sect_id, user_id)
+        member = await self._member(game_user_id)
+        record = await self._current_record(member.sect_id, game_user_id)
         value = record.value
         status = _text(value.get("状态"), "宗门战.状态")
         if status == "战斗中":
@@ -516,12 +518,12 @@ class SectWarService:
                     _time(value.get("完成时间")) if value.get("完成时间") else None
                 ),
             ),
-            user_id,
+            game_user_id,
             now=now or _now(),
         )
 
-    async def history(self, user_id: str, page: int = 1) -> SectWarHistoryPage:
-        member = await self._member(user_id)
+    async def history(self, game_user_id: str, page: int = 1) -> SectWarHistoryPage:
+        member = await self._member(game_user_id)
         normalized_page = _request_positive(page, "页码")
         records = [
             record
@@ -541,14 +543,16 @@ class SectWarService:
         )
         return SectWarHistoryPage(current_page, page_count, len(records), entries)
 
-    async def view(self, user_id: str, war_id: str) -> SectWarView:
-        member = await self._member(user_id)
+    async def view(self, game_user_id: str, war_id: str) -> SectWarView:
+        member = await self._member(game_user_id)
         record = await self._record(war_id)
         if member.sect_id not in (record.value.get("甲方"), record.value.get("乙方")):
             raise SectWarError("not_participant")
         return await self._view(record.value)
 
-    async def _settle(self, user_id: str, request_id: str, record: SharedEntityRecord) -> SectWarView:
+    async def _settle(
+        self, game_user_id: str, request_id: str, record: SharedEntityRecord
+    ) -> SectWarView:
         value = dict(record.value)
         if value.get("状态") != "战斗中":
             return await self._view(value)
@@ -582,7 +586,7 @@ class SectWarService:
                 )
             injuries = self._injury.restore(
                 _mapping(item.get("伤势"), "战果.伤势"),
-                user_id=owner,
+                game_user_id=owner,
                 subject_key=_text(item.get("伤势主体"), "战果.伤势主体"),
                 version=_stored_nonnegative(item.get("伤势版本"), "战果.伤势版本"),
             )
@@ -603,11 +607,11 @@ class SectWarService:
             ),
         )
         await self._commit(
-            user_id,
+            game_user_id,
             request_id,
             "结算宗门战",
             plan.command(
-                user_id=user_id,
+                game_user_id=game_user_id,
                 request_id=request_id,
                 business_type="结算宗门战",
                 payload={"宗门战编号": record.entity_id, "胜方": winner},
@@ -617,7 +621,12 @@ class SectWarService:
         return await self._view(value)
 
     async def _terminate(
-        self, user_id: str, request_id: str, record: SharedEntityRecord, status: str, business: str
+        self,
+        game_user_id: str,
+        request_id: str,
+        record: SharedEntityRecord,
+        status: str,
+        business: str,
     ) -> SectWarView:
         value = dict(record.value)
         operations: list[object] = []
@@ -629,7 +638,7 @@ class SectWarService:
         )
         operations.extend(await self._release_operations(_all_participants(value)))
         await self._commit(
-            user_id,
+            game_user_id,
             request_id,
             business,
             tuple(operations),
@@ -640,7 +649,7 @@ class SectWarService:
     async def _expire_for_sects(
         self,
         sect_ids: tuple[str, ...],
-        user_id: str,
+        game_user_id: str,
         records: Sequence = (),
     ) -> bool:
         """把过期的战书结算掉；`records` 是调用方**刚读过**的全量记录，省掉一次整份读取。
@@ -656,8 +665,8 @@ class SectWarService:
                 continue
             try:
                 await self._terminate(
-                    user_id,
-                    f"sect-war-expire:{record.entity_id}",
+                    game_user_id,
+                    f"sect-war-expire:{record .entity_id }",
                     record,
                     "已过期",
                     "宗门战过期",
@@ -667,12 +676,14 @@ class SectWarService:
             changed = True
         return changed
 
-    async def _current_record(self, sect_id: str, user_id: str) -> SharedEntityRecord:
+    async def _current_record(
+        self, sect_id: str, game_user_id: str
+    ) -> SharedEntityRecord:
         # 战书列表是**共享实体**，一条记录里带着整份战报（15 对 15 实测 600 KB 上下）：
         # 读一次要三十几毫秒。原先「先结算过期战书、再挑当前战书」各读一遍，同一次命令里
         # 把同一份列表整份读了两遍——这里读一次，两边共用。
         records = await self._db.list_shared_entities(ENTITY_TYPE)
-        if await self._expire_for_sects((sect_id,), user_id, records):
+        if await self._expire_for_sects((sect_id,), game_user_id, records):
             # 刚结掉一条过期战书：手里那份已经旧了，重读一次（与从前一样准）。
             records = await self._db.list_shared_entities(ENTITY_TYPE)
         active = [
@@ -703,9 +714,9 @@ class SectWarService:
 
         specs = []
         operations = []
-        for user_id in user_ids:
+        for game_user_id in user_ids:
             try:
-                plan = await self._formation.activation_plan(user_id, position=0)
+                plan = await self._formation.activation_plan(game_user_id, position=0)
             except FormationError as exc:
                 raise SectWarError("formation_missing") from exc
             if plan is None:
@@ -716,25 +727,29 @@ class SectWarService:
                     grade=plan.prepared.grade_name,
                     position=plan.profile.position,
                     materials={
-                        key: float(value)
-                        for key, value in plan.prepared.materials
+                        key: float(value) for key, value in plan.prepared.materials
                     },
-                    owner_group=f"玩家编组:{user_id}",
+                    owner_group=f"玩家编组:{game_user_id }",
                 )
             )
             operations.append(plan.operation)
         return tuple(specs), tuple(operations)
 
-    async def _combatants(self, user_ids: tuple[str, ...]) -> tuple[tuple[CombatantSpec, ...], dict[str, tuple[RecoveryMedicineStack, ...]], tuple[StateMutation, ...], dict[str, tuple[InjuryState, str]]]:
+    async def _combatants(self, user_ids: tuple[str, ...]) -> tuple[
+        tuple[CombatantSpec, ...],
+        dict[str, tuple[RecoveryMedicineStack, ...]],
+        tuple[StateMutation, ...],
+        dict[str, tuple[InjuryState, str]],
+    ]:
         combatants: list[CombatantSpec] = []
         medicines: dict[str, tuple[RecoveryMedicineStack, ...]] = {}
         battle_operations: list[StateMutation] = []
         injuries = {}
-        for user_id in user_ids:
-            profile = await self._character.profile(user_id)
+        for game_user_id in user_ids:
+            profile = await self._character.profile(game_user_id)
             # 把刚读到的人物事实交给它，省掉同一次命令里第二次整份状态读取。
-            character = await self._character.combatant(user_id, profile=profile)
-            character_injuries = await self._injury.state(user_id, PLAYER_KEY)
+            character = await self._character.combatant(game_user_id, profile=profile)
+            character_injuries = await self._injury.state(game_user_id, PLAYER_KEY)
             if profile.prepared_battle_medicine is not None:
                 definition = self._medicine.battle(
                     profile.prepared_battle_medicine.medicine_id,
@@ -750,13 +765,13 @@ class SectWarService:
                 battle_operations.append(
                     (
                         await self._character.plan_battle_medicine(
-                            user_id, medicine=None
+                            game_user_id, medicine=None
                         )
                     ).operation
                 )
             character = replace(
                 character,
-                group_id=f"玩家编组:{user_id}",
+                group_id=f"玩家编组:{game_user_id }",
                 group_role="主战者",
                 prepared_statuses=(
                     *character.prepared_statuses,
@@ -765,11 +780,11 @@ class SectWarService:
             )
             injuries[character.id] = (character_injuries, profile.realm_id)
             combatants.append(character)
-            companion = await self._companion.combatant(user_id)
+            companion = await self._companion.combatant(game_user_id)
             if companion is not None:
-                instance = await self._companion.active_instance(user_id)
+                instance = await self._companion.active_instance(game_user_id)
                 companion_injuries = await self._injury.state(
-                    user_id, companion_subject(instance.instance.companion_id)
+                    game_user_id, companion_subject(instance.instance.companion_id)
                 )
                 prepared = instance.instance.prepared_battle_medicine
                 if prepared is not None:
@@ -786,13 +801,13 @@ class SectWarService:
                     battle_operations.extend(
                         (
                             await self._companion.plan_battle_medicine(
-                                user_id, medicine=None
+                                game_user_id, medicine=None
                             )
                         ).operations
                     )
                 companion = replace(
                     companion,
-                    group_id=f"玩家编组:{user_id}",
+                    group_id=f"玩家编组:{game_user_id }",
                     group_role="主战者",
                     prepared_statuses=(
                         *companion.prepared_statuses,
@@ -804,7 +819,7 @@ class SectWarService:
                     instance.instance.realm_id,
                 )
                 combatants.append(companion)
-            medicines[user_id] = await self._medicine.recovery_stacks(user_id)
+            medicines[game_user_id] = await self._medicine.recovery_stacks(game_user_id)
         return tuple(combatants), medicines, tuple(battle_operations), injuries
 
     async def _release_operations(
@@ -815,7 +830,8 @@ class SectWarService:
         # 一场 15 对 15 的结算要为 30 个人读 90 次状态行。
         unique = tuple(dict.fromkeys(participants))
         snapshots = {
-            value.user_id: value for value in await self._state.current_many(unique)
+            value.game_user_id: value
+            for value in await self._state.current_many(unique)
         }
         operations = []
         for participant in unique:
@@ -828,24 +844,24 @@ class SectWarService:
             operations.append(plan.mutation)
         return operations
 
-    async def _member(self, user_id: str) -> SectMember:
-        member = await self._sect.membership(user_id)
+    async def _member(self, game_user_id: str) -> SectMember:
+        member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectWarError("not_member")
         return member
 
-    async def _member_officer(self, user_id: str) -> SectMember:
-        member = await self._member(user_id)
+    async def _member_officer(self, game_user_id: str) -> SectMember:
+        member = await self._member(game_user_id)
         if not self._sect.is_officer(member.role):
             raise SectWarError("officer_required")
         return member
 
-    async def _leader_in_follow(self, user_id: str) -> SectMember:
-        member = await self._member(user_id)
+    async def _leader_in_follow(self, game_user_id: str) -> SectMember:
+        member = await self._member(game_user_id)
         if not self._sect.is_leader(member.role):
             raise SectWarError("officer_required")
         follow = await self._sect.follow(member.sect_id)
-        if follow is None or follow.leader_user_id != member.user_id:
+        if follow is None or follow.leader_user_id != member.game_user_id:
             raise SectWarError("follow_required")
         return member
 
@@ -859,7 +875,9 @@ class SectWarService:
         没打过、还没结算或编号不存在时返回 `None`，由调用方决定怎么对外说（页面回 404）。
         """
 
-        record = await self._db.get_shared_entity(ENTITY_TYPE, str(war_id or "").strip())
+        record = await self._db.get_shared_entity(
+            ENTITY_TYPE, str(war_id or "").strip()
+        )
         if record is None:
             return None
         value = record.value.get("战报") if isinstance(record.value, Mapping) else None
@@ -900,15 +918,26 @@ class SectWarService:
             ),
         )
 
-    async def _commit(self, user_id: str, request_id: str, business: str, operations: Sequence[DatabaseMutation], payload: Mapping[str, object]) -> None:
+    async def _commit(
+        self,
+        game_user_id: str,
+        request_id: str,
+        business: str,
+        operations: Sequence[DatabaseMutation],
+        payload: Mapping[str, object],
+    ) -> None:
         await self._db.commit(
             TransactionCommand(
-                user_id, request_id, business, tuple(operations), payload
+                game_user_id, request_id, business, tuple(operations), payload
             )
         )
 
 
-def _attach_inventory(combatants: Sequence[CombatantSpec], inventory: Mapping[str, Mapping[str, int]], threshold: float) -> tuple[CombatantSpec, ...]:
+def _attach_inventory(
+    combatants: Sequence[CombatantSpec],
+    inventory: Mapping[str, Mapping[str, int]],
+    threshold: float,
+) -> tuple[CombatantSpec, ...]:
     seen: set[str] = set()
     result = []
     for combatant in combatants:
@@ -929,7 +958,9 @@ def _attach_inventory(combatants: Sequence[CombatantSpec], inventory: Mapping[st
     return tuple(result)
 
 
-def _medicine_definitions(values: Mapping[str, Sequence[RecoveryMedicineStack]]) -> tuple[CombatMedicineSpec, ...]:
+def _medicine_definitions(
+    values: Mapping[str, Sequence[RecoveryMedicineStack]],
+) -> tuple[CombatMedicineSpec, ...]:
     definitions = {}
     for stacks in values.values():
         for stack in stacks:
@@ -960,18 +991,22 @@ def _all_participants(value: Mapping[str, object]) -> tuple[str, ...]:
     )
 
 
-def _combat_groups(user_ids: tuple[str, ...], combatants: Sequence[CombatantSpec]) -> tuple[CombatGroupSpec, ...]:
-    by_owner: dict[str, list[str]] = {str(user_id): [] for user_id in user_ids}
+def _combat_groups(
+    user_ids: tuple[str, ...], combatants: Sequence[CombatantSpec]
+) -> tuple[CombatGroupSpec, ...]:
+    by_owner: dict[str, list[str]] = {
+        str(game_user_id): [] for game_user_id in user_ids
+    }
     for value in combatants:
         if value.owner_id in by_owner:
             by_owner[value.owner_id].append(value.id)
     return tuple(
         CombatGroupSpec(
-            group_id=f"玩家编组:{user_id}",
+            group_id=f"玩家编组:{game_user_id }",
             member_ids=tuple(member_ids),
             primary_ids=tuple(member_ids),
         )
-        for user_id, member_ids in by_owner.items()
+        for game_user_id, member_ids in by_owner.items()
         if member_ids
     )
 
@@ -998,8 +1033,8 @@ def _request_positive(value: int, label: str) -> int:
 
 def _stored_texts(value: int, label: str) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是数组")
-    return tuple(_text(item, f"{label}[]") for item in value)
+        raise JsonDataError(f"{label }必须是数组")
+    return tuple(_text(item, f"{label }[]") for item in value)
 
 
 def _stored_xy(value: int) -> tuple[int, int]:

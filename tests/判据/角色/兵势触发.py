@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：兵势只改面板，不参与战斗行动。
 """
+
 import asyncio
 import uuid
 from dataclasses import replace
@@ -37,7 +38,11 @@ TARGET = {
 
 def _target(target_id: str) -> CombatantSpec:
     return CombatantSpec(
-        id=target_id, name="兵势触发靶", attributes=TARGET, health=1000000000, soul=1000000000
+        id=target_id,
+        name="兵势触发靶",
+        attributes=TARGET,
+        health=1000000000,
+        soul=1000000000,
     )
 
 
@@ -52,14 +57,21 @@ def _run(services, spec, target_id: str) -> float:
 
 def test_bingshi_triggers(services) -> None:
     suffix = uuid.uuid4().hex
-    user_id = f"bingshi-trigger-{suffix}"
-    target_id = f"bingshi-trigger-target-{suffix}"
+    game_user_id = f"bingshi-trigger-{suffix }"
+    target_id = f"bingshi-trigger-target-{suffix }"
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, f"create-bingshi-trigger-{suffix}", "兵势触发", "男", (15, 17), "")
+            CharacterCreateCommand(
+                game_user_id,
+                f"create-bingshi-trigger-{suffix }",
+                "兵势触发",
+                "男",
+                (15, 17),
+                "",
+            )
         )
     )
-    spec = asyncio.run(services.core.character.combatant(user_id))
+    spec = asyncio.run(services.core.character.combatant(game_user_id))
     assert spec.prepared_statuses
     plain = _run(services, replace(spec, prepared_statuses=()), target_id)
     triggered = _run(services, spec, target_id)

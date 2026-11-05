@@ -26,28 +26,33 @@ from typing import Any
         "help": {
             "category": "修行",
             "summary": "消耗突破丹为当前同行道侣独立突破",
-            "usage": ("道侣突破 小还丹", "道侣突破 丹药编号或名称",),
+            "usage": (
+                "道侣突破 小还丹",
+                "道侣突破 丹药编号或名称",
+            ),
             "side_effect": "消耗共享纳戒中最低品级的一枚对应突破丹；须当前同行道侣已满级且该境界还没突破过",
             "order": 60,
         },
     },
 )
-async def breakthrough_companion(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def breakthrough_companion(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     feature = current_game_services().features.daolv_peiyang
     try:
         result = await feature.breakthrough(
             CompanionBreakthroughRequest(
-                user_id, message_context.request_id, message.strip()
+                game_user_id, message_context.request_id, message.strip()
             )
         )
         await send_game_reply(
             reply.breakthrough(feature, result),
-            title=f"道侣突破 {result.medicine_name}",
+            title=f"道侣突破 {result .medicine_name }",
         )
     except (CompanionCultivationFeatureError, CompanionCultivationConflictError) as exc:
         # 与人物突破同款：名字写错时把本境界的候选丹一并端出来。
         try:
-            offer = await feature.breakthrough_offer(user_id)
+            offer = await feature.breakthrough_offer(game_user_id)
         except (CompanionCultivationFeatureError, CompanionCultivationConflictError):
             offer = None
         await send_game_reply(
@@ -71,14 +76,12 @@ async def breakthrough_companion(user_id: str, message: str, message_context: Me
     },
 )
 async def use_on_companion(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
 ) -> None:
     feature = current_game_services().features.daolv_shiyong
     services = current_game_services()
     try:
-        result = await feature.use(
-            user_id, message_context.request_id, message
-        )
+        result = await feature.use(game_user_id, message_context.request_id, message)
         if result.kind == "medicine":
             document = render_medicine(services.features.fudan, result.medicine)
         elif result.kind == "law":

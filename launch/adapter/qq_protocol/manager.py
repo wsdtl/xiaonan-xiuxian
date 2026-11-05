@@ -33,7 +33,7 @@ from .keyboard import validate_keyboard
 from .render import render_qq_message
 from .target import QqSendTarget
 
-current_event: ContextVar[QqMessageEvent | None] = ContextVar(
+current_qq_event: ContextVar[QqMessageEvent | None] = ContextVar(
     "qq_current_event",
     default=None,
 )
@@ -49,12 +49,12 @@ class QqQueuedReply:
 
     message: object
     target: QqSendTarget
-    user_id: str
+    platform_user_id: str
     options: SendOptions
     is_log: bool = True
     request_id: object | None = None
-    game_user_id: str = ""
-    game_group_id: str = ""
+    qq_uin: str = ""
+    qq_group_id: str = ""
 
 
 class QqReplyManager:
@@ -92,7 +92,9 @@ class QqReplyManager:
         )
         self._send_queue = asyncio.Queue(maxsize=self.MAX_WAITING_REPLIES)
         for index in range(self.SEND_WORKERS):
-            task = asyncio.create_task(self._send_worker(index), name=f"qq-send-worker-{index}")
+            task = asyncio.create_task(
+                self._send_worker(index), name=f"qq-send-worker-{index }"
+            )
             self._send_tasks.add(task)
             task.add_done_callback(self._send_tasks.discard)
 
@@ -117,7 +119,9 @@ class QqReplyManager:
         queue = self._send_queue
         if queue is not None:
             try:
-                await asyncio.wait_for(queue.join(), timeout=self.SHUTDOWN_DRAIN_SECONDS)
+                await asyncio.wait_for(
+                    queue.join(), timeout=self.SHUTDOWN_DRAIN_SECONDS
+                )
             except asyncio.TimeoutError:
                 dropped = self._drop_waiting_replies(queue)
                 logger.opt(colors=True).warning(
@@ -179,19 +183,21 @@ class QqReplyManager:
         target = self._send_target_from_request(request)
         if target is None:
             if request.options.log:
-                logger.opt(colors=True).warning(f"{C.warn('QQ 发送失败，缺少 QQ 发送目标')}")
+                logger.opt(colors=True).warning(
+                    f"{C .warn ('QQ 发送失败，缺少 QQ 发送目标')}"
+                )
             return False
 
         context = current_message_context()
         item = QqQueuedReply(
             message=request.message,
             target=target,
-            user_id=self._request_user_id(request, target),
+            platform_user_id=self._request_user_id(request, target),
             options=request.options,
             is_log=request.options.log,
             request_id=request.request_id,
-            game_user_id=context.route_user_id if context is not None else "",
-            game_group_id=context.route_group_id if context is not None else "",
+            qq_uin=context.qq_uin if context is not None else "",
+            qq_group_id=context.qq_group_id if context is not None else "",
         )
 
         queue = self._send_queue
@@ -257,7 +263,7 @@ class QqReplyManager:
             if isinstance(driver_target, QqMessageEvent):
                 return QqSendTarget.from_event(driver_target)
 
-        event = current_event.get()
+        event = current_qq_event.get()
         if isinstance(event, QqMessageEvent):
             return QqSendTarget.from_event(event)
         return None
@@ -267,12 +273,12 @@ class QqReplyManager:
         """读取本次发送关联的统一游戏用户编号。"""
 
         reply_target = request.target
-        if reply_target is not None and reply_target.user_id:
-            return str(reply_target.user_id)
-        event = current_event.get()
-        if event is not None and event.user_id:
-            return event.user_id
-        return target.user_id
+        if reply_target is not None and reply_target.platform_user_id:
+            return str(reply_target.platform_user_id)
+        event = current_qq_event.get()
+        if event is not None and event.platform_user_id:
+            return event.platform_user_id
+        return target.platform_user_id
 
     async def _send_worker(self, index: int) -> None:
         """后台发送 QQ 回复。
@@ -307,11 +313,13 @@ class QqReplyManager:
 
         try:
             await self._run_sync(client.get_access_token)
-            logger.opt(colors=True).debug(f"{C.ok('QQ access token 已预热')}")
+            logger.opt(colors=True).debug(f"{C .ok ('QQ access token 已预热')}")
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - 预热失败不能阻止服务启动
-            logger.opt(colors=True, exception=exc).warning(f"{C.warn('QQ access token 预热失败')}")
+            logger.opt(colors=True, exception=exc).warning(
+                f"{C .warn ('QQ access token 预热失败')}"
+            )
 
     async def _send_direct(self, item: QqQueuedReply) -> bool:
         """执行一次 QQ 回复发送，供队列 worker 和兜底路径共用。"""
@@ -338,11 +346,13 @@ class QqReplyManager:
         emit_message_event(
             event_from_outgoing(
                 adapter="qq",
-                bot_key="qq",
+                official_bot_key="qq",
                 transport="qq",
-                user_id=item.user_id,
-                request_id=item.request_id or item.target.event_id or item.target.message_id,
-                group_id=item.target.group_id,
+                game_user_id=item.qq_uin or item.platform_user_id,
+                request_id=item.request_id
+                or item.target.event_id
+                or item.target.message_id,
+                group_openid=item.target.group_openid,
                 message_id=item.target.message_id,
                 occurred_at=time.time(),
                 message=item.message,
@@ -380,7 +390,11 @@ class QqReplyManager:
     ) -> dict:
         """在线程中执行 QQ OpenAPI 调用，避免阻塞 async 事件循环。"""
 
-        send_target = QqSendTarget.from_event(target) if isinstance(target, QqMessageEvent) else target
+        send_target = (
+            QqSendTarget.from_event(target)
+            if isinstance(target, QqMessageEvent)
+            else target
+        )
         options = options or SendOptions()
         payload = QqReplyManager._message_payload(message, send_target, options)
         if not payload:
@@ -388,14 +402,14 @@ class QqReplyManager:
 
         if send_target.is_group:
             client.send_group_payload(
-                send_target.group_id,
+                send_target.group_openid,
                 payload,
                 send_target.message_id,
                 send_target.event_id,
             )
         else:
             client.send_c2c_payload(
-                send_target.user_id,
+                send_target.platform_user_id,
                 payload,
                 send_target.message_id,
                 send_target.event_id,
@@ -409,17 +423,18 @@ class QqReplyManager:
 
         return [
             C.kv("type", "群聊" if item.target.is_group else "私聊"),
-            C.kv("user", item.game_user_id or item.user_id or "-"),
+            C.kv("user", item.qq_uin or item.platform_user_id or "-"),
             C.kv(
                 "target",
-                item.game_group_id
-                or ("群聊" if item.target.is_group else "私聊"),
+                item.qq_group_id or ("群聊" if item.target.is_group else "私聊"),
             ),
             C.kv("request_id", item.request_id or "-"),
         ]
 
     @staticmethod
-    def _message_payload(message: object, target: QqSendTarget, options: SendOptions) -> dict:
+    def _message_payload(
+        message: object, target: QqSendTarget, options: SendOptions
+    ) -> dict:
         """把业务返回值转换成 QQ OpenAPI 消息载荷。
 
         QQ 驱动器内部协议使用 kind 字段表达官方发送能力。业务组件
@@ -435,7 +450,9 @@ class QqReplyManager:
             )
 
         content = QqReplyManager._message_text(message)
-        return QqReplyManager._apply_mention(QqReplyManager._text_payload(content), target, options)
+        return QqReplyManager._apply_mention(
+            QqReplyManager._text_payload(content), target, options
+        )
 
     @staticmethod
     def _payload_from_kind(message: dict, target: QqSendTarget) -> dict:
@@ -449,34 +466,50 @@ class QqReplyManager:
 
         if kind == "text":
             return QqReplyManager._with_common_fields(
-                QqReplyManager._text_payload(QqReplyManager._message_text(message.get("content"))),
+                QqReplyManager._text_payload(
+                    QqReplyManager._message_text(message.get("content"))
+                ),
                 message,
             )
         if kind == "markdown":
-            return QqReplyManager._with_common_fields(QqReplyManager._markdown_payload(message), message)
+            return QqReplyManager._with_common_fields(
+                QqReplyManager._markdown_payload(message), message
+            )
         if kind == "image":
             return QqReplyManager._with_common_fields(
-                QqReplyManager._image_payload(message.get("image"), target, message.get("content")),
+                QqReplyManager._image_payload(
+                    message.get("image"), target, message.get("content")
+                ),
                 message,
             )
         if kind == "media":
-            return QqReplyManager._with_common_fields(QqReplyManager._media_payload(message), message)
+            return QqReplyManager._with_common_fields(
+                QqReplyManager._media_payload(message), message
+            )
         if kind == "ark":
-            return QqReplyManager._with_common_fields(QqReplyManager._ark_payload(message), message)
+            return QqReplyManager._with_common_fields(
+                QqReplyManager._ark_payload(message), message
+            )
         if kind == "embed":
-            return QqReplyManager._with_common_fields(QqReplyManager._embed_payload(message), message)
+            return QqReplyManager._with_common_fields(
+                QqReplyManager._embed_payload(message), message
+            )
         if kind == "raw":
             raw_payload = message.get("payload")
             if not isinstance(raw_payload, dict):
                 raise ValueError("QQ raw 回复缺少 payload 对象")
             return dict(raw_payload)
-        raise ValueError(f"QQ 回复协议 kind 不支持：{kind}")
+        raise ValueError(f"QQ 回复协议 kind 不支持：{kind }")
 
     @staticmethod
     def _markdown_payload(message: dict) -> dict:
         """生成 QQ markdown 消息载荷，保留业务层已经生成的按钮。"""
 
-        markdown = dict(message.get("markdown") or {}) if isinstance(message.get("markdown"), dict) else {}
+        markdown = (
+            dict(message.get("markdown") or {})
+            if isinstance(message.get("markdown"), dict)
+            else {}
+        )
         content = str(message.get("content") or markdown.get("content") or "").strip()
         if content:
             markdown["content"] = content
@@ -496,7 +529,9 @@ class QqReplyManager:
         return payload
 
     @staticmethod
-    def _image_payload(message: object, target: QqSendTarget, content: object = None) -> dict:
+    def _image_payload(
+        message: object, target: QqSendTarget, content: object = None
+    ) -> dict:
         """生成 QQ 纯图片消息载荷。
 
         QQ 纯图片回复不能直接把 BytesIO/bytes 塞进发消息接口，需要先上传
@@ -508,9 +543,9 @@ class QqReplyManager:
             raise ValueError("QQ 图片消息内容为空或格式不支持")
 
         if target.is_group:
-            file_info = client.upload_group_image(target.group_id, image_bytes)
+            file_info = client.upload_group_image(target.group_openid, image_bytes)
         else:
-            file_info = client.upload_c2c_image(target.user_id, image_bytes)
+            file_info = client.upload_c2c_image(target.platform_user_id, image_bytes)
 
         return {
             "content": str(content or " "),
@@ -586,7 +621,9 @@ class QqReplyManager:
         }
 
     @staticmethod
-    def _apply_mention(payload: dict, target: QqSendTarget, options: SendOptions) -> dict:
+    def _apply_mention(
+        payload: dict, target: QqSendTarget, options: SendOptions
+    ) -> dict:
         """按发送选项给群消息补 at。"""
 
         mention_text = QqReplyManager._mention_user_id(target, options)
@@ -628,12 +665,12 @@ class QqReplyManager:
             # 拿不到昵称（例如非消息触发的主动推送）才回退芯片。
             context = current_message_context()
             name = str(getattr(context, "sender_name", "") or "").strip()
-            return f"@{name}" if name else f"<@{target.user_id}>"
+            return f"@{name }" if name else f"<@{target .platform_user_id }>"
         if value.startswith("<@"):
             return value
         if value.startswith("@"):
             return value
-        return f"<@{value.strip().lstrip('!')}>"
+        return f"<@{value .strip ().lstrip ('!')}>"
 
     @staticmethod
     def _prepend_mention(mention_text: str, content: str) -> str:
@@ -644,14 +681,14 @@ class QqReplyManager:
             return mention_text
         if text.startswith(mention_text):
             return text
-        # 正文以 markdown 控制符开头时（`>` 引用、`#` 标题、`-`/`1.` 列表、`|` 表格、
-        # `*` 加粗——人物头就是加粗开头），称呼不能贴上去——一贴，控制符就不在行首了，
-        # 整张卡的版式会散（宗门那张卡就是这样）；加粗开头时贴上去也会把 at 和人物头挤在同一行。
-        # 这种时候称呼单独占一行；其余情况紧贴（帮助那张卡的正例样子）。
+            # 正文以 markdown 控制符开头时（`>` 引用、`#` 标题、`-`/`1.` 列表、`|` 表格、
+            # `*` 加粗——人物头就是加粗开头），称呼不能贴上去——一贴，控制符就不在行首了，
+            # 整张卡的版式会散（宗门那张卡就是这样）；加粗开头时贴上去也会把 at 和人物头挤在同一行。
+            # 这种时候称呼单独占一行；其余情况紧贴（帮助那张卡的正例样子）。
         if text[0] in ">#|-`*" or (text[0].isdigit() and "." in text[:3]):
-            return f"{mention_text}\n{text}"
-        # 其余情况紧贴（帮助那张卡的正例样子）。
-        return f"{mention_text}{text}"
+            return f"{mention_text }\n{text }"
+            # 其余情况紧贴（帮助那张卡的正例样子）。
+        return f"{mention_text }{text }"
 
     @staticmethod
     def _message_text(message: object) -> str:
@@ -724,9 +761,7 @@ class QqReplyManager:
         rows = content.get("rows", [])
         if not isinstance(rows, list):
             return False
-        return any(
-            isinstance(row, dict) and bool(row.get("buttons"))
-            for row in rows
-        )
+        return any(isinstance(row, dict) and bool(row.get("buttons")) for row in rows)
 
-manager = QqReplyManager()
+
+qq_manager = QqReplyManager()

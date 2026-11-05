@@ -13,6 +13,7 @@ class DuelAction:
     behavior: str
     style: str
 
+
 from collections.abc import Mapping
 
 from game.core.character import CharacterService
@@ -39,8 +40,11 @@ class DuelFeature:
         copy = self._data.dataset("切磋展示").get("文本")
         self._format_actions = tuple(
             DuelAction(
-                str(row["编号"]), str(row["名称"]), str(row["命令"]),
-                str(row["行为"]), str(row["样式"]),
+                str(row["编号"]),
+                str(row["名称"]),
+                str(row["命令"]),
+                str(row["行为"]),
+                str(row["样式"]),
             )
             for row in (self._data.dataset("切磋按钮").get("按钮") or ())
             if isinstance(row, Mapping)
@@ -54,18 +58,19 @@ class DuelFeature:
 
         return self._format_actions
 
-
-    def text(self, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
+    def text(
+        self, section: str, key: str, values: Mapping[str, object] | None = None
+    ) -> str:
         if self._copy is None:
             raise RuntimeError("切磋玩法尚未初始化")
         value = self._copy.get(section, {})
         result = value.get(key) if isinstance(value, Mapping) else None
         if not isinstance(result, str):
-            raise TypeError(f"切磋展示缺少文本：{section}.{key}")
+            raise TypeError(f"切磋展示缺少文本：{section }.{key }")
         return result.format_map(values or {})
 
-    async def resolve_target(self, user_id: str, query: str) -> str:
-        return await self._duel.resolve_target(user_id, query)
+    async def resolve_target(self, game_user_id: str, query: str) -> str:
+        return await self._duel.resolve_target(game_user_id, query)
 
     async def target_name(self, target_user_id: str) -> str:
         profiles = await self._character.public_profiles((target_user_id,))
@@ -76,19 +81,19 @@ class DuelFeature:
     def winner_label(self, winner: str, challenger_name: str, target_name: str) -> str:
         side = self.text("结果", "一方")
         if winner == "left":
-            return f"{challenger_name}{side}"
+            return f"{challenger_name }{side }"
         if winner == "right":
-            return f"{target_name}{side}"
+            return f"{target_name }{side }"
         return self.text("结果", "平局")
 
     async def start(self, command: DuelStartCommand) -> DuelChallenge:
         return await self._duel.start(command)
 
-    async def accept(self, user_id: str, request_id: str) -> DuelResult:
-        return await self._duel.accept(user_id, request_id)
+    async def accept(self, game_user_id: str, request_id: str) -> DuelResult:
+        return await self._duel.accept(game_user_id, request_id)
 
-    async def reject(self, user_id: str, request_id: str) -> None:
-        await self._duel.reject(user_id, request_id)
+    async def reject(self, game_user_id: str, request_id: str) -> None:
+        await self._duel.reject(game_user_id, request_id)
 
-    async def withdraw(self, user_id: str, request_id: str) -> DuelChallenge:
-        return await self._duel.withdraw(user_id, request_id)
+    async def withdraw(self, game_user_id: str, request_id: str) -> DuelChallenge:
+        return await self._duel.withdraw(game_user_id, request_id)

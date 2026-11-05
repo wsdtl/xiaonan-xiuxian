@@ -166,9 +166,7 @@ class QqGatewayRuntime:
             except Exception as exc:  # noqa: BLE001 - 网关不可用时继续等
                 self._record_failure("QQ 网关地址获取失败", exc)
                 await self._sleep_before_reconnect(backoff, None)
-                backoff = min(
-                    backoff * 2, self.settings.max_reconnect_interval_seconds
-                )
+                backoff = min(backoff * 2, self.settings.max_reconnect_interval_seconds)
                 continue
 
             shards = int(info["shards"])
@@ -190,7 +188,7 @@ class QqGatewayRuntime:
                     return
                 task = asyncio.create_task(
                     self._shard_loop(index, shards),
-                    name=f"qq-ws-shard-{index}",
+                    name=f"qq-ws-shard-{index }",
                 )
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
@@ -238,9 +236,7 @@ class QqGatewayRuntime:
                 # 不能把“启动次数为 0”的旧缓存留着，否则下一轮会拿它
                 # 继续判断为可用。
                 self._gateway_cache = None
-                raise RuntimeError(
-                    "QQ 网关会话启动次数已用完，请在限额重置后再连接"
-                )
+                raise RuntimeError("QQ 网关会话启动次数已用完，请在限额重置后再连接")
             self._gateway_cache = dict(info)
             self._gateway_cache_at = time.monotonic()
             self.stats.gateway_refreshes += 1
@@ -281,7 +277,7 @@ class QqGatewayRuntime:
                 # 而 READY 会立刻把 seq 填上，放到鉴权之后就会发出 d=1。
                 heartbeat_task = asyncio.create_task(
                     self._heartbeat_loop(connection, session, interval_ms),
-                    name=f"qq-ws-heartbeat-{shard_id}",
+                    name=f"qq-ws-heartbeat-{shard_id }",
                 )
 
                 result = await self._authenticate(
@@ -363,7 +359,7 @@ class QqGatewayRuntime:
                     C.join(
                         C.ok("QQ WebSocket 会话轮换，快速重连"),
                         C.kv("shard", shard_id),
-                        C.kv("delay", f"{delay:.2f}s"),
+                        C.kv("delay", f"{delay :.2f}s"),
                     )
                 )
                 await self._sleep_before_reconnect(delay, shard_id)
@@ -379,7 +375,7 @@ class QqGatewayRuntime:
                         C.kv("attempts", closed_without_ready),
                         C.kv(
                             "cooldown",
-                            f"{self.settings.auth_failure_cooldown_seconds:.0f}s",
+                            f"{self .settings .auth_failure_cooldown_seconds :.0f}s",
                         ),
                     )
                 )
@@ -392,19 +388,15 @@ class QqGatewayRuntime:
                 continue
 
             await self._sleep_before_reconnect(backoff, shard_id)
-            backoff = min(
-                backoff * 2, self.settings.max_reconnect_interval_seconds
-            )
+            backoff = min(backoff * 2, self.settings.max_reconnect_interval_seconds)
 
-    async def _sleep_before_reconnect(
-        self, delay: float, shard_id: int | None
-    ) -> None:
+    async def _sleep_before_reconnect(self, delay: float, shard_id: int | None) -> None:
         """按退避时间等待；关闭信号可以立即打断等待。"""
 
         parts = [C.ok("QQ WebSocket 准备重连")]
         if shard_id is not None:
             parts.append(C.kv("shard", shard_id))
-        parts.append(C.kv("delay", f"{delay:.1f}s"))
+        parts.append(C.kv("delay", f"{delay :.1f}s"))
         logger.opt(colors=True).debug(C.join(*parts))
         try:
             await asyncio.wait_for(
@@ -431,7 +423,7 @@ class QqGatewayRuntime:
         message = gateway.loads(payload)
         if gateway.payload_opcode(message) != gateway.OP_HELLO:
             raise WebSocketProtocolError(
-                f"网关首条 opcode 不是 Hello：{message.get('op')!r}"
+                f"网关首条 opcode 不是 Hello：{message .get ('op')!r }"
             )
         return gateway.hello_interval_ms(message)
 
@@ -497,9 +489,7 @@ class QqGatewayRuntime:
                     )
                 )
                 return (
-                    AUTH_INVALID_RESUMABLE
-                    if session.can_resume
-                    else AUTH_INVALID_FATAL
+                    AUTH_INVALID_RESUMABLE if session.can_resume else AUTH_INVALID_FATAL
                 )
 
             if opcode == gateway.OP_HEARTBEAT_ACK:
@@ -542,7 +532,7 @@ class QqGatewayRuntime:
                 )
                 return AUTH_RESUMED
 
-            # 鉴权期间极少出现业务事件；出现就正常派发，不丢事件。
+                # 鉴权期间极少出现业务事件；出现就正常派发，不丢事件。
             self._submit(message, event_type, session.self_id or "qq_ws")
 
     async def _receive_loop(
@@ -632,7 +622,7 @@ class QqGatewayRuntime:
                 return
             await asyncio.sleep(interval)
 
-    def _submit(self, payload: dict, event_type: str, bot_key: str) -> None:
+    def _submit(self, payload: dict, event_type: str, official_bot_key: str) -> None:
         """把 op 0 事件解析成规整事件并送入共享队列。"""
 
         event = processor.parse_gateway_event(payload, event_type)
@@ -646,7 +636,7 @@ class QqGatewayRuntime:
             )
             return
 
-        event = replace(event, transport=TRANSPORT, bot_key=bot_key)
+        event = replace(event, transport=TRANSPORT, official_bot_key=official_bot_key)
         self.stats.events += 1
         logger.opt(colors=True).debug(
             C.join(
@@ -655,14 +645,16 @@ class QqGatewayRuntime:
             )
         )
         processor.driver_runtime.enqueue_interaction_ack(event)
-        asyncio.create_task(self._enqueue(event, bot_key), name="qq-ws-enqueue")
+        asyncio.create_task(
+            self._enqueue(event, official_bot_key), name="qq-ws-enqueue"
+        )
 
-    async def _enqueue(self, event: QqMessageEvent, bot_key: str) -> None:
+    async def _enqueue(self, event: QqMessageEvent, official_bot_key: str) -> None:
         """把事件送入共享队列，并兜住入队异常。"""
 
         try:
             await processor.submit_event(
-                event, transport=TRANSPORT, bot_key=bot_key
+                event, transport=TRANSPORT, official_bot_key=official_bot_key
             )
         except Exception as exc:  # noqa: BLE001 - 单条事件不能打断接收循环
             self._record_failure("QQ WebSocket 事件入队失败", exc)
@@ -723,9 +715,9 @@ class QqGatewayRuntime:
             session.can_resume = True
             return
 
-        # 1000/1006 等普通断开说明本机与服务端之间的链路出了问题，会话本身
-        # 未必失效，官方允许 Resume 补发遗漏事件；其余 4xxx 是服务端明确判定
-        # 会话不可用，必须丢弃会话重新 Identify，硬 Resume 只会再被拒一次。
+            # 1000/1006 等普通断开说明本机与服务端之间的链路出了问题，会话本身
+            # 未必失效，官方允许 Resume 补发遗漏事件；其余 4xxx 是服务端明确判定
+            # 会话不可用，必须丢弃会话重新 Identify，硬 Resume 只会再被拒一次。
         if close_code in gateway.RECONNECT_CLOSE_CODES:
             # 服务端若已经在 op 9 里明确说过"可以 Resume"（d=true），这个结论
             # 比本地链路断开码更有信息量，不能被覆盖掉。
@@ -736,10 +728,12 @@ class QqGatewayRuntime:
         session.can_resume = False
         session.session_id = ""
 
-    def _record_failure(self, title: str, exc: BaseException, *, shard: int | None = None) -> None:
+    def _record_failure(
+        self, title: str, exc: BaseException, *, shard: int | None = None
+    ) -> None:
         """记录一次连接级失败，不抛给调用方。"""
 
-        detail = f"{type(exc).__name__}: {exc}"
+        detail = f"{type (exc ).__name__ }: {exc }"
         self.stats.failures.append(detail)
         parts = [C.fail(title)]
         if shard is not None:

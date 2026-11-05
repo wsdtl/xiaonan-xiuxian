@@ -33,13 +33,13 @@ class QqMessageEvent:
     event_id: str
     message_id: str
     content: str
-    user_id: str
-    group_id: str
+    platform_user_id: str
+    group_openid: str
     occurred_at: float
     raw: dict[str, Any]
     interaction_id: str = ""
-    sender_name: str = ""
-    bot_key: str = ""
+    sender_nickname: str = ""
+    official_bot_key: str = ""
     transport: str = ""
     mention_ids: tuple[str, ...] = ()
 
@@ -47,7 +47,7 @@ class QqMessageEvent:
     def is_group(self) -> bool:
         """当前事件是否来自群聊。"""
 
-        return bool(self.group_id)
+        return bool(self.group_openid)
 
 
 def _occurred_at(data: dict) -> float:
@@ -91,12 +91,12 @@ def parse_message_event(payload: dict, *, bot_name: str = "") -> QqMessageEvent 
     message_id = str(data.get("id") or "").strip()
     event_id = str(payload.get("id") or "").strip()
     author = data.get("author") if isinstance(data.get("author"), dict) else {}
-    group_id = str(data.get("group_openid") or data.get("group_id") or "").strip()
-    user_id = _message_user_id(author)
+    group_openid = str(data.get("group_openid") or data.get("group_id") or "").strip()
+    platform_user_id = _message_user_id(author)
 
-    if event_type in GROUP_MESSAGE_EVENT_TYPES and not group_id:
+    if event_type in GROUP_MESSAGE_EVENT_TYPES and not group_openid:
         return None
-    if not content or not message_id or not user_id:
+    if not content or not message_id or not platform_user_id:
         return None
 
     return QqMessageEvent(
@@ -104,11 +104,11 @@ def parse_message_event(payload: dict, *, bot_name: str = "") -> QqMessageEvent 
         event_id=event_id,
         message_id=message_id,
         content=content,
-        user_id=user_id,
-        group_id=group_id,
+        platform_user_id=platform_user_id,
+        group_openid=group_openid,
         occurred_at=_occurred_at(data),
         raw=payload,
-        sender_name=extract_sender_name(data),
+        sender_nickname=extract_sender_nickname(data),
         mention_ids=_mention_ids(data.get("mentions")),
     )
 
@@ -125,12 +125,12 @@ def parse_interaction_event(payload: dict, data: dict) -> QqMessageEvent | None:
     interaction_id = str(data.get("id") or payload.get("id") or "").strip()
     event_id = str(payload.get("id") or interaction_id).strip()
     message_id = str(resolved.get("message_id") or "").strip()
-    group_id = str(data.get("group_openid") or data.get("group_id") or "").strip()
-    user_id = _interaction_user_id(data, resolved)
+    group_openid = str(data.get("group_openid") or data.get("group_id") or "").strip()
+    platform_user_id = _interaction_user_id(data, resolved)
 
-    if data.get("group_member_openid") and not group_id:
+    if data.get("group_member_openid") and not group_openid:
         return None
-    if not content or not interaction_id or not user_id:
+    if not content or not interaction_id or not platform_user_id:
         return None
 
     return QqMessageEvent(
@@ -138,17 +138,17 @@ def parse_interaction_event(payload: dict, data: dict) -> QqMessageEvent | None:
         event_id=event_id,
         message_id=message_id,
         content=content,
-        user_id=user_id,
-        group_id=group_id,
+        platform_user_id=platform_user_id,
+        group_openid=group_openid,
         occurred_at=_occurred_at(data),
         raw=payload,
         interaction_id=interaction_id,
-        sender_name=extract_sender_name(data),
+        sender_nickname=extract_sender_nickname(data),
         mention_ids=_mention_ids(resolved.get("mentions") or data.get("mentions")),
     )
 
 
-def extract_sender_name(data: dict) -> str:
+def extract_sender_nickname(data: dict) -> str:
     """尽力读取 QQ 事件携带的发送者名称；user_id 不能冒充名称。"""
 
     author = data.get("author") if isinstance(data.get("author"), dict) else {}
@@ -178,9 +178,10 @@ def _message_user_id(author: dict) -> str:
 def _interaction_user_id(data: dict, resolved: dict) -> str:
     """把 QQ 按钮回调的多种协议字段归一为 user_id。"""
 
-    return _first_id(data, ("user_openid", "group_member_openid")) or str(
-        resolved.get("user_id") or ""
-    ).strip()
+    return (
+        _first_id(data, ("user_openid", "group_member_openid"))
+        or str(resolved.get("user_id") or "").strip()
+    )
 
 
 def _first_id(values: dict, keys: tuple[str, ...]) -> str:
@@ -258,8 +259,8 @@ def _should_strip_leading_mentions(
     if item is not None:
         return _is_you_mention(item.get("is_you"))
 
-    # 少数 QQ at 机器人事件可能没有 mentions 详情；这种事件本身就代表
-    # “用户在叫机器人”，保留兼容处理。
+        # 少数 QQ at 机器人事件可能没有 mentions 详情；这种事件本身就代表
+        # “用户在叫机器人”，保留兼容处理。
     return event_type in {"GROUP_AT_MESSAGE_CREATE", "GROUP_MESSAGE_AT_CREATE"}
 
 
@@ -332,7 +333,7 @@ def _replace_mentions_with_ids(text: str, mentions: Any) -> str:
         if token in you_ids:
             return " "
         value = mention_ids.get(token) or token
-        return f" {value} " if value else " "
+        return f" {value } " if value else " "
 
     return MENTION_RE.sub(replace, text)
 
@@ -401,7 +402,7 @@ def rewrite_mentions_to_qq(
         if not value or value == mention_id:
             continue
         text = re.sub(
-            rf"(?<![0-9A-Za-z]){re.escape(mention_id)}(?![0-9A-Za-z])",
+            rf"(?<![0-9A-Za-z]){re .escape (mention_id )}(?![0-9A-Za-z])",
             value,
             text,
         )
@@ -414,5 +415,3 @@ def _is_you_mention(value: Any) -> bool:
     if value is True:
         return True
     return str(value).strip().lower() in {"1", "true", "yes"}
-
-

@@ -31,7 +31,9 @@ from typing import Any
         },
     },
 )
-async def travel(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def travel(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     destination = str(message or "").strip()
     if not destination:
         await send_game_reply(reply.missing_destination())
@@ -40,7 +42,7 @@ async def travel(user_id: str, message: str, message_context: MessageContext, ma
     try:
         result = await services.features.xinglu.travel(
             TravelRequest(
-                user_id=user_id,
+                game_user_id=game_user_id,
                 request_id=message_context.request_id,
                 destination=destination,
             )

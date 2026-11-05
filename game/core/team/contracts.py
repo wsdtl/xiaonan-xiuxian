@@ -40,7 +40,7 @@ class TeamSnapshot:
 
 @dataclass(frozen=True)
 class TeamMembership:
-    user_id: str
+    game_user_id: str
     role: str
     team: TeamSnapshot
 
@@ -57,7 +57,7 @@ class TeamInvitation:
 
 @dataclass(frozen=True)
 class PublicTeamState:
-    user_id: str
+    game_user_id: str
     grouped: bool
     member_count: int
 

@@ -30,10 +30,10 @@ class CommandGuardContext:
         return self.message_context.adapter
 
     @property
-    def user_id(self) -> str:
+    def game_user_id(self) -> str:
         """触发命令的统一游戏用户编号。"""
 
-        return self.message_context.user_id
+        return self.message_context.game_user_id
 
     @property
     def cmd(self) -> str:
@@ -142,7 +142,7 @@ async def run_command_guards(context: CommandGuardContext) -> CommandGuardDecisi
         except Exception:  # noqa: BLE001 - a broken guard must fail closed
             return CommandGuardDecision.block(
                 _guard_error_message(),
-                reason=f"命令守卫执行失败：{entry.name}",
+                reason=f"命令守卫执行失败：{entry .name }",
             )
 
         normalized = _normalize_decision(decision)

@@ -82,7 +82,7 @@ class PositionFeature:
             (self._sect.status().initialized, "宗门核心"),
         ):
             if not initialized:
-                raise RuntimeError(f"{label}必须先于位置查看玩法启动")
+                raise RuntimeError(f"{label }必须先于位置查看玩法启动")
         nearby = self._data.dataset("位置页面规则").get("附近")
         nearby_rule = require_mapping(nearby, "附近.json")
         location_rule = require_mapping(nearby_rule.get("地点"), "附近.地点")
@@ -133,12 +133,12 @@ class PositionFeature:
         )
 
     async def current_location_actions(
-        self, user_id: str
+        self, game_user_id: str
     ) -> tuple[PositionAction, ...]:
         """为地点专属回复取得当前地点的完整操作面板。"""
 
         self._require_initialized()
-        current = await self._location.current(user_id)
+        current = await self._location.current(game_user_id)
         location = self._world.locate(LocationQuery(xy=current.xy))
         return self.position_actions(location)
 
@@ -157,7 +157,6 @@ class PositionFeature:
         """格式与提示类回执的动作：只给「查看帮助」。"""
 
         return self._actions_for("格式")
-
 
     def nearby_cultivator_actions(
         self, page: int, has_next: bool, *, surface: bool = True
@@ -197,13 +196,13 @@ class PositionFeature:
 
         return dict(self._data.dataset("快捷页面文案").get("状态") or {})
 
-    async def status_summary(self, user_id: str) -> StatusView:
+    async def status_summary(self, game_user_id: str) -> StatusView:
         """只看现在在干什么：位置、空间、状态标签与可用守卫。"""
 
         if not self._initialized:
             raise RuntimeError("位置查看玩法微服务尚未初始化")
-        position = await self.current(user_id)
-        snapshot = await self._player_state.current(user_id)
+        position = await self.current(game_user_id)
+        snapshot = await self._player_state.current(game_user_id)
         names = tuple(
             slot.name for slot in (snapshot.states.values() if snapshot else ())
         )
@@ -216,11 +215,11 @@ class PositionFeature:
             guards=(),
         )
 
-    async def current(self, user_id: str) -> CurrentPositionView:
+    async def current(self, game_user_id: str) -> CurrentPositionView:
         self._require_initialized()
         current, active = await asyncio.gather(
-            self._location.current(user_id),
-            self._companion.active(user_id),
+            self._location.current(game_user_id),
+            self._companion.active(game_user_id),
         )
         location = self._visible_location(
             self._world.locate(LocationQuery(xy=current.xy))
@@ -244,7 +243,7 @@ class PositionFeature:
         )
         space_name = ""
         if current.space_type != "地表":
-            member = await self._sect.membership(user_id)
+            member = await self._sect.membership(game_user_id)
             sect = await self._sect.sect(member.sect_id) if member is not None else None
             space_name = (
                 sect.space_name
@@ -259,12 +258,12 @@ class PositionFeature:
             space_name,
         )
 
-    async def nearby_overview(self, user_id: str) -> NearbyOverview:
+    async def nearby_overview(self, game_user_id: str) -> NearbyOverview:
         self._require_initialized()
         current, cultivators, locations = await asyncio.gather(
-            self.current(user_id),
-            self.nearby_cultivators(user_id),
-            self.nearby_locations(user_id),
+            self.current(game_user_id),
+            self.nearby_cultivators(game_user_id),
+            self.nearby_locations(game_user_id),
         )
         return NearbyOverview(
             current=current,
@@ -273,7 +272,7 @@ class PositionFeature:
         )
 
     async def nearby_enter(
-        self, user_id: str, raw_message: str
+        self, game_user_id: str, raw_message: str
     ) -> NearbyQueryResult:
         """解析附近根命令；分支与页码合规只由本玩法判定。"""
 
@@ -281,14 +280,14 @@ class PositionFeature:
         copy = self.copy()
         if not parts:
             return NearbyQueryResult(
-                "overview", overview=await self.nearby_overview(user_id)
+                "overview", overview=await self.nearby_overview(game_user_id)
             )
         if parts == ["地点"]:
             return NearbyQueryResult(
-                "locations", locations=await self.nearby_locations(user_id)
+                "locations", locations=await self.nearby_locations(game_user_id)
             )
         if parts == ["修士"]:
-            page = await self.nearby_cultivators(user_id)
+            page = await self.nearby_cultivators(game_user_id)
             return NearbyQueryResult("cultivators", cultivators=page)
         return NearbyQueryResult(
             "error",
@@ -297,31 +296,31 @@ class PositionFeature:
         )
 
     async def nearby_cultivators(
-        self, user_id: str, page: int = 1
+        self, game_user_id: str, page: int = 1
     ) -> NearbyCultivatorPage:
         self._require_initialized()
         page = 1
         candidates, active = await asyncio.gather(
-            self._location.nearby_players(user_id),
-            self._companion.active(user_id),
+            self._location.nearby_players(game_user_id),
+            self._companion.active(game_user_id),
         )
-        user_ids = tuple(value.user_id for value in candidates.values)
+        user_ids = tuple(value.game_user_id for value in candidates.values)
         profiles, states, teams, sect_follows = await asyncio.gather(
             self._character.public_profiles(user_ids),
             self._player_state.public_many(user_ids),
             self._team.public_many(user_ids),
             self._sect.public_follow_many(user_ids),
         )
-        profile_by_user = {value.user_id: value for value in profiles}
-        state_by_user = {value.user_id: value for value in states}
-        team_by_user = {value.user_id: value for value in teams}
-        sect_follow_by_user = {value.user_id: value for value in sect_follows}
+        profile_by_user = {value.game_user_id: value for value in profiles}
+        state_by_user = {value.game_user_id: value for value in states}
+        team_by_user = {value.game_user_id: value for value in teams}
+        sect_follow_by_user = {value.game_user_id: value for value in sect_follows}
         visible: list[NearbyCultivatorView] = []
         for candidate in candidates.values:
-            profile = profile_by_user.get(candidate.user_id)
-            state = state_by_user.get(candidate.user_id)
-            team = team_by_user.get(candidate.user_id)
-            sect_follow = sect_follow_by_user.get(candidate.user_id)
+            profile = profile_by_user.get(candidate.game_user_id)
+            state = state_by_user.get(candidate.game_user_id)
+            team = team_by_user.get(candidate.game_user_id)
+            sect_follow = sect_follow_by_user.get(candidate.game_user_id)
             if profile is None or state is None or not state.appears_nearby:
                 continue
             names = state.names
@@ -334,17 +333,21 @@ class PositionFeature:
                 names += (self.copy().fellowship_conflict_state,)
             elif sect_follow is not None and sect_follow.following:
                 names += (
-                    self.copy().sect_follow_leader_state.format_map(
-                        {"人数": sect_follow.member_count}
-                    )
-                    if sect_follow.leading
-                    else self.copy().sect_follow_member_state,
+                    (
+                        self.copy().sect_follow_leader_state.format_map(
+                            {"人数": sect_follow.member_count}
+                        )
+                        if sect_follow.leading
+                        else self.copy().sect_follow_member_state
+                    ),
                 )
             elif team is not None and team.grouped:
-                names += (self.copy().team_state.format_map({"人数": team.member_count}),)
+                names += (
+                    self.copy().team_state.format_map({"人数": team.member_count}),
+                )
             visible.append(
                 NearbyCultivatorView(
-                    user_id=candidate.user_id,
+                    game_user_id=candidate.game_user_id,
                     name=profile.name,
                     gender=profile.gender,
                     realm_name=profile.realm_name,
@@ -407,7 +410,9 @@ class PositionFeature:
             definition.level,
         )
 
-    async def inspect_companion(self, user_id: str, companion_id: str) -> CompanionView | None:
+    async def inspect_companion(
+        self, game_user_id: str, companion_id: str
+    ) -> CompanionView | None:
         """按道侣编号或姓名取「我」名下的实例视图；没有实例就是没结交。
 
         实例的读法本身就带鉴权：它拿的是我的 user_id，问别人的道侣自然没有实例。
@@ -416,7 +421,7 @@ class PositionFeature:
         try:
             definition = self._companion.definition(companion_id)
             instance = await self._companion.instance(
-                user_id, definition.companion_id
+                game_user_id, definition.companion_id
             )
         except CompanionError:
             return None
@@ -436,7 +441,9 @@ class PositionFeature:
             race=definition.race,
         )
 
-    async def inspect_cultivator(self, user_id: str, query: str) -> CharacterPublicProfile | None:
+    async def inspect_cultivator(
+        self, game_user_id: str, query: str
+    ) -> CharacterPublicProfile | None:
         """按名字或用户编号在「附近」范围内解析一个人，取公开摘要。"""
 
         """只认附近可见的人：名字由附近的来往修士与本地修士共同解析，
@@ -444,20 +451,20 @@ class PositionFeature:
         wanted = str(query or "").strip()
         if not wanted:
             return None
-        page = await self.nearby_cultivators(user_id, 1)
+        page = await self.nearby_cultivators(game_user_id, 1)
         target = ""
         for view in page.cultivators:
-            if wanted in (view.name, view.user_id):
-                target = view.user_id
+            if wanted in (view.name, view.game_user_id):
+                target = view.game_user_id
                 break
         if not target:
             return None
         profiles = await self._character.public_profiles((target,))
         return profiles[0] if profiles else None
 
-    async def nearby_locations(self, user_id: str) -> NearbyWorldLocations:
+    async def nearby_locations(self, game_user_id: str) -> NearbyWorldLocations:
         self._require_initialized()
-        current = await self._location.current(user_id)
+        current = await self._location.current(game_user_id)
         if current.space_type != "地表":
             return NearbyWorldLocations(())
         map_view = self._world.map_view()
@@ -503,7 +510,7 @@ class PositionFeature:
             self._rounding_step,
             int(distance_li / self._rounding_step + 0.5) * self._rounding_step,
         )
-        return f"约{rounded}里"
+        return f"约{rounded }里"
 
     def _visible_location(self, location: LocationView) -> LocationView:
         return replace(
@@ -529,9 +536,9 @@ class PositionFeature:
         missing = sorted(functions - set(button_functions))
         unknown = sorted(set(button_functions) - functions)
         if missing:
-            raise JsonDataError(f"地点功能缺少位置按钮：{missing}")
+            raise JsonDataError(f"地点功能缺少位置按钮：{missing }")
         if unknown:
-            raise JsonDataError(f"位置按钮引用了未登记地点功能：{unknown}")
+            raise JsonDataError(f"位置按钮引用了未登记地点功能：{unknown }")
 
     def _visible_functions(self, functions: Sequence[str]) -> tuple[str, ...]:
         return tuple(value for value in functions if value in self._open_functions)
@@ -547,10 +554,7 @@ class PositionFeature:
             render_action(template, {})
             for template in self._buttons
             if template.page == page
-            and (
-                not template.condition
-                or (template.condition == "地表" and surface)
-            )
+            and (not template.condition or (template.condition == "地表" and surface))
         )
 
     def _location_entry_actions(
@@ -565,7 +569,7 @@ class PositionFeature:
                 action = render_action(template, {"地点": location.name})
                 result.append(
                     PositionAction(
-                        action_id=f"{action.action_id}.{index}",
+                        action_id=f"{action .action_id }.{index }",
                         label=action.label,
                         command=action.command,
                         behavior=action.behavior,

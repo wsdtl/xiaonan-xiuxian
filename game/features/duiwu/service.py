@@ -62,15 +62,19 @@ class TeamFeature:
         if isinstance(value, str):
             return result
         if len(value.members) >= value.maximum_players:
-            return tuple(action for action in result if "invite" not in action.action_id)
+            return tuple(
+                action for action in result if "invite" not in action.action_id
+            )
         return result
 
-    async def page(self, user_id: str, *, now: datetime | None = None) -> TeamPage:
+    async def page(self, game_user_id: str, *, now: datetime | None = None) -> TeamPage:
         self.copy()
         current_time = _utc(now)
         try:
-            membership = await self._team.membership(user_id)
-            invitation = await self._team.pending_invitation(user_id, now=current_time)
+            membership = await self._team.membership(game_user_id)
+            invitation = await self._team.pending_invitation(
+                game_user_id, now=current_time
+            )
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
         if membership is None:
@@ -89,7 +93,7 @@ class TeamFeature:
                 )
             return TeamPage("未组队", self._team.status().maximum_players)
         profiles = await self._profiles(membership.team.member_user_ids)
-        by_user = {profile.user_id: profile for profile in profiles}
+        by_user = {profile.game_user_id: profile for profile in profiles}
         members = tuple(
             TeamMemberView(
                 member,
@@ -99,117 +103,121 @@ class TeamFeature:
             for member in membership.team.member_user_ids
         )
         return TeamPage(
-            "队长" if membership.user_id == membership.team.leader_user_id else "队员",
+            (
+                "队长"
+                if membership.game_user_id == membership.team.leader_user_id
+                else "队员"
+            ),
             self._team.status().maximum_players,
             members,
         )
 
     async def enter(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> TeamEntry:
         """解析队伍根命令；分支与参数合规只由本玩法判定。"""
 
         parts = str(raw_message or "").strip().split(maxsplit=1)
         if not parts:
-            return TeamEntry("page", page=await self.page(user_id))
+            return TeamEntry("page", page=await self.page(game_user_id))
         action = parts[0]
         target = parts[1].strip() if len(parts) == 2 else ""
         if action == "邀请" and target:
-            result = await self.invite(user_id, target, request_id)
+            result = await self.invite(game_user_id, target, request_id)
         elif action == "接受" and not target:
-            result = await self.accept(user_id, request_id)
+            result = await self.accept(game_user_id, request_id)
         elif action == "拒绝" and not target:
-            result = await self.reject(user_id, request_id)
+            result = await self.reject(game_user_id, request_id)
         elif action == "离开" and not target:
-            result = await self.leave(user_id, request_id)
+            result = await self.leave(game_user_id, request_id)
         elif action == "请离" and target:
-            result = await self.kick(user_id, target, request_id)
+            result = await self.kick(game_user_id, target, request_id)
         elif action == "移交" and target:
-            result = await self.transfer(user_id, target, request_id)
+            result = await self.transfer(game_user_id, target, request_id)
         elif action == "解散" and not target:
-            result = await self.disband(user_id, request_id)
+            result = await self.disband(game_user_id, request_id)
         else:
             return TeamEntry("format")
         return TeamEntry("operation", operation=result)
 
     async def invite(
-        self, user_id: str, target: str, request_id: str
+        self, game_user_id: str, target: str, request_id: str
     ) -> TeamOperationResult:
-        await self._require_mutable(user_id)
-        profile = await self._resolve_nearby(user_id, target)
-        await self._require_mutable(profile.user_id, target=True)
+        await self._require_mutable(game_user_id)
+        profile = await self._resolve_nearby(game_user_id, target)
+        await self._require_mutable(profile.game_user_id, target=True)
         try:
-            await self._team.invite(user_id, profile.user_id, request_id)
+            await self._team.invite(game_user_id, profile.game_user_id, request_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
-        return TeamOperationResult("邀请", profile.name, await self.page(user_id))
+        return TeamOperationResult("邀请", profile.name, await self.page(game_user_id))
 
-    async def accept(self, user_id: str, request_id: str) -> TeamOperationResult:
-        await self._require_mutable(user_id)
-        invitation = await self._active_invitation(user_id)
+    async def accept(self, game_user_id: str, request_id: str) -> TeamOperationResult:
+        await self._require_mutable(game_user_id)
+        invitation = await self._active_invitation(game_user_id)
         inviter = await self._profile(invitation.inviter_user_id)
-        origin = await self._location.current(user_id)
+        origin = await self._location.current(game_user_id)
         leader = await self._location.current(invitation.inviter_user_id)
         if not self._location.same_place(origin, leader):
             raise TeamFeatureError("not_same_location")
         try:
-            await self._team.accept(user_id, request_id)
+            await self._team.accept(game_user_id, request_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
-        return TeamOperationResult("接受", inviter.name, await self.page(user_id))
+        return TeamOperationResult("接受", inviter.name, await self.page(game_user_id))
 
-    async def reject(self, user_id: str, request_id: str) -> TeamOperationResult:
-        invitation = await self._active_invitation(user_id, allow_expired=True)
+    async def reject(self, game_user_id: str, request_id: str) -> TeamOperationResult:
+        invitation = await self._active_invitation(game_user_id, allow_expired=True)
         inviter = await self._profile(invitation.inviter_user_id)
         try:
-            await self._team.reject(user_id, request_id)
+            await self._team.reject(game_user_id, request_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
-        return TeamOperationResult("拒绝", inviter.name, await self.page(user_id))
+        return TeamOperationResult("拒绝", inviter.name, await self.page(game_user_id))
 
-    async def leave(self, user_id: str, request_id: str) -> TeamOperationResult:
-        await self._require_mutable(user_id)
+    async def leave(self, game_user_id: str, request_id: str) -> TeamOperationResult:
+        await self._require_mutable(game_user_id)
         try:
-            await self._team.leave(user_id, request_id)
+            await self._team.leave(game_user_id, request_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
-        return TeamOperationResult("离开", "", await self.page(user_id))
+        return TeamOperationResult("离开", "", await self.page(game_user_id))
 
     async def kick(
-        self, user_id: str, target: str, request_id: str
+        self, game_user_id: str, target: str, request_id: str
     ) -> TeamOperationResult:
-        await self._require_mutable(user_id)
-        profile = await self._resolve_member(user_id, target)
+        await self._require_mutable(game_user_id)
+        profile = await self._resolve_member(game_user_id, target)
         try:
-            await self._team.kick(user_id, profile.user_id, request_id)
+            await self._team.kick(game_user_id, profile.game_user_id, request_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
-        return TeamOperationResult("请离", profile.name, await self.page(user_id))
+        return TeamOperationResult("请离", profile.name, await self.page(game_user_id))
 
     async def transfer(
-        self, user_id: str, target: str, request_id: str
+        self, game_user_id: str, target: str, request_id: str
     ) -> TeamOperationResult:
-        await self._require_mutable(user_id)
-        profile = await self._resolve_member(user_id, target)
+        await self._require_mutable(game_user_id)
+        profile = await self._resolve_member(game_user_id, target)
         try:
-            await self._team.transfer(user_id, profile.user_id, request_id)
+            await self._team.transfer(game_user_id, profile.game_user_id, request_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
-        return TeamOperationResult("移交", profile.name, await self.page(user_id))
+        return TeamOperationResult("移交", profile.name, await self.page(game_user_id))
 
-    async def disband(self, user_id: str, request_id: str) -> TeamOperationResult:
-        await self._require_mutable(user_id)
+    async def disband(self, game_user_id: str, request_id: str) -> TeamOperationResult:
+        await self._require_mutable(game_user_id)
         try:
-            await self._team.disband(user_id, request_id)
+            await self._team.disband(game_user_id, request_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
-        return TeamOperationResult("解散", "", await self.page(user_id))
+        return TeamOperationResult("解散", "", await self.page(game_user_id))
 
     async def _active_invitation(
-        self, user_id: str, *, allow_expired: bool = False
+        self, game_user_id: str, *, allow_expired: bool = False
     ) -> TeamInvitation:
         try:
-            invitation = await self._team.pending_invitation(user_id)
+            invitation = await self._team.pending_invitation(game_user_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
         if invitation is None:
@@ -218,11 +226,13 @@ class TeamFeature:
             raise TeamFeatureError("invitation_expired")
         return invitation
 
-    async def _resolve_nearby(self, user_id: str, query: str) -> CharacterPublicProfile:
+    async def _resolve_nearby(
+        self, game_user_id: str, query: str
+    ) -> CharacterPublicProfile:
         normalized = str(query or "").strip()
         if not normalized:
             raise TeamFeatureError("target_missing")
-        # 邀请不限制距离：先按全局姓名找，也支持用户编号。
+            # 邀请不限制距离：先按全局姓名找，也支持用户编号。
         found = await self._character.find_by_name(normalized)
         if found:
             profiles = await self._profiles((found,))
@@ -233,19 +243,22 @@ class TeamFeature:
             return profiles[0]
         raise TeamFeatureError("target_not_found")
 
-    async def _resolve_member(self, user_id: str, query: str) -> CharacterPublicProfile:
+    async def _resolve_member(
+        self, game_user_id: str, query: str
+    ) -> CharacterPublicProfile:
         normalized = str(query or "").strip()
         if not normalized:
             raise TeamFeatureError("target_missing")
         try:
-            membership = await self._team.membership(user_id)
+            membership = await self._team.membership(game_user_id)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
         if membership is None:
             raise TeamFeatureError("not_grouped")
         profiles = await self._profiles(membership.team.member_user_ids)
         exact_id = next(
-            (profile for profile in profiles if profile.user_id == normalized), None
+            (profile for profile in profiles if profile.game_user_id == normalized),
+            None,
         )
         if exact_id is not None:
             return exact_id
@@ -256,13 +269,15 @@ class TeamFeature:
             raise TeamFeatureError("target_ambiguous")
         return matches[0]
 
-    async def _require_mutable(self, user_id: str, *, target: bool = False) -> None:
-        guard = await self._player_state.authorize(user_id, "空闲或活动中")
+    async def _require_mutable(
+        self, game_user_id: str, *, target: bool = False
+    ) -> None:
+        guard = await self._player_state.authorize(game_user_id, "空闲或活动中")
         if not guard.allowed:
             raise TeamFeatureError("target_busy" if target else "actor_busy")
 
-    async def _profile(self, user_id: str) -> CharacterPublicProfile:
-        profiles = await self._profiles((user_id,))
+    async def _profile(self, game_user_id: str) -> CharacterPublicProfile:
+        profiles = await self._profiles((game_user_id,))
         if not profiles:
             raise TeamFeatureError("target_not_found")
         return profiles[0]

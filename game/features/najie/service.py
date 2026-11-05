@@ -43,37 +43,35 @@ class NajieFeature:
             raise RuntimeError("玩家资产核心微服务必须先于纳戒玩法启动")
         self._initialized = True
 
-    async def enter_query(
-        self, user_id: str, raw_message: str
-    ) -> NajieViewResult:
+    async def enter_query(self, game_user_id: str, raw_message: str) -> NajieViewResult:
         """解析纳戒根命令；分支与页码合规由本玩法判定。"""
 
         query = tuple(str(raw_message or "").split())
         if not query:
-            return NajieViewResult("home", home=await self.home(user_id))
+            return NajieViewResult("home", home=await self.home(game_user_id))
         if len(query) == 1:
             return NajieViewResult(
-                "page", page=await self._leaf_page(user_id, query[0], 1)
+                "page", page=await self._leaf_page(game_user_id, query[0], 1)
             )
         if len(query) == 2:
             return NajieViewResult(
                 "page",
                 page=await self._leaf_page(
-                    user_id, query[0], self._page_number(query[1])
+                    game_user_id, query[0], self._page_number(query[1])
                 ),
             )
         raise NajieQueryError("纳戒命令接受「纳戒 分类 [页码]」")
 
     async def _leaf_page(
-        self, user_id: str, leaf_name: str, page: int
+        self, game_user_id: str, leaf_name: str, page: int
     ) -> NajiePage:
-        snapshot = await self._snapshot(user_id)
+        snapshot = await self._snapshot(game_user_id)
         normalized = str(leaf_name or "").strip()
         for category in snapshot.categories:
             for subcategory in category.subcategories:
                 if subcategory.name == normalized:
                     return await self.page(
-                        user_id, category.name, subcategory.name, page
+                        game_user_id, category.name, subcategory.name, page
                     )
         available = "、".join(
             subcategory.name
@@ -81,7 +79,7 @@ class NajieFeature:
             for subcategory in category.subcategories
         )
         raise NajieQueryError(
-            f"纳戒中没有“{normalized or '<空>'}”这一类。可选分类：{available}"
+            f"纳戒中没有“{normalized or '<空>'}”这一类。可选分类：{available }"
         )
 
     def _page_number(self, value: str) -> int:
@@ -89,8 +87,8 @@ class NajieFeature:
             raise NajieQueryError("纳戒页码必须是正整数")
         return int(value)
 
-    async def home(self, user_id: str) -> NajieHome:
-        snapshot = await self._snapshot(user_id)
+    async def home(self, game_user_id: str) -> NajieHome:
+        snapshot = await self._snapshot(game_user_id)
         return NajieHome(
             tuple(
                 _category_summary(snapshot, category)
@@ -103,14 +101,14 @@ class NajieFeature:
 
         return dict(self._data.dataset("快捷页面文案").get("灵石") or {})
 
-    async def spirit_stone(self, user_id: str) -> SpiritStoneView:
+    async def spirit_stone(self, game_user_id: str) -> SpiritStoneView:
         """只看灵石：总当量与各品级数量，不拉纳戒全表。"""
 
         if not self._initialized:
             raise RuntimeError("纳戒玩法微服务尚未初始化")
-        total = await self._assets.spirit_stone_balance(user_id)
+        total = await self._assets.spirit_stone_balance(game_user_id)
         stacks = await self._assets.inventory_stacks(
-            user_id, self._assets.SPIRIT_STONE_ID
+            game_user_id, self._assets.SPIRIT_STONE_ID
         )
         units = self._assets.spirit_stone_units()
         grades = tuple(
@@ -125,19 +123,21 @@ class NajieFeature:
         )
         return SpiritStoneView(total_units=total, grades=grades)
 
-    async def category(self, user_id: str, category_name: str) -> NajieCategoryView:
-        snapshot = await self._snapshot(user_id)
+    async def category(
+        self, game_user_id: str, category_name: str
+    ) -> NajieCategoryView:
+        snapshot = await self._snapshot(game_user_id)
         category = _category(snapshot, category_name)
         return NajieCategoryView(_category_summary(snapshot, category))
 
     async def page(
         self,
-        user_id: str,
+        game_user_id: str,
         category_name: str,
         subcategory_name: str,
         page: int = 1,
     ) -> NajiePage:
-        snapshot = await self._snapshot(user_id)
+        snapshot = await self._snapshot(game_user_id)
         category = _category(snapshot, category_name)
         if subcategory_name not in {
             subcategory.name for subcategory in category.subcategories
@@ -146,8 +146,8 @@ class NajieFeature:
                 subcategory.name for subcategory in category.subcategories
             )
             raise NajieQueryError(
-                f"{category.name}中没有“{subcategory_name or '<空>'}”。"
-                f"可选分项：{available}"
+                f"{category .name }中没有“{subcategory_name or '<空>'}”。"
+                f"可选分项：{available }"
             )
         if isinstance(page, bool) or not isinstance(page, int) or page < 1:
             raise NajieQueryError("纳戒页码必须是正整数")
@@ -163,7 +163,7 @@ class NajieFeature:
         total_pages = max(1, ceil(len(entries) / snapshot.page_limit))
         if page > total_pages:
             raise NajieQueryError(
-                f"{subcategory_name}没有第{page}页，共{total_pages}页"
+                f"{subcategory_name }没有第{page }页，共{total_pages }页"
             )
         offset = (page - 1) * snapshot.page_limit
         page_entries = entries[offset : offset + snapshot.page_limit]
@@ -180,11 +180,11 @@ class NajieFeature:
             entries=tuple(_entry_view(entry) for entry in page_entries),
         )
 
-    async def _snapshot(self, user_id: str) -> AssetSnapshot:
+    async def _snapshot(self, game_user_id: str) -> AssetSnapshot:
         if not self._initialized:
             raise RuntimeError("纳戒玩法微服务尚未初始化")
         try:
-            return await self._assets.snapshot(user_id)
+            return await self._assets.snapshot(game_user_id)
         except AssetStateError as exc:
             raise NajieStateError(str(exc)) from exc
 
@@ -198,7 +198,7 @@ def _category(snapshot: AssetSnapshot, name: str) -> AssetCategory:
     except StopIteration as exc:
         available = "、".join(category.name for category in snapshot.categories)
         raise NajieQueryError(
-            f"纳戒中没有“{normalized or '<空>'}”这一类。可选大类：{available}"
+            f"纳戒中没有“{normalized or '<空>'}”这一类。可选大类：{available }"
         ) from exc
 
 

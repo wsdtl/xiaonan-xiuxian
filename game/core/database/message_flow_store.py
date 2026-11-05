@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+
 #: 消息流水的保留时长（与战报同一套到期清理口径）。
 MESSAGE_RETENTION_SECONDS = 2 * 60 * 60
 
@@ -22,8 +23,8 @@ class MessageFlowRow:
     direction: str
     adapter: str
     request_id: str
-    user_id: str
-    sender_name: str
+    game_user_id: str
+    sender_nickname: str
     message_type: str
     content: str
     image: str
@@ -58,15 +59,14 @@ class MessageFlowStore:
             if tables is None:
                 connection.execute("PRAGMA auto_vacuum = INCREMENTAL")
                 connection.execute("VACUUM")
-            connection.executescript(
-                """
+            connection.executescript("""
                 CREATE TABLE IF NOT EXISTS log_message_flows (
                     flow_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     direction TEXT NOT NULL,
                     adapter TEXT NOT NULL,
                     request_id TEXT NOT NULL,
-                    user_id TEXT NOT NULL,
-                    sender_name TEXT NOT NULL,
+                    game_user_id TEXT NOT NULL,
+                    sender_nickname TEXT NOT NULL,
                     message_type TEXT NOT NULL,
                     content TEXT NOT NULL,
                     image TEXT NOT NULL,
@@ -80,8 +80,21 @@ class MessageFlowStore:
                 ON log_message_flows(created_at_timestamp);
                 CREATE INDEX IF NOT EXISTS ix_log_message_flows_expires
                 ON log_message_flows(expires_at);
-                """
-            )
+                """)
+            columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(log_message_flows)")
+            }
+            if "user_id" in columns and "game_user_id" not in columns:
+                connection.execute(
+                    "ALTER TABLE log_message_flows "
+                    "RENAME COLUMN user_id TO game_user_id"
+                )
+            if "sender_name" in columns and "sender_nickname" not in columns:
+                connection.execute(
+                    "ALTER TABLE log_message_flows "
+                    "RENAME COLUMN sender_name TO sender_nickname"
+                )
 
     def insert(
         self,
@@ -89,8 +102,8 @@ class MessageFlowStore:
         direction: str,
         adapter: str,
         request_id: str,
-        user_id: str,
-        sender_name: str,
+        game_user_id: str,
+        sender_nickname: str,
         message_type: str,
         content: str,
         image: str,
@@ -103,7 +116,7 @@ class MessageFlowStore:
             cursor = connection.execute(
                 """
                 INSERT INTO log_message_flows (
-                    direction, adapter, request_id, user_id, sender_name,
+                    direction, adapter, request_id, game_user_id, sender_nickname,
                     message_type, content, image, interactions_json,
                     content_truncated, created_at, created_at_timestamp, expires_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -112,8 +125,8 @@ class MessageFlowStore:
                     direction,
                     adapter,
                     request_id,
-                    user_id,
-                    sender_name,
+                    game_user_id,
+                    sender_nickname,
                     message_type,
                     content,
                     image,
@@ -206,7 +219,7 @@ class MessageFlowStore:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA journal_mode=WAL")
             connection.execute("PRAGMA synchronous=NORMAL")
-            connection.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
+            connection.execute(f"PRAGMA busy_timeout={self .busy_timeout_ms }")
             with connection:
                 yield connection
         finally:
@@ -219,8 +232,8 @@ def _row(row: sqlite3.Row | tuple[object, ...]) -> MessageFlowRow:
         direction=str(row["direction"]),
         adapter=str(row["adapter"]),
         request_id=str(row["request_id"]),
-        user_id=str(row["user_id"]),
-        sender_name=str(row["sender_name"]),
+        game_user_id=str(row["game_user_id"]),
+        sender_nickname=str(row["sender_nickname"]),
         message_type=str(row["message_type"]),
         content=str(row["content"]),
         image=str(row["image"]),

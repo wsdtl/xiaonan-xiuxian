@@ -22,7 +22,7 @@ class TravelConflictError(TravelError):
 
 @dataclass(frozen=True)
 class TravelRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     destination: str
 

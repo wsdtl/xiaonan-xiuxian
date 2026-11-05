@@ -42,8 +42,18 @@ class FanbenFeature:
         world: WorldService,
         database: DatabaseService,
     ) -> None:
-        self._data, self._medicine, self._character, self._asset = data, medicine, character, asset
-        self._player_state, self._location, self._world, self._database = player_state, location, world, database
+        self._data, self._medicine, self._character, self._asset = (
+            data,
+            medicine,
+            character,
+            asset,
+        )
+        self._player_state, self._location, self._world, self._database = (
+            player_state,
+            location,
+            world,
+            database,
+        )
         self._copy: Mapping[str, object] | None = None
         self._medicine_id = ""
         self._candidates: tuple[str, ...] = ()
@@ -58,42 +68,49 @@ class FanbenFeature:
         # 候选来自登记表（与「易形」的性别取值同构，只是这里整张表都可选）。
         source = _text(rule.get("候选来源"), "化形.候选来源")
         if source != "种族登记表":
-            raise JsonDataError(f"化形.候选来源 只支持「种族登记表」：{source}")
+            raise JsonDataError(f"化形.候选来源 只支持「种族登记表」：{source }")
         self._candidates = tuple(sorted(self._character.races()))
         # 丹名从数据读，别在代码里硬编码——改名时这里要跟着走才对。
-        self._medicine_name = str(self._data.entity("丹药", self._medicine_id).get("名称") or "换种族丹")
+        self._medicine_name = str(
+            self._data.entity("丹药", self._medicine_id).get("名称") or "换种族丹"
+        )
         self._guard_rule = _text(rule.get("状态守卫"), "返本.状态守卫")
         copy = self._data.dataset("化形展示").get("化形")
         if not isinstance(copy, Mapping):
             raise JsonDataError("返本展示缺少文本.json")
         self._copy = copy
 
-    def copy(self, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
+    def copy(
+        self, section: str, key: str, values: Mapping[str, object] | None = None
+    ) -> str:
         return shared_copy_text(self._copy, section, key, values, "返本", JsonDataError)
 
-    async def change(self, user_id: str, request_id: str, race: str) -> FanbenResult:
-        committed = await self._database.committed_transaction(user_id, request_id)
+    async def change(
+        self, game_user_id: str, request_id: str, race: str
+    ) -> FanbenResult:
+        committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
             if committed.receipt.business_type != "返本还元":
                 raise FanbenConflictError("请求编号已经用于其他操作")
             return _result(committed.payload, True)
-        await self._authorize(user_id)
+        await self._authorize(game_user_id)
         try:
-            current = await self._location.current(user_id)
+            current = await self._location.current(game_user_id)
             place = self._world.locate(LocationQuery(xy=current.xy))
             if FUNCTION not in place.available_functions:
-                raise FanbenError(f"只有身在太素坊才能使用{self._medicine_name}")
-            profile = await self._character.profile(user_id)
+                raise FanbenError(f"只有身在太素坊才能使用{self ._medicine_name }")
+            profile = await self._character.profile(game_user_id)
             wanted = str(race or "").strip()
             if wanted not in self._candidates:
                 raise FanbenError(f"没有这一族：{wanted or '（空）'}")
-            plan = await self._character.plan_identity_change(user_id, race=wanted)
-            stacks = await self._asset.inventory_stacks(user_id, self._medicine_id)
+            plan = await self._character.plan_identity_change(game_user_id, race=wanted)
+            stacks = await self._asset.inventory_stacks(game_user_id, self._medicine_id)
             if not stacks:
-                raise FanbenError(f"纳戒中没有{self._medicine_name}")
+                raise FanbenError(f"纳戒中没有{self ._medicine_name }")
             stack = min(stacks, key=lambda value: value.grade.order)
             inventory = await self._asset.plan_inventory_changes(
-                user_id, (InventoryAdjustment(self._medicine_id, stack.grade.grade_id, -1),)
+                game_user_id,
+                (InventoryAdjustment(self._medicine_id, stack.grade.grade_id, -1),),
             )
             payload = {
                 "人物名称": profile.name,
@@ -103,17 +120,25 @@ class FanbenFeature:
             }
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id, request_id, "返本还元", inventory.operations + (plan.mutation,), payload
+                    game_user_id,
+                    request_id,
+                    "返本还元",
+                    inventory.operations + (plan.mutation,),
+                    payload,
                 )
             )
-        except (InventoryChangeError, CharacterCultivationError, StateConflictError) as exc:
+        except (
+            InventoryChangeError,
+            CharacterCultivationError,
+            StateConflictError,
+        ) as exc:
             raise FanbenError(str(exc)) from exc
         except IdempotencyConflictError as exc:
             raise FanbenConflictError("请求编号已经用于其他操作") from exc
         return _result(payload, receipt.replayed)
 
-    async def _authorize(self, user_id: str) -> None:
-        result = await self._player_state.authorize(user_id, self._guard_rule)
+    async def _authorize(self, game_user_id: str) -> None:
+        result = await self._player_state.authorize(game_user_id, self._guard_rule)
         if not result.allowed:
             raise FanbenError(result.reason)
 

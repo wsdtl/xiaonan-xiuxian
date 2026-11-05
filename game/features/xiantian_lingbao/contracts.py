@@ -26,7 +26,7 @@ class InnateTreasureView:
 
 @dataclass(frozen=True)
 class InnateTreasureEquipRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     treasure: str
 
@@ -35,8 +35,6 @@ class InnateTreasureEquipRequest:
 class InnateTreasureEquipResult:
     treasure: InnateTreasure
     replayed: bool
-
-
 
 
 @dataclass(frozen=True)

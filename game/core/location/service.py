@@ -100,15 +100,17 @@ class LocationService:
             nearby_visible_limit=self._visible_limit,
         )
 
-    def initial_mutation(self, user_id: str, xy: tuple[int, int]) -> LocationMutation:
+    def initial_mutation(
+        self, game_user_id: str, xy: tuple[int, int]
+    ) -> LocationMutation:
         self._require_initialized()
-        normalized_user_id = _text(user_id, "user_id")
+        normalized_user_id = _text(game_user_id, "game_user_id")
         validated = self._world.locate(LocationQuery(xy=_xy(xy))).xy
         return LocationMutation(normalized_user_id, validated, 0)
 
-    async def current(self, user_id: str) -> PlayerLocation:
+    async def current(self, game_user_id: str) -> PlayerLocation:
         self._require_initialized()
-        normalized_user_id = _text(user_id, "user_id")
+        normalized_user_id = _text(game_user_id, "game_user_id")
         record = await self._database.get_location(normalized_user_id)
         if record is None:
             raise LocationMissingError("人物缺少地表位置")
@@ -124,33 +126,33 @@ class LocationService:
         """
 
         self._require_initialized()
-        normalized = tuple(_text(value, "user_id") for value in user_ids)
+        normalized = tuple(_text(value, "game_user_id") for value in user_ids)
         records = {
-            record.user_id: record
+            record.game_user_id: record
             for record in await self._database.get_locations(normalized)
         }
         values: list[PlayerLocation] = []
-        for user_id in normalized:
-            record = records.get(user_id)
+        for game_user_id in normalized:
+            record = records.get(game_user_id)
             if record is None:
                 raise LocationMissingError("人物缺少地表位置")
             values.append(_surface(record))
         return tuple(values)
 
-    async def nearby_players(self, user_id: str) -> NearbyPlayerCandidates:
+    async def nearby_players(self, game_user_id: str) -> NearbyPlayerCandidates:
         self._require_initialized()
-        origin = await self.current(user_id)
+        origin = await self.current(game_user_id)
         if origin.space_type != "地表":
             records = await self._database.space_locations(
                 space_type=origin.space_type,
                 space_id=origin.space_id,
                 limit=self._candidate_limit + 1,
-                exclude_user_id=origin.user_id,
+                exclude_user_id=origin.game_user_id,
             )
             limit_reached = len(records) > self._candidate_limit
             values = tuple(
                 NearbyPlayerLocation(
-                    value.user_id,
+                    value.game_user_id,
                     value.xy,
                     0,
                     value.space_type,
@@ -172,7 +174,7 @@ class LocationService:
             radius_meters=self._radius_meters,
             cell_size_meters=self._cell_size_meters,
             limit=self._candidate_limit + 1,
-            exclude_user_id=origin.user_id,
+            exclude_user_id=origin.game_user_id,
         )
         limit_reached = len(records) > self._candidate_limit
         origin_altitude = self._world.locate(LocationQuery(xy=origin.xy)).altitude
@@ -186,7 +188,7 @@ class LocationService:
             if distance_squared <= self._radius_meters**2:
                 values.append(
                     NearbyPlayerLocation(
-                        value.user_id,
+                        value.game_user_id,
                         value.xy,
                         distance_squared,
                         value.space_type,
@@ -197,7 +199,7 @@ class LocationService:
             key=lambda value: (
                 value.distance_squared_meters,
                 value.xy,
-                value.user_id,
+                value.game_user_id,
             )
         )
         return NearbyPlayerCandidates(
@@ -242,7 +244,7 @@ class LocationService:
         elif not space_id:
             raise ValueError("非地表空间必须包含空间编号")
         currents = await asyncio.gather(
-            *(self.current(user_id) for user_id in participants)
+            *(self.current(game_user_id) for game_user_id in participants)
         )
         if any(
             (current.space_type, current.space_id) == (space_type, space_id)
@@ -265,14 +267,14 @@ class LocationService:
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id=owner,
+                    game_user_id=owner,
                     request_id=request_id,
-                    business_type="进入芥子空间"
-                    if space_type != "地表"
-                    else "离开芥子空间",
+                    business_type=(
+                        "进入芥子空间" if space_type != "地表" else "离开芥子空间"
+                    ),
                     operations=tuple(
                         LocationMutation(
-                            current.user_id,
+                            current.game_user_id,
                             current.xy,
                             current.version,
                             space_type,
@@ -295,9 +297,9 @@ class LocationService:
 
     async def move(self, command: LocationMoveCommand) -> LocationMoveResult:
         self._require_initialized()
-        user_id = _text(command.user_id, "user_id")
+        game_user_id = _text(command.game_user_id, "game_user_id")
         request_id = _text(command.request_id, "request_id")
-        current = await self.current(user_id)
+        current = await self.current(game_user_id)
         if current.space_type != "地表":
             raise LocationConflictError("芥子空间内不能行路")
         expected = self._world.locate(
@@ -306,37 +308,38 @@ class LocationService:
         destination = self._world.locate(
             LocationQuery(xy=_xy(command.destination_xy))
         ).xy
-        committed = await self._database.committed_transaction(user_id, request_id)
+        committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
             if committed.receipt.business_type != "人物行路":
                 raise LocationConflictError("请求编号已经用于其他操作")
             payload = _mapping(committed.payload, "人物行路回执")
             if (
                 _payload_xy(payload.get("起点"), "人物行路回执.起点") != expected
-                or _payload_xy(payload.get("终点"), "人物行路回执.终点")
-                != destination
+                or _payload_xy(payload.get("终点"), "人物行路回执.终点") != destination
             ):
                 raise LocationConflictError("请求编号已经用于其他行路")
             return LocationMoveResult(
-                user_id, expected, destination, expected != destination, True
+                game_user_id, expected, destination, expected != destination, True
             )
-        current = await self.current(user_id)
+        current = await self.current(game_user_id)
         if current.space_type != "地表":
             raise LocationConflictError("非地表空间不能执行世界行路")
         if current.xy == destination:
-            return LocationMoveResult(user_id, current.xy, destination, False, False)
+            return LocationMoveResult(
+                game_user_id, current.xy, destination, False, False
+            )
         if current.xy != expected:
             raise LocationConflictError(
-                f"人物位置已经改变：预期 {expected}，当前 {current.xy}"
+                f"人物位置已经改变：预期 {expected }，当前 {current .xy }"
             )
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id=user_id,
+                    game_user_id=game_user_id,
                     request_id=request_id,
                     business_type="人物行路",
                     operations=(
-                        LocationMutation(user_id, destination, current.version),
+                        LocationMutation(game_user_id, destination, current.version),
                     ),
                     payload={"起点": list(current.xy), "终点": list(destination)},
                 )
@@ -344,7 +347,7 @@ class LocationService:
         except StateConflictError as exc:
             raise LocationConflictError("人物位置在行路结算前已经改变") from exc
         return LocationMoveResult(
-            user_id,
+            game_user_id,
             current.xy,
             destination,
             True,
@@ -384,8 +387,7 @@ class LocationService:
             payload = _mapping(committed.payload, "同行行路回执")
             if (
                 _payload_xy(payload.get("起点"), "同行行路回执.起点") != expected
-                or _payload_xy(payload.get("终点"), "同行行路回执.终点")
-                != destination
+                or _payload_xy(payload.get("终点"), "同行行路回执.终点") != destination
                 or tuple(payload.get("同行玩家") or ()) != participants
             ):
                 raise LocationConflictError("请求编号已经用于其他行路")
@@ -398,7 +400,7 @@ class LocationService:
                 True,
             )
         currents = await asyncio.gather(
-            *(self.current(user_id) for user_id in participants)
+            *(self.current(game_user_id) for game_user_id in participants)
         )
         if any(current.space_type != "地表" for current in currents):
             raise LocationConflictError("非地表空间不能执行世界行路")
@@ -411,12 +413,14 @@ class LocationService:
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id=owner,
+                    game_user_id=owner,
                     request_id=request_id,
                     business_type="集体行路" if len(participants) > 1 else "人物行路",
                     operations=tuple(
-                        LocationMutation(user_id, destination, current.version)
-                        for user_id, current in zip(participants, currents, strict=True)
+                        LocationMutation(game_user_id, destination, current.version)
+                        for game_user_id, current in zip(
+                            participants, currents, strict=True
+                        )
                     ),
                     payload={
                         "起点": list(expected),
@@ -447,8 +451,7 @@ class LocationService:
         owner = _text(owner_user_id, "owner_user_id")
         request = _text(request_id, "request_id")
         participants = tuple(
-            _text(value, "participant_user_id")
-            for value in participant_user_ids
+            _text(value, "participant_user_id") for value in participant_user_ids
         )
         committed = await self._database.committed_transaction(owner, request)
         if committed is None:
@@ -476,7 +479,7 @@ def _surface(record: object) -> PlayerLocation:
     space_type = str(getattr(record, "space_type", "地表"))
     space_id = str(getattr(record, "space_id", ""))
     return PlayerLocation(
-        str(getattr(record, "user_id")),
+        str(getattr(record, "game_user_id")),
         tuple(getattr(record, "xy")),
         int(getattr(record, "version")),
         str(getattr(record, "updated_at")),
@@ -488,7 +491,7 @@ def _surface(record: object) -> PlayerLocation:
 def _text(value: object, label: str) -> str:
     normalized = str(value or "").strip()
     if not normalized or normalized != value:
-        raise ValueError(f"{label}必须是无首尾空白的非空字符串")
+        raise ValueError(f"{label }必须是无首尾空白的非空字符串")
     return normalized
 
 
@@ -496,7 +499,7 @@ def _payload_xy(value: object, label: str) -> tuple[int, int]:
     try:
         return _xy(value)
     except (TypeError, ValueError) as exc:
-        raise LocationConflictError(f"{label}无效") from exc
+        raise LocationConflictError(f"{label }无效") from exc
 
 
 def _xy(value: object) -> tuple[int, int]:

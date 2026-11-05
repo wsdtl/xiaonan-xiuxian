@@ -9,8 +9,8 @@ from .handler import LocalCommandRule as LocalCommandRule
 from .handler import LocalEventHandler as LocalEventHandler
 from .manager import LocalDispatchResult as LocalDispatchResult
 from .manager import LocalReply as LocalReply
-from .manager import current_event as current_event
-from .manager import manager as manager
+from .manager import current_local_event as current_local_event
+from .manager import local_manager
 
 
 async def dispatch(*args, **kwargs) -> LocalDispatchResult:

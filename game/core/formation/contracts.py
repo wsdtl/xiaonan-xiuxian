@@ -122,7 +122,7 @@ class FormationAssessment:
 
 @dataclass(frozen=True)
 class FormationPreview:
-    user_id: str
+    game_user_id: str
     location_name: str
     facility: CraftFacility | None
     formation: FormationDefinition
@@ -149,7 +149,7 @@ class FormationEntry:
 
 @dataclass(frozen=True)
 class FormationOverview:
-    user_id: str
+    game_user_id: str
     location_name: str
     facility: CraftFacility | None
     entries: tuple[FormationEntry, ...]
@@ -169,7 +169,7 @@ class FormationResult:
 
 @dataclass(frozen=True)
 class FormationPrepared:
-    user_id: str
+    game_user_id: str
     reserve_key: str
     formation_id: str
     name: str

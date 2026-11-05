@@ -26,13 +26,15 @@ from typing import Any
         },
     },
 )
-async def companion_roster(user_id: str, manager: Any) -> None:
+async def companion_roster(game_user_id: str, manager: Any) -> None:
     feature = current_game_services().features.daolv_jiejiao
     copy = feature.copy()
     try:
-        views = await feature.roster(user_id)
+        views = await feature.roster(game_user_id)
     except (CompanionInteractionError, ValueError) as exc:
-        await send_game_reply(reply.error(copy, str(exc), feature.format_actions("格式查看")))
+        await send_game_reply(
+            reply.error(copy, str(exc), feature.format_actions("格式查看"))
+        )
         return
     await send_game_reply(reply.roster(copy, views))
 
@@ -51,16 +53,16 @@ async def companion_roster(user_id: str, manager: Any) -> None:
         },
     },
 )
-async def converse_companion(user_id: str, message: str, manager: Any) -> None:
+async def converse_companion(game_user_id: str, message: str, manager: Any) -> None:
     services = current_game_services()
     feature = services.features.daolv_jiejiao
     copy = feature.copy()
     try:
-        result = await feature.converse_from_text(user_id, message)
+        result = await feature.converse_from_text(game_user_id, message)
         actions = feature.actions("交谈", result.view)
         await send_game_reply(
             reply.conversation(copy, result, actions),
-            title=f"交谈 {result.view.definition.name}",
+            title=f"交谈 {result .view .definition .name }",
         )
     except CompanionInteractionError as exc:
         await send_game_reply(
@@ -86,18 +88,20 @@ async def converse_companion(user_id: str, message: str, manager: Any) -> None:
         },
     },
 )
-async def gift_companion(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def gift_companion(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     services = current_game_services()
     feature = services.features.daolv_jiejiao
     copy = feature.copy()
     try:
         result = await feature.gift_from_text(
-            user_id, message_context.request_id, message
+            game_user_id, message_context.request_id, message
         )
         actions = feature.actions("赠礼", result.view)
         await send_game_reply(
             reply.gift(copy, result, actions),
-            title=f"赠予 {result.view.definition.name} {result.item.name}",
+            title=f"赠予 {result .view .definition .name } {result .item .name }",
         )
     except (CompanionInteractionError, ValueError) as exc:
         await send_game_reply(
@@ -120,18 +124,20 @@ async def gift_companion(user_id: str, message: str, message_context: MessageCon
         },
     },
 )
-async def invite_companion(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def invite_companion(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     services = current_game_services()
     feature = services.features.daolv_jiejiao
     copy = feature.copy()
     try:
         result = await feature.invite_from_text(
-            user_id, message_context.request_id, message
+            game_user_id, message_context.request_id, message
         )
         actions = feature.actions("邀约", result.view)
         await send_game_reply(
             reply.invitation(copy, result, actions),
-            title=f"邀约 {result.view.definition.name}",
+            title=f"邀约 {result .view .definition .name }",
         )
     except (CompanionInteractionError, ValueError) as exc:
         await send_game_reply(
@@ -154,18 +160,20 @@ async def invite_companion(user_id: str, message: str, message_context: MessageC
         },
     },
 )
-async def farewell_companion(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
+async def farewell_companion(
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
+) -> None:
     services = current_game_services()
     feature = services.features.daolv_jiejiao
     copy = feature.copy()
     try:
         result = await feature.farewell_from_text(
-            user_id, message_context.request_id, message
+            game_user_id, message_context.request_id, message
         )
         actions = feature.farewell_actions(result.definition.companion_id)
         await send_game_reply(
             reply.farewell(copy, result, actions),
-            title=f"暂别 {result.definition.name}",
+            title=f"暂别 {result .definition .name }",
         )
     except (CompanionInteractionError, ValueError) as exc:
         await send_game_reply(

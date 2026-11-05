@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：年龄超过上限仍显示为正常年龄，或寿元将尽被当成死亡。
 """
+
 import asyncio
 import uuid
 
@@ -20,17 +21,17 @@ ALWAYS = False
 def test_lifespan_full_marks_but_does_not_block(services) -> None:
     services_ = services
     suffix = uuid.uuid4().hex
-    user_id = f"lifespan-{suffix}"
+    game_user_id = f"lifespan-{suffix }"
     asyncio.run(
         services_.core.character.create(
             CharacterCreateCommand(
-                user_id, f"create-{suffix}", "寿元测试", "男", (15, 17), "人族"
+                game_user_id, f"create-{suffix }", "寿元测试", "男", (15, 17), "人族"
             )
         )
     )
-    profile = asyncio.run(services_.core.character.profile(user_id))
+    profile = asyncio.run(services_.core.character.profile(game_user_id))
     limit = profile.lifespan + 100
-    address = StateAddress(user_id, "character", "main")
+    address = StateAddress(game_user_id, "character", "main")
     snapshot = asyncio.run(services_.core.database.get(address))
     assert snapshot is not None
     value = dict(snapshot.value)
@@ -38,16 +39,20 @@ def test_lifespan_full_marks_but_does_not_block(services) -> None:
     asyncio.run(
         services_.core.database.commit(
             TransactionCommand(
-                user_id,
-                f"age-{suffix}",
+                game_user_id,
+                f"age-{suffix }",
                 "测试寿元",
-                (StateMutation(user_id, "character", "main", value, snapshot.version),),
+                (
+                    StateMutation(
+                        game_user_id, "character", "main", value, snapshot.version
+                    ),
+                ),
                 {},
             )
         )
     )
-    aged = asyncio.run(services_.core.character.profile(user_id))
+    aged = asyncio.run(services_.core.character.profile(game_user_id))
     assert aged.lifespan_full
     assert aged.age == aged.lifespan
-    combatant = asyncio.run(services_.core.character.combatant(user_id))
+    combatant = asyncio.run(services_.core.character.combatant(game_user_id))
     assert combatant.bloodline_disabled

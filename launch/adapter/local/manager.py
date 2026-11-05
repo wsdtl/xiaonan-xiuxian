@@ -13,7 +13,7 @@ from message import render_local_message
 from ..context import SendOptions, SendRequest, current_reply_target
 from .event import LocalCommandEvent
 
-current_event: ContextVar[LocalCommandEvent | None] = ContextVar(
+current_local_event: ContextVar[LocalCommandEvent | None] = ContextVar(
     "local_current_event",
     default=None,
 )
@@ -24,7 +24,7 @@ class LocalReply:
     """本地驱动器捕获到的一次业务回复。"""
 
     message: object
-    user_id: str
+    game_user_id: str
     options: SendOptions
     request_id: object | None = None
 
@@ -51,7 +51,9 @@ class LocalReplyManager:
     async def shutdown(self) -> None:
         """本地驱动器没有外部连接；保留生命周期钩子以满足统一契约。"""
 
-    def bind_result(self, result: LocalDispatchResult) -> Token[LocalDispatchResult | None]:
+    def bind_result(
+        self, result: LocalDispatchResult
+    ) -> Token[LocalDispatchResult | None]:
         """绑定当前分发结果，让 send(...) 可以记录回复。"""
 
         return _current_result.set(result)
@@ -73,7 +75,7 @@ class LocalReplyManager:
         if result is None:
             if is_log:
                 logger.opt(colors=True).warning(
-                    f"{C.warn('本地回复失败，缺少本地分发上下文')} {C.kv('user', '-') }"
+                    f"{C .warn ('本地回复失败，缺少本地分发上下文')} {C .kv ('user','-')}"
                 )
             return False
 
@@ -81,15 +83,17 @@ class LocalReplyManager:
         if request.target is not None and request.target.adapter != "local":
             if request.options.log:
                 logger.opt(colors=True).warning(
-                    f"{C.warn('本地回复失败，目标驱动器不匹配')} {C.kv('adapter', request.target.adapter)}"
+                    f"{C .warn ('本地回复失败，目标驱动器不匹配')} {C .kv ('adapter',request .target .adapter )}"
                 )
             return False
 
-        reply_user_id = self._reply_user_id(request, result.event.user_id)
+        reply_user_id = self._reply_user_id(request, result.event.game_user_id)
         reply_request_id = request.request_id or result.event.event_id
         reply = LocalReply(
-            message=render_local_message(request.message, markdown=request.options.markdown),
-            user_id=reply_user_id,
+            message=render_local_message(
+                request.message, markdown=request.options.markdown
+            ),
+            game_user_id=reply_user_id,
             options=request.options,
             request_id=reply_request_id,
         )
@@ -98,11 +102,11 @@ class LocalReplyManager:
         emit_message_event(
             event_from_outgoing(
                 adapter="local",
-                bot_key="local",
+                official_bot_key="local",
                 transport="local",
-                user_id=reply.user_id,
+                game_user_id=reply.game_user_id,
                 request_id=reply_request_id,
-                group_id="",
+                group_openid="",
                 message_id=reply_request_id,
                 occurred_at=time.time(),
                 message=request.message,
@@ -132,12 +136,12 @@ class LocalReplyManager:
     def _reply_user_id(request: SendRequest, fallback: str) -> str:
         """优先使用显式回复目标上的游戏用户身份。"""
 
-        if request.target is not None and request.target.user_id:
-            return str(request.target.user_id)
-        event = current_event.get()
-        if event is not None and event.user_id:
-            return str(event.user_id)
+        if request.target is not None and request.target.platform_user_id:
+            return str(request.target.platform_user_id)
+        event = current_local_event.get()
+        if event is not None and event.game_user_id:
+            return str(event.game_user_id)
         return str(fallback or "").strip()
 
 
-manager = LocalReplyManager()
+local_manager = LocalReplyManager()

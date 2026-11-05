@@ -34,14 +34,14 @@ class SectFollowSnapshot:
 @dataclass(frozen=True)
 class SectFollowMembership:
     sect_id: str
-    user_id: str
+    game_user_id: str
     leader_user_id: str
     member_user_ids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class PublicSectFollowState:
-    user_id: str
+    game_user_id: str
     following: bool
     leading: bool
     member_count: int
@@ -61,7 +61,7 @@ class SectSnapshot:
 @dataclass(frozen=True)
 class SectMember:
     sect_id: str
-    user_id: str
+    game_user_id: str
     role: str
     join_order: int
     version: int

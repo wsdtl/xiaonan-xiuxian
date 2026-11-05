@@ -21,14 +21,15 @@ from game.features.presentation import parse_item_ref
 
 from .presentation import actions, load_presentation, FormationAction
 
-
 _Result = TypeVar("_Result")
 
 
 class FormationCraftFeature:
     """只编排阵法核心与炼阵展示。"""
 
-    def __init__(self, data: JsonDataService, formation: FormationService, asset: AssetService) -> None:
+    def __init__(
+        self, data: JsonDataService, formation: FormationService, asset: AssetService
+    ) -> None:
         self._data = data
         self._formation = formation
         self._asset = asset
@@ -59,58 +60,52 @@ class FormationCraftFeature:
         return name or str(value)
 
     async def enter(
-        self, user_id: str, request_id: str, raw_message: str
+        self, game_user_id: str, request_id: str, raw_message: str
     ) -> FormationEntry:
         """解析炼阵根命令；分支与参数合规只由本玩法判定。"""
 
         query = str(raw_message or "").strip()
         if not query:
             return FormationEntry(
-                "overview", overview=await self.overview(user_id)
+                "overview", overview=await self.overview(game_user_id)
             )
         identifier, grade, investments, explicit = self._request(query)
         if not explicit:
             return FormationEntry("choose_grade", identifier=identifier)
-        preview = await self.preview(
-            user_id, identifier, grade, investments
-        )
+        preview = await self.preview(game_user_id, identifier, grade, investments)
         if not preview.can_form:
             return FormationEntry("preview", preview=preview)
         return FormationEntry(
             "completed",
             result=await self.form(
-                user_id, request_id, identifier, grade, investments
+                game_user_id, request_id, identifier, grade, investments
             ),
         )
 
     async def enter_catalog(
-        self, user_id: str, raw_message: str
+        self, game_user_id: str, raw_message: str
     ) -> FormationEntry:
         query = str(raw_message or "").strip()
         if not query:
             return FormationEntry(
-                "overview", overview=await self.overview(user_id)
+                "overview", overview=await self.overview(game_user_id)
             )
         if query.isdecimal():
             page = int(query)
             if page < 1:
                 raise ValueError("写法：炼阵目录 [页码]")
             return FormationEntry(
-                "overview", overview=await self.overview(user_id, page)
+                "overview", overview=await self.overview(game_user_id, page)
             )
         identifier, grade, investments, explicit = self._request(query)
         if not explicit:
             return FormationEntry("choose_grade", identifier=identifier)
         return FormationEntry(
             "preview",
-            preview=await self.preview(
-                user_id, identifier, grade, investments
-            ),
+            preview=await self.preview(game_user_id, identifier, grade, investments),
         )
 
-    def _request(
-        self, query: str
-    ) -> tuple[str, str, dict[str, int] | None, bool]:
+    def _request(self, query: str) -> tuple[str, str, dict[str, int] | None, bool]:
         parts = str(query or "").strip().split()
         if len(parts) == 1 and parts[0]:
             try:
@@ -126,8 +121,7 @@ class FormationCraftFeature:
                     investments = None
                     if ref.extra:
                         investments = {
-                            str(name): int(str(amount))
-                            for name, amount in ref.extra
+                            str(name): int(str(amount)) for name, amount in ref.extra
                         }
                     return ref.item, grade, investments, bool(ref.grade)
         try:
@@ -172,26 +166,49 @@ class FormationCraftFeature:
                     continue
         return "", head
 
-    async def overview(self, user_id: str, page: int = 1) -> FormationOverview:
-        return await self._call(self._formation.overview(user_id, page))
+    async def overview(self, game_user_id: str, page: int = 1) -> FormationOverview:
+        return await self._call(self._formation.overview(game_user_id, page))
 
-    async def preview(self, user_id: str, identifier: str, grade: str, investments: Mapping[str, int] | None=None) -> FormationPreview:
-        return await self._call(self._formation.preview(user_id, identifier, grade, investments))
+    async def preview(
+        self,
+        game_user_id: str,
+        identifier: str,
+        grade: str,
+        investments: Mapping[str, int] | None = None,
+    ) -> FormationPreview:
+        return await self._call(
+            self._formation.preview(game_user_id, identifier, grade, investments)
+        )
 
-    async def form(self, user_id: str, request_id: str, identifier: str, grade: str, investments: Mapping[str, int] | None=None) -> FormationResult:
-        return await self._call(self._formation.form(user_id, request_id, identifier, grade, investments))
-
+    async def form(
+        self,
+        game_user_id: str,
+        request_id: str,
+        identifier: str,
+        grade: str,
+        investments: Mapping[str, int] | None = None,
+    ) -> FormationResult:
+        return await self._call(
+            self._formation.form(
+                game_user_id, request_id, identifier, grade, investments
+            )
+        )
 
     def format_actions(self) -> tuple[object, ...]:
         """格式与提示类回执的动作：只给「查看帮助」——完整用法在帮助组件里。"""
 
         return actions(self._buttons, "格式", set())
+
     def overview_actions(self, value: FormationOverview) -> tuple[FormationAction, ...]:
         result = []
         if value.page > 1:
-            result.extend(actions(self._buttons, "总览", {"有上一页"}, {"页码": value.page - 1}))
+            result.extend(
+                actions(self._buttons, "总览", {"有上一页"}, {"页码": value.page - 1})
+            )
         if value.page < value.page_count:
-            result.extend(actions(self._buttons, "总览", {"有下一页"}, {"页码": value.page + 1}))
+            result.extend(
+                actions(self._buttons, "总览", {"有下一页"}, {"页码": value.page + 1})
+            )
         return tuple(result)
 
     def preview_actions(self, value: FormationPreview) -> tuple[FormationAction, ...]:

@@ -21,7 +21,7 @@ def record_payload(record: ConsoleFlowRecord) -> dict[str, object]:
         "direction": record.direction,
         "adapter": record.adapter,
         "request_id": record.request_id,
-        "user_id": record.user_id,
+        "user_id": record.game_user_id,
         "sender_name": record.sender_name,
         "message_type": record.message_type,
         "content": record.content,
@@ -55,8 +55,8 @@ def _markdown(value: str, flow_id: int) -> str:
             source = _safe_url(image.group(2), image=True)
             if source:
                 output.append(
-                    f'<img class="message-image" src="{html.escape(source, quote=True)}" '
-                    f'alt="{html.escape(image.group(1), quote=True)}">'
+                    f'<img class="message-image" src="{html .escape (source ,quote =True )}" '
+                    f'alt="{html .escape (image .group (1 ),quote =True )}">'
                 )
             continue
         depth = 0
@@ -67,12 +67,12 @@ def _markdown(value: str, flow_id: int) -> str:
         body = _inline(quote_text if depth else raw_line, flow_id)
         if depth:
             output.append(
-                f'<div class="message-quote depth-{min(depth, 3)}">{body}</div>'
+                f'<div class="message-quote depth-{min (depth ,3 )}">{body }</div>'
             )
         elif stripped.startswith("**") and stripped.endswith("**"):
-            output.append(f'<div class="message-header">{body}</div>')
+            output.append(f'<div class="message-header">{body }</div>')
         else:
-            output.append(f'<div class="message-line">{body}</div>')
+            output.append(f'<div class="message-line">{body }</div>')
     return "".join(output) or '<div class="message-line"></div>'
 
 
@@ -88,8 +88,8 @@ def _inline(value: str, flow_id: int) -> str:
             source = _safe_url(image_match.group(2), image=True)
             if source:
                 result.append(
-                    f'<img class="inline-image" src="{html.escape(source, quote=True)}" '
-                    f'alt="{html.escape(image_match.group(1), quote=True)}">'
+                    f'<img class="inline-image" src="{html .escape (source ,quote =True )}" '
+                    f'alt="{html .escape (image_match .group (1 ),quote =True )}">'
                 )
         else:
             link_match = LINK_RE.fullmatch(token)
@@ -101,13 +101,13 @@ def _inline(value: str, flow_id: int) -> str:
                 action_id = target.removeprefix("webcmd://")
                 result.append(
                     '<button type="button" class="inline-command" '
-                    f'data-flow-id="{flow_id}" data-action-id="{html.escape(action_id, quote=True)}">'
-                    f"{label}</button>"
+                    f'data-flow-id="{flow_id }" data-action-id="{html .escape (action_id ,quote =True )}">'
+                    f"{label }</button>"
                 )
             elif safe_target := _safe_url(target):
                 result.append(
-                    f'<a href="{html.escape(safe_target, quote=True)}" target="_blank" '
-                    f'rel="noopener noreferrer">{label}</a>'
+                    f'<a href="{html .escape (safe_target ,quote =True )}" target="_blank" '
+                    f'rel="noopener noreferrer">{label }</a>'
                 )
             else:
                 result.append(label)

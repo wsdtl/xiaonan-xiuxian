@@ -99,7 +99,7 @@ class ExplorationCharacterSummary:
 
 @dataclass(frozen=True)
 class ExplorationUserSummary:
-    user_id: str
+    game_user_id: str
     character_name: str
     characters: tuple[ExplorationCharacterSummary, ...]
     consumed: tuple[tuple[str, str, int], ...]

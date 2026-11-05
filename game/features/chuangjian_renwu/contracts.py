@@ -23,7 +23,7 @@ class CharacterExistsError(CreateCharacterError):
 
 @dataclass(frozen=True)
 class CreateCharacterRequest:
-    user_id: str
+    game_user_id: str
     request_id: str
     name: str
     gender: str
@@ -33,7 +33,7 @@ class CreateCharacterRequest:
 
 @dataclass(frozen=True)
 class CreateCharacterResult:
-    user_id: str
+    game_user_id: str
     name: str
     gender: str
     realm_id: str

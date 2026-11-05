@@ -65,15 +65,15 @@ class ExplorationFeature:
             raise RuntimeError("探险玩法尚未初始化")
         return self._copy
 
-    async def start(self, user_id: str, request_id: str) -> ExplorationStarted:
+    async def start(self, game_user_id: str, request_id: str) -> ExplorationStarted:
         moved_to = ""
         try:
             moved_to = await self._auto_travel.ensure_at_function(
-                user_id, "探险", request_id, "空闲或托管且可行动"
+                game_user_id, "探险", request_id, "空闲或托管且可行动"
             )
-            participants = await self._action_group.participants(user_id)
+            participants = await self._action_group.participants(game_user_id)
             return await self._exploration.start(
-                ExplorationStartCommand(user_id, request_id, participants)
+                ExplorationStartCommand(game_user_id, request_id, participants)
             )
         except ActionGroupError as exc:
             message = (
@@ -85,53 +85,53 @@ class ExplorationFeature:
         except AutoTravelError as exc:
             raise ExplorationFeatureError(str(exc)) from exc
         except ExplorationError as exc:
-            message = f"已到达{moved_to}，但开始失败：{exc}" if moved_to else str(exc)
+            message = f"已到达{moved_to }，但开始失败：{exc }" if moved_to else str(exc)
             raise ExplorationFeatureError(message) from exc
 
-    async def enter_bare(self, user_id: str, request_id: str) -> ExplorationEntry:
+    async def enter_bare(self, game_user_id: str, request_id: str) -> ExplorationEntry:
         """探险：空闲开始，进行中看进度，已结束再开一轮。"""
 
         try:
-            result = await self.progress(user_id)
+            result = await self.progress(game_user_id)
         except ExplorationFeatureError:
             return ExplorationEntry(
-                "started", started=await self.start(user_id, request_id)
+                "started", started=await self.start(game_user_id, request_id)
             )
         if result.ended and not result.can_settle:
             return ExplorationEntry(
-                "started", started=await self.start(user_id, request_id)
+                "started", started=await self.start(game_user_id, request_id)
             )
         return ExplorationEntry("progress", progress=result)
 
-    async def exit(self, user_id: str, request_id: str) -> ExplorationEntry:
+    async def exit(self, game_user_id: str, request_id: str) -> ExplorationEntry:
         """结束探险：只结算当前进行中的探险；旧总结不重放。"""
 
         return ExplorationEntry(
             "settlement",
-            settlement=await self.settle(user_id, request_id),
+            settlement=await self.settle(game_user_id, request_id),
         )
 
     async def progress(
-        self, user_id: str, *, now: datetime | None = None
+        self, game_user_id: str, *, now: datetime | None = None
     ) -> ExplorationProgress:
         try:
-            return await self._exploration.progress(user_id, now=now)
+            return await self._exploration.progress(game_user_id, now=now)
         except ExplorationError as exc:
             raise ExplorationFeatureError(str(exc)) from exc
 
     async def settle(
-        self, user_id: str, request_id: str, *, now: datetime | None = None
+        self, game_user_id: str, request_id: str, *, now: datetime | None = None
     ) -> ExplorationSettlement:
         try:
-            return await self._exploration.settle(user_id, request_id, now=now)
+            return await self._exploration.settle(game_user_id, request_id, now=now)
         except ExplorationError as exc:
             raise ExplorationFeatureError(str(exc)) from exc
-
 
     def format_actions(self) -> tuple[object, ...]:
         """格式与提示类回执的动作：只给「查看帮助」——完整用法在帮助组件里。"""
 
         return actions(self._buttons, "格式", set())
+
     def start_actions(self) -> tuple[ExplorationAction, ...]:
         return actions(self._buttons, "开始", set())
 
@@ -169,9 +169,9 @@ class ExplorationFeature:
 
         grade = self._asset.grade(grade_id).name
         try:
-            return f"{grade}{self._medicine.medicine_name(item_id)}"
+            return f"{grade }{self ._medicine .medicine_name (item_id )}"
         except MedicineError:
-            return f"{grade}{self._items.get(item_id).name}"
+            return f"{grade }{self ._items .get (item_id ).name }"
 
 
 __all__ = ["ExplorationFeature"]

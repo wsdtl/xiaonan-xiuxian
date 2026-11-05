@@ -92,14 +92,17 @@ class CharacterCultivationFeature:
             (self._innate_treasure.status().initialized, "先天灵宝核心"),
         ):
             if not ready:
-                raise RuntimeError(f"{label}必须先于人物培养玩法启动")
+                raise RuntimeError(f"{label }必须先于人物培养玩法启动")
         dataset = self._data.dataset("培养展示")
         self._copy = require_mapping(dataset.get("文本"), "玩法/培养/展示/文本.json")
         buttons = self._copy.get("按钮") or ()
         self._format_actions = tuple(
             PeiyangAction(
-                str(row["编号"]), str(row["名称"]), str(row["命令"]),
-                str(row["行为"]), str(row["样式"]),
+                str(row["编号"]),
+                str(row["名称"]),
+                str(row["命令"]),
+                str(row["行为"]),
+                str(row["样式"]),
             )
             for row in buttons
             if isinstance(row, Mapping)
@@ -115,15 +118,16 @@ class CharacterCultivationFeature:
 
         return self._format_actions
 
-
     def copy(self, section: str, key: str) -> str:
         self._require_initialized()
-        value = require_mapping(self._copy.get(section), f"培养文本.{section}").get(key)
+        value = require_mapping(self._copy.get(section), f"培养文本.{section }").get(
+            key
+        )
         if not isinstance(value, str) or not value.strip():
-            raise RuntimeError(f"培养展示缺少文本：{section}.{key}")
+            raise RuntimeError(f"培养展示缺少文本：{section }.{key }")
         return value.strip()
 
-    async def breakthrough_offer(self, user_id: str) -> BreakthroughOffer:
+    async def breakthrough_offer(self, game_user_id: str) -> BreakthroughOffer:
         """能不能突破、下一境界是什么、本境界有哪些突破丹可用。
 
         规则（满级／下一境界／是否已突破）问角色核心，候选丹药问丹药核心——两边都是数据驱动，
@@ -131,7 +135,7 @@ class CharacterCultivationFeature:
         """
 
         try:
-            preview = await self._character.breakthrough_preview(user_id)
+            preview = await self._character.breakthrough_preview(game_user_id)
         except (CharacterStateError, CharacterCultivationError, ValueError) as exc:
             raise CharacterCultivationFeatureError(str(exc)) from exc
         if not preview.can_breakthrough:
@@ -146,7 +150,7 @@ class CharacterCultivationFeature:
         )
 
     async def resolve_use_target(
-        self, user_id: str, identifier: str
+        self, game_user_id: str, identifier: str
     ) -> CharacterUseTarget:
         """把玩家写的名字/编号解析成一件可使用的构筑与可用位置。"""
 
@@ -160,7 +164,7 @@ class CharacterCultivationFeature:
                 self.copy("使用", "未接入").format_map({"名称": detail.name})
             )
         try:
-            profile = await self._character.profile(user_id)
+            profile = await self._character.profile(game_user_id)
         except (CharacterStateError, CharacterCultivationError) as exc:
             raise CharacterCultivationFeatureError(str(exc)) from exc
         if detail.category == "器律":
@@ -172,13 +176,11 @@ class CharacterCultivationFeature:
             raise CharacterCultivationFeatureError(
                 self.copy("使用", "无位置").format_map({"类别": detail.category})
             )
-        return CharacterUseTarget(
-            detail.item_id, detail.name, detail.category, slots
-        )
+        return CharacterUseTarget(detail.item_id, detail.name, detail.category, slots)
 
     async def use(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         target: CharacterUseTarget,
         grade: str,
@@ -192,13 +194,13 @@ class CharacterCultivationFeature:
             )
         if target.category == "器律":
             return await self.forge_law(
-                CharacterLawRequest(user_id, request_id, target.item_id, slot)
+                CharacterLawRequest(game_user_id, request_id, target.item_id, slot)
             )
         if not str(grade or "").strip():
             raise CharacterCultivationFeatureError(self.copy("使用", "缺品级"))
         return await self.equip(
             CharacterEquipRequest(
-                user_id,
+                game_user_id,
                 request_id,
                 target.category,
                 target.item_id,
@@ -211,7 +213,7 @@ class CharacterCultivationFeature:
         self._require_initialized()
         content_id = self._resolve_entity(request.category, request.content)
         committed = await self._database.committed_transaction(
-            request.user_id, request.request_id
+            request.game_user_id, request.request_id
         )
         if committed is not None:
             if committed.receipt.business_type != "人物装配":
@@ -225,7 +227,7 @@ class CharacterCultivationFeature:
             ):
                 raise CharacterCultivationConflictError("请求编号已经用于其他装配")
             try:
-                profile = await self._character.profile(request.user_id)
+                profile = await self._character.profile(request.game_user_id)
             except CharacterStateError as exc:
                 raise CharacterCultivationFeatureError(str(exc)) from exc
             content_name = str(payload.get("名称") or "").strip()
@@ -241,7 +243,7 @@ class CharacterCultivationFeature:
             )
         try:
             plan = await self._character.plan_equip(
-                request.user_id,
+                request.game_user_id,
                 category=request.category,
                 content_id=content_id,
                 grade_id=request.grade,
@@ -254,7 +256,7 @@ class CharacterCultivationFeature:
             activation: InnateTreasureActivation | None = None
             receipt = await self._database.commit(
                 TransactionCommand(
-                    request.user_id,
+                    request.game_user_id,
                     request.request_id,
                     "人物装配",
                     tuple(operations),
@@ -268,7 +270,7 @@ class CharacterCultivationFeature:
                     },
                 )
             )
-            profile = await self._character.profile(request.user_id)
+            profile = await self._character.profile(request.game_user_id)
         except StateConflictError as exc:
             raise CharacterCultivationConflictError(
                 "人物修行槽或道藏已经变化，请重试"
@@ -278,8 +280,12 @@ class CharacterCultivationFeature:
         except (AssetStateError, CharacterCultivationError, CharacterStateError) as exc:
             raise CharacterCultivationFeatureError(str(exc)) from exc
         return CharacterEquipResult(
-            profile, plan.category, plan.slot, plan.content_name, receipt.replayed
-            , activation
+            profile,
+            plan.category,
+            plan.slot,
+            plan.content_name,
+            receipt.replayed,
+            activation,
         )
 
     async def breakthrough(
@@ -288,7 +294,7 @@ class CharacterCultivationFeature:
         self._require_initialized()
         medicine_id = self._resolve_medicine(request.medicine)
         committed = await self._database.committed_transaction(
-            request.user_id, request.request_id
+            request.game_user_id, request.request_id
         )
         if committed is not None:
             if committed.receipt.business_type != "人物突破":
@@ -297,7 +303,7 @@ class CharacterCultivationFeature:
             if str(payload.get("丹药编号") or "") != medicine_id:
                 raise CharacterCultivationConflictError("请求编号已经用于其他突破")
             try:
-                profile = await self._character.profile(request.user_id)
+                profile = await self._character.profile(request.game_user_id)
             except CharacterStateError as exc:
                 raise CharacterCultivationFeatureError(str(exc)) from exc
             return CharacterBreakthroughResult(
@@ -310,19 +316,19 @@ class CharacterCultivationFeature:
             )
         try:
             stack = await self._lowest_inventory_stack(
-                request.user_id, medicine_id
+                request.game_user_id, medicine_id
             )
             activation: InnateTreasureActivation | None = None
             permanent_ratio = 0.0
             treasure_effect = await self._innate_treasure.effect(
-                request.user_id, "人物突破"
+                request.game_user_id, "人物突破"
             )
             if treasure_effect is not None:
                 treasure, effect = treasure_effect
                 if effect.ability == "提高永久属性":
                     permanent_ratio = float(effect.values["比例"])
             character_plan = await self._character.plan_breakthrough(
-                request.user_id,
+                request.game_user_id,
                 medicine_id=medicine_id,
                 permanent_attribute_ratio=permanent_ratio,
                 permanent_attribute_multiplier=float(stack.grade.ability_multiplier),
@@ -335,12 +341,12 @@ class CharacterCultivationFeature:
                     "突破永久属性提高，且每项最低增加1点",
                 )
             inventory_plan = await self._assets.plan_inventory_changes(
-                request.user_id,
+                request.game_user_id,
                 (InventoryAdjustment(medicine_id, stack.grade.grade_id, -1),),
             )
             receipt = await self._database.commit(
                 TransactionCommand(
-                    request.user_id,
+                    request.game_user_id,
                     request.request_id,
                     "人物突破",
                     inventory_plan.operations + (character_plan.operation,),
@@ -352,7 +358,7 @@ class CharacterCultivationFeature:
                     },
                 )
             )
-            profile = await self._character.profile(request.user_id)
+            profile = await self._character.profile(request.game_user_id)
         except StateConflictError as exc:
             raise CharacterCultivationConflictError(
                 "人物或纳戒已经变化，请重试"
@@ -379,7 +385,7 @@ class CharacterCultivationFeature:
         self._require_initialized()
         law_id = self._resolve_entity("器律", request.law)
         committed = await self._database.committed_transaction(
-            request.user_id, request.request_id
+            request.game_user_id, request.request_id
         )
         if committed is not None:
             if committed.receipt.business_type != "人物覆炼":
@@ -391,7 +397,7 @@ class CharacterCultivationFeature:
             ):
                 raise CharacterCultivationConflictError("请求编号已经用于其他覆炼")
             try:
-                profile = await self._character.profile(request.user_id)
+                profile = await self._character.profile(request.game_user_id)
             except CharacterStateError as exc:
                 raise CharacterCultivationFeatureError(str(exc)) from exc
             law_name = str(payload.get("器律名称") or "").strip()
@@ -400,14 +406,14 @@ class CharacterCultivationFeature:
             return CharacterLawResult(profile, law_name, request.slot, True)
         try:
             character_plan = await self._character.plan_weapon_law(
-                request.user_id, law_id=law_id, slot=request.slot
+                request.game_user_id, law_id=law_id, slot=request.slot
             )
             reserve_plan = await self._assets.plan_law_reserve_consumption(
-                request.user_id, law_id
+                request.game_user_id, law_id
             )
             receipt = await self._database.commit(
                 TransactionCommand(
-                    request.user_id,
+                    request.game_user_id,
                     request.request_id,
                     "人物覆炼",
                     (reserve_plan.operation, character_plan.operation),
@@ -418,7 +424,7 @@ class CharacterCultivationFeature:
                     },
                 )
             )
-            profile = await self._character.profile(request.user_id)
+            profile = await self._character.profile(request.game_user_id)
         except StateConflictError as exc:
             raise CharacterCultivationConflictError(
                 "武器或器藏已经变化，请重试"
@@ -431,8 +437,10 @@ class CharacterCultivationFeature:
             profile, character_plan.law_name, character_plan.slot, receipt.replayed
         )
 
-    async def _lowest_inventory_stack(self, user_id: str, item_id: str) -> InventoryStack:
-        stacks = await self._assets.inventory_stacks(user_id, item_id)
+    async def _lowest_inventory_stack(
+        self, game_user_id: str, item_id: str
+    ) -> InventoryStack:
+        stacks = await self._assets.inventory_stacks(game_user_id, item_id)
         if not stacks:
             raise CharacterCultivationFeatureError("纳戒中没有该丹药")
         return stacks[0]
@@ -460,7 +468,7 @@ class CharacterCultivationFeature:
     def _resolve_entity(self, section: str, identifier: str) -> str:
         query = str(identifier or "").strip()
         if not query:
-            raise CharacterCultivationFeatureError(f"{section}编号或名称不能为空")
+            raise CharacterCultivationFeatureError(f"{section }编号或名称不能为空")
         try:
             self._data.entity(section, query)
         except JsonDataError:
@@ -478,7 +486,7 @@ class CharacterCultivationFeature:
             )
             if len(matches) != 1:
                 raise CharacterCultivationFeatureError(
-                    f"未找到唯一{section}：{query}"
+                    f"未找到唯一{section }：{query }"
                 ) from None
             return matches[0]
         return query
@@ -488,7 +496,9 @@ class CharacterCultivationFeature:
             raise RuntimeError("人物培养玩法微服务尚未初始化")
 
 
-def _activation_value(value: InnateTreasureActivation | None) -> Mapping[str, str] | None:
+def _activation_value(
+    value: InnateTreasureActivation | None,
+) -> Mapping[str, str] | None:
     if value is None:
         return None
     return {

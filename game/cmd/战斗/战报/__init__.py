@@ -26,10 +26,10 @@ from ...reply_composer import send_game_reply
         },
     },
 )
-async def show_my_reports_page(user_id: str, manager: Any) -> None:
+async def show_my_reports_page(game_user_id: str, manager: Any) -> None:
     feature = current_game_services().features.zhanbao
     await send_game_reply(
-        reply.view(feature, await feature.my_report_sections(user_id))
+        reply.view(feature, await feature.my_report_sections(game_user_id))
     )
 
 

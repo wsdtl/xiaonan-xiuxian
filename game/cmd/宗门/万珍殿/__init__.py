@@ -13,6 +13,7 @@ from ...reply_composer import send_game_reply
 from launch.adapter import MessageContext
 from typing import Any
 
+
 @GameCommand.command(
     cmd="万珍殿",
     metadata={
@@ -36,27 +37,23 @@ from typing import Any
     },
 )
 async def show_wanzhen(
-    user_id: str, message: str, message_context: MessageContext, manager: Any
+    game_user_id: str, message: str, message_context: MessageContext, manager: Any
 ) -> None:
     feature = current_game_services().features.zongmen_wanzhen
     try:
-        entry = await feature.enter(
-            user_id, message_context.request_id, message
-        )
+        entry = await feature.enter(game_user_id, message_context.request_id, message)
     except (WanzhenFeatureError, ItemRefError) as exc:
         await send_game_reply(reply.error(feature.copy(), str(exc)), title="万珍殿")
         return
     if entry.kind == "page" and entry.page is not None:
         await send_game_reply(
-            reply.page(
-                feature.copy(), entry.page, feature.page_actions(entry.page)
-            ),
+            reply.page(feature.copy(), entry.page, feature.page_actions(entry.page)),
             title="万珍殿",
         )
     elif entry.kind == "transferred" and entry.transfer is not None:
         await send_game_reply(
             reply.transferred(feature.copy(), entry.transfer),
-            title=f"万珍殿 {entry.transfer.entry.name}",
+            title=f"万珍殿 {entry .transfer .entry .name }",
         )
 
 

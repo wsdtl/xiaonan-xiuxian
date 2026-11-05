@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from game.core.asset import InventoryStack, AssetService, AssetStateError, InventoryAdjustment
+from game.core.asset import (
+    InventoryStack,
+    AssetService,
+    AssetStateError,
+    InventoryAdjustment,
+)
 
 from collections.abc import Mapping
 
@@ -72,19 +77,22 @@ class MedicineFeature:
             (self._innate_treasure.status().initialized, "先天灵宝核心"),
         ):
             if not ready:
-                raise RuntimeError(f"{label}必须先于服丹玩法启动")
+                raise RuntimeError(f"{label }必须先于服丹玩法启动")
         copy = self._data.dataset("服丹展示").get("文本")
         if not isinstance(copy, Mapping):
             raise JsonDataError("服丹展示缺少文本.json")
         for section in ("服丹", "自动用药", "错误"):
             if not isinstance(copy.get(section), Mapping):
-                raise JsonDataError(f"服丹展示缺少文本.{section}")
+                raise JsonDataError(f"服丹展示缺少文本.{section }")
         self._copy = copy
         buttons = copy.get("按钮") or ()
         self._format_actions = tuple(
             FudanAction(
-                str(row["编号"]), str(row["名称"]), str(row["命令"]),
-                str(row["行为"]), str(row["样式"]),
+                str(row["编号"]),
+                str(row["名称"]),
+                str(row["命令"]),
+                str(row["行为"]),
+                str(row["样式"]),
             )
             for row in buttons
             if isinstance(row, Mapping)
@@ -95,19 +103,20 @@ class MedicineFeature:
 
         return self._format_actions
 
-
-    def copy(self, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
+    def copy(
+        self, section: str, key: str, values: Mapping[str, object] | None = None
+    ) -> str:
         if self._copy is None:
             raise RuntimeError("服丹玩法尚未初始化")
         group = self._copy.get(section)
         value = group.get(key) if isinstance(group, Mapping) else None
         if not isinstance(value, str) or not value.strip():
-            raise RuntimeError(f"服丹展示缺少文本：{section}.{key}")
+            raise RuntimeError(f"服丹展示缺少文本：{section }.{key }")
         return value.format_map(values or {})
 
     async def use(self, request: MedicineUseRequest) -> MedicineUseResult:
         target = _target(request.target)
-        user_id = _text(request.user_id, "user_id")
+        game_user_id = _text(request.game_user_id, "user_id")
         request_id = _text(request.request_id, "request_id")
         query = _text(request.medicine, "丹药编号或名称")
         requested_grade = str(request.grade or "").strip()
@@ -115,22 +124,20 @@ class MedicineFeature:
             medicine_id = self._medicine.resolve(query)
         except MedicineError as exc:
             raise MedicineFeatureError(str(exc)) from exc
-        committed = await self._database.committed_transaction(user_id, request_id)
+        committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
             if committed.receipt.business_type != "服丹":
                 raise MedicineFeatureConflictError("请求编号已经用于其他操作")
-            return self._replayed_use(
-                target, query, requested_grade, committed.payload
-            )
-        await self._authorize(user_id, self._medicine.active_guard_rule)
-        stack = await self._inventory_stack(user_id, medicine_id, requested_grade)
+            return self._replayed_use(target, query, requested_grade, committed.payload)
+        await self._authorize(game_user_id, self._medicine.active_guard_rule)
+        stack = await self._inventory_stack(game_user_id, medicine_id, requested_grade)
         return await self._apply_medicine(
-            user_id, request_id, target, stack, medicine_id, query, requested_grade
+            game_user_id, request_id, target, stack, medicine_id, query, requested_grade
         )
 
     async def _apply_medicine(
         self,
-        user_id: str,
+        game_user_id: str,
         request_id: str,
         target,
         stack,
@@ -142,18 +149,16 @@ class MedicineFeature:
 
         try:
             inventory = await self._asset.plan_inventory_changes(
-                user_id,
+                game_user_id,
                 (InventoryAdjustment(medicine_id, stack.grade.grade_id, -1),),
             )
             if self._medicine.is_recovery(medicine_id):
-                definition = self._medicine.recovery(
-                    medicine_id, stack.grade.grade_id
-                )
+                definition = self._medicine.recovery(medicine_id, stack.grade.grade_id)
                 activation: InnateTreasureActivation | None = None
                 recovery_percent = definition.recovery_percent
                 if target == "人物":
                     treasure_effect = await self._innate_treasure.effect(
-                        user_id, "恢复丹生效"
+                        game_user_id, "恢复丹生效"
                     )
                     if treasure_effect is not None:
                         treasure, effect_value = treasure_effect
@@ -164,20 +169,20 @@ class MedicineFeature:
                                 treasure.treasure_id,
                                 treasure.name,
                                 treasure.authority,
-                                f"恢复量提高{ratio:.0%}",
+                                f"恢复量提高{ratio :.0%}",
                             )
-                    profile = await self._character.profile(user_id)
+                    profile = await self._character.profile(game_user_id)
                     plan = await self._character.plan_recovery(
-                        user_id,
+                        game_user_id,
                         resource=definition.resource,
                         recovery_percent=recovery_percent,
                     )
                     operations = inventory.operations + (plan.operation,)
                     target_name = profile.name
                 else:
-                    current = await self._companion.active_instance(user_id)
+                    current = await self._companion.active_instance(game_user_id)
                     plan = await self._companion.plan_recovery(
-                        user_id,
+                        game_user_id,
                         resource=definition.resource,
                         recovery_percent=definition.recovery_percent,
                     )
@@ -195,16 +200,16 @@ class MedicineFeature:
                     definition.medicine_id, definition.grade_id
                 )
                 if target == "人物":
-                    profile = await self._character.profile(user_id)
+                    profile = await self._character.profile(game_user_id)
                     plan = await self._character.plan_battle_medicine(
-                        user_id, medicine=prepared, require_empty=True
+                        game_user_id, medicine=prepared, require_empty=True
                     )
                     operations = inventory.operations + (plan.operation,)
                     target_name = profile.name
                 else:
-                    current = await self._companion.active_instance(user_id)
+                    current = await self._companion.active_instance(game_user_id)
                     plan = await self._companion.plan_battle_medicine(
-                        user_id, medicine=prepared, require_empty=True
+                        game_user_id, medicine=prepared, require_empty=True
                     )
                     operations = inventory.operations + plan.operations
                     target_name = self._companion.definition(
@@ -232,7 +237,7 @@ class MedicineFeature:
             }
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id, request_id, "服丹", tuple(operations), payload
+                    game_user_id, request_id, "服丹", tuple(operations), payload
                 )
             )
         except StateConflictError as exc:
@@ -248,32 +253,30 @@ class MedicineFeature:
             raise MedicineFeatureError(str(exc)) from exc
         return _use_result(payload, replayed=receipt.replayed)
 
-    async def set_automatic(
-        self, request: AutoMedicineRequest
-    ) -> AutoMedicineResult:
+    async def set_automatic(self, request: AutoMedicineRequest) -> AutoMedicineResult:
         target = _target(request.target)
-        user_id = _text(request.user_id, "user_id")
+        game_user_id = _text(request.game_user_id, "user_id")
         request_id = _text(request.request_id, "request_id")
         if not isinstance(request.enabled, bool):
             raise MedicineFeatureError("自动用药开关必须是开或关")
-        committed = await self._database.committed_transaction(user_id, request_id)
+        committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
             if committed.receipt.business_type != "设置自动用药":
                 raise MedicineFeatureConflictError("请求编号已经用于其他操作")
             return self._replayed_setting(target, request.enabled, committed.payload)
-        await self._authorize(user_id, self._medicine.setting_guard_rule)
+        await self._authorize(game_user_id, self._medicine.setting_guard_rule)
         try:
             if target == "人物":
-                profile = await self._character.profile(user_id)
+                profile = await self._character.profile(game_user_id)
                 plan = await self._character.plan_medicine_setting(
-                    user_id, enabled=request.enabled
+                    game_user_id, enabled=request.enabled
                 )
                 target_name = profile.name
                 operations = (plan.operation,)
             else:
-                current = await self._companion.active_instance(user_id)
+                current = await self._companion.active_instance(game_user_id)
                 plan = await self._companion.plan_medicine_setting(
-                    user_id, enabled=request.enabled
+                    game_user_id, enabled=request.enabled
                 )
                 target_name = self._companion.definition(
                     current.instance.companion_id
@@ -286,7 +289,7 @@ class MedicineFeature:
             }
             receipt = await self._database.commit(
                 TransactionCommand(
-                    user_id,
+                    game_user_id,
                     request_id,
                     "设置自动用药",
                     tuple(operations),
@@ -299,7 +302,9 @@ class MedicineFeature:
             raise MedicineFeatureConflictError("请求编号已经用于其他操作") from exc
         except (CharacterCultivationError, CompanionCultivationError) as exc:
             raise MedicineFeatureError(str(exc)) from exc
-        return AutoMedicineResult(target, target_name, request.enabled, receipt.replayed)
+        return AutoMedicineResult(
+            target, target_name, request.enabled, receipt.replayed
+        )
 
     def _unused_effect(self, medicine_id: str) -> Mapping[str, object]:
         """丹药自己的 `使用效果` 块（特殊丹的机制类型与参数都写在这里）。"""
@@ -319,24 +324,26 @@ class MedicineFeature:
             raise MedicineFeatureError("换种族丹没有写明目标种族")
         return wanted
 
-    async def _authorize(self, user_id: str, rule_name: str) -> None:
-        result = await self._player_state.authorize(user_id, rule_name)
+    async def _authorize(self, game_user_id: str, rule_name: str) -> None:
+        result = await self._player_state.authorize(game_user_id, rule_name)
         if not result.allowed:
             raise MedicineFeatureError(result.reason)
 
     async def _inventory_stack(
-        self, user_id: str, medicine_id: str, grade: str
+        self, game_user_id: str, medicine_id: str, grade: str
     ) -> InventoryStack:
-        stacks = await self._asset.inventory_stacks(user_id, medicine_id)
+        stacks = await self._asset.inventory_stacks(game_user_id, medicine_id)
         if grade:
             try:
                 grade_id = self._asset.grade(grade).grade_id
             except AssetStateError as exc:
                 raise MedicineFeatureError(str(exc)) from exc
-            stacks = tuple(stack for stack in stacks if stack.grade.grade_id == grade_id)
+            stacks = tuple(
+                stack for stack in stacks if stack.grade.grade_id == grade_id
+            )
         if not stacks:
-            suffix = f" {grade}" if grade else ""
-            raise MedicineFeatureError(f"纳戒中没有该丹药{suffix}")
+            suffix = f" {grade }" if grade else ""
+            raise MedicineFeatureError(f"纳戒中没有该丹药{suffix }")
         return min(stacks, key=lambda value: value.grade.order)
 
     def _replayed_use(

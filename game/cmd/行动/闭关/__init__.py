@@ -1,4 +1,5 @@
 """闭关：玩家侧只保留「闭关」「出关」两条命令。"""
+
 from __future__ import annotations
 
 from game.app import current_game_services
@@ -11,14 +12,14 @@ from . import reply
 
 
 async def _render(
-    user_id: str, message_context: MessageContext, *, exiting: bool
+    game_user_id: str, message_context: MessageContext, *, exiting: bool
 ) -> None:
     feature = current_game_services().features.biguan
     try:
         entry = await (
-            feature.exit(user_id, message_context.request_id)
+            feature.exit(game_user_id, message_context.request_id)
             if exiting
-            else feature.enter_bare(user_id, message_context.request_id)
+            else feature.enter_bare(game_user_id, message_context.request_id)
         )
     except RetreatFeatureError as exc:
         await send_game_reply(
@@ -27,9 +28,7 @@ async def _render(
         return
     if entry.kind == "started" and entry.started is not None:
         await send_game_reply(
-            reply.started(
-                feature.copy(), entry.started, feature.started_actions()
-            )
+            reply.started(feature.copy(), entry.started, feature.started_actions())
         )
     elif entry.kind == "progress" and entry.progress is not None:
         await send_game_reply(
@@ -62,8 +61,8 @@ async def _render(
         },
     },
 )
-async def retreat(user_id: str, message_context: MessageContext) -> None:
-    await _render(user_id, message_context, exiting=False)
+async def retreat(game_user_id: str, message_context: MessageContext) -> None:
+    await _render(game_user_id, message_context, exiting=False)
 
 
 @GameCommand.fullmatch(
@@ -82,8 +81,8 @@ async def retreat(user_id: str, message_context: MessageContext) -> None:
         },
     },
 )
-async def leave_retreat(user_id: str, message_context: MessageContext) -> None:
-    await _render(user_id, message_context, exiting=True)
+async def leave_retreat(game_user_id: str, message_context: MessageContext) -> None:
+    await _render(game_user_id, message_context, exiting=True)
 
 
 __all__ = []

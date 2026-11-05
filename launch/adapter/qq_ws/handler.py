@@ -68,7 +68,9 @@ class QqWsEventHandler(MessageDispatchMixin, BaseMessageHandler):
             # 这是环境提示，不是重连逻辑能修的。
             logger.opt(colors=True).warning(
                 C.join(
-                    C.warn("SERVER_RELOAD=true：开发热重载每次保存都会断开 QQ WebSocket"),
+                    C.warn(
+                        "SERVER_RELOAD=true：开发热重载每次保存都会断开 QQ WebSocket"
+                    ),
                     C.kv("建议", "生产环境设 SERVER_RELOAD=false"),
                 )
             )
@@ -131,12 +133,12 @@ class QqWsEventHandler(MessageDispatchMixin, BaseMessageHandler):
         if event is None:
             return False
         event = replace(
-            event, transport=TRANSPORT, bot_key=client.app_id or "qq_ws"
+            event, transport=TRANSPORT, official_bot_key=client.app_id or "qq_ws"
         )
 
         processor.driver_runtime.enqueue_interaction_ack(event)
         await processor.submit_event(
-            event, transport="websocket", bot_key=client.app_id or "qq_ws"
+            event, transport="websocket", official_bot_key=client.app_id or "qq_ws"
         )
         return True
 
