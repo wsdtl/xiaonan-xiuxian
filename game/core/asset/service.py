@@ -28,8 +28,6 @@ from .contracts import (
     CultivationAcquisitionPlan,
     CultivationAcquisitionResult,
     CultivationOwnership,
-    CultivationReserveChangePlan,
-    CultivationReserveStack,
     FormationReserveAcquisitionPlan,
     FormationReserveConsumptionPlan,
     FormationReserveStack,
@@ -47,12 +45,10 @@ _STATE_TYPES = frozenset(
     {
         "inventory",
         "cultivation_library",
-        "cultivation_reserve",
         "law_reserve",
         "formation_reserve",
     }
 )
-_CULTIVATION_RESERVE_CATEGORIES = frozenset({"真意"})
 
 
 class AssetService:
@@ -570,116 +566,6 @@ class AssetService:
         )
         return CultivationAcquisitionPlan(tuple(results), operations)
 
-    async def cultivation_reserve_stack(
-        self,
-        user_id: str,
-        category: str,
-        content_id: str,
-        grade_id: str,
-    ) -> CultivationReserveStack | None:
-        """取得一类待装入人物槽位的真意储备（仅旧存档读取）。"""
-
-        self._require_initialized()
-        normalized_user_id = _required_text(user_id, "user_id")
-        normalized_category = _required_text(category, "修行资粮类别")
-        if normalized_category not in _CULTIVATION_RESERVE_CATEGORIES:
-            raise AssetStateError("修行资粮只能是真意")
-        normalized_content_id = _required_text(content_id, "修行资粮编号")
-        record = self._data.entity_record(normalized_category, normalized_content_id)
-        if record.number_category != normalized_category:
-            raise AssetStateError("修行资粮编号类别不匹配")
-        grade = self.grade(grade_id)
-        key = format_item_ref(ItemRef(item=normalized_content_id, grade=grade.grade_id))
-        snapshot = await self._database.get(
-            StateAddress(normalized_user_id, "cultivation_reserve", key)
-        )
-        if snapshot is None:
-            return None
-        value = _mapping(snapshot.value, f"cultivation_reserve/{key}")
-        _expect_key(snapshot, key)
-        if _text(value.get("类别"), "修行资粮.类别") != normalized_category:
-            raise AssetStateError("修行资粮状态键与类别不一致")
-        if _text(value.get("编号"), "修行资粮.编号") != normalized_content_id:
-            raise AssetStateError("修行资粮状态键与编号不一致")
-        stored_grade = self.grade(_text(value.get("品级"), "修行资粮.品级"))
-        if stored_grade.grade_id != grade.grade_id:
-            raise AssetStateError("修行资粮状态键与品级不一致")
-        return CultivationReserveStack(
-            normalized_category,
-            normalized_content_id,
-            _entity_name(self._data, normalized_category, normalized_content_id),
-            stored_grade,
-            _positive_int(value.get("数量"), "修行资粮.数量"),
-            snapshot.version,
-        )
-
-    async def plan_cultivation_reserve_change(
-        self,
-        user_id: str,
-        *,
-        category: str,
-        content_id: str,
-        grade_id: str,
-        quantity_delta: int,
-    ) -> CultivationReserveChangePlan:
-        """生成一类真意储备的原子增减（仅旧存档读取）。"""
-
-        if (
-            isinstance(quantity_delta, bool)
-            or not isinstance(quantity_delta, int)
-            or quantity_delta == 0
-        ):
-            raise AssetStateError("修行资粮变化数量必须是非零整数")
-        normalized_user_id = _required_text(user_id, "user_id")
-        normalized_category = _required_text(category, "修行资粮类别")
-        normalized_content_id = _required_text(content_id, "修行资粮编号")
-        grade = self.grade(grade_id)
-        current = await self.cultivation_reserve_stack(
-            normalized_user_id,
-            normalized_category,
-            normalized_content_id,
-            grade.grade_id,
-        )
-        before = current.quantity if current is not None else 0
-        after = before + quantity_delta
-        if after < 0:
-            raise AssetStateError(
-                f"{grade.name}{_entity_name(self._data, normalized_category, normalized_content_id)}"
-                f"储备不足：现有{before}，需要{-quantity_delta}"
-            )
-        key = format_item_ref(ItemRef(item=normalized_content_id, grade=grade.grade_id))
-        name = _entity_name(self._data, normalized_category, normalized_content_id)
-        stack = current or CultivationReserveStack(
-            normalized_category,
-            normalized_content_id,
-            name,
-            grade,
-            0,
-            0,
-        )
-        value = (
-            {
-                "类别": normalized_category,
-                "编号": normalized_content_id,
-                "品级": grade.grade_id,
-                "数量": after,
-            }
-            if after
-            else None
-        )
-        return CultivationReserveChangePlan(
-            stack,
-            before,
-            after,
-            StateMutation(
-                normalized_user_id,
-                "cultivation_reserve",
-                key,
-                value,
-                current.version if current is not None else 0,
-            ),
-        )
-
     async def law_reserve_stack(self, user_id: str, law_id: str) -> LawReserveStack:
         """取得玩家器藏中的一类待覆炼器律。"""
 
@@ -1069,10 +955,6 @@ class AssetService:
             return self._cultivation_entry(
                 snapshot, category, content_id, value, equipped
             )
-        if state_type == "cultivation_reserve":
-            return self._cultivation_reserve_entry(
-                snapshot, category, content_id, value, equipped
-            )
         if state_type == "law_reserve":
             return self._law_entry(snapshot, category, content_id, value)
         if state_type == "formation_reserve":
@@ -1113,7 +995,7 @@ class AssetService:
         equipped: Mapping[tuple[str, str], tuple[str, ...]],
     ) -> AssetEntry:
         number_category, _ = self._number_identity(content_id)
-        if number_category != "功法":
+        if number_category not in {"功法", "真意"}:
             raise AssetStateError(f"道藏包含非法编号：{content_id}")
         grade_id, grade_name = self._grade(value.get("品级"))
         _expect_key(
@@ -1130,35 +1012,6 @@ class AssetService:
             grade_id,
             grade_name,
             equipped_slots=equipped.get((content_id, grade_id), ()),
-            updated_at=snapshot.updated_at,
-        )
-
-    def _cultivation_reserve_entry(
-        self,
-        snapshot: StateSnapshot,
-        category: str,
-        content_id: str,
-        value: Mapping[str, object],
-        equipped: Mapping[tuple[str, str], tuple[str, ...]],
-    ) -> AssetEntry:
-        number_category, _ = self._number_identity(content_id)
-        if number_category not in _CULTIVATION_RESERVE_CATEGORIES:
-            raise AssetStateError(f"修行资粮包含非法编号：{content_id}")
-        if _text(value.get("类别"), "修行资粮.类别") != number_category:
-            raise AssetStateError("修行资粮编号类别与正文不一致")
-        grade_id, grade_name = self._grade(value.get("品级"))
-        quantity = _positive_int(value.get("数量"), "修行资粮.数量")
-        _expect_key(snapshot, format_item_ref(ItemRef(item=content_id, grade=grade_id)))
-        return AssetEntry(
-            category,
-            self._match_subcategory(category, "编号类别", number_category),
-            content_id,
-            snapshot.address.state_key,
-            _entity_name(self._data, number_category, content_id),
-            grade_id,
-            grade_name,
-            quantity,
-            equipped.get((content_id, grade_id), ()),
             updated_at=snapshot.updated_at,
         )
 

@@ -454,15 +454,6 @@ class TradeService:
     async def _delivery_plan(
         self, user_id: str, product: TradeProduct, quantity: int
     ) -> "_DeliveryPlan":
-        if product.delivery == "修行资粮":
-            plan = await self._asset.plan_cultivation_reserve_change(
-                user_id,
-                category=product.category,
-                content_id=product.content_id,
-                grade_id=product.grade_id,
-                quantity_delta=quantity,
-            )
-            return _DeliveryPlan(plan.operation, plan.quantity_after)
         if product.delivery == "纳戒":
             plan = await self._asset.plan_inventory_changes(
                 user_id,
@@ -562,8 +553,6 @@ class _DeliveryPlan:
 def _delivery_for(category: str) -> str:
     """商品类别决定存入位置，不再由货架重复声明。"""
 
-    if category in {"真意"}:
-        return "修行资粮"
     if category == "器律":
         return "器藏"
     if category == "阵法":

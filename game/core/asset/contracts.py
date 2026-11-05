@@ -148,24 +148,6 @@ class CultivationAcquisitionPlan:
 
 
 @dataclass(frozen=True)
-class CultivationReserveStack:
-    category: Literal["真意"]
-    content_id: str
-    name: str
-    grade: AssetGrade
-    quantity: int
-    version: int
-
-
-@dataclass(frozen=True)
-class CultivationReserveChangePlan:
-    stack: CultivationReserveStack
-    quantity_before: int
-    quantity_after: int
-    operation: StateMutation
-
-
-@dataclass(frozen=True)
 class LawReserveStack:
     law_id: str
     name: str
@@ -233,8 +215,6 @@ __all__ = [
     "CultivationAcquisitionPlan",
     "CultivationAcquisitionResult",
     "CultivationOwnership",
-    "CultivationReserveChangePlan",
-    "CultivationReserveStack",
     "FormationReserveAcquisitionPlan",
     "FormationReserveConsumptionPlan",
     "FormationReserveStack",

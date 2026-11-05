@@ -57,17 +57,6 @@
       "状态类型": "cultivation_library"
     },
     {
-      "名称": "修行资粮",
-      "图标": "game.material",
-      "小类": [
-        {
-          "名称": "真意",
-          "编号类别": "真意"
-        }
-      ],
-      "状态类型": "cultivation_reserve"
-    },
-    {
       "名称": "器藏",
       "图标": "game.dagger",
       "小类": [

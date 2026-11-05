@@ -715,10 +715,7 @@ def _payload_materials(
             raise TypeError(f"炼器事务.{label}材料必须是对象")
         item_id = _payload_text(raw.get("编号"), f"炼器事务.{label}.编号")
         grade = asset.grade(_payload_text(raw.get("品级"), f"炼器事务.{label}.品级"))
-        category = str(raw.get("类别") or "").strip()
-        if not category:
-            # 旧回执没有“类别”，但物品编号仍能确定类别；不因此让重放失败。
-            category = data.entity_record("基础物品", item_id).number_category
+        category = _payload_text(raw.get("类别"), f"炼器事务.{label}.类别")
         result.append(
             ForgingMaterial(
                 item_id,

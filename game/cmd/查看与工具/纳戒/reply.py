@@ -131,7 +131,7 @@ def _entry_parts(entry: NajieEntry) -> tuple[object, ...]:
         parts.extend((" · ", entry.stage or "凡器"))
         if entry.level:
             parts.extend((" · ", f"{entry.level}级"))
-    if entry.category in {"基础物品", "修行资粮", "器藏"} or entry.quantity > 1:
+    if entry.category in {"基础物品", "器藏"} or entry.quantity > 1:
         parts.append(f" × {entry.quantity}")
     if entry.equipped_slots:
         parts.extend((" · 已装", "、".join(entry.equipped_slots)))
