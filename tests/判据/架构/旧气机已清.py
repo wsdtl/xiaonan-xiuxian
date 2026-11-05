@@ -14,10 +14,13 @@ ALWAYS = False
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_no_qiji_in_python() -> None:
+def test_no_qiji_in_source_or_data() -> None:
     offenders = [
         path.relative_to(ROOT).as_posix()
-        for path in (ROOT / "game").rglob("*.py")
-        if "气机" in path.read_text(encoding="utf-8")
+        for root in ("game", "data")
+        for path in (ROOT / root).rglob("*")
+        if path.is_file()
+        and path.suffix in {".py", ".md", ".json"}
+        and "气机" in path.read_text(encoding="utf-8")
     ]
     assert offenders == []
