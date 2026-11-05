@@ -126,25 +126,15 @@ class ForgingService:
         )
         law_rule = _mapping(rules.get("器则"), "炼器规则.器则")
         stage_documents = self._data.dataset("器阶规则")
-        stage_rule = _mapping(stage_documents.get("器阶"), "器阶规则.器阶")
-        material_rule = _mapping(law_rule.get("器阶材料"), "器则.器阶材料")
-        rows = []
-        stage_names = []
-        for raw in _sequence(stage_rule.get("器阶"), "器阶规则.器阶"):
-            stage = _mapping(raw, "器阶规则.器阶[]")
-            name = _text(stage.get("名称"), "器阶规则.器阶[].名称")
-            stage_names.append(name)
-            material = _mapping(
-                material_rule.get(name), f"器则.器阶材料.{name}"
-            )
-            rows.append({**dict(stage), **dict(material)})
-        if set(material_rule) != set(stage_names):
-            raise JsonDataError("器阶材料表必须与器阶规则逐项对应")
+        rows = tuple(
+            _mapping(raw, "器阶规则.器阶[]")
+            for raw in _sequence(stage_documents.get("器阶"), "器阶规则.器阶")
+        )
         self._stages = tuple(_weapon_stage(row) for row in rows)
-        # 器阶身份在 物品/规则/器阶.json；炼器只补充材料参数。
+        # 器阶和品级一样是单表：身份、孔位、等级参考、矿材参数都在这里。
         # **没有强度系数**：器律的强度来自它所在的解锁池（后天灵宝池的内容本身就更强），
         # 设计上刻意不引入品阶/倍率，所以这里只校验顺序与解锁范围。
-        orders = tuple(_positive_int(row.get("阶序"), "器则.器阶[].阶序") for row in rows)
+        orders = tuple(_positive_int(row.get("阶序"), "器阶规则.器阶[].阶序") for row in rows)
         if orders != tuple(range(1, len(rows) + 1)):
             raise JsonDataError("器阶阶序必须是 1..N 且与数组顺序一致")
         self._law_stages = tuple(
