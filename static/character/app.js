@@ -21,14 +21,6 @@
       title: "真意",
       copy: "不主动出手，只在雨声与光隙之间改判。"
     },
-    {
-      key: "气机",
-      id: "qiji",
-      index: "03",
-      english: "STATIC · SIX FORMS",
-      title: "气机",
-      copy: "固定属性，不随战斗轮次改变。"
-    }
   ];
 
   var ELEMENTS = ["木", "火", "土", "金", "水"];
@@ -192,7 +184,7 @@
       ["角色规则", meta.roleRule || "未记录"],
       ["种族", meta.race || "无"],
       ["性别", meta.gender || "未记录"],
-      ["本命武器", meta.weapon || "无"],
+      ["武器", meta.weapon || "无"],
       ["构筑", meta.build || "无"],
       ["掉落", formatMap(variant.drops)],
       ["交锋所得", formatMap(variant.encounter)],
@@ -225,7 +217,7 @@
     chips.push(["性别", variant.gender || "未记录"]);
     chips.push(["等级", levelLabel(variant)]);
     if (variant.build) chips.push(["构筑", variant.build]);
-    if (variant.weapon) chips.push(["本命武器", variant.weapon]);
+    if (variant.weapon) chips.push(["武器", variant.weapon]);
     if (variant.preview) chips.push(["来源", "玩家预览"]);
     $("#hero-chips").innerHTML = chips
       .map(function (pair) {

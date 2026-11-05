@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 // 后端 `page()` 会发 `sections`：以它为准，页面不写死这份清单。
-const DEFAULT_SECTIONS = ["功法", "真意", "气机", "器律"];
+const DEFAULT_SECTIONS = ["功法", "真意"];
 let sections = DEFAULT_SECTIONS.slice();
 let page = null, allLimits = {}, draft = Object.fromEntries(sections.map(s => [s, []]));
 let target = {section: "功法", index: 0}, offset = 0, revision = 0, scopeRequest = 0, codeRequest = 0;
@@ -148,7 +148,7 @@ async function loadScope(scope = $("scope").value) {
     $("import-help").textContent = data.ui.导入说明;
     $("cost-help").textContent = data.ui.消耗说明;
     // 意境不在这里：它有独立页面 /yijing，装配台只管构筑。
-    $("scope-info").textContent = scope === "all" ? "全池：完整构筑目录，用来研究与试配——它不表示你拥有这些真意、气机或器律。想在候选里只看到自己有的，先在聊天里发「网页资源公开」，再回到上面把清单范围选成你自己。" :
+    $("scope-info").textContent = scope === "all" ? "全池：完整构筑目录，用来研究与试配——它不表示你拥有这些真意或器律。想在候选里只看到自己有的，先在聊天里发「网页资源公开」，再回到上面把清单范围选成你自己。" :
       "此人的当前槽位：" + sections.map(s => s + " " + data.limits[s]).join(" / ") + "。切换清单不会覆盖右侧方案。" ;
     offset = 0; renderSlots(); renderCandidates(); status("清单已更新，方案保持不变。");
   } catch (error) {

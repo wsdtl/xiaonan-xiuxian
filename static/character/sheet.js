@@ -7,7 +7,6 @@
   var SECTIONS = [
     { key: "功法", label: "功法", note: "主动 · 六式" },
     { key: "真意", label: "真意", note: "被动 · 六式" },
-    { key: "气机", label: "气机", note: "固定属性 · 六式" }
   ];
   var ELEMENTS = ["木", "火", "土", "金", "水"];
 
@@ -166,7 +165,7 @@
     var weapon = variant.weaponInfo || {};
     $("#equipment-rows").innerHTML = rows([
       ["灵宝", variant.spiritTreasure || "未执掌"],
-      ["本命武器", weapon["名称"] || variant.weapon || "无"],
+      ["武器", weapon["名称"] || variant.weapon || "无"],
       ["器阶", weapon["器阶"] || "未记录"],
       ["等级", weapon["等级"] == null ? "未记录" : weapon["等级"]],
       ["攻击", weapon["攻击"] == null ? "未记录" : weapon["攻击"]],

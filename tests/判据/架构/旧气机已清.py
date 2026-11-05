@@ -9,7 +9,7 @@
 """
 from pathlib import Path
 
-COVERS = ("game/",)
+COVERS = ("game/", "static/")
 ALWAYS = False
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_no_qiji_in_source_or_data() -> None:
     offenders = [
         path.relative_to(ROOT).as_posix()
-        for root in ("game", "data")
+        for root in ("game", "data", "static")
         for path in (ROOT / root).rglob("*")
         if path.is_file()
         and path.suffix in {".py", ".md", ".json"}

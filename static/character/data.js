@@ -213,98 +213,7 @@ window.CHARACTER_DATA = {
         "ruleUnknown": []
       }
     ],
-    "气机": [
-      {
-        "number": "420097",
-        "name": "疾影",
-        "type": "固定属性",
-        "ruleLines": [
-          "永久获得：命中率+4、闪避率+4"
-        ],
-        "compactRule": "永久获得：命中率+4、闪避率+4",
-        "oneLineRule": "永久获得：命中率+4、闪避率+4",
-        "ruleUnknown": [],
-        "attrs": {
-          "命中率": 4,
-          "闪避率": 4
-        }
-      },
-      {
-        "number": "420098",
-        "name": "穿隙",
-        "type": "固定属性",
-        "ruleLines": [
-          "永久获得：暴击率+6、暴击伤害+12"
-        ],
-        "compactRule": "永久获得：暴击率+6、暴击伤害+12",
-        "oneLineRule": "永久获得：暴击率+6、暴击伤害+12",
-        "ruleUnknown": [],
-        "attrs": {
-          "暴击率": 6,
-          "暴击伤害": 12
-        }
-      },
-      {
-        "number": "420099",
-        "name": "回风",
-        "type": "固定属性",
-        "ruleLines": [
-          "永久获得：闪避率+5、韧性+4"
-        ],
-        "compactRule": "永久获得：闪避率+5、韧性+4",
-        "oneLineRule": "永久获得：闪避率+5、韧性+4",
-        "ruleUnknown": [],
-        "attrs": {
-          "闪避率": 5,
-          "韧性": 4
-        }
-      },
-      {
-        "number": "420100",
-        "name": "照准",
-        "type": "固定属性",
-        "ruleLines": [
-          "永久获得：命中率+6、暴击率+4"
-        ],
-        "compactRule": "永久获得：命中率+6、暴击率+4",
-        "oneLineRule": "永久获得：命中率+6、暴击率+4",
-        "ruleUnknown": [],
-        "attrs": {
-          "命中率": 6,
-          "暴击率": 4
-        }
-      },
-      {
-        "number": "420101",
-        "name": "轻身",
-        "type": "固定属性",
-        "ruleLines": [
-          "永久获得：连击率+3、闪避率+4"
-        ],
-        "compactRule": "永久获得：连击率+3、闪避率+4",
-        "oneLineRule": "永久获得：连击率+3、闪避率+4",
-        "ruleUnknown": [],
-        "attrs": {
-          "连击率": 3,
-          "闪避率": 4
-        }
-      },
-      {
-        "number": "420102",
-        "name": "烬影",
-        "type": "固定属性",
-        "ruleLines": [
-          "永久获得：暴击伤害+12、韧性+6"
-        ],
-        "compactRule": "永久获得：暴击伤害+12、韧性+6",
-        "oneLineRule": "永久获得：暴击伤害+12、韧性+6",
-        "ruleUnknown": [],
-        "attrs": {
-          "暴击伤害": 12,
-          "韧性": 6
-        }
-      }
-    ]
+
   },
   "variants": [
     {
@@ -709,7 +618,7 @@ window.CHARACTER_DATA = {
           100,
           300
         ],
-        "本命武器经验": [
+        "武器经验": [
           50,
           150
         ]
@@ -860,7 +769,7 @@ window.CHARACTER_DATA = {
           300,
           750
         ],
-        "本命武器经验": [
+        "武器经验": [
           50,
           150
         ]

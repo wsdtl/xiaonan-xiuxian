@@ -1271,7 +1271,6 @@ a {
 
 .ability-card[data-kind="功法"] { --card-accent: var(--gold); }
 .ability-card[data-kind="真意"] { --card-accent: var(--jade); }
-.ability-card[data-kind="气机"] { --card-accent: #8c7d9b; }
 
 .card-head {
   display: flex;
