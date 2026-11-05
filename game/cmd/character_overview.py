@@ -317,6 +317,8 @@ def companion(
         ("等级", view.weapon_level),
         ("器律", f"{len(laws)}/{int(getattr(cultivation, 'open_law_slots', 0) or 0)}"),
     )
+    if getattr(character.weapon, "bingshi", None):
+        builder.row(("兵势", "入场0阶 · 战斗升至9阶"))
     for slot, law_name in laws:
         builder.item(int(slot), M.command(str(law_name), f"查看 {law_name}"))
     return builder.actions(message_actions(actions)).build()
