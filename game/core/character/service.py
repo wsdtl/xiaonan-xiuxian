@@ -841,7 +841,6 @@ class CharacterService:
         )
         weapon["等级"] = weapon_advance.level_after
         weapon["经验"] = weapon_advance.experience_after
-        weapon["器阶"] = weapon_advance.stage_after
         return CharacterGrowthPlan(
             cultivator_advance.level_before,
             cultivator_advance.level_after,
@@ -1216,7 +1215,6 @@ class CharacterService:
         character["资源"] = resources
         weapon["等级"] = advance.level_after
         weapon["经验"] = advance.experience_after
-        weapon["器阶"] = advance.stage_after
         return CharacterBattlePlan(
             health_after,
             spirit_after,
@@ -1295,7 +1293,6 @@ class CharacterService:
         character["资源"] = resources
         weapon["等级"] = advance.level_after
         weapon["经验"] = advance.experience_after
-        weapon["器阶"] = advance.stage_after
         return CharacterBattlePlan(
             health_after,
             spirit_after,

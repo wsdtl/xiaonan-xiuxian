@@ -84,3 +84,14 @@ def test_weapon_instances(services) -> None:
         )
     )
     assert assembly.operations
+    growth = asyncio.run(
+        services.core.character.plan_growth("weapon-a", weapon_experience=100000)
+    )
+    asyncio.run(
+        services.core.database.commit(
+            TransactionCommand("weapon-a", "grow-w", "测试武器成长", growth.operations, {})
+        )
+    )
+    grown = asyncio.run(services.core.character.profile("weapon-a"))
+    assert grown.weapon.level > 1
+    assert grown.weapon.stage == "凡器"
