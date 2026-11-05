@@ -137,6 +137,7 @@ class ActiveCompanion:
 @dataclass(frozen=True)
 class CompanionInstance:
     companion_id: str
+    gender: str
     realm_id: str
     level: int
     experience: int

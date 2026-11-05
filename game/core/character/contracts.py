@@ -288,6 +288,7 @@ class CharacterGenderPlan:
     gender_before: str
     gender_after: str
     operation: StateMutation
+    dna_operation: StateMutation | None = None
 
 
 @dataclass(frozen=True)

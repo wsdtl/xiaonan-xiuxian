@@ -405,7 +405,7 @@ class CompanionService:
             "待战战丹",
             "五行根性",
         }
-        if set(value) != expected:
+        if set(value) not in (expected, expected | {"性别"}):
             raise CompanionStateError("道侣实例字段不完整")
         realm_id = _state_text(value.get("境界"), "道侣实例.境界")
         self._growth.realm(realm_id)
@@ -449,8 +449,16 @@ class CompanionService:
         stage_name, open_slots = stage.name, stage.open_law_slots
         if len(weapon_laws) > open_slots:
             raise CompanionStateError("道侣武器器律超过已开放孔位")
+        gender = (
+            _state_text(value.get("性别"), "道侣实例.性别")
+            if "性别" in value
+            else definition.gender
+        )
+        if gender != definition.gender:
+            raise CompanionStateError("道侣实例性别与定义不一致")
         return CompanionInstance(
             definition.companion_id,
+            gender,
             realm_id,
             _state_positive_int(value.get("等级"), "道侣实例.等级"),
             _state_nonnegative_int(value.get("经验"), "道侣实例.经验"),
@@ -569,7 +577,7 @@ class CompanionService:
             owner_id=user_id,
             controller_id=user_id,
             inventory_owner_id=user_id,
-            gender=definition.gender,
+            gender=instance.gender,
             five_elements=dict(instance.five_elements),
             prepared_statuses=(
                 CombatStatusSpec(
@@ -630,6 +638,7 @@ class CompanionService:
         )
         after = CompanionInstance(
             before.companion_id,
+            before.gender,
             before.realm_id,
             cultivator.level_after,
             cultivator.experience_after,
@@ -761,6 +770,7 @@ class CompanionService:
         )
         after = CompanionInstance(
             before.companion_id,
+            before.gender,
             next_realm.realm_id,
             advance.level_after,
             advance.experience_after,
@@ -813,6 +823,7 @@ class CompanionService:
         laws[slot - 1] = normalized_law_id
         after = CompanionInstance(
             before.companion_id,
+            before.gender,
             before.realm_id,
             before.level,
             before.experience,
@@ -1170,6 +1181,7 @@ class CompanionService:
         user = _user_id(user_id)
         return CompanionCultivationResetPlan(
             before.companion_id,
+            before.gender,
             before.realm_id,
             initial_realm.realm_id,
             initial_realm.name,
@@ -1223,6 +1235,7 @@ class CompanionService:
         )
         return CompanionBreakthroughCorrectionPlan(
             before.companion_id,
+            before.gender,
             before.realm_id,
             str(source_medicine_id).strip(),
             tuple((str(key), value) for key, value in permanent.items()),
@@ -1481,6 +1494,7 @@ class CompanionService:
         fixed = definition.fixed_build
         return CompanionInstance(
             definition.companion_id,
+            definition.gender,
             definition.realm_id,
             definition.level,
             0,
@@ -1806,6 +1820,7 @@ def _instance_value(
 ) -> dict[str, object]:
     stage_name = instance.weapon_stage
     return {
+        "性别": instance.gender,
         "境界": instance.realm_id,
         "等级": instance.level,
         "经验": instance.experience,

@@ -448,20 +448,17 @@ def _bloodline_lines(source: SectionInput) -> tuple[str, ...]:
     return tuple(lines) if lines else None
 
 
-#: 敌人条目页的遮罩词。配置里没有的（种族／性别／器律）是生成期按实例编号抽的，
-#: 显示真值就是撒谎，所以遮住——这不是藏信息，是唯一诚实的写法。
-#: 待办：按委托方「文案来自展示数据集」的口径，迁到 `data/角色/展示/文本.json`。
-
-
 def _enemy_lines(source: SectionInput) -> tuple[str, ...]:
-    """敌人条目页：境界、种族、完整构筑与掉落范围。"""
+    """敌人条目页：境界、种族、性别、完整构筑与掉落范围。"""
 
     fields = source.fields
     lines: list[str] = []
     race = str(fields.get("种族") or "").strip()
     if race:
         lines.append(f"种族：{race}")
-    lines.append("性别：生成时随机")
+    gender = str(fields.get("性别") or "").strip()
+    if gender:
+        lines.append(f"性别：{gender}")
     stage = str(fields.get("境界") or "").strip()
     if stage:
         lines.append(f"境界：{stage}")

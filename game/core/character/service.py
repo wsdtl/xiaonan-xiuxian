@@ -2014,12 +2014,17 @@ class CharacterService:
         if len(choices) != 1:
             raise CharacterCultivationError("当前性别定义不支持两仪易形")
         character["性别"] = choices[0]
+        # 性别改变必须同步 DNA 的 G6 奇偶，不能留下旧性别的血脉位。
+        _dna, dna_operation = await self._bloodline_service().plan_dna(
+            normalized_user_id, choices[0]
+        )
         return CharacterGenderPlan(
             before,
             choices[0],
             StateMutation(
                 normalized_user_id, "character", "main", character, snapshot.version
             ),
+            dna_operation,
         )
 
     async def _growth_snapshots(self, user_id: str) -> tuple[StateSnapshot, StateSnapshot]:

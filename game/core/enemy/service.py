@@ -387,7 +387,7 @@ class EnemyService:
         soul_ratio = 0.0
         gender = str(raw.get("性别") or "").strip()
         if not gender and role_name in {"敌方修士", "灵兽"}:
-            gender = source.choice(self._genders)
+            raise JsonDataError(f"{name} 缺少性别")
         if role_name == "敌方修士":
             weapon_id = _text(template.get("武器"), f"{name}.构筑.武器")
             weapon_entity = self._data.entity("武器", weapon_id)
