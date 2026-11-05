@@ -11,6 +11,9 @@ COVERS = ("data/物品/内容/武器/", "game/core/item_catalog/")
 ALWAYS = False
 
 from collections.abc import Mapping
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_weapon_definitions(data_service) -> None:
@@ -24,6 +27,7 @@ def test_weapon_definitions(data_service) -> None:
             "暴击率", "暴击伤害", "命中率", "闪避率", "韧性", "穿透"
         }, content_id
         assert data_service.entity("意境", value["意境"])
+        assert (ROOT / value["图片"]).is_file(), content_id
     bare = weapons["710001"]
     assert bare["名称"] == "赤手空拳"
     assert bare["攻魂系数"] == {"攻击": 0.5, "神识": 0.5}
