@@ -18,7 +18,7 @@ from typing import Any
         "guard_rule": "已创建",
         "help": {
             "category": "查看与工具",
-            "summary": "按分类查看物品、功法道藏、真意气机、器律与阵法",
+            "summary": "按分类查看物品、功法道藏、真意、器律与阵法",
             "usage": ("纳戒", "纳戒 分类", "纳戒 分类 页码"),
             "side_effect": "只读查询，不消耗、装配或改变任何玩家资产",
             "order": 5,

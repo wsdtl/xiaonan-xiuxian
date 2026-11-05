@@ -217,7 +217,7 @@ class GrowthService:
         self._require_initialized()
         normalized = str(category or "").strip()
         if normalized not in _CATEGORIES:
-            raise GrowthError("只能重做功法、真意或气机")
+            raise GrowthError("只能重做功法或真意")
         chosen = [str(item) for item in current.get(normalized, ())]
         random.Random(secrets.randbits(64) if seed is None else seed).shuffle(chosen)
         return CultivationCategoryBuild(normalized, tuple(chosen))

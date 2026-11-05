@@ -46,7 +46,7 @@ from .contracts import (
 
 
 class CompanionCultivationFeature:
-    """只操作当前同行道侣；不提供功法、真意和气机手动装配。"""
+    """只操作当前同行道侣；不提供功法、真意手动装配。"""
 
     def __init__(
         self,

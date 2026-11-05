@@ -252,27 +252,6 @@ class CharacterCultivationFeature:
                 + (plan.operation,)
             )
             activation: InnateTreasureActivation | None = None
-            if plan.category in {"真意"} and plan.replaced_content_id:
-                treasure_effect = await self._innate_treasure.effect(
-                    request.user_id, "真意气机替换"
-                )
-                if treasure_effect is not None:
-                    treasure, effect = treasure_effect
-                    if effect.ability == "保留被替换资粮":
-                        returned = await self._assets.plan_cultivation_reserve_change(
-                            request.user_id,
-                            category=plan.category,
-                            content_id=plan.replaced_content_id,
-                            grade_id=plan.replaced_grade_id,
-                            quantity_delta=1,
-                        )
-                        operations.append(returned.operation)
-                        activation = InnateTreasureActivation(
-                            treasure.treasure_id,
-                            treasure.name,
-                            treasure.authority,
-                            f"返还被替换的{returned.stack.grade.name}{returned.stack.name} × 1",
-                        )
             receipt = await self._database.commit(
                 TransactionCommand(
                     request.user_id,

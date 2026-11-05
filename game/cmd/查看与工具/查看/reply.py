@@ -280,7 +280,7 @@ def _linked_line(line: str, detail) -> tuple | None:
         value = line.removeprefix("建议种族：").strip()
         if value:
             return M.text("建议种族：") + (M.command(value, f"查看 {value}"),)
-    if section in {"构筑", "敌人"} and line.startswith(("功法（", "真意（", "气机（")):
+    if section in {"构筑", "敌人"} and line.startswith(("功法（", "真意（")):
         head, _, tail = line.partition("：")
         names = [name for name in tail.split("、") if name]
         if names:
@@ -326,7 +326,6 @@ def _display_title(category: str) -> tuple[str, str]:
     return {
         "功法": ("功法", "game.manual"),
         "真意": ("真意", "game.manual"),
-        "气机": ("气机", "game.seed"),
         "器律": ("器律", "game.dagger"),
         "阵法": ("阵法", "game.blue_diamond"),
         "先天灵宝": ("先天灵宝", "game.amulet"),
@@ -349,7 +348,6 @@ def _detail_title(category: str) -> str:
     return {
         "功法": "法门",
         "真意": "真意",
-        "气机": "契合",
         "器律": "器纹",
         "丹药": "丹效",
         "阵法": "阵势",
@@ -374,7 +372,6 @@ def _category_tone(category: str) -> str:
     return {
         "功法": "mystic",
         "真意": "mystic",
-        "气机": "info",
         "器律": "metal",
         "阵法": "mystic",
         "先天灵宝": "cultivation",

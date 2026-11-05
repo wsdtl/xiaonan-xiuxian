@@ -84,9 +84,7 @@ class CultivationTransferService:
         if tuple(reset.get("保留字段") or ()) != (
             "功法",
             "真意",
-            "气机",
-            "本命武器",
-            "器律",
+            "武器",
             "自动用药",
             "待战战丹",
         ):

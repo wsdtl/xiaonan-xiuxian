@@ -17,9 +17,11 @@ async def plan_assembly(
     build: Mapping[str, Sequence[Mapping[str, str] | None]],
     *, retain_replaced: bool,
 ) -> CharacterAssemblyPlan:
+    from .service import _mutable_equipped_weapon
+
     categories = ("功法", "真意")
     if set(build) != {*categories, "器律"}:
-        raise CharacterCultivationError("整套装配必须包含功法、真意、气机和器律")
+        raise CharacterCultivationError("整套装配必须包含功法、真意和器律")
     snapshots = await service._database.get_many(tuple(
         StateAddress(user_id, kind, "main") for kind in ("cultivation", "weapon")
     ))
@@ -29,10 +31,9 @@ async def plan_assembly(
     cultivation = dict(states["cultivation"].value)
     if service._sect_library is not None:
         cultivation = dict(await service._sect_library.effective_cultivation(user_id, cultivation))
-    weapon = dict(states["weapon"].value)
+    weapon_state = dict(states["weapon"].value)
+    weapon = _mutable_equipped_weapon(weapon_state)
     operations = []
-    costs: Counter[tuple[str, str, str]] = Counter()
-    returns: Counter[tuple[str, str, str]] = Counter()
     changed = 0
     for category in categories:
         old_slots = list(cultivation[category])
@@ -59,40 +60,16 @@ async def plan_assembly(
             changed += 1
             chosen[index] = entry
             if entry is not None:
-                if category == "功法":
-                    ownership = await service._asset.cultivation_ownership(
-                        user_id, category, entry["编号"], entry["品级"]
-                    )
-                    # 所有权也参与版本检查，避免校验后被并发升级或移除。
-                    operations.append(StateMutation(user_id, "cultivation_library", ownership.content_id,
-                                                    {"编号": ownership.content_id, "品级": ownership.grade.grade_id},
-                                                    ownership.version))
-                else:
-                    costs[(category, entry["编号"], entry["品级"])] += 1
-                    if old is not None and retain_replaced:
-                        returns[(category, old["编号"], old["品级"])] += 1
+                ownership = await service._asset.cultivation_ownership(
+                    user_id, category, entry["编号"], entry["品级"]
+                )
+                # 所有权也参与版本检查，避免校验后被并发升级或移除。
+                operations.append(StateMutation(user_id, "cultivation_library", ownership.content_id,
+                                                {"编号": ownership.content_id, "品级": ownership.grade.grade_id},
+                                                ownership.version))
         cultivation[category] = chosen
-    # 先检查所需库存，再结算灵宝返还；不得用本次返还的内容垫付本次消耗。
-    for key in sorted(costs.keys() | returns.keys()):
-        category, content_id, grade_id = key
-        stack = await service._asset.cultivation_reserve_stack(user_id, category, content_id, grade_id)
-        quantity = 0 if stack is None else stack.quantity
-        if quantity < costs[key]:
-            raise CharacterCultivationError(f"{category} {content_id} 品级{grade_id}不足：需要{costs[key]}份，现有{quantity}份")
-        delta = returns[key] - costs[key]
-        if delta:
-            plan = await service._asset.plan_cultivation_reserve_change(
-                user_id, category=category, content_id=content_id,
-                grade_id=grade_id, quantity_delta=delta,
-            )
-            if (0 if stack is None else stack.version) != plan.operation.expected_version:
-                raise CharacterCultivationError("修行资粮已经变化，请重试")
-            operations.append(plan.operation)
-        elif stack is not None:
-            operations.append(StateMutation(user_id, "cultivation_reserve", format_item_ref(ItemRef(item=content_id, grade=grade_id)),
-                {"类别": category, "编号": content_id, "品级": grade_id, "数量": quantity}, stack.version))
-    level = weapon["等级"]
-    limit = service._forging.weapon_stage(level).open_law_slots
+    stage_name = str(weapon["器阶"])
+    limit = service._forging.stage_by_name(stage_name).open_law_slots
     laws = list(build["器律"])
     if len(laws) > limit:
         raise CharacterCultivationError(f"当前本命武器只开放{limit}个器律孔")
@@ -106,8 +83,8 @@ async def plan_assembly(
             if entry["品级"]:
                 raise CharacterCultivationError("器律不使用品级")
             law = service._data.entity("器律", law_id)
-            if not service._forging.law_allowed(level, str(law["器阶"])):
-                raise CharacterCultivationError("该器律的器阶高于当前本命武器")
+            if not service._forging.law_allowed_stage(stage_name, str(law["器阶"])):
+                raise CharacterCultivationError("该器律的器阶高于当前武器")
         if law_id != old_laws[index]:
             changed += 1
             if law_id is not None:
@@ -119,6 +96,6 @@ async def plan_assembly(
     weapon["器律"] = laws
     operations.extend((
         StateMutation(user_id, "cultivation", "main", cultivation, states["cultivation"].version),
-        StateMutation(user_id, "weapon", "main", weapon, states["weapon"].version),
+        StateMutation(user_id, "weapon", "main", weapon_state, states["weapon"].version),
     ))
     return CharacterAssemblyPlan(tuple(operations), changed)

@@ -74,3 +74,10 @@ def test_weapon_instances(services) -> None:
     ).value
     assert new_uid in target["实例"]
     assert target["实例"][new_uid]["等级"] == 1
+    assembly = asyncio.run(
+        services.core.character.plan_assembly(
+            "weapon-a",
+            {"功法": [None] * 6, "真意": [None] * 6, "器律": []},
+        )
+    )
+    assert assembly.operations

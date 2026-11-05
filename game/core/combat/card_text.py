@@ -399,7 +399,7 @@ class CardText:
         for item in converts:
             lines.append(self._ability_overflow_convert(item))
         if statics and not actives and not passives:
-            # 气机整张卡只有固定属性加成，没有主动/被动可分，所以不另起小节标题——
+            # 只有固定属性加成的卡，没有主动/被动可分，所以不另起小节标题——
             # 「契合」这个词直接当句子主语用，四类方向各叫各的。
             return self._affinity(statics)
         if statics:
@@ -411,7 +411,7 @@ class CardText:
         return tuple(lines)
 
     def _affinity(self, nodes: Sequence[Mapping]) -> list[str]:
-        """气机：永久获得一条，只写固定属性加成，不谈过程。"""
+        """只含固定属性加成：永久获得一条，只写属性变化，不谈过程。"""
 
         parts: list[str] = []
         for node in nodes:

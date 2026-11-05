@@ -152,7 +152,7 @@ class ZhuangpeiFeature:
         """
 
         if section not in SECTIONS:
-            raise ZhuangpeiFeatureError("请选择功法、真意、气机或器律")
+            raise ZhuangpeiFeatureError("请选择功法或真意")
         if section == "器律" and grade:
             raise ZhuangpeiFeatureError("器律按器阶划分，没有品级")
         try:
@@ -221,7 +221,7 @@ class ZhuangpeiFeature:
         try:
             guards = await self._player_state.plan_guard(user_id, "空闲或活动中")
             value = self.scheme(build)
-            effect, treasure_guard = await self._treasure.plan_effect(user_id, "真意气机替换")
+            effect, treasure_guard = await self._treasure.plan_effect(user_id, "真意替换")
             retain = effect is not None and effect.ability == "保留被替换资粮"
             plan = await self._character.plan_assembly(user_id, build, retain_replaced=retain)
             payload = {"码": canonical, "明细": value["lines"], "变更槽位": plan.changed_slots}

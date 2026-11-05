@@ -1467,7 +1467,7 @@ class CharacterService:
 
         五个阶段各自成函数：校验入参（`_equip_target`）、读修行快照
         （`_equip_slots`，顺带做槽位范围与重复装配检查）、写槽、取内容来源
-        （`_equip_source`，功法查道藏所有权、真意与气机扣一份储备）、组装计划。
+        （`_equip_source`，功法与真意都查道藏所有权）、组装计划。
         """
 
         normalized_user_id, normalized_category, normalized_content_id, grade = (
@@ -1536,7 +1536,7 @@ class CharacterService:
         normalized_user_id = _required_user_id(user_id)
         normalized_category = str(category or "").strip()
         if normalized_category not in {"功法", "真意"}:
-            raise CharacterCultivationError("人物只能装配功法、真意或气机")
+            raise CharacterCultivationError("人物只能装配功法或真意")
         if isinstance(slot, bool) or not isinstance(slot, int) or slot < 1:
             raise CharacterCultivationError("修行槽位必须是正整数")
         normalized_content_id = str(content_id or "").strip()
@@ -1593,22 +1593,13 @@ class CharacterService:
     async def _equip_source(
         self, user_id: str, category: str, content_id: str, grade_id: str
     ) -> tuple[str, StateMutation | None]:
-        """内容从哪来：功法查道藏所有权；真意与气机扣一份储备。"""
+        """内容从哪来：功法与真意都查道藏唯一所有权。"""
 
         try:
-            if category == "功法":
-                ownership = await self._asset.cultivation_ownership(
-                    user_id, category, content_id, grade_id
-                )
-                return ownership.name, None
-            reserve = await self._asset.plan_cultivation_reserve_change(
-                user_id,
-                category=category,
-                content_id=content_id,
-                grade_id=grade_id,
-                quantity_delta=-1,
+            ownership = await self._asset.cultivation_ownership(
+                user_id, category, content_id, grade_id
             )
-            return reserve.stack.name, reserve.operation
+            return ownership.name, None
         except (AssetStateError, ValueError) as exc:
             raise CharacterCultivationError(str(exc)) from exc
 

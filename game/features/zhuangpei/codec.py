@@ -13,7 +13,7 @@ MAX_CODE_LENGTH = 2048
 
 def normalize(build: object) -> Build:
     if not isinstance(build, Mapping) or set(build) != set(SECTIONS):
-        raise AssemblyCodeError("方案必须包含功法、真意、气机和器律")
+        raise AssemblyCodeError("方案必须包含功法和真意")
     result: Build = {}
     for section in SECTIONS:
         values = build[section]

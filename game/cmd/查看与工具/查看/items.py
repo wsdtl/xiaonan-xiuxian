@@ -78,7 +78,7 @@ def _player_description(detail: ItemDetail) -> str:
 
     # 内容 JSON 中的说明可能沿用“类别[名称]：五行根基……”的卡头，
     # 查看页已经有实体标题和五行栏，因此只留下真正的引言。
-    prefix = rf"^(?:功法|真意|气机|器律)\[{re.escape(detail.name)}\][：:]\s*"
+    prefix = rf"^(?:功法|真意|器律)\[{re.escape(detail.name)}\][：:]\s*"
     description = re.sub(prefix, "", description)
     description = re.sub(r"^五行根基为[^。；]+。\s*", "", description)
 
@@ -118,7 +118,7 @@ def _build_description_lines(detail: ItemDetail, rendered: tuple[str, ...] = ())
 
     # 卡头里重复了标题与五行；展示层已经单独显示，这里只留风味引言。
     description = _normalize_brackets(detail.description.strip())
-    prefix = rf"^(?:功法|真意|气机|器律)\[{re.escape(detail.name)}\][：:]\s*"
+    prefix = rf"^(?:功法|真意|器律)\[{re.escape(detail.name)}\][：:]\s*"
     description = re.sub(prefix, "", description, count=1)
     description = re.sub(r"^五行根基为[^。；]+。\s*", "", description, count=1)
     body = description.splitlines()

@@ -451,7 +451,7 @@ class AssetService:
         user_id: str,
         acquisitions: Sequence[CultivationAcquisition],
     ) -> CultivationAcquisitionPlan:
-        """把功法、真意或气机取得结果转换为唯一所有权变更。"""
+        """把功法或真意取得结果转换为唯一所有权变更。"""
 
         self._require_initialized()
         normalized_user_id = _required_text(user_id, "user_id")
@@ -528,13 +528,13 @@ class AssetService:
         content_id: str,
         grade_id: str,
     ) -> CultivationReserveStack | None:
-        """取得一类待装入人物槽位的真意或气机储备。"""
+        """取得一类待装入人物槽位的真意储备（仅旧存档读取）。"""
 
         self._require_initialized()
         normalized_user_id = _required_text(user_id, "user_id")
         normalized_category = _required_text(category, "修行资粮类别")
         if normalized_category not in _CULTIVATION_RESERVE_CATEGORIES:
-            raise AssetStateError("修行资粮只能是真意或气机")
+            raise AssetStateError("修行资粮只能是真意")
         normalized_content_id = _required_text(content_id, "修行资粮编号")
         record = self._data.entity_record(normalized_category, normalized_content_id)
         if record.number_category != normalized_category:
@@ -573,7 +573,7 @@ class AssetService:
         grade_id: str,
         quantity_delta: int,
     ) -> CultivationReserveChangePlan:
-        """生成一类真意或气机储备的原子增减。"""
+        """生成一类真意储备的原子增减（仅旧存档读取）。"""
 
         if (
             isinstance(quantity_delta, bool)
