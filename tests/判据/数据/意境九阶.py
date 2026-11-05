@@ -10,13 +10,28 @@
 COVERS = ("data/战斗/内容/意境/",)
 ALWAYS = False
 
+import json
 from collections.abc import Mapping
+
+from game.core.data import materialize
 
 
 def test_yijing_nine_tiers(data_service) -> None:
     rows = data_service.entities("意境")
     assert len(rows) == 55
     assert len({value["名称"] for value in rows.values()}) == 55
+    assert len(
+        {
+            json.dumps(materialize(value["质变"]), ensure_ascii=False, sort_keys=True)
+            for value in rows.values()
+        }
+    ) == 55
+    assert len(
+        {
+            json.dumps(materialize(value["质变监听"]), ensure_ascii=False, sort_keys=True)
+            for value in rows.values()
+        }
+    ) == 55
     for content_id, value in rows.items():
         assert tuple(value.get("九阶")) == tuple(range(1, 10)), content_id
         assert isinstance(value.get("载体"), Mapping), content_id
