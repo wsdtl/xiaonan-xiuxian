@@ -35,7 +35,7 @@ class BaseMessageHandler(BaseAdapter):
     每个驱动器应该独立维护自己的 handler、dispatch、manager 和队列策略。
 
     业务回调可接收的公共上下文字段：
-    - user_id: 触发消息的统一游戏用户编号。
+    - game_user_id: 触发消息的游戏账号主键。
     - message: command 模式下命令词之后的参数，其余模式为空。
     - manager: 框架公共回复器；它会按当前上下文选择真实驱动器。
     - cmd: 命令片段。

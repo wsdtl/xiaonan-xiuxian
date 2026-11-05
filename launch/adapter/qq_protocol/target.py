@@ -1,7 +1,7 @@
 """QQ 主动发送目标。
 
-业务层的公共 `ReplyTarget` 只描述 adapter/user_id/target_id/conversation_type。
-QQ 真正发送需要 user_id、group_id、message_id 等目标字段；原始协议字段
+业务层的公共 `ReplyTarget` 只描述 adapter/platform_user_id/delivery_target_id/conversation_type。
+QQ 真正发送需要 platform_user_id、group_openid、message_id 等目标字段；原始协议字段
 只在 client.py 组装请求路径时出现。
 """
 

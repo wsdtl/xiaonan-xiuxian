@@ -131,7 +131,7 @@ class InnateTreasureService:
 
     async def collection(self, game_user_id: str) -> InnateTreasureCollection:
         self._require_initialized()
-        user = _require_text(game_user_id, "user_id")
+        user = _require_text(game_user_id, "game_user_id")
         snapshot = await self._database.get(StateAddress(user, STATE_TYPE, STATE_KEY))
         if snapshot is None:
             return InnateTreasureCollection(user, (), None, 0)

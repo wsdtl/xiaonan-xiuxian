@@ -128,7 +128,7 @@ class SectLibraryService:
         """离开宗门时，返回仍然保留借阅的有效宗门编号（空串表示全清）。"""
 
         self._require_initialized()
-        user = nonempty_text(game_user_id, "user_id")
+        user = nonempty_text(game_user_id, "game_user_id")
         member = await self._sect.membership(user)
         return member.sect_id if member is not None else ""
 
@@ -142,7 +142,7 @@ class SectLibraryService:
         """提交角色核心规划好的还原操作；没有操作就不写事务。"""
 
         self._require_initialized()
-        user = nonempty_text(game_user_id, "user_id")
+        user = nonempty_text(game_user_id, "game_user_id")
         if not operations:
             return 0
         try:

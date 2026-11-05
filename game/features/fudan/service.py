@@ -116,7 +116,7 @@ class MedicineFeature:
 
     async def use(self, request: MedicineUseRequest) -> MedicineUseResult:
         target = _target(request.target)
-        game_user_id = _require_text(request.game_user_id, "user_id")
+        game_user_id = _require_text(request.game_user_id, "game_user_id")
         request_id = _require_text(request.request_id, "request_id")
         query = _require_text(request.medicine, "丹药编号或名称")
         requested_grade = str(request.grade or "").strip()
@@ -255,7 +255,7 @@ class MedicineFeature:
 
     async def set_automatic(self, request: AutoMedicineRequest) -> AutoMedicineResult:
         target = _target(request.target)
-        game_user_id = _require_text(request.game_user_id, "user_id")
+        game_user_id = _require_text(request.game_user_id, "game_user_id")
         request_id = _require_text(request.request_id, "request_id")
         if not isinstance(request.enabled, bool):
             raise MedicineFeatureError("自动用药开关必须是开或关")

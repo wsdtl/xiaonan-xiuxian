@@ -329,7 +329,7 @@ class FormationService:
         )
 
     async def overview(self, game_user_id: str, page: int = 1) -> FormationOverview:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         if isinstance(page, bool) or not isinstance(page, int) or page < 1:
             raise FormationError("页码必须是正整数")
         environment = await self._environment(normalized)
@@ -354,7 +354,7 @@ class FormationService:
         grade: str,
         investments: Mapping[str, int] | None = None,
     ) -> FormationPreview:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         formation = self._resolve_formation(identifier)
         grade_name = _grade_name(grade)
         environment = await self._environment(normalized)
@@ -406,7 +406,7 @@ class FormationService:
         grade: str,
         investments: Mapping[str, int] | None = None,
     ) -> FormationResult:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         request = _request_text(request_id, "request_id")
         formation = self._resolve_formation(identifier)
         grade_name = _grade_name(grade)
@@ -514,7 +514,7 @@ class FormationService:
     async def arm(
         self, game_user_id: str, request_id: str, identifier: str
     ) -> FormationArmResult:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         request = _request_text(request_id, "request_id")
         committed = await self._database.committed_transaction(normalized, request)
         if committed is not None:
@@ -597,7 +597,7 @@ class FormationService:
 
     async def prepared(self, game_user_id: str) -> FormationPrepared | None:
         self._require_initialized()
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         snapshot = await self._database.get(
             StateAddress(normalized, _PREPARED_STATE, _PREPARED_KEY)
         )

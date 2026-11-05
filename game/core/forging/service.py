@@ -328,7 +328,7 @@ class ForgingService:
         return self.law_allowed_stage(self.weapon_stage(weapon_level).name, law_stage)
 
     async def overview(self, game_user_id: str) -> ForgingOverview:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         environment = await self._environment(normalized)
         return ForgingOverview(
             normalized,
@@ -341,7 +341,7 @@ class ForgingService:
         )
 
     async def list_laws(self, game_user_id: str, stage: str) -> ForgingLawList:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         normalized_stage = str(stage or "").strip()
         if normalized_stage not in self._law_stages:
             raise ForgingError(f"未知器律器阶：{normalized_stage or '<空>'}")
@@ -361,7 +361,7 @@ class ForgingService:
     async def preview(
         self, game_user_id: str, identifier: str, quantity: int = 1
     ) -> ForgingPreview:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         count = positive_int(quantity, "炼制数量")
         law = self._resolve_law(identifier)
         environment = await self._environment(normalized)
@@ -374,7 +374,7 @@ class ForgingService:
     async def forge(
         self, game_user_id: str, request_id: str, identifier: str, quantity: int = 1
     ) -> ForgingResult:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         request = _request_text(request_id, "request_id")
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
             raise ForgingError("炼制数量必须是正整数")

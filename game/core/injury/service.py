@@ -149,7 +149,7 @@ class InjuryService:
 
     async def state(self, game_user_id: str, subject_key: str) -> InjuryState:
         self._require_initialized()
-        user = _require_text(game_user_id, "user_id")
+        user = _require_text(game_user_id, "game_user_id")
         subject = _subject_key(subject_key)
         snapshot = await self._database.get(StateAddress(user, STATE_TYPE, subject))
         if snapshot is None:
@@ -181,7 +181,7 @@ class InjuryService:
         if len({entry.injury_id for entry in entries}) != len(entries):
             raise InjuryError("同一主体的伤势编号不能重复保存")
         return InjuryState(
-            _require_text(game_user_id, "user_id"),
+            _require_text(game_user_id, "game_user_id"),
             stored_subject,
             entries,
             int(version),

@@ -166,7 +166,7 @@ class TongquetaiFeature:
         )
 
     async def settle(self, request: TongquetaiRequest) -> TongquetaiSettlement:
-        game_user_id = _require_text(request.game_user_id, "user_id")
+        game_user_id = _require_text(request.game_user_id, "game_user_id")
         request_id = _require_text(request.request_id, "request_id")
         mode = _mode(request.mode)
         committed = await self._database.committed_transaction(game_user_id, request_id)
@@ -261,7 +261,7 @@ class TongquetaiFeature:
         return _settlement(payload, replayed=receipt.replayed)
 
     async def _context(self, game_user_id: str) -> dict[str, object]:
-        user = _require_text(game_user_id, "user_id")
+        user = _require_text(game_user_id, "game_user_id")
         authorization = await self._player_state.authorize(
             user, self._transfer.guard_rule
         )

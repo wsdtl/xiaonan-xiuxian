@@ -22,9 +22,9 @@ MENTION_SENDER = "sender"
 class ReplyTarget:
     """一次回复的平台用户归属与实际发送目标。
 
-    `user_id` 是平台用户目标（QQ 为 openid），`target_id` 是实际投递目标：
-    私聊时通常相同，群聊时 `target_id` 是群号。游戏账号身份在
-    `MessageContext.user_id`，不在这个对象里。`driver_target` 只给对应
+    `platform_user_id` 是平台用户目标（QQ 为 openid），`delivery_target_id` 是实际投递目标：
+    私聊时通常相同，群聊时是群 openid。游戏账号身份在
+    `MessageContext.game_user_id`，不在这个对象里。`driver_target` 只给对应
     适配器保存协议对象，游戏层不读取它。
     """
 
@@ -58,8 +58,8 @@ class MessageContext:
     QQ payload、Local 事件等协议细节在进入这里前已经被适配器解释；命令
     回调只依赖这些稳定字段，因此同一组件可以由不同驱动器触发。
 
-    user_id 是游戏账号主键；QQ 命令在路由建立后为 QQ 号。平台回复目标
-    仍在 reply_target.user_id，通常是 openid，不随账号主键变化。
+    game_user_id 是游戏账号主键；QQ 命令在路由建立后为 QQ 号。平台回复目标
+    仍在 reply_target.platform_user_id，通常是 openid，不随账号主键变化。
     """
 
     adapter: str

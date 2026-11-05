@@ -220,7 +220,7 @@ class AlchemyService:
         return self._assess_materials(recipe, entries, grade_name, facility, quantity)
 
     async def overview(self, game_user_id: str) -> AlchemyOverview:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         environment = await self._environment(normalized)
         return AlchemyOverview(
             normalized,
@@ -240,7 +240,7 @@ class AlchemyService:
     async def list_recipes(
         self, game_user_id: str, category: str, page: int = 1
     ) -> AlchemyRecipeList:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         normalized_category = str(category or "").strip()
         if normalized_category not in _CATEGORIES:
             raise AlchemyError(f"未知丹药分类：{normalized_category or '<空>'}")
@@ -278,7 +278,7 @@ class AlchemyService:
         grade_name: str = "黄品",
         quantity: int = 1,
     ) -> AlchemyPreview:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         count = positive_int(quantity, "炼制数量")
         recipe = self._resolve_recipe(identifier)
         environment = await self._environment(normalized)
@@ -302,7 +302,7 @@ class AlchemyService:
         grade_name: str = "黄品",
         quantity: int = 1,
     ) -> AlchemyResult:
-        normalized = _request_text(game_user_id, "user_id")
+        normalized = _request_text(game_user_id, "game_user_id")
         request = _request_text(request_id, "request_id")
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
             raise AlchemyError("炼制数量必须是正整数")

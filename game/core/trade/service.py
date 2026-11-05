@@ -199,7 +199,7 @@ class TradeService:
         )
 
     async def purchase(self, command: TradePurchaseCommand) -> TradePurchaseResult:
-        game_user_id = _require_text(command.game_user_id, "user_id")
+        game_user_id = _require_text(command.game_user_id, "game_user_id")
         request_id = _require_text(command.request_id, "request_id")
         identifier = _require_text(command.identifier, "购买内容")
         if (
@@ -571,7 +571,9 @@ class TradeService:
 
     async def _current_store(self, game_user_id: str) -> _Store:
         self._require_initialized()
-        current = await self._location.current(_require_text(game_user_id, "user_id"))
+        current = await self._location.current(
+            _require_text(game_user_id, "game_user_id")
+        )
         location = self._world.locate(LocationQuery(xy=current.xy))
         if not location.location_name or "交易" not in location.available_functions:
             raise TradeError("当前位置没有交易功能")

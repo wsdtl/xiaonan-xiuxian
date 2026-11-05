@@ -171,7 +171,7 @@ class HostingService:
         now: datetime | None = None,
     ) -> HostingSession:
         self._require_initialized()
-        normalized_user = nonempty_text(game_user_id, "user_id")
+        normalized_user = nonempty_text(game_user_id, "game_user_id")
         normalized_request = nonempty_text(request_id, "request_id")
         sequence = self.normalize_activities(activities)
         committed = await self._database.committed_transaction(
@@ -265,7 +265,7 @@ class HostingService:
 
     async def current(self, game_user_id: str) -> HostingSession | None:
         self._require_initialized()
-        normalized = nonempty_text(game_user_id, "user_id")
+        normalized = nonempty_text(game_user_id, "game_user_id")
         snapshot = await self._player_state.current(normalized)
         if (
             snapshot is None
@@ -289,14 +289,14 @@ class HostingService:
         self._require_initialized()
         snapshot = await self._database.get(
             StateAddress(
-                nonempty_text(game_user_id, "user_id"), LATEST_STATE, LATEST_KEY
+                nonempty_text(game_user_id, "game_user_id"), LATEST_STATE, LATEST_KEY
             )
         )
         return _session_from_value(snapshot.value) if snapshot is not None else None
 
     async def cancel(self, game_user_id: str, request_id: str) -> HostingSession:
         self._require_initialized()
-        normalized_user = nonempty_text(game_user_id, "user_id")
+        normalized_user = nonempty_text(game_user_id, "game_user_id")
         normalized_request = nonempty_text(request_id, "request_id")
         # 取消可能与本地驱动器认领/完成同一时间发生。每次冲突都重新读取
         # 计划和参与者状态，最多短重试三次；不持有进程锁，避免阻塞其他玩家。
@@ -358,7 +358,7 @@ class HostingService:
         self, game_user_id: str, request_id: str, *, now: datetime | None = None
     ) -> HostingSession:
         self._require_initialized()
-        normalized_user = nonempty_text(game_user_id, "user_id")
+        normalized_user = nonempty_text(game_user_id, "game_user_id")
         normalized_request = nonempty_text(request_id, "request_id")
         committed = await self._database.committed_transaction(
             normalized_user, normalized_request

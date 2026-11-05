@@ -304,7 +304,7 @@ class AssetService:
         self, game_user_id: str, item_id: str
     ) -> tuple[InventoryStack, ...]:
         self._require_initialized()
-        normalized_user_id = _required_text(game_user_id, "user_id")
+        normalized_user_id = _required_text(game_user_id, "game_user_id")
         normalized_item_id = _required_text(item_id, "物品编号")
         item_name = _inventory_name(self._data, normalized_item_id)
         addresses = tuple(
@@ -346,7 +346,7 @@ class AssetService:
         """为创建人物事务生成由资产核心负责的初始背包状态。"""
 
         self._require_initialized()
-        normalized_user_id = _required_text(game_user_id, "user_id")
+        normalized_user_id = _required_text(game_user_id, "game_user_id")
         result: list[StateMutation] = []
         seen: set[tuple[str, str]] = set()
         for dataset, item_id, grade_id, quantity in items:
@@ -389,7 +389,7 @@ class AssetService:
         """合并同一库存地址的变化，生成可与其他领域一起提交的操作。"""
 
         self._require_initialized()
-        normalized_user_id = _required_text(game_user_id, "user_id")
+        normalized_user_id = _required_text(game_user_id, "game_user_id")
         totals: dict[tuple[str, str], int] = {}
         for adjustment in adjustments:
             item_id = _required_text(adjustment.item_id, "库存变化.物品编号")
@@ -472,7 +472,7 @@ class AssetService:
         """精确确认玩家道藏中的一个修行实例。"""
 
         self._require_initialized()
-        normalized_user_id = _required_text(game_user_id, "user_id")
+        normalized_user_id = _required_text(game_user_id, "game_user_id")
         normalized_category = _required_text(category, "修行类别")
         if normalized_category not in {"功法", "真意"}:
             raise AssetStateError(f"不能装配该类别：{normalized_category }")
@@ -520,7 +520,7 @@ class AssetService:
         """把功法或真意取得结果转换为唯一所有权变更。"""
 
         self._require_initialized()
-        normalized_user_id = _required_text(game_user_id, "user_id")
+        normalized_user_id = _required_text(game_user_id, "game_user_id")
         normalized: list[tuple[str, str, AssetGrade]] = []
         for acquisition in acquisitions:
             category = _required_text(acquisition.category, "修行取得.类别")
@@ -595,7 +595,7 @@ class AssetService:
         """取得玩家器藏中的一类待覆炼器律。"""
 
         self._require_initialized()
-        normalized_user_id = _required_text(game_user_id, "user_id")
+        normalized_user_id = _required_text(game_user_id, "game_user_id")
         normalized_law_id = _required_text(law_id, "器律编号")
         law = self._data.entity("器律", normalized_law_id)
         snapshot = await self._database.get(
@@ -630,7 +630,7 @@ class AssetService:
             stack,
             after,
             StateMutation(
-                _required_text(game_user_id, "user_id"),
+                _required_text(game_user_id, "game_user_id"),
                 "law_reserve",
                 stack.law_id,
                 {"编号": stack.law_id, "数量": after} if after else None,
@@ -644,7 +644,7 @@ class AssetService:
         """为炼器事务生成一类器律的器藏增量。"""
 
         self._require_initialized()
-        normalized_user_id = _required_text(game_user_id, "user_id")
+        normalized_user_id = _required_text(game_user_id, "game_user_id")
         normalized_law_id = _required_text(law_id, "器律编号")
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
             raise AssetStateError("器律取得数量必须是正整数")
@@ -691,7 +691,7 @@ class AssetService:
         """为炼阵事务生成固定品阵法增量或独立圣品实例。"""
 
         self._require_initialized()
-        normalized_user_id = _required_text(game_user_id, "user_id")
+        normalized_user_id = _required_text(game_user_id, "game_user_id")
         normalized_formation_id = _required_text(formation_id, "阵法编号")
         formation = self._data.entity("阵法", normalized_formation_id)
         name = _required_entity_text(
@@ -883,7 +883,7 @@ class AssetService:
         """按阵藏条目键读取固定品堆叠或圣品独立实例。"""
 
         self._require_initialized()
-        normalized_user_id = _required_text(game_user_id, "user_id")
+        normalized_user_id = _required_text(game_user_id, "game_user_id")
         normalized_key = _required_text(state_key, "阵藏条目")
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "formation_reserve", normalized_key)
@@ -961,7 +961,7 @@ class AssetService:
             stack,
             after,
             StateMutation(
-                _required_text(game_user_id, "user_id"),
+                _required_text(game_user_id, "game_user_id"),
                 "formation_reserve",
                 stack.state_key,
                 value,

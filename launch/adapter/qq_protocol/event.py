@@ -25,7 +25,7 @@ class QqMessageEvent:
     """QQ 驱动器内部使用的规整消息事件。
 
     payload 的原始字段在不同事件类型里并不完全一致。这里把命令系统
-    必须关心的字段收敛成固定结构：用户 user_id、群聊 group_id、正文
+    必须关心的字段收敛成固定结构：平台用户 platform_user_id、群聊 group_openid、正文
     content，以及原始 raw payload。QQ 原始 OpenID 字段只在解析时出现。
     """
 
@@ -92,7 +92,7 @@ def parse_message_event(payload: dict, *, bot_name: str = "") -> QqMessageEvent 
     event_id = str(payload.get("id") or "").strip()
     author = data.get("author") if isinstance(data.get("author"), dict) else {}
     group_openid = str(data.get("group_openid") or data.get("group_id") or "").strip()
-    platform_user_id = _message_user_id(author)
+    platform_user_id = _message_platform_user_id(author)
 
     if event_type in GROUP_MESSAGE_EVENT_TYPES and not group_openid:
         return None
@@ -126,7 +126,7 @@ def parse_interaction_event(payload: dict, data: dict) -> QqMessageEvent | None:
     event_id = str(payload.get("id") or interaction_id).strip()
     message_id = str(resolved.get("message_id") or "").strip()
     group_openid = str(data.get("group_openid") or data.get("group_id") or "").strip()
-    platform_user_id = _interaction_user_id(data, resolved)
+    platform_user_id = _interaction_platform_user_id(data, resolved)
 
     if data.get("group_member_openid") and not group_openid:
         return None
@@ -169,13 +169,13 @@ def extract_sender_nickname(data: dict) -> str:
     return ""
 
 
-def _message_user_id(author: dict) -> str:
+def _message_platform_user_id(author: dict) -> str:
     """把 QQ 消息 author 的多种协议字段归一为 user_id。"""
 
     return _first_id(author, ("user_openid", "member_openid", "id"))
 
 
-def _interaction_user_id(data: dict, resolved: dict) -> str:
+def _interaction_platform_user_id(data: dict, resolved: dict) -> str:
     """把 QQ 按钮回调的多种协议字段归一为 user_id。"""
 
     return (
@@ -205,7 +205,7 @@ def normalize_content(
 
     群聊里用户通常用“@机器人 命令”触发；开头的机器人 at 只表示触发，
     不应该作为业务参数。正文中其它用户 at 先替换成入口 ID；驱动器拿到
-    bot_key 后，再由 submit_event 统一转成 QQ 号，供业务直接使用。
+    official_bot_key 后，再由 submit_event 统一转成 QQ 号，供业务直接使用。
     """
 
     text = "" if value is None else str(value)
@@ -320,7 +320,7 @@ def _replace_mentions_with_ids(text: str, mentions: Any) -> str:
     """把正文里的 <@...> 替换成前后带空格的入口 ID。
 
     业务层约定：需要指定用户的命令接收普通文本参数。平台 at 先在这里
-    转成原始入口 ID；等 submit_event 拿到 bot_key 后，再通过身份端口
+    转成原始入口 ID；等 submit_event 拿到 official_bot_key 后，再通过身份端口
     转成 QQ 号。解析不到 QQ 号时保留入口 ID，不丢参数。
     机器人自己的 at 只表示“叫机器人处理这条消息”，不属于业务参数。
     """

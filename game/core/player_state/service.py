@@ -356,7 +356,7 @@ class PlayerStateService:
 
         self._require_initialized()
         rule = self._guard_rule(rule_name)
-        normalized = tuple(_require_text(value, "user_id") for value in user_ids)
+        normalized = tuple(_require_text(value, "game_user_id") for value in user_ids)
         if not normalized or not _rule_needs_reading(rule):
             return tuple(StateGuardResult(True) for _ in normalized)
 
@@ -911,7 +911,7 @@ def _state_type(value: object) -> str:
 
 
 def _user_ids(values: tuple[str, ...]) -> tuple[str, ...]:
-    normalized = tuple(_require_text(value, "user_id") for value in values)
+    normalized = tuple(_require_text(value, "game_user_id") for value in values)
     if len(normalized) != len(set(normalized)):
         raise ValueError("user_id不能重复")
     return normalized

@@ -40,6 +40,10 @@ def _pair(event: RouteEvent, other: RouteEvent) -> tuple[RouteEvent, RouteEvent]
     return other, event
 
 
+def _actor_id(event: RouteEvent) -> str:
+    return event.platform_user_id if event.source == "qq" else event.qq_uin
+
+
 def match_user(
     event: RouteEvent,
     event_id: int,

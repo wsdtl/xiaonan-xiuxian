@@ -58,7 +58,7 @@ class MessageEvent:
     事件总线只观察收发结果，不参与命令匹配、业务结算或消息发送；订阅者
     出错也不能反向影响主链路。
 
-    transport/group_id/message_id/occurred_at 是身份路由必须的字段：
+    transport/delivery_target_id/message_id/occurred_at 是身份路由必须的字段：
     传输方式决定来源，群号决定会话，平台消息号与事件时间用于双源关联。
     request_id 仍是命令幂等键，不再兼任平台消息号。
     """

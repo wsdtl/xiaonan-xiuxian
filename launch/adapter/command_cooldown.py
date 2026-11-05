@@ -4,7 +4,7 @@
 
 - **键＝注册期铸造的序号**：与命令名、别名、模块、适配器全都无关。用名字做键会被两种写法击穿
   （同一模块内重复定义同名函数，前一个可能已经注册；以及换别名）。序号在装饰器那一刻生成，天然唯一。
-- **键里带 user_id**：冷却按「人 × 命令」算；漏掉 user_id 会让所有人共用一条冷却（真跑抓到过）。
+- **键里带 game_user_id**：冷却按「人 × 命令」算；漏掉 game_user_id 会让所有人共用一条冷却（真跑抓到过）。
 - **value＝(上次放行时刻, 首个命令名, 窗口秒数)**：名字只用来读日志，窗口用来算剩余与清过期。
 - **进程内内存字典**：重启即清空，这是本能力的前提；多进程部署要换成共享存储。
 - **默认不进表**：没设冷却（0 或没值）的命令直接放行，不写字典，所以表自然长不大。
@@ -107,13 +107,13 @@ async def _check(context: CommandGuardContext) -> CommandGuardDecision:
 
         now = time.monotonic()
         name = str(metadata.get(COOLDOWN_NAME_FIELD) or key)
-        # 冷却按「人 × 命令」算：键必须带上 user_id，否则所有人共用一条冷却（第③条真跑抓到过）。
-        table_key = f"{context .game_user_id }\0{key }"
+        # 冷却按「人 × 命令」算：键必须带上 game_user_id，否则所有人共用一条冷却（第③条真跑抓到过）。
+        table_key = f"{context .game_game_user_id }\0{key }"
         last = _windows.get(table_key)
         if last is not None and now - last[0] < window:
             logger.debug(
                 f"命令冷却中：{last [1 ]} 还剩 {window -(now -last [0 ]):.1f}s"
-                f" user_id={context .game_user_id }"
+                f" game_user_id={context .game_game_user_id }"
             )
             return CommandGuardDecision.block()
         _sweep(now)

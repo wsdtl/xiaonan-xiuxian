@@ -87,7 +87,7 @@ class LocalReplyManager:
                 )
             return False
 
-        reply_user_id = self._reply_user_id(request, result.event.game_user_id)
+        reply_user_id = self._reply_game_user_id(request, result.event.game_user_id)
         reply_request_id = request.request_id or result.event.event_id
         reply = LocalReply(
             message=render_local_message(
@@ -133,7 +133,7 @@ class LocalReplyManager:
         )
 
     @staticmethod
-    def _reply_user_id(request: SendRequest, fallback: str) -> str:
+    def _reply_game_user_id(request: SendRequest, fallback: str) -> str:
         """优先使用显式回复目标上的游戏用户身份。"""
 
         if request.target is not None and request.target.platform_user_id:

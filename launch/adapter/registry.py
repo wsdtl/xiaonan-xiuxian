@@ -261,7 +261,7 @@ class AdapterReplyManager:
                 logger.opt(colors=True).warning(
                     C.join(
                         C.warn("回复失败，缺少当前适配器上下文"),
-                        C.kv("user", _current_user_id()),
+                        C.kv("user", _current_game_user_id()),
                     )
                 )
             return False
@@ -298,7 +298,7 @@ class AdapterReplyManager:
         return spec.manager
 
 
-def _current_user_id() -> str:
+def _current_game_user_id() -> str:
     context = current_message_context()
     return context.game_user_id if context is not None else "-"
 

@@ -2037,7 +2037,7 @@ def _normalize(value: object) -> str:
 
 def _user_id(value: object) -> str:
     """取有效的 user_id：非空文本（去空白），否则抛 ValueError。逻辑在 data/fields.py 一份。"""
-    return nonempty_text(value, "user_id", error=ValueError)
+    return nonempty_text(value, "game_user_id", error=ValueError)
 
 
 __all__ = [

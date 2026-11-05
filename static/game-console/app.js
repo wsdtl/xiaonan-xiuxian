@@ -285,7 +285,7 @@
     const meta = document.createElement("div");
     meta.className = "message-meta";
     const sender = document.createElement("span");
-    sender.textContent = record.sender_name || record.user_id || "未知";
+    sender.textContent = record.sender_nickname || record.game_user_id || "未知";
     const adapter = document.createElement("span");
     adapter.className = `adapter-tag ${record.adapter === "local" ? "local" : "qq"}`;
     adapter.textContent = record.adapter === "local" ? "本地" : record.adapter === "qq" ? "QQ" : record.adapter;

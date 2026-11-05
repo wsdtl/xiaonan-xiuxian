@@ -192,7 +192,7 @@ class QqReplyManager:
         item = QqQueuedReply(
             message=request.message,
             target=target,
-            platform_user_id=self._request_user_id(request, target),
+            platform_user_id=self._request_platform_user_id(request, target),
             options=request.options,
             is_log=request.options.log,
             request_id=request.request_id,
@@ -269,7 +269,7 @@ class QqReplyManager:
         return None
 
     @staticmethod
-    def _request_user_id(request: SendRequest, target: QqSendTarget) -> str:
+    def _request_platform_user_id(request: SendRequest, target: QqSendTarget) -> str:
         """读取本次发送关联的统一游戏用户编号。"""
 
         reply_target = request.target
@@ -627,7 +627,7 @@ class QqReplyManager:
     ) -> dict:
         """按发送选项给群消息补 at。"""
 
-        mention_text = QqReplyManager._mention_user_id(target, options)
+        mention_text = QqReplyManager._mention_text(target, options)
         if not payload or not mention_text:
             return payload
         result = dict(payload)
@@ -652,8 +652,8 @@ class QqReplyManager:
         return result
 
     @staticmethod
-    def _mention_user_id(target: QqSendTarget, options: SendOptions) -> str:
-        """计算本次群消息需要 at 的 user_id。"""
+    def _mention_text(target: QqSendTarget, options: SendOptions) -> str:
+        """计算本次群消息的 at 文本。"""
 
         if not target.is_group:
             return ""
@@ -665,7 +665,7 @@ class QqReplyManager:
             # 用**平台昵称**做文本 @：QQ 照原样显示，不像 `<@id>` 芯片那样在卡片里多占一行。
             # 拿不到昵称（例如非消息触发的主动推送）才回退芯片。
             context = current_message_context()
-            name = str(getattr(context, "sender_name", "") or "").strip()
+            name = str(getattr(context, "sender_nickname", "") or "").strip()
             return f"@{name }" if name else f"<@{target .platform_user_id }>"
         if value.startswith("<@"):
             return value
