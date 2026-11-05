@@ -16,18 +16,22 @@ def bind(service: AssistRouterService) -> None:
 
     @router.get("/users/resolve")
     def resolve_user(
-        bot_key: str = Query(...),
-        openid: str = Query(...),
+        official_bot_key: str = Query(...),
+        platform_user_id: str = Query(...),
     ) -> dict:
-        value = service.resolve_user(bot_key=bot_key, openid=openid)
+        value = service.resolve_qq_uin(
+            official_bot_key=official_bot_key,
+            platform_user_id=platform_user_id,
+        )
         return {"found": value is not None, "route": value}
 
     @router.get("/groups/resolve")
     def resolve_group(
-        bot_key: str = Query(...),
+        official_bot_key: str = Query(...),
         group_openid: str = Query(...),
     ) -> dict:
-        value = service.resolve_group(bot_key=bot_key, group_openid=group_openid)
+        value = service.resolve_qq_group_id(
+            official_bot_key=official_bot_key,
+            group_openid=group_openid,
+        )
         return {"found": value is not None, "route": value}
-
-

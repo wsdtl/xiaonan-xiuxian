@@ -104,13 +104,13 @@ class LocationService:
         self, game_user_id: str, xy: tuple[int, int]
     ) -> LocationMutation:
         self._require_initialized()
-        normalized_user_id = _text(game_user_id, "game_user_id")
+        normalized_user_id = _require_text(game_user_id, "game_user_id")
         validated = self._world.locate(LocationQuery(xy=_xy(xy))).xy
         return LocationMutation(normalized_user_id, validated, 0)
 
     async def current(self, game_user_id: str) -> PlayerLocation:
         self._require_initialized()
-        normalized_user_id = _text(game_user_id, "game_user_id")
+        normalized_user_id = _require_text(game_user_id, "game_user_id")
         record = await self._database.get_location(normalized_user_id)
         if record is None:
             raise LocationMissingError("人物缺少地表位置")
@@ -126,7 +126,7 @@ class LocationService:
         """
 
         self._require_initialized()
-        normalized = tuple(_text(value, "game_user_id") for value in user_ids)
+        normalized = tuple(_require_text(value, "game_user_id") for value in user_ids)
         records = {
             record.game_user_id: record
             for record in await self._database.get_locations(normalized)
@@ -224,10 +224,10 @@ class LocationService:
 
     async def change_space(self, command: SpaceChangeCommand) -> SpaceChangeResult:
         self._require_initialized()
-        owner = _text(command.owner_user_id, "owner_user_id")
-        request_id = _text(command.request_id, "request_id")
+        owner = _require_text(command.owner_user_id, "owner_user_id")
+        request_id = _require_text(command.request_id, "request_id")
         participants = tuple(
-            _text(value, "participant_user_id")
+            _require_text(value, "participant_user_id")
             for value in command.participant_user_ids
         )
         if (
@@ -236,7 +236,7 @@ class LocationService:
             or len(participants) != len(set(participants))
         ):
             raise ValueError("空间变更参与者顺序无效")
-        space_type = _text(command.space_type, "space_type")
+        space_type = _require_text(command.space_type, "space_type")
         space_id = str(command.space_id or "").strip()
         if space_type == "地表":
             if space_id:
@@ -297,8 +297,8 @@ class LocationService:
 
     async def move(self, command: LocationMoveCommand) -> LocationMoveResult:
         self._require_initialized()
-        game_user_id = _text(command.game_user_id, "game_user_id")
-        request_id = _text(command.request_id, "request_id")
+        game_user_id = _require_text(command.game_user_id, "game_user_id")
+        request_id = _require_text(command.request_id, "request_id")
         current = await self.current(game_user_id)
         if current.space_type != "地表":
             raise LocationConflictError("芥子空间内不能行路")
@@ -360,10 +360,10 @@ class LocationService:
         """校验所有同行者仍在起点，并在一次事务中移动全部位置。"""
 
         self._require_initialized()
-        owner = _text(command.owner_user_id, "owner_user_id")
-        request_id = _text(command.request_id, "request_id")
+        owner = _require_text(command.owner_user_id, "owner_user_id")
+        request_id = _require_text(command.request_id, "request_id")
         participants = tuple(
-            _text(value, "participant_user_id")
+            _require_text(value, "participant_user_id")
             for value in command.participant_user_ids
         )
         if not participants or participants[0] != owner:
@@ -448,10 +448,11 @@ class LocationService:
     ) -> GroupLocationMoveResult | None:
         """只读已提交的同行行路回执；供行路玩法在重新规划前回放。"""
 
-        owner = _text(owner_user_id, "owner_user_id")
-        request = _text(request_id, "request_id")
+        owner = _require_text(owner_user_id, "owner_user_id")
+        request = _require_text(request_id, "request_id")
         participants = tuple(
-            _text(value, "participant_user_id") for value in participant_user_ids
+            _require_text(value, "participant_user_id")
+            for value in participant_user_ids
         )
         committed = await self._database.committed_transaction(owner, request)
         if committed is None:
@@ -488,7 +489,7 @@ def _surface(record: object) -> PlayerLocation:
     )
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     normalized = str(value or "").strip()
     if not normalized or normalized != value:
         raise ValueError(f"{label }必须是无首尾空白的非空字符串")

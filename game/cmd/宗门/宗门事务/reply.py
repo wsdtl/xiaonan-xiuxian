@@ -55,64 +55,74 @@ def page(
     builder = M.document()
     section = None
     if heading:
-        section = builder.section(heading, icon=_text(copy, "图标", "宗门"))
+        section = builder.section(heading, icon=_display_text(copy, "图标", "宗门"))
         if notice:
             section.line(notice)
     elif notice:
         builder.inline_section(
-            _text(copy, "查看", "状态"),
+            _display_text(copy, "查看", "状态"),
             (
-                M.status(_text(copy, "查看", "状态完成"), tone="positive"),
-                *M.text(f" {notice}"),
+                M.status(_display_text(copy, "查看", "状态完成"), tone="positive"),
+                *M.text(f" {notice }"),
             ),
-            icon=_text(copy, "图标", "结果"),
+            icon=_display_text(copy, "图标", "结果"),
         )
     if value.page == "未加入":
         if section is not None and merge_unjoined:
-            section.line(_text(copy, "查看", "未加入"))
+            section.line(_display_text(copy, "查看", "未加入"))
         else:
             builder.section(
-                _text(copy, "查看", "状态"), icon=_text(copy, "图标", "宗门")
-            # 徽章「未加入」与文案「当前尚未加入宗门。」是同一件事；这句文案更长、
-            # 信息更多，留文案去徽章。
-            ).line(_text(copy, "查看", "未加入"))
+                _display_text(copy, "查看", "状态"),
+                icon=_display_text(copy, "图标", "宗门"),
+                # 徽章「未加入」与文案「当前尚未加入宗门。」是同一件事；这句文案更长、
+                # 信息更多，留文案去徽章。
+            ).line(_display_text(copy, "查看", "未加入"))
     elif value.page == "待处理邀请":
         builder.section(
-            _text(copy, "查看", "待处理邀请"), icon=_text(copy, "图标", "邀请")
+            _display_text(copy, "查看", "待处理邀请"),
+            icon=_display_text(copy, "图标", "邀请"),
         ).line(
-            M.status(_text(copy, "查看", "状态待处理"), tone="warning"),
+            M.status(_display_text(copy, "查看", "状态待处理"), tone="warning"),
             " ",
-            _text(copy, "格式", "邀请来源").format_map(
+            _display_text(copy, "格式", "邀请来源").format_map(
                 {"姓名": value.invitation_inviter_name, "宗门": value.invitation_name}
             ),
-        ).small(_text(copy, "格式", "邀请时限").format_map({"分钟": value.invitation_minutes}))
+        ).small(
+            _display_text(copy, "格式", "邀请时限").format_map(
+                {"分钟": value.invitation_minutes}
+            )
+        )
     else:
         builder.section(
-            _text(copy, "查看", "园区"), icon=_text(copy, "图标", "宗门")
-        ).field(
-            _text(copy, "查看", "入口"), value.entrance
-        ).field(_text(copy, "查看", "园区"), _text(copy, "格式", "园区"))
-        builder.section(_text(copy, "查看", "成员"), icon=_text(copy, "图标", "成员"))
-        leader_role = _text(copy, "查看", "角色宗主")
+            _display_text(copy, "查看", "园区"),
+            icon=_display_text(copy, "图标", "宗门"),
+        ).field(_display_text(copy, "查看", "入口"), value.entrance).field(
+            _display_text(copy, "查看", "园区"), _display_text(copy, "格式", "园区")
+        )
+        builder.section(
+            _display_text(copy, "查看", "成员"),
+            icon=_display_text(copy, "图标", "成员"),
+        )
+        leader_role = _display_text(copy, "查看", "角色宗主")
         for role in (
             leader_role,
-            _text(copy, "查看", "角色长老"),
-            _text(copy, "查看", "角色弟子"),
+            _display_text(copy, "查看", "角色长老"),
+            _display_text(copy, "查看", "角色弟子"),
         ):
             names = tuple(
                 member.name for member in value.members if member.role == role
             )
             if names:
-                label = role if role == leader_role else f"{role}（{len(names)}）"
+                label = role if role == leader_role else f"{role }（{len (names )}）"
                 content = M.text(label + "：")
                 for index, name in enumerate(names):
                     if index:
                         content += M.text("、")
-                    content += (M.command(name, f"查看 {name}"),)
+                    content += (M.command(name, f"查看 {name }"),)
                 builder.line(content)
-        builder.section(_text(copy, "查看", "进境"), icon="game.seed").row(
+        builder.section(_display_text(copy, "查看", "进境"), icon="game.seed").row(
             (
-                _text(copy, "查看", "等级"),
+                _display_text(copy, "查看", "等级"),
                 M.progress(
                     value.sect_level,
                     value.maximum_sect_level,
@@ -121,68 +131,72 @@ def page(
                 ),
             ),
             (
-                _text(copy, "查看", "总贡献"),
+                _display_text(copy, "查看", "总贡献"),
                 M.text(value.total_contribution, tone="cultivation"),
             ),
         )
         if value.remaining_contribution is not None:
             builder.field(
-                _text(copy, "查看", "距下级"),
+                _display_text(copy, "查看", "距下级"),
                 str(value.remaining_contribution),
             )
-        # 两个倍率都是 ×1 就是「没有任何加成」，印出来等于占一行什么都没说。
+            # 两个倍率都是 ×1 就是「没有任何加成」，印出来等于占一行什么都没说。
         if value.production_multiplier != 1 or value.facility_cost_multiplier != 1:
             builder.row(
                 (
-                    _text(copy, "查看", "资源增益"),
-                    f"生产/采集 ×{value.production_multiplier:g}",
+                    _display_text(copy, "查看", "资源增益"),
+                    f"生产/采集 ×{value .production_multiplier :g}",
                 ),
                 (
-                    _text(copy, "查看", "炼制消耗"),
-                    f"灵石 ×{value.facility_cost_multiplier:g}",
+                    _display_text(copy, "查看", "炼制消耗"),
+                    f"灵石 ×{value .facility_cost_multiplier :g}",
                 ),
             )
-        builder.closing(_text(copy, "查看", "炼制贡献"))
+        builder.closing(_display_text(copy, "查看", "炼制贡献"))
     return builder.actions(message_actions(actions)).build()
 
 
 def operation(
     copy: SectCopy, value: SectOperationResult, actions: tuple[SectAction, ...]
 ) -> DocumentMessage:
-    notice = _text(copy, "结果", value.action).format_map({"姓名": value.target_name})
+    notice = _display_text(copy, "结果", value.action).format_map(
+        {"姓名": value.target_name}
+    )
     if value.action == "创建":
         return page(copy, value.page, actions, notice=notice, heading="宗门创建: 完成")
     if value.action == "解散":
-        return page(copy, value.page, actions, heading="宗门解散: 成功", merge_unjoined=True)
+        return page(
+            copy, value.page, actions, heading="宗门解散: 成功", merge_unjoined=True
+        )
     return page(copy, value.page, actions, notice=notice)
 
 
 def error(copy: SectCopy, code: str) -> DocumentMessage:
     # 统一走 error_document：无 ` / ` 的文案渲染结果与原来相同。
     return error_document(
-        _text(copy, "查看", "标题"),
-        _text(copy, "图标", "结果"),
-        _text(copy, "错误", "操作失败"),
-        _text(copy, "错误", _ERROR_KEYS.get(code, "宗门变化")), tone="danger"
+        _display_text(copy, "查看", "标题"),
+        _display_text(copy, "图标", "结果"),
+        _display_text(copy, "错误", "操作失败"),
+        _display_text(copy, "错误", _ERROR_KEYS.get(code, "宗门变化")),
+        tone="danger",
     )
 
 
-def format_error(
-    copy: SectCopy, actions: Sequence[CommandAction]
-) -> DocumentMessage:
+def format_error(copy: SectCopy, actions: Sequence[CommandAction]) -> DocumentMessage:
     """格式错误：说清这次该写什么（按命令的用法），并给「查看帮助」按钮。"""
 
     return error_document(
-        _text(copy, "查看", "标题"),
-        _text(copy, "图标", "结果"),
-        _text(copy, "错误", "格式有误"),
-        _text(copy, "错误", "写法"),
+        _display_text(copy, "查看", "标题"),
+        _display_text(copy, "图标", "结果"),
+        _display_text(copy, "错误", "格式有误"),
+        _display_text(copy, "错误", "写法"),
         tone="warning",
         actions=actions,
-        hint=_text(copy, "错误", "格式"),
+        hint=_display_text(copy, "错误", "格式"),
     )
 
-def _text(copy: SectCopy, section: str, key: str) -> str:
+
+def _display_text(copy: SectCopy, section: str, key: str) -> str:
     return copy.text[section][key]
 
 

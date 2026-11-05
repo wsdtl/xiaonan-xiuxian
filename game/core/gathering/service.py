@@ -171,7 +171,7 @@ class GatheringService:
         self._require_initialized()
         mode = self._mode(command.kind)
         owner = _user_id(command.owner_user_id)
-        request_id = _text(command.request_id, "request_id")
+        request_id = _require_text(command.request_id, "request_id")
         participants = _participants(
             owner, command.participant_user_ids, mode.maximum_participants
         )
@@ -397,8 +397,8 @@ class GatheringService:
             )
             settled = True
             remaining = 0
-        results = _mapping(session.get("用户结果"), "采集.用户结果")
-        own = _mapping(results.get(normalized_user_id), "采集.本人结果")
+        results = _require_mapping(session.get("用户结果"), "采集.用户结果")
+        own = _require_mapping(results.get(normalized_user_id), "采集.本人结果")
         own_items = _apply_treasure_bonus(
             _unlocked_items(own.get("预定收获"), completed),
             _ratio(own.get("灵宝增益比例"), "采集.灵宝增益比例"),
@@ -408,10 +408,11 @@ class GatheringService:
             for value in results.values()
             for item in _apply_treasure_bonus(
                 _unlocked_items(
-                    _mapping(value, "采集.用户结果[]").get("预定收获"), completed
+                    _require_mapping(value, "采集.用户结果[]").get("预定收获"),
+                    completed,
                 ),
                 _ratio(
-                    _mapping(value, "采集.用户结果[]").get("灵宝增益比例"),
+                    _require_mapping(value, "采集.用户结果[]").get("灵宝增益比例"),
                     "采集.灵宝增益比例",
                 ),
             )
@@ -419,9 +420,9 @@ class GatheringService:
         return GatheringProgress(
             mode.kind,
             session_id,
-            _text(session.get("地点"), "采集.地点"),
-            _text(session.get("地形"), "采集.地形"),
-            len(_texts(session.get("参与用户"), "采集.参与用户")),
+            _require_text(session.get("地点"), "采集.地点"),
+            _require_text(session.get("地形"), "采集.地形"),
+            len(_require_texts(session.get("参与用户"), "采集.参与用户")),
             completed,
             mode.maximum_rounds,
             remaining,
@@ -470,12 +471,12 @@ class GatheringService:
         settled_at = _utc(now)
         started_at = _parse_time(session.get("开始时间"), "采集.开始时间")
         completed = self._completed_rounds(mode, started_at, settled_at)
-        participants = _texts(session.get("参与用户"), "采集.参与用户")
-        raw_results = _mapping(session.get("用户结果"), "采集.用户结果")
+        participants = _require_texts(session.get("参与用户"), "采集.参与用户")
+        raw_results = _require_mapping(session.get("用户结果"), "采集.用户结果")
         operations: list[StateMutation] = []
         summaries: list[dict[str, object]] = []
         for participant in participants:
-            raw = _mapping(
+            raw = _require_mapping(
                 raw_results.get(participant), f"采集.用户结果.{participant }"
             )
             items = _apply_treasure_bonus(
@@ -500,7 +501,7 @@ class GatheringService:
             summaries.append(
                 {
                     "用户": participant,
-                    "人物": _text(raw.get("人物"), "采集.人物"),
+                    "人物": _require_text(raw.get("人物"), "采集.人物"),
                     "道侣相助": str(raw.get("道侣相助") or ""),
                     "收获": [
                         {
@@ -530,7 +531,7 @@ class GatheringService:
             receipt = await self._database.commit(
                 TransactionCommand(
                     game_user_id=owner,
-                    request_id=_text(request_id, "request_id"),
+                    request_id=_require_text(request_id, "request_id"),
                     business_type=f"{mode .kind }结束",
                     operations=tuple(operations),
                     payload={"采集编号": session_id, "完成轮数": completed},
@@ -547,7 +548,7 @@ class GatheringService:
         instance = await self._companion.instance(game_user_id, active.companion_id)
         if instance is None:
             raise GatheringStateError("同行道侣缺少实例")
-        health = _number(instance.resources.get("血气"), "同行道侣.血气")
+        health = _require_number(instance.resources.get("血气"), "同行道侣.血气")
         return (
             self._companion.definition(active.companion_id).name if health > 0 else ""
         )
@@ -633,23 +634,23 @@ class GatheringService:
         latest = await self._database.get(StateAddress(owner, LATEST_STATE, mode.kind))
         if latest is None:
             return None
-        value = _mapping(latest.value, f"最近{mode .kind }")
-        if _text(value.get("发起者"), f"最近{mode .kind }.发起者") != owner:
+        value = _require_mapping(latest.value, f"最近{mode .kind }")
+        if _require_text(value.get("发起者"), f"最近{mode .kind }.发起者") != owner:
             return None
-        session_id = _text(value.get("采集编号"), f"最近{mode .kind }.采集编号")
+        session_id = _require_text(value.get("采集编号"), f"最近{mode .kind }.采集编号")
         session = await self._database.get(
             StateAddress(owner, SESSION_STATE, session_id)
         )
         if session is None or session.value.get("开始请求") != request_id:
             return None
         raw = session.value
-        participants = _texts(raw.get("参与用户"), "采集.参与用户")
-        units = _positive_int(raw.get("采集单位"), "采集.采集单位")
+        participants = _require_texts(raw.get("参与用户"), "采集.参与用户")
+        units = _require_positive_int(raw.get("采集单位"), "采集.采集单位")
         return GatheringStarted(
             mode.kind,
             session_id,
-            _text(raw.get("地点"), "采集.地点"),
-            _text(raw.get("地形"), "采集.地形"),
+            _require_text(raw.get("地点"), "采集.地点"),
+            _require_text(raw.get("地形"), "采集.地形"),
             len(participants),
             units,
             mode.maximum_rounds,
@@ -684,17 +685,17 @@ class GatheringService:
         )
         if latest is None:
             raise GatheringStateError(f"当前没有可查看的{mode .kind }")
-        value = _mapping(latest.value, f"最近{mode .kind }")
-        if _text(value.get("玩法"), f"最近{mode .kind }.玩法") != mode.kind:
+        value = _require_mapping(latest.value, f"最近{mode .kind }")
+        if _require_text(value.get("玩法"), f"最近{mode .kind }.玩法") != mode.kind:
             raise GatheringStateError("最近采集玩法与状态键不一致")
-        owner = _text(value.get("发起者"), f"最近{mode .kind }.发起者")
-        session_id = _text(value.get("采集编号"), f"最近{mode .kind }.采集编号")
+        owner = _require_text(value.get("发起者"), f"最近{mode .kind }.发起者")
+        session_id = _require_text(value.get("采集编号"), f"最近{mode .kind }.采集编号")
         session = await self._database.get(
             StateAddress(owner, SESSION_STATE, session_id)
         )
         if session is None:
             raise GatheringStateError("采集会话不存在")
-        if _text(session.value.get("玩法"), "采集.玩法") != mode.kind:
+        if _require_text(session.value.get("玩法"), "采集.玩法") != mode.kind:
             raise GatheringStateError("采集会话玩法不匹配")
         if require_active and not await self._player_state.session_active(
             game_user_id,
@@ -713,17 +714,17 @@ class GatheringService:
         replayed: bool,
     ) -> GatheringSettlement:
         users = tuple(
-            _user_summary(_mapping(raw, "采集结算.用户结果[]"))
-            for raw in _sequence(value.get("用户结果"), "采集结算.用户结果")
+            _user_summary(_require_mapping(raw, "采集结算.用户结果[]"))
+            for raw in _require_sequence(value.get("用户结果"), "采集结算.用户结果")
         )
         return GatheringSettlement(
-            _text(value.get("玩法"), "采集结算.玩法"),
+            _require_text(value.get("玩法"), "采集结算.玩法"),
             session_id,
-            _text(value.get("地点"), "采集结算.地点"),
-            _text(value.get("地形"), "采集结算.地形"),
+            _require_text(value.get("地点"), "采集结算.地点"),
+            _require_text(value.get("地形"), "采集结算.地形"),
             _nonnegative_int(value.get("完成轮数"), "采集结算.完成轮数"),
-            _positive_int(value.get("最多轮数"), "采集结算.最多轮数"),
-            len(_texts(value.get("参与用户"), "采集结算.参与用户")),
+            _require_positive_int(value.get("最多轮数"), "采集结算.最多轮数"),
+            len(_require_texts(value.get("参与用户"), "采集结算.参与用户")),
             sum(item.quantity for user in users for item in user.items),
             users,
             _parse_time(value.get("结束时间"), "采集结算.结束时间"),
@@ -797,18 +798,18 @@ def _pool_names(location: LocationView, resource_category: str) -> tuple[str, ..
 
 def _user_summary(value: Mapping[str, object]) -> GatheringUserSummary:
     return GatheringUserSummary(
-        _text(value.get("用户"), "采集结算.用户"),
-        _text(value.get("人物"), "采集结算.人物"),
+        _require_text(value.get("用户"), "采集结算.用户"),
+        _require_text(value.get("人物"), "采集结算.人物"),
         str(value.get("道侣相助") or ""),
         tuple(
             GatheredItem(
-                _text(row.get("编号"), "采集结算.收获.编号"),
-                _text(row.get("品级"), "采集结算.收获.品级"),
-                _positive_int(row.get("数量"), "采集结算.收获.数量"),
+                _require_text(row.get("编号"), "采集结算.收获.编号"),
+                _require_text(row.get("品级"), "采集结算.收获.品级"),
+                _require_positive_int(row.get("数量"), "采集结算.收获.数量"),
             )
             for row in (
-                _mapping(raw, "采集结算.收获[]")
-                for raw in _sequence(
+                _require_mapping(raw, "采集结算.收获[]")
+                for raw in _require_sequence(
                     value.get("收获"), "采集结算.收获", allow_empty=True
                 )
             )
@@ -819,15 +820,18 @@ def _user_summary(value: Mapping[str, object]) -> GatheringUserSummary:
 
 def _unlocked_items(value: object, completed_rounds: int) -> tuple[GatheredItem, ...]:
     totals: dict[tuple[str, str], int] = {}
-    for raw in _sequence(value, "采集.预定收获", allow_empty=True):
-        row = _mapping(raw, "采集.预定收获[]")
-        if _positive_int(row.get("轮次"), "采集.预定收获.轮次") > completed_rounds:
+    for raw in _require_sequence(value, "采集.预定收获", allow_empty=True):
+        row = _require_mapping(raw, "采集.预定收获[]")
+        if (
+            _require_positive_int(row.get("轮次"), "采集.预定收获.轮次")
+            > completed_rounds
+        ):
             continue
         key = (
-            _text(row.get("编号"), "采集.预定收获.编号"),
-            _text(row.get("品级"), "采集.预定收获.品级"),
+            _require_text(row.get("编号"), "采集.预定收获.编号"),
+            _require_text(row.get("品级"), "采集.预定收获.品级"),
         )
-        totals[key] = totals.get(key, 0) + _positive_int(
+        totals[key] = totals.get(key, 0) + _require_positive_int(
             row.get("数量"), "采集.预定收获.数量"
         )
     return tuple(
@@ -852,7 +856,7 @@ def _apply_treasure_bonus(
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    return activation_from_payload(value, "采集结算", _mapping, _text)
+    return activation_from_payload(value, "采集结算", _require_mapping, _require_text)
 
 
 def _participants(owner: str, values: tuple[str, ...], maximum: int) -> tuple[str, ...]:
@@ -873,14 +877,14 @@ def _utc(value: datetime | None) -> datetime:
 
 
 def _parse_time(value: object, label: str) -> datetime:
-    return parse_time(value, label, _text, GatheringStateError)
+    return parse_time(value, label, _require_text, GatheringStateError)
 
 
-def _mapping(value: object, label: str) -> Mapping[str, object]:
+def _require_mapping(value: object, label: str) -> Mapping[str, object]:
     return require_mapping(value, label, error=GatheringStateError)
 
 
-def _sequence(
+def _require_sequence(
     value: object, label: str, *, allow_empty: bool = False
 ) -> Sequence[object]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
@@ -890,11 +894,13 @@ def _sequence(
     return value
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(raw, f"{label }[]") for raw in _sequence(value, label))
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
+    return tuple(
+        _require_text(raw, f"{label }[]") for raw in _require_sequence(value, label)
+    )
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return nonempty_text(value, label, error=GatheringStateError)
 
 
@@ -903,7 +909,7 @@ def _user_id(value: object) -> str:
     return nonempty_text(value, "user_id", error=ValueError)
 
 
-def _positive_int(value: object, label: str) -> int:
+def _require_positive_int(value: object, label: str) -> int:
     return positive_int(value, label, error=GatheringStateError)
 
 
@@ -911,14 +917,14 @@ def _nonnegative_int(value: object, label: str) -> int:
     return nonnegative_int(value, label, error=GatheringStateError)
 
 
-def _number(value: object, label: str) -> int | float:
+def _require_number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise GatheringStateError(f"{label }必须是数值")
     return value
 
 
 def _ratio(value: object, label: str) -> float:
-    number = float(_number(value, label))
+    number = float(_require_number(value, label))
     if not 0 <= number <= 1:
         raise GatheringStateError(f"{label }必须在0至1之间")
     return number

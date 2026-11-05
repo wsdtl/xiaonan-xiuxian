@@ -114,7 +114,7 @@ class SectFacilityService:
                 self._data.dataset(dataset).get(key),
                 f"炼制.建筑.{facility_type }",
             )
-            supported = _texts(
+            supported = _require_texts(
                 value.get("支持品级"), f"炼制.建筑.{facility_type }.支持品级"
             )
             self._facilities[facility_type] = SectFacility(
@@ -578,7 +578,7 @@ class SectFacilityService:
             raise RuntimeError("炼制核心尚未初始化")
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
     if (
         not isinstance(value, Sequence)
         or isinstance(value, (str, bytes))

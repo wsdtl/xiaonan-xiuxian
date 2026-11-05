@@ -521,12 +521,14 @@ class CharacterService:
         for name, spec in per_tier.items():
             key = str(name)
             cell = require_mapping(spec, f"兵势.增幅.每阶.{key }")
-            step = float(_number(cell.get("数值"), f"兵势.增幅.每阶.{key }.数值"))
+            step = float(
+                _require_number(cell.get("数值"), f"兵势.增幅.每阶.{key }.数值")
+            )
             owner = _state_text(cell.get("归属"), f"兵势.增幅.每阶.{key }.归属")
             if owner == "状态修正":
                 modifiers.append((key, float(baseline.get(key, 0)) + step * 0))
                 continue
-            base = _number(attributes.get(key, 0), f"兵势.{key }")
+            base = _require_number(attributes.get(key, 0), f"兵势.{key }")
             attributes[key] = base + step * 0
         raw_listeners = body.get("质变监听") or {}
         listeners = (
@@ -931,7 +933,7 @@ class CharacterService:
         percent = _positive_number(recovery_percent, "恢复百分比")
         attributes = _state_mapping(character.get("属性"), "人物.属性")
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
-        maximum = _number(
+        maximum = _require_number(
             attributes.get(f"{normalized_resource }上限"), f"{normalized_resource }上限"
         )
         before = bounded_number(
@@ -1191,15 +1193,15 @@ class CharacterService:
         weapon = _mutable_equipped_weapon(weapon_state)
         attributes = _state_mapping(character.get("属性"), "人物.属性")
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
-        health_change = _number(health_delta, "战后血气变化")
-        spirit_change = _number(spirit_delta, "战后精神变化")
+        health_change = _require_number(health_delta, "战后血气变化")
+        spirit_change = _require_number(spirit_delta, "战后精神变化")
         health_after = bounded_number(
-            _number(resources.get("血气"), "人物.血气") + float(health_change),
+            _require_number(resources.get("血气"), "人物.血气") + float(health_change),
             attributes.get("血气上限"),
             "战后血气",
         )
         spirit_after = bounded_number(
-            _number(resources.get("精神"), "人物.精神") + float(spirit_change),
+            _require_number(resources.get("精神"), "人物.精神") + float(spirit_change),
             attributes.get("精神上限"),
             "战后精神",
         )
@@ -1281,21 +1283,24 @@ class CharacterService:
             self._growth.cultivator_attribute_growth(advance.levels_gained),
         )
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
-        health_maximum = _number(attributes.get("血气上限"), "血气上限")
-        spirit_maximum = _number(attributes.get("精神上限"), "精神上限")
-        soul_maximum = _number(attributes.get("神魂上限"), "神魂上限")
+        health_maximum = _require_number(attributes.get("血气上限"), "血气上限")
+        spirit_maximum = _require_number(attributes.get("精神上限"), "精神上限")
+        soul_maximum = _require_number(attributes.get("神魂上限"), "神魂上限")
         health = bounded_number(
-            _number(resources.get("血气"), "人物.血气") + health_maximum * health_ratio,
+            _require_number(resources.get("血气"), "人物.血气")
+            + health_maximum * health_ratio,
             health_maximum,
             "闭关后血气",
         )
         spirit = bounded_number(
-            _number(resources.get("精神"), "人物.精神") + spirit_maximum * spirit_ratio,
+            _require_number(resources.get("精神"), "人物.精神")
+            + spirit_maximum * spirit_ratio,
             spirit_maximum,
             "闭关后精神",
         )
         soul = bounded_number(
-            _number(resources.get("神魂"), "人物.神魂") + soul_maximum * soul_ratio,
+            _require_number(resources.get("神魂"), "人物.神魂")
+            + soul_maximum * soul_ratio,
             soul_maximum,
             "闭关后神魂",
         )
@@ -1980,14 +1985,14 @@ class CharacterService:
         """把武器实例整把转给另一个玩家；等级/器阶/器律原样带走。"""
 
         source_id = _required_user_id(from_user)
-        target_id = _required_user_id(to_user)
-        if source_id == target_id:
+        target_game_user_id = _required_user_id(to_user)
+        if source_id == target_game_user_id:
             raise CharacterStateError("不能把武器转给自己")
         source_snapshot = await self._database.get(
             StateAddress(source_id, "weapon", "main")
         )
         target_snapshot = await self._database.get(
-            StateAddress(target_id, "weapon", "main")
+            StateAddress(target_game_user_id, "weapon", "main")
         )
         if source_snapshot is None or target_snapshot is None:
             raise CharacterStateError("双方都必须有武器状态")
@@ -2009,7 +2014,9 @@ class CharacterService:
             target["装备"] = uid
         return (
             StateMutation(source_id, "weapon", "main", source, source_snapshot.version),
-            StateMutation(target_id, "weapon", "main", target, target_snapshot.version),
+            StateMutation(
+                target_game_user_id, "weapon", "main", target, target_snapshot.version
+            ),
         )
 
     async def plan_weapon_law(
@@ -2162,7 +2169,7 @@ class CharacterService:
             raise CharacterCultivationError("该突破丹不对应下一境界")
         permanent = require_mapping(effect.get("永久属性", {}), "突破丹.永久属性")
         return medicine, {
-            str(name): _number(raw, f"突破丹.永久属性.{name }")
+            str(name): _require_number(raw, f"突破丹.永久属性.{name }")
             for name, raw in permanent.items()
         }
 
@@ -2316,9 +2323,9 @@ class CharacterService:
             for name, raw in self._attributes.items()
         }
         attributes.update(base)
-        blood = _number(attributes.get("气血上限"), "气血上限")
-        spirit = _number(attributes.get("精神上限"), "精神上限")
-        soul = _number(attributes.get("神魂上限"), "神魂上限")
+        blood = _require_number(attributes.get("气血上限"), "气血上限")
+        spirit = _require_number(attributes.get("精神上限"), "精神上限")
+        soul = _require_number(attributes.get("神魂上限"), "神魂上限")
         source = random.Random(f"人物五行:{command .game_user_id }")
         five_elements = generate_five_elements(self._five_element_rules, source)
         from datetime import datetime, timezone
@@ -2622,7 +2629,7 @@ def _strings(value: object) -> tuple[str, ...]:
     return tuple(str(item).strip() for item in value if str(item).strip())
 
 
-def _number(value: object, label: str) -> int | float:
+def _require_number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise JsonDataError(f"{label }必须是数值")
     return value

@@ -188,18 +188,18 @@ def rule_validator(value: Mapping[str, Any]) -> RuleSchemaValidator:
     """按战斗定义装配一份能力节点校验器；构筑与定义共用同一份词汇表。"""
 
     return RuleSchemaValidator(
-        abilities=_mapping(value.get("原子能力"), "原子能力"),
+        abilities=_require_mapping(value.get("原子能力"), "原子能力"),
         executor_categories=EXECUTOR_CATEGORIES,
-        attributes=_mapping(value.get("属性"), "属性"),
-        resources=_mapping(value.get("资源"), "资源"),
-        events=_mapping(value.get("事件"), "事件"),
+        attributes=_require_mapping(value.get("属性"), "属性"),
+        resources=_require_mapping(value.get("资源"), "资源"),
+        events=_require_mapping(value.get("事件"), "事件"),
     )
 
 
 def _validate_event_tags(value: Mapping[str, Any]) -> None:
     """战斗标签只有事件标签一种：词表存在，实际值必须登记，旧 `标签` 字段不许出现。"""
 
-    registry = _mapping(value.get("事件标签"), "事件标签")
+    registry = _require_mapping(value.get("事件标签"), "事件标签")
     if not registry:
         raise ValueError("事件标签词表不能为空")
     for tag, description in registry.items():
@@ -231,26 +231,26 @@ def _validate_event_tags(value: Mapping[str, Any]) -> None:
 def validate_battle_foundation(
     value: Mapping[str, Any],
 ) -> None:
-    abilities = _mapping(value.get("原子能力"), "原子能力")
-    events = _mapping(value.get("事件"), "事件")
-    attributes = _mapping(value.get("属性"), "属性")
+    abilities = _require_mapping(value.get("原子能力"), "原子能力")
+    events = _require_mapping(value.get("事件"), "事件")
+    attributes = _require_mapping(value.get("属性"), "属性")
     _validate_attribute_definitions(attributes)
-    resources = _mapping(value.get("资源"), "资源")
-    action_rules = _mapping(value.get("行动规则"), "行动规则")
-    timing = _mapping(value.get("时序"), "时序")
-    damage_rules = _mapping(value.get("伤害规则"), "伤害规则")
+    resources = _require_mapping(value.get("资源"), "资源")
+    action_rules = _require_mapping(value.get("行动规则"), "行动规则")
+    timing = _require_mapping(value.get("时序"), "时序")
+    damage_rules = _require_mapping(value.get("伤害规则"), "伤害规则")
     status_reactions = value.get("状态反应")
-    environments = _mapping(value.get("战场环境") or {}, "战场环境")
+    environments = _require_mapping(value.get("战场环境") or {}, "战场环境")
     formation_rules = value.get("阵法规则")
-    environment_rules = _mapping(value.get("环境规则"), "环境规则")
-    five_elements = _mapping(value.get("五行"), "五行")
+    environment_rules = _require_mapping(value.get("环境规则"), "环境规则")
+    five_elements = _require_mapping(value.get("五行"), "五行")
     _validate_five_elements(five_elements)
     _validate_action_rules(action_rules, attributes, resources)
     _validate_timing(timing)
     _validate_damage_rules(damage_rules)
     _validate_environment_rules(environment_rules, events)
     for name, raw in events.items():
-        definition = _mapping(raw, f"事件.{name }")
+        definition = _require_mapping(raw, f"事件.{name }")
         unknown = set(definition) - {"携带事实", "可修改"}
         if unknown:
             raise ValueError(
@@ -289,7 +289,7 @@ def _validate_attribute_definitions(attributes: Mapping[str, Any]) -> None:
 
     for name, raw in attributes.items():
         path = f"属性.{name }"
-        definition = _mapping(raw, path)
+        definition = _require_mapping(raw, path)
         unknown = set(definition) - {
             "默认值",
             "单位",
@@ -336,7 +336,7 @@ def _validate_battle_environments(
     names: set[str] = set()
     for environment_id, raw in environments.items():
         path = f"战场环境[{environment_id }]"
-        environment = _mapping(raw, path)
+        environment = _require_mapping(raw, path)
         unknown = set(environment) - {"编号", "名称", "说明", "阶段"}
         if unknown:
             raise ValueError(f"{path }存在未知字段：{'、'.join (sorted (unknown ))}")
@@ -353,7 +353,7 @@ def _validate_battle_environments(
         stage_names: set[str] = set()
         for index, raw_stage in enumerate(stages):
             stage_path = f"{path }.阶段[{index }]"
-            stage = _mapping(raw_stage, stage_path)
+            stage = _require_mapping(raw_stage, stage_path)
             unknown = set(stage) - {
                 "名称",
                 "起始承伤比例",
@@ -431,20 +431,20 @@ def _validate_five_elements(value: Mapping[str, Any]) -> None:
         raise ValueError("无相规则不符合统一契约")
     _validate_relation_pairs(value["相生"], "相生")
     _validate_relation_pairs(value["相克"], "相克")
-    multipliers = _mapping(value["倍率"], "五行.倍率")
+    multipliers = _require_mapping(value["倍率"], "五行.倍率")
     for name in ("相生", "相克", "被克", "同属性", "无关", "无相", "团队相生"):
         if not isinstance(multipliers.get(name), (int, float)):
             raise TypeError(f"五行.倍率.{name }必须是数字")
-    root = _mapping(value["根性倍率"], "五行.根性倍率")
+    root = _require_mapping(value["根性倍率"], "五行.根性倍率")
     if any(
         not isinstance(root.get(name), (int, float))
         for name in ("基准", "每点修正", "最低", "最高")
     ):
         raise ValueError("五行.根性倍率字段不完整")
-    generation = _mapping(value["根性生成"], "五行.根性生成")
+    generation = _require_mapping(value["根性生成"], "五行.根性生成")
     if generation.get("算法") != "主次定值" or generation.get("总和") != 100:
         raise ValueError("五行根性生成规则不符合统一契约")
-    entity = _mapping(value["实体属性"], "五行.实体属性")
+    entity = _require_mapping(value["实体属性"], "五行.实体属性")
     if entity.get("字段") != "属性构成" or entity.get("来源类别") != [
         "功法",
         "真意",
@@ -458,7 +458,7 @@ def _validate_relation_pairs(value: Any, label: str) -> None:
         raise ValueError(f"五行.{label }必须有五条关系")
     pairs = set()
     for index, raw in enumerate(value):
-        item = _mapping(raw, f"五行.{label }[{index }]")
+        item = _require_mapping(raw, f"五行.{label }[{index }]")
         if set(item) != {"来源", "目标"}:
             raise ValueError(f"五行.{label }[{index }]字段不完整")
         pairs.add((str(item["来源"]), str(item["目标"])))
@@ -529,7 +529,9 @@ def _validate_environment_rules(
         raise ValueError("战场环境承载基准只能使用正式参战者血气上限")
     event = str(value.get("承伤事件") or "")
     fact = str(value.get("承伤数值") or "")
-    event_definition = _mapping(events.get(event), f"环境规则.承伤事件.{event }")
+    event_definition = _require_mapping(
+        events.get(event), f"环境规则.承伤事件.{event }"
+    )
     if fact not in event_definition.get("携带事实", ()):
         raise ValueError("环境规则引用的承伤事件没有携带承伤数值")
     if value.get("排除来源身份") != ["战场环境"]:
@@ -556,7 +558,7 @@ def _validate_action_rules(
 
     required = ("上限属性", "恢复前事件", "恢复后事件", "卡牌加成属性", "受疗加成属性")
     for resource_name, raw in resources.items():
-        entry = _mapping(raw, f"资源.{resource_name }")
+        entry = _require_mapping(raw, f"资源.{resource_name }")
         absent = [
             field for field in required if not str(entry.get(field) or "").strip()
         ]
@@ -608,17 +610,17 @@ def _validate_action_rules(
             or value[name] <= 0
         ):
             raise ValueError(f"行动规则.{name }必须是正整数")
-    cooldown = _mapping(value["技能冷却"], "行动规则.技能冷却")
+    cooldown = _require_mapping(value["技能冷却"], "行动规则.技能冷却")
     if set(cooldown) != {"计量单位", "推进", "余数处理"}:
         raise ValueError("行动规则.技能冷却字段必须完整")
-    advance = _mapping(cooldown["推进"], "行动规则.技能冷却.推进")
+    advance = _require_mapping(cooldown["推进"], "行动规则.技能冷却.推进")
     if (
         cooldown["计量单位"] != "自身行动"
         or advance != {"事件": "行动开始", "阶段": "技能选择前", "每次减少": 1}
         or cooldown["余数处理"] != "向上取整"
     ):
         raise ValueError("行动规则.技能冷却必须明确使用自身行动推进")
-    rotation = _mapping(value["主动技能轮转"], "行动规则.主动技能轮转")
+    rotation = _require_mapping(value["主动技能轮转"], "行动规则.主动技能轮转")
     if set(rotation) != {"排序", "游标"}:
         raise ValueError("行动规则.主动技能轮转必须明确同序技能的稳定轮转方式")
     rotation_order = _strings(rotation["排序"], "行动规则.主动技能轮转.排序")
@@ -627,10 +629,10 @@ def _validate_action_rules(
         or len(rotation_order) != 4
     ):
         raise ValueError("行动规则.主动技能轮转.排序必须完整且不可重复")
-    cursor = _mapping(rotation["游标"], "行动规则.主动技能轮转.游标")
+    cursor = _require_mapping(rotation["游标"], "行动规则.主动技能轮转.游标")
     if cursor != {"查找方式": "循环正序", "成功后偏移": 1, "无可用行动": "普通攻击"}:
         raise ValueError("行动规则.主动技能轮转包含核心无法执行的方式")
-    passive_order = _mapping(value["被动技能结算"], "行动规则.被动技能结算")
+    passive_order = _require_mapping(value["被动技能结算"], "行动规则.被动技能结算")
     if set(passive_order) != {"排序"}:
         raise ValueError("行动规则.被动技能结算必须明确同序监听的稳定裁决顺序")
     passive_fields = _strings(passive_order["排序"], "行动规则.被动技能结算.排序")
@@ -659,7 +661,7 @@ def _validate_timing(value: Mapping[str, Any]) -> None:
     seen_sources: set[str] = set()
     seen_orders: set[int] = set()
     for index, raw in enumerate(layers):
-        entry = _mapping(raw, f"时序.来源层级[{index }]")
+        entry = _require_mapping(raw, f"时序.来源层级[{index }]")
         if set(entry) != {"来源", "序位"}:
             raise ValueError(f"时序.来源层级[{index }]字段必须是来源和序位")
         source = str(entry.get("来源") or "").strip()
@@ -675,7 +677,7 @@ def _validate_timing(value: Mapping[str, Any]) -> None:
             raise ValueError("时序来源层级的序位必须是非负且不可重复的整数")
         seen_sources.add(source)
         seen_orders.add(order)
-    active = _mapping(value["主动技能"], "时序.主动技能")
+    active = _require_mapping(value["主动技能"], "时序.主动技能")
     if set(active) != {"执行时点", "排序"}:
         raise ValueError("时序.主动技能字段必须完整")
     if active["执行时点"] != {"事件": "行动决策后", "阶段": "事件完成后"}:
@@ -687,7 +689,7 @@ def _validate_timing(value: Mapping[str, Any]) -> None:
         or len(active_order) != 5
     ):
         raise ValueError("时序.主动技能.排序必须完整且不可重复")
-    listener = _mapping(value["事件监听"], "时序.事件监听")
+    listener = _require_mapping(value["事件监听"], "时序.事件监听")
     listener_expected = {"执行时点", "排序", "监听快照", "新增监听", "递归", "事件转化"}
     if set(listener) != listener_expected:
         raise ValueError("时序.事件监听字段必须完整")
@@ -708,12 +710,12 @@ def _validate_timing(value: Mapping[str, Any]) -> None:
             f"（期望 {' -> '.join (EVENT_LISTENER_SORT_ORDER )}，实为 {' -> '.join (listener_order )}）；"
             "加减字段时改 `foundation.EVENT_LISTENER_SORT_ORDER`，`mechanics.py` 的键布局要跟着改"
         )
-    formation = _mapping(value["阵法轮转"], "时序.阵法轮转")
+    formation = _require_mapping(value["阵法轮转"], "时序.阵法轮转")
     if set(formation) != {"执行时点", "双方结算", "冲击判定", "排序", "基准周期"}:
         raise ValueError("时序.阵法轮转字段必须完整")
         # 基准周期是各品级阵法的轮转基准，再由 `传导` 与阶段倍率缩放；
         # 原先写死在 engine.py 里，放进数据后成为可调闸。
-    _positive_int(formation["基准周期"], "时序.阵法轮转.基准周期")
+    _require_positive_int(formation["基准周期"], "时序.阵法轮转.基准周期")
     if formation["执行时点"] != {"事件": "行动结束", "阶段": "事件完成后"}:
         raise ValueError("阵法必须在行动结束事件完成后轮转")
     if formation["双方结算"] != {"读取快照": "同一战场", "提交方式": "同时"}:
@@ -760,7 +762,7 @@ def _validate_status_reactions(value: Any, validator: RuleSchemaValidator) -> No
         raise TypeError("状态反应必须是数组")
     names: set[str] = set()
     for index, raw in enumerate(value):
-        reaction = _mapping(raw, f"状态反应[{index }]")
+        reaction = _require_mapping(raw, f"状态反应[{index }]")
         unknown = set(reaction) - {"名称", "需要状态", "消耗层数", "生成状态", "效果"}
         if unknown:
             raise ValueError(
@@ -778,7 +780,7 @@ def _validate_status_reactions(value: Any, validator: RuleSchemaValidator) -> No
             raise ValueError(f"状态反应[{index }].消耗层数必须是非负整数")
         generated = reaction.get("生成状态")
         if generated is not None:
-            status = _mapping(generated, f"状态反应[{index }].生成状态")
+            status = _require_mapping(generated, f"状态反应[{index }].生成状态")
             if not str(status.get("名称") or "").strip():
                 raise ValueError(f"状态反应[{index }].生成状态必须有名称")
             validator.validate_node(
@@ -805,7 +807,7 @@ def _positive_number(value: Any, path: str, *, allow_zero: bool = False) -> floa
     return result
 
 
-def _positive_int(value: Any, path: str) -> int:
+def _require_positive_int(value: Any, path: str) -> int:
     """正整数校验。`bool` 是 `int` 的子类，必须显式排除。"""
 
     if isinstance(value, bool) or not isinstance(value, int):
@@ -815,7 +817,7 @@ def _positive_int(value: Any, path: str) -> int:
     return value
 
 
-def _mapping(value: Any, path: str) -> Mapping[str, Any]:
+def _require_mapping(value: Any, path: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise TypeError(f"{path }必须是对象")
     return value

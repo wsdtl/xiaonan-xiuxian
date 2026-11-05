@@ -385,7 +385,7 @@ class SectProductionService:
         if kind not in ("灵田", "灵脉"):
             raise JsonDataError(f"未知宗门资源设施：{kind }")
         declared = output.get("可选地形")
-        options = _texts(declared, f"产出.产出.{kind }.可选地形")
+        options = _require_texts(declared, f"产出.产出.{kind }.可选地形")
         if not options:
             raise JsonDataError(f"宗门{kind }必须声明可选地形")
         if len(set(options)) != len(options):
@@ -533,11 +533,11 @@ class SectProductionService:
     def _validate_outputs(self, outputs: Mapping[str, object]) -> None:
         for kind in _FACILITY_TYPES:
             value = require_mapping(outputs.get(kind), f"产出.产出.{kind }")
-            if kind == "灵脉" and _texts(
+            if kind == "灵脉" and _require_texts(
                 value.get("类别"), f"产出.产出.{kind }.类别"
             ) != ("灵石", "灵矿"):
                 raise JsonDataError("灵脉产出必须是灵石和灵矿")
-            if kind == "灵田" and _texts(
+            if kind == "灵田" and _require_texts(
                 value.get("类别"), f"产出.产出.{kind }.类别"
             ) != ("灵植",):
                 raise JsonDataError("灵田产出必须是灵植")
@@ -612,7 +612,7 @@ def _time(value: object, label: str) -> datetime:
     return _utc(result)
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise JsonDataError(f"{label }必须是字符串数组")
     return tuple(nonempty_text(item, label) for item in value)

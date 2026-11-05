@@ -90,7 +90,7 @@ class PlayerStateService:
                 contract.validate(
                     rule, "人物状态", f"人物状态 {state_type }.{state_id }"
                 )
-        initial_states = _mapping(documents.get("初始状态"), "初始状态.json")
+        initial_states = _require_mapping(documents.get("初始状态"), "初始状态.json")
         guard_rules = _index_guard_rules(documents.get("状态守卫"))
         self._validate_definition(states, initial_states, guard_rules)
 
@@ -135,7 +135,7 @@ class PlayerStateService:
         """返回一个状态编号所属的状态槽类型。"""
 
         self._require_initialized()
-        normalized = _text(state_id, "状态编号")
+        normalized = _require_text(state_id, "状态编号")
         try:
             return self._state_types_by_id[normalized]
         except KeyError as exc:
@@ -155,7 +155,7 @@ class PlayerStateService:
         """供统一启动契约校验命令引用。"""
 
         self._require_initialized()
-        normalized = _text(rule_name, "状态守卫规则")
+        normalized = _require_text(rule_name, "状态守卫规则")
         if normalized not in self._guard_rules:
             raise PlayerStateRuleError(f"未知状态守卫规则：{normalized }")
 
@@ -254,7 +254,7 @@ class PlayerStateService:
 
         self._require_initialized()
         state_type = _state_type(command.state_type)
-        expected_state_id = _text(command.expected_state_id, "预期状态编号")
+        expected_state_id = _require_text(command.expected_state_id, "预期状态编号")
         if self._state_types_by_id.get(expected_state_id) != state_type:
             raise PlayerStateRuleError(
                 f"{state_type }不存在状态编号：{expected_state_id }"
@@ -271,7 +271,7 @@ class PlayerStateService:
         value = self._snapshot_value(snapshot)
         value[state_type] = {
             "状态编号": current_slot.state_id,
-            "上下文": materialize(_mapping(command.context, "玩家状态上下文")),
+            "上下文": materialize(_require_mapping(command.context, "玩家状态上下文")),
         }
         expected_version = (
             snapshot.version
@@ -356,7 +356,7 @@ class PlayerStateService:
 
         self._require_initialized()
         rule = self._guard_rule(rule_name)
-        normalized = tuple(_text(value, "user_id") for value in user_ids)
+        normalized = tuple(_require_text(value, "user_id") for value in user_ids)
         if not normalized or not _rule_needs_reading(rule):
             return tuple(StateGuardResult(True) for _ in normalized)
 
@@ -388,7 +388,7 @@ class PlayerStateService:
     def _guard_rule(self, rule_name: str) -> Mapping[str, Any]:
         """按名字取守卫规则；登记表就是以 `名称` 为键，所以 `rule["名称"]` 与入参同名。"""
 
-        normalized_rule = _text(rule_name, "状态守卫规则")
+        normalized_rule = _require_text(rule_name, "状态守卫规则")
         rule = self._guard_rules.get(normalized_rule)
         if rule is None:
             raise PlayerStateRuleError(f"未知状态守卫规则：{normalized_rule }")
@@ -408,10 +408,10 @@ class PlayerStateService:
         """
 
         character_requirement = str(rule["人物要求"])
-        state_requirements = _mapping(
+        state_requirements = _require_mapping(
             rule["状态要求"], f"状态守卫.{rule ['名称']}.状态要求"
         )
-        resource_requirements = _mapping(
+        resource_requirements = _require_mapping(
             rule.get("资源要求", {}), f"状态守卫.{rule ['名称']}.资源要求"
         )
         if (
@@ -455,9 +455,9 @@ class PlayerStateService:
                 )
             )
         if character is not None:
-            resources = _mapping(character.value.get("资源", {}), "人物.资源")
+            resources = _require_mapping(character.value.get("资源", {}), "人物.资源")
             for resource_name, raw_requirement in resource_requirements.items():
-                requirement = _mapping(
+                requirement = _require_mapping(
                     raw_requirement,
                     f"状态守卫.{rule ['名称']}.资源要求.{resource_name }",
                 )
@@ -551,7 +551,7 @@ class PlayerStateService:
 
         self._require_initialized()
         state_type = _state_type(command.state_type)
-        target_state_id = _text(command.target_state_id, "目标状态编号")
+        target_state_id = _require_text(command.target_state_id, "目标状态编号")
         if self._state_types_by_id.get(target_state_id) != state_type:
             raise PlayerStateRuleError(
                 f"{state_type }不存在状态编号：{target_state_id }"
@@ -581,7 +581,7 @@ class PlayerStateService:
         value = self._snapshot_value(snapshot)
         value[state_type] = {
             "状态编号": target_state_id,
-            "上下文": materialize(_mapping(command.context, "玩家状态上下文")),
+            "上下文": materialize(_require_mapping(command.context, "玩家状态上下文")),
         }
         return StateTransitionPlan(
             game_user_id=command.game_user_id,
@@ -702,7 +702,9 @@ class PlayerStateService:
             seen_ids.update(entries)
             names: set[str] = set()
             for state_id, state in entries.items():
-                name = _text(state.get("名称"), f"{state_type }.{state_id }.名称")
+                name = _require_text(
+                    state.get("名称"), f"{state_type }.{state_id }.名称"
+                )
                 if name in names:
                     raise PlayerStateRuleError(f"{state_type }状态名称重复：{name }")
                 names.add(name)
@@ -722,13 +724,15 @@ class PlayerStateService:
                         raise PlayerStateRuleError(f"{name }.附近出现必须是布尔值")
                     activity = state.get("活动提示")
                     if activity is not None:
-                        activity_rule = _mapping(activity, f"{name }.活动提示")
+                        activity_rule = _require_mapping(activity, f"{name }.活动提示")
                         if set(activity_rule) != {"活动", "进度命令"}:
                             raise PlayerStateRuleError(
                                 f"{name }.活动提示必须只包含活动和进度命令"
                             )
-                        _text(activity_rule.get("活动"), f"{name }.活动提示.活动")
-                        _text(
+                        _require_text(
+                            activity_rule.get("活动"), f"{name }.活动提示.活动"
+                        )
+                        _require_text(
                             activity_rule.get("进度命令"),
                             f"{name }.活动提示.进度命令",
                         )
@@ -745,12 +749,16 @@ class PlayerStateService:
                 raise PlayerStateRuleError(
                     f"状态守卫{name }包含未知字段：{'、'.join (sorted (unknown_fields ))}"
                 )
-            requirement = _text(rule.get("人物要求"), f"状态守卫.{name }.人物要求")
+            requirement = _require_text(
+                rule.get("人物要求"), f"状态守卫.{name }.人物要求"
+            )
             if requirement not in CHARACTER_REQUIREMENTS:
                 raise PlayerStateRuleError(
                     f"状态守卫{name }使用未知人物要求：{requirement }"
                 )
-            requirements = _mapping(rule.get("状态要求"), f"状态守卫.{name }.状态要求")
+            requirements = _require_mapping(
+                rule.get("状态要求"), f"状态守卫.{name }.状态要求"
+            )
             if requirement == "未创建" and requirements:
                 raise PlayerStateRuleError(
                     f"状态守卫{name }不能要求未创建人物同时具有状态"
@@ -767,13 +775,15 @@ class PlayerStateService:
                     raise PlayerStateRuleError(
                         f"状态守卫{name }.{normalized_type }包含未知状态：{'、'.join (sorted (unknown ))}"
                     )
-            resources = _mapping(rule.get("资源要求", {}), f"状态守卫.{name }.资源要求")
+            resources = _require_mapping(
+                rule.get("资源要求", {}), f"状态守卫.{name }.资源要求"
+            )
             for resource_name, raw_requirement in resources.items():
                 if resource_name not in {"血气", "精神", "神魂"}:
                     raise PlayerStateRuleError(
                         f"状态守卫{name }使用未知人物资源：{resource_name }"
                     )
-                resource_rule = _mapping(
+                resource_rule = _require_mapping(
                     raw_requirement, f"状态守卫.{name }.资源要求.{resource_name }"
                 )
                 if set(resource_rule) != {"大于"}:
@@ -790,8 +800,8 @@ class PlayerStateService:
             raise PlayerStateRuleError("数据库玩家状态必须完整包含行为、队伍和控制")
         result: dict[str, StateSlot] = {}
         for state_type in STATE_TYPES:
-            raw_slot = _mapping(value[state_type], f"玩家状态.{state_type }")
-            state_id = _text(
+            raw_slot = _require_mapping(value[state_type], f"玩家状态.{state_type }")
+            state_id = _require_text(
                 raw_slot.get("状态编号"), f"玩家状态.{state_type }.状态编号"
             )
             if self._state_types_by_id.get(state_id) != state_type:
@@ -799,7 +809,9 @@ class PlayerStateService:
                     f"数据库中的{state_type }状态未定义：{state_id }"
                 )
             context = materialize(
-                _mapping(raw_slot.get("上下文", {}), f"玩家状态.{state_type }.上下文")
+                _require_mapping(
+                    raw_slot.get("上下文", {}), f"玩家状态.{state_type }.上下文"
+                )
             )
             result[state_type] = StateSlot(
                 state_type=state_type,
@@ -838,7 +850,7 @@ def _index_states(value: object, label: str) -> dict[str, Mapping[str, Any]]:
     rows = _dictionary_list(value, label)
     result: dict[str, Mapping[str, Any]] = {}
     for index, row in enumerate(rows):
-        state_id = _text(row.get("编号"), f"{label }[{index }].编号")
+        state_id = _require_text(row.get("编号"), f"{label }[{index }].编号")
         if state_id in result:
             raise PlayerStateRuleError(f"{label }存在重复编号：{state_id }")
         result[state_id] = row
@@ -849,7 +861,7 @@ def _index_guard_rules(value: object) -> dict[str, Mapping[str, Any]]:
     rows = _dictionary_list(value, "状态守卫.json")
     result: dict[str, Mapping[str, Any]] = {}
     for index, row in enumerate(rows):
-        name = _text(row.get("名称"), f"状态守卫.json[{index }].名称")
+        name = _require_text(row.get("名称"), f"状态守卫.json[{index }].名称")
         if name in result:
             raise PlayerStateRuleError(f"状态守卫名称重复：{name }")
         result[name] = row
@@ -865,11 +877,11 @@ def _dictionary_list(value: object, label: str) -> tuple[Mapping[str, Any], ...]
     return rows
 
 
-def _mapping(value: object, label: str) -> Mapping[str, Any]:
+def _require_mapping(value: object, label: str) -> Mapping[str, Any]:
     return require_mapping(value, label, error=PlayerStateRuleError)
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return strict_text(value, label, error=PlayerStateRuleError)
 
 
@@ -885,21 +897,21 @@ def _nonnegative_number(value: object, label: str) -> float:
 def _strings(value: object, label: str) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise PlayerStateRuleError(f"{label }必须是字符串数组")
-    result = tuple(_text(item, label) for item in value)
+    result = tuple(_require_text(item, label) for item in value)
     if len(result) != len(set(result)):
         raise PlayerStateRuleError(f"{label }不能包含重复值")
     return result
 
 
 def _state_type(value: object) -> str:
-    normalized = _text(value, "状态类型")
+    normalized = _require_text(value, "状态类型")
     if normalized not in STATE_TYPES:
         raise PlayerStateRuleError(f"未知状态类型：{normalized }")
     return normalized
 
 
 def _user_ids(values: tuple[str, ...]) -> tuple[str, ...]:
-    normalized = tuple(_text(value, "user_id") for value in values)
+    normalized = tuple(_require_text(value, "user_id") for value in values)
     if len(normalized) != len(set(normalized)):
         raise ValueError("user_id不能重复")
     return normalized

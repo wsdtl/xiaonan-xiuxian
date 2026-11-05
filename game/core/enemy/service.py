@@ -89,7 +89,7 @@ class EnemyService:
         if not self._forging.status().initialized:
             raise RuntimeError("炼器核心必须先于敌人核心启动")
         gender = require_mapping(self._data.dataset("角色定义").get("性别"), "性别")
-        self._genders = _texts(gender.get("取值"), "性别.取值")
+        self._genders = _require_texts(gender.get("取值"), "性别.取值")
         self._builds = self._load_builds()
         self._races = MappingProxyType(self._load_races())
         for section in ("敌人",):
@@ -129,7 +129,9 @@ class EnemyService:
         for build_id, raw in self._data.entities("构筑").items():
             template = require_mapping(raw, f"构筑.{build_id }")
             for category in ("功法", "真意"):
-                ids = _texts(template.get(category), f"构筑.{build_id }.{category }")
+                ids = _require_texts(
+                    template.get(category), f"构筑.{build_id }.{category }"
+                )
                 if len(ids) != len(set(ids)):
                     raise JsonDataError(f"构筑.{build_id }.{category } 存在重复编号")
             builds[str(build_id)] = template
@@ -257,26 +259,26 @@ class EnemyService:
         source = random.Random(seed)
         groups: list[EnemyGroup] = []
         for index in range(1, group_count + 1):
-            group_id = f"{instance_prefix }:组{index :02d}"
+            combat_group_id = f"{instance_prefix }:组{index :02d}"
             members = self.generate(
                 pool_names=pool_names,
                 count=source.randint(low, high),
                 seed=source.getrandbits(64),
-                instance_prefix=group_id,
+                instance_prefix=combat_group_id,
                 level_range=level_range,
                 required_tier=required_tier,
             )
             grouped = tuple(
                 EnemyInstance(
                     item.name,
-                    replace(item.combatant, group_id=group_id),
+                    replace(item.combatant, combat_group_id=combat_group_id),
                     item.reward,
                 )
                 for item in members
             )
             groups.append(
                 EnemyGroup(
-                    group_id=group_id,
+                    combat_group_id=combat_group_id,
                     combatants=grouped,
                     primary_ids=tuple(item.combatant.id for item in grouped),
                 )
@@ -312,7 +314,7 @@ class EnemyService:
         ):
             raise JsonDataError(f"{name }实际等级未命中要求阶梯：{required_tier }")
         attributes = {
-            key: _number(value.get("默认值"), f"属性.{key }.默认值")
+            key: _require_number(value.get("默认值"), f"属性.{key }.默认值")
             for key, value in self._attribute_definitions.items()
         }
         overrides = (
@@ -327,7 +329,7 @@ class EnemyService:
             )
         attributes.update(
             {
-                str(key): _number(value, f"{name }.属性覆盖.{key }")
+                str(key): _require_number(value, f"{name }.属性覆盖.{key }")
                 for key, value in overrides.items()
             }
         )
@@ -336,7 +338,8 @@ class EnemyService:
         if role_name == "灵兽":
             per_level = require_mapping(raw.get("每级成长"), f"{name }.每级成长")
             growth = {
-                str(key): _number(value, f"{name }.每级成长.{key }") * max(0, level - 1)
+                str(key): _require_number(value, f"{name }.每级成长.{key }")
+                * max(0, level - 1)
                 for key, value in per_level.items()
             }
         else:
@@ -344,13 +347,15 @@ class EnemyService:
         for key, value in growth.items():
             # 种族不再提供成长倍率：成长那一份直接并入，不乘任何倍率。
             attributes[key] = float(attributes.get(key, 0)) + float(value)
-        attributes["速度"] = float(attributes.get("速度", 0)) + _number(
+        attributes["速度"] = float(attributes.get("速度", 0)) + _require_number(
             tier.get("每级速度"), f"{role_name }.每级速度"
         ) * max(0, level - 1)
-        attributes["控制抵抗率"] = _number(
+        attributes["控制抵抗率"] = _require_number(
             tier.get("固定控制抵抗率"), f"{role_name }.固定控制抵抗率"
         )
-        attributes["韧性"] = _number(tier.get("固定韧性"), f"{role_name }.固定韧性")
+        attributes["韧性"] = _require_number(
+            tier.get("固定韧性"), f"{role_name }.固定韧性"
+        )
         attributes = {
             key: _clamp_attribute(key, value, self._attribute_definitions)
             for key, value in attributes.items()
@@ -365,7 +370,9 @@ class EnemyService:
             )
             fixed: dict[str, tuple[str, ...]] = {}
             for category in ("功法", "真意"):
-                ids = _texts(template.get(category), f"{name }.构筑.{category }")
+                ids = _require_texts(
+                    template.get(category), f"{name }.构筑.{category }"
+                )
                 expected = positive_int(
                     slots.get(category),
                     f"{role_name }.修行槽位.{category }",
@@ -424,7 +431,7 @@ class EnemyService:
             laws = list(
                 self._data.pool_members(
                     tuple(
-                        _texts(
+                        _require_texts(
                             require_mapping(role.get("武器"), "敌方修士.武器").get(
                                 "器律池"
                             ),
@@ -498,7 +505,7 @@ class EnemyService:
         extra = loot.get("丹药池", ())
         if extra:
             # 同一组候选只抽一次，避免三个恢复丹文件各掉一颗。
-            pool_groups.append(tuple(_texts(extra, f"{name }.丹药池")))
+            pool_groups.append(tuple(_require_texts(extra, f"{name }.丹药池")))
         drops: list[EnemyDrop] = []
         weapon_drops: list[EnemyDrop] = []
         for group in pool_groups:
@@ -598,7 +605,7 @@ def _clamp_attribute(
     return int(rounded) if rounded.is_integer() else rounded
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
     result = tuple(strict_text(raw, f"{label }[]") for raw in sequence(value, label))
     if not result:
         raise JsonDataError(f"{label }不能为空")
@@ -616,7 +623,7 @@ def _range(value: object, label: str) -> tuple[int, int]:
     return low, high
 
 
-def _number(value: object, label: str) -> int | float:
+def _require_number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise JsonDataError(f"{label }必须是数值")
     return value

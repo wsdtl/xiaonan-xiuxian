@@ -98,12 +98,12 @@ class TeamService:
         self._disband_single = boolean(
             capacity.get("只剩一人时解散"), "队伍.人数.只剩一人时解散"
         )
-        self._ungrouped_state_id = _text(states.get("未组队"))
-        self._grouped_state_id = _text(states.get("组队中"))
-        self._team_id_field = _text(states.get("队伍编号字段"))
-        self._role_field = _text(states.get("身份字段"))
-        self._leader_role = _text(roles.get("队长"))
-        self._member_role = _text(roles.get("队员"))
+        self._ungrouped_state_id = _require_text(states.get("未组队"))
+        self._grouped_state_id = _require_text(states.get("组队中"))
+        self._team_id_field = _require_text(states.get("队伍编号字段"))
+        self._role_field = _require_text(states.get("身份字段"))
+        self._leader_role = _require_text(roles.get("队长"))
+        self._member_role = _require_text(roles.get("队员"))
         self._public_grouped = boolean(
             public.get("显示组队状态"), "队伍.附近公开.显示组队状态"
         )
@@ -124,7 +124,7 @@ class TeamService:
 
     async def membership(self, game_user_id: str) -> TeamMembership | None:
         self._require_initialized()
-        user = _text(game_user_id)
+        user = _require_text(game_user_id)
         state = await self._player_state.current(user)
         if state is None:
             raise TeamRuleError("character_missing")
@@ -133,8 +133,8 @@ class TeamService:
             return None
         if slot.state_id != self._grouped_state_id:
             raise TeamRuleError("team_state_invalid")
-        team_id = _text(slot.context.get(self._team_id_field))
-        role = _text(slot.context.get(self._role_field))
+        team_id = _require_text(slot.context.get(self._team_id_field))
+        role = _require_text(slot.context.get(self._role_field))
         team = await self._team(team_id)
         if team is None or user not in team.member_user_ids:
             raise TeamRuleError("team_state_incomplete")
@@ -149,7 +149,7 @@ class TeamService:
         self, game_user_id: str, *, now: datetime | None = None
     ) -> TeamInvitation | None:
         self._require_initialized()
-        target = _text(game_user_id)
+        target = _require_text(game_user_id)
         snapshot = await self._database.get(
             StateAddress(target, INVITATION_STATE, MAIN_KEY)
         )
@@ -174,7 +174,9 @@ class TeamService:
             tuple(StateAddress(team_id, TEAM_STATE, MAIN_KEY) for team_id in team_ids)
         )
         counts = {
-            snapshot.address.game_user_id: len(_texts(snapshot.value.get("成员")))
+            snapshot.address.game_user_id: len(
+                _require_texts(snapshot.value.get("成员"))
+            )
             for snapshot in teams
         }
         return tuple(
@@ -195,7 +197,7 @@ class TeamService:
 
         membership = await self.membership(game_user_id)
         if membership is None:
-            return (_text(game_user_id),)
+            return (_require_text(game_user_id),)
         if membership.role != self._leader_role:
             raise TeamConflictError("member_cannot_start")
         return membership.team.member_user_ids
@@ -209,9 +211,9 @@ class TeamService:
         now: datetime | None = None,
     ) -> TeamInvitation:
         self._require_initialized()
-        inviter = _text(inviter_user_id)
-        target = _text(target_user_id)
-        request = _text(request_id)
+        inviter = _require_text(inviter_user_id)
+        target = _require_text(target_user_id)
+        request = _require_text(request_id)
         if inviter == target:
             raise TeamConflictError("cannot_invite_self")
         inviter_membership = await self.membership(inviter)
@@ -284,8 +286,8 @@ class TeamService:
         self, game_user_id: str, request_id: str, *, now: datetime | None = None
     ) -> TeamSnapshot:
         self._require_initialized()
-        target = _text(game_user_id)
-        request = _text(request_id)
+        target = _require_text(game_user_id)
+        request = _require_text(request_id)
         snapshot = await self._database.get(
             StateAddress(target, INVITATION_STATE, MAIN_KEY)
         )
@@ -352,7 +354,7 @@ class TeamService:
 
     async def reject(self, game_user_id: str, request_id: str) -> str:
         self._require_initialized()
-        target = _text(game_user_id)
+        target = _require_text(game_user_id)
         snapshot = await self._database.get(
             StateAddress(target, INVITATION_STATE, MAIN_KEY)
         )
@@ -361,7 +363,7 @@ class TeamService:
         invitation = _invitation(snapshot.value, snapshot.version, _utc(None))
         await self._commit(
             target,
-            _text(request_id),
+            _require_text(request_id),
             "拒绝队伍邀请",
             (
                 StateMutation(
@@ -377,7 +379,7 @@ class TeamService:
         await self._remove_member(
             membership,
             membership.game_user_id,
-            _text(request_id),
+            _require_text(request_id),
             "离开队伍",
         )
 
@@ -385,7 +387,7 @@ class TeamService:
         self, game_user_id: str, target_user_id: str, request_id: str
     ) -> None:
         membership = await self._require_leader(game_user_id)
-        target = _text(target_user_id)
+        target = _require_text(target_user_id)
         if target == membership.team.leader_user_id:
             raise TeamConflictError("cannot_remove_leader")
         if target not in membership.team.member_user_ids:
@@ -393,7 +395,7 @@ class TeamService:
         await self._remove_member(
             membership,
             target,
-            _text(request_id),
+            _require_text(request_id),
             "请离队伍成员",
         )
 
@@ -401,7 +403,7 @@ class TeamService:
         self, game_user_id: str, target_user_id: str, request_id: str
     ) -> TeamSnapshot:
         membership = await self._require_leader(game_user_id)
-        target = _text(target_user_id)
+        target = _require_text(target_user_id)
         if target == membership.game_user_id:
             raise TeamConflictError("cannot_transfer_self")
         if target not in membership.team.member_user_ids:
@@ -434,7 +436,7 @@ class TeamService:
         )
         await self._commit(
             membership.game_user_id,
-            _text(request_id),
+            _require_text(request_id),
             "移交队长",
             (
                 StateMutation(
@@ -466,7 +468,7 @@ class TeamService:
             operations.append((await self._ungroup_plan(member, request_id)).mutation)
         await self._commit(
             membership.game_user_id,
-            _text(request_id),
+            _require_text(request_id),
             "解散队伍",
             operations,
             {"队伍编号": membership.team.team_id},
@@ -563,8 +565,8 @@ class TeamService:
         snapshot = await self._database.get(StateAddress(team_id, TEAM_STATE, MAIN_KEY))
         if snapshot is None:
             return None
-        members = _texts(snapshot.value.get("成员"))
-        leader = _text(snapshot.value.get("队长"))
+        members = _require_texts(snapshot.value.get("成员"))
+        leader = _require_text(snapshot.value.get("队长"))
         if not members or members[0] != leader or len(members) != len(set(members)):
             raise TeamRuleError("team_snapshot_invalid")
         if len(members) > self._maximum_players:
@@ -623,22 +625,22 @@ def _invitation(
 ) -> TeamInvitation:
     expires_at = _time(value.get("到期时间"))
     return TeamInvitation(
-        _text(value.get("邀请者")),
-        _text(value.get("目标")),
-        _text(value.get("队伍编号")),
+        _require_text(value.get("邀请者")),
+        _require_text(value.get("目标")),
+        _require_text(value.get("队伍编号")),
         expires_at,
         version,
         now >= expires_at,
     )
 
 
-def _texts(value: object) -> tuple[str, ...]:
+def _require_texts(value: object) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise TeamRuleError("team_snapshot_invalid")
-    return tuple(_text(item) for item in value)
+    return tuple(_require_text(item) for item in value)
 
 
-def _text(value: object) -> str:
+def _require_text(value: object) -> str:
     if not isinstance(value, str) or not value.strip() or value != value.strip():
         raise TeamRuleError("invalid_text")
     return value

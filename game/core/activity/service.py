@@ -37,9 +37,9 @@ class ActivityLifecycleService:
     ) -> ActivityLifecycle:
         if not self._initialized:
             raise RuntimeError("异步玩法生命周期核心尚未初始化")
-        activity_type = _text(facts.activity_type, "玩法类型")
-        activity_id = _text(facts.activity_id, "玩法编号")
-        owner = _text(facts.owner_id, "归属编号")
+        activity_type = _require_text(facts.activity_type, "玩法类型")
+        activity_id = _require_text(facts.activity_id, "玩法编号")
+        owner = _require_text(facts.owner_id, "归属编号")
         participants = _users(
             facts.participant_user_ids,
             "参与用户",
@@ -50,9 +50,9 @@ class ActivityLifecycleService:
             "结算用户",
             allow_empty=True,
         )
-        phase = _text(facts.phase, "玩法阶段")
+        phase = _require_text(facts.phase, "玩法阶段")
         if phase not in ACTIVITY_PHASES - {"ready"}:
-            raise ValueError(f"玩法阶段无效：{phase}")
+            raise ValueError(f"玩法阶段无效：{phase }")
         started_at = _time(facts.started_at, "开始时间")
         ends_at = _time(facts.ends_at, "结束时间")
         completed_at = _time(facts.completed_at, "完成时间")
@@ -71,7 +71,7 @@ class ActivityLifecycleService:
             if phase == "running" and ends_at is not None
             else 0
         )
-        viewer = _text(viewer_user_id, "查看用户")
+        viewer = _require_text(viewer_user_id, "查看用户")
         can_settle = viewer in settlers and (
             phase == "ready" or (phase == "running" and facts.early_settlement)
         )
@@ -89,19 +89,21 @@ class ActivityLifecycleService:
         )
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     normalized = str(value or "").strip()
     if not normalized:
-        raise ValueError(f"{label}不能为空")
+        raise ValueError(f"{label }不能为空")
     return normalized
 
 
-def _users(values: tuple[str, ...], label: str, *, allow_empty: bool = False) -> tuple[str, ...]:
-    normalized = tuple(_text(value, label) for value in values)
+def _users(
+    values: tuple[str, ...], label: str, *, allow_empty: bool = False
+) -> tuple[str, ...]:
+    normalized = tuple(_require_text(value, label) for value in values)
     if not normalized and not allow_empty:
-        raise ValueError(f"{label}不能为空")
+        raise ValueError(f"{label }不能为空")
     if len(normalized) != len(set(normalized)):
-        raise ValueError(f"{label}不能重复")
+        raise ValueError(f"{label }不能重复")
     return normalized
 
 
@@ -109,7 +111,7 @@ def _time(value: datetime | None, label: str) -> datetime | None:
     if value is None:
         return None
     if value.tzinfo is None or value.utcoffset() is None:
-        raise ValueError(f"{label}必须包含时区")
+        raise ValueError(f"{label }必须包含时区")
     return value.astimezone(UTC)
 
 

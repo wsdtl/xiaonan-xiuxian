@@ -154,7 +154,7 @@ class CompanionService:
         realms = self._realms()
         grade_ids = frozenset(
             strict_text(value.get("编号"), "品级.编号")
-            for value in _sequence(
+            for value in _require_sequence(
                 self._data.dataset("基础定义").get("品级"), "基础/定义/品级.json"
             )
         )
@@ -906,7 +906,7 @@ class CompanionService:
         before = current.instance
         normalized_resource = _medicine_resource(resource)
         percent = _positive_number(recovery_percent, "恢复百分比")
-        maximum = _number(
+        maximum = _require_number(
             before.attributes.get(f"{normalized_resource }上限"),
             f"道侣{normalized_resource }上限",
         )
@@ -1319,7 +1319,7 @@ class CompanionService:
             raise CompanionCultivationError("该突破丹不对应道侣的下一境界")
         permanent = require_mapping(effect.get("永久属性", {}), "突破丹.永久属性")
         return medicine, {
-            str(name): _number(raw, f"突破丹.永久属性.{name }")
+            str(name): _require_number(raw, f"突破丹.永久属性.{name }")
             for name, raw in permanent.items()
         }
 
@@ -1533,7 +1533,9 @@ class CompanionService:
         definition: CompanionDefinition,
     ) -> dict[str, int | float]:
         attributes = {
-            name: _number(require_mapping(raw, f"属性.{name }").get("默认值"), name)
+            name: _require_number(
+                require_mapping(raw, f"属性.{name }").get("默认值"), name
+            )
             for name, raw in self._attribute_definitions.items()
         }
         role = require_mapping(
@@ -1629,7 +1631,7 @@ class CompanionService:
         join = require_mapping(value.get("结交"), f"道侣 {companion_id }.结交")
         favorite_pools = tuple(
             strict_text(raw, f"道侣 {companion_id }.结交.灵植池")
-            for raw in _sequence(join.get("灵植池"), "道侣.结交.灵植池")
+            for raw in _require_sequence(join.get("灵植池"), "道侣.结交.灵植池")
         )
         favorite_items = frozenset(self._data.pool_members(favorite_pools, "基础物品"))
         if not favorite_items:
@@ -1689,7 +1691,7 @@ class CompanionService:
         for category in ("功法", "真意"):
             ids = tuple(
                 strict_text(item, f"构筑 {build_id }.{category }[]")
-                for item in _sequence(
+                for item in _require_sequence(
                     template.get(category),
                     f"构筑 {build_id }.{category }",
                 )
@@ -1709,7 +1711,7 @@ class CompanionService:
         weapon = require_mapping(value.get("武器"), f"道侣 {companion_id }.武器")
         weapon_laws = tuple(
             strict_text(raw, f"道侣 {companion_id }.武器.器律[]")
-            for raw in _sequence(
+            for raw in _require_sequence(
                 weapon.get("器律"),
                 f"道侣 {companion_id }.武器.器律",
                 allow_empty=True,
@@ -1970,7 +1972,7 @@ def _state_five_elements(value: object) -> dict[str, float]:
     return result
 
 
-def _sequence(
+def _require_sequence(
     value: object,
     label: str,
     *,
@@ -1989,7 +1991,9 @@ def _state_sequence(
 
 
 def _text_sequence(value: object, label: str) -> tuple[str, ...]:
-    return tuple(strict_text(raw, f"{label }[]") for raw in _sequence(value, label))
+    return tuple(
+        strict_text(raw, f"{label }[]") for raw in _require_sequence(value, label)
+    )
 
 
 def _state_text(value: object, label: str) -> str:
@@ -2003,7 +2007,7 @@ def _optional_text(value: object) -> str:
     return str(value or "").strip()
 
 
-def _number(value: object, label: str) -> int | float:
+def _require_number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise JsonDataError(f"{label }必须是数值")
     return value

@@ -199,9 +199,9 @@ class TradeService:
         )
 
     async def purchase(self, command: TradePurchaseCommand) -> TradePurchaseResult:
-        game_user_id = _text(command.game_user_id, "user_id")
-        request_id = _text(command.request_id, "request_id")
-        identifier = _text(command.identifier, "购买内容")
+        game_user_id = _require_text(command.game_user_id, "user_id")
+        request_id = _require_text(command.request_id, "request_id")
+        identifier = _require_text(command.identifier, "购买内容")
         if (
             isinstance(command.quantity, bool)
             or not isinstance(command.quantity, int)
@@ -378,8 +378,8 @@ class TradeService:
                 )
                 for content_id in members
             )
-        category = _text(category_value, f"{label }.类别")
-        content_id = _text(content_value, f"{label }.编号")
+        category = _require_text(category_value, f"{label }.类别")
+        content_id = _require_text(content_value, f"{label }.编号")
         delivery = _delivery_for(category)
         return (
             self._listing(
@@ -413,7 +413,7 @@ class TradeService:
             raise JsonDataError(
                 f"{label } 引用不存在的商品：{category }/{content_id }"
             ) from exc
-        name = _text(raw.get("名称"), f"{label }.商品名称")
+        name = _require_text(raw.get("名称"), f"{label }.商品名称")
         for grade_id in grade_ids:
             key = (category, content_id + ":" + grade_id)
             if key in seen:
@@ -518,18 +518,22 @@ class TradeService:
     ) -> TradePurchaseResult:
         try:
             if (
-                _text(payload.get("请求标识"), "交易事务.请求标识") != identifier
-                or _text(payload.get("请求品级"), "交易事务.请求品级") != grade_id
+                _require_text(payload.get("请求标识"), "交易事务.请求标识")
+                != identifier
+                or _require_text(payload.get("请求品级"), "交易事务.请求品级")
+                != grade_id
                 or positive_int(payload.get("数量"), "交易事务.数量") != quantity
             ):
                 raise ValueError("交易请求与已提交事务不一致")
-            location_name = _text(payload.get("地点"), "交易事务.地点")
-            category = _text(payload.get("类别"), "交易事务.类别")
-            content_id = _text(payload.get("编号"), "交易事务.编号")
-            grade = self._asset.grade(_text(payload.get("品级"), "交易事务.品级"))
+            location_name = _require_text(payload.get("地点"), "交易事务.地点")
+            category = _require_text(payload.get("类别"), "交易事务.类别")
+            content_id = _require_text(payload.get("编号"), "交易事务.编号")
+            grade = self._asset.grade(
+                _require_text(payload.get("品级"), "交易事务.品级")
+            )
             if grade.grade_id != grade_id:
                 raise ValueError("交易事务品级不一致")
-            name = _text(
+            name = _require_text(
                 self._data.entity(category, content_id).get("名称"),
                 "交易事务.商品名称",
             )
@@ -540,7 +544,7 @@ class TradeService:
             spirit_stones_after = nonnegative_int(
                 payload.get("剩余灵石"), "交易事务.剩余灵石"
             )
-            delivery = _text(payload.get("存入位置"), "交易事务.存入位置")
+            delivery = _require_text(payload.get("存入位置"), "交易事务.存入位置")
             delivery_after = nonnegative_int(
                 payload.get("存入后数量"), "交易事务.存入后数量"
             )
@@ -567,7 +571,7 @@ class TradeService:
 
     async def _current_store(self, game_user_id: str) -> _Store:
         self._require_initialized()
-        current = await self._location.current(_text(game_user_id, "user_id"))
+        current = await self._location.current(_require_text(game_user_id, "user_id"))
         location = self._world.locate(LocationQuery(xy=current.xy))
         if not location.location_name or "交易" not in location.available_functions:
             raise TradeError("当前位置没有交易功能")
@@ -624,7 +628,7 @@ def _positive_grade_ids(
     return result
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     text = str(value or "").strip()
     if not text:
         raise JsonDataError(f"{label }不能为空")

@@ -1,4 +1,5 @@
 """宗门战核心的稳定公共契约。"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -10,11 +11,13 @@ class SectWarError(RuntimeError):
         super().__init__(code)
         self.code = code
 
+
 @dataclass(frozen=True)
 class SectWarStatus:
     initialized: bool
     seconds: int
     maximum_participants: int
+
 
 @dataclass(frozen=True)
 class SectWarView:
@@ -41,6 +44,7 @@ class SectWarHistoryPage:
     page_count: int
     total: int
     entries: tuple[SectWarView, ...]
+
 
 __all__ = [
     "SectWarError",

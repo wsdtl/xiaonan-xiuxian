@@ -31,7 +31,7 @@ def _score(first: RouteEvent, second: RouteEvent) -> tuple[int, str]:
 
     delta = abs(first.occurred_at - second.occurred_at)
     score = 95 - min(35, int(delta * 10))
-    return score, f"内容一致，时间差 {delta:.2f}s"
+    return score, f"内容一致，时间差 {delta :.2f}s"
 
 
 def _pair(event: RouteEvent, other: RouteEvent) -> tuple[RouteEvent, RouteEvent]:
@@ -50,20 +50,25 @@ def match_user(
     auto_confirm: bool,
 ) -> MatchResult | None:
     other_source = "napcat" if event.source == "qq" else "qq"
-    chat_id: str | None = None
+    delivery_target_id: str | None = None
     if event.scene == "group":
         if event.source == "qq":
             route = store.resolve_group(
-                official_bot_key=event.bot_key, group_openid=event.chat_id
+                official_bot_key=event.official_bot_key,
+                group_openid=event.delivery_target_id,
             )
             if route:
-                chat_id = str(route["qq_group_id"])
+                delivery_target_id = str(route["qq_group_id"])
         else:
-            route = store.lookup_group_for_qq(event.chat_id)
+            route = store.lookup_group_for_qq(event.delivery_target_id)
             if route:
-                chat_id = str(route["group_openid"])
+                delivery_target_id = str(route["group_openid"])
     candidates = store.candidates(
-        event, source=other_source, window=window, domain="user", chat_id=chat_id
+        event,
+        source=other_source,
+        window=window,
+        domain="user",
+        delivery_target_id=delivery_target_id,
     )
     if not candidates:
         return None
@@ -74,10 +79,18 @@ def match_user(
             kind="user",
             official_event_id=official_id,
             napcat_event_id=napcat_id,
-            official_key=event.sender_id if event.source == "qq" else candidates[0][1].sender_id,
-            napcat_key=candidates[0][1].sender_id if event.source == "qq" else event.sender_id,
+            official_key=(
+                _actor_id(event)
+                if event.source == "qq"
+                else _actor_id(candidates[0][1])
+            ),
+            napcat_key=(
+                _actor_id(candidates[0][1])
+                if event.source == "qq"
+                else _actor_id(event)
+            ),
             score=50,
-            reason=f"候选 {len(candidates)} 个，未自动建立用户路由",
+            reason=f"候选 {len (candidates )} 个，未自动建立用户路由",
         )
         return None
 
@@ -89,34 +102,34 @@ def match_user(
             kind="user",
             official_event_id=event_id if event.source == "qq" else other_id,
             napcat_event_id=other_id if event.source == "qq" else event_id,
-            official_key=official.sender_id,
-            napcat_key=napcat.sender_id,
+            official_key=_actor_id(official),
+            napcat_key=_actor_id(napcat),
             score=score,
             reason=reason if score < confirm_score else reason + "，自动确认关闭",
         )
         return None
 
     existing = store.user_alias(
-        official_bot_key=official.bot_key, openid=official.sender_id
+        official_bot_key=official.official_bot_key, platform_user_id=_actor_id(official)
     )
-    if existing and str(existing["qq_uin"]) != napcat.sender_id:
+    if existing and str(existing["qq_uin"]) != _actor_id(napcat):
         _ambiguous(
             kind="user",
             official_event_id=event_id if event.source == "qq" else other_id,
             napcat_event_id=other_id if event.source == "qq" else event_id,
-            official_key=official.sender_id,
-            napcat_key=napcat.sender_id,
+            official_key=_actor_id(official),
+            napcat_key=_actor_id(napcat),
             score=score,
-            reason=f"与已有用户路由冲突：{existing['qq_uin']} vs {napcat.sender_id}",
+            reason=f"与已有用户路由冲突：{existing ['qq_uin']} vs {_actor_id(napcat) }",
         )
         return None
 
     store.upsert_user_alias(
-        official_bot_key=official.bot_key,
-        openid=official.sender_id,
-        qq_uin=napcat.sender_id,
+        official_bot_key=official.official_bot_key,
+        platform_user_id=_actor_id(official),
+        qq_uin=_actor_id(napcat),
         scene=official.scene,
-        group_openid=official.chat_id if official.scene == "group" else "",
+        group_openid=official.delivery_target_id if official.scene == "group" else "",
         confidence=score,
         status="confirmed",
         evidence={
@@ -134,7 +147,7 @@ def match_user(
         napcat,
         score,
         reason,
-        f"{official.bot_key}:{official.sender_id}",
+        f"{official .official_bot_key }:{_actor_id(official) }",
     )
 
 
@@ -167,10 +180,10 @@ def match_group(
                 kind="group",
                 official_event_id=event_id if event.source == "qq" else other_id,
                 napcat_event_id=other_id if event.source == "qq" else event_id,
-                official_key=official_event.chat_id,
-                napcat_key=napcat_event.chat_id,
+                official_key=official_event.delivery_target_id,
+                napcat_key=napcat_event.delivery_target_id,
                 score=score,
-                reason=f"候选 {len(candidates)} 个，未自动建立群路由",
+                reason=f"候选 {len (candidates )} 个，未自动建立群路由",
             )
         return None
 
@@ -179,32 +192,33 @@ def match_group(
             kind="group",
             official_event_id=official_id,
             napcat_event_id=napcat_id,
-            official_key=official.chat_id,
-            napcat_key=napcat.chat_id,
+            official_key=official.delivery_target_id,
+            napcat_key=napcat.delivery_target_id,
             score=score,
             reason=reason if score < confirm_score else reason + "，自动确认关闭",
         )
         return None
 
     existing = store.group_alias(
-        official_bot_key=official.bot_key, group_openid=official.chat_id
+        official_bot_key=official.official_bot_key,
+        group_openid=official.delivery_target_id,
     )
-    if existing and str(existing["qq_group_id"]) != napcat.chat_id:
+    if existing and str(existing["qq_group_id"]) != napcat.delivery_target_id:
         _ambiguous(
             kind="group",
             official_event_id=official_id,
             napcat_event_id=napcat_id,
-            official_key=official.chat_id,
-            napcat_key=napcat.chat_id,
+            official_key=official.delivery_target_id,
+            napcat_key=napcat.delivery_target_id,
             score=score,
-            reason=f"与已有群路由冲突：{existing['qq_group_id']} vs {napcat.chat_id}",
+            reason=f"与已有群路由冲突：{existing ['qq_group_id']} vs {napcat .delivery_target_id }",
         )
         return None
 
     store.upsert_group_alias(
-        official_bot_key=official.bot_key,
-        group_openid=official.chat_id,
-        qq_group_id=napcat.chat_id,
+        official_bot_key=official.official_bot_key,
+        group_openid=official.delivery_target_id,
+        qq_group_id=napcat.delivery_target_id,
         confidence=score,
         status="confirmed",
         evidence={
@@ -222,5 +236,5 @@ def match_group(
         napcat,
         score,
         reason,
-        f"{official.bot_key}:{official.chat_id}",
+        f"{official .official_bot_key }:{official .delivery_target_id }",
     )

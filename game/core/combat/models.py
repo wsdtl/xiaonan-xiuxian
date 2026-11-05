@@ -701,7 +701,7 @@ class Fighter(RuntimeExtensions):
     side: int = 0
     owner_id: str = ""
     controller_id: str = ""
-    group_id: str = ""
+    combat_group_id: str = ""
     group_role: str = "主战者"
     #: 形态剩余行动：>0 时到点自动回「本相」，0 表示不自动回。
     form_remaining: int = 0
@@ -885,7 +885,7 @@ class EventFrame(RuntimeExtensions):
 class ActionIntent:
     actor_id: str
     action: str
-    target_id: str
+    target_combatant_id: str
     skill_key: str = ""
     cancelled: bool = False
 
@@ -913,7 +913,7 @@ class RuntimeCombatantSnapshot:
     skill_cursor: int = 0
     owner_id: str = ""
     controller_id: str = ""
-    group_id: str = ""
+    combat_group_id: str = ""
     group_role: str = "主战者"
     form: str = "本相"
     forms: Mapping[str, Mapping[str, Any]] = dataclasses.field(default_factory=dict)

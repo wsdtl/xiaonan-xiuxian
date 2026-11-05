@@ -6,7 +6,7 @@ from game.features.zhongzu import RaceEntry, RaceOverview, ZhongzuCopy
 from message import Action, DocumentMessage, M
 
 
-def _text(copy: ZhongzuCopy, section: str, key: str) -> str:
+def _display_text(copy: ZhongzuCopy, section: str, key: str) -> str:
     return copy.text[section][key]
 
 
@@ -18,14 +18,16 @@ def page(copy: ZhongzuCopy, overview: RaceOverview, index: int) -> DocumentMessa
     total_pages = len(overview.lineages)
     title = lineage.name
     if total_pages > 1:
-        title += " · " + _text(copy, "总览", "页码").format_map(
+        title += " · " + _display_text(copy, "总览", "页码").format_map(
             {"当前页": index, "总页数": total_pages}
         )
     builder.section(title, icon="game.role")
     if index == 1:
-        builder.line(_text(copy, "总览", "引言").format_map(
-            {"总数": overview.total, "页数": len(overview.lineages)}
-        ))
+        builder.line(
+            _display_text(copy, "总览", "引言").format_map(
+                {"总数": overview.total, "页数": len(overview.lineages)}
+            )
+        )
     races = tuple(lineage.races)
     column_width = max((len(race.name) for race in races), default=0)
     for start in range(0, len(races), 3):
@@ -33,25 +35,35 @@ def page(copy: ZhongzuCopy, overview: RaceOverview, index: int) -> DocumentMessa
         for slot, race in enumerate(races[start : start + 3]):
             if slot:
                 parts.append("　　")
-            parts.append(M.command(race.name, f"种族 {race.name}"))
+            parts.append(M.command(race.name, f"种族 {race .name }"))
             if column_width > len(race.name):
                 parts.append("　" * (column_width - len(race.name)))
             if race.tiers:
                 parts.append(" · " + "/".join(race.tiers))
         builder.line(*parts)
-    # 提示下放到 closing，正文不再重复“怎么查”。
-    builder = builder.closing(_text(copy, "总览", "提示"))
+        # 提示下放到 closing，正文不再重复“怎么查”。
+    builder = builder.closing(_display_text(copy, "总览", "提示"))
     total = len(overview.lineages)
     actions: list[Action] = []
     if index > 1:
         actions.append(
-            Action("zhongzu.previous", "上一页", f"种族 {index - 1}",
-                   behavior="callback", style="secondary")
+            Action(
+                "zhongzu.previous",
+                "上一页",
+                f"种族 {index -1 }",
+                behavior="callback",
+                style="secondary",
+            )
         )
     if index < total:
         actions.append(
-            Action("zhongzu.next", "下一页", f"种族 {index + 1}",
-                   behavior="callback", style="secondary")
+            Action(
+                "zhongzu.next",
+                "下一页",
+                f"种族 {index +1 }",
+                behavior="callback",
+                style="secondary",
+            )
         )
     if actions:
         builder.actions(actions)
@@ -64,13 +76,14 @@ def detail(copy: ZhongzuCopy, race: RaceEntry, baike_url: str = "") -> DocumentM
     builder = M.document()
     # 卡面不印编号；标题就是族名。
     builder.section(
-        _text(copy, "详情", "标题").format_map({"种族": race.name}),
+        _display_text(copy, "详情", "标题").format_map({"种族": race.name}),
         icon="game.role",
     )
     if race.tiers:
-        builder.field(_text(copy, "详情", "档次"), "/".join(race.tiers))
+        builder.field(_display_text(copy, "详情", "档次"), "/".join(race.tiers))
     builder.field(
-        _text(copy, "详情", "寿元"), M.text(f"×{race.lifespan:g}", tone="emphasis")
+        _display_text(copy, "详情", "寿元"),
+        M.text(f"×{race .lifespan :g}", tone="emphasis"),
     )
     _append_baike(builder, baike_url, race.number)
     return builder.build()
@@ -81,7 +94,7 @@ def _append_baike(builder, base_url: str, number: str) -> None:
 
     if not base_url or not number:
         return
-    url = f"{base_url}?q={number}"
+    url = f"{base_url }?q={number }"
     builder.action(Action("baike.open", "打开百科", url, behavior="link"))
 
 
@@ -90,8 +103,8 @@ def missing(copy: ZhongzuCopy, query: str) -> DocumentMessage:
 
     return (
         M.document()
-        .section(_text(copy, "错误", "未找到标题"), icon="game.pin_doc")
-        .line(_text(copy, "错误", "未找到"))
+        .section(_display_text(copy, "错误", "未找到标题"), icon="game.pin_doc")
+        .line(_display_text(copy, "错误", "未找到"))
         .build()
     )
 
@@ -101,10 +114,14 @@ def invalid_page(copy: ZhongzuCopy, overview: RaceOverview) -> DocumentMessage:
 
     return (
         M.document()
-        .section(_text(copy, "总览", "标题"), icon="game.pin_doc")
-        .line(M.status("页码有误", tone="warning"), " ", _text(copy, "错误", "页码有误").format_map(
-            {"总页数": len(overview.lineages)}
-        ))
+        .section(_display_text(copy, "总览", "标题"), icon="game.pin_doc")
+        .line(
+            M.status("页码有误", tone="warning"),
+            " ",
+            _display_text(copy, "错误", "页码有误").format_map(
+                {"总页数": len(overview.lineages)}
+            ),
+        )
         .build()
     )
 

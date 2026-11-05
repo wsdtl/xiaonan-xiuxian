@@ -48,7 +48,7 @@ async def create_character(
                 game_user_id,
                 message_context.request_id,
                 message,
-                default_name=message_context.sender_name,
+                default_name=message_context.sender_nickname,
             )
         )
     except CreateCharacterFormatError:

@@ -170,8 +170,8 @@ async def gift_weapon(
         if len(parts) != 2:
             raise CharacterStateError("写法：赠送武器 目标姓名 武器uid或编号")
         target_name, token = parts
-        target_id = await character.find_by_name(target_name)
-        if target_id is None:
+        target_game_user_id = await character.find_by_name(target_name)
+        if target_game_user_id is None:
             raise CharacterStateError(f"找不到玩家：{target_name }")
         instances = await character.weapon_instances(game_user_id)
         matches = [
@@ -189,7 +189,7 @@ async def gift_weapon(
         chosen = matches[0]
         uid = str(chosen.get("唯一编号") or "")
         left, right = await character.plan_weapon_transfer(
-            game_user_id, target_id, weapon_uid=uid
+            game_user_id, target_game_user_id, weapon_uid=uid
         )
         await services.core.database.commit(
             TransactionCommand(
@@ -197,7 +197,7 @@ async def gift_weapon(
                 message_context.request_id,
                 "赠送武器",
                 (left, right),
-                {"目标": target_id, "武器": uid, "编号": chosen.get("编号")},
+                {"目标": target_game_user_id, "武器": uid, "编号": chosen.get("编号")},
             )
         )
         builder = M.document().section("武器", icon="game.dagger")

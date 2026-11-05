@@ -152,19 +152,19 @@ class ExplorationService:
         if not self._innate_treasure.status().initialized:
             raise RuntimeError("先天灵宝核心必须先于探险核心启动")
         rules = self._data.dataset("玩法规则").get("探险")
-        self._rules = _mapping(rules, "玩法/探险/规则/探险.json")
-        seconds = _positive_int(self._rules.get("每场秒数"), "探险.每场秒数")
-        maximum = _positive_int(self._rules.get("最多场数"), "探险.最多场数")
-        duration = _positive_int(self._rules.get("持续秒数"), "探险.持续秒数")
+        self._rules = _require_mapping(rules, "玩法/探险/规则/探险.json")
+        seconds = _require_positive_int(self._rules.get("每场秒数"), "探险.每场秒数")
+        maximum = _require_positive_int(self._rules.get("最多场数"), "探险.最多场数")
+        duration = _require_positive_int(self._rules.get("持续秒数"), "探险.持续秒数")
         if seconds * maximum != duration:
             raise JsonDataError("探险持续秒数必须等于每场秒数乘最多场数")
-        self._maximum_participants = _positive_int(
+        self._maximum_participants = _require_positive_int(
             self._rules.get("参与用户上限"), "探险.参与用户上限"
         )
-        self._state_id = _text(self._rules.get("行为状态"), "探险.行为状态")
+        self._state_id = _require_text(self._rules.get("行为状态"), "探险.行为状态")
         if self._player_state.state_type(self._state_id) != "行为":
             raise JsonDataError("探险.行为状态必须引用行为状态")
-        _positive_int(self._rules.get("战斗行动上限"), "探险.战斗行动上限")
+        _require_positive_int(self._rules.get("战斗行动上限"), "探险.战斗行动上限")
         # 同行道侣按「并肩」进正式参战名单，且允许没有道侣（「可无」）。声明写在数据里，
         # 判定在编组处；这里把它读死，免得数据说一套、实现做另一套。
         # 注意数据装载后已被冻结（数组是元组、对象是只读映射），要按结构比而不是按字面比。
@@ -326,7 +326,7 @@ class ExplorationService:
                 )
             player = replace(
                 player,
-                group_id=f"玩家编组:{game_user_id }",
+                combat_group_id=f"玩家编组:{game_user_id }",
                 group_role="主战者",
                 prepared_statuses=(
                     *player.prepared_statuses,
@@ -367,7 +367,7 @@ class ExplorationService:
                     )
                 companion = replace(
                     companion,
-                    group_id=f"玩家编组:{game_user_id }",
+                    combat_group_id=f"玩家编组:{game_user_id }",
                     group_role="主战者",
                     prepared_statuses=(
                         *companion.prepared_statuses,
@@ -384,7 +384,7 @@ class ExplorationService:
         initial_unit_count = len(combatants)
         ally_groups = tuple(
             CombatGroupSpec(
-                group_id=f"玩家编组:{game_user_id }",
+                combat_group_id=f"玩家编组:{game_user_id }",
                 member_ids=tuple(player_group_members[game_user_id]),
                 primary_ids=tuple(player_group_members[game_user_id]),
             )
@@ -482,7 +482,7 @@ class ExplorationService:
             enemies = tuple(item for group in enemy_groups for item in group.combatants)
             enemy_group_specs = tuple(
                 CombatGroupSpec(
-                    group_id=group.group_id,
+                    combat_group_id=group.combat_group_id,
                     member_ids=tuple(item.combatant.id for item in group.combatants),
                     primary_ids=group.primary_ids,
                 )
@@ -811,7 +811,7 @@ class ExplorationService:
         current = _utc(now)
         started = _parse_time(session.get("开始时间"), "探险.开始时间")
         ends = _parse_time(session.get("结束时间"), "探险.结束时间")
-        seconds = _positive_int(session.get("每场秒数"), "探险.每场秒数")
+        seconds = _require_positive_int(session.get("每场秒数"), "探险.每场秒数")
         total = _nonnegative_int(session.get("场数"), "探险.场数")
         elapsed = max(0, int((current - started).total_seconds()))
         unlocked = min(total, elapsed // seconds)
@@ -833,11 +833,13 @@ class ExplorationService:
             surviving_users = sum(1 for value in alive_roles if not value.get("道侣"))
             surviving_companions = sum(1 for value in alive_roles if value.get("道侣"))
         else:
-            surviving_users = len(_texts(session.get("参与用户"), "探险.参与用户"))
+            surviving_users = len(
+                _require_texts(session.get("参与用户"), "探险.参与用户")
+            )
             surviving_companions = companion_count
         return ExplorationProgress(
             session_id=session_id,
-            location_name=_text(session.get("地点"), "探险.地点"),
+            location_name=_require_text(session.get("地点"), "探险.地点"),
             unlocked_battles=unlocked,
             total_battles=total,
             remaining_seconds=max(0, math.ceil((ends - current).total_seconds())),
@@ -876,7 +878,9 @@ class ExplorationService:
                 activity_type="探险",
                 activity_id=session_id,
                 owner_id=owner,
-                participant_user_ids=_texts(session.get("参与用户"), "探险.参与用户"),
+                participant_user_ids=_require_texts(
+                    session.get("参与用户"), "探险.参与用户"
+                ),
                 settlement_user_ids=(owner,),
                 phase="settled" if settlement is not None else "running",
                 started_at=_parse_time(session.get("开始时间"), "探险.开始时间"),
@@ -919,12 +923,12 @@ class ExplorationService:
             raise ExplorationLeaderRequiredError("本次探险由领队统一结算")
         settled_at = _utc(now)
         ends_at = _parse_time(session.get("结束时间"), "探险.结束时间")
-        participants = _texts(session.get("参与用户"), "探险.参与用户")
+        participants = _require_texts(session.get("参与用户"), "探险.参与用户")
         if settled_at < ends_at:
             return await self._settle_early(
                 owner, session_id, session, participants, settled_at, request_id
             )
-        user_values = _mapping(session.get("用户结果"), "探险.用户结果")
+        user_values = _require_mapping(session.get("用户结果"), "探险.用户结果")
         (
             result_operations,
             reward_operations,
@@ -969,7 +973,7 @@ class ExplorationService:
         started = _parse_time(session.get("开始时间"), "探险.开始时间")
         ends = _parse_time(session.get("结束时间"), "探险.结束时间")
         total = _nonnegative_int(session.get("场数"), "探险.场数")
-        seconds = _positive_int(session.get("每场秒数"), "探险.每场秒数")
+        seconds = _require_positive_int(session.get("每场秒数"), "探险.每场秒数")
         if now >= ends:
             return total
         elapsed = max(0, int((now - started).total_seconds()))
@@ -997,11 +1001,13 @@ class ExplorationService:
             game_user_id: {} for game_user_id in participants
         }
         for battle in battles:
-            detail = _mapping(battle.get("用户明细") or {}, "战斗.用户明细")
+            detail = _require_mapping(battle.get("用户明细") or {}, "战斗.用户明细")
             for game_user_id in participants:
-                per = _mapping(detail.get(game_user_id) or {}, "战斗.用户明细[用户]")
+                per = _require_mapping(
+                    detail.get(game_user_id) or {}, "战斗.用户明细[用户]"
+                )
                 stones[game_user_id] += _nonnegative_int(per.get("灵石"), "明细.灵石")
-                for key, quantity in _mapping(
+                for key, quantity in _require_mapping(
                     per.get("掉落") or {}, "明细.掉落"
                 ).items():
                     ref = parse_item_ref(str(key))
@@ -1011,20 +1017,20 @@ class ExplorationService:
                         quantity
                     )
                 weapons[game_user_id].extend(
-                    _mapping(row, "明细.武器[]")
-                    for row in _sequence(
+                    _require_mapping(row, "明细.武器[]")
+                    for row in _require_sequence(
                         per.get("武器") or (),
                         "明细.武器",
                         allow_empty=True,
                     )
                 )
-                for key, quantity in _mapping(
+                for key, quantity in _require_mapping(
                     per.get("消耗") or {}, "明细.消耗"
                 ).items():
                     stacks[game_user_id][str(key)] = stacks[game_user_id].get(
                         str(key), 0
                     ) + int(quantity)
-                snapshot = _mapping(per.get("状态快照") or {}, "明细.状态快照")
+                snapshot = _require_mapping(per.get("状态快照") or {}, "明细.状态快照")
                 if snapshot:
                     # 快照本身就是「累计到这一场为止」的，取最后一场的就是前缀的终局。
                     characters[game_user_id] = {
@@ -1034,7 +1040,7 @@ class ExplorationService:
                     }
         raw: dict[str, dict[str, object]] = {}
         for game_user_id in participants:
-            template = _mapping(base.get(game_user_id) or {}, "用户结果[用户]")
+            template = _require_mapping(base.get(game_user_id) or {}, "用户结果[用户]")
             raw[game_user_id] = {
                 "用户编号": game_user_id,
                 "人物": str(template.get("人物") or ""),
@@ -1073,7 +1079,7 @@ class ExplorationService:
             values = self._prefix_results(
                 battles,
                 participants,
-                _mapping(session.get("用户结果") or {}, "探险.用户结果"),
+                _require_mapping(session.get("用户结果") or {}, "探险.用户结果"),
             )
             result, reward, _released, summaries = (
                 await self._plan_participant_settlements(
@@ -1154,19 +1160,23 @@ class ExplorationService:
         release_operations: list[StateMutation] = []
         summaries: list[dict[str, object]] = []
         for participant in participants:
-            value = _mapping(user_values.get(participant), f"用户结果.{participant }")
-            characters = _sequence(value.get("角色"), f"用户结果.{participant }.角色")
+            value = _require_mapping(
+                user_values.get(participant), f"用户结果.{participant }"
+            )
+            characters = _require_sequence(
+                value.get("角色"), f"用户结果.{participant }.角色"
+            )
             player = next(
-                _mapping(raw, "角色")
+                _require_mapping(raw, "角色")
                 for raw in characters
-                if not bool(_mapping(raw, "角色").get("道侣"))
+                if not bool(_require_mapping(raw, "角色").get("道侣"))
             )
             player_plan = await self._character.plan_battle_delta(
                 participant,
-                health_delta=_number(player.get("血气"), "人物.血气")
-                - _number(player.get("初始血气"), "人物.初始血气"),
-                spirit_delta=_number(player.get("精神"), "人物.精神")
-                - _number(player.get("初始精神"), "人物.初始精神"),
+                health_delta=_require_number(player.get("血气"), "人物.血气")
+                - _require_number(player.get("初始血气"), "人物.初始血气"),
+                spirit_delta=_require_number(player.get("精神"), "人物.精神")
+                - _require_number(player.get("初始精神"), "人物.初始精神"),
                 spirit_stones_delta=_nonnegative_int(value.get("灵石"), "用户.灵石"),
                 weapon_experience=_nonnegative_int(
                     player.get("武器经验"), "人物.武器经验"
@@ -1174,9 +1184,9 @@ class ExplorationService:
             )
             result_operations.extend(player_plan.operations)
             player_injury = self._injury.restore(
-                _mapping(player.get("伤势"), "人物.伤势"),
+                _require_mapping(player.get("伤势"), "人物.伤势"),
                 game_user_id=participant,
-                subject_key=_text(player.get("主体"), "人物.伤势主体"),
+                subject_key=_require_text(player.get("主体"), "人物.伤势主体"),
                 version=_nonnegative_int(player.get("伤势版本"), "人物.伤势版本"),
             )
             if player_injury.entries or player_injury.version:
@@ -1185,28 +1195,28 @@ class ExplorationService:
                 )
             companion = next(
                 (
-                    _mapping(raw, "角色")
+                    _require_mapping(raw, "角色")
                     for raw in characters
-                    if bool(_mapping(raw, "角色").get("道侣"))
+                    if bool(_require_mapping(raw, "角色").get("道侣"))
                 ),
                 None,
             )
             if companion is not None:
                 companion_plan = await self._companion.plan_battle_delta(
                     participant,
-                    health_delta=_number(companion.get("血气"), "道侣.血气")
-                    - _number(companion.get("初始血气"), "道侣.初始血气"),
-                    spirit_delta=_number(companion.get("精神"), "道侣.精神")
-                    - _number(companion.get("初始精神"), "道侣.初始精神"),
+                    health_delta=_require_number(companion.get("血气"), "道侣.血气")
+                    - _require_number(companion.get("初始血气"), "道侣.初始血气"),
+                    spirit_delta=_require_number(companion.get("精神"), "道侣.精神")
+                    - _require_number(companion.get("初始精神"), "道侣.初始精神"),
                     weapon_experience=_nonnegative_int(
                         companion.get("武器经验"), "道侣.武器经验"
                     ),
                 )
                 result_operations.append(companion_plan.operation)
                 companion_injury = self._injury.restore(
-                    _mapping(companion.get("伤势"), "道侣.伤势"),
+                    _require_mapping(companion.get("伤势"), "道侣.伤势"),
                     game_user_id=participant,
-                    subject_key=_text(companion.get("主体"), "道侣.伤势主体"),
+                    subject_key=_require_text(companion.get("主体"), "道侣.伤势主体"),
                     version=_nonnegative_int(
                         companion.get("伤势版本"), "道侣.伤势版本"
                     ),
@@ -1217,13 +1227,13 @@ class ExplorationService:
                     )
             drops = tuple(
                 InventoryAdjustment(
-                    _text(raw.get("编号"), "掉落.编号"),
-                    _text(raw.get("品级"), "掉落.品级"),
-                    _positive_int(raw.get("数量"), "掉落.数量"),
+                    _require_text(raw.get("编号"), "掉落.编号"),
+                    _require_text(raw.get("品级"), "掉落.品级"),
+                    _require_positive_int(raw.get("数量"), "掉落.数量"),
                 )
                 for raw in (
-                    _mapping(item, "掉落[]")
-                    for item in _sequence(
+                    _require_mapping(item, "掉落[]")
+                    for item in _require_sequence(
                         value.get("掉落"), "用户.掉落", allow_empty=True
                     )
                 )
@@ -1236,13 +1246,13 @@ class ExplorationService:
                 )
             weapon_rows = tuple(
                 (
-                    _text(row.get("编号"), "武器.编号"),
-                    _text(row.get("器阶"), "武器.器阶"),
-                    _positive_int(row.get("等级"), "武器.等级"),
+                    _require_text(row.get("编号"), "武器.编号"),
+                    _require_text(row.get("器阶"), "武器.器阶"),
+                    _require_positive_int(row.get("等级"), "武器.等级"),
                 )
                 for row in (
-                    _mapping(item, "用户.武器[]")
-                    for item in _sequence(
+                    _require_mapping(item, "用户.武器[]")
+                    for item in _require_sequence(
                         value.get("武器"), "用户.武器", allow_empty=True
                     )
                 )
@@ -1265,21 +1275,21 @@ class ExplorationService:
         latest = await self._database.get(StateAddress(owner, LATEST_STATE, LATEST_KEY))
         if latest is None:
             return None
-        value = _mapping(latest.value, "最近探险")
-        if _text(value.get("发起者"), "最近探险.发起者") != owner:
+        value = _require_mapping(latest.value, "最近探险")
+        if _require_text(value.get("发起者"), "最近探险.发起者") != owner:
             return None
-        session_id = _text(value.get("探险编号"), "最近探险.探险编号")
+        session_id = _require_text(value.get("探险编号"), "最近探险.探险编号")
         session = await self._database.get(
             StateAddress(owner, SESSION_STATE, session_id)
         )
         if session is None or session.value.get("开始请求") != request_id:
             return None
         raw = session.value
-        participants = _texts(raw.get("参与用户"), "探险.参与用户")
-        units = _positive_int(raw.get("初始正式单位数"), "初始正式单位数")
+        participants = _require_texts(raw.get("参与用户"), "探险.参与用户")
+        units = _require_positive_int(raw.get("初始正式单位数"), "初始正式单位数")
         return ExplorationStarted(
             session_id,
-            _text(raw.get("地点"), "探险.地点"),
+            _require_text(raw.get("地点"), "探险.地点"),
             len(participants),
             units,
             _nonnegative_int(raw.get("场数"), "探险.场数"),
@@ -1330,10 +1340,10 @@ class ExplorationService:
         )
         if snapshot is None:
             raise ExplorationStateError("当前没有可查看的探险")
-        value = _mapping(snapshot.value, "最近探险")
+        value = _require_mapping(snapshot.value, "最近探险")
         return (
-            _text(value.get("发起者"), "最近探险.发起者"),
-            _text(value.get("探险编号"), "最近探险.探险编号"),
+            _require_text(value.get("发起者"), "最近探险.发起者"),
+            _require_text(value.get("探险编号"), "最近探险.探险编号"),
         )
 
     async def _battles(
@@ -1357,9 +1367,9 @@ class ExplorationService:
         replayed: bool,
     ) -> ExplorationSettlement:
         users = tuple(
-            _user_summary(_mapping(raw, "结算.用户结果[]"))
+            _user_summary(_require_mapping(raw, "结算.用户结果[]"))
             # 提前结束没有战果，用户结果就是空表——这里必须允许空。
-            for raw in _sequence(
+            for raw in _require_sequence(
                 value.get("用户结果"), "结算.用户结果", allow_empty=True
             )
         )
@@ -1370,7 +1380,7 @@ class ExplorationService:
         # 一律按关键字传：字段一多，位置参数错位是静默的（我这一版就把 early 与总场数传反了）。
         return ExplorationSettlement(
             session_id=session_id,
-            location_name=_text(value.get("地点"), "结算.地点"),
+            location_name=_require_text(value.get("地点"), "结算.地点"),
             battle_count=battle_count,
             defeated_enemies=_nonnegative_int(value.get("战败敌人"), "结算.战败敌人"),
             participant_count=len(users),
@@ -1389,8 +1399,8 @@ class ExplorationService:
                 ()
                 if value.get("战报编号") is None
                 else tuple(
-                    _text(raw, "结算.战报编号[]")
-                    for raw in _sequence(
+                    _require_text(raw, "结算.战报编号[]")
+                    for raw in _require_sequence(
                         value.get("战报编号"), "结算.战报编号", allow_empty=True
                     )
                 )
@@ -1524,7 +1534,7 @@ def _party_groups(
         primaries = tuple(value for value in group.primary_ids if value in party_ids)
         party_groups.append(
             CombatGroupSpec(
-                group_id=group.group_id,
+                combat_group_id=group.combat_group_id,
                 member_ids=members,
                 primary_ids=primaries or members,
             )
@@ -1550,7 +1560,7 @@ def _battle_value(
         "敌人数": formal_enemy_count,
         "敌方编组": [
             {
-                "编号": group.group_id,
+                "编号": group.combat_group_id,
                 "成员": list(group.member_ids),
                 "主战者": list(group.primary_ids),
             }
@@ -1580,7 +1590,7 @@ def _battle_value(
                 "事件标签": list(event.tags),
                 "能力": event.ability,
                 "来源编号": event.source_id,
-                "目标编号": event.target_id,
+                "目标编号": event.target_combatant_id,
             }
             for event in result.events
         ],
@@ -1606,7 +1616,7 @@ def _combatant_result(value: CombatantResult) -> dict[str, object]:
     return {
         "编号": value.id,
         "名称": value.name,
-        "编组": value.group_id,
+        "编组": value.combat_group_id,
         "编组身份": value.group_role,
         "血气": value.health,
         "精神": value.spirit,
@@ -1669,10 +1679,10 @@ def _apply_treasure_reward(
     snapshot_value = raw.get("灵宝快照")
     if snapshot_value is None:
         return
-    snapshot = _mapping(snapshot_value, "探险.灵宝快照")
-    node = _text(snapshot.get("节点"), "探险.灵宝快照.节点")
-    ability = _text(snapshot.get("能力"), "探险.灵宝快照.能力")
-    values = _mapping(snapshot.get("数值"), "探险.灵宝快照.数值")
+    snapshot = _require_mapping(snapshot_value, "探险.灵宝快照")
+    node = _require_text(snapshot.get("节点"), "探险.灵宝快照.节点")
+    ability = _require_text(snapshot.get("能力"), "探险.灵宝快照.能力")
+    values = _require_mapping(snapshot.get("数值"), "探险.灵宝快照.数值")
     summary = ""
     drops = raw.get("掉落")
     if not isinstance(drops, Counter):
@@ -1719,9 +1729,9 @@ def _apply_treasure_reward(
         summary = f"自动恢复丹恢复量提高{float (values ['比例']):.0%}"
     if summary:
         raw["先天灵宝"] = {
-            "编号": _text(snapshot.get("编号"), "探险.灵宝快照.编号"),
-            "名称": _text(snapshot.get("名称"), "探险.灵宝快照.名称"),
-            "权柄": _text(snapshot.get("权柄"), "探险.灵宝快照.权柄"),
+            "编号": _require_text(snapshot.get("编号"), "探险.灵宝快照.编号"),
+            "名称": _require_text(snapshot.get("名称"), "探险.灵宝快照.名称"),
+            "权柄": _require_text(snapshot.get("权柄"), "探险.灵宝快照.权柄"),
             "结果": summary,
         }
 
@@ -1776,85 +1786,91 @@ def _drop_rows(values: Mapping[tuple[str, str], int]) -> list[dict[str, object]]
 def _user_summary(value: Mapping[str, object]) -> ExplorationUserSummary:
     characters = tuple(
         ExplorationCharacterSummary(
-            _text(raw.get("名称"), "角色.名称"),
+            _require_text(raw.get("名称"), "角色.名称"),
             bool(raw.get("道侣")),
-            float(_number(raw.get("血气"), "角色.血气")),
-            float(_number(raw.get("精神"), "角色.精神")),
-            float(_number(raw.get("神魂", 0), "角色.神魂")),
+            float(_require_number(raw.get("血气"), "角色.血气")),
+            float(_require_number(raw.get("精神"), "角色.精神")),
+            float(_require_number(raw.get("神魂", 0), "角色.神魂")),
             bool(raw.get("存活")),
             _nonnegative_int(raw.get("武器经验"), "角色.武器经验"),
             tuple(
                 (
-                    _text(change.get("名称"), "角色.伤势变化.名称"),
+                    _require_text(change.get("名称"), "角色.伤势变化.名称"),
                     _nonnegative_int(change.get("原层数"), "角色.伤势变化.原层数"),
                     _nonnegative_int(change.get("现层数"), "角色.伤势变化.现层数"),
                 )
                 for change in (
-                    _mapping(item, "角色.伤势变化[]")
-                    for item in _sequence(
+                    _require_mapping(item, "角色.伤势变化[]")
+                    for item in _require_sequence(
                         raw.get("伤势变化", ()), "角色.伤势变化", allow_empty=True
                     )
                 )
             ),
             tuple(
                 (
-                    _text(injury.get("名称"), "角色.剩余伤势.名称"),
-                    _positive_int(injury.get("层数"), "角色.剩余伤势.层数"),
+                    _require_text(injury.get("名称"), "角色.剩余伤势.名称"),
+                    _require_positive_int(injury.get("层数"), "角色.剩余伤势.层数"),
                 )
                 for injury in (
-                    _mapping(item, "角色.剩余伤势[]")
-                    for item in _sequence(
+                    _require_mapping(item, "角色.剩余伤势[]")
+                    for item in _require_sequence(
                         raw.get("剩余伤势", ()), "角色.剩余伤势", allow_empty=True
                     )
                 )
             ),
-            health_max=float(_number(raw.get("血气上限", 0), "角色.血气上限")),
-            spirit_max=float(_number(raw.get("精神上限", 0), "角色.精神上限")),
-            soul_max=float(_number(raw.get("神魂上限", 0), "角色.神魂上限")),
+            health_max=float(_require_number(raw.get("血气上限", 0), "角色.血气上限")),
+            spirit_max=float(_require_number(raw.get("精神上限", 0), "角色.精神上限")),
+            soul_max=float(_require_number(raw.get("神魂上限", 0), "角色.神魂上限")),
         )
         for raw in (
-            _mapping(item, "角色[]")
-            for item in _sequence(value.get("角色"), "用户.角色")
+            _require_mapping(item, "角色[]")
+            for item in _require_sequence(value.get("角色"), "用户.角色")
         )
     )
     return ExplorationUserSummary(
-        _text(value.get("用户编号"), "用户.用户编号"),
-        _text(value.get("人物"), "用户.人物"),
+        _require_text(value.get("用户编号"), "用户.用户编号"),
+        _require_text(value.get("人物"), "用户.人物"),
         characters,
         tuple(
             _item_tuple(item)
-            for item in _sequence(value.get("消耗"), "用户.消耗", allow_empty=True)
+            for item in _require_sequence(
+                value.get("消耗"), "用户.消耗", allow_empty=True
+            )
         ),
         tuple(
             _item_tuple(item)
-            for item in _sequence(value.get("掉落"), "用户.掉落", allow_empty=True)
+            for item in _require_sequence(
+                value.get("掉落"), "用户.掉落", allow_empty=True
+            )
         ),
         _nonnegative_int(value.get("灵石"), "用户.灵石"),
         _payload_activation(value.get("先天灵宝")),
         tuple(
             (
-                _text(row.get("编号"), "武器.编号"),
-                _text(row.get("器阶"), "武器.器阶"),
-                _positive_int(row.get("等级"), "武器.等级"),
+                _require_text(row.get("编号"), "武器.编号"),
+                _require_text(row.get("器阶"), "武器.器阶"),
+                _require_positive_int(row.get("等级"), "武器.等级"),
             )
             for row in (
-                _mapping(item, "用户.武器[]")
-                for item in _sequence(value.get("武器"), "用户.武器", allow_empty=True)
+                _require_mapping(item, "用户.武器[]")
+                for item in _require_sequence(
+                    value.get("武器"), "用户.武器", allow_empty=True
+                )
             )
         ),
     )
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    return activation_from_payload(value, "探险结算", _mapping, _text)
+    return activation_from_payload(value, "探险结算", _require_mapping, _require_text)
 
 
 def _item_tuple(value: object) -> tuple[str, str, int]:
-    raw = _mapping(value, "基础物品")
+    raw = _require_mapping(value, "基础物品")
     return (
-        _text(raw.get("编号"), "物品.编号"),
-        _text(raw.get("品级"), "物品.品级"),
-        _positive_int(raw.get("数量"), "物品.数量"),
+        _require_text(raw.get("编号"), "物品.编号"),
+        _require_text(raw.get("品级"), "物品.品级"),
+        _require_positive_int(raw.get("数量"), "物品.数量"),
     )
 
 
@@ -1877,24 +1893,26 @@ def _utc(value: datetime | None) -> datetime:
 
 
 def _parse_time(value: object, label: str) -> datetime:
-    return parse_time(value, label, _text, ExplorationStateError)
+    return parse_time(value, label, _require_text, ExplorationStateError)
 
 
-def _mapping(value: object, label: str) -> Mapping[str, object]:
+def _require_mapping(value: object, label: str) -> Mapping[str, object]:
     return require_mapping(value, label, error=ExplorationStateError)
 
 
-def _sequence(
+def _require_sequence(
     value: object, label: str, *, allow_empty: bool = False
 ) -> tuple[object, ...]:
     return sequence(value, label, ExplorationStateError, allow_empty=allow_empty)
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(item, f"{label }[]") for item in _sequence(value, label))
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
+    return tuple(
+        _require_text(item, f"{label }[]") for item in _require_sequence(value, label)
+    )
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return strict_text(value, label, error=ExplorationStateError)
 
 
@@ -1903,7 +1921,7 @@ def _user_id(value: object) -> str:
     return nonempty_text(value, "user_id", error=ValueError)
 
 
-def _positive_int(value: object, label: str) -> int:
+def _require_positive_int(value: object, label: str) -> int:
     return positive_int(value, label, error=ExplorationStateError)
 
 
@@ -1911,7 +1929,7 @@ def _nonnegative_int(value: object, label: str) -> int:
     return nonnegative_int(value, label, error=ExplorationStateError)
 
 
-def _number(value: object, label: str) -> int | float:
+def _require_number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ExplorationStateError(f"{label }必须是数值")
     return value

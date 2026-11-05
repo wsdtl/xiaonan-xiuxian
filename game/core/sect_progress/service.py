@@ -66,7 +66,7 @@ class SectProgressService:
 
     async def snapshot(self, sect_id: str) -> SectProgressSnapshot:
         self._require()
-        normalized = _text(sect_id, "sect_id")
+        normalized = _require_text(sect_id, "sect_id")
         members = await self._sect.members(normalized)
         total = sum(
             contribution
@@ -133,7 +133,7 @@ def _multipliers(value: object, maximum: int, label: str) -> tuple[float, ...]:
     return result
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return nonempty_text(value, label, error=SectProgressError)
 
 

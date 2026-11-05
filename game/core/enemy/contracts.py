@@ -42,7 +42,7 @@ class EnemyInstance:
 class EnemyGroup:
     """一次独立抽取的敌方编组。"""
 
-    group_id: str
+    combat_group_id: str
     combatants: tuple[EnemyInstance, ...]
     primary_ids: tuple[str, ...]
 

@@ -6,6 +6,7 @@
 
 边界：本模块只做表结构、SQL 与过期清理，不解释生育规则、不校验性别与地点。
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -28,7 +29,7 @@ class BirthRequestRow:
     request_id: str
     asker_id: str
     asker_name: str
-    target_id: str
+    target_game_user_id: str
     target_name: str
     created_at: str
     created_at_timestamp: float
@@ -48,13 +49,12 @@ class BirthRequestStore:
     def initialize(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
-            connection.executescript(
-                """
+            connection.executescript("""
                 CREATE TABLE IF NOT EXISTS log_birth_requests (
                     request_id TEXT PRIMARY KEY,
                     asker_id TEXT NOT NULL,
                     asker_name TEXT NOT NULL,
-                    target_id TEXT NOT NULL,
+                    target_game_user_id TEXT NOT NULL,
                     target_name TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     created_at_timestamp REAL NOT NULL,
@@ -63,13 +63,21 @@ class BirthRequestStore:
                     result_code TEXT NOT NULL DEFAULT ''
                 );
                 CREATE INDEX IF NOT EXISTS ix_log_birth_requests_target
-                ON log_birth_requests(target_id, status);
+                ON log_birth_requests(target_game_user_id, status);
                 CREATE INDEX IF NOT EXISTS ix_log_birth_requests_asker
                 ON log_birth_requests(asker_id, status);
                 CREATE INDEX IF NOT EXISTS ix_log_birth_requests_expires
                 ON log_birth_requests(expires_at);
-                """
-            )
+                """)
+            columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(log_birth_requests)")
+            }
+            if "target_id" in columns and "target_game_user_id" not in columns:
+                connection.execute(
+                    "ALTER TABLE log_birth_requests "
+                    "RENAME COLUMN target_id TO target_game_user_id"
+                )
 
     def create(
         self,
@@ -77,7 +85,7 @@ class BirthRequestStore:
         request_id: str,
         asker_id: str,
         asker_name: str,
-        target_id: str,
+        target_game_user_id: str,
         target_name: str,
         seconds: int,
         now: float | None = None,
@@ -93,14 +101,14 @@ class BirthRequestStore:
         with self._lock, self._connect() as connection:
             connection.execute(
                 "INSERT INTO log_birth_requests ("
-                "request_id, asker_id, asker_name, target_id, target_name,"
+                "request_id, asker_id, asker_name, target_game_user_id, target_name,"
                 "created_at, created_at_timestamp, expires_at, status, result_code"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     identifier,
                     str(asker_id),
                     str(asker_name),
-                    str(target_id),
+                    str(target_game_user_id),
                     str(target_name),
                     created_at,
                     stamp,
@@ -124,24 +132,30 @@ class BirthRequestStore:
         with self._lock, self._connect() as connection:
             return self._row(connection, identifier)
 
-    def open_for(self, target_id: str, *, now: float | None = None) -> list[BirthRequestRow]:
+    def open_for(
+        self, target_game_user_id: str, *, now: float | None = None
+    ) -> list[BirthRequestRow]:
         """发给某人的、仍待回应且未过期的请求，最新的在前。"""
 
         stamp = float(time.time() if now is None else now)
         with self._lock, self._connect() as connection:
             rows = connection.execute(
                 "SELECT * FROM log_birth_requests "
-                "WHERE target_id = ? AND status = ? AND expires_at > ? "
+                "WHERE target_game_user_id = ? AND status = ? AND expires_at > ? "
                 "ORDER BY created_at_timestamp DESC",
-                (str(target_id), PENDING, stamp),
+                (str(target_game_user_id), PENDING, stamp),
             ).fetchall()
         return [_convert(row) for row in rows]
 
-    def latest_open_for(self, target_id: str, *, now: float | None = None) -> BirthRequestRow | None:
-        rows = self.open_for(target_id, now=now)
+    def latest_open_for(
+        self, target_game_user_id: str, *, now: float | None = None
+    ) -> BirthRequestRow | None:
+        rows = self.open_for(target_game_user_id, now=now)
         return rows[0] if rows else None
 
-    def open_from(self, asker_id: str, *, now: float | None = None) -> BirthRequestRow | None:
+    def open_from(
+        self, asker_id: str, *, now: float | None = None
+    ) -> BirthRequestRow | None:
         """某个求方还有没有未过期的待回应请求（同一时间只许挂一条）。"""
 
         stamp = float(time.time() if now is None else now)
@@ -184,7 +198,9 @@ class BirthRequestStore:
         connection.row_factory = sqlite3.Row
         return _Closing(connection)
 
-    def _row(self, connection: sqlite3.Connection, request_id: str) -> BirthRequestRow | None:
+    def _row(
+        self, connection: sqlite3.Connection, request_id: str
+    ) -> BirthRequestRow | None:
         row = connection.execute(
             "SELECT * FROM log_birth_requests WHERE request_id = ?",
             (request_id,),
@@ -217,7 +233,7 @@ def _convert(row) -> BirthRequestRow:
         request_id=str(row["request_id"]),
         asker_id=str(row["asker_id"]),
         asker_name=str(row["asker_name"]),
-        target_id=str(row["target_id"]),
+        target_game_user_id=str(row["target_game_user_id"]),
         target_name=str(row["target_name"]),
         created_at=str(row["created_at"]),
         created_at_timestamp=float(row["created_at_timestamp"]),

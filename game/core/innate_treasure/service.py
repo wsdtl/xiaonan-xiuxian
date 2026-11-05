@@ -110,7 +110,7 @@ class InnateTreasureService:
 
     def resolve(self, identifier: str) -> InnateTreasure:
         self._require_initialized()
-        query = _text(identifier, "先天灵宝编号或名称")
+        query = _require_text(identifier, "先天灵宝编号或名称")
         treasure = self._treasures.get(query)
         if treasure is None:
             treasure = self._treasures.get(self._by_name.get(query, ""))
@@ -131,7 +131,7 @@ class InnateTreasureService:
 
     async def collection(self, game_user_id: str) -> InnateTreasureCollection:
         self._require_initialized()
-        user = _text(game_user_id, "user_id")
+        user = _require_text(game_user_id, "user_id")
         snapshot = await self._database.get(StateAddress(user, STATE_TYPE, STATE_KEY))
         if snapshot is None:
             return InnateTreasureCollection(user, (), None, 0)
@@ -264,11 +264,11 @@ class InnateTreasureService:
 
 def _treasure(treasure_id: str, value: object) -> InnateTreasure:
     raw = require_mapping(value, f"先天灵宝 {treasure_id }")
-    if _text(raw.get("编号"), "先天灵宝.编号") != treasure_id:
+    if _require_text(raw.get("编号"), "先天灵宝.编号") != treasure_id:
         raise JsonDataError("先天灵宝编号与索引不一致")
     effect_raw = require_mapping(raw.get("规则介入"), "先天灵宝.规则介入")
-    node = _text(effect_raw.get("节点"), "先天灵宝.规则介入.节点")
-    ability = _text(effect_raw.get("能力"), "先天灵宝.规则介入.能力")
+    node = _require_text(effect_raw.get("节点"), "先天灵宝.规则介入.节点")
+    ability = _require_text(effect_raw.get("能力"), "先天灵宝.规则介入.能力")
     fields = set(effect_raw) - {"节点", "能力"}
     expected = _ABILITY_FIELDS.get(ability)
     if expected is None or fields != expected:
@@ -283,14 +283,14 @@ def _treasure(treasure_id: str, value: object) -> InnateTreasure:
             raise JsonDataError("先天灵宝阵势材料只能是兽宝、灵矿或灵植")
     return InnateTreasure(
         treasure_id,
-        _text(raw.get("名称"), "先天灵宝.名称"),
-        _text(raw.get("权柄"), "先天灵宝.权柄"),
-        _text(raw.get("说明"), "先天灵宝.说明"),
+        _require_text(raw.get("名称"), "先天灵宝.名称"),
+        _require_text(raw.get("权柄"), "先天灵宝.权柄"),
+        _require_text(raw.get("说明"), "先天灵宝.说明"),
         InnateTreasureEffect(node, ability, MappingProxyType(values)),
     )
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return nonempty_text(value, label, error=InnateTreasureError)
 
 
@@ -303,7 +303,7 @@ def _positive_number(value: object, label: str) -> float:
 def _unique_ids(value: object, label: str) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise InnateTreasureError(f"{label }必须是编号数组")
-    result = tuple(_text(item, f"{label }[]") for item in value)
+    result = tuple(_require_text(item, f"{label }[]") for item in value)
     if len(result) != len(set(result)):
         raise InnateTreasureError(f"{label }不能重复")
     return result

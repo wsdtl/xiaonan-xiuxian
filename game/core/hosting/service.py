@@ -215,7 +215,7 @@ class HostingService:
             "托管领队": group.leader_user_id,
             "参与用户": list(group.participant_user_ids),
             "同行类型": group.mode,
-            "同行编号": group.group_id,
+            "同行编号": group.combat_group_id,
             "活动顺序": list(sequence),
             "当前序号": 0,
             "当前阶段": WAIT_START,
@@ -678,7 +678,7 @@ class HostingService:
             "托管身份": role,
             "托管领队": group.leader_user_id if group.mode != "personal" else None,
             "同行类型": self._mode_names[group.mode],
-            "同行编号": group.group_id or None,
+            "同行编号": group.combat_group_id or None,
         }
 
     async def _validate_action_group(self, session: HostingSession) -> None:

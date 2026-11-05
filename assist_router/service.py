@@ -98,11 +98,12 @@ class AssistRouterService:
         self._enqueue(
             RouteEvent(
                 source="qq",
-                bot_key=event.official_bot_key or "qq",
+                official_bot_key=event.official_bot_key or "qq",
                 scene="group" if event.delivery_target_id else "private",
-                chat_id=event.delivery_target_id or event.platform_user_id,
-                sender_id=event.platform_user_id,
-                sender_name=event.sender_nickname,
+                delivery_target_id=event.delivery_target_id or event.platform_user_id,
+                platform_user_id=event.platform_user_id,
+                qq_uin="",
+                sender_nickname=event.sender_nickname,
                 message_id=event.message_id,
                 occurred_at=event.occurred_at,
                 text=normalize_text(event.content),
@@ -144,7 +145,7 @@ class AssistRouterService:
                 queue.task_done()
 
     def _ingest(self, event: RouteEvent) -> None:
-        if not event.sender_id or not event.text:
+        if not (event.platform_user_id or event.qq_uin) or not event.text:
             return
         text = normalize_text(event.text)
         if text != event.text:
@@ -169,12 +170,20 @@ class AssistRouterService:
             auto_confirm=AUTO_CONFIRM_USER,
         )
 
-    def resolve_user(self, *, bot_key: str, openid: str) -> dict | None:
-        return self.store.resolve_user(official_bot_key=bot_key, openid=openid)
+    def resolve_qq_uin(
+        self, *, official_bot_key: str, platform_user_id: str
+    ) -> dict | None:
+        return self.store.resolve_qq_uin(
+            official_bot_key=official_bot_key,
+            platform_user_id=platform_user_id,
+        )
 
-    def resolve_group(self, *, bot_key: str, group_openid: str) -> dict | None:
+    def resolve_qq_group_id(
+        self, *, official_bot_key: str, group_openid: str
+    ) -> dict | None:
         return self.store.resolve_group(
-            official_bot_key=bot_key, group_openid=group_openid
+            official_bot_key=official_bot_key,
+            group_openid=group_openid,
         )
 
     def stats(self) -> dict:

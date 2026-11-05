@@ -139,10 +139,11 @@ ORDINALS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 
 
 def _ordinal(index: int) -> str:
-    return ORDINALS[index - 1] if 1 <= index <= len(ORDINALS) else f"{index}"
+    return ORDINALS[index - 1] if 1 <= index <= len(ORDINALS) else f"{index }"
+
+    #: 丹药「用途」，与展示层既有说法保持一致。
 
 
-#: 丹药「用途」，与展示层既有说法保持一致。
 USAGE_PHRASES = {
     "寄存战丹": "服用后备入战丹位，仅下一场正式战斗生效",
     "恢复精神": "服用后恢复精神",
@@ -169,10 +170,12 @@ USAGE_LABELS = {
 }
 
 #: 已单独处理的 `使用效果` 字段。
-USAGE_HANDLED = frozenset({"类型", "恢复百分比", "目标境界", "永久属性", "战前状态", "监听"})
+USAGE_HANDLED = frozenset(
+    {"类型", "恢复百分比", "目标境界", "永久属性", "战前状态", "监听"}
+)
 
 
-def _number(value: object) -> str:
+def _format_number(value: object) -> str:
     """数值转文本：整数不写小数点，其他保留原始写法。"""
 
     if isinstance(value, bool):
@@ -183,7 +186,7 @@ def _number(value: object) -> str:
 
 
 def _percent(value: object) -> str:
-    return f"{_number(value)}%"
+    return f"{_format_number (value )}%"
 
 
 def _join(items: Sequence[str], separator: str = "、") -> str:
@@ -215,12 +218,13 @@ def _is_nodes(value: object) -> bool:
 
     return isinstance(value, Mapping) and isinstance(value.get("能力"), str)
 
+    #: 能力名（`定义/原子能力.json` 的数据键）→ 渲染方法名。
+    #:
+    #: **数据键是中文，方法名是英文**：数据层一律中文键，代码标识符一律英文（不是所有机器
+    #: 都吃得下中文标识符，而且中文变量名在 diff 里也难对齐）。所以 `_effect` 不拼方法名，
+    #: 查这张表。判据 `tools/架构审查/检查原子能力.py` 按它核对「登记的能力都有渲染路径」。
 
-#: 能力名（`定义/原子能力.json` 的数据键）→ 渲染方法名。
-#:
-#: **数据键是中文，方法名是英文**：数据层一律中文键，代码标识符一律英文（不是所有机器
-#: 都吃得下中文标识符，而且中文变量名在 diff 里也难对齐）。所以 `_effect` 不拼方法名，
-#: 查这张表。判据 `tools/架构审查/检查原子能力.py` 按它核对「登记的能力都有渲染路径」。
+
 ABILITY_RENDERERS: dict[str, str] = {
     "读取数值": "_ability_read_value",
     "计算数值": "_ability_compute_value",
@@ -307,7 +311,7 @@ class CardText:
         pending, self._pending = self._pending, []
         return pending
 
-    # —— 词条登记 ——————————————————————————————————————————————
+        # —— 词条登记 ——————————————————————————————————————————————
 
     def _collect_terms(self) -> None:
         for node in self._walk(self.entity):
@@ -331,8 +335,8 @@ class CardText:
     def _flag(self, kind: str, detail: str) -> str:
         """认不出来的东西留痕，交给审查工具报错。"""
 
-        self.unknown.append(f"{kind}：{detail}")
-        return f"〈未支持：{detail}〉"
+        self.unknown.append(f"{kind }：{detail }")
+        return f"〈未支持：{detail }〉"
 
     def _fallback(self, label: str, text_: str) -> str:
         """**解释层兜底**：数据里没写、渲染器自己补了一个说法。
@@ -343,22 +347,30 @@ class CardText:
         真正该做的是回数据里把那一段补上，而不是让渲染器猜。
         """
 
-        self.unknown.append(f"兜底：{label}")
+        self.unknown.append(f"兜底：{label }")
         return text_
 
-    # —— 入口 ——————————————————————————————————————————————
+        # —— 入口 ——————————————————————————————————————————————
 
     def body(self) -> tuple[str, ...]:
         """返回规则正文的行；卡头风味简介不在这里。"""
 
         # 战场环境不走 `能力`：它按阶段推进，每阶段有入阶效果与常驻监听。
         stages = self.entity.get("阶段")
-        if isinstance(stages, Sequence) and not isinstance(stages, (str, bytes)) and stages:
+        if (
+            isinstance(stages, Sequence)
+            and not isinstance(stages, (str, bytes))
+            and stages
+        ):
             return self._stages(stages)
 
-        # 丹药也不走 `能力`：规则挂在 `使用效果.监听` 上。
+            # 丹药也不走 `能力`：规则挂在 `使用效果.监听` 上。
         abilities = self.entity.get("能力")
-        if not isinstance(abilities, Sequence) or isinstance(abilities, (str, bytes)) or not abilities:
+        if (
+            not isinstance(abilities, Sequence)
+            or isinstance(abilities, (str, bytes))
+            or not abilities
+        ):
             effect = self.entity.get("使用效果")
             if isinstance(effect, Mapping):
                 return self._usage(effect)
@@ -394,7 +406,9 @@ class CardText:
             if visible:
                 lines.append("被动：")
                 for index, (skill, body) in enumerate(visible, 1):
-                    lines.append(f"{_ordinal(index)}[{self._short_name(skill.get('名称'))}]")
+                    lines.append(
+                        f"{_ordinal (index )}[{self ._short_name (skill .get ('名称'))}]"
+                    )
                     lines.extend(body)
         for item in converts:
             lines.append(self._ability_overflow_convert(item))
@@ -422,9 +436,9 @@ class CardText:
             parts.extend(
                 self._attribute_change(key, value) for key, value in attributes.items()
             )
-        return [f"永久获得：{'、'.join(parts)}"] if parts else []
+        return [f"永久获得：{'、'.join (parts )}"] if parts else []
 
-    # —— 装配层 ——————————————————————————————————————————————
+        # —— 装配层 ——————————————————————————————————————————————
 
     def _skill(self, index: int, skill: Mapping) -> list[str]:
         """一条主动技能。写法见 `文档/规范/说明模版.md`：
@@ -433,20 +447,27 @@ class CardText:
         """
 
         name = self._short_name(skill.get("名称"))
-        title = [f"耗神{_number(skill['精神消耗'])}"] if "精神消耗" in skill else []
+        title = (
+            [f"耗神{_format_number (skill ['精神消耗'])}"]
+            if "精神消耗" in skill
+            else []
+        )
         if "冷却行动" in skill:
-            title.append(f"冷却{_number(skill['冷却行动'])}行动")
-        lines = [f"{_ordinal(index)}[{name}]：" + ("，".join(title) + "。" if title else "")]
+            title.append(f"冷却{_format_number (skill ['冷却行动'])}行动")
+        lines = [
+            f"{_ordinal (index )}[{name }]："
+            + ("，".join(title) + "。" if title else "")
+        ]
         condition = []
         attempt = skill.get("使用次数")
         if attempt is not None:
-            condition.append(f"整场最多施展{_number(attempt)}次")
+            condition.append(f"整场最多施展{_format_number (attempt )}次")
         if condition:
             lines.append("；".join(condition) + "。")
         trigger = self._activation(skill)
         if trigger:
             lines.append("发动：" + trigger + "。")
-        lines.extend(self._sequence(skill.get("效果")))
+        lines.extend(self._require_sequence(skill.get("效果")))
         detail = self._drain() + self._skill_detail(skill)
         if detail:
             lines.append("明细：" + " · ".join(detail))
@@ -473,8 +494,8 @@ class CardText:
             detail.append("与其他技能共享冷却")
         if skill.get("失败时回滚"):
             detail.append("任一环节不成立则整段回滚")
-        # 技能标签（单体/群体/连击…）不再写进卡面：卡片归哪一类由目录说清楚了
-        # （`功法-丹诀.json` 就是分类），标签只在引擎内部当条件用（`标签条件`）。
+            # 技能标签（单体/群体/连击…）不再写进卡面：卡片归哪一类由目录说清楚了
+            # （`功法-丹诀.json` 就是分类），标签只在引擎内部当条件用（`标签条件`）。
         return detail
 
     def _passive_body(self, skill: Mapping) -> list[str]:
@@ -483,9 +504,12 @@ class CardText:
         lines: list[str] = []
         for node in skill.get("效果") or ():
             if not isinstance(node, Mapping) or node.get("能力") != "监听事件":
-                self._flag("被动技能.效果", str(node.get("能力") if isinstance(node, Mapping) else node))
+                self._flag(
+                    "被动技能.效果",
+                    str(node.get("能力") if isinstance(node, Mapping) else node),
+                )
                 continue
-            # 读本卡计量、并且**带阈值**的监听属于结算段，单独放进「裁定」，不在被动里重复。
+                # 读本卡计量、并且**带阈值**的监听属于结算段，单独放进「裁定」，不在被动里重复。
             if self._verdict_node(node) is not None:
                 continue
             lines.extend(self._listener(node))
@@ -502,7 +526,7 @@ class CardText:
         caps = self._listener_caps(node)
         if caps:
             lines.append("；".join(caps) + "。")
-        lines.extend(self._sequence(node.get("效果")))
+        lines.extend(self._require_sequence(node.get("效果")))
         detail = self._drain() + self._listener_detail(node, caps=True)
         if detail:
             lines.append("明细：" + " · ".join(detail))
@@ -513,8 +537,10 @@ class CardText:
         phrase = EVENT_PHRASES.get(event)
         if phrase is None:
             phrase = self._flag("事件", event)
-        camp = CAMP_PHRASES.get(str(node.get("阵营关系") or ""), str(node.get("阵营关系") or ""))
-        text = f"每当{camp}{phrase}"
+        camp = CAMP_PHRASES.get(
+            str(node.get("阵营关系") or ""), str(node.get("阵营关系") or "")
+        )
+        text = f"每当{camp }{phrase }"
         extra = node.get("条件")
         if extra:
             text += "，且" + self._conditions(extra)
@@ -525,33 +551,50 @@ class CardText:
 
         caps: list[str] = []
         from .chains import response_level
+
         caps.append("裁断（三速）" if response_level(node) == 3 else "应式（二速）")
         chain_limit = int(node.get("每条根链最多触发", 1))
-        caps.append(f"此支路每条根链最多发动{chain_limit}次" if chain_limit else "此支路不设根链次数上限")
+        caps.append(
+            f"此支路每条根链最多发动{chain_limit }次"
+            if chain_limit
+            else "此支路不设根链次数上限"
+        )
         same_source_limit = int(node.get("同一事件来源每条根链最多触发", 0) or 0)
         if same_source_limit:
-            caps.append(f"同一事件来源每条根链最多发动{same_source_limit}次")
+            caps.append(f"同一事件来源每条根链最多发动{same_source_limit }次")
         if node.get("结算阶段") == "链尾":
             caps.append("链尾检查条件并兑现，同链多次通知合并一次")
         if node.get("每场战斗最多触发") is not None:
-            caps.append(f"此支路整场最多发动{_number(node['每场战斗最多触发'])}次")
+            caps.append(
+                f"此支路整场最多发动{_format_number (node ['每场战斗最多触发'])}次"
+            )
         if node.get("每次全场主行动最多触发") is not None:
-            caps.append(f"此支路每次全场主行动最多发动{_number(node['每次全场主行动最多触发'])}次")
+            caps.append(
+                f"此支路每次全场主行动最多发动{_format_number (node ['每次全场主行动最多触发'])}次"
+            )
         if node.get("自身行动间隔最多触发"):
-            caps.append(f"此支路开战时有{_number(node['自身行动间隔最多触发'])}次发动名额，每次自身主行动开始时重置")
+            caps.append(
+                f"此支路开战时有{_format_number (node ['自身行动间隔最多触发'])}次发动名额，每次自身主行动开始时重置"
+            )
         return caps
 
     def _listener_detail(self, node: Mapping, *, caps: bool = False) -> list[str]:
         detail: list[str] = []
         if not caps:
             if node.get("每次全场主行动最多触发") is not None:
-                detail.append(f"此支路每次全场主行动最多发动{_number(node['每次全场主行动最多触发'])}次")
+                detail.append(
+                    f"此支路每次全场主行动最多发动{_format_number (node ['每次全场主行动最多触发'])}次"
+                )
             if node.get("每场战斗最多触发") is not None:
-                detail.append(f"此支路整场最多发动{_number(node['每场战斗最多触发'])}次")
+                detail.append(
+                    f"此支路整场最多发动{_format_number (node ['每场战斗最多触发'])}次"
+                )
             if node.get("自身行动间隔最多触发"):
-                detail.append(f"此支路开战时有{_number(node['自身行动间隔最多触发'])}次发动名额，每次自身主行动开始时重置")
+                detail.append(
+                    f"此支路开战时有{_format_number (node ['自身行动间隔最多触发'])}次发动名额，每次自身主行动开始时重置"
+                )
         if node.get("优先级") is not None:
-            detail.append(f"优先级{_number(node['优先级'])}")
+            detail.append(f"优先级{_format_number (node ['优先级'])}")
         return detail
 
     def _usage(self, effect: Mapping) -> list[str]:
@@ -562,7 +605,7 @@ class CardText:
         if kind:
             lines.append("用途：" + USAGE_PHRASES.get(kind, kind))
         if effect.get("恢复百分比") is not None:
-            lines.append(f"恢复：{_percent(effect['恢复百分比'])}")
+            lines.append(f"恢复：{_percent (effect ['恢复百分比'])}")
         prepared = effect.get("战前状态")
         if isinstance(prepared, Mapping):
             lines.append("战前生效：" + self._prepared_status(prepared))
@@ -575,7 +618,9 @@ class CardText:
         for key, value in effect.items():
             if key in USAGE_HANDLED:
                 continue
-            lines.append(f"{USAGE_LABELS.get(str(key), str(key))}：{self._scalar(value)}")
+            lines.append(
+                f"{USAGE_LABELS .get (str (key ),str (key ))}：{self ._scalar (value )}"
+            )
         return lines
 
     def _prepared_status(self, holder: Mapping) -> str:
@@ -585,19 +630,24 @@ class CardText:
         if holder.get("持续单位") == "整场战斗":
             parts.append("整场战斗")
         elif holder.get("剩余行动") is not None:
-            parts.append(f"持续{_number(holder['剩余行动'])}次行动")
+            parts.append(f"持续{_format_number (holder ['剩余行动'])}次行动")
         attributes = holder.get("属性")
         if isinstance(attributes, Mapping) and attributes:
             parts.append(
-                "、".join(self._attribute_change(key, value) for key, value in attributes.items())
+                "、".join(
+                    self._attribute_change(key, value)
+                    for key, value in attributes.items()
+                )
             )
-        return f"获得[{holder.get('名称')}]" + (f"（{'、'.join(parts)}）" if parts else "")
+        return f"获得[{holder .get ('名称')}]" + (
+            f"（{'、'.join (parts )}）" if parts else ""
+        )
 
     def _scalar(self, value: object) -> str:
         if isinstance(value, bool):
             return "是" if value else "否"
         if isinstance(value, (int, float)):
-            return _number(value)
+            return _format_number(value)
         if isinstance(value, str):
             return value
         return json.dumps(_plain(value), ensure_ascii=False)
@@ -610,13 +660,17 @@ class CardText:
             if not isinstance(stage, Mapping):
                 lines.append(self._flag("战场环境.阶段", str(stage)))
                 continue
-            title = f"{_ordinal(index)}[{stage.get('名称')}]"
+            title = f"{_ordinal (index )}[{stage .get ('名称')}]"
             ratio = stage.get("起始承伤比例")
             if ratio is not None:
-                title += f"　起始承伤{_percent(round(float(ratio) * 100))}"
+                title += f"　起始承伤{_percent (round (float (ratio )*100 ))}"
             lines.append(title)
             entry = stage.get("入阶能力")
-            if isinstance(entry, Sequence) and not isinstance(entry, (str, bytes)) and entry:
+            if (
+                isinstance(entry, Sequence)
+                and not isinstance(entry, (str, bytes))
+                and entry
+            ):
                 lines.append("入阶：" + self._block(entry) + "。")
                 detail = self._drain()
                 if detail:
@@ -640,11 +694,11 @@ class CardText:
             for key, value in attributes.items():
                 number = float(value)
                 sign = "+" if number >= 0 else "−"
-                changes.append(f"{key}{sign}{_number(abs(number))}")
+                changes.append(f"{key }{sign }{_format_number (abs (number ))}")
             lines.append("　永久获得：" + _join(changes))
         return lines
 
-    # —— 裁定 ——————————————————————————————————————————————
+        # —— 裁定 ——————————————————————————————————————————————
 
     def _rulings(self, passives: Sequence[Mapping]) -> list[str]:
         """计量结算段。按 `文档/规范/说明模版.md` 写成三段：
@@ -665,13 +719,13 @@ class CardText:
                 if verdict is None:
                     continue
                 names, threshold = verdict
-                key = f"{skill.get('名称')}:{node.get('事件')}:{','.join(sorted(names))}"
+                key = f"{skill .get ('名称')}:{node .get ('事件')}:{','.join (sorted (names ))}"
                 if key in seen:
                     continue
                 seen.add(key)
-                lines.append(f"{_ordinal(index)}[{_join(sorted(names))}]")
+                lines.append(f"{_ordinal (index )}[{_join (sorted (names ))}]")
                 lines.append(self._trigger(node) + "检查。")
-                lines.append(f"[{_join(sorted(names))}]达到{threshold}时：")
+                lines.append(f"[{_join (sorted (names ))}]达到{threshold }时：")
                 lines.extend(self._counter_check(node, sorted(names), threshold))
                 caps = self._listener_caps(node)
                 limits = self._counter_limits(sorted(names))
@@ -724,10 +778,12 @@ class CardText:
                 continue
             right = condition.get("右值")
             if isinstance(right, (int, float)):
-                return _number(right)
+                return _format_number(right)
         return ""
 
-    def _counter_check(self, node: Mapping, names: list[str], threshold: str) -> list[str]:
+    def _counter_check(
+        self, node: Mapping, names: list[str], threshold: str
+    ) -> list[str]:
         """裁定段的达标效果。
 
         外层已经写了「[X]达到9时：」，所以里层那个 `若[X]大于等于9` 是**重复条件**，
@@ -748,7 +804,7 @@ class CardText:
                 lines.extend(self._ruling_branch(self._branch(child.get("成立效果"))))
                 continue
             lines.extend(self._ruling_branch([child]))
-        return lines if lines else self._sequence(node.get("效果"))
+        return lines if lines else self._require_sequence(node.get("效果"))
 
     def _ruling_branch(self, nodes: list) -> list[str]:
         """裁定段的分支：摊成 `•`。
@@ -762,14 +818,16 @@ class CardText:
             if not isinstance(item, Mapping):
                 continue
             if str(item.get("能力") or "") != "尝试执行":
-                out.extend(self._sequence([item]))
+                out.extend(self._require_sequence([item]))
                 continue
-            out.extend(self._sequence(self._branch(item.get("尝试效果"))))
+            out.extend(self._require_sequence(self._branch(item.get("尝试效果"))))
             success = item.get("成功效果")
             failure = item.get("失败效果")
-            out.extend(self._sequence(self._branch(success)))
-            if not (failure is not None and _fingerprint(success) == _fingerprint(failure)):
-                out.extend(self._sequence(self._branch(failure)))
+            out.extend(self._require_sequence(self._branch(success)))
+            if not (
+                failure is not None and _fingerprint(success) == _fingerprint(failure)
+            ):
+                out.extend(self._require_sequence(self._branch(failure)))
         return self._collapse_always(out)
 
     def _collapse_always(self, lines: list[str]) -> list[str]:
@@ -786,23 +844,33 @@ class CardText:
             out.append(line)
         return out
 
-    def _is_threshold_guard(self, node: Mapping, names: list[str], threshold: str) -> bool:
+    def _is_threshold_guard(
+        self, node: Mapping, names: list[str], threshold: str
+    ) -> bool:
         """这个 `条件执行` 是否就是外层那句「达到 N」的重复写法。"""
 
         conditions = node.get("条件")
         if not isinstance(conditions, Sequence) or isinstance(conditions, (str, bytes)):
             return False
         for condition in conditions:
-            if not isinstance(condition, Mapping) or condition.get("能力") != "数值条件":
+            if (
+                not isinstance(condition, Mapping)
+                or condition.get("能力") != "数值条件"
+            ):
                 return False
             left = condition.get("左值")
             if not isinstance(left, Mapping):
                 return False
-            name = left.get("计量") if left.get("来源") == "构筑计量" else left.get("状态")
+            name = (
+                left.get("计量") if left.get("来源") == "构筑计量" else left.get("状态")
+            )
             if name not in names:
                 return False
             right = condition.get("右值")
-            if not isinstance(right, (int, float)) or _number(right) != threshold:
+            if (
+                not isinstance(right, (int, float))
+                or _format_number(right) != threshold
+            ):
                 return False
         return True
 
@@ -817,12 +885,12 @@ class CardText:
             holder = self.counters.get(name) or {}
             cap = holder.get("最高值")
             if cap is not None:
-                lines.append(f"[{name}]上限{_number(cap)}")
+                lines.append(f"[{name }]上限{_format_number (cap )}")
         if lines:
             lines.append("清零后必须重新积累")
         return lines
 
-    # —— 组合 ——————————————————————————————————————————————
+        # —— 组合 ——————————————————————————————————————————————
 
     def _effects(self, nodes: object) -> str:
         """效果数组按 `；然后` 连接——数组顺序就是结算顺序。"""
@@ -843,16 +911,19 @@ class CardText:
             return self._flag("效果块", "不是数组")
         parts = [self._effect(node) for node in nodes]
         body = separator.join(part for part in parts if part)
-        return f"（{body}）" if len(parts) > 1 else body
+        return f"（{body }）" if len(parts) > 1 else body
 
-    # —— 分段层：按 `文档/规范/说明模版.md` 把效果排成「整句 + • 分条」 ————————————
+        # —— 分段层：按 `文档/规范/说明模版.md` 把效果排成「整句 + • 分条」 ————————————
 
-    #: 需要单独成段（而不是挤进一行）的组合能力。
+        #: 需要单独成段（而不是挤进一行）的组合能力。
+
     _BLOCK_ABILITIES = frozenset(
         {"随机执行", "事务执行", "遍历目标", "遍历", "条件执行", "尝试执行"}
     )
 
-    def _sequence(self, nodes: object, *, prefix: str = "", inline: bool = False) -> list[str]:
+    def _require_sequence(
+        self, nodes: object, *, prefix: str = "", inline: bool = False
+    ) -> list[str]:
         """把一串效果排成多行：组合能力各成一段，连续同类动作合成一条。
 
         `文档/规范/说明模版.md` 的书写约定：每个独立结算动作用 `•` 单独一条；同一触发时机、
@@ -881,7 +952,7 @@ class CardText:
                 # 而不是把它塞成随机块里的一条 `•`。
                 trailing = nodes[index:]
                 if trailing:
-                    lines.append(f"{prefix}随机效果结算后，依次执行：")
+                    lines.append(f"{prefix }随机效果结算后，依次执行：")
                     for item in trailing:
                         if isinstance(item, Mapping):
                             lines.append("•" + self._effect(item) + "；")
@@ -890,21 +961,32 @@ class CardText:
                     break
                 continue
             if ability == "顺序执行":
-                lines.extend(self._sequence(node.get("效果"), prefix=prefix))
+                lines.extend(self._require_sequence(node.get("效果"), prefix=prefix))
             elif ability in self._BLOCK_ABILITIES:
                 lines.extend(self._block_section(node, prefix=prefix))
             elif self._has_block_inside(node):
                 # 本身是叶子，但体内（条件/尝试/随机）还有组合段或多个动作：先摊引导句，
                 # 再让内层自己展开，不能在外面盖一个 `•` 把它压回一行。
                 lines.append(self._effect(node).rstrip("。；") + "，则：")
-                lines.extend(self._sequence(self._inner_nodes(node), prefix=prefix))
+                lines.extend(
+                    self._require_sequence(self._inner_nodes(node), prefix=prefix)
+                )
             else:
                 lines.append("•" + prefix + self._effect(node) + "；")
         return lines
 
-    #: 装着「一串动作」的字段名——`_inner_nodes` 只看这些，避免把目标/状态定义也
-    #: 当成独立步骤（那样 `选择目标` 会被单独渲染成一条，实测炸出 4781 处未支持）。
-    _ACTION_KEYS = ("效果", "尝试效果", "成功效果", "失败效果", "成立效果", "不成立效果", "条件效果")
+        #: 装着「一串动作」的字段名——`_inner_nodes` 只看这些，避免把目标/状态定义也
+        #: 当成独立步骤（那样 `选择目标` 会被单独渲染成一条，实测炸出 4781 处未支持）。
+
+    _ACTION_KEYS = (
+        "效果",
+        "尝试效果",
+        "成功效果",
+        "失败效果",
+        "成立效果",
+        "不成立效果",
+        "条件效果",
+    )
 
     def _inner_nodes(self, node: Mapping) -> list:
         """叶子体内还嵌着的动作（用于把它摊成引导句 + 分条）。
@@ -920,7 +1002,9 @@ class CardText:
             if isinstance(value, Mapping):
                 if str(value.get("能力")) == "顺序执行":
                     inner = value.get("效果")
-                    if isinstance(inner, Sequence) and not isinstance(inner, (str, bytes)):
+                    if isinstance(inner, Sequence) and not isinstance(
+                        inner, (str, bytes)
+                    ):
                         for child in inner:
                             visit(child)
                         return
@@ -948,7 +1032,10 @@ class CardText:
         if len(inner) > 1:
             return True
         for child in inner:
-            if isinstance(child, Mapping) and str(child.get("能力") or "") in self._BLOCK_ABILITIES:
+            if (
+                isinstance(child, Mapping)
+                and str(child.get("能力") or "") in self._BLOCK_ABILITIES
+            ):
                 return True
         return False
 
@@ -958,8 +1045,8 @@ class CardText:
         options = node.get("选项") or []
         way = "不重复" if node.get("是否放回") is False else ""
         lines = [
-            f"{prefix}释放时，从以下{_number(len(options))}项中{way}"
-            f"随机触发{_number(node.get('抽取数量'))}项："
+            f"{prefix }释放时，从以下{_format_number (len (options ))}项中{way }"
+            f"随机触发{_format_number (node .get ('抽取数量'))}项："
         ]
         for option in options:
             lines.append("•" + self._effect(option) + "；")
@@ -972,7 +1059,7 @@ class CardText:
         if ability == "随机执行":
             options = node.get("选项") or []
             way = "不重复" if node.get("是否放回") is False else ""
-            head = f"{prefix}释放时，从以下{_number(len(options))}项中{way}随机触发{_number(node.get('抽取数量'))}项："
+            head = f"{prefix }释放时，从以下{_format_number (len (options ))}项中{way }随机触发{_format_number (node .get ('抽取数量'))}项："
             lines = [head]
             for option in options:
                 lines.append("•" + self._effect(option) + "；")
@@ -981,7 +1068,7 @@ class CardText:
             return self._transaction(node, prefix=prefix)
         if ability in ("遍历目标", "遍历"):
             target = self._target(node.get("目标"))
-            lines = [f"{prefix}对{target}逐个结算："]
+            lines = [f"{prefix }对{target }逐个结算："]
             inner = node.get("效果")
             if isinstance(inner, Sequence) and not isinstance(inner, (str, bytes)):
                 for item in inner:
@@ -993,36 +1080,46 @@ class CardText:
             conditions = node.get("条件")
             judge = self._conditions(conditions) if conditions else ""
             if judge:
-                head = f"{prefix}若{judge}，则依次执行："
+                head = f"{prefix }若{judge }，则依次执行："
             else:
                 # 没写条件就没得判：引擎侧「空条件」恒成立，正文不能顺势写成「若成立」
                 # （那是解释层兜底）。
-                head = f"{prefix}{self._fallback('条件执行缺条件', '若成立')}，则依次执行："
+                head = f"{prefix }{self ._fallback ('条件执行缺条件','若成立')}，则依次执行："
             lines = [head]
-            lines.extend(self._sequence(self._branch(node.get("成立效果")), prefix=prefix))
+            lines.extend(
+                self._require_sequence(
+                    self._branch(node.get("成立效果")), prefix=prefix
+                )
+            )
             fallback = self._branch(node.get("不成立效果"))
             if fallback:
-                lines.append(f"{prefix}若不成立，则依次执行：")
-                lines.extend(self._sequence(fallback, prefix=prefix))
+                lines.append(f"{prefix }若不成立，则依次执行：")
+                lines.extend(self._require_sequence(fallback, prefix=prefix))
             return lines
         if ability == "尝试执行":
-            lines = [f"{prefix}尝试依次执行："]
-            lines.extend(self._sequence(self._branch(node.get("尝试效果")), prefix=prefix))
+            lines = [f"{prefix }尝试依次执行："]
+            lines.extend(
+                self._require_sequence(
+                    self._branch(node.get("尝试效果")), prefix=prefix
+                )
+            )
             success = node.get("成功效果")
             failure = node.get("失败效果")
             if failure is not None and _fingerprint(success) == _fingerprint(failure):
                 # 引擎里唯一能表达「无论如何都做某件事」的写法，文本上收成一句。
-                lines.append(f"{prefix}无论成败，都执行：")
-                lines.extend(self._sequence(self._branch(success), prefix=prefix))
+                lines.append(f"{prefix }无论成败，都执行：")
+                lines.extend(
+                    self._require_sequence(self._branch(success), prefix=prefix)
+                )
                 return lines
             ok = self._branch(success)
             if ok:
-                lines.append(f"{prefix}若能完成，则：")
-                lines.extend(self._sequence(ok, prefix=prefix))
+                lines.append(f"{prefix }若能完成，则：")
+                lines.extend(self._require_sequence(ok, prefix=prefix))
             bad = self._branch(failure)
             if bad:
-                lines.append(f"{prefix}若不能完成，则：")
-                lines.extend(self._sequence(bad, prefix=prefix))
+                lines.append(f"{prefix }若不能完成，则：")
+                lines.extend(self._require_sequence(bad, prefix=prefix))
             return lines
         return ["•" + prefix + self._effect(node) + "；"]
 
@@ -1032,8 +1129,11 @@ class CardText:
 
         if not isinstance(nodes, Sequence) or isinstance(nodes, (str, bytes)):
             return []
-        if len(nodes) == 1 and isinstance(nodes[0], Mapping) \
-                and str(nodes[0].get("能力") or "") == "顺序执行":
+        if (
+            len(nodes) == 1
+            and isinstance(nodes[0], Mapping)
+            and str(nodes[0].get("能力") or "") == "顺序执行"
+        ):
             inner = nodes[0].get("效果")
             if isinstance(inner, Sequence) and not isinstance(inner, (str, bytes)):
                 return list(inner)
@@ -1043,13 +1143,17 @@ class CardText:
         """`事务执行`：一条「连续执行」段，失败时整段回滚。"""
 
         name = str(node.get("名称") or "").strip()
-        head = f"{prefix}随后连续执行[{name}]：" if name else f"{prefix}随后连续执行："
+        head = (
+            f"{prefix }随后连续执行[{name }]：" if name else f"{prefix }随后连续执行："
+        )
         lines = [head]
         for item in node.get("效果") or ():
             lines.append("•" + self._effect(item) + "；")
         failure = node.get("失败效果")
         if failure:
-            lines.append(f"{prefix}若任一环节未完成，本次连续执行的消耗、计量和伤害全部回滚：")
+            lines.append(
+                f"{prefix }若任一环节未完成，本次连续执行的消耗、计量和伤害全部回滚："
+            )
             for item in failure:
                 lines.append("•" + self._effect(item) + "；")
         return lines
@@ -1093,14 +1197,20 @@ class CardText:
         if _is_nodes(node):
             return self._effect(node)
         if isinstance(node, (int, float)) and not isinstance(node, bool):
-            return _number(node)
+            return _format_number(node)
         if isinstance(node, Mapping):
-            return "‹" + "、".join(f"{key}={self._value(value)}" for key, value in node.items()) + "›"
+            return (
+                "‹"
+                + "、".join(
+                    f"{key }={self ._value (value )}" for key, value in node.items()
+                )
+                + "›"
+            )
         if isinstance(node, (list, tuple)):
             return "、".join(self._value(item) for item in node)
         return str(node)
 
-    # —— 目标 ——————————————————————————————————————————————
+        # —— 目标 ——————————————————————————————————————————————
 
     def _target(self, node: object) -> str:
         if node is None:
@@ -1125,14 +1235,18 @@ class CardText:
             phrase = self._flag("选择目标.范围", raw)
         count = node.get("数量")
         if node.get("选择全部"):
-            base = f"{phrase}全体" if raw in COUNTABLE - {"全体"} else phrase
+            base = f"{phrase }全体" if raw in COUNTABLE - {"全体"} else phrase
         elif count is not None and raw in COUNTABLE:
-            base = f"一名{phrase}" if float(count) == 1 else f"{_number(count)}名{phrase}"
+            base = (
+                f"一名{phrase }"
+                if float(count) == 1
+                else f"{_format_number (count )}名{phrase }"
+            )
         elif raw in COUNTABLE:
             # `数量` 省略时引擎取**一个**（`max(1, 数量 or 1)`），所以正文写「一名」。
             # 不写就成了「敌方」，读起来像整方——实测 `修改归属` 因此写成
             # 「将敌方的阵营改到‹己方›」，实际只改一个。
-            base = f"一名{phrase}"
+            base = f"一名{phrase }"
         else:
             base = phrase
         extras: list[str] = []
@@ -1146,33 +1260,33 @@ class CardText:
             extras.append(str(identity))
         owned = node.get("拥有状态")
         if owned:
-            extras.append(f"拥有[{owned}]")
+            extras.append(f"拥有[{owned }]")
         if node.get("关联"):
-            extras.append(f"关联：{node['关联']}")
+            extras.append(f"关联：{node ['关联']}")
         sort = SORT_PHRASES.get(str(node.get("排序") or "默认"), "")
         if sort:
             extras.append(sort)
         if node.get("选择全部") and count is not None:
-            extras.append(f"最多{_number(count)}名")
+            extras.append(f"最多{_format_number (count )}名")
         return base + ("（" + _join(extras) + "）" if extras else "")
 
     def _select_skill(self, node: object) -> str:
         # 同 `_select_status`：引擎只认「选择技能」节点，裸名字是数据错，要报出来。
         if not isinstance(node, Mapping):
             return self._flag("技能字段不是选择技能", str(node))
-        # 引擎的缺省：`范围` 省略按「全部技能」（`mechanics._skills_select`）。
+            # 引擎的缺省：`范围` 省略按「全部技能」（`mechanics._skills_select`）。
         raw = str(node.get("范围") or "全部技能")
         base = {
             "全部技能": "全部技能",
             "可用技能": "可用技能",
             "冷却中的技能": "冷却中的技能",
             "当前技能": "当前技能",
-            "指定技能": f"[{node.get('名称')}]",
+            "指定技能": f"[{node .get ('名称')}]",
         }.get(raw)
         if base is None:
             base = self._flag("选择技能.范围", raw)
         if node.get("选择全部"):
-            return f"{base}全体"
+            return f"{base }全体"
         sort = {
             "无": "",
             "随机": "随机一门",
@@ -1181,9 +1295,9 @@ class CardText:
             "释放顺序": "释放顺序最前的一门",
         }.get(str(node.get("排序") or "无"), "")
         if sort:
-            return f"{sort}{base}"
+            return f"{sort }{base }"
         if node.get("数量") is not None:
-            return f"{_number(node['数量'])}门{base}"
+            return f"{_format_number (node ['数量'])}门{base }"
         return base
 
     def _select_status(self, node: object) -> str:
@@ -1193,13 +1307,13 @@ class CardText:
         if not isinstance(node, Mapping):
             return self._flag("状态字段不是选择状态", str(node))
         owner = self._target(node.get("目标"))
-        parts = [f"{owner}的"]
+        parts = [f"{owner }的"]
         name = node.get("名称")
         if name:
-            parts.append(f"[{name}]")
+            parts.append(f"[{name }]")
         category = node.get("分类")
         if category:
-            parts.append(f"{category}状态")
+            parts.append(f"{category }状态")
         sort = {
             "获得顺序": "",
             "层数从高到低": "层数最多",
@@ -1210,35 +1324,37 @@ class CardText:
         if node.get("选择全部"):
             extras.append("全部")
         elif node.get("数量") is not None:
-            extras.append(f"最多{_number(node['数量'])}个")
+            extras.append(f"最多{_format_number (node ['数量'])}个")
         return text + ("（" + _join(extras) + "）" if extras else "")
 
-    # —— 条件 ——————————————————————————————————————————————
+        # —— 条件 ——————————————————————————————————————————————
 
     def _condition_chance(self, node: Mapping) -> str:
-        return f"有{self._value(node.get('概率'))}%概率"
+        return f"有{self ._value (node .get ('概率'))}%概率"
 
     def _condition_number(self, node: Mapping) -> str:
         left = self._value(node.get("左值"))
         right = self._value(node.get("右值"))
         compare = str(node.get("比较") or "")
-        return f"{left}{compare}{right}"
+        return f"{left }{compare }{right }"
 
     def _condition_status(self, node: Mapping) -> str:
         owner = self._target(node.get("目标"))
         compare = str(node.get("比较") or "")
         stacks = node.get("层数")
-        prefix = f"{owner}的[{node.get('状态')}]"
-        return f"{prefix}层数{compare}{_number(stacks)}" if compare else prefix
+        prefix = f"{owner }的[{node .get ('状态')}]"
+        return (
+            f"{prefix }层数{compare }{_format_number (stacks )}" if compare else prefix
+        )
 
     def _condition_type(self, node: Mapping) -> str:
         # 引擎的缺省：`对象` 省略按「目标」（`mechanics._condition_type`），所以正文照写。
         raw = str(node.get("对象") or "")
         if not raw:
-            return f"目标是{node.get('值')}"
+            return f"目标是{node .get ('值')}"
         if raw not in ("来源", "目标"):
             raw = self._fallback("类型条件对象不认识", "目标")
-        return f"{raw}是{node.get('值')}"
+        return f"{raw }是{node .get ('值')}"
 
     def _condition_tags(self, node: Mapping) -> str:
         relation = {
@@ -1249,11 +1365,19 @@ class CardText:
             "数量至少": "至少",
         }.get(str(node.get("关系") or ""), str(node.get("关系") or ""))
         labels = node.get("事件标签")
-        rendered = _join([f"[{item}]" for item in labels]) if isinstance(labels, Sequence) else ""
+        rendered = (
+            _join([f"[{item }]" for item in labels])
+            if isinstance(labels, Sequence)
+            else ""
+        )
         if relation in ("为空", "数量至少"):
-            count = f"{_number(node.get('数量'))}个" if relation == "数量至少" else ""
-            return f"本次事件的事件标签{relation}{count}"
-        return f"本次事件的事件标签{relation}：{rendered}"
+            count = (
+                f"{_format_number (node .get ('数量'))}个"
+                if relation == "数量至少"
+                else ""
+            )
+            return f"本次事件的事件标签{relation }{count }"
+        return f"本次事件的事件标签{relation }：{rendered }"
 
     def _condition_group(self, node: Mapping) -> str:
         raw = str(node.get("关系") or "")
@@ -1267,27 +1391,27 @@ class CardText:
             relation = "且" if not raw else self._fallback("组合条件关系不认识", "且")
         return relation.join(self._condition(item) for item in node.get("条件") or ())
 
-    # —— 数值 ——————————————————————————————————————————————
+        # —— 数值 ——————————————————————————————————————————————
 
     def _ability_read_value(self, node: Mapping) -> str:
         source = str(node.get("来源") or "")
         owner = self._target(node.get("目标"))
         if source == "自身属性":
-            base = f"自身{node.get('属性')}"
+            base = f"自身{node .get ('属性')}"
         elif source == "目标属性":
-            base = f"{owner}的{node.get('属性')}"
+            base = f"{owner }的{node .get ('属性')}"
         elif source == "构筑计量":
-            base = f"[{node.get('计量')}]"
+            base = f"[{node .get ('计量')}]"
         elif source == "状态层数":
-            base = f"[{node.get('状态')}]层数"
+            base = f"[{node .get ('状态')}]层数"
         elif source == "事件事实":
-            base = f"本次事件的‹{node.get('事实')}›"
+            base = f"本次事件的‹{node .get ('事实')}›"
         elif source == "本次数值":
             base = "本次事件的数值"
         elif source == "战斗记录":
-            base = f"{owner}记录的‹{node.get('名称')}›"
+            base = f"{owner }记录的‹{node .get ('名称')}›"
         elif source == "保存结果":
-            base = f"‹{node.get('名称')}›"
+            base = f"‹{node .get ('名称')}›"
         elif source == "自身当前血气":
             base = "自身当前血气"
         elif source == "自身当前精神":
@@ -1295,11 +1419,11 @@ class CardText:
         elif source == "自身当前护盾":
             base = "自身当前护盾"
         elif source == "目标当前血气":
-            base = f"{owner}当前血气"
+            base = f"{owner }当前血气"
         elif source == "目标当前精神":
-            base = f"{owner}当前精神"
+            base = f"{owner }当前精神"
         elif source == "目标当前护盾":
-            base = f"{owner}当前护盾"
+            base = f"{owner }当前护盾"
         elif source == "自身已损失血气":
             base = "自身已损失的血气"
         elif source == "自身已损失精神":
@@ -1307,19 +1431,19 @@ class CardText:
         elif source == "自身已损失护盾":
             base = "自身已损失的护盾"
         elif source == "目标已损失血气":
-            base = f"{owner}已损失的血气"
+            base = f"{owner }已损失的血气"
         elif source == "目标已损失精神":
-            base = f"{owner}已损失的精神"
+            base = f"{owner }已损失的精神"
         elif source == "目标已损失护盾":
-            base = f"{owner}已损失的护盾"
+            base = f"{owner }已损失的护盾"
         elif source == "自身当前神魂":
             base = "自身当前神魂"
         elif source == "目标当前神魂":
-            base = f"{owner}当前神魂"
+            base = f"{owner }当前神魂"
         elif source == "自身已损失神魂":
             base = "自身已损失的神魂"
         elif source == "目标已损失神魂":
-            base = f"{owner}已损失的神魂"
+            base = f"{owner }已损失的神魂"
         elif source == "行动条":
             # 引擎读的是 `行动进度 × 100`，所以正文也按百分数写。
             base = "自身行动条"
@@ -1328,25 +1452,21 @@ class CardText:
             # 该字段在数据里**可选**，省略时 `_select_skills` 返回全部技能，
             # 所以渲染也要认「没写技能」这一种（实测 30 条卡会因此抛 KeyError）。
             selector = node.get("技能")
-            skills = (
-                self._select_skill(selector)
-                if _is_nodes(selector)
-                else "全部技能"
-            )
-            base = f"{owner}的{skills}冷却"
+            skills = self._select_skill(selector) if _is_nodes(selector) else "全部技能"
+            base = f"{owner }的{skills }冷却"
         else:
             base = self._flag("读取数值.来源", source)
         if node.get("百分比") is not None:
-            base = f"{base}×{_percent(node['百分比'])}"
-        # 计量的上限已经写在「明细」里，读取点再标一次只会让条件句变吵。
+            base = f"{base }×{_percent (node ['百分比'])}"
+            # 计量的上限已经写在「明细」里，读取点再标一次只会让条件句变吵。
         if source != "构筑计量":
             limits = []
             if node.get("最低值") is not None:
-                limits.append(f"最低{_number(node['最低值'])}")
+                limits.append(f"最低{_format_number (node ['最低值'])}")
             if node.get("最高值") is not None:
-                limits.append(f"最高{_number(node['最高值'])}")
+                limits.append(f"最高{_format_number (node ['最高值'])}")
             if limits:
-                base += f"（{_join(limits)}）"
+                base += f"（{_join (limits )}）"
         return base
 
     def _ability_compute_value(self, node: Mapping) -> str:
@@ -1354,23 +1474,25 @@ class CardText:
         right = self._value(node.get("右值"))
         way = str(node.get("方式") or "")
         if way == "乘方":
-            text = f"{left}的{right}次方"
+            text = f"{left }的{right }次方"
         elif way in ("取小", "取大"):
-            text = f"{left}与{right}取{'小' if way == '取小' else '大'}"
+            text = f"{left }与{right }取{'小'if way =='取小'else '大'}"
         elif way in ("相加", "相减", "相乘", "相除"):
-            text = f"{left}{CALC_PHRASES[way]}{right}"
+            text = f"{left }{CALC_PHRASES [way ]}{right }"
         else:
-            text = f"{left}{way}{right}"
+            text = f"{left }{way }{right }"
         limits = []
         if node.get("最低值") is not None:
-            limits.append(f"最低{_number(node['最低值'])}")
+            limits.append(f"最低{_format_number (node ['最低值'])}")
         if node.get("最高值") is not None:
-            limits.append(f"最高{_number(node['最高值'])}")
-        return text + (f"（{_join(limits)}）" if limits else "")
+            limits.append(f"最高{_format_number (node ['最高值'])}")
+        return text + (f"（{_join (limits )}）" if limits else "")
 
     def _ability_random_value(self, node: Mapping) -> str:
-        low, high = _number(node.get("最低值")), _number(node.get("最高值"))
-        return f"{low}至{high}之间的随机值"
+        low, high = _format_number(node.get("最低值")), _format_number(
+            node.get("最高值")
+        )
+        return f"{low }至{high }之间的随机值"
 
     def _ability_aggregate_value(self, node: Mapping) -> str:
         owner = self._target(node.get("目标"))
@@ -1384,16 +1506,16 @@ class CardText:
         }.get(str(node.get("方式") or ""), str(node.get("方式") or ""))
         hint = node.get("数值")
         if _is_nodes(hint):
-            return f"{owner}的{way}（{self._effect(hint)}）"
-        return f"{owner}的{way}"
+            return f"{owner }的{way }（{self ._effect (hint )}）"
+        return f"{owner }的{way }"
 
-    # —— 效果 ——————————————————————————————————————————————
+        # —— 效果 ——————————————————————————————————————————————
 
     def _ability_deal_damage(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
         value = self._value(node.get("数值"))
         form = node.get("伤害形式")
-        kind = f"{form}伤害" if form and form != "普通" else "伤害"
+        kind = f"{form }伤害" if form and form != "普通" else "伤害"
         tail: list[str] = []
         if node.get("能否暴击"):
             tail.append("可暴击")
@@ -1401,30 +1523,32 @@ class CardText:
             tail.append("可格挡")
         if node.get("能否闪避") is False:
             tail.append("不可闪避")
-        return f"对{target}造成{value}的{kind}" + (f"（{_join(tail)}）" if tail else "")
+        return f"对{target }造成{value }的{kind }" + (
+            f"（{_join (tail )}）" if tail else ""
+        )
 
     def _ability_restore_resource(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
         resource = str(node.get("资源"))
         value = self._dedupe(target, self._value(node.get("数值")))
-        return f"{target}恢复{value}点{resource}"
+        return f"{target }恢复{value }点{resource }"
 
     def _ability_spend_resource(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
         resource = str(node.get("资源"))
         value = self._dedupe(target, self._value(node.get("数值")))
-        text = f"{target}消耗{value}点{resource}"
+        text = f"{target }消耗{value }点{resource }"
         return text + self._short_fall(node)
 
     def _ability_set_resource(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
         resource = str(node.get("资源"))
-        return f"将{target}的{resource}设为{self._value(node.get('数值'))}"
+        return f"将{target }的{resource }设为{self ._value (node .get ('数值'))}"
 
     def _ability_transfer_resource(self, node: Mapping) -> str:
         source = self._target(node.get("来源目标"))
         destination = self._target(node.get("接收目标"))
-        return f"将{source}的{self._value(node.get('数值'))}点{node.get('来源资源')}转移给{destination}"
+        return f"将{source }的{self ._value (node .get ('数值'))}点{node .get ('来源资源')}转移给{destination }"
 
     def _ability_add_status(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
@@ -1434,28 +1558,35 @@ class CardText:
         if holder.get("持续单位"):
             detail.append(str(holder["持续单位"]))
         if holder.get("剩余行动") is not None:
-            detail.append(f"持续{_number(holder['剩余行动'])}次行动")
+            detail.append(f"持续{_format_number (holder ['剩余行动'])}次行动")
         if holder.get("层数上限") is not None:
-            detail.append(f"最多{_number(holder['层数上限'])}层")
+            detail.append(f"最多{_format_number (holder ['层数上限'])}层")
         attributes = holder.get("属性")
         if isinstance(attributes, Mapping) and attributes:
-            detail.append(_join([self._attribute_change(key, value) for key, value in attributes.items()]))
-        return f"{target}获得[{name}]" + (f"（{_join(detail)}）" if detail else "")
+            detail.append(
+                _join(
+                    [
+                        self._attribute_change(key, value)
+                        for key, value in attributes.items()
+                    ]
+                )
+            )
+        return f"{target }获得[{name }]" + (f"（{_join (detail )}）" if detail else "")
 
     def _attribute_change(self, key: object, value: object) -> str:
         number = float(value)
         sign = "+" if number >= 0 else "−"
-        return f"{key}{sign}{_number(abs(number))}"
+        return f"{key }{sign }{_format_number (abs (number ))}"
 
     def _dedupe(self, target: str, value: str) -> str:
         """`自身恢复自身血气上限×24%` 里那个「自身」重复了，去掉一个。"""
 
         if target == "自身" and value.startswith("自身"):
-            return value[len("自身"):]
+            return value[len("自身") :]
         return value
 
     def _ability_remove_status(self, node: Mapping) -> str:
-        return f"移除{self._select_status(node['状态'])}"
+        return f"移除{self ._select_status (node ['状态'])}"
 
     def _ability_change_status_stacks(self, node: Mapping) -> str:
         """方向由 `方式` 决定。渲染措辞仍沿用「+N层」/「消耗N层」。
@@ -1471,9 +1602,12 @@ class CardText:
         state_ = self._select_status(node["状态"])
         if str(node.get("方式") or "增加") == "减少":
             if self._consumes_all(node):
-                return f"消耗{state_}全部层数"
-            return f"消耗{state_}{_number(node.get('层数'))}层" + self._short_fall(node)
-        return f"{state_}+{_number(node.get('层数'))}层"
+                return f"消耗{state_ }全部层数"
+            return (
+                f"消耗{state_ }{_format_number (node .get ('层数'))}层"
+                + self._short_fall(node)
+            )
+        return f"{state_ }+{_format_number (node .get ('层数'))}层"
 
     def _consumes_all(self, node: Mapping) -> bool:
         """这一步是不是「有多少扣多少」。"""
@@ -1494,23 +1628,23 @@ class CardText:
 
         state_ = self._select_status(node["状态"])
         action_ = "缩短" if str(node.get("方式") or "增加") == "减少" else "延长"
-        return f"{state_}{action_}{_number(node.get('持续数值'))}次行动"
+        return f"{state_ }{action_ }{_format_number (node .get ('持续数值'))}次行动"
 
     def _ability_copy_status(self, node: Mapping) -> str:
-        return f"将{self._select_status(node['状态'])}复制给{self._target(node.get('接收目标'))}"
+        return f"将{self ._select_status (node ['状态'])}复制给{self ._target (node .get ('接收目标'))}"
 
     def _ability_transfer_status(self, node: Mapping) -> str:
-        return f"将{self._select_status(node['状态'])}转移给{self._target(node.get('接收目标'))}"
+        return f"将{self ._select_status (node ['状态'])}转移给{self ._target (node .get ('接收目标'))}"
 
     def _ability_change_action_gauge(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
         value = self._value(node.get("数值"))
         way = str(node.get("方式") or "")
         if way == "增加":
-            return f"{target}行动提前{value}点"
+            return f"{target }行动提前{value }点"
         if way == "减少":
-            return f"{target}行动延后{value}点"
-        return f"将{target}的行动条设为{value}"
+            return f"{target }行动延后{value }点"
+        return f"将{target }的行动条设为{value }"
 
     def _ability_change_skill_cooldown(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
@@ -1518,12 +1652,12 @@ class CardText:
         value = node.get("数值")
         way = str(node.get("方式") or "")
         if way == "清空":
-            return f"{target}的{skill}冷却清零"
+            return f"{target }的{skill }冷却清零"
         if way == "设置":
-            return f"将{target}的{skill}冷却设为{self._value(value)}"
+            return f"将{target }的{skill }冷却设为{self ._value (value )}"
         verb = "增加" if way == "增加" else "减少"
-        suffix = f"{self._value(value)}行动" if value is not None else "1次行动"
-        return f"{target}的{skill}冷却{verb}{suffix}"
+        suffix = f"{self ._value (value )}行动" if value is not None else "1次行动"
+        return f"{target }的{skill }冷却{verb }{suffix }"
 
     def _ability_change_build_meter(self, node: Mapping) -> str:
         """计量的上限必须写在这一句里。
@@ -1537,48 +1671,47 @@ class CardText:
         way = str(node.get("方式") or "")
         value = node.get("数值")
         if way == "清空":
-            text = f"[{name}]清零"
+            text = f"[{name }]清零"
         elif way == "设置":
-            text = f"[{name}]设为{self._value(value)}"
+            text = f"[{name }]设为{self ._value (value )}"
         else:
             sign = "+" if way == "增加" else "−"
-            text = f"[{name}]{sign}{self._value(value)}"
+            text = f"[{name }]{sign }{self ._value (value )}"
         if way != "清空" and node.get("最高值") is not None:
-            text += f"（上限{_number(node['最高值'])}）"
+            text += f"（上限{_format_number (node ['最高值'])}）"
         return text + self._short_fall(node)
 
     def _ability_extra_attack(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
-        return f"对{target}追加一次{_number(node.get('威力倍率'))}倍威力攻击"
+        return f"对{target }追加一次{_format_number (node .get ('威力倍率'))}倍威力攻击"
 
     def _ability_overflow_convert(self, node: Mapping) -> str:
         source = str(node.get("来源属性") or "")
         target = str(node.get("目标属性") or "")
         ratio = node.get("转化比例")
         percent = _percent(ratio) if ratio is not None else "100%"
-        return (
-            f"{source}超出最高有效值的部分，按{percent}折成{target}"
-        )
+        return f"{source }超出最高有效值的部分，按{percent }折成{target }"
+
     def _ability_transfer_damage(self, node: Mapping) -> str:
-        return f"将{self._target(node.get('目标'))}受到的{self._value(node.get('数值'))}点伤害转移出去"
+        return f"将{self ._target (node .get ('目标'))}受到的{self ._value (node .get ('数值'))}点伤害转移出去"
 
     def _ability_resist_lethal_damage(self, node: Mapping) -> str:
         parts = []
         if node.get("保留血气") is not None:
-            parts.append(f"血气{_number(node['保留血气'])}")
+            parts.append(f"血气{_format_number (node ['保留血气'])}")
         if node.get("保留神魂") is not None:
-            parts.append(f"神魂{_number(node['保留神魂'])}")
-        suffix = f"，并至少保留{'、'.join(parts)}点" if parts else ""
-        return f"抵挡一次致命伤害{suffix}"
+            parts.append(f"神魂{_format_number (node ['保留神魂'])}")
+        suffix = f"，并至少保留{'、'.join (parts )}点" if parts else ""
+        return f"抵挡一次致命伤害{suffix }"
 
     def _ability_revive(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
         parts = []
         if node.get("血气百分比") is not None:
-            parts.append(f"血气{_percent(node['血气百分比'])}")
+            parts.append(f"血气{_percent (node ['血气百分比'])}")
         if node.get("精神百分比") is not None:
-            parts.append(f"精神{_percent(node['精神百分比'])}")
-        return f"复活{target}" + (f"（{_join(parts)}）" if parts else "")
+            parts.append(f"精神{_percent (node ['精神百分比'])}")
+        return f"复活{target }" + (f"（{_join (parts )}）" if parts else "")
 
     def _ability_modify_event_value(self, node: Mapping) -> str:
         way = {
@@ -1587,18 +1720,22 @@ class CardText:
             "设置": "设为",
             "乘算": "乘算",
         }.get(str(node.get("方式") or ""), str(node.get("方式") or ""))
-        return f"本次事件的数值{way}{self._value(node.get('数值'))}"
+        return f"本次事件的数值{way }{self ._value (node .get ('数值'))}"
 
     def _ability_modify_event_target(self, node: Mapping) -> str:
-        return f"将本次事件的目标改为{self._target(node.get('目标'))}"
+        return f"将本次事件的目标改为{self ._target (node .get ('目标'))}"
 
     def _ability_modify_event_tags(self, node: Mapping) -> str:
         way = {"添加": "添加", "移除": "移除", "设置": "设为"}.get(
             str(node.get("方式") or ""), str(node.get("方式") or "")
         )
         labels = node.get("事件标签")
-        rendered = _join([f"[{item}]" for item in labels]) if isinstance(labels, Sequence) else ""
-        return f"为本次事件{way}事件标签：{rendered}"
+        rendered = (
+            _join([f"[{item }]" for item in labels])
+            if isinstance(labels, Sequence)
+            else ""
+        )
+        return f"为本次事件{way }事件标签：{rendered }"
 
     def _ability_cancel_event(self, _node: Mapping) -> str:
         return "无效本次事件"
@@ -1607,15 +1744,17 @@ class CardText:
         kind = str(node.get("代价类型") or "")
         amount = node.get("数值")
         if kind == "资源":
-            text = f"支付{self._value(amount) if amount is not None else 1}点{node.get('资源')}"
+            text = f"支付{self ._value (amount )if amount is not None else 1 }点{node .get ('资源')}"
         elif kind == "状态层数":
             status = self._select_status(node.get("状态"))
-            text = f"消耗{status}{self._value(amount) if amount is not None else 1}层"
+            text = (
+                f"消耗{status }{self ._value (amount )if amount is not None else 1 }层"
+            )
         elif kind == "行动条":
-            text = f"行动延后{self._value(amount) if amount is not None else 1}点"
+            text = f"行动延后{self ._value (amount )if amount is not None else 1 }点"
         elif kind == "技能冷却":
             skill = self._select_skill(node.get("技能"))
-            text = f"{skill}冷却增加{self._value(amount) if amount is not None else 1}次行动"
+            text = f"{skill }冷却增加{self ._value (amount )if amount is not None else 1 }次行动"
         else:
             text = self._flag("支付代价.代价类型", kind)
         return text + self._short_fall(node)
@@ -1629,7 +1768,7 @@ class CardText:
             marks.append("不消耗精神")
         if node.get("忽略冷却"):
             marks.append("无视冷却")
-        return f"令{target}施展{skill}" + (f"（{_join(marks)}）" if marks else "")
+        return f"令{target }施展{skill }" + (f"（{_join (marks )}）" if marks else "")
 
     def _ability_record_combat_fact(self, node: Mapping) -> str:
         """「把当时的某个值记进一份历史」。
@@ -1643,23 +1782,28 @@ class CardText:
         # 引擎的缺省：`归属` 省略 = 效果来源自己（`_ability_record_fact` 取 `[source]`）；
         # `方式` 省略 = 追加。两者都照引擎写，不另立说法。
         owner = self._target(node.get("归属")) if node.get("归属") else "自身"
-        way = {"追加": "追加记入", "覆盖": "覆盖为", "累加": "累加", "清空": "清空"}.get(
-            str(node.get("方式") or "追加"), "记入"
-        )
+        way = {
+            "追加": "追加记入",
+            "覆盖": "覆盖为",
+            "累加": "累加",
+            "清空": "清空",
+        }.get(str(node.get("方式") or "追加"), "记入")
         value = node.get("值")
         # 「当时的」只对**读取出来的量**成立（读计量/读血气…）；值是常量时不能这么说
         # （实测战丹写成「将当时的1累加进…」不通）。
         is_read = isinstance(value, Mapping) and value.get("能力") == "读取数值"
         if value is None:
-            text = f"{way}{owner}的‹{node.get('名称')}›"
+            text = f"{way }{owner }的‹{node .get ('名称')}›"
         elif is_read:
-            text = f"将当时的{self._value(value)}{way}{owner}的‹{node.get('名称')}›"
+            text = (
+                f"将当时的{self ._value (value )}{way }{owner }的‹{node .get ('名称')}›"
+            )
         else:
             # 「累加」要带「进」，否则「把1累加自身的‹X›」不成句。
             link = "进" if way == "累加" else ""
-            text = f"把{self._value(value)}{way}{link}{owner}的‹{node.get('名称')}›"
+            text = f"把{self ._value (value )}{way }{link }{owner }的‹{node .get ('名称')}›"
         if node.get("保留数量") is not None:
-            text += f"（只留最近{_number(node['保留数量'])}条）"
+            text += f"（只留最近{_format_number (node ['保留数量'])}条）"
         return text
 
     def _ability_modify_battle_relation(self, node: Mapping) -> str:
@@ -1667,7 +1811,7 @@ class CardText:
         way = "解除" if str(node.get("方式") or "建立") == "解除" else "建立"
         left = self._target(node.get("一方"))
         right = self._target(node.get("另一方"))
-        return f"在{left}与{right}之间{way}关联‹{node.get('名称')}›"
+        return f"在{left }与{right }之间{way }关联‹{node .get ('名称')}›"
 
     def _ability_modify_skill(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
@@ -1675,12 +1819,12 @@ class CardText:
         way = {"设置": "设为", "增加": "增加", "减少": "减少", "追加": "追加"}.get(
             str(node.get("方式") or ""), "设为"
         )
-        return f"将{target}的{skill}的{node.get('字段')}{way}{self._value(node.get('值'))}"
+        return f"将{target }的{skill }的{node .get ('字段')}{way }{self ._value (node .get ('值'))}"
 
     def _ability_copy_skill(self, node: Mapping) -> str:
         source = self._target(node.get("来源目标"))
         destination = self._target(node.get("接收目标"))
-        return f"将{source}的{self._select_skill(node['技能'])}复制给{destination}"
+        return f"将{source }的{self ._select_skill (node ['技能'])}复制给{destination }"
 
     def _ability_modify_action_intent(self, node: Mapping) -> str:
         """改的是**行动者那次行动**的意图，不是「〈目标〉的意图」。
@@ -1695,17 +1839,17 @@ class CardText:
         if field == "取消":
             return "取消该次行动"
         if field == "行动":
-            return f"将该次行动改为{node.get('值') or '指定行动'}"
+            return f"将该次行动改为{node .get ('值')or '指定行动'}"
         if field == "目标":
             if not node.get("目标"):
                 return "将该次行动的目标改为本次事件的目标"
-            return f"将该次行动的目标改为{self._target(node.get('目标'))}"
+            return f"将该次行动的目标改为{self ._target (node .get ('目标'))}"
         if field == "技能":
-            return f"将该次行动的技能改为{self._select_skill(node['技能'])}"
-        return f"将该次行动的{field}改写"
+            return f"将该次行动的技能改为{self ._select_skill (node ['技能'])}"
+        return f"将该次行动的{field }改写"
 
     def _ability_convert_event(self, node: Mapping) -> str:
-        return f"将本次事件转化为{node.get('事件')}"
+        return f"将本次事件转化为{node .get ('事件')}"
 
     def _ability_modify_check(self, node: Mapping) -> str:
         way = {
@@ -1714,20 +1858,22 @@ class CardText:
             "反转": "结果反转",
             "重掷取优": "重掷取优",
         }.get(str(node.get("方式") or ""), str(node.get("方式") or ""))
-        text = f"本次{node.get('判定')}判定{way}"
+        text = f"本次{node .get ('判定')}判定{way }"
         if node.get("次数") is not None:
-            text += f"（{_number(node['次数'])}次）"
+            text += f"（{_format_number (node ['次数'])}次）"
         return text
 
     def _ability_modify_battle_rule(self, node: Mapping) -> str:
         name = node.get("名称")
         if node.get("方式") == "移除":
-            return f"移除战场规则‹{name}›"
+            return f"移除战场规则‹{name }›"
         body = node.get("规则")
         inner = ""
         if isinstance(body, Mapping):
             listeners = body.get("监听")
-            if isinstance(listeners, Sequence) and not isinstance(listeners, (str, bytes)):
+            if isinstance(listeners, Sequence) and not isinstance(
+                listeners, (str, bytes)
+            ):
                 clauses = [
                     "；".join(self._listener(item))
                     for item in listeners
@@ -1739,7 +1885,7 @@ class CardText:
             self._defer("来源退场时移除")
         if node.get("重复处理") == "同源唯一":
             self._defer("同一持有者同一构筑的同名规则只保留一份")
-        return f"添加战场规则‹{name}›" + (f"：{inner}" if inner else "")
+        return f"添加战场规则‹{name }›" + (f"：{inner }" if inner else "")
 
     def _ability_save_result(self, node: Mapping) -> str:
         """把某一步的结果存下来给后面用。
@@ -1749,8 +1895,8 @@ class CardText:
         """
 
         if str(node.get("来源") or "") == "指定值":
-            return f"把{self._value(node.get('值'))}存为‹{node.get('名称')}›"
-        return f"把上一步的结果存为‹{node.get('名称')}›"
+            return f"把{self ._value (node .get ('值'))}存为‹{node .get ('名称')}›"
+        return f"把上一步的结果存为‹{node .get ('名称')}›"
 
     def _ability_switch_form(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
@@ -1759,14 +1905,21 @@ class CardText:
         if isinstance(definition, Mapping):
             attributes = definition.get("属性变化")
             if isinstance(attributes, Mapping) and attributes:
-                detail = _join([self._attribute_change(key, value) for key, value in attributes.items()])
-        return f"{target}进入[{node.get('形态')}]" + (f"（{detail}）" if detail else "")
+                detail = _join(
+                    [
+                        self._attribute_change(key, value)
+                        for key, value in attributes.items()
+                    ]
+                )
+        return f"{target }进入[{node .get ('形态')}]" + (
+            f"（{detail }）" if detail else ""
+        )
 
-    # 注：读取「施法者自己」的 7 个来源（自身当前X / 自身已损失的X / 自身行动条）
-    # 在正文里仍写「自身」。**不要**统一改成「施法者」：那会让 44% 的实体正文变样，
-    # 而其中绝大多数是「自身恢复…」这种主语已经写明施法者的句子，加完更拗口
-    # （`自身恢复施法者已损失的精神`）。真正的歧义只在「遍历下面读施法者属性」那一
-    # 小撮，而那里「自身」紧跟在目标之后、有上下文可循。
+        # 注：读取「施法者自己」的 7 个来源（自身当前X / 自身已损失的X / 自身行动条）
+        # 在正文里仍写「自身」。**不要**统一改成「施法者」：那会让 44% 的实体正文变样，
+        # 而其中绝大多数是「自身恢复…」这种主语已经写明施法者的句子，加完更拗口
+        # （`自身恢复施法者已损失的精神`）。真正的歧义只在「遍历下面读施法者属性」那一
+        # 小撮，而那里「自身」紧跟在目标之后、有上下文可循。
 
     def _ability_change_owner(self, node: Mapping) -> str:
         """名字与后缀不能硬拼。
@@ -1778,15 +1931,25 @@ class CardText:
         target = self._target(node.get("目标"))
         field = str(node.get("字段") or "")
         if node.get("归属目标"):
-            return f"将{target}的{field}改到{self._target(node['归属目标'])}"
-        return f"将{target}的{field}改到‹{node.get('阵营')}›"
+            return f"将{target }的{field }改到{self ._target (node ['归属目标'])}"
+        return f"将{target }的{field }改到‹{node .get ('阵营')}›"
 
     def _ability_replay_effect(self, node: Mapping) -> str:
         # 引擎的缺省：`范围` 省略 = 上个效果（`_ability_replay_effect`）。
-        scope = "上一项效果" if str(node.get("范围") or "上个效果") == "上个效果" else "自身上一项效果"
-        target = f"，目标改为{self._target(node['目标'])}" if node.get("目标") else ""
-        ratio = f"（{_number(node.get('倍率'))}倍）" if node.get("倍率") is not None else ""
-        return f"重复{scope}{target}{ratio}"
+        scope = (
+            "上一项效果"
+            if str(node.get("范围") or "上个效果") == "上个效果"
+            else "自身上一项效果"
+        )
+        target = (
+            f"，目标改为{self ._target (node ['目标'])}" if node.get("目标") else ""
+        )
+        ratio = (
+            f"（{_format_number (node .get ('倍率'))}倍）"
+            if node.get("倍率") is not None
+            else ""
+        )
+        return f"重复{scope }{target }{ratio }"
 
     def _ability_modify_tactic(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
@@ -1794,8 +1957,8 @@ class CardText:
             str(node.get("方式") or ""), "替换为"
         )
         if way == "清空":
-            return f"清空{target}的战术"
-        return f"将{target}的战术{way}{self._tactics(node.get('战术'))}"
+            return f"清空{target }的战术"
+        return f"将{target }的战术{way }{self ._tactics (node .get ('战术'))}"
 
     def _tactics(self, value: object) -> str:
         """把战术表写成中文，而不是把 Python 结构倒给玩家。
@@ -1817,7 +1980,7 @@ class CardText:
             order = item.get("目标排序")
             text = action or "—"
             if order:
-                text += f"（目标排序：{order}）"
+                text += f"（目标排序：{order }）"
             return text
         return str(item)
 
@@ -1829,33 +1992,33 @@ class CardText:
             [self._attribute_change(key, value) for key, value in attributes.items()]
         )
 
-    # —— 组合能力 ——————————————————————————————————————————————
+        # —— 组合能力 ——————————————————————————————————————————————
 
     def _ability_sequence(self, node: Mapping) -> str:
         return self._effects(node.get("效果"))
 
     def _ability_conditional(self, node: Mapping) -> str:
-        text = f"若{self._conditions(node.get('条件'))}，则{self._block(node.get('成立效果'))}"
+        text = f"若{self ._conditions (node .get ('条件'))}，则{self ._block (node .get ('成立效果'))}"
         if node.get("不成立效果"):
-            text += f"；否则{self._block(node['不成立效果'])}"
+            text += f"；否则{self ._block (node ['不成立效果'])}"
         return text
 
     def _ability_random_branch(self, node: Mapping) -> str:
         options = node.get("选项") or ()
         drawn = node.get("抽取数量")
-        head = f"随机执行{drawn}项" if drawn else "随机执行1项"
+        head = f"随机执行{drawn }项" if drawn else "随机执行1项"
         if node.get("是否放回"):
             head += "（抽取后放回）"
         body = " / ".join(self._effect(item) for item in options)
-        return f"{head}（{body}）"
+        return f"{head }（{body }）"
 
     def _ability_iterate_targets(self, node: Mapping) -> str:
-        return f"对{self._target(node.get('目标'))}逐个执行：{self._block(node.get('效果'))}"
+        return f"对{self ._target (node .get ('目标'))}逐个执行：{self ._block (node .get ('效果'))}"
 
     def _ability_repeat(self, node: Mapping) -> str:
         times = self._value(node.get("次数"))
-        head = f"至多重复{times}次" if node.get("失败时停止") else f"重复{times}次"
-        return f"{head}：{self._block(node.get('效果'))}"
+        head = f"至多重复{times }次" if node.get("失败时停止") else f"重复{times }次"
+        return f"{head }：{self ._block (node .get ('效果'))}"
 
     def _ability_attempt(self, node: Mapping) -> str:
         trial = self._block(node.get("尝试效果"))
@@ -1865,16 +2028,16 @@ class CardText:
         # 写法：`_run_effects` 短路返回，把它写进同一个效果数组，尝试失败时就会被跳过。
         # 文本上收成一句，别让玩家读到两个一模一样的句子。
         if failure is not None and _fingerprint(success) == _fingerprint(failure):
-            return f"{trial}；然后无论成败，{self._block(success)}"
-        text = f"{trial}；若能则{self._block(success)}"
+            return f"{trial }；然后无论成败，{self ._block (success )}"
+        text = f"{trial }；若能则{self ._block (success )}"
         if failure is not None:
-            text += f"；若不能则{self._block(failure)}"
+            text += f"；若不能则{self ._block (failure )}"
         return text
 
     def _ability_transaction(self, node: Mapping) -> str:
-        text = f"一并{self._block(node.get('效果'))}"
+        text = f"一并{self ._block (node .get ('效果'))}"
         if node.get("失败效果"):
-            text += f"；若不成立则{self._block(node['失败效果'])}"
+            text += f"；若不成立则{self ._block (node ['失败效果'])}"
         return text
 
     def _ability_listen_event(self, _node: Mapping) -> str:
@@ -1882,7 +2045,7 @@ class CardText:
 
         return self._flag("监听事件", "出现在非被动槽位")
 
-    # —— 公共片段 ——————————————————————————————————————————————
+        # —— 公共片段 ——————————————————————————————————————————————
 
     def _short_fall(self, node: Mapping) -> str:
         if node.get("不足时是否失败") is True:

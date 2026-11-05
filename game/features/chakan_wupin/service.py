@@ -629,11 +629,11 @@ class ItemInspectionFeature:
             return ()
         if str(effect.get("类型") or "") != "境界突破":
             return ()
-        target_id = str(effect.get("目标境界") or "").strip()
-        if not target_id:
+        target_realm_id = str(effect.get("目标境界") or "").strip()
+        if not target_realm_id:
             return ()
-        target = self._entity_name(target_id)
-        source = self._entity_name(self._previous_realm_id(target_id))
+        target = self._entity_name(target_realm_id)
+        source = self._entity_name(self._previous_realm_id(target_realm_id))
         if not (source and target):
             return ()
         return (f"境界突破：{source } → {target }",)

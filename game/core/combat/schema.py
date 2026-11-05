@@ -150,7 +150,7 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
             if isinstance(value, bool):
                 raise RuleSchemaError(f"{path }：不能是布尔值")
             if isinstance(value, _NUMBER_TYPES):
-                self._number(value, path, spec)
+                self._require_number(value, path, spec)
             else:
                 self.validate_node(
                     value,
@@ -169,7 +169,7 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
             for attribute, amount in values.items():
                 if attribute not in self.attributes:
                     raise RuleSchemaError(f"{path }.{attribute }：未知战斗属性")
-                self._number(amount, f"{path }.{attribute }", {})
+                self._require_number(amount, f"{path }.{attribute }", {})
             return True
         if field_type == "属性构成":
             values = self._object(value, path)
@@ -178,7 +178,7 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
                 raise RuleSchemaError(f"{path }：属性构成必须包含1至3种正式属性")
             total = 0.0
             for attribute, amount in values.items():
-                self._number(amount, f"{path }.{attribute }", {"最小": 0})
+                self._require_number(amount, f"{path }.{attribute }", {"最小": 0})
                 total += float(amount)
             if abs(total - 100.0) > 1e-6:
                 raise RuleSchemaError(f"{path }：属性构成总和必须为100")

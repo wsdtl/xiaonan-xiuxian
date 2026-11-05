@@ -80,15 +80,22 @@ class LoadedGameData:
             # 7 个高阶梯敌人池是有意留的占位：内容还没写，但池名先登记。
             # 只放行这组名字，未登记的空池仍然报错。
             if section_name == "敌人" and all(
-                str(value) in {
-                    "入微修士", "入微灵兽", "圆融修士", "圆融灵兽",
-                    "镇域修士", "镇域灵兽", "天灾修士", "天灾灵兽",
+                str(value)
+                in {
+                    "入微修士",
+                    "入微灵兽",
+                    "圆融修士",
+                    "圆融灵兽",
+                    "镇域修士",
+                    "镇域灵兽",
+                    "天灾修士",
+                    "天灾灵兽",
                 }
                 for value in file_ids
             ):
                 return ()
             joined = "、".join(str(value) for value in file_ids) or "<空>"
-            raise JsonDataError(f"资源池为空：{joined} -> {section_name}")
+            raise JsonDataError(f"资源池为空：{joined } -> {section_name }")
         result.sort(key=lambda entry: entry[0])
         if not deduplicate:
             return tuple(result)
@@ -131,10 +138,10 @@ class LoadedGameData:
             canonical = str(file_id)
             display = canonical
         if pool is None:
-            raise JsonDataError(f"内容文件不是资源池：{display}")
+            raise JsonDataError(f"内容文件不是资源池：{display }")
         if pool.section != section:
             raise JsonDataError(
-                f"资源池集合不匹配：{display} 是 {pool.section}，不是 {section}"
+                f"资源池集合不匹配：{display } 是 {pool .section }，不是 {section }"
             )
         cached = self._pool_members.get((canonical, section))
         if cached is not None:
@@ -143,14 +150,14 @@ class LoadedGameData:
         stack_keys = tuple(value.casefold() for value in stack)
         if cycle_key in stack_keys:
             chain = " -> ".join((*stack, canonical))
-            raise JsonDataError(f"资源池形成循环引用：{chain}")
+            raise JsonDataError(f"资源池形成循环引用：{chain }")
         entities = self.entities[section]
         result: list[tuple[str, Mapping[str, Any]]] = []
         for entity_id in pool.entity_ids:
             value = entities.get(entity_id)
             if value is None:
                 raise JsonDataError(
-                    f"资源池引用不存在的{section}：{display} -> {entity_id}"
+                    f"资源池引用不存在的{section }：{display } -> {entity_id }"
                 )
             result.append((entity_id, value))
         next_stack = (*stack, canonical)
@@ -166,7 +173,9 @@ class GameDataLoader:
     def __init__(self, reader: JsonDataReader) -> None:
         self.reader = reader
 
-    def load(self, expand: "Callable[[str, Mapping[str, Any]], Any] | None" = None) -> LoadedGameData:
+    def load(
+        self, expand: "Callable[[str, Mapping[str, Any]], Any] | None" = None
+    ) -> LoadedGameData:
         """读取并建立运行期只读索引。
 
         `expand` 是**装载期后处理钩子**：逐段落改写实体索引，发生在快照冻结**之前**，
@@ -186,9 +195,9 @@ class GameDataLoader:
                 expanded = expand(section, entities[section])
                 if expanded is entities[section]:
                     continue
-                # 钩子返回的是普通字典（展开要构造新映射）。**必须逐个实体重新裹回只读**：
-                # `MappingProxyType(dict(...))` 只冻结外层映射，内层实体仍是普通字典，
-                # 快照的只读承诺就破了（`test_snapshot_is_read_only` 会抓到）。
+                    # 钩子返回的是普通字典（展开要构造新映射）。**必须逐个实体重新裹回只读**：
+                    # `MappingProxyType(dict(...))` 只冻结外层映射，内层实体仍是普通字典，
+                    # 快照的只读承诺就破了（`test_snapshot_is_read_only` 会抓到）。
                 frozen = {
                     entity_id: MappingProxyType(dict(value))
                     for entity_id, value in expanded.items()
@@ -260,9 +269,7 @@ def _index_content(
             pool_name = descriptor.directory_pool.replace("{目录}", parent)
             if pool_name not in directory_groups:
                 directory_groups[pool_name] = (descriptor.section, [])
-            directory_groups[pool_name][1].extend(
-                entity_id for entity_id, _ in entries
-            )
+            directory_groups[pool_name][1].extend(entity_id for entity_id, _ in entries)
         if descriptor.source_pool:
             pools[document.file_id] = PoolDefinition(
                 section=descriptor.section,
@@ -291,12 +298,12 @@ def _index_content(
                 continue
             if _entity_signature(previous) != _entity_signature(value):
                 raise JsonDataError(
-                    f"实体身份冲突：{descriptor.section} {entity_id} 同时定义于 "
-                    f"{sources[descriptor.section][entity_id]} 与 {document.relative_path}"
+                    f"实体身份冲突：{descriptor .section } {entity_id } 同时定义于 "
+                    f"{sources [descriptor .section ][entity_id ]} 与 {document .relative_path }"
                 )
     for pool_name, (section, entity_ids) in sorted(directory_groups.items()):
         if pool_name in pools:
-            raise JsonDataError(f"目录池与文件池重名：{pool_name}")
+            raise JsonDataError(f"目录池与文件池重名：{pool_name }")
         pools[pool_name] = PoolDefinition(
             section=section,
             entity_ids=tuple(sorted(set(entity_ids))),
@@ -326,15 +333,17 @@ def _document_entries(
     section = descriptor.section
     if descriptor.shape == NUMBERED_ENTITY:
         if not isinstance(value, Mapping):
-            raise JsonDataError(f"编号实体文件根值必须是对象：{document.relative_path}")
+            raise JsonDataError(
+                f"编号实体文件根值必须是对象：{document .relative_path }"
+            )
         entity_id = str(value.get("编号") or "").strip()
         name = str(value.get("名称") or "").strip()
         if not entity_id or not name:
-            raise JsonDataError(f"编号实体缺少编号或名称：{document.relative_path}")
-        expected = f"{entity_id}-{name}"
+            raise JsonDataError(f"编号实体缺少编号或名称：{document .relative_path }")
+        expected = f"{entity_id }-{name }"
         if document.file_id != expected:
             raise JsonDataError(
-                f"编号实体文件名必须是 编号-名称：{document.relative_path} -> {expected}.json"
+                f"编号实体文件名必须是 编号-名称：{document .relative_path } -> {expected }.json"
             )
         return ((entity_id, value),)
     if descriptor.shape in {NUMBERED_ENTITY_LIST, NUMBERED_ENTITY_POOL}:
@@ -343,15 +352,17 @@ def _document_entries(
         return _named_collection_entries(value, document, section)
     if descriptor.shape == NAMED_ENTITY:
         if not isinstance(value, Mapping):
-            raise JsonDataError(f"命名内容文件根值必须是对象：{document.relative_path}")
+            raise JsonDataError(
+                f"命名内容文件根值必须是对象：{document .relative_path }"
+            )
         entity_id = document.file_id
         declared_name = value.get("名称")
         if declared_name is not None and str(declared_name).strip() != entity_id:
             raise JsonDataError(
-                f"命名内容身份必须使用文件名：{document.relative_path} -> {declared_name}"
+                f"命名内容身份必须使用文件名：{document .relative_path } -> {declared_name }"
             )
         return ((entity_id, value),)
-    raise JsonDataError(f"内容文档形态不受支持：{document.relative_path}")
+    raise JsonDataError(f"内容文档形态不受支持：{document .relative_path }")
 
 
 def _numbered_entries(
@@ -361,23 +372,23 @@ def _numbered_entries(
 ) -> tuple[tuple[str, Mapping[str, Any]], ...]:
     if not _is_array(value):
         raise JsonDataError(
-            f"编号内容文件根值必须是数组：{document.relative_path} -> {section}"
+            f"编号内容文件根值必须是数组：{document .relative_path } -> {section }"
         )
     result: list[tuple[str, Mapping[str, Any]]] = []
     seen: set[str] = set()
     for index, raw in enumerate(value):
         if not isinstance(raw, Mapping):
             raise JsonDataError(
-                f"内容对象必须是字典：{document.relative_path} -> {section}[{index}]"
+                f"内容对象必须是字典：{document .relative_path } -> {section }[{index }]"
             )
         entity_id = str(raw.get("编号") or "").strip()
         if not entity_id:
             raise JsonDataError(
-                f"内容对象缺少编号：{document.relative_path} -> {section}[{index}]"
+                f"内容对象缺少编号：{document .relative_path } -> {section }[{index }]"
             )
         if entity_id in seen:
             raise JsonDataError(
-                f"内容文件存在重复编号：{document.relative_path} -> {entity_id}"
+                f"内容文件存在重复编号：{document .relative_path } -> {entity_id }"
             )
         seen.add(entity_id)
         result.append((entity_id, raw))
@@ -393,7 +404,7 @@ def _numbered_entries(
             "世界/内容/敌人/天灾/天灾灵兽.json",
         }:
             return ()
-        raise JsonDataError(f"编号内容文件不能为空：{document.relative_path}")
+        raise JsonDataError(f"编号内容文件不能为空：{document .relative_path }")
     return tuple(result)
 
 
@@ -404,13 +415,13 @@ def _named_collection_entries(
 ) -> tuple[tuple[str, Mapping[str, Any]], ...]:
     if not isinstance(value, Mapping) or not value:
         raise JsonDataError(
-            f"命名内容集合必须是非空对象：{document.relative_path} -> {section}"
+            f"命名内容集合必须是非空对象：{document .relative_path } -> {section }"
         )
     result = []
     for entity_id, raw in value.items():
         if not isinstance(raw, Mapping):
             raise JsonDataError(
-                f"命名内容对象必须是字典：{document.relative_path} -> {section}.{entity_id}"
+                f"命名内容对象必须是字典：{document .relative_path } -> {section }.{entity_id }"
             )
         result.append((str(entity_id), raw))
     return tuple(result)
@@ -419,18 +430,20 @@ def _named_collection_entries(
 def _reference_pool(document: JsonDocument, section: str) -> PoolDefinition:
     value = document.value
     if not _is_array(value) or not value:
-        raise JsonDataError(f"引用池必须是非空字符串数组：{document.relative_path}")
+        raise JsonDataError(f"引用池必须是非空字符串数组：{document .relative_path }")
     if any(not isinstance(item, str) or not item.strip() for item in value):
-        raise JsonDataError(f"引用池包含无效成员：{document.relative_path}")
+        raise JsonDataError(f"引用池包含无效成员：{document .relative_path }")
     references = tuple(item.strip() for item in value)
     if len(references) != len(set(references)):
-        raise JsonDataError(f"引用池包含重复成员：{document.relative_path}")
+        raise JsonDataError(f"引用池包含重复成员：{document .relative_path }")
     if document.descriptor.shape == ENTITY_ID_POOL:
         if not all(_looks_like_entity_id(item) for item in references):
-            raise JsonDataError(f"编号池只能保存六位实体编号：{document.relative_path}")
+            raise JsonDataError(
+                f"编号池只能保存六位实体编号：{document .relative_path }"
+            )
         return PoolDefinition(section=section, entity_ids=references)
     if any(_looks_like_entity_id(item) for item in references):
-        raise JsonDataError(f"源池只能保存源文件名：{document.relative_path}")
+        raise JsonDataError(f"源池只能保存源文件名：{document .relative_path }")
     return PoolDefinition(section=section, source_files=references)
 
 
@@ -438,15 +451,17 @@ def _validate_document_shape(document: JsonDocument) -> None:
     shape = document.descriptor.shape
     value = document.value
     if shape == OBJECT and not isinstance(value, Mapping):
-        raise JsonDataError(f"对象文档根值必须是对象：{document.relative_path}")
+        raise JsonDataError(f"对象文档根值必须是对象：{document .relative_path }")
     if shape == OBJECT_LIST and (
         not _is_array(value) or any(not isinstance(item, Mapping) for item in value)
     ):
-        raise JsonDataError(f"字典列表文档根值必须是字典数组：{document.relative_path}")
+        raise JsonDataError(
+            f"字典列表文档根值必须是字典数组：{document .relative_path }"
+        )
     if shape == NAMED_ENTITY and not isinstance(value, Mapping):
-        raise JsonDataError(f"命名实体文档根值必须是对象：{document.relative_path}")
+        raise JsonDataError(f"命名实体文档根值必须是对象：{document .relative_path }")
     if shape == NUMBERED_ENTITY and not isinstance(value, Mapping):
-        raise JsonDataError(f"编号实体文档根值必须是对象：{document.relative_path}")
+        raise JsonDataError(f"编号实体文档根值必须是对象：{document .relative_path }")
 
 
 def _validate_all_pools(loaded: LoadedGameData) -> None:
@@ -463,7 +478,7 @@ def _validate_pool_references(loaded: LoadedGameData) -> None:
             expected = expected_sections.get(key)
             if expected is None:
                 raise JsonDataError(
-                    f"未登记的资源池引用字段：{document.relative_path} -> {key}"
+                    f"未登记的资源池引用字段：{document .relative_path } -> {key }"
                 )
             pool = loaded.pool_definitions.get(str(reference))
             if pool is None:
@@ -472,8 +487,8 @@ def _validate_pool_references(loaded: LoadedGameData) -> None:
             if pool is None or pool.section != expected:
                 actual = pool.section if pool is not None else "非资源池"
                 raise JsonDataError(
-                    f"资源池引用类别错误：{document.relative_path} -> {key}={reference} "
-                    f"应为{expected}，实际为{actual}"
+                    f"资源池引用类别错误：{document .relative_path } -> {key }={reference } "
+                    f"应为{expected }，实际为{actual }"
                 )
 
 
@@ -483,7 +498,7 @@ def _validate_number_prefixes(
     number_definition_path = catalog.read_rules.number_definition_path
     number_definition = catalog.read(number_definition_path)
     if not isinstance(number_definition, Mapping):
-        raise JsonDataError(f"编号定义没有加载：{number_definition_path}")
+        raise JsonDataError(f"编号定义没有加载：{number_definition_path }")
     rule = number_definition.get("编号规则")
     prefix_rows = number_definition.get("编号前缀")
     if not isinstance(rule, Mapping) or not _is_array(prefix_rows):
@@ -510,15 +525,15 @@ def _validate_number_prefixes(
         category = descriptor.number_category
         prefixes = allowed.get(category, set())
         if not prefixes:
-            raise JsonDataError(f"基础/定义/编号.json 没有登记{category}编号前缀")
+            raise JsonDataError(f"基础/定义/编号.json 没有登记{category }编号前缀")
         for entity_id, _ in _document_entries(document):
             if len(entity_id) != digits or not entity_id.isdigit():
                 raise JsonDataError(
-                    f"{descriptor.section}编号不符合{digits}位数字规则：{entity_id}"
+                    f"{descriptor .section }编号不符合{digits }位数字规则：{entity_id }"
                 )
             if entity_id[:prefix_digits] not in prefixes:
                 raise JsonDataError(
-                    f"{descriptor.section}编号前缀不属于{category}：{entity_id}"
+                    f"{descriptor .section }编号前缀不属于{category }：{entity_id }"
                 )
 
 
@@ -536,9 +551,7 @@ def _iter_pool_references(value: Any) -> tuple[tuple[str, str], ...]:
                 ):
                     result.extend((key, item) for item in raw_value)
                 else:
-                    raise JsonDataError(
-                        f"资源池引用必须是文件名或文件名数组：{key}"
-                    )
+                    raise JsonDataError(f"资源池引用必须是文件名或文件名数组：{key }")
             visit(raw_value)
 
     def visit(current: Any) -> None:

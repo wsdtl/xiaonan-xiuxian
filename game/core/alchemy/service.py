@@ -148,7 +148,10 @@ class AlchemyService:
             ).get("每页上限"),
             "炼丹.每页上限",
         )
-        if tuple(_texts(paging.get("分类顺序"), "炼丹分页.分类顺序")) != _CATEGORIES:
+        if (
+            tuple(_require_texts(paging.get("分类顺序"), "炼丹分页.分类顺序"))
+            != _CATEGORIES
+        ):
             raise JsonDataError("炼丹分类顺序必须完整且固定")
         self._validate_static_rules(rules)
         self._initialized = True
@@ -705,7 +708,7 @@ def _entity_name(data: JsonDataService, item_id: str) -> str:
     )
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
     return tuple(strict_text(raw, label) for raw in sequence(value, label))
 
 

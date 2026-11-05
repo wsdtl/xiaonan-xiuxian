@@ -83,15 +83,17 @@ class AssetService:
         if not self._database.status().initialized:
             raise RuntimeError("核心数据库必须先于玩家资产服务启动")
 
-        paging = _mapping(
+        paging = _require_mapping(
             self._data.dataset("基础物品分页规则").get("分页"),
             "物品/规则/基础物品/分页.json",
         )
-        layout = _mapping(
+        layout = _require_mapping(
             self._data.dataset("纳戒分类展示").get("分类"),
             "物品/展示/分类.json",
         )
-        self._page_limit = _positive_int(paging.get("每页上限"), "纳戒.每页上限")
+        self._page_limit = _require_positive_int(
+            paging.get("每页上限"), "纳戒.每页上限"
+        )
         if self._page_limit > 50:
             raise JsonDataError("纳戒每页上限不能超过 50")
         self._load_prefixes()
@@ -205,9 +207,11 @@ class AssetService:
             raise AssetStateError("品级.json 必须是数组")
         units: dict[str, int] = {}
         for row in rows:
-            entry = _mapping(row, "品级")
-            grade_id = _text(entry.get("编号"), "品级.编号")
-            units[grade_id] = _positive_int(entry.get("灵石面值"), "品级.灵石面值")
+            entry = _require_mapping(row, "品级")
+            grade_id = _require_text(entry.get("编号"), "品级.编号")
+            units[grade_id] = _require_positive_int(
+                entry.get("灵石面值"), "品级.灵石面值"
+            )
         for grade_id in self._grades:
             if grade_id not in units:
                 raise AssetStateError(f"灵石规则缺少品级：{grade_id }")
@@ -314,11 +318,11 @@ class AssetService:
         snapshots = await self._database.get_many(addresses)
         result: list[InventoryStack] = []
         for snapshot in snapshots:
-            value = _mapping(snapshot.value, "普通物品")
+            value = _require_mapping(snapshot.value, "普通物品")
             item_id = parse_item_ref(snapshot.address.state_key).item
             if item_id != normalized_item_id:
                 raise AssetStateError("普通物品状态键与查询编号不一致")
-            grade = self.grade(_text(value.get("品级"), "普通物品.品级"))
+            grade = self.grade(_require_text(value.get("品级"), "普通物品.品级"))
             _expect_key(
                 snapshot,
                 format_item_ref(ItemRef(item=normalized_item_id, grade=grade.grade_id)),
@@ -328,7 +332,7 @@ class AssetService:
                     normalized_item_id,
                     item_name,
                     grade,
-                    _positive_int(value.get("数量"), "普通物品.数量"),
+                    _require_positive_int(value.get("数量"), "普通物品.数量"),
                     snapshot.version,
                 )
             )
@@ -423,8 +427,8 @@ class AssetService:
             before = 0
             version = 0
             if snapshot is not None:
-                value = _mapping(snapshot.value, f"inventory/{state_key }")
-                before = _positive_int(
+                value = _require_mapping(snapshot.value, f"inventory/{state_key }")
+                before = _require_positive_int(
                     value.get("数量"), f"inventory/{state_key }.数量"
                 )
                 version = snapshot.version
@@ -489,10 +493,10 @@ class AssetService:
         if snapshot is None:
             # 玩家看得懂的话：别把"道藏"当成"没这东西"的黑话。
             raise AssetStateError("你的道藏里没有这门功法或真意：先取得它，再来装配")
-        value = _mapping(snapshot.value, "道藏实例")
-        if _text(value.get("编号"), "道藏实例.编号") != normalized_content_id:
+        value = _require_mapping(snapshot.value, "道藏实例")
+        if _require_text(value.get("编号"), "道藏实例.编号") != normalized_content_id:
             raise AssetStateError("道藏状态键与编号不一致")
-        stored_grade = self.grade(_text(value.get("品级"), "道藏实例.品级"))
+        stored_grade = self.grade(_require_text(value.get("品级"), "道藏实例.品级"))
         if stored_grade.grade_id != normalized_grade_id:
             raise AssetStateError(
                 f"道藏中的这门内容品级是{stored_grade .name }，请按{stored_grade .name }装配"
@@ -549,9 +553,11 @@ class AssetService:
             key = _cultivation_state_key(category, content_id, grade.grade_id)
             current = pending.get(key)
             if current is None and key in existing:
-                value = _mapping(existing[key].value, f"cultivation_library/{key }")
+                value = _require_mapping(
+                    existing[key].value, f"cultivation_library/{key }"
+                )
                 _expect_key(existing[key], content_id)
-                if _text(value.get("编号"), "功法所有权.编号") != content_id:
+                if _require_text(value.get("编号"), "功法所有权.编号") != content_id:
                     raise AssetStateError("功法所有权状态键与编号不一致")
                 current = (category, content_id, self.grade(value.get("品级")))
             if current is None:
@@ -597,14 +603,14 @@ class AssetService:
         )
         if snapshot is None:
             raise AssetStateError("器藏中没有该器律")
-        value = _mapping(snapshot.value, "器藏实例")
-        if _text(value.get("编号"), "器藏实例.编号") != normalized_law_id:
+        value = _require_mapping(snapshot.value, "器藏实例")
+        if _require_text(value.get("编号"), "器藏实例.编号") != normalized_law_id:
             raise AssetStateError("器藏状态键与编号不一致")
         return LawReserveStack(
             normalized_law_id,
             _required_entity_text(law, "名称", f"器律 {normalized_law_id }"),
             _required_entity_text(law, "器阶", f"器律 {normalized_law_id }"),
-            _positive_int(value.get("数量"), "器藏实例.数量"),
+            _require_positive_int(value.get("数量"), "器藏实例.数量"),
             snapshot.version,
         )
 
@@ -614,7 +620,7 @@ class AssetService:
         """为覆炼事务生成一份共享器藏扣除。"""
 
         stack = await self.law_reserve_stack(game_user_id, law_id)
-        quantity = _positive_int(quantity, "器律消耗数量")
+        quantity = _require_positive_int(quantity, "器律消耗数量")
         if stack.quantity < quantity:
             raise AssetStateError(
                 f"{stack .name }不足：需要{quantity }份，现有{stack .quantity }份"
@@ -651,10 +657,10 @@ class AssetService:
         before = 0
         version = 0
         if snapshot is not None:
-            value = _mapping(snapshot.value, "器藏实例")
-            if _text(value.get("编号"), "器藏实例.编号") != normalized_law_id:
+            value = _require_mapping(snapshot.value, "器藏实例")
+            if _require_text(value.get("编号"), "器藏实例.编号") != normalized_law_id:
                 raise AssetStateError("器藏状态键与编号不一致")
-            before = _positive_int(value.get("数量"), "器藏实例.数量")
+            before = _require_positive_int(value.get("数量"), "器藏实例.数量")
             version = snapshot.version
         after = before + quantity
         return LawReserveAcquisitionPlan(
@@ -719,8 +725,10 @@ class AssetService:
             before = 0
             version = 0
             if snapshot is not None:
-                value = _mapping(snapshot.value, f"formation_reserve/{holy_key }")
-                before = _positive_int(value.get("数量"), "阵藏.数量")
+                value = _require_mapping(
+                    snapshot.value, f"formation_reserve/{holy_key }"
+                )
+                before = _require_positive_int(value.get("数量"), "阵藏.数量")
                 version = snapshot.version
             return self._holy_formation_plan(
                 normalized_user_id,
@@ -752,20 +760,25 @@ class AssetService:
         before = 0
         version = 0
         if snapshot is not None:
-            value = _mapping(snapshot.value, f"formation_reserve/{state_key }")
-            if _text(value.get("阵法编号"), "阵藏.阵法编号") != normalized_formation_id:
+            value = _require_mapping(snapshot.value, f"formation_reserve/{state_key }")
+            if (
+                _require_text(value.get("阵法编号"), "阵藏.阵法编号")
+                != normalized_formation_id
+            ):
                 raise AssetStateError("阵藏状态键与阵法编号不一致")
-            stored_grade = self.grade(_text(value.get("品级"), "阵藏.品级"))
+            stored_grade = self.grade(_require_text(value.get("品级"), "阵藏.品级"))
             if stored_grade.grade_id != grade.grade_id:
                 raise AssetStateError("阵藏状态键与品级不一致")
             if str(value.get("灵宝编号") or "").strip() != normalized_treasure_id:
                 raise AssetStateError("阵藏状态键与灵宝编号不一致")
             if {
                 str(key): str(raw)
-                for key, raw in _mapping(value.get("灵宝效果"), "阵藏.灵宝效果").items()
+                for key, raw in _require_mapping(
+                    value.get("灵宝效果"), "阵藏.灵宝效果"
+                ).items()
             } != normalized_modifiers:
                 raise AssetStateError("阵藏堆叠包含不同的灵宝效果")
-            before = _positive_int(value.get("数量"), "阵藏.数量")
+            before = _require_positive_int(value.get("数量"), "阵藏.数量")
             version = snapshot.version
         after = before + 1
         stack = FormationReserveStack(
@@ -877,13 +890,13 @@ class AssetService:
         )
         if snapshot is None:
             raise AssetStateError("阵藏中没有该阵法")
-        value = _mapping(snapshot.value, f"formation_reserve/{normalized_key }")
-        formation_id = _text(value.get("阵法编号"), "阵藏.阵法编号")
+        value = _require_mapping(snapshot.value, f"formation_reserve/{normalized_key }")
+        formation_id = _require_text(value.get("阵法编号"), "阵藏.阵法编号")
         formation = self._data.entity("阵法", formation_id)
         name = _required_entity_text(formation, "名称", f"阵法 {formation_id }")
-        grade = self.grade(_text(value.get("品级"), "阵藏.品级"))
+        grade = self.grade(_require_text(value.get("品级"), "阵藏.品级"))
         treasure_id = str(value.get("灵宝编号") or "").strip()
-        raw_modifiers = _mapping(value.get("灵宝效果"), "阵藏.灵宝效果")
+        raw_modifiers = _require_mapping(value.get("灵宝效果"), "阵藏.灵宝效果")
         modifiers = tuple(
             sorted(
                 (
@@ -896,7 +909,7 @@ class AssetService:
         if bool(treasure_id) != bool(modifiers):
             raise AssetStateError("阵藏灵宝编号和效果不完整")
         if grade.grade_id == "05":
-            raw_materials = _mapping(value.get("投入"), "圣品阵法.投入")
+            raw_materials = _require_mapping(value.get("投入"), "圣品阵法.投入")
             materials = tuple(
                 (
                     key,
@@ -914,7 +927,7 @@ class AssetService:
             if normalized_key != expected:
                 raise AssetStateError("固定品阵藏状态键与内容不一致")
             materials = ()
-            quantity = _positive_int(value.get("数量"), "阵藏.数量")
+            quantity = _require_positive_int(value.get("数量"), "阵藏.数量")
         return FormationReserveStack(
             normalized_key,
             formation_id,
@@ -965,10 +978,12 @@ class AssetService:
         category = self._category_by_state.get(state_type)
         if category is None:
             raise AssetStateError(f"纳戒未登记状态类型：{state_type }")
-        value = _mapping(
+        value = _require_mapping(
             snapshot.value, f"{state_type }/{snapshot .address .state_key }"
         )
-        content_id = _text(value.get("编号") or value.get("阵法编号"), "资产编号")
+        content_id = _require_text(
+            value.get("编号") or value.get("阵法编号"), "资产编号"
+        )
         if state_type == "inventory":
             return self._inventory_entry(snapshot, category, content_id, value)
         if state_type == "cultivation_library":
@@ -990,7 +1005,7 @@ class AssetService:
     ) -> AssetEntry:
         number_category, _ = self._number_identity(content_id)
         grade_id, grade_name = self._grade(value.get("品级"))
-        quantity = _positive_int(value.get("数量"), "普通物品.数量")
+        quantity = _require_positive_int(value.get("数量"), "普通物品.数量")
         _expect_key(snapshot, format_item_ref(ItemRef(item=content_id, grade=grade_id)))
         name = _inventory_name(self._data, content_id)
         subcategory = self._match_subcategory(category, "编号类别", number_category)
@@ -1046,7 +1061,7 @@ class AssetService:
         law = self._data.entity("器律", content_id)
         name = _required_entity_text(law, "名称", f"器律 {content_id }")
         stage = _required_entity_text(law, "器阶", f"器律 {content_id }")
-        quantity = _positive_int(value.get("数量"), "器藏.数量")
+        quantity = _require_positive_int(value.get("数量"), "器藏.数量")
         subcategory = self._match_subcategory(category, "器阶", stage)
         return AssetEntry(
             category,
@@ -1070,7 +1085,7 @@ class AssetService:
         subcategory = self._match_subcategory(category, "品级", grade_id)
         material_total: int | None = None
         if grade_id == "05":
-            materials = _mapping(value.get("投入"), "圣品阵法.投入")
+            materials = _require_mapping(value.get("投入"), "圣品阵法.投入")
             material_total = sum(
                 _nonnegative_decimal(raw, f"圣品阵法.投入.{material }")
                 for material, raw in materials.items()
@@ -1082,7 +1097,7 @@ class AssetService:
                 ItemRef(item=content_id, grade=grade_id, treasure=treasure_id)
             )
             _expect_key(snapshot, expected)
-            quantity = _positive_int(value.get("数量"), "阵藏.数量")
+            quantity = _require_positive_int(value.get("数量"), "阵藏.数量")
         return AssetEntry(
             category,
             subcategory,
@@ -1097,24 +1112,24 @@ class AssetService:
             treasure_id=str(value.get("灵宝编号") or ""),
             modifiers=tuple(
                 (str(field), str(raw))
-                for field, raw in _mapping(
+                for field, raw in _require_mapping(
                     value.get("灵宝效果", {}), "阵藏.灵宝效果"
                 ).items()
             ),
         )
 
     def _load_prefixes(self) -> None:
-        numbering = _mapping(
+        numbering = _require_mapping(
             self._data.dataset("基础定义").get("编号"), "基础/定义/编号.json"
         )
-        rows = _sequence(numbering.get("编号前缀"), "编号.编号前缀")
+        rows = _require_sequence(numbering.get("编号前缀"), "编号.编号前缀")
         prefixes: dict[str, tuple[str, str]] = {}
         for raw in rows:
-            row = _mapping(raw, "编号.编号前缀[]")
-            prefix = _text(row.get("前缀"), "编号前缀")
+            row = _require_mapping(raw, "编号.编号前缀[]")
+            prefix = _require_text(row.get("前缀"), "编号前缀")
             identity = (
-                _text(row.get("主体"), f"编号前缀 {prefix }.主体"),
-                _text(row.get("类别"), f"编号前缀 {prefix }.类别"),
+                _require_text(row.get("主体"), f"编号前缀 {prefix }.主体"),
+                _require_text(row.get("类别"), f"编号前缀 {prefix }.类别"),
             )
             if prefix in prefixes:
                 raise JsonDataError(f"编号前缀重复：{prefix }")
@@ -1122,17 +1137,27 @@ class AssetService:
         self._prefixes = prefixes
 
     def _load_grades(self) -> None:
-        rows = _sequence(
+        rows = _require_sequence(
             self._data.dataset("基础定义").get("品级"), "基础/定义/品级.json"
         )
         self._grades = {
-            _text(_mapping(raw, "品级[]").get("编号"), "品级.编号"): AssetGrade(
-                _text(_mapping(raw, "品级[]").get("编号"), "品级.编号"),
-                _text(_mapping(raw, "品级[]").get("名称"), "品级.名称"),
-                _positive_int(_mapping(raw, "品级[]").get("阶序"), "品级.阶序"),
-                _decimal(_mapping(raw, "品级[]").get("能力倍率"), "品级.能力倍率"),
-                _decimal(_mapping(raw, "品级[]").get("价格系数"), "品级.价格系数"),
-                _decimal(_mapping(raw, "品级[]").get("炼制倍率"), "品级.炼制倍率"),
+            _require_text(
+                _require_mapping(raw, "品级[]").get("编号"), "品级.编号"
+            ): AssetGrade(
+                _require_text(_require_mapping(raw, "品级[]").get("编号"), "品级.编号"),
+                _require_text(_require_mapping(raw, "品级[]").get("名称"), "品级.名称"),
+                _require_positive_int(
+                    _require_mapping(raw, "品级[]").get("阶序"), "品级.阶序"
+                ),
+                _decimal(
+                    _require_mapping(raw, "品级[]").get("能力倍率"), "品级.能力倍率"
+                ),
+                _decimal(
+                    _require_mapping(raw, "品级[]").get("价格系数"), "品级.价格系数"
+                ),
+                _decimal(
+                    _require_mapping(raw, "品级[]").get("炼制倍率"), "品级.炼制倍率"
+                ),
             )
             for raw in rows
         }
@@ -1146,32 +1171,34 @@ class AssetService:
                     raise JsonDataError(f"品级简称重复：{name }")
                 self._grade_names[normalized] = grade_id
         self._grade_drop_weights = {
-            _text(_mapping(raw, "品级[]").get("编号"), "品级.编号"): 1.0
-            / _positive_int(_mapping(raw, "品级[]").get("权重"), "品级.权重")
+            _require_text(_require_mapping(raw, "品级[]").get("编号"), "品级.编号"): 1.0
+            / _require_positive_int(
+                _require_mapping(raw, "品级[]").get("权重"), "品级.权重"
+            )
             for raw in rows
         }
 
     def _load_categories(self, value: object) -> None:
-        rows = _sequence(value, "纳戒.大类")
+        rows = _require_sequence(value, "纳戒.大类")
         categories: list[AssetCategory] = []
         states: dict[str, str] = {}
         rules: dict[tuple[str, str], Mapping[str, object]] = {}
         names: set[str] = set()
         for raw in rows:
-            row = _mapping(raw, "纳戒.大类[]")
-            name = _text(row.get("名称"), "纳戒.大类.名称")
+            row = _require_mapping(raw, "纳戒.大类[]")
+            name = _require_text(row.get("名称"), "纳戒.大类.名称")
             if name in names:
                 raise JsonDataError(f"纳戒大类重复：{name }")
             names.add(name)
-            state_type = _text(row.get("状态类型"), f"纳戒.{name }.状态类型")
+            state_type = _require_text(row.get("状态类型"), f"纳戒.{name }.状态类型")
             if state_type not in _STATE_TYPES or state_type in states:
                 raise JsonDataError(f"纳戒状态类型非法或重复：{state_type }")
             states[state_type] = name
             subcategories: list[AssetSubcategory] = []
             subcategory_names: set[str] = set()
-            for sub_raw in _sequence(row.get("小类"), f"纳戒.{name }.小类"):
-                sub = _mapping(sub_raw, f"纳戒.{name }.小类[]")
-                sub_name = _text(sub.get("名称"), f"纳戒.{name }.小类.名称")
+            for sub_raw in _require_sequence(row.get("小类"), f"纳戒.{name }.小类"):
+                sub = _require_mapping(sub_raw, f"纳戒.{name }.小类[]")
+                sub_name = _require_text(sub.get("名称"), f"纳戒.{name }.小类.名称")
                 if sub_name in subcategory_names:
                     raise JsonDataError(f"纳戒小类重复：{name }/{sub_name }")
                 subcategory_names.add(sub_name)
@@ -1187,7 +1214,7 @@ class AssetService:
             categories.append(
                 AssetCategory(
                     name,
-                    _text(row.get("图标"), f"纳戒.{name }.图标"),
+                    _require_text(row.get("图标"), f"纳戒.{name }.图标"),
                     tuple(subcategories),
                 )
             )
@@ -1198,17 +1225,17 @@ class AssetService:
         self._subcategory_rules = rules
 
     def _validate_cultivation_rules(self) -> None:
-        rules = _mapping(
+        rules = _require_mapping(
             self._data.dataset("角色规则").get("修行所得"),
             "角色/规则/修行/修行所得.json",
         )
         for category in ("功法", "真意"):
-            policy = _mapping(
+            policy = _require_mapping(
                 rules.get(f"{category }取得"), f"修行所得.{category }取得"
             )
             identity = tuple(
-                _text(field, f"修行所得.{category }取得.唯一实例[]")
-                for field in _sequence(
+                _require_text(field, f"修行所得.{category }取得.唯一实例[]")
+                for field in _require_sequence(
                     policy.get("唯一实例"),
                     f"修行所得.{category }取得.唯一实例",
                 )
@@ -1224,8 +1251,8 @@ class AssetService:
             ):
                 raise JsonDataError(f"{category }取得规则与道藏唯一所有权契约不一致")
         acquisitions = tuple(
-            _mapping(value, "修行所得.取得[]")
-            for value in _sequence(rules.get("取得"), "修行所得.取得")
+            _require_mapping(value, "修行所得.取得[]")
+            for value in _require_sequence(rules.get("取得"), "修行所得.取得")
         )
         for category in ("功法", "真意"):
             row = next(
@@ -1251,7 +1278,7 @@ class AssetService:
         return (subject if category in {"丹药"} else category, category)
 
     def _grade(self, value: object) -> tuple[str, str]:
-        grade_id = _text(value, "资产品级")
+        grade_id = _require_text(value, "资产品级")
         grade = self._grades.get(grade_id)
         if grade is None:
             raise AssetStateError(f"资产使用未知品级：{grade_id }")
@@ -1290,29 +1317,31 @@ def _equipped_content(
         return {}
     result: dict[tuple[str, str], list[str]] = {}
     for category in ("功法", "真意"):
-        slots = _sequence(
+        slots = _require_sequence(
             cultivation.get(category), f"修行槽.{category }", allow_empty=True
         )
         for index, raw in enumerate(slots, start=1):
             if raw is None:
                 continue
-            entry = _mapping(raw, f"修行槽.{category }[{index }]")
+            entry = _require_mapping(raw, f"修行槽.{category }[{index }]")
             key = (
-                _text(entry.get("编号"), "装配编号"),
-                _text(entry.get("品级"), "装配品级"),
+                _require_text(entry.get("编号"), "装配编号"),
+                _require_text(entry.get("品级"), "装配品级"),
             )
             result.setdefault(key, []).append(f"{category }{index }")
     return {key: tuple(values) for key, values in result.items()}
 
 
 def _sort_rules(value: object) -> AssetSortRules:
-    rules = _mapping(value, "纳戒.排序")
+    rules = _require_mapping(value, "纳戒.排序")
     equipped_first = rules.get("已装配优先")
     if not isinstance(equipped_first, bool):
         raise JsonDataError("纳戒.排序.已装配优先必须是布尔值")
     grade_direction = _direction(rules.get("品级"), "纳戒.排序.品级")
     content_id_direction = _direction(rules.get("编号"), "纳戒.排序.编号")
-    holy_formation_direction = _text(rules.get("圣品阵法"), "纳戒.排序.圣品阵法")
+    holy_formation_direction = _require_text(
+        rules.get("圣品阵法"), "纳戒.排序.圣品阵法"
+    )
     if holy_formation_direction not in {"炼制时间升序", "炼制时间降序"}:
         raise JsonDataError("纳戒.排序.圣品阵法只能是炼制时间升序或炼制时间降序")
     return AssetSortRules(
@@ -1324,7 +1353,7 @@ def _sort_rules(value: object) -> AssetSortRules:
 
 
 def _direction(value: object, label: str) -> str:
-    direction = _text(value, label)
+    direction = _require_text(value, label)
     if direction not in {"升序", "降序"}:
         raise JsonDataError(f"{label }只能是升序或降序")
     return direction
@@ -1357,7 +1386,7 @@ def _inventory_name(data: JsonDataService, item_id: str) -> str:
 
 def _required_entity_text(value: Mapping[str, object], field: str, label: str) -> str:
     try:
-        return _text(value.get(field), f"{label }.{field }")
+        return _require_text(value.get(field), f"{label }.{field }")
     except AssetStateError as exc:
         raise AssetStateError(str(exc)) from exc
 
@@ -1378,17 +1407,17 @@ def _cultivation_state_key(category: str, content_id: str, grade_id: str) -> str
     )
 
 
-def _mapping(value: object, label: str) -> Mapping[str, object]:
+def _require_mapping(value: object, label: str) -> Mapping[str, object]:
     return require_mapping(value, label, error=AssetStateError)
 
 
-def _sequence(
+def _require_sequence(
     value: object, label: str, *, allow_empty: bool = False
 ) -> tuple[object, ...]:
     return sequence(value, label, AssetStateError, allow_empty=allow_empty)
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return nonempty_text(value, label, error=AssetStateError)
 
 
@@ -1410,12 +1439,12 @@ def _decimal(value: object, label: str) -> Decimal:
     return result
 
 
-def _positive_int(value: object, label: str) -> int:
+def _require_positive_int(value: object, label: str) -> int:
     return positive_int(value, label, error=AssetStateError)
 
 
 def _nonnegative_decimal(value: object, label: str) -> int:
-    text = _text(value, label)
+    text = _require_text(value, label)
     if not text.isdecimal():
         raise AssetStateError(f"{label }必须是非负十进制字符串")
     return int(text)

@@ -198,7 +198,9 @@ class FormationService:
                 grade_row.get("阵法材料当量"),
                 f"品级.{grade_name }.阵法材料当量",
             )
-        self._fixed_grades = _texts(self._rules.get("固定品级"), "阵法规则.固定品级")
+        self._fixed_grades = _require_texts(
+            self._rules.get("固定品级"), "阵法规则.固定品级"
+        )
         self._unbounded_grade = strict_text(
             self._rules.get("无上限品级"), "阵法规则.无上限品级"
         )
@@ -225,7 +227,9 @@ class FormationService:
                 formation_id: FormationDefinition(
                     formation_id,
                     strict_text(raw.get("名称"), f"阵法 {formation_id }.名称"),
-                    _texts(raw.get("宏观监测"), f"阵法 {formation_id }.宏观监测"),
+                    _require_texts(
+                        raw.get("宏观监测"), f"阵法 {formation_id }.宏观监测"
+                    ),
                     strict_text(raw.get("阵法核心"), f"阵法 {formation_id }.阵法核心"),
                 )
                 for formation_id, raw in raw_formations.items()
@@ -248,7 +252,7 @@ class FormationService:
             ).get("每页上限"),
             "阵法.每页上限",
         )
-        if _texts(paging.get("品级顺序"), "阵法分页.品级顺序") != _GRADES:
+        if _require_texts(paging.get("品级顺序"), "阵法分页.品级顺序") != _GRADES:
             raise JsonDataError("阵法品级顺序必须为黄品、玄品、地品、天品、圣品")
         self._validate_static_rules()
         self._initialized = True
@@ -761,7 +765,7 @@ class FormationService:
         return FormationNodeRules(
             rules.get("敌方阵法优先") is True,
             strict_text(targets.get("目标数量字段"), "阵法规则.目标数量字段"),
-            _texts(targets.get("目标排序"), "阵法规则.目标排序"),
+            _require_texts(targets.get("目标排序"), "阵法规则.目标排序"),
             strict_text(rules.get("冲击分配"), "阵法规则.冲击分配"),
             rules.get("目标不重复") is True,
             positive_int(rules.get("最少目标数"), "阵法规则.最少目标数"),
@@ -1127,7 +1131,10 @@ class FormationService:
             )
             if grades != _GRADES:
                 raise JsonDataError(f"阵法五品不完整或顺序错误：{formation_id }")
-        if _texts(self._rules.get("固定品级"), "阵法规则.固定品级") != _GRADES[:4]:
+        if (
+            _require_texts(self._rules.get("固定品级"), "阵法规则.固定品级")
+            != _GRADES[:4]
+        ):
             raise JsonDataError("阵法固定品级必须为黄品、玄品、地品、天品")
         if self._rules.get("无上限品级") != "圣品":
             raise JsonDataError("阵法无上限品级必须为圣品")
@@ -1401,7 +1408,7 @@ def _formation_grade_name(grade_id: str) -> str:
         raise FormationError(f"未知阵法品级编号：{grade_id }") from exc
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
     return tuple(strict_text(item, label) for item in sequence(value, label))
 
 

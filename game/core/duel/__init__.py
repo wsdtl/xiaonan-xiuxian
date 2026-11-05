@@ -3,4 +3,10 @@
 from .contracts import DuelChallenge, DuelError, DuelResult, DuelStartCommand
 from .service import DuelService
 
-__all__ = ["DuelChallenge", "DuelError", "DuelResult", "DuelService", "DuelStartCommand"]
+__all__ = [
+    "DuelChallenge",
+    "DuelError",
+    "DuelResult",
+    "DuelService",
+    "DuelStartCommand",
+]

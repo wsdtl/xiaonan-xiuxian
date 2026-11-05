@@ -592,10 +592,12 @@ class WanzhenFeature:
         quantity: int,
     ) -> WanzhenTransferResult:
         await self._require_write(game_user_id)
-        target_id, target_name = await self._resolve_member(game_user_id, target)
+        target_game_user_id, target_name = await self._resolve_member(
+            game_user_id, target
+        )
         try:
             result = await self._assets.grant_product(
-                game_user_id, request_id, target_id, entry_key, quantity
+                game_user_id, request_id, target_game_user_id, entry_key, quantity
             )
         except SectAssetError as exc:
             raise WanzhenFeatureError(str(exc)) from exc

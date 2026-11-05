@@ -82,12 +82,12 @@ class DuelService:
         if not isinstance(rules, Mapping):
             raise JsonDataError("玩法/切磋/规则/切磋.json 必须是对象")
         self._rules = dict(rules)
-        _positive_int(self._rules.get("有效秒数"), "切磋.有效秒数")
-        _positive_int(self._rules.get("战斗行动上限"), "切磋.战斗行动上限")
+        _require_positive_int(self._rules.get("有效秒数"), "切磋.有效秒数")
+        _require_positive_int(self._rules.get("战斗行动上限"), "切磋.战斗行动上限")
         self._initialized = True
 
     async def resolve_target(self, game_user_id: str, query: str) -> str:
-        query = _text(query, "切磋目标")
+        query = _require_text(query, "切磋目标")
         own = await self._character.public_profiles((game_user_id,))
         if query == game_user_id or (own and query == own[0].name):
             raise DuelError("不能和自己切磋")
@@ -98,9 +98,9 @@ class DuelService:
 
     async def start(self, command: DuelStartCommand) -> DuelChallenge:
         self._require_initialized()
-        game_user_id = _text(command.game_user_id, "发起者")
-        target = _text(command.target_user_id, "目标")
-        request_id = _text(command.request_id, "请求编号")
+        game_user_id = _require_text(command.game_user_id, "发起者")
+        target = _require_text(command.target_user_id, "目标")
+        request_id = _require_text(command.request_id, "请求编号")
         if game_user_id == target:
             raise DuelError("不能与自己切磋")
         committed = await self._database.committed_transaction(game_user_id, request_id)
@@ -157,7 +157,7 @@ class DuelService:
             raise DuelError("目标已有一条待处理的切磋")
         now = _utc(command.created_at or datetime.now(UTC))
         expires_at = now + timedelta(
-            seconds=_positive_int(self._rules["有效秒数"], "切磋.有效秒数")
+            seconds=_require_positive_int(self._rules["有效秒数"], "切磋.有效秒数")
         )
         value = {
             "切磋编号": challenge_id,
@@ -204,8 +204,8 @@ class DuelService:
 
     async def accept(self, game_user_id: str, request_id: str) -> DuelResult:
         self._require_initialized()
-        acceptor = _text(game_user_id, "接受者")
-        request = _text(request_id, "请求编号")
+        acceptor = _require_text(game_user_id, "接受者")
+        request = _require_text(request_id, "请求编号")
         if self._battle_reports is None:
             raise RuntimeError("切磋核心缺少非资产战报库")
 
@@ -233,10 +233,10 @@ class DuelService:
         if pending is None or _expired(pending.value):
             raise DuelError("没有待处理的切磋；若你是队员，请由队长接受或拒绝")
         value = pending.value
-        challenge_id = _text(value.get("切磋编号"), "切磋编号")
-        owner = _text(value.get("发起者"), "发起者")
-        target = _text(value.get("目标"), "目标")
-        target_leader = _text(value.get("目标领队"), "目标领队")
+        challenge_id = _require_text(value.get("切磋编号"), "切磋编号")
+        owner = _require_text(value.get("发起者"), "发起者")
+        target = _require_text(value.get("目标"), "目标")
+        target_leader = _require_text(value.get("目标领队"), "目标领队")
         if target_leader != acceptor:
             raise DuelError("只有目标队伍的队长或宗主可以接受切磋")
         replayed = self._battle_reports.load(challenge_id)
@@ -269,7 +269,7 @@ class DuelService:
                 left_team=tuple(combatants),
                 right_team=tuple(right_combatants),
                 seed=_seed(challenge_id),
-                action_limit=_positive_int(
+                action_limit=_require_positive_int(
                     self._rules["战斗行动上限"], "切磋.战斗行动上限"
                 ),
                 report=CombatReportSpec(scene="无相境"),
@@ -319,7 +319,7 @@ class DuelService:
             report_id=challenge_id,
             kind="切磋",
             participants=users,
-            finished_at=_text(stored["完成时间"], "完成时间"),
+            finished_at=_require_text(stored["完成时间"], "完成时间"),
             finished_timestamp=time.time(),
             report_json=json.dumps(stored, ensure_ascii=False),
         )
@@ -327,8 +327,8 @@ class DuelService:
 
     async def reject(self, game_user_id: str, request_id: str) -> None:
         self._require_initialized()
-        leader = _text(game_user_id, "拒绝者")
-        request = _text(request_id, "请求编号")
+        leader = _require_text(game_user_id, "拒绝者")
+        request = _require_text(request_id, "请求编号")
         committed = await self._database.committed_transaction(leader, request)
         if committed is not None:
             if committed.receipt.business_type != "拒绝切磋":
@@ -340,11 +340,11 @@ class DuelService:
         if pending is None or _expired(pending.value):
             raise DuelError("没有待处理的切磋；若你是队员，请由队长接受或拒绝")
         value = pending.value
-        target_leader = _text(value.get("目标领队"), "目标领队")
+        target_leader = _require_text(value.get("目标领队"), "目标领队")
         if target_leader != leader:
             raise DuelError("只有目标队伍的队长或宗主可以拒绝切磋")
-        challenge_id = _text(value.get("切磋编号"), "切磋编号")
-        owner = _text(value.get("发起者"), "发起者")
+        challenge_id = _require_text(value.get("切磋编号"), "切磋编号")
+        owner = _require_text(value.get("发起者"), "发起者")
         outgoing = await self._database.get(StateAddress(owner, OUTGOING_STATE, "main"))
         await self._commit(
             leader,
@@ -365,8 +365,8 @@ class DuelService:
 
     async def withdraw(self, game_user_id: str, request_id: str) -> DuelChallenge:
         self._require_initialized()
-        owner = _text(game_user_id, "撤回者")
-        request = _text(request_id, "请求编号")
+        owner = _require_text(game_user_id, "撤回者")
+        request = _require_text(request_id, "请求编号")
         committed = await self._database.committed_transaction(owner, request)
         if committed is not None:
             if committed.receipt.business_type != "撤回切磋":
@@ -380,8 +380,8 @@ class DuelService:
         if outgoing is None or _expired(outgoing.value):
             raise DuelError("没有可撤回的切磋")
         value = outgoing.value
-        challenge_id = _text(value.get("切磋编号"), "切磋编号")
-        target_leader = _text(value.get("目标领队"), "目标领队")
+        challenge_id = _require_text(value.get("切磋编号"), "切磋编号")
+        target_leader = _require_text(value.get("目标领队"), "目标领队")
         pending = await self._database.get(
             StateAddress(target_leader, CHALLENGE_STATE, "main")
         )
@@ -471,20 +471,24 @@ class DuelService:
         combatants = []
         groups = []
         for index, game_user_id in enumerate(users, start=1):
-            group_id = f"切磋:{challenge_id }:{side }:{index :02d}"
+            combat_group_id = f"切磋:{challenge_id }:{side }:{index :02d}"
             player = replace(
                 await self._character.combatant(game_user_id),
-                group_id=group_id,
+                combat_group_id=combat_group_id,
                 group_role="主战者",
             )
             members = [player.id]
             combatants.append(player)
             companion = await self._companion.combatant(game_user_id)
             if companion is not None:
-                companion = replace(companion, group_id=group_id, group_role="主战者")
+                companion = replace(
+                    companion, combat_group_id=combat_group_id, group_role="主战者"
+                )
                 combatants.append(companion)
                 members.append(companion.id)
-            groups.append(CombatGroupSpec(group_id, tuple(members), tuple(members)))
+            groups.append(
+                CombatGroupSpec(combat_group_id, tuple(members), tuple(members))
+            )
         return tuple(combatants), tuple(groups)
 
     async def _commit(
@@ -528,12 +532,12 @@ def _seed(value: str) -> int:
 
 def _challenge(value: Mapping[str, object], *, replayed: bool) -> DuelChallenge:
     return DuelChallenge(
-        _text(value.get("切磋编号"), "切磋编号"),
-        _text(value.get("发起者"), "发起者"),
-        _text(value.get("目标"), "目标"),
-        _text(value.get("目标领队"), "目标领队"),
-        tuple(_texts(value.get("发起方"), "发起方")),
-        tuple(_texts(value.get("目标方"), "目标方")),
+        _require_text(value.get("切磋编号"), "切磋编号"),
+        _require_text(value.get("发起者"), "发起者"),
+        _require_text(value.get("目标"), "目标"),
+        _require_text(value.get("目标领队"), "目标领队"),
+        tuple(_require_texts(value.get("发起方"), "发起方")),
+        tuple(_require_texts(value.get("目标方"), "目标方")),
         _utc(value.get("过期时间")),
         replayed,
     )
@@ -541,11 +545,11 @@ def _challenge(value: Mapping[str, object], *, replayed: bool) -> DuelChallenge:
 
 def _result(value: Mapping[str, object], *, replayed: bool) -> DuelResult:
     return DuelResult(
-        report_id=_text(value.get("切磋编号"), "切磋编号"),
-        owner=_text(value.get("发起者"), "发起者"),
-        winner=_text(value.get("胜方"), "胜方"),
-        user_participants=tuple(_texts(value.get("发起方"), "发起方")),
-        target_participants=tuple(_texts(value.get("目标方"), "目标方")),
+        report_id=_require_text(value.get("切磋编号"), "切磋编号"),
+        owner=_require_text(value.get("发起者"), "发起者"),
+        winner=_require_text(value.get("胜方"), "胜方"),
+        user_participants=tuple(_require_texts(value.get("发起方"), "发起方")),
+        target_participants=tuple(_require_texts(value.get("目标方"), "目标方")),
         actions=int(value.get("行动数", 0)),
         events=int(value.get("事件数", 0)),
         replayed=replayed,
@@ -563,15 +567,15 @@ def _utc(value: object) -> datetime:
     return (result if result.tzinfo else result.replace(tzinfo=UTC)).astimezone(UTC)
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return nonempty_text(value, label, error=DuelError)
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
     if not isinstance(value, (list, tuple)) or not value:
         raise DuelError(f"{label }不能为空")
-    return tuple(_text(item, label) for item in value)
+    return tuple(_require_text(item, label) for item in value)
 
 
-def _positive_int(value: object, label: str) -> int:
+def _require_positive_int(value: object, label: str) -> int:
     return positive_int(value, label, error=DuelError)

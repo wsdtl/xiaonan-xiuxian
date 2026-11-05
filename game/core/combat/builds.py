@@ -28,19 +28,18 @@ def load_build_contracts(data: JsonDataService) -> dict[str, Mapping[str, Any]]:
     raw = rules.get(BUILD_CONTRACT_NAME)
     if not isinstance(raw, Mapping):
         raise BuildContractError(
-            f"战斗规则缺少{BUILD_CONTRACT_NAME}；构筑必须按四个方向分别声明"
+            f"战斗规则缺少{BUILD_CONTRACT_NAME }；构筑必须按四个方向分别声明"
         )
     declared = set(str(key) for key in raw)
     if declared != set(BUILD_SECTIONS):
         raise BuildContractError(
-            "构筑契约必须正好声明功法、真意："
-            + "、".join(sorted(declared))
+            "构筑契约必须正好声明功法、真意：" + "、".join(sorted(declared))
         )
     contracts: dict[str, Mapping[str, Any]] = {}
     for section in BUILD_SECTIONS:
         contract = raw[section]
         if not isinstance(contract, Mapping):
-            raise BuildContractError(f"构筑契约.{section}必须是对象")
+            raise BuildContractError(f"构筑契约.{section }必须是对象")
         contracts[section] = contract
     return contracts
 
@@ -62,7 +61,7 @@ def validate_builds(
         contract = contracts[section]
         entities = data.entities(section)
         if not entities:
-            raise BuildContractError(f"{section}不能为空")
+            raise BuildContractError(f"{section }不能为空")
         for content_id, raw in entities.items():
             _validate_build(
                 section,
@@ -84,14 +83,14 @@ def _validate_build(
     validator: RuleSchemaValidator,
     weights: dict[int, str],
 ) -> None:
-    path = f"{section}[{content_id}]"
+    path = f"{section }[{content_id }]"
     if not isinstance(value, Mapping):
-        raise BuildContractError(f"{path}必须是对象")
-    # 字段契约：这一类的字段必须**正好**是契约声明的那些（多一个少一个都拒）。
-    # 判定依据在数据里，代码只执行。
+        raise BuildContractError(f"{path }必须是对象")
+        # 字段契约：这一类的字段必须**正好**是契约声明的那些（多一个少一个都拒）。
+        # 判定依据在数据里，代码只执行。
     prefix = str(contract.get("编号前缀") or "")
     if prefix and not content_id.startswith(prefix):
-        raise BuildContractError(f"{path}编号必须以{prefix}开头")
+        raise BuildContractError(f"{path }编号必须以{prefix }开头")
     expected = tuple(str(field) for field in contract.get("字段") or ())
     if expected:
         actual = set(str(key) for key in value)
@@ -104,47 +103,44 @@ def _validate_build(
             if unknown:
                 details.append("多出 " + "、".join(unknown))
             raise BuildContractError(
-                f"{path}字段不符合{section}契约：{'；'.join(details)}"
+                f"{path }字段不符合{section }契约：{'；'.join (details )}"
             )
-    # 只查「能不能显示」：名字和说明为空，这张卡在界面上就是一块空白。
+            # 只查「能不能显示」：名字和说明为空，这张卡在界面上就是一块空白。
     for field in ("名称", "说明"):
         if not str(value.get(field) or "").strip():
-            raise BuildContractError(f"{path}.{field}不能为空")
+            raise BuildContractError(f"{path }.{field }不能为空")
     if section != "器律":
         _validate_weight(section, contract, path, value, weights)
 
-    # 能力树：只查「能不能解析、事件挂得上」，不查设计模板。
+        # 能力树：只查「能不能解析、事件挂得上」，不查设计模板。
     abilities = value.get("能力")
     if not isinstance(abilities, list) or not abilities:
-        raise BuildContractError(f"{path}.能力必须是非空数组")
+        raise BuildContractError(f"{path }.能力必须是非空数组")
     for index, node in enumerate(abilities):
-        node_path = f"{path}.能力[{index}]"
+        node_path = f"{path }.能力[{index }]"
         if not isinstance(node, Mapping):
-            raise BuildContractError(f"{node_path}必须是对象")
+            raise BuildContractError(f"{node_path }必须是对象")
         validator.validate_node(node, node_path)
         _validate_event_binding(node, node_path)
     policy = contract.get("固定属性")
     if isinstance(policy, Mapping):
-        fixed = [
-            node for node in abilities
-            if node.get("能力") == "固定属性加成"
-        ]
+        fixed = [node for node in abilities if node.get("能力") == "固定属性加成"]
         if bool(policy.get("必填")) and not fixed:
-            raise BuildContractError(f"{path}.能力必须包含固定属性加成")
+            raise BuildContractError(f"{path }.能力必须包含固定属性加成")
         allowed = set(str(value) for value in policy.get("允许") or ())
         forbidden = set(str(value) for value in policy.get("禁止") or ())
         for node in fixed:
             attributes = node.get("属性")
             if not isinstance(attributes, Mapping):
-                raise BuildContractError(f"{path}.固定属性必须是属性表")
+                raise BuildContractError(f"{path }.固定属性必须是属性表")
             names = set(str(key) for key in attributes)
             if allowed and not names <= allowed:
                 raise BuildContractError(
-                    f"{path}.固定属性不被允许：" + "、".join(sorted(names - allowed))
+                    f"{path }.固定属性不被允许：" + "、".join(sorted(names - allowed))
                 )
             if forbidden and names & forbidden:
                 raise BuildContractError(
-                    f"{path}.固定属性被禁止：" + "、".join(sorted(names & forbidden))
+                    f"{path }.固定属性被禁止：" + "、".join(sorted(names & forbidden))
                 )
 
 
@@ -157,12 +153,12 @@ def _validate_weight(
 ) -> None:
     weight = value.get("权重")
     if isinstance(weight, bool) or not isinstance(weight, int) or weight <= 0:
-        raise BuildContractError(f"{path}.权重必须是正整数")
+        raise BuildContractError(f"{path }.权重必须是正整数")
     if not bool(contract.get("参与权重唯一")):
         return
     owner = weights.get(weight)
     if owner is not None:
-        raise BuildContractError(f"{path}.权重与{owner}重复：{weight}")
+        raise BuildContractError(f"{path }.权重与{owner }重复：{weight }")
     weights[weight] = path
 
 
@@ -187,23 +183,23 @@ def _validate_event_binding(
         if ability == "监听事件":
             current = str(value.get("事件") or "") in {"造成伤害前", "受到致命伤害"}
         if ability == "转移伤害" and not current:
-            raise BuildContractError(f"{path}.转移伤害只能在伤害事件监听中执行")
+            raise BuildContractError(f"{path }.转移伤害只能在伤害事件监听中执行")
         for key, child in value.items():
             kind = type(child)
             if kind is dict or kind is list:
-                _validate_event_binding(child, f"{path}.{key}", damage_event=current)
+                _validate_event_binding(child, f"{path }.{key }", damage_event=current)
             elif _holds_nodes(child):
-                _validate_event_binding(child, f"{path}.{key}", damage_event=current)
+                _validate_event_binding(child, f"{path }.{key }", damage_event=current)
     elif type(value) is list:
         for index, child in enumerate(value):
             kind = type(child)
             if kind is dict or kind is list:
                 _validate_event_binding(
-                    child, f"{path}[{index}]", damage_event=damage_event
+                    child, f"{path }[{index }]", damage_event=damage_event
                 )
             elif _holds_nodes(child):
                 _validate_event_binding(
-                    child, f"{path}[{index}]", damage_event=damage_event
+                    child, f"{path }[{index }]", damage_event=damage_event
                 )
     elif isinstance(value, Mapping):
         ability = str(value.get("能力") or "")
@@ -211,15 +207,15 @@ def _validate_event_binding(
         if ability == "监听事件":
             current = str(value.get("事件") or "") in {"造成伤害前", "受到致命伤害"}
         if ability == "转移伤害" and not current:
-            raise BuildContractError(f"{path}.转移伤害只能在伤害事件监听中执行")
+            raise BuildContractError(f"{path }.转移伤害只能在伤害事件监听中执行")
         for key, child in value.items():
             if _holds_nodes(child):
-                _validate_event_binding(child, f"{path}.{key}", damage_event=current)
+                _validate_event_binding(child, f"{path }.{key }", damage_event=current)
     elif isinstance(value, list):
         for index, child in enumerate(value):
             if _holds_nodes(child):
                 _validate_event_binding(
-                    child, f"{path}[{index}]", damage_event=damage_event
+                    child, f"{path }[{index }]", damage_event=damage_event
                 )
 
 

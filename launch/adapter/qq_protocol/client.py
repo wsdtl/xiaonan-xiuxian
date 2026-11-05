@@ -122,12 +122,14 @@ class QqOpenApiClient:
             if isinstance(result.get("session_start_limit"), dict)
             else {}
         )
-        shards = _positive_int(result.get("shards"), 1)
+        shards = _require_positive_int(result.get("shards"), 1)
         return {
             "url": url,
             "shards": shards,
-            "remaining": _positive_int(limit.get("remaining"), 0, allow_zero=True),
-            "max_concurrency": _positive_int(limit.get("max_concurrency"), 1),
+            "remaining": _require_positive_int(
+                limit.get("remaining"), 0, allow_zero=True
+            ),
+            "max_concurrency": _require_positive_int(limit.get("max_concurrency"), 1),
         }
 
     def upload_c2c_image(self, platform_user_id: str, image_bytes: bytes) -> str:
@@ -462,7 +464,9 @@ class QqOpenApiClient:
         return [C.kv("path", path)]
 
 
-def _positive_int(value: object, default: int, *, allow_zero: bool = False) -> int:
+def _require_positive_int(
+    value: object, default: int, *, allow_zero: bool = False
+) -> int:
     """把网关返回的数值字段安全转成正整数。"""
 
     try:

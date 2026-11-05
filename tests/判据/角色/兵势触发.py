@@ -36,9 +36,9 @@ TARGET = {
 }
 
 
-def _target(target_id: str) -> CombatantSpec:
+def _target(target_combatant_id: str) -> CombatantSpec:
     return CombatantSpec(
-        id=target_id,
+        id=target_combatant_id,
         name="兵势触发靶",
         attributes=TARGET,
         health=1000000000,
@@ -46,10 +46,12 @@ def _target(target_id: str) -> CombatantSpec:
     )
 
 
-def _run(services, spec, target_id: str) -> float:
+def _run(services, spec, target_combatant_id: str) -> float:
     result = asyncio.run(
         services.core.combat.execute(
-            CombatRequest((spec,), (_target(target_id),), seed=9, action_limit=10)
+            CombatRequest(
+                (spec,), (_target(target_combatant_id),), seed=9, action_limit=10
+            )
         )
     )
     return result.right_results[0].health
@@ -58,7 +60,7 @@ def _run(services, spec, target_id: str) -> float:
 def test_bingshi_triggers(services) -> None:
     suffix = uuid.uuid4().hex
     game_user_id = f"bingshi-trigger-{suffix }"
-    target_id = f"bingshi-trigger-target-{suffix }"
+    target_combatant_id = f"bingshi-trigger-target-{suffix }"
     asyncio.run(
         services.core.character.create(
             CharacterCreateCommand(
@@ -73,6 +75,6 @@ def test_bingshi_triggers(services) -> None:
     )
     spec = asyncio.run(services.core.character.combatant(game_user_id))
     assert spec.prepared_statuses
-    plain = _run(services, replace(spec, prepared_statuses=()), target_id)
-    triggered = _run(services, spec, target_id)
+    plain = _run(services, replace(spec, prepared_statuses=()), target_combatant_id)
+    triggered = _run(services, spec, target_combatant_id)
     assert triggered < plain

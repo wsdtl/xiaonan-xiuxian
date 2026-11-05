@@ -1,4 +1,5 @@
 """婚配（生育）玩法微服务。"""
+
 from __future__ import annotations
 
 from .contracts import (

@@ -345,7 +345,7 @@ class CombatService:
             skill_cursor=value.skill_cursor,
             owner_id=value.owner_id,
             controller_id=value.controller_id,
-            group_id=value.group_id,
+            combat_group_id=value.combat_group_id,
             group_role=value.group_role,
             form=value.form,
             forms=copy.deepcopy(dict(value.forms)),
@@ -382,8 +382,10 @@ class CombatService:
             owners: set[str] = set()
             members_by_group: dict[str, list[CombatantSpec]] = {}
             for member in team:
-                if member.group_id:
-                    members_by_group.setdefault(str(member.group_id), []).append(member)
+                if member.combat_group_id:
+                    members_by_group.setdefault(str(member.combat_group_id), []).append(
+                        member
+                    )
             for formation in formations:
                 owner = str(formation.owner_group or "").strip()
                 if groups and not owner:
@@ -425,17 +427,19 @@ class CombatService:
             declared: set[str] = set()
             grouped: set[str] = set()
             for group in groups:
-                if group.group_id in declared:
-                    raise ValueError(f"{side }编组编号不能重复：{group .group_id }")
-                declared.add(group.group_id)
+                if group.combat_group_id in declared:
+                    raise ValueError(
+                        f"{side }编组编号不能重复：{group .combat_group_id }"
+                    )
+                declared.add(group.combat_group_id)
                 current = set(group.member_ids)
                 if current - known:
                     raise ValueError(f"{side }编组引用未知参战者")
                 for member in members:
                     if (
                         member.id in current
-                        and member.group_id
-                        and member.group_id != group.group_id
+                        and member.combat_group_id
+                        and member.combat_group_id != group.combat_group_id
                     ):
                         raise ValueError(f"{side }参战者的编组归属与编组契约不一致")
                 if current & grouped:
@@ -516,7 +520,7 @@ class CombatService:
             participants.append(
                 RuntimeBattleReportParticipant(
                     content_id=runtime.content_id if runtime else "",
-                    group_id=value.group_id,
+                    combat_group_id=value.combat_group_id,
                     id=value.id,
                     name=value.name,
                     title=(

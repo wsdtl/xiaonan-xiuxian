@@ -68,14 +68,18 @@ class CombatBuildRef:
 class CombatGroupSpec:
     """一次战斗中的编组边界；成员身份仍由 CombatantSpec 提供。"""
 
-    group_id: str
+    combat_group_id: str
     member_ids: tuple[str, ...]
     primary_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         members = tuple(str(value).strip() for value in self.member_ids)
         primaries = tuple(str(value).strip() for value in self.primary_ids)
-        if not str(self.group_id).strip() or not members or any(not value for value in members):
+        if (
+            not str(self.combat_group_id).strip()
+            or not members
+            or any(not value for value in members)
+        ):
             raise ValueError("编组必须有非空编号和成员")
         if len(set(members)) != len(members):
             raise ValueError("编组成员编号不能重复")
@@ -126,7 +130,7 @@ class CombatantSpec:
     skill_cursor: int = 0
     owner_id: str = ""
     controller_id: str = ""
-    group_id: str = ""
+    combat_group_id: str = ""
     group_role: str = "主战者"
     form: str = "本相"
     forms: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
@@ -151,8 +155,9 @@ class CombatantSpec:
     #: **放大成长的百分比之和**（觉醒倍数 + 兵势百分比）。等级成长那一份乘它；1.0 表示不放大。
     growth_amplifier: float = 1.0
 
-
     content_id: str = ""
+
+
 @dataclass(frozen=True)
 class CombatantReportSpec:
     id: str
@@ -275,7 +280,7 @@ class BattleEvent:
     tags: tuple[str, ...] = ()
     ability: str = ""
     source_id: str = ""
-    target_id: str = ""
+    target_combatant_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -289,7 +294,7 @@ class BattleEvent:
             "tags": list(self.tags),
             "ability": self.ability,
             "source_id": self.source_id,
-            "target_id": self.target_id,
+            "target_combatant_id": self.target_combatant_id,
         }
 
 
@@ -313,7 +318,7 @@ class CombatantResult:
     form: str = "本相"
     owner_id: str = ""
     controller_id: str = ""
-    group_id: str = ""
+    combat_group_id: str = ""
     group_role: str = "主战者"
     counts_for_victory: bool = True
     five_elements: Mapping[str, float] = field(default_factory=dict)

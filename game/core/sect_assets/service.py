@@ -92,7 +92,7 @@ class SectAssetService:
         wanzhen = require_mapping(
             self._data.dataset("万珍殿存储规则").get("万珍殿"), "宗门/万珍殿.json"
         )
-        self._products = _texts(wanzhen.get("成品类别"), "万珍殿.成品类别")
+        self._products = _require_texts(wanzhen.get("成品类别"), "万珍殿.成品类别")
         if self._products != ("丹药", "器律", "阵法"):
             raise JsonDataError("万珍殿成品类别与正式资产分类不一致")
         sect_rule = require_mapping(
@@ -111,9 +111,9 @@ class SectAssetService:
         )
         if craft.get("取整") != "向下取整":
             raise JsonDataError("炼制贡献取整必须是向下取整")
-        if _texts(craft.get("类别"), "宗门.贡献.来源.炼制.类别") != _texts(
-            ("灵植", "灵矿", "兽宝"), "炼制.材料类别"
-        ):
+        if _require_texts(
+            craft.get("类别"), "宗门.贡献.来源.炼制.类别"
+        ) != _require_texts(("灵植", "灵矿", "兽宝"), "炼制.材料类别"):
             raise JsonDataError("炼制贡献类别必须是灵植、灵矿、兽宝")
         self._initialized = True
         return self.status()
@@ -160,7 +160,7 @@ class SectAssetService:
     ) -> SectAssetTransfer:
         member = await self._member(game_user_id)
         normalized_category = _required_category(category, self._products)
-        normalized_quantity = _positive_int(quantity, "捐献数量")
+        normalized_quantity = _require_positive_int(quantity, "捐献数量")
         try:
             (
                 operation,
@@ -219,7 +219,7 @@ class SectAssetService:
         target = await self._member(target_user_id)
         if target.sect_id != actor.sect_id:
             raise SectAssetError("只能向本宗成员发放物资")
-        normalized_quantity = _positive_int(quantity, "发放数量")
+        normalized_quantity = _require_positive_int(quantity, "发放数量")
         record = await self._database.get_shared_entity(WANZHEN_TYPE, actor.sect_id)
         if record is None:
             raise SectAssetError("万珍殿中没有可发放物资")
@@ -332,7 +332,7 @@ class SectAssetService:
         """规划一次捐炼：扣个人灵石、加万珍殿成品、记个人贡献。"""
 
         self._require_initialized()
-        cost = _positive_int(spirit_stones, "炼制灵石消耗")
+        cost = _require_positive_int(spirit_stones, "炼制灵石消耗")
         normalized_sect_id = str(sect_id or "").strip()
         if not normalized_sect_id:
             raise SectAssetError("宗门编号不能为空")
@@ -357,7 +357,7 @@ class SectAssetService:
             category=product.category,
             content_id=product.content_id,
             grade_id=product.grade_id,
-            quantity_delta=_positive_int(product.quantity, "宗门产出数量"),
+            quantity_delta=_require_positive_int(product.quantity, "宗门产出数量"),
             materials=product.materials,
             instance_key=product.instance_key,
         )
@@ -696,7 +696,7 @@ class SectAssetService:
             raise RuntimeError("宗门公共资产核心尚未初始化")
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
     if (
         not isinstance(value, Sequence)
         or isinstance(value, (str, bytes))
@@ -706,7 +706,7 @@ def _texts(value: object, label: str) -> tuple[str, ...]:
     return tuple(value)
 
 
-def _positive_int(value: object, label: str) -> int:
+def _require_positive_int(value: object, label: str) -> int:
     return positive_int(value, label, error=SectAssetError)
 
 

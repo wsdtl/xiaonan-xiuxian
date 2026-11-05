@@ -1735,7 +1735,7 @@ class AbilityRuntime(ChainRuntime):
                             tags=tuple(sorted(frame.tags)),
                             ability=context.current_ability,
                             source_id=source.id,
-                            target_id=target.id,
+                            target_combatant_id=target.id,
                         )
                     )
             return frame
@@ -1790,7 +1790,7 @@ class AbilityRuntime(ChainRuntime):
                             tags=tuple(sorted(frame.tags)),
                             ability=context.current_ability,
                             source_id=source.id,
-                            target_id=target.id,
+                            target_combatant_id=target.id,
                         )
                     )
             return frame
@@ -2066,7 +2066,7 @@ class AbilityRuntime(ChainRuntime):
                             tags=tuple(sorted(frame.tags)),
                             ability=context.current_ability,
                             source_id=frame.source.id,
-                            target_id=frame.target.id,
+                            target_combatant_id=frame.target.id,
                         )
                     )
             if frame.transformed_kind:
@@ -4367,7 +4367,7 @@ class AbilityRuntime(ChainRuntime):
             values = self._select_targets(context, source, target, effect.get("目标"))
             if not values:
                 return False
-            intent.target_id = values[0].id
+            intent.target_combatant_id = values[0].id
         elif field == "技能":
             skills = self._select_skills(context, source, effect.get("技能"))
             if not skills:
@@ -4383,10 +4383,10 @@ class AbilityRuntime(ChainRuntime):
                 {
                     "行动类型": intent.action,
                     "技能键": intent.skill_key,
-                    "目标ID": intent.target_id,
+                    "目标ID": intent.target_combatant_id,
                 }
             )
-            selected_target = context.fighter_by_id(intent.target_id)
+            selected_target = context.fighter_by_id(intent.target_combatant_id)
             if selected_target is not None:
                 frame.target = selected_target
         self._dispatch_event(
@@ -4398,7 +4398,7 @@ class AbilityRuntime(ChainRuntime):
                 "字段": field,
                 "行动": intent.action,
                 "技能键": intent.skill_key,
-                "目标ID": intent.target_id,
+                "目标ID": intent.target_combatant_id,
             },
         )
         return True
@@ -5194,13 +5194,15 @@ class AbilityRuntime(ChainRuntime):
             candidates = [
                 value
                 for value in context.allies_of(source, alive=None)
-                if source.group_id and value.group_id == source.group_id
+                if source.combat_group_id
+                and value.combat_group_id == source.combat_group_id
             ]
         elif scope in {"友方单位", "其他己方"}:
             candidates = [
                 value
                 for value in context.allies_of(source, alive=None)
-                if not source.group_id or value.group_id != source.group_id
+                if not source.combat_group_id
+                or value.combat_group_id != source.combat_group_id
             ]
         elif scope == "敌方":
             candidates = context.enemies_of(source, alive=None)
@@ -5226,8 +5228,8 @@ class AbilityRuntime(ChainRuntime):
             candidates = [
                 value
                 for value in context.allies_of(source, alive=None)
-                if source.group_id
-                and value.group_id == source.group_id
+                if source.combat_group_id
+                and value.combat_group_id == source.combat_group_id
                 and value.group_role == "主战者"
             ]
             candidates.sort(

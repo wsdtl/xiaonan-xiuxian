@@ -18,7 +18,7 @@ HELP_CATEGORY_ORDER = (
 )
 
 
-def _text(value: object) -> str:
+def _normalize_text(value: object) -> str:
     return " ".join(str(value or "").split())
 
 
@@ -33,12 +33,12 @@ class HelpSpec:
     order: int = 100
 
     def __post_init__(self) -> None:
-        category = _text(self.category)
-        summary = _text(self.summary)
-        usage = tuple(value for raw in self.usage if (value := _text(raw)))
-        side_effect = _text(self.side_effect)
+        category = _normalize_text(self.category)
+        summary = _normalize_text(self.summary)
+        usage = tuple(value for raw in self.usage if (value := _normalize_text(raw)))
+        side_effect = _normalize_text(self.side_effect)
         if category not in HELP_CATEGORY_ORDER:
-            raise ValueError(f"未知帮助分类：{self.category}")
+            raise ValueError(f"未知帮助分类：{self .category }")
         if not summary:
             raise ValueError("命令帮助缺少一句话用途")
         if not usage:
@@ -76,17 +76,17 @@ class HelpRegistry:
     ) -> CommandHelpEntry:
         normalized = _commands(commands)
         primary = normalized[0]
-        owner = _text(source_module)
+        owner = _normalize_text(source_module)
         entry = CommandHelpEntry(primary, normalized[1:], spec, owner)
         existing = self._entries.get(primary)
         if existing is not None:
             if existing.source_module != owner:
-                raise ValueError(f"命令帮助重复且定义不一致：{primary}")
+                raise ValueError(f"命令帮助重复且定义不一致：{primary }")
             self._remove_entry(primary)
         for command in normalized:
             owner = self._commands.get(command.casefold())
             if owner is not None:
-                raise ValueError(f"帮助命令或别名重复：{command} -> {owner}")
+                raise ValueError(f"帮助命令或别名重复：{command } -> {owner }")
         self._entries[primary] = entry
         for command in normalized:
             self._commands[command.casefold()] = primary
@@ -102,7 +102,7 @@ class HelpRegistry:
             self._commands.pop(command.casefold(), None)
 
     def find(self, command: object) -> CommandHelpEntry | None:
-        primary = self._commands.get(_text(command).casefold())
+        primary = self._commands.get(_normalize_text(command).casefold())
         return self._entries.get(primary) if primary is not None else None
 
     def categories(self) -> tuple[str, ...]:
@@ -112,7 +112,7 @@ class HelpRegistry:
         )
 
     def in_category(self, category: object) -> tuple[CommandHelpEntry, ...]:
-        normalized = _text(category)
+        normalized = _normalize_text(category)
         return tuple(
             sorted(
                 (
@@ -142,7 +142,7 @@ class HelpRegistry:
 
 def _commands(commands: str | Sequence[str]) -> tuple[str, ...]:
     values: Iterable[object] = (commands,) if isinstance(commands, str) else commands
-    normalized = tuple(command for raw in values if (command := _text(raw)))
+    normalized = tuple(command for raw in values if (command := _normalize_text(raw)))
     if not normalized:
         raise ValueError("命令帮助只能绑定显式命令")
     if len(normalized) != len({command.casefold() for command in normalized}):

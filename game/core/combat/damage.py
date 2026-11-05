@@ -211,9 +211,7 @@ class DamageEngine:
         """
 
         raw = self._raw_damage(request, source, target)
-        hit_chance, hit_roll, hit = self._hit_stage(
-            request, source, target, rng, judge
-        )
+        hit_chance, hit_roll, hit = self._hit_stage(request, source, target, rng, judge)
         if not hit:
             return _missed_resolution(request, raw, hit_chance, hit_roll, target)
 
@@ -306,8 +304,7 @@ class DamageEngine:
         maximum_hit = float(self.rules.get("最高命中率", 100)) / 100.0
         base_hit = float(self.rules.get("基础命中率", 95)) / 100.0
         hit_chance = self._clamp(
-            self._percent(source, "命中率", base_hit)
-            - self._percent(target, "闪避率"),
+            self._percent(source, "命中率", base_hit) - self._percent(target, "闪避率"),
             minimum_hit,
             maximum_hit,
         )
@@ -381,9 +378,7 @@ class DamageEngine:
         defense_multiplier = 1.0
         if request.defense_rule not in {"无视防御", "真实"}:
             defense = target.value("防御", 0.0)
-            rate_penetration = self._clamp(
-                self._percent(source, "比例穿透"), 0.0, 1.0
-            )
+            rate_penetration = self._clamp(self._percent(source, "比例穿透"), 0.0, 1.0)
             effective_defense = defense * (1.0 - rate_penetration)
             constant = max(0.0001, float(self.rules.get("防御常数", 100)))
             if effective_defense >= 0:
@@ -450,9 +445,7 @@ class DamageEngine:
             )
         )
         block_reduction = (
-            self._clamp(self._percent(target, "格挡减伤"), 0.0, 0.9)
-            if blocked
-            else 0.0
+            self._clamp(self._percent(target, "格挡减伤"), 0.0, 0.9) if blocked else 0.0
         )
         after_block = after_rates * (1.0 - block_reduction)
         return block_chance, block_roll, blocked, block_reduction, after_block

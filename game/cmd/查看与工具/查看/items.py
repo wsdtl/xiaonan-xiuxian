@@ -26,7 +26,7 @@ class SectionInput:
 
 from .utils import (
     _display_number,
-    _number,
+    _format_number,
     _plain_value,
     _related_name,
     _signed,
@@ -576,7 +576,7 @@ def _item_effect_lines(
         lines.append(
             "永久增益："
             + "、".join(
-                f"{key }{_signed ('增加'if _number (value )>=0 else '减少',_display_number (abs (_number (value ))))}"
+                f"{key }{_signed ('增加'if _format_number (value )>=0 else '减少',_display_number (abs (_format_number (value ))))}"
                 for key, value in permanent.items()
             )
         )
@@ -587,7 +587,7 @@ def _item_effect_lines(
         changes = ""
         if isinstance(attributes, Mapping) and attributes:
             changes = "：" + "、".join(
-                f"{key }{_signed ('增加'if _number (value )>=0 else '减少',_display_number (abs (_number (value ))))}"
+                f"{key }{_signed ('增加'if _format_number (value )>=0 else '减少',_display_number (abs (_format_number (value ))))}"
                 for key, value in attributes.items()
             )
         lines.append(f"战前生效：获得“{state_name }”{changes }，持续整场战斗")

@@ -16,7 +16,7 @@ class ActionGroup:
     mode: str
     leader_user_id: str
     participant_user_ids: tuple[str, ...]
-    group_id: str = ""
+    action_group_id: str = ""
 
 
 @dataclass(frozen=True)

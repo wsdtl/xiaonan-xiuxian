@@ -18,8 +18,9 @@ bind(service)
 
 def _resolve_qq_uin(*, official_bot_key: str, platform_user_id: str) -> str:
     try:
-        route = service.resolve_user(
-            bot_key=official_bot_key, openid=platform_user_id
+        route = service.resolve_qq_uin(
+            official_bot_key=official_bot_key,
+            platform_user_id=platform_user_id,
         )
     except Exception:  # noqa: BLE001 - 解析失败不能拖垮 QQ 命令
         return ""
@@ -28,8 +29,9 @@ def _resolve_qq_uin(*, official_bot_key: str, platform_user_id: str) -> str:
 
 def _resolve_qq_group_id(*, official_bot_key: str, group_openid: str) -> str:
     try:
-        route = service.resolve_group(
-            bot_key=official_bot_key, group_openid=group_openid
+        route = service.resolve_qq_group_id(
+            official_bot_key=official_bot_key,
+            group_openid=group_openid,
         )
     except Exception:  # noqa: BLE001 - 解析失败不能拖垮 QQ 命令
         return ""

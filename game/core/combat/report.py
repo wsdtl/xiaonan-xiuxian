@@ -17,7 +17,6 @@ from .contracts import (
     StatusResult,
 )
 
-
 _DETAIL_SCALAR_TYPES = frozenset((str, int, float, bool, type(None)))
 
 
@@ -46,9 +45,8 @@ class RuntimeBattleReportParticipant:
     level: int = 1
     combatant_type: str = "修士"
 
-
     content_id: str = ""
-    group_id: str = ""
+    combat_group_id: str = ""
 
 
 def build_battle_report(
@@ -103,7 +101,7 @@ def build_battle_report(
         "generated_at": generated_at
         or datetime.now().astimezone().isoformat(timespec="seconds"),
         "scene": scene,
-        "headline": f"{left_names} 对阵 {right_names}",
+        "headline": f"{left_names } 对阵 {right_names }",
         "system": dict(catalog.system),
         "result": _result_section(
             outcome,
@@ -150,7 +148,7 @@ def _validate_report_participants(
             or str(participant.combatant_type) != result.combatant_type
         ):
             raise ValueError(
-                f"战报参战者类别或等级与战斗结果不一致：{participant.name}"
+                f"战报参战者类别或等级与战斗结果不一致：{participant .name }"
             )
 
 
@@ -172,7 +170,9 @@ def _event_reports(
     detail_cache: dict = {}
     metadata_cache = {}
     hidden_kinds = catalog.compact_hidden_kinds
-    actor_numbers = {value.id: index + 1 for index, value in enumerate(participants_by_id.values())}
+    actor_numbers = {
+        value.id: index + 1 for index, value in enumerate(participants_by_id.values())
+    }
 
     return [
         _event_report(
@@ -204,9 +204,11 @@ def _event_filters(
         filters.append(
             {
                 **definition,
-                "count": len(event_reports)
-                if category_id == "all"
-                else category_counts.get(category_id, 0),
+                "count": (
+                    len(event_reports)
+                    if category_id == "all"
+                    else category_counts.get(category_id, 0)
+                ),
             }
         )
     return filters
@@ -226,9 +228,7 @@ def _winner_section(
     winner_ids = (
         left_ids
         if outcome.winner_side == "left"
-        else right_ids
-        if outcome.winner_side == "right"
-        else set()
+        else right_ids if outcome.winner_side == "right" else set()
     )
     winner_names = [
         participants_by_id[value.id].name
@@ -259,8 +259,7 @@ def _participant_reports(
     for event in outcome.events:
         events_by_source.setdefault(event.source_id, []).append(event)
     outcome_by_id = {
-        value.id: value
-        for value in (*outcome.left_results, *outcome.right_results)
+        value.id: value for value in (*outcome.left_results, *outcome.right_results)
     }
     return [
         _participant_report(
@@ -282,7 +281,7 @@ def _participant_reports(
 
 
 def _result_title(outcome: CombatResult, winner_names: Sequence[str]) -> str:
-    return "胜负未分" if outcome.draw else f"{'、'.join(winner_names)}取胜"
+    return "胜负未分" if outcome.draw else f"{'、'.join (winner_names )}取胜"
 
 
 def _side_names(
@@ -308,12 +307,10 @@ def _result_section(
         "code": (
             "draw"
             if outcome.draw
-            else "victory"
-            if outcome.winner_side == "left"
-            else "defeat"
+            else "victory" if outcome.winner_side == "left" else "defeat"
         ),
         "title": title,
-        "description": f"历经 {outcome.actions} 次行动，{title}。",
+        "description": f"历经 {outcome .actions } 次行动，{title }。",
         "actions": outcome.actions,
         "event_count": event_count,
         "total_event_count": total_event_count,
@@ -332,19 +329,13 @@ def _field_report(
     field: CombatFieldResult,
     events: Sequence[BattleEvent],
 ) -> dict[str, Any]:
-    xy = (
-        {"x": field.xy[0], "y": field.xy[1]}
-        if field.xy is not None
-        else None
-    )
+    xy = {"x": field.xy[0], "y": field.xy[1]} if field.xy is not None else None
     changes = [
         {
             "turn": event.turn,
             "from": str(event.values.get("原阶段") or ""),
             "to": str(event.values.get("新阶段") or ""),
-            "accumulated_damage": _round(
-                float(event.values.get("累计承伤") or 0)
-            ),
+            "accumulated_damage": _round(float(event.values.get("累计承伤") or 0)),
             "damage_ratio": _round(float(event.values.get("承伤比例") or 0)),
         }
         for event in events
@@ -401,7 +392,9 @@ def _participant_report(
             recovery = recovery + event.amount
         if event.ability:
             abilities.add(event.ability)
-    abilities.update(str(value) for value in participant.abilities if str(value).strip())
+    abilities.update(
+        str(value) for value in participant.abilities if str(value).strip()
+    )
 
     health_max = max(1.0, float(participant.attributes.get("血气上限", 1.0)))
     spirit_max = max(0.0, float(participant.attributes.get("精神上限", 0.0)))
@@ -414,20 +407,22 @@ def _participant_report(
     ]
     soul_max = max(0.0, float(participant.attributes.get("神魂上限", 0.0)))
     if soul_max > 0 or participant.final_soul > 0:
-        resources.append(
-            _resource("soul", participant.final_soul, soul_max, catalog)
-        )
+        resources.append(_resource("soul", participant.final_soul, soul_max, catalog))
     if spirit_max > 0 or participant.final_spirit > 0:
-        resources.append(_resource("spirit", participant.final_spirit, spirit_max, catalog))
+        resources.append(
+            _resource("spirit", participant.final_spirit, spirit_max, catalog)
+        )
     if shield_max > 0 or participant.final_shield > 0:
-        resources.append(_resource("shield", participant.final_shield, shield_max, catalog))
+        resources.append(
+            _resource("shield", participant.final_shield, shield_max, catalog)
+        )
 
     return {
         "id": participant.id,
         "number": number,
         "name": participant.name,
         "content_id": participant.content_id,
-        "group_id": participant.group_id,
+        "combat_group_id": participant.combat_group_id,
         "title": participant.title,
         "side": side,
         "level": max(1, int(participant.level)),
@@ -505,16 +500,24 @@ def _event_report(
     formation_id = str(event.values.get("阵法编号") or "")
     formation = formations.get(formation_id)
     source = _actor_report(
-        "system"
-        if is_system
-        else f"阵法:{formation_id}"
-        if formation is not None and event.kind.startswith("阵法")
-        else event.source_id,
-        str(catalog.system["name"])
-        if is_system
-        else formation.name
-        if formation is not None and event.kind.startswith("阵法")
-        else event.source,
+        (
+            "system"
+            if is_system
+            else (
+                f"阵法:{formation_id }"
+                if formation is not None and event.kind.startswith("阵法")
+                else event.source_id
+            )
+        ),
+        (
+            str(catalog.system["name"])
+            if is_system
+            else (
+                formation.name
+                if formation is not None and event.kind.startswith("阵法")
+                else event.source
+            )
+        ),
         participants,
         colors,
         catalog,
@@ -528,7 +531,11 @@ def _event_report(
     )
     target_formation = formations.get(target_formation_id)
     target = _actor_report(
-        f"阵法:{target_formation_id}" if target_formation is not None else event.target_id,
+        (
+            f"阵法:{target_formation_id }"
+            if target_formation is not None
+            else event.target_combatant_id
+        ),
         target_formation.name if target_formation is not None else event.target,
         participants,
         colors,
@@ -540,11 +547,18 @@ def _event_report(
     for key, value in event.values.items():
         if key == "技能键":
             continue
-        signature = (key, type(value), value) if type(value) in _DETAIL_SCALAR_TYPES else None
-        detail = detail_cache.get(signature) if detail_cache is not None and signature is not None else None
+        signature = (
+            (key, type(value), value) if type(value) in _DETAIL_SCALAR_TYPES else None
+        )
+        detail = (
+            detail_cache.get(signature)
+            if detail_cache is not None and signature is not None
+            else None
+        )
         if detail is None:
             detail = {
-                "label": str(key), "value": _json_value(value),
+                "label": str(key),
+                "value": _json_value(value),
                 "display": _detail_text(str(key), value, catalog),
             }
             if detail_cache is not None and signature is not None:
@@ -553,12 +567,12 @@ def _event_report(
     amount_text = ""
     measure = str(category_definition.get("measure") or "")
     if event.amount > 0 and measure:
-        amount_text = f"{_number_text(event.amount)} {measure}"
+        amount_text = f"{_number_text (event .amount )} {measure }"
 
     return {
         "sequence": sequence,
         "turn": event.turn,
-        "turn_label": "开战" if event.turn == 0 else f"第 {event.turn} 次行动",
+        "turn_label": "开战" if event.turn == 0 else f"第 {event .turn } 次行动",
         "kind": event.kind,
         "kind_label": kind_label,
         "category": category,
@@ -646,13 +660,15 @@ def _resource(
 ) -> dict[str, Any]:
     definition = catalog.resources[resource_id]
     maximum = max(0.0, float(maximum))
-    current = max(0.0, min(maximum, float(current))) if maximum else max(0.0, float(current))
+    current = (
+        max(0.0, min(maximum, float(current))) if maximum else max(0.0, float(current))
+    )
     return {
         "id": resource_id,
         "label": definition["label"],
         "current": _round(current),
         "maximum": _round(maximum),
-        "display": f"{_number_text(current)} / {_number_text(maximum)}",
+        "display": f"{_number_text (current )} / {_number_text (maximum )}",
         "percent": round(current / maximum * 100, 2) if maximum else 0,
         "color": definition["color"],
     }
@@ -726,14 +742,16 @@ def _detail_text(key: str, value: Any, catalog: BattleReportCatalog) -> str:
         if key in catalog.percent_details:
             return _percent_text(float(value))
         if key in catalog.multiplier_details:
-            return f"{_number_text(float(value))} 倍"
+            return f"{_number_text (float (value ))} 倍"
         return _number_text(float(value))
     if isinstance(value, Sequence) and not isinstance(value, str | bytes):
         return "、".join(str(item) for item in value)
     return str(value)
 
 
-def _attribute_reported(key: str, participant: RuntimeBattleReportParticipant, catalog: BattleReportCatalog) -> float:
+def _attribute_reported(
+    key: str, participant: RuntimeBattleReportParticipant, catalog: BattleReportCatalog
+) -> float:
     """战报里这个属性报什么值。
 
     **加成口径报的是「相对基准的量」**：基准 100 是「不增不减」，战报要写的是
@@ -753,17 +771,21 @@ def _attribute_reported(key: str, participant: RuntimeBattleReportParticipant, c
 
 def _attribute_text(key: str, value: float, catalog: BattleReportCatalog) -> str:
     if key in catalog.percent_attributes:
-        return f"{_number_text(value)}%"
+        return f"{_number_text (value )}%"
     return _number_text(value)
 
 
 def _percent_text(value: float) -> str:
-    return f"{_number_text(value * 100)}%"
+    return f"{_number_text (value *100 )}%"
 
 
 def _number_text(value: float) -> str:
     rounded = round(float(value), 2)
-    return str(int(rounded)) if rounded.is_integer() else f"{rounded:.2f}".rstrip("0").rstrip(".")
+    return (
+        str(int(rounded))
+        if rounded.is_integer()
+        else f"{rounded :.2f}".rstrip("0").rstrip(".")
+    )
 
 
 def _round(value: float) -> float | int:

@@ -44,14 +44,17 @@ def result(copy: HostingCopy, value: HostingResult) -> DocumentMessage:
     session = value.session
     document = M.document()
     if session is None or (value.action == "查看" and not value.active):
-        command_one = _text(copy, "结果", "命令一")
-        command_two = _text(copy, "结果", "命令二")
+        command_one = _display_text(copy, "结果", "命令一")
+        command_two = _display_text(copy, "结果", "命令二")
         return (
             document.section(
-                _text(copy, "结果", "标题"), icon=_text(copy, "图标", "状态")
+                _display_text(copy, "结果", "标题"),
+                icon=_display_text(copy, "图标", "状态"),
             )
             .line(
-                M.status("未托管", tone="muted"), " ", _text(copy, "结果", "无当前托管")
+                M.status("未托管", tone="muted"),
+                " ",
+                _display_text(copy, "结果", "无当前托管"),
             )
             .closing(
                 M.command(command_one, command_one),
@@ -63,53 +66,59 @@ def result(copy: HostingCopy, value: HostingResult) -> DocumentMessage:
     mode_key = _MODE_KEYS[session.mode]
     # 状态不放在 inline_section 里（那里走 _rich，塞不进按钮）：挪到独立一行，做成**分支按钮**。
     label = (
-        _text(copy, "结果", "最近托管")
+        _display_text(copy, "结果", "最近托管")
         if value.action == "查看" and not value.active
-        else _text(copy, "结果", value.action)
+        else _display_text(copy, "结果", value.action)
     )
-    document.section(_text(copy, "结果", "标题"), icon=_text(copy, "图标", "结果")).line(
-        M.command(label, "继续托管|取消托管")
-        if value.active
-        else M.text(label)
+    document.section(
+        _display_text(copy, "结果", "标题"), icon=_display_text(copy, "图标", "结果")
+    ).line(M.command(label, "继续托管|取消托管") if value.active else M.text(label))
+    document.section(
+        _display_text(copy, "结果", mode_key), icon=_display_text(copy, "图标", "状态")
     )
-    document.section(_text(copy, "结果", mode_key), icon=_text(copy, "图标", "状态"))
-    document.field(_text(copy, "结果", "人数"), len(session.participant_user_ids))
-    document.field(_text(copy, "结果", "计划"), " → ".join(session.activities))
+    document.field(
+        _display_text(copy, "结果", "人数"), len(session.participant_user_ids)
+    )
+    document.field(_display_text(copy, "结果", "计划"), " → ".join(session.activities))
     if len(session.activities) > 1 and session.status not in {"已取消", "已到期"}:
         next_index = (session.current_index + 1) % len(session.activities)
         document.field("下一活动", session.activities[next_index])
     activity_label = (
         "最后活动"
         if session.status in {"已取消", "已到期"}
-        else _text(copy, "结果", "当前活动")
+        else _display_text(copy, "结果", "当前活动")
     )
     document.field(activity_label, session.current_activity)
     if session.status in {"已取消", "已到期"}:
         document.field(
-            _text(copy, "结果", "当前阶段"),
+            _display_text(copy, "结果", "当前阶段"),
             M.status(session.status, tone=_status_tone(session.status)),
         )
     else:
         phase_key = _PHASE_KEYS.get(session.phase, "等待开始")
         document.field(
-            _text(copy, "结果", "当前阶段"),
+            _display_text(copy, "结果", "当前阶段"),
             M.status(
-                f"{session.status} · {_text(copy, '结果', phase_key)}",
+                f"{session .status } · {_display_text (copy ,'结果',phase_key )}",
                 tone=_status_tone(session.status),
             ),
         )
     if session.next_trigger_at is not None:
-        document.field(_text(copy, "结果", "下次触发"), _time(session.next_trigger_at))
+        document.field(
+            _display_text(copy, "结果", "下次触发"), _time(session.next_trigger_at)
+        )
     if session.expires_at is not None:
-        document.field(_text(copy, "结果", "到期时间"), _time(session.expires_at))
+        document.field(
+            _display_text(copy, "结果", "到期时间"), _time(session.expires_at)
+        )
     document.field(
-        _text(copy, "结果", "完成循环"),
-        f"{session.cycle_count}{_text(copy, '结果', '循环单位')}",
+        _display_text(copy, "结果", "完成循环"),
+        f"{session .cycle_count }{_display_text (copy ,'结果','循环单位')}",
     )
     document.field("已执行步骤", session.execution_count)
     if session.last_error:
         # 暂停状态那一段做成**一枚分支按钮**：点一下回「继续托管／取消托管」二选一菜单，只填入。
-        document.section(_text(copy, "结果", "暂停原因")).line(
+        document.section(_display_text(copy, "结果", "暂停原因")).line(
             M.command("继续托管", "继续托管|取消托管"), " ", session.last_error
         )
     return document.build()
@@ -120,8 +129,11 @@ def error(
 ) -> DocumentMessage:
     # 统一走 error_document：无 ` / ` 的文案渲染结果与原来相同。
     return error_document(
-        _text(copy, "结果", "标题"), _text(copy, "图标", "结果"), "托管失败",
-        _text(copy, "错误", _ERROR_KEYS.get(code, "同行变化")), tone="danger",
+        _display_text(copy, "结果", "标题"),
+        _display_text(copy, "图标", "结果"),
+        "托管失败",
+        _display_text(copy, "错误", _ERROR_KEYS.get(code, "同行变化")),
+        tone="danger",
         actions=actions,
     )
 
@@ -144,7 +156,7 @@ def _status_tone(value: str) -> str:
     return "info"
 
 
-def _text(copy: HostingCopy, section: str, key: str) -> str:
+def _display_text(copy: HostingCopy, section: str, key: str) -> str:
     return copy.text[section][key]
 
 

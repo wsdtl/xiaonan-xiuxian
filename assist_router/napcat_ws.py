@@ -84,9 +84,11 @@ class NapcatWebSocketClient:
         message_type = str(payload.get("message_type") or "")
         if message_type not in {"private", "group"}:
             return
-        sender = payload.get("sender") if isinstance(payload.get("sender"), dict) else {}
-        user_id = str(payload.get("user_id") or sender.get("user_id") or "").strip()
-        if not user_id:
+        sender = (
+            payload.get("sender") if isinstance(payload.get("sender"), dict) else {}
+        )
+        qq_uin = str(payload.get("user_id") or sender.get("user_id") or "").strip()
+        if not qq_uin:
             return
         text = str(payload.get("raw_message") or "").strip()
         if not text:
@@ -99,16 +101,17 @@ class NapcatWebSocketClient:
                 ).strip()
         if not text:
             return
-        group_id = str(payload.get("group_id") or "").strip()
+        qq_group_id = str(payload.get("group_id") or "").strip()
         occurred_at = float(payload.get("time") or time.time())
         self.on_event(
             RouteEvent(
                 source="napcat",
-                bot_key=str(payload.get("self_id") or ""),
-                scene="group" if group_id else "private",
-                chat_id=group_id or user_id,
-                sender_id=user_id,
-                sender_name=str(sender.get("card") or sender.get("nickname") or ""),
+                official_bot_key=str(payload.get("self_id") or ""),
+                scene="group" if qq_group_id else "private",
+                delivery_target_id=qq_group_id or qq_uin,
+                platform_user_id="",
+                qq_uin=qq_uin,
+                sender_nickname=str(sender.get("card") or sender.get("nickname") or ""),
                 message_id=str(payload.get("message_id") or ""),
                 occurred_at=occurred_at,
                 text=text,

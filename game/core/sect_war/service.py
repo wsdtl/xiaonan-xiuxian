@@ -773,7 +773,7 @@ class SectWarService:
                 )
             character = replace(
                 character,
-                group_id=f"玩家编组:{game_user_id }",
+                combat_group_id=f"玩家编组:{game_user_id }",
                 group_role="主战者",
                 prepared_statuses=(
                     *character.prepared_statuses,
@@ -809,7 +809,7 @@ class SectWarService:
                     )
                 companion = replace(
                     companion,
-                    group_id=f"玩家编组:{game_user_id }",
+                    combat_group_id=f"玩家编组:{game_user_id }",
                     group_role="主战者",
                     prepared_statuses=(
                         *companion.prepared_statuses,
@@ -1004,7 +1004,7 @@ def _combat_groups(
             by_owner[value.owner_id].append(value.id)
     return tuple(
         CombatGroupSpec(
-            group_id=f"玩家编组:{game_user_id }",
+            combat_group_id=f"玩家编组:{game_user_id }",
             member_ids=tuple(member_ids),
             primary_ids=tuple(member_ids),
         )

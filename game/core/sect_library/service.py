@@ -192,7 +192,7 @@ class SectLibraryService:
                 member.game_user_id, state_type="cultivation_library"
             )
             for snapshot in snapshots:
-                value = _mapping(snapshot.value, "个人道藏")
+                value = _require_mapping(snapshot.value, "个人道藏")
                 content_id = str(value.get("编号") or "").strip()
                 grade_id = str(value.get("品级") or "").strip()
                 if not content_id or not grade_id:
@@ -237,7 +237,7 @@ class SectLibraryService:
             raise RuntimeError("藏经阁核心尚未初始化")
 
 
-def _mapping(value: object, label: str) -> Mapping[str, object]:
+def _require_mapping(value: object, label: str) -> Mapping[str, object]:
     return require_mapping(value, label, error=SectLibraryError)
 
 

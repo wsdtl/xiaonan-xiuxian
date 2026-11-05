@@ -33,16 +33,16 @@ class AssistRouterStore:
             connection = sqlite3.connect(self.path, timeout=10, check_same_thread=False)
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA journal_mode=WAL")
-            connection.executescript(
-                """
+            connection.executescript("""
                 CREATE TABLE IF NOT EXISTS events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     source TEXT NOT NULL,
-                    bot_key TEXT NOT NULL,
+                    official_bot_key TEXT NOT NULL,
                     scene TEXT NOT NULL,
-                    chat_id TEXT NOT NULL,
-                    sender_id TEXT NOT NULL,
-                    sender_name TEXT NOT NULL,
+                    delivery_target_id TEXT NOT NULL,
+                    platform_user_id TEXT NOT NULL DEFAULT '',
+                    qq_uin TEXT NOT NULL DEFAULT '',
+                    sender_nickname TEXT NOT NULL,
                     message_id TEXT NOT NULL,
                     occurred_at REAL NOT NULL,
                     text TEXT NOT NULL,
@@ -55,7 +55,7 @@ class AssistRouterStore:
                 CREATE INDEX IF NOT EXISTS events_group_lookup
                     ON events(source, scene, text, occurred_at, group_consumed);
                 CREATE UNIQUE INDEX IF NOT EXISTS events_message_unique
-                    ON events(source, bot_key, message_id)
+                    ON events(source, official_bot_key, message_id)
                     WHERE message_id <> '';
 
                 CREATE TABLE IF NOT EXISTS users (
@@ -65,7 +65,7 @@ class AssistRouterStore:
                 );
                 CREATE TABLE IF NOT EXISTS user_aliases (
                     official_bot_key TEXT NOT NULL,
-                    openid TEXT NOT NULL,
+                    platform_user_id TEXT NOT NULL,
                     qq_uin TEXT NOT NULL,
                     scene TEXT NOT NULL DEFAULT '',
                     group_openid TEXT NOT NULL DEFAULT '',
@@ -74,7 +74,7 @@ class AssistRouterStore:
                     first_seen REAL NOT NULL,
                     last_seen REAL NOT NULL,
                     evidence_json TEXT NOT NULL,
-                    PRIMARY KEY (official_bot_key, openid)
+                    PRIMARY KEY (official_bot_key, platform_user_id)
                 );
                 CREATE INDEX IF NOT EXISTS user_aliases_uin
                     ON user_aliases(qq_uin);
@@ -100,8 +100,77 @@ class AssistRouterStore:
                 CREATE INDEX IF NOT EXISTS group_aliases_group
                     ON group_aliases(qq_group_id);
 
-                """
-            )
+                """)
+            columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(events)")
+            }
+            if "sender_id" in columns:
+                connection.executescript("""
+                    CREATE TABLE events_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        source TEXT NOT NULL,
+                        official_bot_key TEXT NOT NULL,
+                        scene TEXT NOT NULL,
+                        delivery_target_id TEXT NOT NULL,
+                        platform_user_id TEXT NOT NULL DEFAULT '',
+                        qq_uin TEXT NOT NULL DEFAULT '',
+                        sender_nickname TEXT NOT NULL,
+                        message_id TEXT NOT NULL,
+                        occurred_at REAL NOT NULL,
+                        text TEXT NOT NULL,
+                        user_consumed INTEGER NOT NULL DEFAULT 0,
+                        group_consumed INTEGER NOT NULL DEFAULT 0,
+                        created_at REAL NOT NULL
+                    );
+                    INSERT INTO events_new (
+                        id, source, official_bot_key, scene, delivery_target_id,
+                        platform_user_id, qq_uin, sender_nickname, message_id,
+                        occurred_at, text, user_consumed, group_consumed, created_at
+                    )
+                    SELECT id, source, bot_key, scene, chat_id,
+                        CASE WHEN source = 'qq' THEN sender_id ELSE '' END,
+                        CASE WHEN source = 'napcat' THEN sender_id ELSE '' END,
+                        sender_name, message_id, occurred_at, text,
+                        user_consumed, group_consumed, created_at
+                    FROM events;
+                    DROP TABLE events;
+                    ALTER TABLE events_new RENAME TO events;
+                    CREATE INDEX events_user_lookup
+                        ON events(source, scene, text, occurred_at, user_consumed);
+                    CREATE INDEX events_group_lookup
+                        ON events(source, scene, text, occurred_at, group_consumed);
+                    CREATE UNIQUE INDEX events_message_unique
+                        ON events(source, official_bot_key, message_id)
+                        WHERE message_id <> '';
+                    """)
+            user_columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(user_aliases)")
+            }
+            if "openid" in user_columns:
+                connection.executescript("""
+                    CREATE TABLE user_aliases_new (
+                        official_bot_key TEXT NOT NULL,
+                        platform_user_id TEXT NOT NULL,
+                        qq_uin TEXT NOT NULL,
+                        scene TEXT NOT NULL DEFAULT '',
+                        group_openid TEXT NOT NULL DEFAULT '',
+                        confidence INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        first_seen REAL NOT NULL,
+                        last_seen REAL NOT NULL,
+                        evidence_json TEXT NOT NULL,
+                        PRIMARY KEY (official_bot_key, platform_user_id)
+                    );
+                    INSERT INTO user_aliases_new
+                    SELECT official_bot_key, openid, qq_uin, scene, group_openid,
+                           confidence, status, first_seen, last_seen, evidence_json
+                    FROM user_aliases;
+                    DROP TABLE user_aliases;
+                    ALTER TABLE user_aliases_new RENAME TO user_aliases;
+                    CREATE INDEX user_aliases_uin ON user_aliases(qq_uin);
+                    CREATE INDEX user_aliases_scope
+                        ON user_aliases(qq_uin, scene, group_openid);
+                    """)
             self._connection = connection
 
     def close(self) -> None:
@@ -117,18 +186,20 @@ class AssistRouterStore:
             cursor = connection.execute(
                 """
                 INSERT OR IGNORE INTO events
-                (source, bot_key, scene, chat_id, sender_id, sender_name,
+                (source, official_bot_key, scene, delivery_target_id,
+                 platform_user_id, qq_uin, sender_nickname,
                  message_id, occurred_at, text, user_consumed, group_consumed,
                  created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
                 """,
                 (
                     event.source,
-                    event.bot_key,
+                    event.official_bot_key,
                     event.scene,
-                    event.chat_id,
-                    event.sender_id,
-                    event.sender_name,
+                    event.delivery_target_id,
+                    event.platform_user_id,
+                    event.qq_uin,
+                    event.sender_nickname,
                     event.message_id,
                     event.occurred_at,
                     event.text,
@@ -137,8 +208,8 @@ class AssistRouterStore:
             )
             if cursor.rowcount == 0 and event.message_id:
                 row = connection.execute(
-                    "SELECT id FROM events WHERE source = ? AND bot_key = ? AND message_id = ?",
-                    (event.source, event.bot_key, event.message_id),
+                    "SELECT id FROM events WHERE source = ? AND official_bot_key = ? AND message_id = ?",
+                    (event.source, event.official_bot_key, event.message_id),
                 ).fetchone()
                 connection.commit()
                 if row is not None:
@@ -154,7 +225,7 @@ class AssistRouterStore:
         source: str,
         window: float,
         domain: str,
-        chat_id: str | None = None,
+        delivery_target_id: str | None = None,
     ) -> list[tuple[int, RouteEvent]]:
         consumed_column = "user_consumed" if domain == "user" else "group_consumed"
         with self._lock:
@@ -171,9 +242,9 @@ class AssistRouterStore:
                 event.occurred_at - window,
                 event.occurred_at + window,
             ]
-            if chat_id:
-                sql += " AND chat_id = ?"
-                values.append(chat_id)
+            if delivery_target_id:
+                sql += " AND delivery_target_id = ?"
+                values.append(delivery_target_id)
             sql += " ORDER BY ABS(occurred_at - ?) ASC"
             values.append(event.occurred_at)
             rows = connection.execute(sql, values).fetchall()
@@ -191,12 +262,14 @@ class AssistRouterStore:
             )
             connection.commit()
 
-    def user_alias(self, *, official_bot_key: str, openid: str) -> dict | None:
+    def user_alias(
+        self, *, official_bot_key: str, platform_user_id: str
+    ) -> dict | None:
         with self._lock:
             connection = self._require()
             row = connection.execute(
-                "SELECT * FROM user_aliases WHERE official_bot_key = ? AND openid = ?",
-                (official_bot_key, openid),
+                "SELECT * FROM user_aliases WHERE official_bot_key = ? AND platform_user_id = ?",
+                (official_bot_key, platform_user_id),
             ).fetchone()
             return dict(row) if row else None
 
@@ -213,7 +286,7 @@ class AssistRouterStore:
         self,
         *,
         official_bot_key: str,
-        openid: str,
+        platform_user_id: str,
         qq_uin: str,
         scene: str,
         group_openid: str,
@@ -234,10 +307,10 @@ class AssistRouterStore:
             connection.execute(
                 """
                 INSERT INTO user_aliases
-                (official_bot_key, openid, qq_uin, scene, group_openid,
+                (official_bot_key, platform_user_id, qq_uin, scene, group_openid,
                  confidence, status, first_seen, last_seen, evidence_json)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (official_bot_key, openid) DO UPDATE SET
+                ON CONFLICT (official_bot_key, platform_user_id) DO UPDATE SET
                     qq_uin = excluded.qq_uin,
                     scene = excluded.scene,
                     group_openid = excluded.group_openid,
@@ -248,7 +321,7 @@ class AssistRouterStore:
                 """,
                 (
                     official_bot_key,
-                    openid,
+                    platform_user_id,
                     qq_uin,
                     scene,
                     group_openid,
@@ -307,7 +380,9 @@ class AssistRouterStore:
             )
             connection.commit()
 
-    def resolve_user(self, *, official_bot_key: str, openid: str) -> dict | None:
+    def resolve_qq_uin(
+        self, *, official_bot_key: str, platform_user_id: str
+    ) -> dict | None:
         with self._lock:
             connection = self._require()
             row = connection.execute(
@@ -315,9 +390,9 @@ class AssistRouterStore:
                 SELECT a.*, u.first_seen AS user_first_seen, u.last_seen AS user_last_seen
                 FROM user_aliases a
                 JOIN users u ON u.qq_uin = a.qq_uin
-                WHERE a.official_bot_key = ? AND a.openid = ?
+                WHERE a.official_bot_key = ? AND a.platform_user_id = ?
                 """,
-                (official_bot_key, openid),
+                (official_bot_key, platform_user_id),
             ).fetchone()
             return dict(row) if row else None
 
@@ -352,12 +427,16 @@ class AssistRouterStore:
         with self._lock:
             connection = self._require()
             return {
-                "events": connection.execute("SELECT COUNT(*) FROM events").fetchone()[0],
+                "events": connection.execute("SELECT COUNT(*) FROM events").fetchone()[
+                    0
+                ],
                 "users": connection.execute("SELECT COUNT(*) FROM users").fetchone()[0],
                 "user_aliases": connection.execute(
                     "SELECT COUNT(*) FROM user_aliases"
                 ).fetchone()[0],
-                "groups": connection.execute("SELECT COUNT(*) FROM groups").fetchone()[0],
+                "groups": connection.execute("SELECT COUNT(*) FROM groups").fetchone()[
+                    0
+                ],
                 "group_aliases": connection.execute(
                     "SELECT COUNT(*) FROM group_aliases"
                 ).fetchone()[0],
@@ -377,11 +456,12 @@ class AssistRouterStore:
     def _row(self, row: sqlite3.Row) -> RouteEvent:
         return RouteEvent(
             source=str(row["source"]),
-            bot_key=str(row["bot_key"]),
+            official_bot_key=str(row["official_bot_key"]),
             scene=str(row["scene"]),
-            chat_id=str(row["chat_id"]),
-            sender_id=str(row["sender_id"]),
-            sender_name=str(row["sender_name"]),
+            delivery_target_id=str(row["delivery_target_id"]),
+            platform_user_id=str(row["platform_user_id"]),
+            qq_uin=str(row["qq_uin"]),
+            sender_nickname=str(row["sender_nickname"]),
             message_id=str(row["message_id"]),
             occurred_at=float(row["occurred_at"]),
             text=str(row["text"]),

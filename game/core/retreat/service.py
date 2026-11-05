@@ -150,23 +150,23 @@ class RetreatService:
         if not self._innate_treasure.status().initialized:
             raise RuntimeError("先天灵宝核心必须先于闭关核心启动")
         rules = self._data.dataset("玩法规则").get("闭关")
-        self._rules = _mapping(rules, "玩法/闭关/规则/闭关.json")
-        seconds = _positive_int(self._rules.get("每轮秒数"), "闭关.每轮秒数")
-        maximum = _positive_int(self._rules.get("最多轮数"), "闭关.最多轮数")
-        duration = _positive_int(self._rules.get("持续秒数"), "闭关.持续秒数")
+        self._rules = _require_mapping(rules, "玩法/闭关/规则/闭关.json")
+        seconds = _require_positive_int(self._rules.get("每轮秒数"), "闭关.每轮秒数")
+        maximum = _require_positive_int(self._rules.get("最多轮数"), "闭关.最多轮数")
+        duration = _require_positive_int(self._rules.get("持续秒数"), "闭关.持续秒数")
         if seconds * maximum != duration:
             raise JsonDataError("闭关持续秒数必须等于每轮秒数乘最多轮数")
-        self._maximum_participants = _positive_int(
+        self._maximum_participants = _require_positive_int(
             self._rules.get("参与用户上限"), "闭关.参与用户上限"
         )
-        self._state_id = _text(self._rules.get("行为状态"), "闭关.行为状态")
+        self._state_id = _require_text(self._rules.get("行为状态"), "闭关.行为状态")
         if self._player_state.state_type(self._state_id) != "行为":
             raise JsonDataError("闭关.行为状态必须引用行为状态")
         if self._rules.get("允许提前出关") is not True:
             raise JsonDataError("当前闭关实现要求允许提前出关")
         if self._rules.get("提前出关轮数") != "向下取整":
             raise JsonDataError("闭关提前出关轮数必须向下取整")
-        growth = _mapping(self._rules.get("每轮经验"), "闭关.每轮经验")
+        growth = _require_mapping(self._rules.get("每轮经验"), "闭关.每轮经验")
         if growth.get("等级取值") != "开始时":
             raise JsonDataError("闭关每轮经验必须使用开始时等级")
         self._experience_base = _nonnegative_int(
@@ -175,14 +175,14 @@ class RetreatService:
         self._experience_per_level = _nonnegative_int(
             growth.get("每级"), "闭关.每轮经验.每级"
         )
-        settlement = _mapping(self._rules.get("成长结算"), "闭关.成长结算")
+        settlement = _require_mapping(self._rules.get("成长结算"), "闭关.成长结算")
         if settlement != {
             "人物经验": True,
             "武器经验": False,
             "正式参与者分别结算": True,
         }:
             raise JsonDataError("闭关成长结算必须分别增加人物经验且不增加武器经验")
-        recovery = _mapping(self._rules.get("每轮恢复"), "闭关.每轮恢复")
+        recovery = _require_mapping(self._rules.get("每轮恢复"), "闭关.每轮恢复")
         if recovery.get("最多恢复至上限") is not True:
             raise JsonDataError("闭关恢复必须限制在资源上限")
             # 同行道侣按「并肩」算正式角色，且允许没有道侣（「可无」）。声明在数据里、
@@ -207,7 +207,7 @@ class RetreatService:
         )
         self._insight_probabilities: dict[str, float] = {}
         for category, gain_name in (("功法", "功法取得"), ("真意", "真意取得")):
-            insight = _mapping(
+            insight = _require_mapping(
                 self._rules.get(f"{category }感悟"), f"闭关.{category }感悟"
             )
             expected = {
@@ -461,22 +461,22 @@ class RetreatService:
             )
             settled = True
             remaining = 0
-        results = _mapping(session.get("用户结果"), "闭关.用户结果")
-        own = _mapping(results.get(normalized_user_id), "闭关.本人结果")
+        results = _require_mapping(session.get("用户结果"), "闭关.用户结果")
+        own = _require_mapping(results.get(normalized_user_id), "闭关.本人结果")
         own_insights = _insights(own.get("功法感悟"), completed, "功法") + _insights(
             own.get("真意感悟"), completed, "真意"
         )
         group_insights = sum(
             len(
                 _insights(
-                    _mapping(value, "闭关.用户结果[]").get("功法感悟"),
+                    _require_mapping(value, "闭关.用户结果[]").get("功法感悟"),
                     completed,
                     "功法",
                 )
             )
             + len(
                 _insights(
-                    _mapping(value, "闭关.用户结果[]").get("真意感悟"),
+                    _require_mapping(value, "闭关.用户结果[]").get("真意感悟"),
                     completed,
                     "真意",
                 )
@@ -485,8 +485,8 @@ class RetreatService:
         )
         return RetreatProgress(
             session_id,
-            _text(session.get("地点"), "闭关.地点"),
-            len(_texts(session.get("参与用户"), "闭关.参与用户")),
+            _require_text(session.get("地点"), "闭关.地点"),
+            len(_require_texts(session.get("参与用户"), "闭关.参与用户")),
             completed,
             self.status().maximum_rounds,
             remaining,
@@ -514,7 +514,9 @@ class RetreatService:
                 activity_type="闭关",
                 activity_id=session_id,
                 owner_id=owner,
-                participant_user_ids=_texts(session.get("参与用户"), "闭关.参与用户"),
+                participant_user_ids=_require_texts(
+                    session.get("参与用户"), "闭关.参与用户"
+                ),
                 settlement_user_ids=(owner,),
                 phase="settled" if settlement is not None else "running",
                 started_at=_parse_time(session.get("开始时间"), "闭关.开始时间"),
@@ -561,8 +563,8 @@ class RetreatService:
         started_at = _parse_time(session.get("开始时间"), "闭关.开始时间")
         completed = self._completed_rounds(started_at, settled_at)
         draft = _SettlementDraft(
-            participants=_texts(session.get("参与用户"), "闭关.参与用户"),
-            raw_results=_mapping(session.get("用户结果"), "闭关.用户结果"),
+            participants=_require_texts(session.get("参与用户"), "闭关.参与用户"),
+            raw_results=_require_mapping(session.get("用户结果"), "闭关.用户结果"),
             completed=completed,
             recovery_rounds=min(1.0, completed * self._health_ratio),
             spirit_rounds=min(1.0, completed * self._spirit_ratio),
@@ -614,10 +616,10 @@ class RetreatService:
     ) -> None:
         """逐位参与者算闭关结算，写进四张表；不动别处。"""
         for participant in draft.participants:
-            raw = _mapping(
+            raw = _require_mapping(
                 draft.raw_results.get(participant), f"闭关.用户结果.{participant }"
             )
-            player = _mapping(raw.get("人物"), "闭关.人物")
+            player = _require_mapping(raw.get("人物"), "闭关.人物")
             profile_attributes = dict(
                 (await self._character.profile(participant)).attributes
             )
@@ -637,13 +639,15 @@ class RetreatService:
                 participant,
                 PLAYER_KEY,
                 draft.completed
-                * _positive_int(player.get("疗养进度倍率"), "人物.疗养进度倍率"),
+                * _require_positive_int(
+                    player.get("疗养进度倍率"), "人物.疗养进度倍率"
+                ),
             )
             if player_treatment.mutation is not None:
                 draft.result_operations.append(player_treatment.mutation)
             characters = [
                 {
-                    "名称": _text(player.get("名称"), "闭关.人物.名称"),
+                    "名称": _require_text(player.get("名称"), "闭关.人物.名称"),
                     "道侣": False,
                     "经验": player_plan.experience_gained,
                     "原等级": player_plan.level_before,
@@ -708,7 +712,7 @@ class RetreatService:
             draft.summaries.append(
                 {
                     "用户": participant,
-                    "人物": _text(player.get("名称"), "闭关.人物.名称"),
+                    "人物": _require_text(player.get("名称"), "闭关.人物.名称"),
                     "角色": characters,
                     "功法感悟": [
                         value for value in insights if value["类别"] == "功法"
@@ -729,14 +733,16 @@ class RetreatService:
     ) -> None:
         """道侣那一段：有它就一并结算与疗伤，登记进操作表与角色条目。"""
         if companion is not None:
-            companion_value = _mapping(companion, "闭关.道侣")
+            companion_value = _require_mapping(companion, "闭关.道侣")
             companion_experience = (
                 _nonnegative_int(companion_value.get("每轮经验"), "道侣.每轮经验")
                 * draft.completed
             )
             companion_plan = await self._companion.plan_retreat_settlement(
                 participant,
-                companion_id=_text(companion_value.get("编号"), "闭关.道侣.编号"),
+                companion_id=_require_text(
+                    companion_value.get("编号"), "闭关.道侣.编号"
+                ),
                 experience=companion_experience,
                 health_recovery_ratio=draft.recovery_rounds,
                 spirit_recovery_ratio=draft.spirit_rounds,
@@ -751,7 +757,9 @@ class RetreatService:
                 draft.result_operations.append(companion_treatment.mutation)
             characters.append(
                 {
-                    "名称": _text(companion_value.get("名称"), "闭关.道侣.名称"),
+                    "名称": _require_text(
+                        companion_value.get("名称"), "闭关.道侣.名称"
+                    ),
                     "道侣": True,
                     "经验": companion_plan.experience_gained,
                     "原等级": companion_plan.level_before,
@@ -817,24 +825,24 @@ class RetreatService:
         latest = await self._database.get(StateAddress(owner, LATEST_STATE, LATEST_KEY))
         if latest is None:
             return None
-        value = _mapping(latest.value, "最近闭关")
-        if _text(value.get("发起者"), "最近闭关.发起者") != owner:
+        value = _require_mapping(latest.value, "最近闭关")
+        if _require_text(value.get("发起者"), "最近闭关.发起者") != owner:
             return None
-        session_id = _text(value.get("闭关编号"), "最近闭关.闭关编号")
+        session_id = _require_text(value.get("闭关编号"), "最近闭关.闭关编号")
         session = await self._database.get(
             StateAddress(owner, SESSION_STATE, session_id)
         )
         if session is None or session.value.get("开始请求") != request_id:
             return None
         raw = session.value
-        participants = _texts(raw.get("参与用户"), "闭关.参与用户")
-        roles = _positive_int(raw.get("正式角色数"), "闭关.正式角色数")
+        participants = _require_texts(raw.get("参与用户"), "闭关.参与用户")
+        roles = _require_positive_int(raw.get("正式角色数"), "闭关.正式角色数")
         return RetreatStarted(
             session_id,
-            _text(raw.get("地点"), "闭关.地点"),
+            _require_text(raw.get("地点"), "闭关.地点"),
             len(participants),
             roles,
-            _positive_int(raw.get("最多轮数"), "闭关.最多轮数"),
+            _require_positive_int(raw.get("最多轮数"), "闭关.最多轮数"),
             _parse_time(raw.get("开始时间"), "闭关.开始时间"),
             _parse_time(raw.get("最晚出关时间"), "闭关.最晚出关时间"),
             True,
@@ -855,9 +863,9 @@ class RetreatService:
         )
         if latest is None:
             raise RetreatStateError("当前没有可查看的闭关")
-        value = _mapping(latest.value, "最近闭关")
-        owner = _text(value.get("发起者"), "最近闭关.发起者")
-        session_id = _text(value.get("闭关编号"), "最近闭关.闭关编号")
+        value = _require_mapping(latest.value, "最近闭关")
+        owner = _require_text(value.get("发起者"), "最近闭关.发起者")
+        session_id = _require_text(value.get("闭关编号"), "最近闭关.闭关编号")
         session = await self._database.get(
             StateAddress(owner, SESSION_STATE, session_id)
         )
@@ -880,15 +888,15 @@ class RetreatService:
         replayed: bool,
     ) -> RetreatSettlement:
         users = tuple(
-            _user_summary(_mapping(raw, "闭关结算.用户结果[]"))
-            for raw in _sequence(value.get("用户结果"), "闭关结算.用户结果")
+            _user_summary(_require_mapping(raw, "闭关结算.用户结果[]"))
+            for raw in _require_sequence(value.get("用户结果"), "闭关结算.用户结果")
         )
         return RetreatSettlement(
             session_id,
-            _text(value.get("地点"), "闭关结算.地点"),
+            _require_text(value.get("地点"), "闭关结算.地点"),
             _nonnegative_int(value.get("完成轮数"), "闭关结算.完成轮数"),
-            _positive_int(value.get("最多轮数"), "闭关结算.最多轮数"),
-            len(_texts(value.get("参与用户"), "闭关结算.参与用户")),
+            _require_positive_int(value.get("最多轮数"), "闭关结算.最多轮数"),
+            len(_require_texts(value.get("参与用户"), "闭关结算.参与用户")),
             users,
             _parse_time(value.get("出关时间"), "闭关结算.出关时间"),
             replayed,
@@ -902,44 +910,50 @@ class RetreatService:
 def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
     characters = tuple(
         RetreatCharacterSummary(
-            _text(row.get("名称"), "闭关结算.角色.名称"),
+            _require_text(row.get("名称"), "闭关结算.角色.名称"),
             _boolean(row.get("道侣"), "闭关结算.角色.道侣"),
             _nonnegative_int(row.get("经验"), "闭关结算.角色.经验"),
-            _positive_int(row.get("原等级"), "闭关结算.角色.原等级"),
-            _positive_int(row.get("现等级"), "闭关结算.角色.现等级"),
+            _require_positive_int(row.get("原等级"), "闭关结算.角色.原等级"),
+            _require_positive_int(row.get("现等级"), "闭关结算.角色.现等级"),
             UnitResources(
-                health=float(_number(row.get("血气"), "闭关结算.角色.血气")),
-                spirit=float(_number(row.get("精神"), "闭关结算.角色.精神")),
-                soul=float(_number(row.get("神魂"), "闭关结算.角色.神魂")),
+                health=float(_require_number(row.get("血气"), "闭关结算.角色.血气")),
+                spirit=float(_require_number(row.get("精神"), "闭关结算.角色.精神")),
+                soul=float(_require_number(row.get("神魂"), "闭关结算.角色.神魂")),
                 health_max=float(
-                    _number(row.get("血气上限"), "闭关结算.角色.血气上限")
+                    _require_number(row.get("血气上限"), "闭关结算.角色.血气上限")
                 ),
                 spirit_max=float(
-                    _number(row.get("精神上限"), "闭关结算.角色.精神上限")
+                    _require_number(row.get("精神上限"), "闭关结算.角色.精神上限")
                 ),
-                soul_max=float(_number(row.get("神魂上限"), "闭关结算.角色.神魂上限")),
+                soul_max=float(
+                    _require_number(row.get("神魂上限"), "闭关结算.角色.神魂上限")
+                ),
             ),
             tuple(
                 (
-                    _text(change.get("名称"), "闭关结算.角色.疗伤.名称"),
-                    _positive_int(change.get("原层数"), "闭关结算.角色.疗伤.原层数"),
+                    _require_text(change.get("名称"), "闭关结算.角色.疗伤.名称"),
+                    _require_positive_int(
+                        change.get("原层数"), "闭关结算.角色.疗伤.原层数"
+                    ),
                     _nonnegative_int(change.get("现层数"), "闭关结算.角色.疗伤.现层数"),
                 )
                 for change in (
-                    _mapping(item, "闭关结算.角色.疗伤[]")
-                    for item in _sequence(
+                    _require_mapping(item, "闭关结算.角色.疗伤[]")
+                    for item in _require_sequence(
                         row.get("疗伤", ()), "闭关结算.角色.疗伤", allow_empty=True
                     )
                 )
             ),
             tuple(
                 (
-                    _text(injury.get("名称"), "闭关结算.角色.剩余伤势.名称"),
-                    _positive_int(injury.get("层数"), "闭关结算.角色.剩余伤势.层数"),
+                    _require_text(injury.get("名称"), "闭关结算.角色.剩余伤势.名称"),
+                    _require_positive_int(
+                        injury.get("层数"), "闭关结算.角色.剩余伤势.层数"
+                    ),
                 )
                 for injury in (
-                    _mapping(item, "闭关结算.角色.剩余伤势[]")
-                    for item in _sequence(
+                    _require_mapping(item, "闭关结算.角色.剩余伤势[]")
+                    for item in _require_sequence(
                         row.get("剩余伤势", ()),
                         "闭关结算.角色.剩余伤势",
                         allow_empty=True,
@@ -948,22 +962,22 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
             ),
         )
         for row in (
-            _mapping(raw, "闭关结算.角色[]")
-            for raw in _sequence(value.get("角色"), "闭关结算.角色")
+            _require_mapping(raw, "闭关结算.角色[]")
+            for raw in _require_sequence(value.get("角色"), "闭关结算.角色")
         )
     )
     insights = tuple(
         RetreatInsight(
-            _positive_int(row.get("轮次"), f"闭关结算.{category }感悟.轮次"),
-            _text(row.get("编号"), f"闭关结算.{category }感悟.编号"),
-            _text(row.get("品级"), f"闭关结算.{category }感悟.品级"),
+            _require_positive_int(row.get("轮次"), f"闭关结算.{category }感悟.轮次"),
+            _require_text(row.get("编号"), f"闭关结算.{category }感悟.编号"),
+            _require_text(row.get("品级"), f"闭关结算.{category }感悟.品级"),
             _insight_outcome(row.get("结果")),
             category,
         )
         for category in ("功法", "真意")
         for row in (
-            _mapping(raw, f"闭关结算.{category }感悟[]")
-            for raw in _sequence(
+            _require_mapping(raw, f"闭关结算.{category }感悟[]")
+            for raw in _require_sequence(
                 value.get(f"{category }感悟"),
                 f"闭关结算.{category }感悟",
                 allow_empty=True,
@@ -971,8 +985,8 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
         )
     )
     return RetreatUserSummary(
-        _text(value.get("用户"), "闭关结算.用户"),
-        _text(value.get("人物"), "闭关结算.人物"),
+        _require_text(value.get("用户"), "闭关结算.用户"),
+        _require_text(value.get("人物"), "闭关结算.人物"),
         characters,
         insights,
         _payload_activation(value.get("先天灵宝")),
@@ -985,16 +999,16 @@ def _insights(
     label = f"{category }感悟"
     return tuple(
         RetreatInsight(
-            _positive_int(row.get("轮次"), f"{label }.轮次"),
-            _text(row.get("编号"), f"{label }.编号"),
-            _text(row.get("品级"), f"{label }.品级"),
+            _require_positive_int(row.get("轮次"), f"{label }.轮次"),
+            _require_text(row.get("编号"), f"{label }.编号"),
+            _require_text(row.get("品级"), f"{label }.品级"),
             category=category,
         )
         for row in (
-            _mapping(raw, f"{label }[]")
-            for raw in _sequence(value, label, allow_empty=True)
+            _require_mapping(raw, f"{label }[]")
+            for raw in _require_sequence(value, label, allow_empty=True)
         )
-        if _positive_int(row.get("轮次"), f"{label }.轮次") <= completed_rounds
+        if _require_positive_int(row.get("轮次"), f"{label }.轮次") <= completed_rounds
     )
 
 
@@ -1011,11 +1025,11 @@ def _injury_changes(values: tuple[str, ...]) -> list[dict[str, object]]:
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    return activation_from_payload(value, "闭关结算", _mapping, _text)
+    return activation_from_payload(value, "闭关结算", _require_mapping, _require_text)
 
 
 def _insight_outcome(value: object) -> str:
-    outcome = _text(value, "闭关结算.感悟.结果")
+    outcome = _require_text(value, "闭关结算.感悟.结果")
     if outcome not in {"新得", "升品", "复悟"}:
         raise RetreatStateError(f"未知感悟结果：{outcome }")
     return outcome
@@ -1039,14 +1053,14 @@ def _utc(value: datetime | None) -> datetime:
 
 
 def _parse_time(value: object, label: str) -> datetime:
-    return parse_time(value, label, _text, RetreatStateError)
+    return parse_time(value, label, _require_text, RetreatStateError)
 
 
-def _mapping(value: object, label: str) -> Mapping[str, object]:
+def _require_mapping(value: object, label: str) -> Mapping[str, object]:
     return require_mapping(value, label, error=RetreatStateError)
 
 
-def _sequence(
+def _require_sequence(
     value: object, label: str, *, allow_empty: bool = False
 ) -> Sequence[object]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
@@ -1056,11 +1070,13 @@ def _sequence(
     return value
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(raw, f"{label }[]") for raw in _sequence(value, label))
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
+    return tuple(
+        _require_text(raw, f"{label }[]") for raw in _require_sequence(value, label)
+    )
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return nonempty_text(value, label, error=RetreatStateError)
 
 
@@ -1069,7 +1085,7 @@ def _user_id(value: object) -> str:
     return nonempty_text(value, "user_id", error=ValueError)
 
 
-def _positive_int(value: object, label: str) -> int:
+def _require_positive_int(value: object, label: str) -> int:
     return positive_int(value, label, error=RetreatStateError)
 
 
@@ -1077,14 +1093,14 @@ def _nonnegative_int(value: object, label: str) -> int:
     return nonnegative_int(value, label, error=RetreatStateError)
 
 
-def _number(value: object, label: str) -> int | float:
+def _require_number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise RetreatStateError(f"{label }必须是数值")
     return value
 
 
 def _ratio(value: object, label: str) -> float:
-    number = _number(value, label)
+    number = _require_number(value, label)
     if not 0 <= number <= 1:
         raise JsonDataError(f"{label }必须在0至1之间")
     return float(number)

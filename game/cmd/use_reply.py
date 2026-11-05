@@ -1,4 +1,5 @@
 """使用物品的公共回执：装配、覆炼、灵宝、服丹。"""
+
 from __future__ import annotations
 
 from game.features.buzhen import FormationArmResult
@@ -91,13 +92,13 @@ def treasure(
             M.status("执掌完成", tone="positive"),
             " ",
             *linked_name_line(
-                feature.copy(
-                    "执掌成功", {"名称": "\u0000", "权柄": value.authority}
-                ),
+                feature.copy("执掌成功", {"名称": "\u0000", "权柄": value.authority}),
                 value.name,
             ),
         )
-        .field(feature.copy("效果"), f"{value.effect.node}：{value.effect.ability}")
+        .field(
+            feature.copy("效果"), f"{value .effect .node }：{value .effect .ability }"
+        )
         .build()
     )
 
@@ -108,7 +109,7 @@ def formation(feature: object, result: FormationArmResult) -> DocumentMessage:
     text = copy.text["布阵"]
     builder = (
         M.document()
-        .section(f"{prepared.grade_name}{prepared.name}", icon="game.swords")
+        .section(f"{prepared .grade_name }{prepared .name }", icon="game.swords")
         .line(M.status("阵法入槽", tone="positive"))
         .line(text["过程"])
         .field(text["结果"], "下一场正式战斗")
@@ -118,9 +119,7 @@ def formation(feature: object, result: FormationArmResult) -> DocumentMessage:
     return builder.small(text["话语"]).build()
 
 
-def medicine(
-    feature: MedicineFeature, result: MedicineUseResult
-) -> DocumentMessage:
+def medicine(feature: MedicineFeature, result: MedicineUseResult) -> DocumentMessage:
     key = _USE_KEYS[(result.target, result.effect)]
     line = feature.copy(
         "服丹",
@@ -131,7 +130,7 @@ def medicine(
             "品级": result.grade_name,
             "丹药": result.medicine_name,
             "资源": result.resource,
-            "实际恢复": _number(result.recovered),
+            "实际恢复": _format_number(result.recovered),
         },
     )
     builder = (
@@ -145,7 +144,7 @@ def medicine(
     return builder.build()
 
 
-def _number(value: float) -> str:
+def _format_number(value: float) -> str:
     return str(int(value)) if value.is_integer() else str(round(value, 4))
 
 
@@ -159,4 +158,12 @@ RENDERERS = {
 }
 
 
-__all__ = ["RENDERERS", "equipped", "forged", "formation", "law", "medicine", "treasure"]
+__all__ = [
+    "RENDERERS",
+    "equipped",
+    "forged",
+    "formation",
+    "law",
+    "medicine",
+    "treasure",
+]

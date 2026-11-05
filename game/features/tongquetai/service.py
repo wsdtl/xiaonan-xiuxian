@@ -166,8 +166,8 @@ class TongquetaiFeature:
         )
 
     async def settle(self, request: TongquetaiRequest) -> TongquetaiSettlement:
-        game_user_id = _text(request.game_user_id, "user_id")
-        request_id = _text(request.request_id, "request_id")
+        game_user_id = _require_text(request.game_user_id, "user_id")
+        request_id = _require_text(request.request_id, "request_id")
         mode = _mode(request.mode)
         committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
@@ -261,7 +261,7 @@ class TongquetaiFeature:
         return _settlement(payload, replayed=receipt.replayed)
 
     async def _context(self, game_user_id: str) -> dict[str, object]:
-        user = _text(game_user_id, "user_id")
+        user = _require_text(game_user_id, "user_id")
         authorization = await self._player_state.authorize(
             user, self._transfer.guard_rule
         )
@@ -306,7 +306,7 @@ class TongquetaiFeature:
             "definition": definition,
             "values": values,
             "profile": profile,
-            "medicine_name": _text(medicine.get("名称"), "护契丹.名称"),
+            "medicine_name": _require_text(medicine.get("名称"), "护契丹.名称"),
             "treasure_activation": activation,
         }
 
@@ -332,11 +332,11 @@ class TongquetaiFeature:
 
 def _settlement(value: Mapping[str, object], *, replayed: bool) -> TongquetaiSettlement:
     return TongquetaiSettlement(
-        _text(value.get("地点"), "夺元事务.地点"),
-        _text(value.get("人物名称"), "夺元事务.人物名称"),
-        _text(value.get("道侣编号"), "夺元事务.道侣编号"),
-        _text(value.get("道侣名称"), "夺元事务.道侣名称"),
-        _text(value.get("道侣故地"), "夺元事务.道侣故地"),
+        _require_text(value.get("地点"), "夺元事务.地点"),
+        _require_text(value.get("人物名称"), "夺元事务.人物名称"),
+        _require_text(value.get("道侣编号"), "夺元事务.道侣编号"),
+        _require_text(value.get("道侣名称"), "夺元事务.道侣名称"),
+        _require_text(value.get("道侣故地"), "夺元事务.道侣故地"),
         _mode(value.get("模式")),
         _nonnegative_int(value.get("应得修为"), "夺元事务.应得修为"),
         _nonnegative_int(value.get("承接修为"), "夺元事务.承接修为"),
@@ -366,10 +366,10 @@ def _payload_activation(value: object) -> InnateTreasureActivation | None:
     if not isinstance(value, Mapping):
         raise TongquetaiError("夺元事务.先天灵宝必须是对象")
     return InnateTreasureActivation(
-        _text(value.get("编号"), "夺元事务.先天灵宝.编号"),
-        _text(value.get("名称"), "夺元事务.先天灵宝.名称"),
-        _text(value.get("权柄"), "夺元事务.先天灵宝.权柄"),
-        _text(value.get("结果"), "夺元事务.先天灵宝.结果"),
+        _require_text(value.get("编号"), "夺元事务.先天灵宝.编号"),
+        _require_text(value.get("名称"), "夺元事务.先天灵宝.名称"),
+        _require_text(value.get("权柄"), "夺元事务.先天灵宝.权柄"),
+        _require_text(value.get("结果"), "夺元事务.先天灵宝.结果"),
     )
 
 
@@ -380,7 +380,8 @@ def _button(value: object, index: int) -> Mapping[str, object]:
     if set(value) != expected:
         raise JsonDataError(f"铜雀台按钮[{index }]字段不完整")
     result = {
-        key: _text(value.get(key), f"铜雀台按钮[{index }].{key }") for key in expected
+        key: _require_text(value.get(key), f"铜雀台按钮[{index }].{key }")
+        for key in expected
     }
     if result["条件"] not in {"始终", "有护契丹", "格式"}:
         raise JsonDataError("铜雀台按钮条件无效")
@@ -398,7 +399,7 @@ def _mode(value: object) -> str:
     return result
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return nonempty_text(value, label, error=TongquetaiError)
 
 

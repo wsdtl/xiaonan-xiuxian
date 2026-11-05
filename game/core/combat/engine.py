@@ -645,7 +645,7 @@ class BattleEngine(AbilityRuntime):
             self._use_medicine(context, actor)
         intent = self._decide_action(context, actor, target)
         context.action_intent = intent
-        planned_target = context.fighter_by_id(intent.target_id) or target
+        planned_target = context.fighter_by_id(intent.target_combatant_id) or target
         decision = context.event(
             "行动决策前",
             actor,
@@ -655,12 +655,12 @@ class BattleEngine(AbilityRuntime):
                 "行动者": actor.id,
                 "行动类型": intent.action,
                 "技能键": intent.skill_key,
-                "目标ID": intent.target_id,
+                "目标ID": intent.target_combatant_id,
             },
         )
         if decision is not None:
             intent.cancelled = intent.cancelled or decision.cancelled
-            intent.target_id = decision.target.id
+            intent.target_combatant_id = decision.target.id
         context.event(
             "行动决策后",
             actor,
@@ -670,10 +670,10 @@ class BattleEngine(AbilityRuntime):
                 "行动者": actor.id,
                 "行动类型": intent.action,
                 "技能键": intent.skill_key,
-                "目标ID": intent.target_id,
+                "目标ID": intent.target_combatant_id,
             },
         )
-        actual_target = context.fighter_by_id(intent.target_id) or target
+        actual_target = context.fighter_by_id(intent.target_combatant_id) or target
         if intent.cancelled or self._action_restricted(context, actor, "行动"):
             context.event(
                 "行动跳过后",
@@ -716,7 +716,7 @@ class BattleEngine(AbilityRuntime):
         members = [
             value
             for value in context.fighters
-            if value.group_id == owner and value.group_role == "主战者"
+            if value.combat_group_id == owner and value.group_role == "主战者"
         ]
         return bool(members) and any(value.alive for value in members)
 
@@ -793,7 +793,7 @@ class BattleEngine(AbilityRuntime):
                 for event in context.events
                 if event.kind == "死亡后"
                 and sides.get(event.source_id) == side
-                and sides.get(event.target_id) not in (None, side)
+                and sides.get(event.target_combatant_id) not in (None, side)
             )
         elif field == "本场死亡数":
             value = sum(1 for value in own_team if not value.alive)
@@ -1258,7 +1258,7 @@ class BattleEngine(AbilityRuntime):
             gender=str(snapshot.gender or ""),
             owner_id=str(snapshot.owner_id),
             controller_id=str(snapshot.controller_id or snapshot.id),
-            group_id=str(snapshot.group_id),
+            combat_group_id=str(snapshot.combat_group_id),
             group_role=str(snapshot.group_role or "主战者"),
             counts_for_victory=bool(snapshot.counts_for_victory),
             form=str(snapshot.form or "本相"),
@@ -1299,7 +1299,7 @@ class BattleEngine(AbilityRuntime):
             form=fighter.form,
             owner_id=fighter.owner_id,
             controller_id=fighter.controller_id,
-            group_id=fighter.group_id,
+            combat_group_id=fighter.combat_group_id,
             group_role=fighter.group_role,
             counts_for_victory=fighter.counts_for_victory,
             five_elements=dict(fighter.five_elements),

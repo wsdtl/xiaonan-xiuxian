@@ -9,13 +9,15 @@ def _plain_value(value: object) -> str:
     if isinstance(value, bool):
         return "是" if value else "否"
     if isinstance(value, Mapping):
-        return "、".join(f"{key}{_plain_value(child)}" for key, child in value.items())
+        return "、".join(
+            f"{key }{_plain_value (child )}" for key, child in value.items()
+        )
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
         return "、".join(_plain_value(child) for child in value)
     return str(value)
 
 
-def _number(value: object) -> float:
+def _format_number(value: object) -> float:
     return (
         float(value)
         if isinstance(value, (int, float)) and not isinstance(value, bool)
@@ -29,7 +31,7 @@ def _display_number(value: float) -> str:
 
 def _signed(method: object, value: object) -> str:
     sign = "+" if method == "增加" else "-" if method == "减少" else ""
-    return f"{sign}{value if value is not None else ''}"
+    return f"{sign }{value if value is not None else ''}"
 
 
 def _related_name(value: object, related: Mapping[str, object]) -> str:

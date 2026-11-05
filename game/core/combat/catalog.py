@@ -122,7 +122,7 @@ class BattleReportCatalog:
 
     @property
     def animation_config(self) -> Mapping[str, Any]:
-        return self._derived("animation", lambda: _mapping(self.raw, "动画"))
+        return self._derived("animation", lambda: _require_mapping(self.raw, "动画"))
 
     @property
     def game_name(self) -> str:
@@ -130,23 +130,25 @@ class BattleReportCatalog:
 
     @property
     def protocol(self) -> Mapping[str, Any]:
-        return self._derived("protocol", lambda: _mapping(self.raw, "协议"))
+        return self._derived("protocol", lambda: _require_mapping(self.raw, "协议"))
 
     @property
     def visual(self) -> Mapping[str, Any]:
-        return self._derived("visual", lambda: _mapping(self.raw, "视觉"))
+        return self._derived("visual", lambda: _require_mapping(self.raw, "视觉"))
 
     @property
     def normalization(self) -> Mapping[str, Any]:
-        return self._derived("normalization", lambda: _mapping(self.raw, "标准化"))
+        return self._derived(
+            "normalization", lambda: _require_mapping(self.raw, "标准化")
+        )
 
     @property
     def presentation(self) -> Mapping[str, Any]:
-        return self._derived("presentation", lambda: _mapping(self.raw, "展示"))
+        return self._derived("presentation", lambda: _require_mapping(self.raw, "展示"))
 
     @property
     def system(self) -> Mapping[str, Any]:
-        value = _mapping(self.visual, "系统")
+        value = _require_mapping(self.visual, "系统")
         return {"name": value["名称"], "color": value["颜色"]}
 
     @property
@@ -155,7 +157,9 @@ class BattleReportCatalog:
 
     @property
     def participant_colors(self) -> tuple[str, ...]:
-        return tuple(str(value) for value in _sequence(self.visual, "参战者颜色"))
+        return tuple(
+            str(value) for value in _require_sequence(self.visual, "参战者颜色")
+        )
 
     @property
     def resources(self) -> Mapping[str, Mapping[str, Any]]:
@@ -166,7 +170,7 @@ class BattleReportCatalog:
                 "tone": definition["色调"],
                 "presentation": definition["呈现"],
             }
-            for resource_id, definition in _mapping(self.visual, "资源").items()
+            for resource_id, definition in _require_mapping(self.visual, "资源").items()
         }
 
     @property
@@ -182,15 +186,15 @@ class BattleReportCatalog:
                     "priority": int(definition["优先级"]),
                     "measure": str(definition["计量"]),
                 }
-                for value in _sequence(self.normalization, "分类")
+                for value in _require_sequence(self.normalization, "分类")
                 for definition in (_mapping_value(value, "标准化.分类"),)
             ),
         )
 
     @property
     def ui(self) -> dict[str, Any]:
-        interface = _mapping(self.presentation, "界面")
-        text = _mapping(interface, "文案")
+        interface = _require_mapping(self.presentation, "界面")
+        text = _require_mapping(interface, "文案")
         return {
             "text": {
                 field: str(text[source]) for field, source in _UI_TEXT_FIELDS.items()
@@ -247,7 +251,7 @@ class BattleReportCatalog:
                     )
                     for entry in entries
                 )
-                for kind, entries in _mapping(self.normalization, "紧凑事实")[
+                for kind, entries in _require_mapping(self.normalization, "紧凑事实")[
                     "类型"
                 ].items()
             },
@@ -295,7 +299,7 @@ class BattleReportCatalog:
 
         cached = self._record_cache
         if cached is None:
-            cached = _strings(_mapping(self.normalization, "记录事实"), "保留")
+            cached = _strings(_require_mapping(self.normalization, "记录事实"), "保留")
             object.__setattr__(self, "_record_cache", cached)
         return cached
 
@@ -305,7 +309,7 @@ class BattleReportCatalog:
 
         return self._derived(
             "dropped_facts",
-            lambda: _strings(_mapping(self.normalization, "记录事实"), "丢弃"),
+            lambda: _strings(_require_mapping(self.normalization, "记录事实"), "丢弃"),
         )
 
     @property
@@ -350,8 +354,10 @@ class BattleReportCatalog:
         )
 
     def settlement_kinds(self, category: str) -> frozenset[str]:
-        values = _mapping(self.normalization, "结算事件")
-        return frozenset(str(value) for value in _sequence(values, str(category)))
+        values = _require_mapping(self.normalization, "结算事件")
+        return frozenset(
+            str(value) for value in _require_sequence(values, str(category))
+        )
 
     @property
     def view_modes(self) -> list[dict[str, Any]]:
@@ -359,8 +365,8 @@ class BattleReportCatalog:
 
     @property
     def participant_presentation(self) -> Mapping[str, Any]:
-        value = _mapping(self.presentation, "参战者")
-        status = _mapping(value, "状态组")
+        value = _require_mapping(self.presentation, "参战者")
+        status = _require_mapping(value, "状态组")
         return {
             "状态组": {
                 "id": status["标识"],
@@ -369,11 +375,11 @@ class BattleReportCatalog:
                 "empty_text": status["空内容"],
             },
             "详情标题": value["详情标题"],
-            "详情分组": deepcopy(dict(_mapping(value, "详情分组"))),
+            "详情分组": deepcopy(dict(_require_mapping(value, "详情分组"))),
         }
 
     def normalized_category(self, kind: str) -> str:
-        require_mapping = _mapping(self.normalization, "类型分类")
+        require_mapping = _require_mapping(self.normalization, "类型分类")
         return str(require_mapping.get(kind) or self.normalization["默认分类"])
 
     def event_metadata(self, kind: str) -> tuple[str, Mapping[str, Any], bool, str]:
@@ -394,11 +400,11 @@ class BattleReportCatalog:
                     ),
                     str(event_kind) in self.system_kinds,
                     str(
-                        _mapping(self.normalization, "类型名称").get(event_kind)
+                        _require_mapping(self.normalization, "类型名称").get(event_kind)
                         or event_kind
                     ),
                 )
-                for event_kind, category in _mapping(
+                for event_kind, category in _require_mapping(
                     self.normalization, "类型分类"
                 ).items()
             }
@@ -422,14 +428,14 @@ class BattleReportCatalog:
         raise KeyError(f"战报配置没有分类：{category_id }")
 
     def kind_label(self, kind: str) -> str:
-        return str(_mapping(self.normalization, "类型名称").get(kind) or kind)
+        return str(_require_mapping(self.normalization, "类型名称").get(kind) or kind)
 
     def public_category(self, kind: str, normalized_category: str) -> str:
-        direct = _mapping(self.presentation, "类型分类")
+        direct = _require_mapping(self.presentation, "类型分类")
         return str(direct.get(kind) or normalized_category)
 
     def event_tone(self, category: str, kind: str) -> str:
-        direct = _mapping(self.presentation, "类型色调")
+        direct = _require_mapping(self.presentation, "类型色调")
         return str(
             direct.get(kind)
             or self.normalized_category_definition(category)["tone"]
@@ -449,18 +455,18 @@ class BattleReportCatalog:
         return str(self.presentation["默认色调"])
 
     def resource_key(self, label: str) -> str | None:
-        value = _mapping(self.presentation, "资源键").get(label)
+        value = _require_mapping(self.presentation, "资源键").get(label)
         return str(value) if value is not None else None
 
     def status_tone(self, category: str) -> str:
         return str(
-            _mapping(self.presentation, "状态色调").get(category)
+            _require_mapping(self.presentation, "状态色调").get(category)
             or self.presentation["默认状态色调"]
         )
 
     def result_tone(self, code: str) -> str:
         return str(
-            _mapping(self.presentation, "结果色调").get(code)
+            _require_mapping(self.presentation, "结果色调").get(code)
             or self.presentation["默认结果色调"]
         )
 
@@ -486,7 +492,7 @@ class BattleReportCatalog:
         default_category = str(self.normalization["默认分类"])
         if default_category not in category_ids:
             raise ValueError("战报默认分类没有对应定义")
-        settlement = _mapping(self.normalization, "结算事件")
+        settlement = _require_mapping(self.normalization, "结算事件")
         required_settlements = {
             "角色伤害",
             "战场伤害",
@@ -501,16 +507,16 @@ class BattleReportCatalog:
             if not _strings(settlement, key):
                 raise ValueError(f"战报结算事件不能为空：{key }")
         for resource_id in ("health", "spirit", "soul", "shield"):
-            definition = _mapping(self.resources, resource_id)
+            definition = _require_mapping(self.resources, resource_id)
             if not str(definition.get("label") or "").strip():
                 raise ValueError(f"战报资源缺少名称：{resource_id }")
             if not _COLOR.fullmatch(str(definition.get("color") or "")):
                 raise ValueError(f"战报资源颜色不合法：{resource_id }")
-        ui = _mapping(self.presentation, "界面")
+        ui = _require_mapping(self.presentation, "界面")
         for key in ("文案", "模式", "快照", "默认模式", "默认筛选", "默认快照"):
             if key not in ui:
                 raise ValueError(f"战报界面配置缺少：{key }")
-        missing_text = set(_UI_TEXT_FIELDS.values()) - set(_mapping(ui, "文案"))
+        missing_text = set(_UI_TEXT_FIELDS.values()) - set(_require_mapping(ui, "文案"))
         if missing_text:
             raise ValueError("战报界面文案不完整：" + "、".join(sorted(missing_text)))
         mode_ids = {value["id"] for value in _options(ui, "模式")}
@@ -522,7 +528,7 @@ class BattleReportCatalog:
         if str(ui["默认快照"]) not in snapshot_ids:
             raise ValueError("战报默认快照没有对应定义")
         hidden = self.compact_hidden_kinds
-        known_kinds = set(_mapping(self.normalization, "类型分类"))
+        known_kinds = set(_require_mapping(self.normalization, "类型分类"))
         for kind, entries in self.compact_facts.items():
             # 声明的类型必须是真事件，也不能声明「本来就不会出现在简要模式」的类型：
             # 两种写错都只会安静地不生效，等于没有声明。
@@ -579,8 +585,8 @@ class BattleReportCatalog:
 
     def validate_event_kinds(self, event_kinds: Sequence[str]) -> None:
         declared = {str(value) for value in event_kinds}
-        categories = set(_mapping(self.normalization, "类型分类"))
-        labels = set(_mapping(self.normalization, "类型名称"))
+        categories = set(_require_mapping(self.normalization, "类型分类"))
+        labels = set(_require_mapping(self.normalization, "类型名称"))
         missing_categories = declared - categories
         missing_labels = declared - labels
         unknown_categories = categories - declared
@@ -596,7 +602,7 @@ class BattleReportCatalog:
             if unknown_labels:
                 details.append("废弃名称：" + "、".join(sorted(unknown_labels)))
             raise ValueError("战报事件映射与战斗事件定义不一致；" + "；".join(details))
-        settlement = _mapping(self.normalization, "结算事件")
+        settlement = _require_mapping(self.normalization, "结算事件")
         unknown_settlements = {
             str(kind)
             for values in settlement.values()
@@ -610,7 +616,7 @@ class BattleReportCatalog:
             )
 
 
-def _mapping(value: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+def _require_mapping(value: Mapping[str, Any], key: str) -> Mapping[str, Any]:
     return _mapping_value(value.get(key), key)
 
 
@@ -620,7 +626,7 @@ def _mapping_value(value: Any, path: str) -> Mapping[str, Any]:
     return value
 
 
-def _sequence(value: Mapping[str, Any], key: str) -> Sequence[Any]:
+def _require_sequence(value: Mapping[str, Any], key: str) -> Sequence[Any]:
     result = value.get(key)
     if not isinstance(result, list | tuple):
         raise TypeError(f"战报配置必须是数组：{key }")
@@ -632,7 +638,7 @@ def _strings(value: Mapping[str, Any], key: str) -> frozenset[str]:
 
 
 def _strings_in_order(value: Mapping[str, Any], key: str) -> tuple[str, ...]:
-    result = tuple(str(item) for item in _sequence(value, key))
+    result = tuple(str(item) for item in _require_sequence(value, key))
     if any(not item.strip() for item in result):
         raise ValueError(f"战报配置不能包含空值：{key }")
     return result
@@ -640,7 +646,7 @@ def _strings_in_order(value: Mapping[str, Any], key: str) -> tuple[str, ...]:
 
 def _options(value: Mapping[str, Any], key: str) -> list[dict[str, str]]:
     result = []
-    for raw in _sequence(value, key):
+    for raw in _require_sequence(value, key):
         option = _mapping_value(raw, key)
         option_id = str(option.get("标识") or "").strip()
         label = str(option.get("名称") or "").strip()

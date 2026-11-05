@@ -32,11 +32,11 @@ class SectWarFeature:
     def __init__(self, data: JsonDataService, war: SectWarService) -> None:
         self._data = data
         self._war = war
-        self._text: Mapping[str, Mapping[str, str]] | None = None
+        self._text_template: Mapping[str, Mapping[str, str]] | None = None
         self._buttons: tuple[Mapping[str, str], ...] = ()
 
     def initialize(self) -> None:
-        if self._text is not None:
+        if self._text_template is not None:
             raise RuntimeError("宗门战玩法已经初始化")
         if not self._war.status().initialized:
             raise RuntimeError("宗门战核心必须先于玩法微服务启动")
@@ -77,7 +77,7 @@ class SectWarFeature:
         )
         if len({button["编号"] for button in buttons}) != len(buttons):
             raise JsonDataError("宗门战按钮编号不能重复")
-        self._text = text
+        self._text_template = text
         self._buttons = buttons
 
     async def challenge_from_text(
@@ -122,19 +122,19 @@ class SectWarFeature:
     def text(
         self, section: str, key: str, values: Mapping[str, object] | None = None
     ) -> str:
-        if self._text is None:
+        if self._text_template is None:
             raise RuntimeError("宗门战玩法尚未初始化")
         try:
-            template = self._text[section][key]
+            template = self._text_template[section][key]
         except KeyError as exc:
             raise RuntimeError(f"宗门战展示缺少文本：{section }.{key }") from exc
         return template.format_map(values or {})
 
     def text_list(self, section: str, key: str) -> tuple[str, ...]:
-        if self._text is None:
+        if self._text_template is None:
             raise RuntimeError("宗门战玩法尚未初始化")
         try:
-            value = self._text[section][key]
+            value = self._text_template[section][key]
         except KeyError as exc:
             raise RuntimeError(f"宗门战展示缺少文本：{section }.{key }") from exc
         return tuple(line.strip() for line in str(value).splitlines() if line.strip())
@@ -143,8 +143,11 @@ class SectWarFeature:
         return await awaitable
 
     def error(self, error: SectWarError) -> str:
-        if self._text is not None and error.code in self._text["错误"]:
-            return self._text["错误"][error.code]
+        if (
+            self._text_template is not None
+            and error.code in self._text_template["错误"]
+        ):
+            return self._text_template["错误"][error.code]
         return str(error)
 
     def format_actions(self, status: str) -> tuple[SectWarAction, ...]:

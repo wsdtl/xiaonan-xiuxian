@@ -45,7 +45,7 @@ class JiezhiFeature:
         self._sect = sect
         self._team = team
         self._definition: SpaceDefinition | None = None
-        self._text: Mapping[str, object] | None = None
+        self._require_text: Mapping[str, object] | None = None
         self._actions: tuple[SpaceAction, ...] = ()
 
     def initialize(self) -> None:
@@ -61,21 +61,21 @@ class JiezhiFeature:
         item = require_mapping(value, "芥子空间.空间.宗门园区")
         buildings = tuple(
             SpaceBuilding(
-                _text(row.get("名称"), "空间建筑.名称"),
-                _text(row.get("命令"), "空间建筑.命令"),
+                _require_text(row.get("名称"), "空间建筑.名称"),
+                _require_text(row.get("命令"), "空间建筑.命令"),
             )
-            for row in _sequence(item.get("建筑"), "空间.建筑")
+            for row in _require_sequence(item.get("建筑"), "空间.建筑")
             for row in (row,)
         )
         self._definition = SpaceDefinition(
             str(key),
-            _text(item.get("名称"), "空间.名称"),
-            _texts(item.get("进入命令"), "空间.进入命令"),
-            _texts(item.get("离开命令"), "空间.离开命令"),
+            _require_text(item.get("名称"), "空间.名称"),
+            _require_texts(item.get("进入命令"), "空间.进入命令"),
+            _require_texts(item.get("离开命令"), "空间.离开命令"),
             buildings,
-            _texts(item.get("通用"), "空间.通用"),
+            _require_texts(item.get("通用"), "空间.通用"),
         )
-        self._text = require_mapping(
+        self._require_text = require_mapping(
             self._data.dataset("宗门芥子空间展示").get("文本"),
             "芥子空间.展示",
         )
@@ -88,7 +88,7 @@ class JiezhiFeature:
                 str(row["行为"]),
                 str(row["样式"]),
             )
-            for row in _sequence(rows, "空间按钮")
+            for row in _require_sequence(rows, "空间按钮")
             for row in (row,)
         )
 
@@ -101,17 +101,17 @@ class JiezhiFeature:
         return self._actions
 
     def text(self, key: str) -> str:
-        if self._text is None:
+        if self._require_text is None:
             raise RuntimeError("芥子空间玩法尚未初始化")
-        value = self._text.get(key)
+        value = self._require_text.get(key)
         if not isinstance(value, str):
             raise JiezhiError("空间文案缺失")
         return value
 
     def error(self, code: str) -> str:
-        if self._text is None:
+        if self._require_text is None:
             return code
-        errors = self._text.get("错误")
+        errors = self._require_text.get("错误")
         if isinstance(errors, Mapping) and isinstance(errors.get(code), str):
             return str(errors[code])
         return code
@@ -338,18 +338,18 @@ class JiezhiFeature:
         return self.definition().name
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     normalized = str(value or "").strip()
     if not normalized:
         raise JsonDataError(f"{label }不能为空")
     return normalized
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(item, label) for item in _sequence(value, label))
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
+    return tuple(_require_text(item, label) for item in _require_sequence(value, label))
 
 
-def _sequence(value: object, label: str) -> tuple[object, ...]:
+def _require_sequence(value: object, label: str) -> tuple[object, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise JsonDataError(f"{label }必须是数组")
     return tuple(value)

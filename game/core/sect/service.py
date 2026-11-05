@@ -79,7 +79,7 @@ class SectService:
         )
         name = require_mapping(rule.get("名称"), "宗门.名称")
         creation = require_mapping(rule.get("创建"), "宗门.创建")
-        self._space_name_suffix = _text(creation.get("空间名称后缀"))
+        self._space_name_suffix = _require_text(creation.get("空间名称后缀"))
         follow = require_mapping(
             self._data.dataset("宗门同行规则").get("同行"), "同行.json"
         )
@@ -87,17 +87,17 @@ class SectService:
         roles = require_mapping(rule.get("身份"), "宗门.身份")
         self._name_min = positive_int(name.get("最短长度"), "宗门.名称.最短长度")
         self._name_max = positive_int(name.get("最长长度"), "宗门.名称.最长长度")
-        self._name_pattern = _text(name.get("匹配"))
+        self._name_pattern = _require_text(name.get("匹配"))
         self._maximum_followers = positive_int(
             follow.get("成员上限"), "宗门.同行.成员上限"
         )
         self._invitation_seconds = positive_int(
             invitation.get("有效秒数"), "宗门.邀请.有效秒数"
         )
-        self._guard_rule = _text(creation.get("状态守卫"))
-        self._leader_role = _text(roles.get("宗主"))
-        self._elder_role = _text(roles.get("长老"))
-        self._disciple_role = _text(roles.get("弟子"))
+        self._guard_rule = _require_text(creation.get("状态守卫"))
+        self._leader_role = _require_text(roles.get("宗主"))
+        self._elder_role = _require_text(roles.get("长老"))
+        self._disciple_role = _require_text(roles.get("弟子"))
         if roles.get("新入宗门") != self._disciple_role:
             raise JsonDataError("新入宗门成员必须是弟子")
         if roles.get("宗主转让后") != self._elder_role:
@@ -118,7 +118,7 @@ class SectService:
     async def membership(self, game_user_id: str) -> SectMember | None:
         self._require_initialized()
         record = await self._database.get_shared_member(
-            ENTITY_TYPE, _text(game_user_id)
+            ENTITY_TYPE, _require_text(game_user_id)
         )
         if record is None:
             return None
@@ -140,22 +140,24 @@ class SectService:
 
     async def sect(self, sect_id: str) -> SectSnapshot | None:
         self._require_initialized()
-        record = await self._database.get_shared_entity(ENTITY_TYPE, _text(sect_id))
+        record = await self._database.get_shared_entity(
+            ENTITY_TYPE, _require_text(sect_id)
+        )
         if record is None:
             return None
         value = record.value
         anchor = value.get("开辟坐标")
         if not isinstance(anchor, (list, tuple)) or len(anchor) != 2:
             raise SectError("sect_snapshot_invalid")
-        sect_name = _text(value.get("名称"))
+        sect_name = _require_text(value.get("名称"))
         space_name = str(
             value.get("空间名称") or f"{sect_name }{self ._space_name_suffix }"
         )
         return SectSnapshot(
             record.entity_id,
             sect_name,
-            _text(value.get("宗主")),
-            _text(value.get("空间编号")),
+            _require_text(value.get("宗主")),
+            _require_text(value.get("空间编号")),
             space_name,
             (int(anchor[0]), int(anchor[1])),
             record.version,
@@ -171,7 +173,7 @@ class SectService:
         """
 
         self._require_initialized()
-        normalized = tuple(_text(value) for value in user_ids)
+        normalized = tuple(_require_text(value) for value in user_ids)
         unique = tuple(dict.fromkeys(normalized))
         if not unique:
             return ()
@@ -193,7 +195,9 @@ class SectService:
         )
 
     async def members(self, sect_id: str) -> tuple[SectMember, ...]:
-        rows = await self._database.list_shared_members(ENTITY_TYPE, _text(sect_id))
+        rows = await self._database.list_shared_members(
+            ENTITY_TYPE, _require_text(sect_id)
+        )
         return tuple(
             SectMember(
                 row.entity_id, row.game_user_id, row.role, row.join_order, row.version
@@ -204,7 +208,7 @@ class SectService:
     async def follow(self, sect_id: str) -> SectFollowSnapshot | None:
         self._require_initialized()
         record = await self._database.get_shared_entity(
-            FOLLOW_ENTITY_TYPE, _text(sect_id)
+            FOLLOW_ENTITY_TYPE, _require_text(sect_id)
         )
         if record is None:
             return None
@@ -218,15 +222,15 @@ class SectService:
             raise SectError("sect_follow_invalid")
         return SectFollowSnapshot(
             record.entity_id,
-            _text(value.get("宗主")),
-            tuple(_text(item) for item in members),
+            _require_text(value.get("宗主")),
+            tuple(_require_text(item) for item in members),
             record.version,
         )
 
     async def follow_membership(self, game_user_id: str) -> SectFollowMembership | None:
         self._require_initialized()
         record = await self._database.get_shared_member(
-            FOLLOW_ENTITY_TYPE, _text(game_user_id)
+            FOLLOW_ENTITY_TYPE, _require_text(game_user_id)
         )
         if record is None:
             return None
@@ -287,7 +291,7 @@ class SectService:
             await self._database.commit(
                 TransactionCommand(
                     member.game_user_id,
-                    _text(request_id),
+                    _require_text(request_id),
                     "召集宗门同行",
                     (
                         SharedEntityMutation(
@@ -338,7 +342,7 @@ class SectService:
             await self._database.commit(
                 TransactionCommand(
                     game_user_id,
-                    _text(request_id),
+                    _require_text(request_id),
                     "加入宗门同行",
                     (
                         SharedEntityMutation(
@@ -415,7 +419,7 @@ class SectService:
             await self._database.commit(
                 TransactionCommand(
                     game_user_id,
-                    _text(request_id),
+                    _require_text(request_id),
                     "解散宗门同行",
                     tuple(operations),
                     {"宗门编号": group.sect_id},
@@ -456,7 +460,7 @@ class SectService:
             await self._database.commit(
                 TransactionCommand(
                     actor_user_id,
-                    _text(request_id),
+                    _require_text(request_id),
                     business_type,
                     tuple(operations),
                     {"宗门编号": group.sect_id, "目标": target},
@@ -473,7 +477,7 @@ class SectService:
         self, game_user_id: str, *, now: datetime | None = None
     ) -> SectInvitation | None:
         snapshot = await self._database.get(
-            StateAddress(_text(game_user_id), INVITATION_STATE, MAIN_KEY)
+            StateAddress(_require_text(game_user_id), INVITATION_STATE, MAIN_KEY)
         )
         if snapshot is None:
             return None
@@ -481,10 +485,10 @@ class SectService:
         expires_at = _time(value.get("到期时间"))
         current = _utc(now)
         return SectInvitation(
-            _text(value.get("宗门编号")),
-            _text(value.get("宗门名称")),
-            _text(value.get("邀请者")),
-            _text(value.get("目标")),
+            _require_text(value.get("宗门编号")),
+            _require_text(value.get("宗门名称")),
+            _require_text(value.get("邀请者")),
+            _require_text(value.get("目标")),
             expires_at,
             snapshot.version,
             current >= expires_at,
@@ -494,8 +498,8 @@ class SectService:
         self, game_user_id: str, request_id: str, name: str, anchor_xy: tuple[int, int]
     ) -> SectSnapshot:
         self._require_initialized()
-        user = _text(game_user_id)
-        request = _text(request_id)
+        user = _require_text(game_user_id)
+        request = _require_text(request_id)
         normalized_name = self._validate_name(name)
         guard = await self._player_state.authorize(user, self._guard_rule)
         if not guard.allowed:
@@ -546,8 +550,8 @@ class SectService:
         self, inviter: str, target: str, request_id: str, *, now: datetime | None = None
     ) -> SectInvitation:
         self._require_initialized()
-        inviter = _text(inviter)
-        target = _text(target)
+        inviter = _require_text(inviter)
+        target = _require_text(target)
         if inviter == target:
             raise SectConflictError("cannot_invite_self")
         own = await self.membership(inviter)
@@ -580,7 +584,7 @@ class SectService:
             await self._database.commit(
                 TransactionCommand(
                     inviter,
-                    _text(request_id),
+                    _require_text(request_id),
                     "宗门邀请",
                     (
                         StateMutation(
@@ -609,7 +613,7 @@ class SectService:
     async def accept(
         self, game_user_id: str, request_id: str, *, now: datetime | None = None
     ) -> SectSnapshot:
-        target = _text(game_user_id)
+        target = _require_text(game_user_id)
         invitation = await self.pending_invitation(target, now=now)
         if invitation is None:
             raise SectConflictError("invitation_missing")
@@ -626,7 +630,7 @@ class SectService:
             await self._database.commit(
                 TransactionCommand(
                     target,
-                    _text(request_id),
+                    _require_text(request_id),
                     "接受宗门邀请",
                     (
                         SharedEntityMutation(
@@ -656,7 +660,7 @@ class SectService:
         return sect
 
     async def reject(self, game_user_id: str, request_id: str) -> None:
-        target = _text(game_user_id)
+        target = _require_text(game_user_id)
         invitation = await self.pending_invitation(target)
         if invitation is None:
             raise SectConflictError("invitation_missing")
@@ -664,7 +668,7 @@ class SectService:
             await self._database.commit(
                 TransactionCommand(
                     target,
-                    _text(request_id),
+                    _require_text(request_id),
                     "拒绝宗门邀请",
                     (
                         StateMutation(
@@ -768,7 +772,7 @@ class SectService:
             await self._database.commit(
                 TransactionCommand(
                     actor.game_user_id,
-                    _text(request_id),
+                    _require_text(request_id),
                     "转让宗主",
                     tuple(operations),
                     {"宗门编号": actor.sect_id, "新宗主": target},
@@ -782,12 +786,12 @@ class SectService:
             raise SectConflictError("sect_changed") from exc
         return SectSnapshot(
             sect_record.entity_id,
-            _text(value.get("名称")),
+            _require_text(value.get("名称")),
             target,
-            _text(value.get("空间编号")),
+            _require_text(value.get("空间编号")),
             str(
                 value.get("空间名称")
-                or f"{_text (value .get ('名称'))}{self ._space_name_suffix }"
+                or f"{_require_text (value .get ('名称'))}{self ._space_name_suffix }"
             ),
             (int(value["开辟坐标"][0]), int(value["开辟坐标"][1])),
             sect_record.version + 1,
@@ -805,7 +809,7 @@ class SectService:
             receipt = await self._database.commit(
                 TransactionCommand(
                     actor.game_user_id,
-                    _text(request_id),
+                    _require_text(request_id),
                     business_type,
                     (
                         SharedMemberMutation(
@@ -882,7 +886,7 @@ class SectService:
             await self._database.commit(
                 TransactionCommand(
                     member.game_user_id,
-                    _text(request_id),
+                    _require_text(request_id),
                     "解散宗门",
                     tuple(operations),
                     {"宗门编号": member.sect_id},
@@ -947,7 +951,7 @@ class SectService:
             await self._database.commit(
                 TransactionCommand(
                     member.game_user_id,
-                    _text(request_id),
+                    _require_text(request_id),
                     business_type,
                     tuple(operations),
                     {"宗门编号": member.sect_id, "目标": member.game_user_id},
@@ -983,13 +987,13 @@ class SectService:
         return operations
 
     async def _require_member(self, game_user_id: str) -> SectMember:
-        member = await self.membership(_text(game_user_id))
+        member = await self.membership(_require_text(game_user_id))
         if member is None:
             raise SectConflictError("not_member")
         return member
 
     def _validate_name(self, name: str) -> str:
-        normalized = _text(name)
+        normalized = _require_text(name)
         if not self._name_min <= len(normalized) <= self._name_max:
             raise SectConflictError("name_invalid")
         import re
@@ -1003,7 +1007,7 @@ class SectService:
             raise RuntimeError("宗门核心微服务尚未初始化")
 
 
-def _text(value: object) -> str:
+def _require_text(value: object) -> str:
     if not isinstance(value, str) or not value.strip() or value != value.strip():
         raise SectError("invalid_text")
     return value

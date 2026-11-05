@@ -766,7 +766,7 @@ def _entity_name(data: JsonDataService, item_id: str) -> str:
     )
 
 
-def _texts(value: object, label: str) -> tuple[str, ...]:
+def _require_texts(value: object, label: str) -> tuple[str, ...]:
     return tuple(strict_text(raw, label) for raw in sequence(value, label))
 
 

@@ -109,7 +109,7 @@ class JourneyPlanner:
         self._narrative = require_mapping(display.get("叙事"), "行路页面文案.叙事")
         self._narrative_order = tuple(
             str(value or "").strip()
-            for value in _sequence(
+            for value in _require_sequence(
                 self._narrative.get("顺序"), "行路页面文案.叙事.顺序"
             )
         )
@@ -428,7 +428,7 @@ class JourneyPlanner:
 
     def _validate_route_sort(self, rules: Mapping[str, object]) -> None:
         automatic = require_mapping(rules.get("自动选路"), "行路规则.自动选路")
-        rows = _sequence(automatic.get("排序"), "行路规则.自动选路.排序")
+        rows = _require_sequence(automatic.get("排序"), "行路规则.自动选路.排序")
         actual = tuple(
             (
                 str(require_mapping(row, "自动选路.排序").get("指标") or "").strip(),
@@ -456,7 +456,7 @@ def _single(data: JsonDataService, dataset: str, file_id: str) -> object:
     return value
 
 
-def _sequence(value: object, label: str) -> Sequence[object]:
+def _require_sequence(value: object, label: str) -> Sequence[object]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise JsonDataError(f"{label }必须是列表")
     return value
@@ -472,7 +472,7 @@ def _coordinate_rules(rules: Mapping[str, object]) -> tuple[tuple[XY, ...], floa
     values = require_mapping(rules.get("坐标规则"), "行路规则.坐标规则")
     moves = tuple(
         (int(row[0]), int(row[1]))
-        for row in _sequence(values.get("允许相邻步"), "允许相邻步")
+        for row in _require_sequence(values.get("允许相邻步"), "允许相邻步")
         if isinstance(row, Sequence)
         and not isinstance(row, (str, bytes))
         and len(row) == 2
@@ -510,7 +510,7 @@ def _distance_rules(rules: Mapping[str, object]) -> tuple[float, float, float]:
 
 def _multipliers(value: object, key: str, label: str) -> dict[str, float]:
     result: dict[str, float] = {}
-    for index, raw in enumerate(_sequence(value, label)):
+    for index, raw in enumerate(_require_sequence(value, label)):
         row = require_mapping(raw, f"{label }[{index }]")
         name = str(row.get(key) or "").strip()
         if not name or name in result:
@@ -523,7 +523,7 @@ def _direction_words(
     display: Mapping[str, object], moves: tuple[XY, ...]
 ) -> dict[XY, str]:
     result: dict[XY, str] = {}
-    for raw in _sequence(display.get("方向措辞"), "行路页面文案.方向措辞"):
+    for raw in _require_sequence(display.get("方向措辞"), "行路页面文案.方向措辞"):
         row = require_mapping(raw, "方向措辞")
         direction = row.get("方向")
         if (
@@ -550,7 +550,7 @@ def _road_words(
     display: Mapping[str, object], multipliers: Mapping[str, float]
 ) -> dict[str, Mapping[str, object]]:
     result: dict[str, Mapping[str, object]] = {}
-    for raw in _sequence(display.get("道路措辞"), "行路页面文案.道路措辞"):
+    for raw in _require_sequence(display.get("道路措辞"), "行路页面文案.道路措辞"):
         row = require_mapping(raw, "道路措辞")
         road = str(row.get("道路") or "").strip()
         _required_texts(row, f"道路措辞.{road }", ("起行", "转入"))
@@ -566,7 +566,7 @@ def _threshold_words(
     value: object, threshold_key: str, label: str
 ) -> tuple[tuple[int | None, str], ...]:
     result: list[tuple[int | None, str]] = []
-    for raw in _sequence(value, label):
+    for raw in _require_sequence(value, label):
         row = require_mapping(raw, label)
         threshold = row.get(threshold_key)
         if threshold is not None and (
@@ -591,7 +591,7 @@ def _realm_narratives(
     realms = data.entities("境界")
     result: dict[str, _RealmNarrative] = {}
     names: dict[str, str] = {}
-    for raw in _sequence(display.get("境界行路"), "行路页面文案.境界行路"):
+    for raw in _require_sequence(display.get("境界行路"), "行路页面文案.境界行路"):
         row = require_mapping(raw, "境界行路")
         realm_id = str(row.get("境界") or "").strip()
         _required_texts(row, f"境界行路.{realm_id }", ("方式", "起程", "途中", "抵达"))
@@ -626,7 +626,7 @@ def _validate_metric_definitions(data: JsonDataService) -> None:
             str(row.get("名称") or "").strip(),
             str(row.get("单位") or "").strip(),
         )
-        for raw in _sequence(rows, "行程指标")
+        for raw in _require_sequence(rows, "行程指标")
         for row in (require_mapping(raw, "行程指标"),)
     )
     if actual != _METRIC_DEFINITIONS:

@@ -116,9 +116,9 @@ class MedicineFeature:
 
     async def use(self, request: MedicineUseRequest) -> MedicineUseResult:
         target = _target(request.target)
-        game_user_id = _text(request.game_user_id, "user_id")
-        request_id = _text(request.request_id, "request_id")
-        query = _text(request.medicine, "丹药编号或名称")
+        game_user_id = _require_text(request.game_user_id, "user_id")
+        request_id = _require_text(request.request_id, "request_id")
+        query = _require_text(request.medicine, "丹药编号或名称")
         requested_grade = str(request.grade or "").strip()
         try:
             medicine_id = self._medicine.resolve(query)
@@ -255,8 +255,8 @@ class MedicineFeature:
 
     async def set_automatic(self, request: AutoMedicineRequest) -> AutoMedicineResult:
         target = _target(request.target)
-        game_user_id = _text(request.game_user_id, "user_id")
-        request_id = _text(request.request_id, "request_id")
+        game_user_id = _require_text(request.game_user_id, "user_id")
+        request_id = _require_text(request.request_id, "request_id")
         if not isinstance(request.enabled, bool):
             raise MedicineFeatureError("自动用药开关必须是开或关")
         committed = await self._database.committed_transaction(game_user_id, request_id)
@@ -354,8 +354,8 @@ class MedicineFeature:
         payload: Mapping[str, object],
     ) -> MedicineUseResult:
         if (
-            _text(payload.get("目标"), "服丹事务.目标") != target
-            or _text(payload.get("请求丹药"), "服丹事务.请求丹药") != medicine
+            _require_text(payload.get("目标"), "服丹事务.目标") != target
+            or _require_text(payload.get("请求丹药"), "服丹事务.请求丹药") != medicine
             or str(payload.get("请求品级") or "").strip() != grade
         ):
             raise MedicineFeatureConflictError("服丹请求与已提交事务不一致")
@@ -366,13 +366,13 @@ class MedicineFeature:
         target: str, enabled: bool, payload: Mapping[str, object]
     ) -> AutoMedicineResult:
         if (
-            _text(payload.get("目标"), "自动用药事务.目标") != target
+            _require_text(payload.get("目标"), "自动用药事务.目标") != target
             or payload.get("开启") is not enabled
         ):
             raise MedicineFeatureConflictError("自动用药请求与已提交事务不一致")
         return AutoMedicineResult(
             target,
-            _text(payload.get("目标名称"), "自动用药事务.目标名称"),
+            _require_text(payload.get("目标名称"), "自动用药事务.目标名称"),
             enabled,
             True,
         )
@@ -380,17 +380,17 @@ class MedicineFeature:
 
 def _use_result(value: Mapping[str, object], *, replayed: bool) -> MedicineUseResult:
     return MedicineUseResult(
-        _text(value.get("目标"), "服丹事务.目标"),
-        _text(value.get("目标名称"), "服丹事务.目标名称"),
-        _text(value.get("丹药编号"), "服丹事务.丹药编号"),
-        _text(value.get("丹药名称"), "服丹事务.丹药名称"),
-        _text(value.get("品级"), "服丹事务.品级"),
-        _text(value.get("品级名称"), "服丹事务.品级名称"),
-        _text(value.get("效果"), "服丹事务.效果"),
+        _require_text(value.get("目标"), "服丹事务.目标"),
+        _require_text(value.get("目标名称"), "服丹事务.目标名称"),
+        _require_text(value.get("丹药编号"), "服丹事务.丹药编号"),
+        _require_text(value.get("丹药名称"), "服丹事务.丹药名称"),
+        _require_text(value.get("品级"), "服丹事务.品级"),
+        _require_text(value.get("品级名称"), "服丹事务.品级名称"),
+        _require_text(value.get("效果"), "服丹事务.效果"),
         str(value.get("资源") or ""),
-        _number(value.get("变化前"), "服丹事务.变化前"),
-        _number(value.get("变化后"), "服丹事务.变化后"),
-        _number(value.get("实际恢复"), "服丹事务.实际恢复"),
+        _require_number(value.get("变化前"), "服丹事务.变化前"),
+        _require_number(value.get("变化后"), "服丹事务.变化后"),
+        _require_number(value.get("实际恢复"), "服丹事务.实际恢复"),
         replayed,
         _payload_activation(value.get("先天灵宝")),
     )
@@ -402,10 +402,10 @@ def _payload_activation(value: object) -> InnateTreasureActivation | None:
     if not isinstance(value, Mapping):
         raise MedicineFeatureError("服丹事务.先天灵宝必须是对象")
     return InnateTreasureActivation(
-        _text(value.get("编号"), "服丹事务.先天灵宝.编号"),
-        _text(value.get("名称"), "服丹事务.先天灵宝.名称"),
-        _text(value.get("权柄"), "服丹事务.先天灵宝.权柄"),
-        _text(value.get("结果"), "服丹事务.先天灵宝.结果"),
+        _require_text(value.get("编号"), "服丹事务.先天灵宝.编号"),
+        _require_text(value.get("名称"), "服丹事务.先天灵宝.名称"),
+        _require_text(value.get("权柄"), "服丹事务.先天灵宝.权柄"),
+        _require_text(value.get("结果"), "服丹事务.先天灵宝.结果"),
     )
 
 
@@ -416,11 +416,11 @@ def _target(value: object) -> str:
     return result
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return nonempty_text(value, label, error=MedicineFeatureError)
 
 
-def _number(value: object, label: str) -> float:
+def _require_number(value: object, label: str) -> float:
     return number(value, label, error=MedicineFeatureError)
 
 

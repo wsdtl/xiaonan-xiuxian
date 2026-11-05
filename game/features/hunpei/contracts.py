@@ -1,4 +1,5 @@
 """婚配（生育）玩法的稳定公共契约。"""
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -70,7 +71,7 @@ class BirthAsk:
     """一次求子请求被登记后的回执。"""
 
     request_id: str
-    target_id: str
+    target_game_user_id: str
     target_name: str
     expires_at: float
 

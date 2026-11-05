@@ -57,7 +57,7 @@ class GiftService:
         if not isinstance(allowed, (list, tuple)) or not allowed:
             raise JsonDataError("玩家赠送.允许物品类别不能为空")
         self._allowed = frozenset(str(value) for value in allowed)
-        self._maximum_quantity = _positive_int(
+        self._maximum_quantity = _require_positive_int(
             rules.get("单次数量上限"), "玩家赠送.单次数量上限"
         )
         self._same_location_required = bool(rules.get("双方必须同地", True))
@@ -66,7 +66,7 @@ class GiftService:
     async def resolve_target(self, game_user_id: str, query: str) -> str:
         candidates = await self._location.nearby_players(game_user_id)
         ids = tuple(value.game_user_id for value in candidates.values)
-        query = _text(query, "赠送目标")
+        query = _require_text(query, "赠送目标")
         if query in ids:
             return query
         profiles = await self._character.public_profiles(ids)
@@ -86,9 +86,9 @@ class GiftService:
 
     async def send(self, command: GiftSendCommand) -> GiftResult:
         self._require_initialized()
-        sender = _text(command.game_user_id, "赠送者")
-        target = _text(command.target_user_id, "接收者")
-        request_id = _text(command.request_id, "请求编号")
+        sender = _require_text(command.game_user_id, "赠送者")
+        target = _require_text(command.target_user_id, "接收者")
+        request_id = _require_text(command.request_id, "请求编号")
         if sender == target:
             raise GiftError("不能赠送给自己")
         cached = await self._database.get(
@@ -218,9 +218,9 @@ def _bounded(value: object, maximum: int, label: str) -> int:
     return value
 
 
-def _positive_int(value: object, label: str) -> int:
+def _require_positive_int(value: object, label: str) -> int:
     return positive_int(value, label, error=GiftError)
 
 
-def _text(value: object, label: str) -> str:
+def _require_text(value: object, label: str) -> str:
     return nonempty_text(value, label, error=GiftError)

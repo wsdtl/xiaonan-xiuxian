@@ -62,13 +62,15 @@ def load_game_config(source: CustomConfigSource = config) -> GameConfig:
 
     database = GameDatabaseConfig(
         path=_custom_path(source, "DATABASE_PATH", "database/game.db"),
-        busy_timeout_ms=_positive_int(source, "DATABASE_BUSY_TIMEOUT_MS", 5000),
+        busy_timeout_ms=_require_positive_int(source, "DATABASE_BUSY_TIMEOUT_MS", 5000),
     )
     runtime_log = GameRuntimeLogConfig(
         path=_custom_path(
             source, "RUNTIME_LOG_DATABASE_PATH", "database/runtime_log.db"
         ),
-        busy_timeout_ms=_positive_int(source, "RUNTIME_LOG_BUSY_TIMEOUT_MS", 5000),
+        busy_timeout_ms=_require_positive_int(
+            source, "RUNTIME_LOG_BUSY_TIMEOUT_MS", 5000
+        ),
     )
     console = GameConsoleConfig(
         password=(source.get("WEB_CONSOLE_PASSWORD", "") or "").strip(),
@@ -88,7 +90,7 @@ def _custom_path(source: CustomConfigSource, name: str, default: str) -> Path:
     return path if path.is_absolute() else source.base_dir / path
 
 
-def _positive_int(source: CustomConfigSource, name: str, default: int) -> int:
+def _require_positive_int(source: CustomConfigSource, name: str, default: int) -> int:
     raw = (source.get(name, str(default)) or str(default)).strip()
     try:
         value = int(raw)

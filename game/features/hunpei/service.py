@@ -300,13 +300,13 @@ class HunpeiFeature:
         person = await self._nearby_player(game_user_id, wanted)
         if person is None:
             raise HunpeiError("附近没有这位修士")
-        target_id = str(getattr(person, "game_user_id", "") or "")
+        target_game_user_id = str(getattr(person, "game_user_id", "") or "")
         target_name = str(getattr(person, "name", "") or "")
-        if not target_id:
+        if not target_game_user_id:
             raise HunpeiError("附近没有这位修士")
-        if target_id == game_user_id:
+        if target_game_user_id == game_user_id:
             raise HunpeiError("不能向自己求子")
-        target_reason = await self._hospital_ready(target_id)
+        target_reason = await self._hospital_ready(target_game_user_id)
         if target_reason:
             raise BirthDeniedError("对方现在不能求子：%s" % target_reason)
         target_gender = str(getattr(person, "gender", "") or "")
@@ -320,13 +320,13 @@ class HunpeiFeature:
             request_id=request_id,
             asker_id=game_user_id,
             asker_name=str(getattr(profile, "name", "") or ""),
-            target_id=target_id,
+            target_game_user_id=target_game_user_id,
             target_name=target_name,
             seconds=self._ask_seconds,
         )
         return BirthAsk(
             request_id=row.request_id,
-            target_id=row.target_id,
+            target_game_user_id=row.target_game_user_id,
             target_name=row.target_name,
             expires_at=row.expires_at,
         )
@@ -361,7 +361,7 @@ class HunpeiFeature:
         )
         if row is None:
             raise HunpeiError("没有待处理的求子请求")
-        if row.target_id != game_user_id:
+        if row.target_game_user_id != game_user_id:
             raise HunpeiError("这条求子请求不是发给你的")
         if row.expires_at <= self._now():
             raise HunpeiError("这份求子请求已经过期")
@@ -386,7 +386,9 @@ class HunpeiFeature:
             raise BirthDeniedError("你这边现在不能求子：%s" % target_reason)
         if not self._requests.mark(row.request_id, DONE):
             raise HunpeiError("这份求子请求已经处理过")
-        result = await self._deliver(row.asker_id, row.target_id, row.request_id)
+        result = await self._deliver(
+            row.asker_id, row.target_game_user_id, row.request_id
+        )
         return BirthRespond(
             request_id=row.request_id,
             asker_id=row.asker_id,
@@ -396,7 +398,7 @@ class HunpeiFeature:
         )
 
     async def _deliver(
-        self, asker_id: str, target_id: str, request_id: str
+        self, asker_id: str, target_game_user_id: str, request_id: str
     ) -> BirthResult:
         """求子的结算：用双方 DNA 生一个孩子，记进**求方**族谱。"""
 
@@ -405,23 +407,23 @@ class HunpeiFeature:
         )
         if reason:
             raise BirthDeniedError("求方现在不能生育：%s" % reason)
-        target_reason = await self._hospital_ready(target_id)
+        target_reason = await self._hospital_ready(target_game_user_id)
         if target_reason:
             raise BirthDeniedError("对方现在不能求子：%s" % target_reason)
-        target_profile = await self._character.profile(target_id)
+        target_profile = await self._character.profile(target_game_user_id)
         own_gender = str(getattr(profile, "gender", "") or "")
         target_gender = str(getattr(target_profile, "gender", "") or "")
         if not own_gender or not target_gender or own_gender == target_gender:
             raise BirthDeniedError("求子必须一男一女")
         own_dna = await self._bloodline.ensure_dna(asker_id, own_gender)
-        other_dna = await self._bloodline.ensure_dna(target_id, target_gender)
+        other_dna = await self._bloodline.ensure_dna(target_game_user_id, target_gender)
         sex = "女" if self._random.random() < 0.5 else "男"
         if own_gender == "男":
             father_dna, mother_dna = own_dna, other_dna
-            father_id, mother_id = asker_id, target_id
+            father_id, mother_id = asker_id, target_game_user_id
         else:
             father_dna, mother_dna = other_dna, own_dna
-            father_id, mother_id = target_id, asker_id
+            father_id, mother_id = target_game_user_id, asker_id
         child_dna = self._bloodline.breed(father_dna, mother_dna, sex, self._random)
         code = "%06d" % (900000 + self._random.randrange(1, 99999))
         mother_profile = profile if mother_id == asker_id else target_profile
@@ -490,7 +492,7 @@ class HunpeiFeature:
         )
         return BirthResult(
             newborn=newborn,
-            companion_code=target_id,
+            companion_code=target_game_user_id,
             companion_name=str(getattr(target_profile, "name", "") or ""),
             generation=generation,
             births_this_generation=value["胎次"],

@@ -16,7 +16,7 @@ class ConsoleFlowRecord:
     adapter: str
     request_id: str
     game_user_id: str
-    sender_name: str
+    sender_nickname: str
     message_type: str
     content: str
     image: str

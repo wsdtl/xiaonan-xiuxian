@@ -41,9 +41,9 @@ _ERROR_KEYS = {
 
 def _invitation_line(copy: TeamCopy, name: str) -> tuple:
     marker = "\u0000"
-    text = _text(copy, "格式", "邀请来源").format_map({"姓名": marker})
+    text = _display_text(copy, "格式", "邀请来源").format_map({"姓名": marker})
     head, _, tail = text.partition(marker)
-    return (M.text(head), M.command(name, f"查看 {name}"), M.text(tail))
+    return (M.text(head), M.command(name, f"查看 {name }"), M.text(tail))
 
 
 def page(
@@ -55,23 +55,28 @@ def page(
 ) -> DocumentMessage:
     builder = M.document()
     section = builder.section(
-        _text(copy, "查看", "标题"), icon=_text(copy, "图标", "队伍")
+        _display_text(copy, "查看", "标题"), icon=_display_text(copy, "图标", "队伍")
     )
     if notice:
         section.line(M.status("完成", tone="positive"), " ", notice)
     if not value.members:
-        section.line(M.status("独行", tone="muted"), " ", _text(copy, "查看", "未组队"))
+        section.line(
+            M.status("独行", tone="muted"), " ", _display_text(copy, "查看", "未组队")
+        )
     else:
         section.field(
-            _text(copy, "查看", "人数"),
-            _text(copy, "格式", "人数").format_map(
+            _display_text(copy, "查看", "人数"),
+            _display_text(copy, "格式", "人数").format_map(
                 {"当前": len(value.members), "上限": value.maximum_players}
             ),
         )
         if len(value.members) == 1:
-            builder.line(_text(copy, "查看", "单人队伍"))
-        builder.section(_text(copy, "查看", "成员"), icon=_text(copy, "图标", "成员"))
-        template = _text(copy, "格式", "成员")
+            builder.line(_display_text(copy, "查看", "单人队伍"))
+        builder.section(
+            _display_text(copy, "查看", "成员"),
+            icon=_display_text(copy, "图标", "成员"),
+        )
+        template = _display_text(copy, "格式", "成员")
         marker = "\u0000"
         for index, member in enumerate(value.members, start=1):
             text = template.format_map({"姓名": marker, "身份": member.role})
@@ -79,17 +84,15 @@ def page(
             builder.item(
                 index,
                 M.text(head),
-                M.command(member.name, f"查看 {member.name}"),
+                M.command(member.name, f"查看 {member .name }"),
                 M.text(tail),
             )
     if value.invitation is not None:
         builder.section(
-            _text(copy, "查看", "待处理邀请"),
-            icon=_text(copy, "图标", "邀请"),
-        ).line(
-            *_invitation_line(copy, value.invitation.inviter_name)
-        ).small(
-            _text(copy, "格式", "邀请时限").format_map(
+            _display_text(copy, "查看", "待处理邀请"),
+            icon=_display_text(copy, "图标", "邀请"),
+        ).line(*_invitation_line(copy, value.invitation.inviter_name)).small(
+            _display_text(copy, "格式", "邀请时限").format_map(
                 {"分钟": value.invitation.remaining_minutes}
             )
         )
@@ -101,37 +104,37 @@ def operation(
     value: TeamOperationResult,
     actions: tuple[TeamAction, ...],
 ) -> DocumentMessage:
-    notice = _text(copy, "结果", value.action).format_map({"姓名": value.target_name})
+    notice = _display_text(copy, "结果", value.action).format_map(
+        {"姓名": value.target_name}
+    )
     return page(copy, value.page, actions, notice=notice)
 
 
 def error(copy: TeamCopy, code: str) -> DocumentMessage:
     key = _ERROR_KEYS.get(code, "队伍变化")
     return error_document(
-        _text(copy, "查看", "标题"),
-        _text(copy, "图标", "邀请"),
+        _display_text(copy, "查看", "标题"),
+        _display_text(copy, "图标", "邀请"),
         "操作失败",
-        _text(copy, "错误", key),
+        _display_text(copy, "错误", key),
     )
 
 
-def format_error(
-    copy: TeamCopy, actions: Sequence[CommandAction]
-) -> DocumentMessage:
+def format_error(copy: TeamCopy, actions: Sequence[CommandAction]) -> DocumentMessage:
     """格式错误：说清这次该写什么（按命令的用法），并给「查看帮助」按钮。"""
 
     return error_document(
-        _text(copy, "查看", "标题"),
-        _text(copy, "图标", "邀请"),
+        _display_text(copy, "查看", "标题"),
+        _display_text(copy, "图标", "邀请"),
         "格式有误",
-        _text(copy, "错误", "写法"),
+        _display_text(copy, "错误", "写法"),
         tone="warning",
         actions=actions,
-        hint=_text(copy, "错误", "格式"),
+        hint=_display_text(copy, "错误", "格式"),
     )
 
 
-def _text(copy: TeamCopy, section: str, key: str) -> str:
+def _display_text(copy: TeamCopy, section: str, key: str) -> str:
     return copy.text[section][key]
 
 
