@@ -65,6 +65,7 @@ class DuihuanFeature:
         self._copy: Mapping[str, object] | None = None
         self._types: dict[str, Mapping[str, object]] = {}
         self._format_actions: tuple[DuihuanAction, ...] = ()
+        self._codes: dict[str, Mapping[str, object]] = {}
 
     def initialize(self) -> None:
         if self._copy is not None:
@@ -96,6 +97,7 @@ class DuihuanFeature:
             for row in buttons
             if isinstance(row, Mapping) and str(row.get("页面") or "") == "格式"
         )
+        self._index_codes()
         self._validate_grants()
 
     def format_actions(self) -> tuple[DuihuanAction, ...]:
@@ -166,11 +168,28 @@ class DuihuanFeature:
             raise DuihuanConflictError("请求编号已经用于其他操作") from exc
         return _result(payload, receipt.replayed)
 
+    def _index_codes(self) -> None:
+        """启动期建立码索引：格式、唯一性、每人限次一次查实。"""
+        self._codes = {}
+        for code_id, row in sorted(self._data.entities("兑换码").items()):
+            raw = str(row.get("码") or "")
+            code = " ".join(raw.split()).upper()
+            if not CODE_PATTERN.fullmatch(code):
+                raise JsonDataError(f"兑换码 {code_id} 的码格式非法：{raw!r}")
+            if code in self._codes:
+                previous = self._codes[code]
+                raise JsonDataError(
+                    f"兑换码重复：{code}（{previous.get('编号')} 与 {code_id}）"
+                )
+            limit = row.get("每人限次", 1)
+            if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+                raise JsonDataError(
+                    f"兑换码 {code_id} 的每人限次必须是正整数：{limit!r}"
+                )
+            self._codes[code] = row
+
     def _find(self, code: str) -> Mapping[str, object] | None:
-        for _code_id, row in sorted(self._data.entities("兑换码").items()):
-            if str(row.get("码") or "").strip().upper() == code:
-                return row
-        return None
+        return self._codes.get(code)
 
     def _grants(
         self, row: Mapping[str, object], game_user_id: str
