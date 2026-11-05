@@ -7,6 +7,7 @@
 覆盖：见 COVERS。
 反例：构筑引用已删除卡，或卡的方向与武器不一致。
 """
+
 COVERS = ("data/战斗/内容/构筑/",)
 ALWAYS = False
 
@@ -18,6 +19,8 @@ def test_builds_reference_same_direction(data_service) -> None:
         weapon_id = str(build["武器"])
         weapon = data_service.entity("武器", weapon_id)
         assert weapon["编号"] == weapon_id
+        race_id = str(build["建议种族"])
+        assert race_id in data_service.entities("种族"), (content_id, race_id)
         for category in ("功法", "真意"):
             ids = tuple(build[category])
             assert len(ids) == 6, content_id

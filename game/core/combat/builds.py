@@ -6,10 +6,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from game.core.data import JsonDataService, materialize
+from game.core.data import JsonDataError, JsonDataService, materialize
 
 from .foundation import rule_validator
 from .schema import RuleSchemaValidator
@@ -73,6 +73,52 @@ def validate_builds(
             )
         counts[section] = len(entities)
     return counts
+
+
+def validate_build_templates(data: JsonDataService) -> int:
+    """启动期校验构筑模板四轴：武器、建议种族、六功法、六真意。"""
+    builds = data.entities("构筑")
+    if not builds:
+        raise BuildContractError("构筑模板不能为空")
+    for build_id, raw in builds.items():
+        path = f"构筑[{build_id}]"
+        if not isinstance(raw, Mapping):
+            raise BuildContractError(f"{path}必须是对象")
+        weapon_id = str(raw.get("武器") or "").strip()
+        race_id = str(raw.get("建议种族") or "").strip()
+        if not weapon_id or not race_id:
+            raise BuildContractError(f"{path}必须同时声明武器与建议种族")
+        try:
+            data.entity("武器", weapon_id)
+        except JsonDataError as exc:
+            raise BuildContractError(f"{path}.武器不存在：{weapon_id}") from exc
+        try:
+            data.entity("种族", race_id)
+        except JsonDataError as exc:
+            raise BuildContractError(f"{path}.建议种族不存在：{race_id}") from exc
+        for category in ("功法", "真意"):
+            values = raw.get(category)
+            if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
+                raise BuildContractError(f"{path}.{category}必须是数组")
+            ids = tuple(str(value).strip() for value in values)
+            if len(ids) != 6:
+                raise BuildContractError(f"{path}.{category}必须正好 6 条")
+            if any(not value for value in ids):
+                raise BuildContractError(f"{path}.{category}不能有空编号")
+            if len(ids) != len(set(ids)):
+                raise BuildContractError(f"{path}.{category}存在重复编号")
+            for card_id in ids:
+                try:
+                    card = data.entity(category, card_id)
+                except JsonDataError as exc:
+                    raise BuildContractError(
+                        f"{path}.{category}引用不存在：{card_id}"
+                    ) from exc
+                if str(card.get("方向") or "") != weapon_id:
+                    raise BuildContractError(
+                        f"{path}.{category}.{card_id}方向不是 {weapon_id}"
+                    )
+    return len(builds)
 
 
 def _validate_build(
@@ -240,5 +286,6 @@ __all__ = [
     "BUILD_SECTIONS",
     "BuildContractError",
     "load_build_contracts",
+    "validate_build_templates",
     "validate_builds",
 ]

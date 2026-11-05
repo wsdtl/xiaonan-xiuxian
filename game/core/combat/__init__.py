@@ -43,7 +43,7 @@ from .elements import generate_five_elements
 from .builds import BUILD_SECTIONS
 from .builds import BuildContractError
 from .builds import load_build_contracts
-from .builds import validate_builds
+from .builds import validate_build_templates, validate_builds
 from .card_text import render_body
 from .card_text import render_listeners
 from .card_text import render_status
@@ -79,5 +79,6 @@ __all__ = [
     "render_body",
     "render_listeners",
     "render_status",
+    "validate_build_templates",
     "validate_builds",
 ]

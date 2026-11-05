@@ -13,7 +13,7 @@ from game.core.data import JsonDataService, materialize
 from game.core.formation import FormationService
 
 from .catalog import BattleReportCatalog
-from .builds import load_build_contracts, validate_builds
+from .builds import load_build_contracts, validate_build_templates, validate_builds
 from .contracts import (
     BUILD_SECTIONS,
     CombatantSpec,
@@ -89,6 +89,7 @@ class CombatService:
             formation_rules=self._formation.node_rules(),
         )
         build_counts = validate_builds(self._data, load_build_contracts(self._data))
+        validate_build_templates(self._data)
         self._build_count = sum(build_counts.values())
         report_dataset = materialize(self._data.dataset("战斗页面文案"))
         report_catalog = BattleReportCatalog.from_mapping(
