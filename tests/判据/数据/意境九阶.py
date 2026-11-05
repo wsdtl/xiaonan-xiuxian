@@ -16,7 +16,9 @@ from collections.abc import Mapping
 def test_yijing_nine_tiers(data_service) -> None:
     rows = data_service.entities("意境")
     assert len(rows) == 55
+    assert len({value["名称"] for value in rows.values()}) == 55
     for content_id, value in rows.items():
         assert tuple(value.get("九阶")) == tuple(range(1, 10)), content_id
         assert isinstance(value.get("载体"), Mapping), content_id
         assert isinstance(value.get("战斗档"), Mapping), content_id
+        assert set(value.get("质变") or {}) == {"7", "8", "9"}, content_id
