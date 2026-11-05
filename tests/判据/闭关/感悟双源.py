@@ -14,7 +14,7 @@ from pathlib import Path
 COVERS = (
     "game/core/retreat/",
     "data/玩法/行动/闭关/",
-    "data/玩法/修行/人物培养/规则/",
+    "data/角色/规则/",
 )
 ALWAYS = False
 ROOT = Path(__file__).resolve().parents[3]

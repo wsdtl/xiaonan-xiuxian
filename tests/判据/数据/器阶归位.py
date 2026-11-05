@@ -10,14 +10,14 @@
 import json
 from pathlib import Path
 
-COVERS = ("data/玩法/炼制/炼器/规则/器阶.json", "data/玩法/炼制/炼器/规则/器则.json")
+COVERS = ("data/物品/规则/器阶.json", "data/玩法/炼制/炼器/规则/器则.json")
 ALWAYS = False
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_stage_catalog_is_single_source() -> None:
     rows = json.loads(
-        (ROOT / "data/玩法/炼制/炼器/规则/器阶.json").read_text(encoding="utf-8")
+        (ROOT / "data/物品/规则/器阶.json").read_text(encoding="utf-8")
     )
     assert [row["阶序"] for row in rows] == list(range(1, len(rows) + 1))
     for row in rows:

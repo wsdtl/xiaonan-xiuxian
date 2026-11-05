@@ -48,7 +48,7 @@ class ItemInspectionResult:
     held_grades: tuple[HeldGrade, ...] = ()
     #: 按品级算好的展示快照；丹药/构筑/阵法用它出逐品级文本。
     grade_previews: tuple[GradePreview, ...] = ()
-    #: 特殊丹药的使用地点（来自 玩法/查看与工具/使用/规则/使用.json）；空表示无地点门槛。
+    #: 特殊丹药的使用地点（来自 物品/规则/使用.json）；空表示无地点门槛。
     use_location: str = ""
     #: 特殊丹药的用途名（同一地点可能有多条命令，如生育、求子）。
     use_purposes: tuple[str, ...] = ()

@@ -78,7 +78,7 @@ class PlayerStateService:
             for state_type in STATE_FILES
         }
         contract = ContractSet.from_dataset(
-            self._data.dataset("角色字段契约"), "玩法/查看与工具/角色/规则/角色字段契约.json"
+            self._data.dataset("角色字段契约"), "角色/规则/角色字段契约.json"
         )
         for state_type, entries in states.items():
             for state_id, rule in entries.items():

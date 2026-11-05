@@ -79,7 +79,7 @@ class AssetService:
 
         paging = _mapping(
             self._data.dataset("基础物品分页规则").get("分页"),
-            "玩法/查看与工具/纳戒/规则/分页.json",
+            "物品/规则/基础物品/分页.json",
         )
         layout = _mapping(
             self._data.dataset("纳戒分类展示").get("分类"),
@@ -1176,7 +1176,7 @@ class AssetService:
     def _validate_cultivation_rules(self) -> None:
         rules = _mapping(
             self._data.dataset("角色规则").get("修行所得"),
-            "玩法/修行/人物培养/规则/修行所得.json",
+            "角色/规则/修行/修行所得.json",
         )
         for category in ("功法", "真意"):
             policy = _mapping(

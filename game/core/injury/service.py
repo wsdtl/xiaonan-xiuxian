@@ -87,7 +87,7 @@ class InjuryService:
 
         contract = ContractSet.load(
             self._data.dataset("角色字段契约").get("角色字段契约"),
-            "玩法/查看与工具/角色/规则/角色字段契约.json",
+            "角色/规则/角色字段契约.json",
         )
         definitions = {}
         for injury_id, value in self._data.entities("伤势").items():

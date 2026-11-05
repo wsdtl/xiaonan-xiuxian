@@ -167,7 +167,7 @@ class CombatCatalog:
     environment_rules: Mapping[str, Any]
     five_elements: Mapping[str, Any]
     formation_rules: FormationNodeRules
-    #: 地形战斗节奏（`data/玩法/战斗/战报/规则/地形.json`）：地形 → 输出倍率百分比；无名之地按进度加。
+    #: 地形战斗节奏（`data/战斗/规则/地形.json`）：地形 → 输出倍率百分比；无名之地按进度加。
     terrain_pace: Mapping[str, Any] = dataclass_field(default_factory=dict)
     #: 节点解析缓存：`id(节点) -> RuleNode`（见 `parse_node`）。装配期节点不换，按身份缓存安全。
     _node_cache: dict[int, RuleNode] = dataclass_field(

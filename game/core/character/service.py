@@ -199,7 +199,7 @@ class CharacterService:
         )
         attributes = self._data.dataset("战斗字段定义").get("属性")
         self._five_element_rules = _mapping(
-            self._data.dataset("战斗规则").get("五行"), "玩法/战斗/战报/规则/五行.json"
+            self._data.dataset("战斗规则").get("五行"), "战斗/规则/五行.json"
         )
         medicine_rules = _mapping(
             self._data.dataset("服丹规则").get("服丹"), "玩法/服丹/规则/服丹.json"
