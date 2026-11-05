@@ -31,6 +31,7 @@ def test_bingshi_enters_snapshot(services) -> None:
     assert profile.weapon.bingshi
     spec = asyncio.run(services.core.character.combatant(game_user_id))
     assert any(status.name.startswith("兵势") for status in spec.prepared_statuses)
+    assert "兵势档·赤手空拳" in repr(spec.prepared_statuses)
     target = CombatantSpec(
         id="bingshi-snapshot-target",
         name="兵势快照靶",
@@ -87,3 +88,4 @@ def test_bingshi_enters_snapshot(services) -> None:
     assert swapped.weapon.bingshi != before
     swapped_spec = asyncio.run(services.core.character.combatant(game_user_id))
     assert any("青锋剑" in status.name for status in swapped_spec.prepared_statuses)
+    assert "兵势档·青锋剑" in repr(swapped_spec.prepared_statuses)

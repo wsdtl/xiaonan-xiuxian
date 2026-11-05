@@ -499,6 +499,27 @@ class CharacterService:
             for game_user_id in normalized
         )
 
+    @staticmethod
+    def _bind_bingshi_counter(
+        value: object, base: str, target: str
+    ) -> object:
+        """把数据里的基础计量名绑定到当前武器：兵势档 → 兵势档·武器名。"""
+        if isinstance(value, Mapping):
+            return {
+                key: (
+                    target
+                    if str(key) == "计量" and str(item) == base
+                    else CharacterService._bind_bingshi_counter(item, base, target)
+                )
+                for key, item in value.items()
+            }
+        if isinstance(value, list):
+            return [
+                CharacterService._bind_bingshi_counter(item, base, target)
+                for item in value
+            ]
+        return value
+
     def _bingshi_battle(
         self,
         body: Mapping[str, object],
@@ -541,9 +562,14 @@ class CharacterService:
             else []
         )
         counter = require_mapping(body.get("战斗档"), f"武器 {weapon_id }.兵势.战斗档")
-        counter_name = _state_text(
+        counter_base = _state_text(
             counter.get("计量"), f"武器 {weapon_id }.兵势.战斗档.计量"
         )
+        counter_name = f"{counter_base}·{weapon_name}"
+        listeners = [
+            self._bind_bingshi_counter(value, counter_base, counter_name)
+            for value in listeners
+        ]
         listeners.append(
             {
                 "能力": "监听事件",
