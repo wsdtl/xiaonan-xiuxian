@@ -23,6 +23,8 @@ def test_weapon_bingshi(data_service) -> None:
         assert isinstance(body.get("载体"), Mapping), content_id
         counter = body.get("战斗档")
         assert isinstance(counter, Mapping), content_id
-        assert str(counter.get("计量") or "").startswith("兵势档·"), content_id
+        assert str(counter.get("计量") or "") == "兵势档", content_id
+        assert not {"定位", "主项轴", "倾向来源", "输出途径"} & set(body), content_id
+        assert "兵势档·" not in repr(body), content_id
         assert set(body.get("质变") or {}) == {"7", "8", "9"}, content_id
         assert isinstance(body.get("质变监听"), Mapping), content_id
