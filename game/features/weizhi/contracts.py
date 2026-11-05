@@ -15,10 +15,6 @@ class PositionViewError(RuntimeError):
     """位置查看无法完成。"""
 
 
-class NearbyPageError(PositionViewError, ValueError):
-    """附近查询页码无效。"""
-
-
 @dataclass(frozen=True)
 class PositionCopy:
     cultivator_not_met: str
@@ -191,7 +187,6 @@ __all__ = [
     "NearbyCultivatorPage",
     "NearbyCultivatorView",
     "NearbyOverview",
-    "NearbyPageError",
     "NearbyWorldLocation",
     "NearbyWorldLocations",
     "PositionAction",
