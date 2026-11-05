@@ -106,6 +106,8 @@ class ExplorationUserSummary:
     drops: tuple[tuple[str, str, int], ...]
     spirit_stones: int
     treasure_activation: InnateTreasureActivation | None = None
+    #: 本场掉落的武器实例：(编号, 器阶, 等级)。实例在结算时才真正生成。
+    weapons: tuple[tuple[str, str, int], ...] = ()
 
 
 @dataclass(frozen=True)

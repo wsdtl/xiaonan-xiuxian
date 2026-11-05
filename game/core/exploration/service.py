@@ -398,6 +398,7 @@ class ExplorationService:
                 "角色": {},
                 "消耗": Counter(),
                 "掉落": Counter(),
+                "武器": [],
                 "灵石": 0,
                 "灵宝快照": treasure_snapshots[user_id],
                 "先天灵宝": None,
@@ -540,13 +541,15 @@ class ExplorationService:
             # 本场每人的明细：提前结束要按「已跑完的场次」发奖，而聚合结果只有终局值、拆不出来，
             # 所以逐场把每人这一场的所得与**该场结束时的状态快照**记下来。
             detail: dict[str, dict[str, object]] = {
-                user_id: {"灵石": 0, "掉落": {}, "消耗": {}, "状态快照": {}}
+                user_id: {"灵石": 0, "掉落": {}, "武器": [], "消耗": {}, "状态快照": {}}
                 for user_id in participants
             }
             for user_id, allocation in allocations.items():
                 user_results[user_id]["灵石"] += allocation["灵石"]
                 user_results[user_id]["掉落"].update(allocation["掉落"])
+                user_results[user_id]["武器"].extend(allocation["武器"])
                 detail[user_id]["灵石"] = int(allocation["灵石"])
+                detail[user_id]["武器"] = list(allocation["武器"])
                 # 明细要过 JSON，键只能是字符串：把 (编号, 品级) 拼成统一形式「品级编号＋物品编号」。
                 detail[user_id]["掉落"] = {
                     (
@@ -979,6 +982,7 @@ class ExplorationService:
 
         stones = {user_id: 0 for user_id in participants}
         drops: dict[str, dict[tuple[str, str], int]] = {user_id: {} for user_id in participants}
+        weapons: dict[str, list[dict[str, object]]] = {user_id: [] for user_id in participants}
         stacks: dict[str, dict[str, int]] = {user_id: {} for user_id in participants}
         characters: dict[str, dict[str, dict[str, object]]] = {
             user_id: {} for user_id in participants
@@ -995,6 +999,14 @@ class ExplorationService:
                     item_id, grade_id = ref.item, ref.grade
                     spot = (item_id, grade_id)
                     drops[user_id][spot] = drops[user_id].get(spot, 0) + int(quantity)
+                weapons[user_id].extend(
+                    _mapping(row, "明细.武器[]")
+                    for row in _sequence(
+                        per.get("武器") or (),
+                        "明细.武器",
+                        allow_empty=True,
+                    )
+                )
                 for key, quantity in _mapping(
                     per.get("消耗") or {}, "明细.消耗"
                 ).items():
@@ -1018,6 +1030,7 @@ class ExplorationService:
                 "角色": characters[user_id],
                 "消耗": stacks[user_id],
                 "掉落": drops[user_id],
+                "武器": weapons[user_id],
                 "灵石": stones[user_id],
                 "先天灵宝": template.get("先天灵宝"),
             }
@@ -1206,6 +1219,24 @@ class ExplorationService:
                         await self._asset.plan_inventory_changes(participant, drops)
                     ).operations
                 )
+            weapon_rows = tuple(
+                (
+                    _text(row.get("编号"), "武器.编号"),
+                    _text(row.get("器阶"), "武器.器阶"),
+                    _positive_int(row.get("等级"), "武器.等级"),
+                )
+                for row in (
+                    _mapping(item, "用户.武器[]")
+                    for item in _sequence(
+                        value.get("武器"), "用户.武器", allow_empty=True
+                    )
+                )
+            )
+            if weapon_rows:
+                _, weapon_mutation, _ = await self._character.plan_weapon_batch(
+                    participant, weapon_rows
+                )
+                reward_operations.append(weapon_mutation)
             release_operations.append(
                 (await self._player_state.plan_finish_behavior(participant)).mutation
             )
@@ -1435,10 +1466,14 @@ def _allocate_rewards(
     receivers = set(living_users)
     if not receivers and defeated and participants:
         receivers = set(participants)
-    result = {user_id: {"灵石": 0, "掉落": Counter()} for user_id in receivers}
+    result = {
+        user_id: {"灵石": 0, "掉落": Counter(), "武器": []}
+        for user_id in receivers
+    }
     if not receivers:
         return result
     count = len(receivers)
+    ordered = sorted(receivers)
     for enemy in defeated:
         stone_share = enemy.reward.spirit_stones // count
         for user_id in receivers:
@@ -1449,6 +1484,10 @@ def _allocate_rewards(
                 continue
             for user_id in receivers:
                 result[user_id]["掉落"][(drop.item_id, drop.grade_id)] += share
+        for drop in enemy.reward.weapon_drops:
+            result[ordered[0]]["武器"].append(
+                {"编号": drop.weapon_id, "器阶": drop.weapon_stage, "等级": drop.weapon_level}
+            )
     return result
 
 
@@ -1599,6 +1638,7 @@ def _normalize_user_results(
             "角色": list(characters.values()),
             "消耗": _stack_rows(raw["消耗"]),
             "掉落": _drop_rows(raw["掉落"]),
+            "武器": [dict(row) for row in raw.get("武器") or ()],
             "灵石": int(raw["灵石"]),
             "先天灵宝": raw.get("先天灵宝"),
         }
@@ -1772,6 +1812,19 @@ def _user_summary(value: Mapping[str, object]) -> ExplorationUserSummary:
         ),
         _nonnegative_int(value.get("灵石"), "用户.灵石"),
         _payload_activation(value.get("先天灵宝")),
+        tuple(
+            (
+                _text(row.get("编号"), "武器.编号"),
+                _text(row.get("器阶"), "武器.器阶"),
+                _positive_int(row.get("等级"), "武器.等级"),
+            )
+            for row in (
+                _mapping(item, "用户.武器[]")
+                for item in _sequence(
+                    value.get("武器"), "用户.武器", allow_empty=True
+                )
+            )
+        ),
     )
 
 

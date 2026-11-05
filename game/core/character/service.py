@@ -1941,14 +1941,14 @@ class CharacterService:
             ),
         )
 
-    async def plan_weapon_purchase(
-        self, user_id: str, *, content_id: str, stage: str = "凡器"
-    ) -> tuple[str, StateMutation, int]:
-        """生成一把新武器实例并入当前装备容器；返回 uid、变更、实例总数。"""
+    async def plan_weapon_batch(
+        self,
+        user_id: str,
+        rows: Sequence[tuple[str, str, int]],
+    ) -> tuple[tuple[str, ...], StateMutation, int]:
+        """一次生成多把武器实例，只产生一个状态变更；返回 uid 列表。"""
 
         normalized_user_id = _required_user_id(user_id)
-        weapon = self._data.entity("武器", str(content_id or "").strip())
-        stage_name = self._forging.stage_by_name(stage).name
         snapshot = await self._database.get(
             StateAddress(normalized_user_id, "weapon", "main")
         )
@@ -1956,21 +1956,28 @@ class CharacterService:
             raise CharacterStateError("人物缺少武器状态")
         state = dict(_state_mapping(snapshot.value, "weapon/main"))
         instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
-        uid = f"weapon-{uuid.uuid4().hex[:16]}"
-        instances[uid] = {
-            "唯一编号": uid,
-            "编号": _text(weapon.get("编号"), "武器.编号"),
-            "名称": _text(weapon.get("名称"), "武器.名称"),
-            "等级": 1,
-            "经验": 0,
-            "器阶": stage_name,
-            "器律": [],
-        }
+        uids: list[str] = []
+        for content_id, stage, level in rows:
+            weapon = self._data.entity("武器", str(content_id or "").strip())
+            stage_name = self._forging.stage_by_name(stage).name
+            if isinstance(level, bool) or not isinstance(level, int) or level < 1:
+                raise CharacterStateError("武器实例等级必须是正整数")
+            uid = f"weapon-{uuid.uuid4().hex[:16]}"
+            instances[uid] = {
+                "唯一编号": uid,
+                "编号": _text(weapon.get("编号"), "武器.编号"),
+                "名称": _text(weapon.get("名称"), "武器.名称"),
+                "等级": level,
+                "经验": 0,
+                "器阶": stage_name,
+                "器律": [],
+            }
+            uids.append(uid)
         state["实例"] = instances
-        if not state.get("装备"):
-            state["装备"] = uid
+        if not state.get("装备") and uids:
+            state["装备"] = uids[0]
         return (
-            uid,
+            tuple(uids),
             StateMutation(
                 normalized_user_id,
                 "weapon",
@@ -1980,6 +1987,16 @@ class CharacterService:
             ),
             len(instances),
         )
+
+    async def plan_weapon_purchase(
+        self, user_id: str, *, content_id: str, stage: str = "凡器"
+    ) -> tuple[str, StateMutation, int]:
+        """生成一把新武器实例并入当前装备容器；返回 uid、变更、实例总数。"""
+
+        uids, mutation, count = await self.plan_weapon_batch(
+            user_id, ((content_id, stage, 1),)
+        )
+        return uids[0], mutation, count
 
     async def weapon_instances(self, user_id: str) -> tuple[Mapping[str, object], ...]:
         """当前人物持有的全部武器实例。"""
