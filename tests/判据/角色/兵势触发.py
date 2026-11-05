@@ -18,8 +18,8 @@ ALWAYS = False
 
 TARGET = {
     "力量": 0,
-    "气血上限": 1000000,
-    "神魂上限": 1000000,
+    "气血上限": 1000000000,
+    "神魂上限": 1000000000,
     "精神上限": 1000,
     "防御": 0,
     "速度": 1,
@@ -36,7 +36,7 @@ TARGET = {
 
 def _target() -> CombatantSpec:
     return CombatantSpec(
-        id="target", name="靶", attributes=TARGET, health=1000000, soul=1000000
+        id="target", name="靶", attributes=TARGET, health=1000000000, soul=1000000000
     )
 
 

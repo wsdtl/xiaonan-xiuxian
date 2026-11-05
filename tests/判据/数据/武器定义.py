@@ -28,6 +28,8 @@ def test_weapon_definitions(data_service) -> None:
         }, content_id
         assert isinstance(value.get("兵势"), Mapping), content_id
         assert tuple(value["兵势"].get("九阶") or ()) == tuple(range(1, 10)), content_id
+        assert "占位" not in str(value.get("说明") or ""), content_id
+        assert "方向" not in str(value.get("说明") or ""), content_id
         assert (ROOT / value["图片"]).is_file(), content_id
     bare = weapons["710001"]
     assert bare["名称"] == "赤手空拳"

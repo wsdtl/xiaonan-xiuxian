@@ -16,6 +16,7 @@ def test_races(data_service) -> None:
     assert len(races) == 55
     for content_id, value in races.items():
         assert float(value.get("寿元系数") or 0) > 0, content_id
+        assert "方向" not in str(value.get("说明") or ""), content_id
         affinity = value.get("武器适配") or {}
         assert affinity, content_id
         assert set(affinity.values()) <= {0.6, 1.2}, content_id
