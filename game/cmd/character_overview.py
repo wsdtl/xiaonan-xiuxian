@@ -257,6 +257,17 @@ def overview(
     )
     for law in weapon.equipped_laws:
         builder.item(law.slot, M.command(law.name, f"查看 {law.name}"))
+    if len(character.weapons) > 1:
+        builder.section("武器库", icon="game.dagger")
+        for value in character.weapons:
+            mark = "当前" if value.uid == weapon.uid else ""
+            builder.line(
+                M.command(
+                    f"{value.name}·{value.stage}·{value.level}级",
+                    f"装备武器 {value.uid}",
+                ),
+                f" {mark}",
+            )
     builder.section("物资", icon="game.bag").row(
         ("种类", character.inventory.stack_count),
         ("总数", character.inventory.total_quantity),
