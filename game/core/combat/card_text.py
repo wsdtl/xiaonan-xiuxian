@@ -1568,7 +1568,7 @@ class CardText:
         detail: list[str] = []
         if holder.get("持续单位"):
             detail.append(str(holder["持续单位"]))
-        if holder.get("剩余行动") is not None:
+        if holder.get("剩余行动") is not None and holder.get("持续单位") != "整场战斗":
             detail.append(f"持续{_format_number (holder ['剩余行动'])}次行动")
         if holder.get("层数上限") is not None:
             detail.append(f"最多{_format_number (holder ['层数上限'])}层")
