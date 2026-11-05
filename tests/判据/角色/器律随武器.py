@@ -75,3 +75,18 @@ def test_law_travels_with_weapon(services, data_service) -> None:
         services.core.database.get(StateAddress("law-b", "weapon", "main"))
     ).value
     assert target["实例"][uid]["器律"] == (law_id,)
+    equip_target = asyncio.run(
+        services.core.character.plan_weapon_equip("law-b", weapon_uid=uid)
+    )
+    asyncio.run(
+        services.core.database.commit(
+            TransactionCommand(
+                "law-b", "equip-target", "测试装备", (equip_target,), {}
+            )
+        )
+    )
+    spec = asyncio.run(services.core.character.combatant("law-b"))
+    assert any(
+        ref.section == "器律" and ref.content_id == law_id
+        for ref in spec.build
+    )
