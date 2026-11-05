@@ -374,9 +374,9 @@ class SectFacilityService:
             return replay
         preview = await self.preview_alchemy(user_id, identifier, grade)
         assessment = preview.assessment
-        if not assessment.can_refine or assessment.beast_material is None:
-            raise SectFacilityError("兽宝和灵植不足以炼成该丹药")
-        materials = (assessment.beast_material,) + assessment.herb_materials
+        if not assessment.can_refine:
+            raise SectFacilityError("材料不足以炼成该丹药")
+        materials = assessment.materials
         inventory = await self._asset.plan_inventory_changes(
             user_id,
             tuple(

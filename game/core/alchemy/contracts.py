@@ -69,8 +69,7 @@ class AlchemyAssessment:
     recipe: AlchemyRecipe
     medicine_grade_id: str
     medicine_grade_name: str
-    beast_material: AlchemyMaterial | None
-    herb_materials: tuple[AlchemyMaterial, ...]
+    materials: tuple[AlchemyMaterial, ...]
     missing_materials: tuple[AlchemyMissingMaterial, ...]
     can_refine: bool
 
@@ -83,8 +82,7 @@ class AlchemyPreview:
     recipe: AlchemyRecipe
     medicine_grade_id: str
     medicine_grade_name: str
-    beast_material: AlchemyMaterial | None
-    herb_materials: tuple[AlchemyMaterial, ...]
+    materials: tuple[AlchemyMaterial, ...]
     missing_materials: tuple[AlchemyMissingMaterial, ...]
     can_refine: bool
     quantity: int = 1

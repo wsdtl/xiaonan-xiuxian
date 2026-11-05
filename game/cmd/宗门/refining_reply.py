@@ -79,9 +79,7 @@ def preview(copy: Mapping[str, Mapping[str, str]], value: Any) -> DocumentMessag
                 f"{assessment.medicine_grade_name}{assessment.recipe.medicine_name}",
             ),
         ]
-        materials = (
-            [assessment.beast_material] if assessment.beast_material else []
-        ) + list(assessment.herb_materials)
+        materials = list(assessment.materials)
     else:
         facility_text = copy["演阵台"]
         assessment = value.assessment

@@ -303,11 +303,7 @@ class AlchemyService:
         preview = await self.preview(normalized, recipe.recipe_id, grade_name, quantity)
         if not preview.can_refine:
             raise AlchemyMaterialError("纳戒中的兽宝、灵植或灵石不足以炼成该丹药")
-        materials = tuple(
-            item
-            for item in (preview.beast_material,) + preview.herb_materials
-            if item is not None
-        )
+        materials = preview.materials
         adjustments = [
             InventoryAdjustment(item.item_id, item.grade_id, -item.quantity)
             for item in materials
@@ -317,9 +313,9 @@ class AlchemyService:
         treasure_effect = await self._innate_treasure.effect(normalized, "炼丹成功")
         if treasure_effect is not None:
             treasure, effect = treasure_effect
-            if effect.ability == "返还主要辅材":
+            if effect.ability == "返还主要材料":
                 returned = min(
-                    preview.herb_materials,
+                    preview.materials,
                     key=lambda item: (-item.quantity, item.item_id, item.grade_id),
                 )
                 returned_quantity = min(
@@ -375,8 +371,7 @@ class AlchemyService:
                 "成丹品级": preview.medicine_grade_id,
                 "原数量": output.before_quantity,
                 "现数量": output.after_quantity,
-                "药引": _material_payload(preview.beast_material),
-                "辅材": [_material_payload(item) for item in preview.herb_materials],
+                "材料": [_material_payload(item) for item in preview.materials],
                 "先天灵宝": activation_payload(activation),
             }
             receipt = await self._database.commit(
@@ -417,11 +412,8 @@ class AlchemyService:
             stone_cost = _payload_nonnegative_int(
                 payload.get("灵石消耗"), "炼丹事务.灵石消耗"
             )
-            beast = _payload_material(
-                payload.get("药引"), self._asset, self._data, "药引"
-            )
-            herbs = _payload_materials(
-                payload.get("辅材"), self._asset, self._data, "辅材"
+            materials = _payload_materials(
+                payload.get("材料"), self._asset, self._data, "材料"
             )
             grade = self._asset.grade(
                 _payload_text(payload.get("成丹品级"), "炼丹事务.成丹品级")
@@ -438,8 +430,7 @@ class AlchemyService:
             recipe,
             grade.grade_id,
             grade.name,
-            beast,
-            herbs,
+            materials,
             (),
             True,
             quantity,
@@ -487,8 +478,7 @@ class AlchemyService:
             value.recipe,
             grade_id,
             grade_name_value,
-            value.beast_material,
-            value.herb_materials,
+            value.materials,
             value.missing_materials,
             value.can_refine and stones >= cost,
             quantity,
@@ -542,7 +532,7 @@ class AlchemyService:
                         entry.name,
                         entry.grade_id,
                         entry.grade_name,
-                        "主材" if item_id else "辅材",
+                        "材料",
                         category,
                         "指定" if item_id else "同类",
                         take,
@@ -552,19 +542,16 @@ class AlchemyService:
             if need > 0:
                 missing.append(
                     AlchemyMissingMaterial(
-                        "主材" if item_id else "辅材",
+                        "材料",
                         f"{minimum.name}及以上{category}" + (f"（{item_id}）" if item_id else ""),
                         need,
                     )
                 )
-        main = next((item for item in matched if item.role == "主材"), None)
-        herbs = tuple(item for item in matched if item is not main)
         return AlchemyAssessment(
             recipe,
             grade.grade_id,
             "无品级" if recipe.no_grade else grade.name,
-            main,
-            herbs,
+            tuple(matched),
             tuple(missing),
             not missing,
         )
@@ -597,7 +584,7 @@ class AlchemyService:
         return recipe
 
     def _load_recipes(self) -> dict[str, AlchemyRecipe]:
-        """丹药**自己就是处方**：药引、辅材与使用效果写在同一份实体里。
+        """丹药**自己就是处方**：材料清单与使用效果写在同一份实体里。
 
         丹方并进丹药之后，`recipe_id` 与 `medicine_id` 是同一个编号；
         过去那张「丹方 → 成丹」的跳转表不再存在。
@@ -634,11 +621,6 @@ class AlchemyService:
 
     def _validate_static_rules(self, rules: Mapping[str, object]) -> None:
         dan_rule = _mapping(rules.get("丹则"), "炼药规则.丹则")
-        if _mapping(dan_rule.get("药引"), "丹则.药引") != {
-            "类别": "兽宝",
-            "每炉数量": 1,
-        }:
-            raise JsonDataError("炼丹核心只支持每炉一件兽宝作为药引")
         output = _mapping(dan_rule.get("成丹"), "丹则.成丹")
         if output.get("基础数量") != 1:
             raise JsonDataError("炼丹核心只支持每炉基础产出一枚丹药")

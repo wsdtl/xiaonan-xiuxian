@@ -113,12 +113,9 @@ def preview(
         )
         builder.field(text(copy, "预览", "材料节省"), _saving(value))
     if value.can_refine:
-        if value.beast_material is not None:
-            builder.section(text(copy, "预览", "药引"), icon="game.material")
-            _material(builder, 1, value.beast_material)
-        if value.herb_materials:
-            builder.section(text(copy, "预览", "辅材"), icon="game.material")
-            for index, material in enumerate(value.herb_materials, start=1):
+        if value.materials:
+            builder.section(text(copy, "预览", "材料"), icon="game.material")
+            for index, material in enumerate(value.materials, start=1):
                 _material(builder, index, material)
     if catalog:
         builder.section(text(copy, "预览", "所需材料"), icon="game.material")
