@@ -24,6 +24,7 @@ class Newborn:
     code: str
     name: str
     sex: str
+    race: str
     dna: str
     bloodlines: tuple[str, ...]
     generation: int

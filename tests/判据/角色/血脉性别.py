@@ -8,8 +8,10 @@
 反例：灵兽数据写女，实例却因随机 G6 变成男。
 """
 import asyncio
+import uuid
 
 from game.core.bloodline import dna_matches_gender
+from game.core.character.contracts import CharacterCreateCommand
 
 COVERS = ("game/core/bloodline/", "game/core/enemy/", "game/features/hunpei/")
 ALWAYS = False
@@ -43,3 +45,29 @@ def test_companion_dna_uses_companion_gender(services) -> None:
     definition = services.core.companion.definition("500001")
     dna = asyncio.run(services.features.hunpei.companion_dna("500001"))
     assert dna_matches_gender(dna, definition.gender), (definition.gender, dna)
+
+
+def test_succession_resets_identity_and_keeps_name(services) -> None:
+    suffix = uuid.uuid4().hex
+    user_id = f"succession-{suffix}"
+    name = "传位测试"
+    asyncio.run(
+        services.core.character.create(
+            CharacterCreateCommand(
+                user_id, f"create-{suffix}", name, "男", (15, 17), "人族"
+            )
+        )
+    )
+    races = tuple(services.core.character.races())
+    target_race = next(race for race in races if race != "人族")
+    plan = asyncio.run(
+        services.core.character.plan_succession(
+            user_id, gender="女", race=target_race
+        )
+    )
+    value = dict(plan.operation.value)
+    assert value["姓名"] == name
+    assert value["性别"] == "女"
+    assert value["种族"] == target_race
+    assert value["修行日数"] == 0
+    assert value["诞生"]

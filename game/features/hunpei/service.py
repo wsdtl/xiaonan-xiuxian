@@ -399,10 +399,12 @@ class HunpeiFeature:
             father_id, mother_id = target_id, asker_id
         child_dna = self._bloodline.breed(father_dna, mother_dna, sex, self._random)
         code = "%06d" % (900000 + self._random.randrange(1, 99999))
+        mother_profile = profile if mother_id == asker_id else target_profile
         newborn = Newborn(
             code=code,
             name="",
             sex=sex,
+            race=mother_profile.race,
             dna=child_dna,
             bloodlines=self._bloodline.bloodlines(child_dna),
             generation=generation,
@@ -415,6 +417,7 @@ class HunpeiFeature:
             "族谱名": newborn.name,
             "玩家名": "",
             "性别": sex,
+            "种族": newborn.race,
             "代次": generation,
             "父编号": father_id,
             "母编号": mother_id,
@@ -469,6 +472,7 @@ class HunpeiFeature:
             raise BirthDeniedError(state.reason)
         own_profile = await self._character.profile(user_id)
         own_dna = await self._bloodline.ensure_dna(user_id, own_profile.gender)
+        companion_definition = self._companion.definition(state.companion_code)
         mother_dna = await self.companion_dna(state.companion_code)
         sex = "女" if self._random.random() < 0.5 else "男"
         child_dna = self._bloodline.breed(own_dna, mother_dna, sex, self._random)
@@ -478,6 +482,7 @@ class HunpeiFeature:
             code=code,
             name="",
             sex=sex,
+            race=companion_definition.race,
             dna=child_dna,
             bloodlines=self._bloodline.bloodlines(child_dna),
             generation=generation,
@@ -491,6 +496,7 @@ class HunpeiFeature:
             "族谱名": newborn.name,
             "玩家名": "",
             "性别": sex,
+            "种族": newborn.race,
             "代次": generation,
             "父编号": "",
             "母编号": state.companion_code,

@@ -292,6 +292,15 @@ class CharacterGenderPlan:
 
 
 @dataclass(frozen=True)
+class CharacterSuccessionPlan:
+    """传位时重置人物身份字段的一次计划；姓名不改。"""
+
+    race_after: str
+    gender_after: str
+    operation: StateMutation
+
+
+@dataclass(frozen=True)
 class CharacterLawPlan:
     slot: int
     law_id: str

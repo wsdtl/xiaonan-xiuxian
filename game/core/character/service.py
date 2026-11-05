@@ -87,6 +87,7 @@ from .contracts import (
     CharacterSpiritStonePlan,
     CharacterStateError,
     CharacterStatus,
+    CharacterSuccessionPlan,
     CharacterTechniqueUpgradePlan,
     EquippedContent,
     InventorySummary,
@@ -924,6 +925,31 @@ class CharacterService:
         return CharacterIdentityPlan(
             before,
             wanted,
+            StateMutation(user, "character", "main", character, snapshot.version),
+        )
+
+    async def plan_succession(
+        self, user_id: str, *, gender: str, race: str
+    ) -> CharacterSuccessionPlan:
+        """传位换壳：只改性别、种族、诞生时间与修行日数，姓名保留。"""
+
+        from datetime import datetime, timezone
+
+        user, snapshot, character = await self._medicine_state(user_id)
+        wanted_gender = str(gender or "").strip()
+        if wanted_gender not in self._gender_values:
+            raise CharacterInputError(f"性别只能填写{'或'.join(self._gender_values)}")
+        wanted_race = str(race or "").strip()
+        if wanted_race not in self._races:
+            raise JsonDataError(f"未登记的种族：{wanted_race}")
+        character["性别"] = wanted_gender
+        character["种族"] = wanted_race
+        # 新壳从初始年龄重新开始；年龄的锚点是诞生时间 + 修行日数。
+        character["诞生"] = datetime.now(timezone.utc).isoformat()
+        character["修行日数"] = 0
+        return CharacterSuccessionPlan(
+            wanted_race,
+            wanted_gender,
             StateMutation(user, "character", "main", character, snapshot.version),
         )
 

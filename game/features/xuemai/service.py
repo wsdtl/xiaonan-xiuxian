@@ -139,6 +139,7 @@ class XuemaiFeature:
             blood_name=str(raw.get("族谱名") or ""),
             player_name=str(raw.get("玩家名") or ""),
             sex=str(raw.get("性别") or ""),
+            race=str(raw.get("种族") or ""),
             generation=int(raw.get("代次") or 0),
             father_code=str(raw.get("父编号") or ""),
             mother_code=str(raw.get("母编号") or ""),
@@ -178,7 +179,7 @@ class XuemaiFeature:
     async def succession(self, user_id: str, child: str) -> SuccessionResult:
         """传位：选定一个新生儿，旧壳进族谱，换壳不换人，代次加一。
 
-        第一版只落「换壳 + 族谱 + 代次」；按新 DNA 重算血脉要等血脉定义数据落地（批 3）。
+        同步人物性别/种族/年龄、族谱、新 DNA；姓名保留。
         """
 
         self._require_initialized()
@@ -222,11 +223,12 @@ class XuemaiFeature:
                 retired_code=str(payload.get("旧壳") or retired_code),
                 retired_name=str(payload.get("旧名") or profile.name or user_id),
                 new_code=replay_child_code,
-                new_name=str(
-                    payload.get("新名") or child_row.get("族谱名") or ""
-                ),
+                new_name=str(payload.get("新名") or profile.name or user_id),
                 new_sex=str(
                     payload.get("新性别") or child_row.get("性别") or ""
+                ),
+                new_race=str(
+                    payload.get("新种族") or child_row.get("种族") or profile.race
                 ),
                 generation=int(payload.get("代次") or new_generation),
                 dna=dna,
@@ -252,6 +254,7 @@ class XuemaiFeature:
                 "族谱名": retired_code,
                 "玩家名": retired_code,
                 "性别": str(getattr(profile, "gender", "") or ""),
+                "种族": str(getattr(profile, "race", "") or ""),
                 "代次": generation,
                 "父编号": "",
                 "母编号": "",
@@ -259,14 +262,22 @@ class XuemaiFeature:
                 "已传位": True,
             })
         child_row["代次"] = new_generation
+        child_row["玩家名"] = str(profile.name or user_id)
         child_dna = str(child_row.get("DNA") or "")
+        child_gender = str(child_row.get("性别") or "")
+        child_race = str(child_row.get("种族") or getattr(profile, "race", "") or "")
+        character_plan = await self._character.plan_succession(
+            user_id, gender=child_gender, race=child_race
+        )
         payload = {
             "代次": new_generation,
             "族谱": rows,
             "胎次": 0,
             "当前壳": str(child_row.get("编号") or ""),
+            "新种族": child_race,
         }
         operations = [
+            character_plan.operation,
             self._bloodline.genealogy_mutation(
                 user_id,
                 payload,
@@ -288,8 +299,9 @@ class XuemaiFeature:
                     "旧壳": retired_code,
                     "旧名": str(profile.name or user_id),
                     "新壳": str(child_row.get("编号") or ""),
-                    "新名": str(child_row.get("族谱名") or ""),
-                    "新性别": str(child_row.get("性别") or ""),
+                    "新名": str(profile.name or user_id),
+                    "新性别": child_gender,
+                    "新种族": child_race,
                     "DNA": child_dna,
                 },
             )
@@ -298,8 +310,9 @@ class XuemaiFeature:
             retired_code=retired_code,
             retired_name=str(profile.name or user_id),
             new_code=str(child_row.get("编号") or ""),
-            new_name=str(child_row.get("族谱名") or ""),
-            new_sex=str(child_row.get("性别") or ""),
+            new_name=str(profile.name or user_id),
+            new_sex=child_gender,
+            new_race=child_race,
             generation=new_generation,
             dna=str(child_row.get("DNA") or ""),
             bloodlines=self.bloodlines(str(child_row.get("DNA") or "000000000000")),

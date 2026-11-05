@@ -30,6 +30,9 @@ class GenealogyEntry:
     sex: str
     """性别。"""
 
+    race: str
+    """种族。"""
+
     generation: int
     """代次。传承前后为一代。"""
 
@@ -76,10 +79,13 @@ class SuccessionResult:
     """新壳编号（原新生儿）。"""
 
     new_name: str
-    """新壳的族谱名。"""
+    """当前玩家名；传位保留姓名。"""
 
     new_sex: str
     """新壳性别。"""
+
+    new_race: str
+    """新壳种族。"""
 
     generation: int
     """传位之后的代次。"""
