@@ -501,7 +501,10 @@ class CharacterService:
         weapon_name: str,
         attributes: dict[str, object],
     ) -> tuple[tuple[CombatStatusSpec, ...], dict[str, float], float]:
-        """把当前装备武器的兵势落进战斗快照；兵势进场为 0 阶。"""
+        """把当前装备武器的兵势落进战斗快照；兵势进场为 0 阶。
+
+        占位实现：当前只接基准值与 7/8/9 质变监听，逐阶增幅与戒律待后续内容补齐。
+        """
 
         if not body:
             return (), {}, 0.0
@@ -578,6 +581,7 @@ class CharacterService:
             listeners=tuple(listeners),
             source=weapon_id,
             source_name=weapon_name,
+            metadata=(("占位", "是"),),
         )
         return (status,), {}, 0.0
 

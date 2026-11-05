@@ -12,7 +12,12 @@ from types import MappingProxyType
 from game.core.asset import ItemRef, format_item_ref, parse_item_ref
 from game.core.bloodline import BloodlineService
 from game.core.character import load_races
-from game.core.combat import CombatantSpec, CombatBuildRef, generate_five_elements
+from game.core.combat import (
+    CombatantSpec,
+    CombatBuildRef,
+    CombatStatusSpec,
+    generate_five_elements,
+)
 from game.core.data import (
     ContractSet,
     JsonDataError,
@@ -567,6 +572,17 @@ class CompanionService:
             inventory_owner_id=user_id,
             gender=definition.gender,
             five_elements=dict(instance.five_elements),
+            prepared_statuses=(
+                CombatStatusSpec(
+                    name=f"兵势·{weapon['名称']}",
+                    category="增益",
+                    remaining_actions=999,
+                    duration_unit="状态承受者行动",
+                    source=definition.weapon_id,
+                    source_name=str(weapon["名称"]),
+                    metadata=(("占位", "是"),),
+                ),
+            ),
             dna=await self._bloodline.companion_dna(instance.companion_id),
             bloodline_disabled=expired,
             growth_base=(

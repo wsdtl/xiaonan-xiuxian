@@ -64,3 +64,4 @@ def test_companion_combat_snapshot(services) -> None:
     assert len(spec.build) == 12
     assert spec.attack_ratio > 0
     assert spec.soul_ratio >= 0
+    assert any(status.name.startswith("兵势") for status in spec.prepared_statuses)
