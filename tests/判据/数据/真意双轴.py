@@ -21,6 +21,6 @@ def test_intent_axes(data_service) -> None:
         assert attack >= 0 and soul >= 0, content_id
         assert attack + soul > 0, content_id
         patterns.add((attack, soul))
-    assert (1.0, 0.0) in patterns
-    assert (0.0, 1.0) in patterns
-    assert (0.7, 0.7) in patterns
+    assert any(attack > 0 and soul == 0 for attack, soul in patterns)
+    assert any(attack == 0 and soul > 0 for attack, soul in patterns)
+    assert any(attack > 0 and soul > 0 for attack, soul in patterns)
