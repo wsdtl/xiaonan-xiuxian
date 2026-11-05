@@ -87,4 +87,4 @@ QQ 统一身份由 `assist_router` 维护：官方 openid 对齐到 QQ 号，游
 
 `pytest` 不在 `requirements.txt` 里，需单独安装。普通判据用临时数据库；存档判据只读真实存档的临时副本，不写 `database/`。判据挡下改动时先改做法，不改判据口径。
 
-唯一 skip 是 `状态名书脉`：三件套占位卡没有状态节点，内容重构出状态后自动恢复检查。
+存档判据只在缺少 `database/game.db` 时跳过；当前没有功能判据 skip。
