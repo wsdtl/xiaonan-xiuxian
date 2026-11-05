@@ -309,16 +309,6 @@ class ForgingService:
             return self._stages[-1]
         raise ForgingError(f"武器等级没有对应器阶：{level}")
 
-    def weapon_attack(self, level: int, *, base_attack: float | None = None) -> float:
-        self.weapon_stage(level)
-        base = (
-            _number(self._weapon_rule.get("基础攻击"), "武器.基础攻击")
-            if base_attack is None
-            else _request_number(base_attack, "武器基础攻击")
-        )
-        per_level = _number(self._weapon_rule.get("每级攻击"), "武器.每级攻击")
-        return base + per_level * (level - 1)
-
     def law_allowed_stage(self, weapon_stage: str, law_stage: str) -> bool:
         current = self.stage_by_name(weapon_stage)
         normalized = str(law_stage or "").strip()

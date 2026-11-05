@@ -109,7 +109,6 @@ class CombatantSpec:
     attributes: Mapping[str, float]
     level: int = 1
     combatant_type: str = "修士"
-    weapon_attack: float = 0.0
     attack_ratio: float = 1.0
     soul_ratio: float = 0.0
     build: tuple[CombatBuildRef, ...] = ()

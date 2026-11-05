@@ -82,7 +82,6 @@ class WeaponProfile:
     name: str
     level: int
     experience: int
-    attack: int | float
     stage: str
     open_law_slots: int
     equipped_laws: tuple[EquippedContent, ...]

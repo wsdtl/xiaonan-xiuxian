@@ -434,7 +434,6 @@ class PositionFeature:
             weapon_level=instance.weapon_level,
             weapon_experience=instance.weapon_experience,
             race=definition.race,
-            weapon_attack=instance.weapon_attack,
         )
 
     async def inspect_cultivator(self, user_id: str, query: str) -> CharacterPublicProfile | None:

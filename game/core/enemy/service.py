@@ -383,7 +383,6 @@ class EnemyService:
                 start=1,
             )
         ]
-        weapon_attack = 0.0
         attack_ratio = 1.0
         soul_ratio = 0.0
         gender = str(raw.get("性别") or "").strip()
@@ -447,7 +446,6 @@ class EnemyService:
             attributes=MappingProxyType(attributes),
             level=level,
             combatant_type=_text(role.get("角色类型"), f"{role_name}.角色类型"),
-            weapon_attack=float(weapon_attack),
             attack_ratio=attack_ratio,
             soul_ratio=soul_ratio,
             build=tuple(build_refs),

@@ -610,7 +610,6 @@ class CharacterService:
             profile.weapon.name,
             attributes,
         )
-        weapon_attack = 0.0
         if speed_percentage:
             speed_definition = _mapping(self._attributes.get("速度"), "属性.速度")
             speed_base = float(speed_definition.get("默认值") or 100.0)
@@ -651,7 +650,6 @@ class CharacterService:
             attributes=attributes,
             level=profile.level,
             combatant_type=profile.character_type,
-            weapon_attack=weapon_attack,
             attack_ratio=attack_ratio,
             soul_ratio=soul_ratio,
             build=build,
@@ -2150,7 +2148,6 @@ class CharacterService:
             name=_state_text(weapon.get("名称"), "武器.名称"),
             level=level,
             experience=_state_nonnegative_int(weapon.get("经验"), "武器.经验"),
-            attack=0.0,
             stage=stage.name,
             open_law_slots=open_slots,
             equipped_laws=tuple(equipped_laws),
