@@ -10,13 +10,13 @@
 import json
 from pathlib import Path
 
-COVERS = ("data/角色/规则/主体/人物.json", "game/core/growth/")
+COVERS = ("data/玩法/查看与工具/角色/规则/人物.json", "game/core/growth/")
 ALWAYS = False
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_six_base_attributes() -> None:
-    value = json.loads((ROOT / "data/角色/规则/主体/人物.json").read_text(encoding="utf-8"))
+    value = json.loads((ROOT / "data/玩法/查看与工具/角色/规则/人物.json").read_text(encoding="utf-8"))
     assert tuple(value["基础属性"]) == (
         "力量", "气血上限", "神魂上限", "精神上限", "防御", "速度"
     )

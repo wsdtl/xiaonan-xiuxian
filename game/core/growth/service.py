@@ -53,7 +53,7 @@ class GrowthService:
         self._cultivator_rule = _mapping(rules.get("修士修炼"), "修士修炼.json")
         contract = ContractSet.load(
             self._data.dataset("角色字段契约").get("角色字段契约"),
-            "角色/规则/角色字段契约.json",
+            "玩法/查看与工具/角色/规则/角色字段契约.json",
         )
         self._realms = {}
         for realm_id, value in self._data.entities("境界").items():

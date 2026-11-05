@@ -8,6 +8,7 @@
 反例：兵势只改面板，不参与战斗行动。
 """
 import asyncio
+import uuid
 from dataclasses import replace
 
 from game.core.character.contracts import CharacterCreateCommand
@@ -34,30 +35,32 @@ TARGET = {
 }
 
 
-def _target() -> CombatantSpec:
+def _target(target_id: str) -> CombatantSpec:
     return CombatantSpec(
-        id="bingshi-trigger-target", name="兵势触发靶", attributes=TARGET, health=1000000000, soul=1000000000
+        id=target_id, name="兵势触发靶", attributes=TARGET, health=1000000000, soul=1000000000
     )
 
 
-def _run(services, spec) -> float:
+def _run(services, spec, target_id: str) -> float:
     result = asyncio.run(
         services.core.combat.execute(
-            CombatRequest((spec,), (_target(),), seed=9, action_limit=10)
+            CombatRequest((spec,), (_target(target_id),), seed=9, action_limit=10)
         )
     )
     return result.right_results[0].health
 
 
 def test_bingshi_triggers(services) -> None:
-    user_id = "bingshi-trigger"
+    suffix = uuid.uuid4().hex
+    user_id = f"bingshi-trigger-{suffix}"
+    target_id = f"bingshi-trigger-target-{suffix}"
     asyncio.run(
         services.core.character.create(
-            CharacterCreateCommand(user_id, "create-bingshi-trigger", "兵势触发", "男", (15, 17), "")
+            CharacterCreateCommand(user_id, f"create-bingshi-trigger-{suffix}", "兵势触发", "男", (15, 17), "")
         )
     )
     spec = asyncio.run(services.core.character.combatant(user_id))
     assert spec.prepared_statuses
-    plain = _run(services, replace(spec, prepared_statuses=()))
-    triggered = _run(services, spec)
+    plain = _run(services, replace(spec, prepared_statuses=()), target_id)
+    triggered = _run(services, spec, target_id)
     assert triggered < plain

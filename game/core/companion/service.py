@@ -133,7 +133,7 @@ class CompanionService:
         if not self._bloodline.status().initialized:
             raise RuntimeError("血脉核心必须先于道侣核心启动")
         self._five_element_rules = _mapping(
-            self._data.dataset("战斗规则").get("五行"), "战斗/规则/五行.json"
+            self._data.dataset("战斗规则").get("五行"), "玩法/战斗/战报/规则/五行.json"
         )
         self._rules = self._load_rules()
         self._coverable = frozenset(
@@ -1518,7 +1518,7 @@ class CompanionService:
             for name, raw in self._attribute_definitions.items()
         }
         role = _mapping(
-            self._data.dataset("角色规则").get("人物"), "角色/规则/主体/人物.json"
+            self._data.dataset("角色规则").get("人物"), "玩法/查看与工具/角色/规则/人物.json"
         )
         attributes.update(_mapping(role.get("基础属性"), "人物.基础属性"))
         attributes.update(dict(definition.attribute_overrides))
@@ -1527,7 +1527,7 @@ class CompanionService:
     def _load_rules(self) -> CompanionRules:
         value = _mapping(
             self._data.dataset("角色规则").get("道侣"),
-            "角色/规则/主体/道侣.json",
+            "玩法/修行/道侣培养/规则/道侣.json",
         )
         invitation = _mapping(value.get("邀约"), "道侣.邀约")
         gift_rules = _mapping(value.get("赠礼喜好"), "道侣.赠礼喜好")

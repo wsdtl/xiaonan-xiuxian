@@ -10,7 +10,7 @@
 import json
 from pathlib import Path
 
-COVERS = ("data/物品/规则/丹药/", "data/物品/内容/丹药/", "data/物品/展示/文本.json")
+COVERS = ("data/玩法/炼制/炼丹/规则/", "data/物品/内容/丹药/", "data/物品/展示/文本.json")
 ALWAYS = False
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -27,7 +27,7 @@ def _walk_keys(value):
 
 def test_pills_only_have_one_material_list() -> None:
     rule = json.loads(
-        (ROOT / "data/物品/规则/丹药/丹则.json").read_text(encoding="utf-8")
+        (ROOT / "data/玩法/炼制/炼丹/规则/丹则.json").read_text(encoding="utf-8")
     )
     assert "药引" not in rule
     for path in (ROOT / "data/物品/内容/丹药").rglob("*.json"):
