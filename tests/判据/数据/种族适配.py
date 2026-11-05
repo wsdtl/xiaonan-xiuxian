@@ -19,3 +19,5 @@ def test_races(data_service) -> None:
         affinity = value.get("武器适配") or {}
         assert affinity, content_id
         assert set(affinity.values()) <= {0.6, 1.2}, content_id
+        for weapon_id in affinity:
+            assert data_service.entity("武器", weapon_id), content_id
