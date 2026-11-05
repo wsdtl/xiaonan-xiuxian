@@ -42,6 +42,9 @@ def test_weapon_instances(services) -> None:
     uid = state["装备"]
     assert uid in state["实例"]
     assert state["实例"][uid]["编号"] == "710001"
+    profile = asyncio.run(services.core.character.profile("weapon-a"))
+    assert profile.weapon.uid == uid
+    assert len(profile.weapons) == 1
 
     new_uid, mutation, count = asyncio.run(
         services.core.character.plan_weapon_purchase("weapon-a", content_id="710002")

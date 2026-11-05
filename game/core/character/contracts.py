@@ -86,6 +86,7 @@ class WeaponProfile:
     open_law_slots: int
     equipped_laws: tuple[EquippedContent, ...]
     content_id: str = ""
+    uid: str = ""
 
 
 @dataclass(frozen=True)
@@ -183,6 +184,8 @@ class CharacterProfile:
     race: str = ""
     #: 寿元上限（年）：当前境界的寿元 × 种族的寿元系数。
     lifespan: int = 0
+    #: 当前持有的全部武器实例；weapon 是当前装备。
+    weapons: tuple[WeaponProfile, ...] = ()
     #: 当前年龄：由状态里的「诞生」时间戳与「修行日数」推出来，钳在寿元上限之内。
     #: 口径：年龄会随修行日数推进而涨（每次落库 +1），上限不动——这就是寿命流失。
     age: int = 0

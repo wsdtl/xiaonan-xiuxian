@@ -372,6 +372,11 @@ class CharacterService:
             )
         cultivation_slots, equipped_content = self._cultivation_profile(cultivation)
         weapon_profile = self._weapon_profile(weapon)
+        weapon_instances = _state_mapping(weapon.get("实例"), "武器.实例")
+        weapons = tuple(
+            self._weapon_profile({"装备": uid, "实例": {uid: value}})
+            for uid, value in sorted(weapon_instances.items())
+        )
         inventory = _inventory_summary(states)
         race = _state_text(character.get("种族"), "人物.种族")
         # 寿元上限 = 当前境界的寿元 × 种族的寿元系数。
@@ -424,6 +429,7 @@ class CharacterService:
             lifespan_full=lifespan_full,
             race=race,
             lifespan=lifespan,
+            weapons=weapons,
         )
 
     async def find_by_name(self, name: str) -> str | None:
@@ -2315,6 +2321,7 @@ class CharacterService:
             open_law_slots=open_slots,
             equipped_laws=tuple(equipped_laws),
             content_id=content_id,
+            uid=_state_text(state.get("装备"), "武器.装备"),
         )
 
     def _validate_command(self, command: CharacterCreateCommand) -> None:
