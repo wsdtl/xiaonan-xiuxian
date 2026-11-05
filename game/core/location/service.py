@@ -471,12 +471,10 @@ class LocationService:
 
 
 def _surface(record: object) -> PlayerLocation:
-    """旧存档里的宗门洞天一律按地表读取。"""
+    """读取玩家位置事实。"""
 
     space_type = str(getattr(record, "space_type", "地表"))
     space_id = str(getattr(record, "space_id", ""))
-    if space_type == "宗门洞天":
-        space_type, space_id = "地表", ""
     return PlayerLocation(
         str(getattr(record, "user_id")),
         tuple(getattr(record, "xy")),

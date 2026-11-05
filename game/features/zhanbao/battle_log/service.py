@@ -1,4 +1,4 @@
-"""战报仓储的兼容导出：实现已归 `game/core/database`。
+"""战报仓储入口：实现位于 `game/core/database`。
 
 战报是非资产日志，核心切磋/宗门战需要同一个 sink；玩法 `zhanbao` 只读。
 """
