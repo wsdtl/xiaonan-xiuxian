@@ -15,9 +15,9 @@ from game.core.character import (
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
+    require_mapping,
     nonnegative_int,
-    positive_int as _positive_int,
+    positive_int,
 )
 from game.core.database import (
     DatabaseService,
@@ -93,23 +93,23 @@ class TradeService:
         ):
             if not ready:
                 raise RuntimeError(f"{label }必须先于地点交易核心启动")
-        rules = _mapping(
+        rules = require_mapping(
             self._data.dataset("交易规则").get("商店"),
             "玩法/行动/交易/规则/商店.json",
         )
         if rules.get("货币") != "灵石":
             raise JsonDataError("商店交易必须使用灵石")
-        self._maximum_quantity = _positive_int(
+        self._maximum_quantity = positive_int(
             rules.get("购买数量上限"), "交易.购买数量上限"
         )
-        self._page_size = _positive_int(rules.get("每页上限"), "交易.每页上限")
+        self._page_size = positive_int(rules.get("每页上限"), "交易.每页上限")
 
         shops = self._data.entities("地点商店")
         for file_id, value in shops.items():
             if not file_id.endswith("商店"):
                 raise JsonDataError(f"地点商店文件名必须以商店结尾：{file_id }")
             location_name = file_id.removesuffix("商店")
-            row = _mapping(value, f"地点商店.{file_id }")
+            row = require_mapping(value, f"地点商店.{file_id }")
             unknown = set(row) - {"货架"}
             if unknown:
                 raise JsonDataError(
@@ -127,7 +127,9 @@ class TradeService:
                     self._load_shelf(
                         location_name,
                         index,
-                        _mapping(raw, f"地点商店.{location_name }.货架[{index }]"),
+                        require_mapping(
+                            raw, f"地点商店.{location_name }.货架[{index }]"
+                        ),
                         seen,
                     )
                 )
@@ -518,7 +520,7 @@ class TradeService:
             if (
                 _text(payload.get("请求标识"), "交易事务.请求标识") != identifier
                 or _text(payload.get("请求品级"), "交易事务.请求品级") != grade_id
-                or _positive_int(payload.get("数量"), "交易事务.数量") != quantity
+                or positive_int(payload.get("数量"), "交易事务.数量") != quantity
             ):
                 raise ValueError("交易请求与已提交事务不一致")
             location_name = _text(payload.get("地点"), "交易事务.地点")
@@ -531,8 +533,8 @@ class TradeService:
                 self._data.entity(category, content_id).get("名称"),
                 "交易事务.商品名称",
             )
-            unit_price = _positive_int(payload.get("单价"), "交易事务.单价")
-            total_price = _positive_int(payload.get("总价"), "交易事务.总价")
+            unit_price = positive_int(payload.get("单价"), "交易事务.单价")
+            total_price = positive_int(payload.get("总价"), "交易事务.总价")
             if total_price != unit_price * quantity:
                 raise ValueError("交易事务总价不一致")
             spirit_stones_after = nonnegative_int(
@@ -596,11 +598,11 @@ def _delivery_for(category: str) -> str:
 
 
 def _prices(value: object, grade_ids: tuple[str, ...], label: str) -> Mapping[str, int]:
-    raw = _mapping(value, label)
+    raw = require_mapping(value, label)
     if set(raw) != set(grade_ids):
         raise JsonDataError(f"{label } 必须为每个品级写价格，且不能多写")
     return {
-        grade_id: _positive_int(raw.get(grade_id), f"{label }.{grade_id }")
+        grade_id: positive_int(raw.get(grade_id), f"{label }.{grade_id }")
         for grade_id in grade_ids
     }
 

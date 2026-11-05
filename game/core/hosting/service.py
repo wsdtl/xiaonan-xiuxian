@@ -22,11 +22,11 @@ from game.core.action_group import ActionGroup, ActionGroupError, ActionGroupSer
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
+    require_mapping,
     materialize,
-    nonempty_text as _text,
-    nonnegative_int as _nonnegative_int,
-    positive_int as _positive_int,
+    nonempty_text,
+    nonnegative_int,
+    positive_int,
 )
 from game.core.player_state import PlayerStateService, StateTransitionCommand
 
@@ -85,20 +85,20 @@ class HostingService:
         if not self._action_group.status().initialized:
             raise RuntimeError("行动编排核心必须先于托管核心启动")
 
-        rule = _mapping(self._data.dataset("托管规则").get("托管"), "托管.json")
+        rule = require_mapping(self._data.dataset("托管规则").get("托管"), "托管.json")
         control_states = _string_mapping(rule.get("控制状态"), "托管.控制状态")
         mode_names = _string_mapping(rule.get("同行类型"), "托管.同行类型")
         role_names = _string_mapping(rule.get("托管身份"), "托管.托管身份")
         context_fields = frozenset(_strings(rule.get("上下文字段"), "托管.上下文字段"))
-        activity_seconds = _positive_int(rule.get("活动时长秒数"), "托管.活动时长秒数")
-        maximum_seconds = _positive_int(
+        activity_seconds = positive_int(rule.get("活动时长秒数"), "托管.活动时长秒数")
+        maximum_seconds = positive_int(
             rule.get("单次托管最长秒数"), "托管.单次托管最长秒数"
         )
-        combination = _mapping(rule.get("组合规则"), "托管.组合规则")
-        minimum_activities = _positive_int(
+        combination = require_mapping(rule.get("组合规则"), "托管.组合规则")
+        minimum_activities = positive_int(
             combination.get("最少活动数"), "托管.组合规则.最少活动数"
         )
-        maximum_activities = _positive_int(
+        maximum_activities = positive_int(
             combination.get("最多活动数"), "托管.组合规则.最多活动数"
         )
         if combination.get("允许重复") is not True:
@@ -171,8 +171,8 @@ class HostingService:
         now: datetime | None = None,
     ) -> HostingSession:
         self._require_initialized()
-        normalized_user = _text(game_user_id, "user_id")
-        normalized_request = _text(request_id, "request_id")
+        normalized_user = nonempty_text(game_user_id, "user_id")
+        normalized_request = nonempty_text(request_id, "request_id")
         sequence = self.normalize_activities(activities)
         committed = await self._database.committed_transaction(
             normalized_user, normalized_request
@@ -265,7 +265,7 @@ class HostingService:
 
     async def current(self, game_user_id: str) -> HostingSession | None:
         self._require_initialized()
-        normalized = _text(game_user_id, "user_id")
+        normalized = nonempty_text(game_user_id, "user_id")
         snapshot = await self._player_state.current(normalized)
         if (
             snapshot is None
@@ -288,14 +288,16 @@ class HostingService:
     async def latest(self, game_user_id: str) -> HostingSession | None:
         self._require_initialized()
         snapshot = await self._database.get(
-            StateAddress(_text(game_user_id, "user_id"), LATEST_STATE, LATEST_KEY)
+            StateAddress(
+                nonempty_text(game_user_id, "user_id"), LATEST_STATE, LATEST_KEY
+            )
         )
         return _session_from_value(snapshot.value) if snapshot is not None else None
 
     async def cancel(self, game_user_id: str, request_id: str) -> HostingSession:
         self._require_initialized()
-        normalized_user = _text(game_user_id, "user_id")
-        normalized_request = _text(request_id, "request_id")
+        normalized_user = nonempty_text(game_user_id, "user_id")
+        normalized_request = nonempty_text(request_id, "request_id")
         # 取消可能与本地驱动器认领/完成同一时间发生。每次冲突都重新读取
         # 计划和参与者状态，最多短重试三次；不持有进程锁，避免阻塞其他玩家。
         for attempt in range(3):
@@ -356,8 +358,8 @@ class HostingService:
         self, game_user_id: str, request_id: str, *, now: datetime | None = None
     ) -> HostingSession:
         self._require_initialized()
-        normalized_user = _text(game_user_id, "user_id")
-        normalized_request = _text(request_id, "request_id")
+        normalized_user = nonempty_text(game_user_id, "user_id")
+        normalized_request = nonempty_text(request_id, "request_id")
         committed = await self._database.committed_transaction(
             normalized_user, normalized_request
         )
@@ -415,7 +417,7 @@ class HostingService:
     ) -> HostingExecution | None:
         self._require_initialized()
         record = await self._database.get_shared_entity(
-            PLAN_ENTITY_TYPE, _text(session_id, "托管编号")
+            PLAN_ENTITY_TYPE, nonempty_text(session_id, "托管编号")
         )
         if record is None:
             return None
@@ -630,21 +632,25 @@ class HostingService:
         return _session_from_value(value)
 
     def _load_activities(self, raw: object) -> dict[str, HostingActivity]:
-        definitions = _mapping(raw, "托管.活动")
+        definitions = require_mapping(raw, "托管.活动")
         result: dict[str, HostingActivity] = {}
         commands: set[str] = set()
         for raw_name, raw_definition in definitions.items():
-            name = _text(raw_name, "托管.活动名称")
-            definition = _mapping(raw_definition, f"托管.活动.{name }")
-            state_id = _text(definition.get("行为状态"), f"托管.活动.{name }.行为状态")
+            name = nonempty_text(raw_name, "托管.活动名称")
+            definition = require_mapping(raw_definition, f"托管.活动.{name }")
+            state_id = nonempty_text(
+                definition.get("行为状态"), f"托管.活动.{name }.行为状态"
+            )
             state = self._data.entity("人物状态", state_id)
             if self._player_state.state_type(state_id) != "行为":
                 raise JsonDataError(f"托管活动{name }没有引用行为状态")
-            end_state_id = _text(state.get("结束后"), f"托管.活动.{name }.结束后")
-            start_command = _text(
+            end_state_id = nonempty_text(
+                state.get("结束后"), f"托管.活动.{name }.结束后"
+            )
+            start_command = nonempty_text(
                 definition.get("开始命令"), f"托管.活动.{name }.开始命令"
             )
-            end_command = _text(
+            end_command = nonempty_text(
                 definition.get("结束命令"), f"托管.活动.{name }.结束命令"
             )
             if start_command in commands or end_command in commands:
@@ -824,8 +830,8 @@ class HostingService:
         self, value: Mapping[str, object], current: datetime
     ) -> HostingExecution:
         session = _session_from_value(value)
-        command = _text(value.get("当前命令"), "托管计划.当前命令")
-        request_id = _text(value.get("当前请求"), "托管计划.当前请求")
+        command = nonempty_text(value.get("当前命令"), "托管计划.当前命令")
+        request_id = nonempty_text(value.get("当前请求"), "托管计划.当前请求")
         return HostingExecution(
             session.session_id,
             session.leader_user_id,
@@ -844,18 +850,18 @@ class HostingService:
 
 def _session_from_payload(payload: Mapping[str, object]) -> HostingSession:
     raw = payload.get("计划", payload)
-    return _session_from_value(_mapping(raw, "托管事务.计划"))
+    return _session_from_value(require_mapping(raw, "托管事务.计划"))
 
 
 def _session_from_value(value: Mapping[str, object]) -> HostingSession:
     activities = _strings(value.get("活动顺序"), "托管计划.活动顺序")
-    current_index = _nonnegative_int(value.get("当前序号"), "托管计划.当前序号")
+    current_index = nonnegative_int(value.get("当前序号"), "托管计划.当前序号")
     if current_index >= len(activities):
         raise HostingError("transaction_invalid")
-    phase = _text(value.get("当前阶段"), "托管计划.当前阶段")
+    phase = nonempty_text(value.get("当前阶段"), "托管计划.当前阶段")
     if phase not in PHASES:
         raise HostingError("transaction_invalid")
-    status = _text(value.get("运行状态"), "托管计划.运行状态")
+    status = nonempty_text(value.get("运行状态"), "托管计划.运行状态")
     if status not in {RUNNING, PAUSED, "已取消", "已到期"}:
         raise HostingError("transaction_invalid")
     raw_next = value.get("下次触发时间")
@@ -863,17 +869,17 @@ def _session_from_value(value: Mapping[str, object]) -> HostingSession:
         _parse_time(raw_next, "托管计划.下次触发时间") if raw_next else None
     )
     return HostingSession(
-        _text(value.get("托管编号"), "托管计划.托管编号"),
+        nonempty_text(value.get("托管编号"), "托管计划.托管编号"),
         _mode(value.get("同行类型")),
-        _text(value.get("托管领队"), "托管计划.托管领队"),
+        nonempty_text(value.get("托管领队"), "托管计划.托管领队"),
         _strings(value.get("参与用户"), "托管计划.参与用户"),
         activities,
         current_index,
         phase,
         next_trigger_at,
         _parse_time(value.get("到期时间"), "托管计划.到期时间"),
-        _nonnegative_int(value.get("完成循环"), "托管计划.完成循环"),
-        _nonnegative_int(value.get("执行次数"), "托管计划.执行次数"),
+        nonnegative_int(value.get("完成循环"), "托管计划.完成循环"),
+        nonnegative_int(value.get("执行次数"), "托管计划.执行次数"),
         status,
         str(value.get("最近错误") or "").strip(),
         str(value.get("最近提示") or "").strip(),
@@ -881,7 +887,7 @@ def _session_from_value(value: Mapping[str, object]) -> HostingSession:
 
 
 def _string_mapping(value: object, label: str) -> dict[str, str]:
-    raw = _mapping(value, label)
+    raw = require_mapping(value, label)
     result = {str(key): str(item or "").strip() for key, item in raw.items()}
     if any(not key or not item for key, item in result.items()):
         raise JsonDataError(f"{label }不能包含空键或空值")
@@ -898,7 +904,7 @@ def _strings(value: object, label: str) -> tuple[str, ...]:
 
 
 def _mode(value: object) -> str:
-    result = _text(value, "托管计划.同行类型")
+    result = nonempty_text(value, "托管计划.同行类型")
     if result not in {"personal", "team", "sect"}:
         raise HostingError("transaction_invalid")
     return result
@@ -913,7 +919,7 @@ def _utc(value: datetime | None) -> datetime:
 
 def _parse_time(value: object, label: str) -> datetime:
     try:
-        parsed = datetime.fromisoformat(_text(value, label))
+        parsed = datetime.fromisoformat(nonempty_text(value, label))
     except ValueError as exc:
         raise HostingError("transaction_invalid") from exc
     if parsed.tzinfo is None:

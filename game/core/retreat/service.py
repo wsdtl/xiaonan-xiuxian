@@ -15,8 +15,8 @@ from game.core.activity import (
     ActivityLifecycleService,
 )
 from game.core.activity_shared import (
-    parse_time as shared_parse_time,
-    participants as shared_participants,
+    parse_time,
+    participants,
 )
 from game.core.asset import AssetService, CultivationAcquisition
 from game.core.character import CharacterService
@@ -24,7 +24,7 @@ from game.core.companion import CompanionService
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping,
+    require_mapping,
     nonempty_text,
     nonnegative_int,
     positive_int,
@@ -42,7 +42,7 @@ from game.core.injury import PLAYER_KEY, InjuryService, companion_subject
 from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureService,
-    activation_from_payload as shared_payload_activation,
+    activation_from_payload,
     activation_payload,
 )
 from game.core.location import LocationService
@@ -1011,7 +1011,7 @@ def _injury_changes(values: tuple[str, ...]) -> list[dict[str, object]]:
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    return shared_payload_activation(value, "闭关结算", _mapping, _text)
+    return activation_from_payload(value, "闭关结算", _mapping, _text)
 
 
 def _insight_outcome(value: object) -> str:
@@ -1022,7 +1022,7 @@ def _insight_outcome(value: object) -> str:
 
 
 def _participants(owner: str, values: tuple[str, ...], maximum: int) -> tuple[str, ...]:
-    return shared_participants(owner, values, maximum, "闭关", _user_id)
+    return participants(owner, values, maximum, "闭关", _user_id)
 
 
 def _stable_seed(owner: str, request_id: str) -> int:
@@ -1039,11 +1039,11 @@ def _utc(value: datetime | None) -> datetime:
 
 
 def _parse_time(value: object, label: str) -> datetime:
-    return shared_parse_time(value, label, _text, RetreatStateError)
+    return parse_time(value, label, _text, RetreatStateError)
 
 
 def _mapping(value: object, label: str) -> Mapping[str, object]:
-    return mapping(value, label, error=RetreatStateError)
+    return require_mapping(value, label, error=RetreatStateError)
 
 
 def _sequence(

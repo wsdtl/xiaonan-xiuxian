@@ -5,7 +5,7 @@ from __future__ import annotations
 from launch.paths import public_url
 
 from ...command import GameCommand
-from . import reply, runtime as runtime
+from . import reply, runtime
 from .site import router
 from ...reply_composer import send_game_reply
 from typing import Any

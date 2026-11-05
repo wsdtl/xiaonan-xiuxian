@@ -26,7 +26,12 @@ from ...presentation import duration, span
 from ..roster import RosterEntry, compact_roster, roster_row
 
 
-def text(copy: RetreatCopy, section: str, key: str, values: Mapping[str, object] | None = None) -> str:
+def text(
+    copy: RetreatCopy,
+    section: str,
+    key: str,
+    values: Mapping[str, object] | None = None,
+) -> str:
     return copy.text[section][key].format_map(values or {})
 
 
@@ -35,7 +40,7 @@ def error(
 ) -> DocumentMessage:
     # 形状统一走 error_document（game/cmd/presentation.py），行为与原来一致。
     return error_document(
-        f"{text(copy, '错误', '标题')}: 闭关失败",
+        f"{text (copy ,'错误','标题')}: 闭关失败",
         "game.pin_doc",
         "",
         message,
@@ -52,8 +57,9 @@ def started(
 ) -> DocumentMessage:
     builder = (
         M.document()
-
-        .inline_section("闭关状态", M.status("进行中", tone="positive"), icon="game.seed")
+        .inline_section(
+            "闭关状态", M.status("进行中", tone="positive"), icon="game.seed"
+        )
         .section(value.location_name, icon="game.role")
         .row(
             *roster_row(
@@ -103,7 +109,6 @@ def progress(
         )
     builder = (
         M.document()
-
         .section(value.location_name, icon="game.seed")
         .row(
             (
@@ -123,27 +128,24 @@ def progress(
         )
         .field(text(copy, "进度", "累计感悟"), value.group_insight_count)
     )
-    builder = (
-        builder.line(
-            text(
-                copy,
-                "进度",
-                "剩余轮次",
-                {
-                    "完成": value.completed_rounds,
-                    "总轮次": value.maximum_rounds,
-                    "剩余": value.remaining_rounds,
-                },
-            )
+    builder = builder.line(
+        text(
+            copy,
+            "进度",
+            "剩余轮次",
+            {
+                "完成": value.completed_rounds,
+                "总轮次": value.maximum_rounds,
+                "剩余": value.remaining_rounds,
+            },
         )
-        .section(text(copy, "进度", "本人感悟"), icon="game.manual")
-    )
+    ).section(text(copy, "进度", "本人感悟"), icon="game.manual")
     if value.own_insights:
         for index, insight in enumerate(value.own_insights, start=1):
             builder.item(
                 index,
-                f"第{insight.round_number}轮 · "
-                f"{feature.cultivation_label(insight.content_id, insight.grade_id)}",
+                f"第{insight .round_number }轮 · "
+                f"{feature .cultivation_label (insight .content_id ,insight .grade_id )}",
             )
     else:
         builder.line(
@@ -207,20 +209,18 @@ def settlement_summary(
                 activation = user.treasure_activation
                 builder.field(
                     "灵宝",
-                    M.command(
-                        activation.name, f"查看 {activation.name}"
-                    )
-                    + M.text(f" · {activation.summary}"),
+                    M.command(activation.name, f"查看 {activation .name }")
+                    + M.text(f" · {activation .summary }"),
                 )
             for character in user.characters:
                 title = text(copy, "用户", "道侣" if character.companion else "人物")
                 level = (
                     str(character.level_after)
                     if character.level_before == character.level_after
-                    else f"{character.level_before} → {character.level_after}"
+                    else f"{character .level_before } → {character .level_after }"
                 )
                 section_title = (
-                    title if character_total <= 1 else f"{title} · {character.name}"
+                    title if character_total <= 1 else f"{title } · {character .name }"
                 )
                 builder.section(section_title, icon="game.role").row(
                     (
@@ -229,7 +229,7 @@ def settlement_summary(
                     ),
                     (
                         text(copy, "用户", "经验"),
-                        M.text(f"+{character.experience_gained}", tone="positive"),
+                        M.text(f"+{character .experience_gained }", tone="positive"),
                     ),
                 )
                 _resource_fields(
@@ -249,24 +249,22 @@ def settlement_summary(
                     builder.section(text(copy, "用户", "疗伤"), icon="game.blood_drop")
                     for name, before, after in character.injury_changes:
                         builder.line(
-                            M.command(name, f"查看 {name}"),
-                            M.text(f" {before}→{after}"),
+                            M.command(name, f"查看 {name }"),
+                            M.text(f" {before }→{after }"),
                         )
                 if character.injuries:
-                    builder.section(text(copy, "用户", "剩余伤势"), icon="game.blood_drop")
+                    builder.section(
+                        text(copy, "用户", "剩余伤势"), icon="game.blood_drop"
+                    )
                     for name, stacks in character.injuries:
                         builder.line(
-                            M.command(name, f"查看 {name}"),
-                            M.text(f" × {stacks}"),
+                            M.command(name, f"查看 {name }"),
+                            M.text(f" × {stacks }"),
                         )
                 if not character.companion and 1 < character_total <= 4:
-                    builder.field(
-                        text(copy, "用户", "功法"), len(user.insights)
-                    )
+                    builder.field(text(copy, "用户", "功法"), len(user.insights))
                 elif not character.companion and not insight_count:
-                    builder.field(
-                        text(copy, "用户", "功法"), text(copy, "用户", "无")
-                    )
+                    builder.field(text(copy, "用户", "功法"), text(copy, "用户", "无"))
         if insight_count:
             builder.section(text(copy, "总结", "感悟次数"), icon="game.manual")
             for user in value.users:
@@ -275,9 +273,9 @@ def settlement_summary(
                         insight.content_id, insight.grade_id
                     )
                     builder.line(
-                        f"第{insight.round_number}轮 "
-                        f"{text(copy, '用户', insight.outcome or '复悟')} ",
-                        M.command(name, f"查看|使用 {name}"),
+                        f"第{insight .round_number }轮 "
+                        f"{text (copy ,'用户',insight .outcome or '复悟')} ",
+                        M.command(name, f"查看|使用 {name }"),
                     )
     elif user_count <= 3:
         entries = []
@@ -289,23 +287,19 @@ def settlement_summary(
             level = (
                 str(main.level_after)
                 if main.level_before == main.level_after
-                else f"{main.level_before} → {main.level_after}"
+                else f"{main .level_before } → {main .level_after }"
             )
-            gained = sum(
-                character.experience_gained for character in user.characters
-            )
+            gained = sum(character.experience_gained for character in user.characters)
             companions = [
-                character.name
-                for character in user.characters
-                if character.companion
+                character.name for character in user.characters if character.companion
             ]
             entries.append(
                 RosterEntry(
                     name=main.name,
                     companion=companions[0] if companions else "",
                     detail=(
-                        f"{text(copy, '用户', '等级')} {level} · "
-                        f"{text(copy, '用户', '经验')} +{gained}",
+                        f"{text (copy ,'用户','等级')} {level } · "
+                        f"{text (copy ,'用户','经验')} +{gained }",
                     ),
                 )
             )
@@ -318,7 +312,7 @@ def settlement_summary(
     else:
         builder.field(
             text(copy, "总结", "总修为"),
-            M.text(f"+{experience_total}", tone="positive"),
+            M.text(f"+{experience_total }", tone="positive"),
         )
         builder.field(text(copy, "总结", "总感悟"), insight_count)
     return builder.build()
@@ -328,7 +322,7 @@ def _resource(value: float) -> str:
     return (
         str(int(value))
         if value.is_integer()
-        else f"{value:.3f}".rstrip("0").rstrip(".")
+        else f"{value :.3f}".rstrip("0").rstrip(".")
     )
 
 

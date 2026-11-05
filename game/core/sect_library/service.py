@@ -10,9 +10,9 @@ from game.core.asset import AssetService
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping,
-    mapping as _json_mapping,
-    nonempty_text as _rule_text,
+    require_mapping,
+    require_mapping,
+    nonempty_text,
     sequence,
 )
 from game.core.database import (
@@ -59,11 +59,11 @@ class SectLibraryService:
     def initialize(self) -> SectLibraryStatus:
         if self._initialized:
             raise RuntimeError("藏经阁核心已经初始化")
-        rule = _json_mapping(
+        rule = require_mapping(
             self._data.dataset("藏经阁借阅规则").get("藏经阁"), "宗门/藏经阁.json"
         )
-        source = _json_mapping(rule.get("来源"), "藏经阁.来源")
-        borrow = _json_mapping(rule.get("借阅"), "藏经阁.借阅")
+        source = require_mapping(rule.get("来源"), "藏经阁.来源")
+        borrow = require_mapping(rule.get("借阅"), "藏经阁.借阅")
         if source.get("类别") != "功法" or source.get("同编号处理") != "取最高品级":
             raise JsonDataError("藏经阁必须按功法编号聚合本宗最高品级")
         if borrow.get("所有权") != "不转移":
@@ -128,7 +128,7 @@ class SectLibraryService:
         """离开宗门时，返回仍然保留借阅的有效宗门编号（空串表示全清）。"""
 
         self._require_initialized()
-        user = _rule_text(game_user_id, "user_id")
+        user = nonempty_text(game_user_id, "user_id")
         member = await self._sect.membership(user)
         return member.sect_id if member is not None else ""
 
@@ -142,14 +142,14 @@ class SectLibraryService:
         """提交角色核心规划好的还原操作；没有操作就不写事务。"""
 
         self._require_initialized()
-        user = _rule_text(game_user_id, "user_id")
+        user = nonempty_text(game_user_id, "user_id")
         if not operations:
             return 0
         try:
             await self._database.commit(
                 TransactionCommand(
                     user,
-                    _rule_text(request_id, "request_id"),
+                    nonempty_text(request_id, "request_id"),
                     "清除宗门借阅",
                     tuple(operations),
                     {"宗门编号": "", "清除槽位数": cleared},
@@ -238,7 +238,7 @@ class SectLibraryService:
 
 
 def _mapping(value: object, label: str) -> Mapping[str, object]:
-    return mapping(value, label, error=SectLibraryError)
+    return require_mapping(value, label, error=SectLibraryError)
 
 
 def _invalidation_conditions(value: object) -> tuple[str, ...]:

@@ -21,15 +21,15 @@ from game.core.data import (
     ContractSet,
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
+    require_mapping,
     nonempty_text,
     nonnegative_int,
     positive_int,
-    positive_int as _positive_int,
-    sequence as _sequence,
+    positive_int,
+    sequence,
     speech,
     strict_text,
-    strict_text as _text,
+    strict_text,
 )
 from game.core.database import (
     DatabaseService,
@@ -43,7 +43,7 @@ from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureError,
     InnateTreasureService,
-    activation_from_payload as shared_payload_activation,
+    activation_from_payload,
     activation_payload,
     treasure_line,
 )
@@ -84,7 +84,7 @@ from .contracts import (
     FormationStatus,
     FormationUnavailableError,
 )
-from game.core.data import number as _number
+from game.core.data import number
 
 _CATEGORIES = ("兽宝", "灵矿", "灵植")
 # 品级名一律写全（规则：不许用短名，黄 要写 黄品）；编号映射见下一行，与 data/基础/定义/品级.json 对齐。
@@ -121,12 +121,12 @@ def _detection(
     value = raw.get("检测")
     if value is None:
         return None
-    detection = _mapping(value, f"阵法 {formation_id }.检测")
+    detection = require_mapping(value, f"阵法 {formation_id }.检测")
     return FormationDetection(
-        field=_text(detection.get("字段"), f"阵法 {formation_id }.检测.字段"),
-        relation=_text(detection.get("关系"), f"阵法 {formation_id }.检测.关系"),
+        field=strict_text(detection.get("字段"), f"阵法 {formation_id }.检测.字段"),
+        relation=strict_text(detection.get("关系"), f"阵法 {formation_id }.检测.关系"),
         coefficient=float(
-            _number(detection.get("系数"), f"阵法 {formation_id }.检测.系数")
+            number(detection.get("系数"), f"阵法 {formation_id }.检测.系数")
         ),
         difficulty=str(detection.get("难度") or ""),
         monitor=str(detection.get("监测") or ""),
@@ -177,29 +177,33 @@ class FormationService:
             if not ready:
                 raise RuntimeError(f"{label }必须先于阵法核心启动")
         self._rules = MappingProxyType(
-            dict(_mapping(self._data.dataset("阵法规则").get("炼制"), "阵法规则.炼制"))
+            dict(
+                require_mapping(
+                    self._data.dataset("阵法规则").get("炼制"), "阵法规则.炼制"
+                )
+            )
         )
         self._grade_rows = MappingProxyType(
             {
-                _text(_mapping(raw, "品级[]").get("名称"), "品级.名称"): _mapping(
-                    raw, "品级[]"
-                )
-                for raw in _sequence(
+                strict_text(
+                    require_mapping(raw, "品级[]").get("名称"), "品级.名称"
+                ): require_mapping(raw, "品级[]")
+                for raw in sequence(
                     self._data.dataset("基础定义").get("品级"), "基础/定义/品级.json"
                 )
             }
         )
         for grade_name, grade_row in self._grade_rows.items():
-            _positive_int(
+            positive_int(
                 grade_row.get("阵法材料当量"),
                 f"品级.{grade_name }.阵法材料当量",
             )
         self._fixed_grades = _texts(self._rules.get("固定品级"), "阵法规则.固定品级")
-        self._unbounded_grade = _text(
+        self._unbounded_grade = strict_text(
             self._rules.get("无上限品级"), "阵法规则.无上限品级"
         )
         self._fixed_costs = MappingProxyType(self._load_fixed_costs())
-        self._town_max_grade_name = _text(
+        self._town_max_grade_name = strict_text(
             self._rules.get("城镇最高品级"), "阵法规则.城镇最高品级"
         )
         contract = ContractSet.load(
@@ -209,20 +213,20 @@ class FormationService:
         raw_formations = {}
         for formation_id, raw in self._data.entities("阵法").items():
             contract.validate(raw, "阵法", f"阵法 {formation_id }")
-            raw_formations[formation_id] = _mapping(raw, f"阵法 {formation_id }")
+            raw_formations[formation_id] = require_mapping(raw, f"阵法 {formation_id }")
         self._raw_formations = MappingProxyType(raw_formations)
         self._cost_rules = CraftCostRules(self._data)
         for formation_id, raw in raw_formations.items():
-            baseline = _number(raw.get("基准当量"), f"阵法 {formation_id }.基准当量")
+            baseline = number(raw.get("基准当量"), f"阵法 {formation_id }.基准当量")
             if float(baseline) <= 0:
                 raise JsonDataError(f"阵法 {formation_id }.基准当量必须大于 0")
         self._formations = MappingProxyType(
             {
                 formation_id: FormationDefinition(
                     formation_id,
-                    _text(raw.get("名称"), f"阵法 {formation_id }.名称"),
+                    strict_text(raw.get("名称"), f"阵法 {formation_id }.名称"),
                     _texts(raw.get("宏观监测"), f"阵法 {formation_id }.宏观监测"),
-                    _text(raw.get("阵法核心"), f"阵法 {formation_id }.阵法核心"),
+                    strict_text(raw.get("阵法核心"), f"阵法 {formation_id }.阵法核心"),
                 )
                 for formation_id, raw in raw_formations.items()
             }
@@ -235,13 +239,13 @@ class FormationService:
         )
         if len(self._formation_by_name) != len(self._formations):
             raise JsonDataError("阵法名称不能重复")
-        paging = _mapping(
+        paging = require_mapping(
             self._data.dataset("阵法展示").get("阵法-分页"), "阵法展示.阵法-分页"
         )
-        self._page_limit = _positive_int(
-            _mapping(self._data.dataset("阵法规则").get("炼制"), "阵法规则.炼制").get(
-                "每页上限"
-            ),
+        self._page_limit = positive_int(
+            require_mapping(
+                self._data.dataset("阵法规则").get("炼制"), "阵法规则.炼制"
+            ).get("每页上限"),
             "阵法.每页上限",
         )
         if _texts(paging.get("品级顺序"), "阵法分页.品级顺序") != _GRADES:
@@ -278,15 +282,15 @@ class FormationService:
         """阵法的两条阵核矿按目标品级固定份数展开；辅材由玩家另行追加。"""
 
         self._require_initialized()
-        count = _positive_int(quantity, "炼阵数量")
+        count = positive_int(quantity, "炼阵数量")
         formation = self._resolve_formation(identifier)
-        raw = _mapping(
+        raw = require_mapping(
             self._raw_formations.get(formation.formation_id),
             f"阵法 {formation .formation_id }",
         )
         core_ids = tuple(
-            _text(value, f"阵法 {formation .formation_id }.阵核[]")
-            for value in _sequence(
+            strict_text(value, f"阵法 {formation .formation_id }.阵核[]")
+            for value in sequence(
                 raw.get("阵核"), f"阵法 {formation .formation_id }.阵核"
             )
         )
@@ -296,7 +300,7 @@ class FormationService:
         row = self._grade_rows.get(grade.name)
         if row is None:
             raise JsonDataError(f"阵法品级不存在：{grade .name }")
-        craft = int(_number(row.get("炼制倍率"), "品级.炼制倍率"))
+        craft = int(number(row.get("炼制倍率"), "品级.炼制倍率"))
         return tuple(
             MaterialRequirement("灵矿", core_id, craft * count, grade.grade_id)
             for core_id in core_ids
@@ -595,15 +599,15 @@ class FormationService:
         )
         if snapshot is None:
             return None
-        value = _mapping(snapshot.value, "待战阵法")
-        formation_id = _text(value.get("阵法编号"), "待战阵法.阵法编号")
+        value = require_mapping(snapshot.value, "待战阵法")
+        formation_id = strict_text(value.get("阵法编号"), "待战阵法.阵法编号")
         formation = self._resolve_formation(formation_id)
-        grade = self._asset.grade(_text(value.get("品级"), "待战阵法.品级"))
+        grade = self._asset.grade(strict_text(value.get("品级"), "待战阵法.品级"))
         materials = _stored_materials(value.get("投入"), grade.grade_id)
         treasure_id, modifiers = _stored_treasure_effect(value)
         return FormationPrepared(
             normalized,
-            _text(value.get("阵藏条目"), "待战阵法.阵藏条目"),
+            strict_text(value.get("阵藏条目"), "待战阵法.阵藏条目"),
             formation_id,
             formation.name,
             grade.grade_id,
@@ -683,12 +687,12 @@ class FormationService:
 
         grade_row = self._grade_rows[grade_name]
         unit = float(
-            _number(
+            number(
                 grade_row.get("阵法材料当量"),
                 f"品级.{grade_name }.阵法材料当量",
             )
         )
-        baseline = float(_number(raw.get("基准当量"), "阵法.基准当量"))
+        baseline = float(number(raw.get("基准当量"), "阵法.基准当量"))
         if baseline <= 0:
             raise JsonDataError("阵法.基准当量必须大于 0")
         fixed = self._fixed_costs[grade_name]
@@ -704,33 +708,33 @@ class FormationService:
         position: int,
     ) -> FormationBattleProfile:
         grade_row = self._grade_rows[grade_name]
-        ability = float(_number(grade_row.get("能力倍率"), "品级.能力倍率"))
-        base = _mapping(raw.get("基础"), "阵法.基础")
+        ability = float(number(grade_row.get("能力倍率"), "品级.能力倍率"))
+        base = require_mapping(raw.get("基础"), "阵法.基础")
         actual = {key: 0 for key in _CATEGORIES}
         if materials:
             for key in _CATEGORIES:
                 actual[key] = max(0, int(float(materials.get(key, 0))))
         multipliers = self._material_multipliers(raw, grade_name, actual)
         capacity = (
-            float(_number(base.get("承载"), "阵法.基础.承载"))
+            float(number(base.get("承载"), "阵法.基础.承载"))
             * ability
             * multipliers["灵矿"]
         )
         impact = (
-            float(_number(base.get("冲击"), "阵法.基础.冲击"))
+            float(number(base.get("冲击"), "阵法.基础.冲击"))
             * ability
             * multipliers["兽宝"]
         )
         nodes = max(
             1,
             int(
-                float(_number(base.get("节点"), "阵法.基础.节点"))
+                float(number(base.get("节点"), "阵法.基础.节点"))
                 * ability
                 * multipliers["灵植"]
             ),
         )
         transmission = (
-            float(_number(base.get("传导"), "阵法.基础.传导"))
+            float(number(base.get("传导"), "阵法.基础.传导"))
             * ability
             * multipliers["灵植"]
         )
@@ -752,15 +756,15 @@ class FormationService:
         """返回战斗核心执行阵法轮转所需的最小不可变契约。"""
 
         self._require_initialized()
-        rules = _mapping(self._rules.get("节点结算"), "阵法规则.节点结算")
-        targets = _mapping(rules.get("无敌方阵法"), "阵法规则.无敌方阵法")
+        rules = require_mapping(self._rules.get("节点结算"), "阵法规则.节点结算")
+        targets = require_mapping(rules.get("无敌方阵法"), "阵法规则.无敌方阵法")
         return FormationNodeRules(
             rules.get("敌方阵法优先") is True,
-            _text(targets.get("目标数量字段"), "阵法规则.目标数量字段"),
+            strict_text(targets.get("目标数量字段"), "阵法规则.目标数量字段"),
             _texts(targets.get("目标排序"), "阵法规则.目标排序"),
-            _text(rules.get("冲击分配"), "阵法规则.冲击分配"),
+            strict_text(rules.get("冲击分配"), "阵法规则.冲击分配"),
             rules.get("目标不重复") is True,
-            _positive_int(rules.get("最少目标数"), "阵法规则.最少目标数"),
+            positive_int(rules.get("最少目标数"), "阵法规则.最少目标数"),
         )
 
     def _assess_core(
@@ -776,13 +780,13 @@ class FormationService:
 
         grade_id = _GRADE_IDS[grade_name]
         grade_row = self._grade_rows[grade_name]
-        ability = float(_number(grade_row.get("能力倍率"), "品级.能力倍率"))
-        craft = int(_number(grade_row.get("炼制倍率"), "品级.炼制倍率"))
+        ability = float(number(grade_row.get("能力倍率"), "品级.能力倍率"))
+        craft = int(number(grade_row.get("炼制倍率"), "品级.炼制倍率"))
         fixed = self._fixed_costs[grade_name]
-        base = _mapping(raw.get("基础"), "阵法.基础")
+        base = require_mapping(raw.get("基础"), "阵法.基础")
         core_ids = tuple(
-            _text(value, "阵法.阵核[]")
-            for value in _sequence(raw.get("阵核"), "阵法.阵核")
+            strict_text(value, "阵法.阵核[]")
+            for value in sequence(raw.get("阵核"), "阵法.阵核")
         )
         if len(core_ids) != 2:
             raise FormationError("阵法阵核必须正好两条本地灵矿")
@@ -882,25 +886,25 @@ class FormationService:
         multipliers = self._material_multipliers(raw, grade_name, total)
 
         capacity = (
-            float(_number(base.get("承载"), "阵法.基础.承载"))
+            float(number(base.get("承载"), "阵法.基础.承载"))
             * ability
             * multipliers["灵矿"]
         )
         impact = (
-            float(_number(base.get("冲击"), "阵法.基础.冲击"))
+            float(number(base.get("冲击"), "阵法.基础.冲击"))
             * ability
             * multipliers["兽宝"]
         )
         nodes = max(
             1,
             int(
-                float(_number(base.get("节点"), "阵法.基础.节点"))
+                float(number(base.get("节点"), "阵法.基础.节点"))
                 * ability
                 * multipliers["灵植"]
             ),
         )
         transmission = (
-            float(_number(base.get("传导"), "阵法.基础.传导"))
+            float(number(base.get("传导"), "阵法.基础.传导"))
             * ability
             * multipliers["灵植"]
         )
@@ -1046,7 +1050,7 @@ class FormationService:
     def _load_fixed_costs(self) -> dict[str, Mapping[str, int]]:
         """黄品基准固定消耗；其余品级按 品级.炼制倍率 放大。"""
 
-        raw = _mapping(self._rules.get("固定消耗"), "阵法规则.固定消耗")
+        raw = require_mapping(self._rules.get("固定消耗"), "阵法规则.固定消耗")
         unknown = set(raw) - set(_CATEGORIES)
         if unknown:
             raise JsonDataError(f"阵法固定消耗 有未登记类别：{sorted (unknown )}")
@@ -1057,7 +1061,7 @@ class FormationService:
         result: dict[str, Mapping[str, int]] = {}
         for grade_name in _GRADES:
             craft = int(
-                _number(
+                number(
                     self._grade_rows[grade_name].get("炼制倍率"),
                     "品级.炼制倍率",
                 )
@@ -1071,21 +1075,25 @@ class FormationService:
     def _validate_static_rules(self) -> None:
         for formation_id, raw in self._raw_formations.items():
             if "阵核" in raw:
-                core_ids = _sequence(raw.get("阵核"), f"阵法 {formation_id }.阵核")
+                core_ids = sequence(raw.get("阵核"), f"阵法 {formation_id }.阵核")
                 if len(core_ids) != 2:
                     raise JsonDataError(f"阵法阵核必须正好两条：{formation_id }")
-                base = _mapping(raw.get("基础"), f"阵法 {formation_id }.基础")
+                base = require_mapping(raw.get("基础"), f"阵法 {formation_id }.基础")
                 for key in ("承载", "冲击", "节点", "传导"):
-                    _number(base.get(key), f"阵法 {formation_id }.基础.{key }")
-                detection = _mapping(raw.get("检测"), f"阵法 {formation_id }.检测")
+                    number(base.get(key), f"阵法 {formation_id }.基础.{key }")
+                detection = require_mapping(
+                    raw.get("检测"), f"阵法 {formation_id }.检测"
+                )
                 if (
-                    _text(detection.get("字段"), f"阵法 {formation_id }.检测.字段")
+                    strict_text(
+                        detection.get("字段"), f"阵法 {formation_id }.检测.字段"
+                    )
                     not in _DETECTION_FIELDS
                 ):
                     raise JsonDataError(
                         f"阵法检测字段不是战斗真实字段：{formation_id }"
                     )
-                description_rule = _mapping(
+                description_rule = require_mapping(
                     self._rules.get("说明规则"), "阵法规则.说明规则"
                 )
                 separator = str(description_rule.get("分隔") or "")
@@ -1093,27 +1101,29 @@ class FormationService:
                     raise JsonDataError("说明规则.分隔不能为空")
                 paragraphs = str(raw.get("说明") or "").split(separator)
                 if len(paragraphs) != int(
-                    _number(description_rule.get("段数"), "说明规则.段数")
+                    number(description_rule.get("段数"), "说明规则.段数")
                 ):
                     raise JsonDataError(f"阵法说明必须正好两段：{formation_id }")
-                for token in _sequence(
+                for token in sequence(
                     description_rule.get("首段关键词"), "说明规则.首段关键词"
                 ):
-                    if _text(token, "说明规则.首段关键词[]") not in paragraphs[0]:
+                    if strict_text(token, "说明规则.首段关键词[]") not in paragraphs[0]:
                         raise JsonDataError(
                             f"阵法说明首段缺少「{token }」：{formation_id }"
                         )
-                for token in _sequence(
+                for token in sequence(
                     description_rule.get("次段关键词"), "说明规则.次段关键词"
                 ):
-                    if _text(token, "说明规则.次段关键词[]") not in paragraphs[1]:
+                    if strict_text(token, "说明规则.次段关键词[]") not in paragraphs[1]:
                         raise JsonDataError(
                             f"阵法说明次段缺少「{token }」：{formation_id }"
                         )
                 continue
             grades = tuple(
-                _text(_mapping(item, "阵法.品级[]").get("品级"), "阵法.品级")
-                for item in _sequence(raw.get("品级"), f"阵法 {formation_id }.品级")
+                strict_text(
+                    require_mapping(item, "阵法.品级[]").get("品级"), "阵法.品级"
+                )
+                for item in sequence(raw.get("品级"), f"阵法 {formation_id }.品级")
             )
             if grades != _GRADES:
                 raise JsonDataError(f"阵法五品不完整或顺序错误：{formation_id }")
@@ -1141,7 +1151,9 @@ class FormationService:
             )
             actual = {
                 key: _payload_positive_int(value, f"炼阵事务.投入.{key }")
-                for key, value in _mapping(payload.get("投入"), "炼阵事务.投入").items()
+                for key, value in require_mapping(
+                    payload.get("投入"), "炼阵事务.投入"
+                ).items()
             }
             materials = _payload_materials(payload.get("材料"), self._asset, self._data)
             reserve_key = _payload_text(payload.get("阵藏条目"), "炼阵事务.阵藏条目")
@@ -1154,7 +1166,7 @@ class FormationService:
             activation = _payload_activation(payload.get("先天灵宝"))
             modifiers = {
                 str(key): _payload_text(value, f"炼阵事务.灵宝效果.{key }")
-                for key, value in _mapping(
+                for key, value in require_mapping(
                     payload.get("灵宝效果"), "炼阵事务.灵宝效果"
                 ).items()
             }
@@ -1290,7 +1302,7 @@ def _material_payload(value: FormationMaterial) -> dict[str, object]:
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    return shared_payload_activation(value, "炼阵事务", _mapping, _payload_text)
+    return activation_from_payload(value, "炼阵事务", require_mapping, _payload_text)
 
 
 def _stored_treasure_effect(
@@ -1303,7 +1315,9 @@ def _stored_treasure_effect(
                 _payload_text(key, "阵法灵宝效果.字段"),
                 _payload_text(raw, f"阵法灵宝效果.{key }"),
             )
-            for key, raw in _mapping(value.get("灵宝效果"), "阵法灵宝效果").items()
+            for key, raw in require_mapping(
+                value.get("灵宝效果"), "阵法灵宝效果"
+            ).items()
         )
     )
     if bool(treasure_id) != bool(modifiers):
@@ -1315,15 +1329,15 @@ def _payload_materials(
     value: object, asset: AssetService, data: JsonDataService
 ) -> tuple[FormationMaterial, ...]:
     result: list[FormationMaterial] = []
-    for raw in _sequence(value, "炼阵事务.材料"):
-        row = _mapping(raw, "炼阵事务.材料[]")
+    for raw in sequence(value, "炼阵事务.材料"):
+        row = require_mapping(raw, "炼阵事务.材料[]")
         item_id = _payload_text(row.get("编号"), "炼阵事务.材料.编号")
         grade = asset.grade(_payload_text(row.get("品级"), "炼阵事务.材料.品级"))
         result.append(
             FormationMaterial(
                 _payload_text(row.get("类别"), "炼阵事务.材料.类别"),
                 item_id,
-                _text(
+                strict_text(
                     data.entity("基础物品", item_id).get("名称"),
                     f"物品 {item_id }.名称",
                 ),
@@ -1338,7 +1352,7 @@ def _payload_materials(
 def _stored_materials(value: object, grade_id: str) -> tuple[tuple[str, str], ...]:
     if grade_id != "05":
         return ()
-    raw = _mapping(value, "待战阵法.投入")
+    raw = require_mapping(value, "待战阵法.投入")
     if set(raw) != set(_CATEGORIES):
         raise FormationError("圣品待战阵法投入不完整")
     return tuple(
@@ -1388,7 +1402,7 @@ def _formation_grade_name(grade_id: str) -> str:
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(item, label) for item in _sequence(value, label))
+    return tuple(strict_text(item, label) for item in sequence(value, label))
 
 
 def _request_text(value: object, label: str) -> str:

@@ -9,11 +9,11 @@ from game.core.asset import AssetService, InventoryAdjustment
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
-    number as _number,
-    positive_int as _positive_int,
-    sequence as _sequence,
-    strict_text as _text,
+    require_mapping,
+    number,
+    positive_int,
+    sequence,
+    strict_text,
 )
 
 from .contracts import (
@@ -47,13 +47,13 @@ class PromotionService:
             raise RuntimeError("JSON 数据微服务必须先于升阶核心启动")
         if not self._asset.status().initialized:
             raise RuntimeError("玩家资产核心必须先于升阶核心启动")
-        rules = _mapping(
+        rules = require_mapping(
             self._data.dataset("基础物品升阶规则").get("升阶"),
             "基础物品升阶规则",
         )
         self._allowed_categories = tuple(
-            _text(raw, "基础物品升阶规则.允许类别[]")
-            for raw in _sequence(rules.get("允许类别"), "基础物品升阶规则.允许类别")
+            strict_text(raw, "基础物品升阶规则.允许类别[]")
+            for raw in sequence(rules.get("允许类别"), "基础物品升阶规则.允许类别")
         )
         if not self._allowed_categories or len(set(self._allowed_categories)) != len(
             self._allowed_categories
@@ -63,19 +63,19 @@ class PromotionService:
             if category not in {"灵植", "灵矿", "兽宝"}:
                 raise JsonDataError(f"升阶只允许基础材料类别：{category }")
         max_grade = self._asset.grade(
-            _text(rules.get("目标品级上限"), "基础物品升阶规则.目标品级上限")
+            strict_text(rules.get("目标品级上限"), "基础物品升阶规则.目标品级上限")
         )
         self._max_grade_id = max_grade.grade_id
         allow_jump = rules.get("允许跳级")
         if not isinstance(allow_jump, bool):
             raise JsonDataError("基础物品升阶规则.允许跳级必须是布尔值")
         self._allow_jump = allow_jump
-        every = _mapping(rules.get("消耗"), "基础物品升阶规则.消耗").get("每件")
-        self._every = _positive_int(every, "基础物品升阶规则.消耗.每件")
-        self._batch_limit = _positive_int(
+        every = require_mapping(rules.get("消耗"), "基础物品升阶规则.消耗").get("每件")
+        self._every = positive_int(every, "基础物品升阶规则.消耗.每件")
+        self._batch_limit = positive_int(
             rules.get("批量上限"), "基础物品升阶规则.批量上限"
         )
-        self._line_limit = _positive_int(
+        self._line_limit = positive_int(
             rules.get("方案行数上限"), "基础物品升阶规则.方案行数上限"
         )
         self._validate_no_arbitrage()
@@ -103,7 +103,7 @@ class PromotionService:
         return face * self._every
 
     def _item(self, item_id: str) -> tuple[Mapping[str, object], str]:
-        normalized = _text(item_id, "升阶物品编号")
+        normalized = strict_text(item_id, "升阶物品编号")
         try:
             value = self._data.entity("基础物品", normalized)
         except JsonDataError as exc:
@@ -130,7 +130,7 @@ class PromotionService:
         return source, target
 
     def _quantity(self, quantity: int) -> int:
-        value = _positive_int(quantity, "升阶数量")
+        value = positive_int(quantity, "升阶数量")
         if value > self._batch_limit:
             raise PromotionError(f"一次最多升阶{self ._batch_limit }件")
         return value
@@ -175,7 +175,7 @@ class PromotionService:
         stone_plan = await self._asset.plan_spirit_stone_change(game_user_id, -total)
         line = UpgradeLine(
             item_id,
-            _text(value.get("名称"), "升阶物品名称"),
+            strict_text(value.get("名称"), "升阶物品名称"),
             source.grade_id,
             source.name,
             target.grade_id,
@@ -209,7 +209,7 @@ class PromotionService:
         limit = (
             self._line_limit
             if line_limit is None
-            else _positive_int(line_limit, "方案行数")
+            else positive_int(line_limit, "方案行数")
         )
         snapshot = await self._asset.snapshot(game_user_id)
         available: dict[tuple[str, str], int] = {}
@@ -273,7 +273,7 @@ class PromotionService:
                 lines.append(
                     UpgradeLine(
                         item_id,
-                        _text(item_value.get("名称"), "升阶物品名称"),
+                        strict_text(item_value.get("名称"), "升阶物品名称"),
                         source.grade_id,
                         source.name,
                         target.grade_id,
@@ -310,10 +310,10 @@ class PromotionService:
         )
 
     def _requirement(self, raw: MaterialRequirement) -> MaterialRequirement:
-        category = _text(raw.category, "材料要求.类别")
+        category = strict_text(raw.category, "材料要求.类别")
         if category not in self._allowed_categories:
             raise PromotionError(f"该类别不能升阶：{category }")
-        quantity = _positive_int(raw.quantity, "材料要求.数量")
+        quantity = positive_int(raw.quantity, "材料要求.数量")
         minimum = self._asset.grade(raw.minimum_grade_id)
         if raw.item_id:
             value, actual = self._item(raw.item_id)
@@ -330,7 +330,7 @@ class PromotionService:
             record = self._data.entity_record("基础物品", item_id)
             if record.number_category not in self._allowed_categories:
                 continue
-            reference = _number(value.get("参考价"), f"{item_id }.参考价")
+            reference = number(value.get("参考价"), f"{item_id }.参考价")
             if reference <= 0:
                 raise JsonDataError(f"基础物品参考价必须为正：{item_id }")
             base = Decimal(str(reference))

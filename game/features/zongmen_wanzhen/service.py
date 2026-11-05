@@ -13,8 +13,8 @@ from game.core.character import CharacterService
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    nonempty_text as _text,
-    positive_int as _positive_int,
+    nonempty_text,
+    positive_int,
 )
 from game.core.innate_treasure import (
     InnateTreasureError,
@@ -86,15 +86,17 @@ class WanzhenFeature:
         )
         storing = require_mapping(rule.get("存入"), "万珍殿.存入")
         distribution = require_mapping(rule.get("发放"), "万珍殿.发放")
-        store_guard = _text(storing.get("状态守卫"), "万珍殿.存入.状态守卫")
-        grant_guard = _text(distribution.get("状态守卫"), "万珍殿.发放.状态守卫")
+        store_guard = nonempty_text(storing.get("状态守卫"), "万珍殿.存入.状态守卫")
+        grant_guard = nonempty_text(
+            distribution.get("状态守卫"), "万珍殿.发放.状态守卫"
+        )
         if store_guard != grant_guard:
             raise JsonDataError("万珍殿存入和发放必须使用同一状态守卫")
             # 存入只收五类成品，声明写在数据里（`成品类别` 与 `存入.允许类别` 必须一致）。
         if list(storing.get("允许类别") or ()) != list(rule.get("成品类别") or ()):
             raise JsonDataError("万珍殿存入允许类别必须与成品类别一致")
         self._guard_rule = store_guard
-        self._page_limit = _positive_int(rule.get("每页上限"), "万珍殿.每页上限")
+        self._page_limit = positive_int(rule.get("每页上限"), "万珍殿.每页上限")
         raw_categories = self._data.dataset("万珍殿分类").get("分类")
         if not isinstance(raw_categories, Sequence) or isinstance(
             raw_categories, (str, bytes)
@@ -289,7 +291,7 @@ class WanzhenFeature:
         allowed = ("全部", *(name for name, _sub in self._categories))
         if normalized not in allowed:
             raise WanzhenFeatureError(f"万珍殿不支持分类：{normalized or '<空>'}")
-        page_number = _positive_int(page, "万珍殿页码", WanzhenFeatureError)
+        page_number = positive_int(page, "万珍殿页码", WanzhenFeatureError)
         try:
             vault = await self._assets.wanzhen(game_user_id)
         except SectAssetError as exc:

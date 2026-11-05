@@ -11,8 +11,8 @@ from itertools import pairwise
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
-    positive_int as _positive_int,
+    require_mapping,
+    positive_int,
 )
 
 from .contracts import (
@@ -75,8 +75,10 @@ class JourneyPlanner:
         self._location_name_by_xy = location_name_by_xy
         self._road_edges = _road_edges(roads)
 
-        rules = _mapping(_single(data, "行路规则", "行程"), "行路规则.行程")
-        display = _mapping(_single(data, "行路页面文案", "行程"), "行路页面文案.行程")
+        rules = require_mapping(_single(data, "行路规则", "行程"), "行路规则.行程")
+        display = require_mapping(
+            _single(data, "行路页面文案", "行程"), "行路页面文案.行程"
+        )
         self._moves, self._diagonal_multiplier = _coordinate_rules(rules)
         self._allow_off_road, self._road_overrides_terrain = _network_rules(rules)
         self._horizontal_weight, self._ascent_weight, self._descent_weight = (
@@ -93,7 +95,9 @@ class JourneyPlanner:
 
         self._direction_words = _direction_words(display, self._moves)
         self._road_words = _road_words(display, self._road_multipliers)
-        self._terrain_words = _mapping(display.get("地形措辞"), "行路页面文案.地形措辞")
+        self._terrain_words = require_mapping(
+            display.get("地形措辞"), "行路页面文案.地形措辞"
+        )
         _required_texts(self._terrain_words, "行路页面文案.地形措辞", ("起行", "转入"))
         self._ascent_words = _threshold_words(
             display.get("爬升措辞"), "累计爬升上限", "行路页面文案.爬升措辞"
@@ -102,10 +106,12 @@ class JourneyPlanner:
             display.get("海拔措辞"), "最高海拔上限", "行路页面文案.海拔措辞"
         )
         self._realms, self._realm_names = _realm_narratives(data, display)
-        self._narrative = _mapping(display.get("叙事"), "行路页面文案.叙事")
+        self._narrative = require_mapping(display.get("叙事"), "行路页面文案.叙事")
         self._narrative_order = tuple(
             str(value or "").strip()
-            for value in _sequence(self._narrative.get("顺序"), "行路页面文案.叙事.顺序")
+            for value in _sequence(
+                self._narrative.get("顺序"), "行路页面文案.叙事.顺序"
+            )
         )
         expected_narrative_order = {
             "起程",
@@ -121,12 +127,12 @@ class JourneyPlanner:
             or set(self._narrative_order) != expected_narrative_order
         ):
             raise JsonDataError("行路页面文案.叙事.顺序必须完整且唯一地定义七段叙事")
-        limits = _mapping(display.get("展示限制"), "行路页面文案.展示限制")
-        self._passage_limit = _positive_int(limits.get("最多通行段"), "最多通行段")
-        self._via_limit = _positive_int(limits.get("最多经由地点"), "最多经由地点")
-        distance = _mapping(display.get("距离"), "行路页面文案.距离")
-        self._meters_per_li = _positive_int(distance.get("每里米数"), "每里米数")
-        self._li_rounding = _positive_int(distance.get("约数步长"), "约数步长")
+        limits = require_mapping(display.get("展示限制"), "行路页面文案.展示限制")
+        self._passage_limit = positive_int(limits.get("最多通行段"), "最多通行段")
+        self._via_limit = positive_int(limits.get("最多经由地点"), "最多经由地点")
+        distance = require_mapping(display.get("距离"), "行路页面文案.距离")
+        self._meters_per_li = positive_int(distance.get("每里米数"), "每里米数")
+        self._li_rounding = positive_int(distance.get("约数步长"), "约数步长")
         _validate_metric_definitions(data)
         _required_texts(
             self._narrative,
@@ -235,7 +241,7 @@ class JourneyPlanner:
                     (*next_cost, neighbor[0], neighbor[1], next_last_road),
                 )
         if goal_state is None:
-            raise JsonDataError(f"地图规则下不存在可达行程：{start} -> {goal}")
+            raise JsonDataError(f"地图规则下不存在可达行程：{start } -> {goal }")
         route: list[XY] = [goal_state[0]]
         state = goal_state
         while state != start_state:
@@ -389,7 +395,11 @@ class JourneyPlanner:
         rounded_li = _round_to_step(li, self._li_rounding)
         template = "总览高地" if metrics.maximum_altitude_m > 0 else "总览低地"
         sections["总览"] = str(self._narrative[template]).format_map(
-            {"里程": rounded_li, "最高海拔": metrics.maximum_altitude_m, "海拔措辞": altitude_word},
+            {
+                "里程": rounded_li,
+                "最高海拔": metrics.maximum_altitude_m,
+                "海拔措辞": altitude_word,
+            },
         )
         return tuple(
             sections[section] for section in self._narrative_order if sections[section]
@@ -411,24 +421,24 @@ class JourneyPlanner:
         zone_name, terrain = self._terrain_by_xy[xy]
         if zone_name:
             return zone_name
-        return f"{self._region_by_xy[xy]}·{terrain}（{xy[0]}, {xy[1]}）"
+        return f"{self ._region_by_xy [xy ]}·{terrain }（{xy [0 ]}, {xy [1 ]}）"
 
     def _altitude(self, xy: XY) -> int:
         return self._surface[xy[1] - self._bounds[2]][xy[0] - self._bounds[0]]
 
     def _validate_route_sort(self, rules: Mapping[str, object]) -> None:
-        automatic = _mapping(rules.get("自动选路"), "行路规则.自动选路")
+        automatic = require_mapping(rules.get("自动选路"), "行路规则.自动选路")
         rows = _sequence(automatic.get("排序"), "行路规则.自动选路.排序")
         actual = tuple(
             (
-                str(_mapping(row, "自动选路.排序").get("指标") or "").strip(),
-                str(_mapping(row, "自动选路.排序").get("顺序") or "").strip(),
+                str(require_mapping(row, "自动选路.排序").get("指标") or "").strip(),
+                str(require_mapping(row, "自动选路.排序").get("顺序") or "").strip(),
             )
             for row in rows
         )
         expected = (("折算路程", "升序"), ("道路段数", "升序"), ("水平距离", "升序"))
         if actual != expected:
-            raise JsonDataError(f"自动选路排序必须是：{expected}")
+            raise JsonDataError(f"自动选路排序必须是：{expected }")
 
     def _validate_multiplier_coverage(self, roads: tuple[MapRoad, ...]) -> None:
         road_types = {road.road_type for road in roads}
@@ -442,24 +452,24 @@ class JourneyPlanner:
 def _single(data: JsonDataService, dataset: str, file_id: str) -> object:
     value = data.dataset(dataset).get(file_id)
     if value is None:
-        raise JsonDataError(f"{dataset}缺少{file_id}.json")
+        raise JsonDataError(f"{dataset }缺少{file_id }.json")
     return value
 
 
 def _sequence(value: object, label: str) -> Sequence[object]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是列表")
+        raise JsonDataError(f"{label }必须是列表")
     return value
 
 
 def _positive_number(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-        raise JsonDataError(f"{label}必须是正数")
+        raise JsonDataError(f"{label }必须是正数")
     return float(value)
 
 
 def _coordinate_rules(rules: Mapping[str, object]) -> tuple[tuple[XY, ...], float]:
-    values = _mapping(rules.get("坐标规则"), "行路规则.坐标规则")
+    values = require_mapping(rules.get("坐标规则"), "行路规则.坐标规则")
     moves = tuple(
         (int(row[0]), int(row[1]))
         for row in _sequence(values.get("允许相邻步"), "允许相邻步")
@@ -475,7 +485,7 @@ def _coordinate_rules(rules: Mapping[str, object]) -> tuple[tuple[XY, ...], floa
 
 
 def _network_rules(rules: Mapping[str, object]) -> tuple[bool, bool]:
-    values = _mapping(rules.get("路网规则"), "行路规则.路网规则")
+    values = require_mapping(rules.get("路网规则"), "行路规则.路网规则")
     if values.get("默认双向") is not True or values.get("道路边类型唯一") is not True:
         raise JsonDataError("当前行路核心要求道路默认双向且道路边类型唯一")
     allow_off_road = values.get("允许非道路通行")
@@ -488,7 +498,7 @@ def _network_rules(rules: Mapping[str, object]) -> tuple[bool, bool]:
 
 
 def _distance_rules(rules: Mapping[str, object]) -> tuple[float, float, float]:
-    values = _mapping(rules.get("路程折算"), "行路规则.路程折算")
+    values = require_mapping(rules.get("路程折算"), "行路规则.路程折算")
     if values.get("取整") != "四舍五入":
         raise JsonDataError("当前行路核心只接受折算路程四舍五入")
     return (
@@ -501,11 +511,11 @@ def _distance_rules(rules: Mapping[str, object]) -> tuple[float, float, float]:
 def _multipliers(value: object, key: str, label: str) -> dict[str, float]:
     result: dict[str, float] = {}
     for index, raw in enumerate(_sequence(value, label)):
-        row = _mapping(raw, f"{label}[{index}]")
+        row = require_mapping(raw, f"{label }[{index }]")
         name = str(row.get(key) or "").strip()
         if not name or name in result:
-            raise JsonDataError(f"{label}的{key}不能为空或重复")
-        result[name] = _positive_number(row.get("倍率"), f"{label}.{name}.倍率")
+            raise JsonDataError(f"{label }的{key }不能为空或重复")
+        result[name] = _positive_number(row.get("倍率"), f"{label }.{name }.倍率")
     return result
 
 
@@ -514,7 +524,7 @@ def _direction_words(
 ) -> dict[XY, str]:
     result: dict[XY, str] = {}
     for raw in _sequence(display.get("方向措辞"), "行路页面文案.方向措辞"):
-        row = _mapping(raw, "方向措辞")
+        row = require_mapping(raw, "方向措辞")
         direction = row.get("方向")
         if (
             not isinstance(direction, Sequence)
@@ -541,9 +551,9 @@ def _road_words(
 ) -> dict[str, Mapping[str, object]]:
     result: dict[str, Mapping[str, object]] = {}
     for raw in _sequence(display.get("道路措辞"), "行路页面文案.道路措辞"):
-        row = _mapping(raw, "道路措辞")
+        row = require_mapping(raw, "道路措辞")
         road = str(row.get("道路") or "").strip()
-        _required_texts(row, f"道路措辞.{road}", ("起行", "转入"))
+        _required_texts(row, f"道路措辞.{road }", ("起行", "转入"))
         if not road or road in result:
             raise JsonDataError("道路措辞的道路不能为空或重复")
         result[road] = row
@@ -557,21 +567,21 @@ def _threshold_words(
 ) -> tuple[tuple[int | None, str], ...]:
     result: list[tuple[int | None, str]] = []
     for raw in _sequence(value, label):
-        row = _mapping(raw, label)
+        row = require_mapping(raw, label)
         threshold = row.get(threshold_key)
         if threshold is not None and (
             isinstance(threshold, bool) or not isinstance(threshold, int)
         ):
-            raise JsonDataError(f"{label}.{threshold_key}必须是整数或null")
+            raise JsonDataError(f"{label }.{threshold_key }必须是整数或null")
         text = str(row.get("措辞") or "").strip()
         if not text:
-            raise JsonDataError(f"{label}.措辞不能为空")
+            raise JsonDataError(f"{label }.措辞不能为空")
         result.append((threshold, text))
     if not result or result[-1][0] is not None:
-        raise JsonDataError(f"{label}最后一档必须用null兜底")
+        raise JsonDataError(f"{label }最后一档必须用null兜底")
     finite = [threshold for threshold, _ in result if threshold is not None]
     if finite != sorted(finite) or len(finite) != len(set(finite)):
-        raise JsonDataError(f"{label}阈值必须严格升序")
+        raise JsonDataError(f"{label }阈值必须严格升序")
     return tuple(result)
 
 
@@ -582,11 +592,11 @@ def _realm_narratives(
     result: dict[str, _RealmNarrative] = {}
     names: dict[str, str] = {}
     for raw in _sequence(display.get("境界行路"), "行路页面文案.境界行路"):
-        row = _mapping(raw, "境界行路")
+        row = require_mapping(raw, "境界行路")
         realm_id = str(row.get("境界") or "").strip()
-        _required_texts(row, f"境界行路.{realm_id}", ("方式", "起程", "途中", "抵达"))
+        _required_texts(row, f"境界行路.{realm_id }", ("方式", "起程", "途中", "抵达"))
         if realm_id in result:
-            raise JsonDataError(f"境界行路重复：{realm_id}")
+            raise JsonDataError(f"境界行路重复：{realm_id }")
         narrative = _RealmNarrative(
             realm_id,
             str(row["方式"]),
@@ -617,7 +627,7 @@ def _validate_metric_definitions(data: JsonDataService) -> None:
             str(row.get("单位") or "").strip(),
         )
         for raw in _sequence(rows, "行程指标")
-        for row in (_mapping(raw, "行程指标"),)
+        for row in (require_mapping(raw, "行程指标"),)
     )
     if actual != _METRIC_DEFINITIONS:
         raise JsonDataError("行程指标的名称、单位和顺序必须与公开契约一致")
@@ -632,7 +642,7 @@ def _required_texts(
         if not isinstance(values.get(field), str) or not str(values[field]).strip()
     )
     if missing:
-        raise JsonDataError(f"{label}缺少非空文本：{'、'.join(missing)}")
+        raise JsonDataError(f"{label }缺少非空文本：{'、'.join (missing )}")
 
 
 def _road_edges(roads: tuple[MapRoad, ...]) -> dict[tuple[XY, XY], str]:
@@ -643,7 +653,7 @@ def _road_edges(roads: tuple[MapRoad, ...]) -> dict[tuple[XY, XY], str]:
             previous = result.get(key)
             if previous is not None and previous != road.road_type:
                 raise JsonDataError(
-                    f"同一坐标边存在不同道路类型：{key} -> {previous}、{road.road_type}"
+                    f"同一坐标边存在不同道路类型：{key } -> {previous }、{road .road_type }"
                 )
             result[key] = road.road_type
     return result
@@ -678,7 +688,7 @@ def _threshold_text(rows: tuple[tuple[int | None, str], ...], value: int) -> str
 def _location_label(location: LocationView) -> str:
     if location.location_name:
         return location.location_name
-    return f"{location.region}·{location.terrain}（{location.xy[0]}, {location.xy[1]}）"
+    return f"{location .region }·{location .terrain }（{location .xy [0 ]}, {location .xy [1 ]}）"
 
 
 __all__ = ["JourneyPlanner"]

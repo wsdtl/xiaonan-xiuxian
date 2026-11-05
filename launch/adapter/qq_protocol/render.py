@@ -9,7 +9,7 @@ from message.renderers.markdown import render_markdown, render_rich_markdown
 from message.renderers.plain_text import render_rich_text
 from message.schema import CommandLink
 
-from . import payload as qq_payload
+from . import payload
 from .keyboard import validate_keyboard
 
 MAX_BUTTONS = 25
@@ -25,9 +25,9 @@ def render_qq_message(value: object) -> object:
         keyboard = (
             _keyboard(message.document.actions) if message.document.actions else None
         )
-        return qq_payload.markdown(content, keyboard=keyboard)
+        return payload.markdown(content, keyboard=keyboard)
     if isinstance(message, ImageMessage):
-        return qq_payload.image(
+        return payload.image(
             message.image, content=render_rich_text(message.caption) or " "
         )
     return value
@@ -48,12 +48,12 @@ def _command_link(
     encoded = quote(command.command, safe="")
     submit = "true" if command.submit else "false"
     reply = "true" if command.reply else "false"
-    return f"[{label}](mqqapi://aio/inlinecmd?command={encoded}&enter={submit}&reply={reply})"
+    return f"[{label }](mqqapi://aio/inlinecmd?command={encoded }&enter={submit }&reply={reply })"
 
 
 def _keyboard(actions: tuple[Action, ...]) -> dict:
     if len(actions) > MAX_BUTTONS:
-        raise ValueError(f"QQ keyboard 最多支持 {MAX_BUTTONS} 个按钮")
+        raise ValueError(f"QQ keyboard 最多支持 {MAX_BUTTONS } 个按钮")
     buttons = [_button(action) for action in actions]
     rows = [
         {"buttons": buttons[start : start + MAX_BUTTONS_PER_ROW]}

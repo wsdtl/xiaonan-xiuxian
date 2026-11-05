@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping,
+    require_mapping,
     nonempty_text,
     positive_int,
     sequence,
@@ -154,13 +154,13 @@ class AssetService:
         )
         if state is None:
             return ()
-        equipped = str(mapping(state, "weapon/main").get("装备") or "")
-        instances = mapping(
-            mapping(state, "weapon/main").get("实例") or {}, "weapon/main.实例"
+        equipped = str(require_mapping(state, "weapon/main").get("装备") or "")
+        instances = require_mapping(
+            require_mapping(state, "weapon/main").get("实例") or {}, "weapon/main.实例"
         )
         result: list[AssetEntry] = []
         for uid, raw in instances.items():
-            value = mapping(raw, f"weapon/main.实例.{uid }")
+            value = require_mapping(raw, f"weapon/main.实例.{uid }")
             result.append(
                 AssetEntry(
                     category="武器",
@@ -1379,7 +1379,7 @@ def _cultivation_state_key(category: str, content_id: str, grade_id: str) -> str
 
 
 def _mapping(value: object, label: str) -> Mapping[str, object]:
-    return mapping(value, label, error=AssetStateError)
+    return require_mapping(value, label, error=AssetStateError)
 
 
 def _sequence(

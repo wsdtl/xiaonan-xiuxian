@@ -1,34 +1,34 @@
 """先天灵宝核心微服务公共入口。"""
 
 from .contracts import (
-    InnateTreasure as InnateTreasure,
+    InnateTreasure,
 )
 from .contracts import (
-    InnateTreasureActivation as InnateTreasureActivation,
+    InnateTreasureActivation,
 )
 from .contracts import (
-    InnateTreasureCollection as InnateTreasureCollection,
+    InnateTreasureCollection,
 )
 from .contracts import (
-    InnateTreasureConflictError as InnateTreasureConflictError,
+    InnateTreasureConflictError,
 )
 from .contracts import (
-    InnateTreasureEffect as InnateTreasureEffect,
+    InnateTreasureEffect,
 )
 from .contracts import (
-    InnateTreasureError as InnateTreasureError,
+    InnateTreasureError,
 )
 from .contracts import (
-    InnateTreasureMutationPlan as InnateTreasureMutationPlan,
+    InnateTreasureMutationPlan,
 )
 from .contracts import (
-    InnateTreasureStatus as InnateTreasureStatus,
+    InnateTreasureStatus,
 )
-from .presentation import activation_from_payload as activation_from_payload
-from .presentation import activation_payload as activation_payload
-from .presentation import effect_text as effect_text
-from .presentation import treasure_line as treasure_line
-from .service import InnateTreasureService as InnateTreasureService
+from .presentation import activation_from_payload
+from .presentation import activation_payload
+from .presentation import effect_text
+from .presentation import treasure_line
+from .service import InnateTreasureService
 
 __all__ = [
     "InnateTreasure",

@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
+import dataclasses
 from dataclasses import dataclass
-from dataclasses import field as dataclass_field
+from dataclasses import dataclass
 from typing import Any
 
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -52,9 +53,11 @@ class BattleReportCatalog:
     #: 属性定义（`属性.json`）。战报的 `属性摘要` 只列「与基准不同」的属性，
     #: 而基准是每个属性自己的事（加成类 100、减免类 0），所以要把定义一起带进来，
     #: 不能把「不等于 0」写死。
-    attributes: Mapping[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
+    attributes: Mapping[str, Mapping[str, Any]] = dataclasses.field(
+        default_factory=dict
+    )
     #: 记录事实名单的缓存（见 `recorded_facts`）：它每条事件都要查一次。
-    _record_cache: frozenset[str] | None = dataclass_field(
+    _record_cache: frozenset[str] | None = dataclasses.field(
         default=None, init=False, repr=False, compare=False
     )
     #: 派生量缓存（见 `_derived`）：`标准化` / `展示` 下的名单与定义都是**只读** `raw`
@@ -62,7 +65,7 @@ class BattleReportCatalog:
     #: 实测 `内部明细` 取 4707 次、`伤害事实` 取 4001 次，每次都从原始配置重算一遍
     #: frozenset。与 `recorded_facts` 同一手法：算一次就存住。
     #: 缓存里只放**不可变值**（frozenset / tuple / `raw` 自己的子对象）。
-    _derived_cache: dict[str, Any] = dataclass_field(
+    _derived_cache: dict[str, Any] = dataclasses.field(
         default_factory=dict, init=False, repr=False, compare=False
     )
 
@@ -177,7 +180,7 @@ class BattleReportCatalog:
                     "color": definition["颜色"],
                     "tone": definition["色调"],
                     "priority": int(definition["优先级"]),
-            "measure": str(definition["计量"]),
+                    "measure": str(definition["计量"]),
                 }
                 for value in _sequence(self.normalization, "分类")
                 for definition in (_mapping_value(value, "标准化.分类"),)
@@ -190,8 +193,7 @@ class BattleReportCatalog:
         text = _mapping(interface, "文案")
         return {
             "text": {
-                field: str(text[source])
-                for field, source in _UI_TEXT_FIELDS.items()
+                field: str(text[source]) for field, source in _UI_TEXT_FIELDS.items()
             },
             "modes": _options(interface, "模式"),
             "filters": [
@@ -238,9 +240,11 @@ class BattleReportCatalog:
             "compact_facts",
             lambda: {
                 str(kind): tuple(
-                    (str(entry),)
-                    if isinstance(entry, str)
-                    else tuple(str(name) for name in entry)
+                    (
+                        (str(entry),)
+                        if isinstance(entry, str)
+                        else tuple(str(name) for name in entry)
+                    )
                     for entry in entries
                 )
                 for kind, entries in _mapping(self.normalization, "紧凑事实")[
@@ -319,7 +323,9 @@ class BattleReportCatalog:
         （`检查战报展示`）按这份名单核实际载荷，多一个少一个都红。
         """
 
-        return self._derived("event_fields", lambda: _strings(self.protocol, "事件字段"))
+        return self._derived(
+            "event_fields", lambda: _strings(self.protocol, "事件字段")
+        )
 
     @property
     def fact_fields(self) -> frozenset[str]:
@@ -345,9 +351,7 @@ class BattleReportCatalog:
 
     def settlement_kinds(self, category: str) -> frozenset[str]:
         values = _mapping(self.normalization, "结算事件")
-        return frozenset(
-            str(value) for value in _sequence(values, str(category))
-        )
+        return frozenset(str(value) for value in _sequence(values, str(category)))
 
     @property
     def view_modes(self) -> list[dict[str, Any]]:
@@ -369,8 +373,8 @@ class BattleReportCatalog:
         }
 
     def normalized_category(self, kind: str) -> str:
-        mapping = _mapping(self.normalization, "类型分类")
-        return str(mapping.get(kind) or self.normalization["默认分类"])
+        require_mapping = _mapping(self.normalization, "类型分类")
+        return str(require_mapping.get(kind) or self.normalization["默认分类"])
 
     def event_metadata(self, kind: str) -> tuple[str, Mapping[str, Any], bool, str]:
         """返回事件转写所需的静态元数据。
@@ -389,7 +393,10 @@ class BattleReportCatalog:
                         if definition["id"] == category
                     ),
                     str(event_kind) in self.system_kinds,
-                    str(_mapping(self.normalization, "类型名称").get(event_kind) or event_kind),
+                    str(
+                        _mapping(self.normalization, "类型名称").get(event_kind)
+                        or event_kind
+                    ),
                 )
                 for event_kind, category in _mapping(
                     self.normalization, "类型分类"
@@ -412,7 +419,7 @@ class BattleReportCatalog:
         for value in self.category_definitions:
             if value["id"] == category_id:
                 return value
-        raise KeyError(f"战报配置没有分类：{category_id}")
+        raise KeyError(f"战报配置没有分类：{category_id }")
 
     def kind_label(self, kind: str) -> str:
         return str(_mapping(self.normalization, "类型名称").get(kind) or kind)
@@ -470,8 +477,10 @@ class BattleReportCatalog:
             raise ValueError("战报至少需要一种参战者颜色")
         for color in (*self.participant_colors, str(self.system["color"])):
             if not _COLOR.fullmatch(color):
-                raise ValueError(f"战报颜色不合法：{color}")
-        category_ids = [str(value.get("id") or "") for value in self.category_definitions]
+                raise ValueError(f"战报颜色不合法：{color }")
+        category_ids = [
+            str(value.get("id") or "") for value in self.category_definitions
+        ]
         if len(category_ids) != len(set(category_ids)) or not all(category_ids):
             raise ValueError("战报标准分类标识不能为空或重复")
         default_category = str(self.normalization["默认分类"])
@@ -490,17 +499,17 @@ class BattleReportCatalog:
             raise ValueError("战报结算事件类别不完整")
         for key in required_settlements:
             if not _strings(settlement, key):
-                raise ValueError(f"战报结算事件不能为空：{key}")
+                raise ValueError(f"战报结算事件不能为空：{key }")
         for resource_id in ("health", "spirit", "soul", "shield"):
             definition = _mapping(self.resources, resource_id)
             if not str(definition.get("label") or "").strip():
-                raise ValueError(f"战报资源缺少名称：{resource_id}")
+                raise ValueError(f"战报资源缺少名称：{resource_id }")
             if not _COLOR.fullmatch(str(definition.get("color") or "")):
-                raise ValueError(f"战报资源颜色不合法：{resource_id}")
+                raise ValueError(f"战报资源颜色不合法：{resource_id }")
         ui = _mapping(self.presentation, "界面")
         for key in ("文案", "模式", "快照", "默认模式", "默认筛选", "默认快照"):
             if key not in ui:
-                raise ValueError(f"战报界面配置缺少：{key}")
+                raise ValueError(f"战报界面配置缺少：{key }")
         missing_text = set(_UI_TEXT_FIELDS.values()) - set(_mapping(ui, "文案"))
         if missing_text:
             raise ValueError("战报界面文案不完整：" + "、".join(sorted(missing_text)))
@@ -518,12 +527,16 @@ class BattleReportCatalog:
             # 声明的类型必须是真事件，也不能声明「本来就不会出现在简要模式」的类型：
             # 两种写错都只会安静地不生效，等于没有声明。
             if kind not in known_kinds:
-                raise ValueError(f"战报紧凑事实声明了未知事件类型：{kind}")
+                raise ValueError(f"战报紧凑事实声明了未知事件类型：{kind }")
             if kind in hidden:
-                raise ValueError(f"战报紧凑事实声明了被隐藏的事件类型：{kind}")
+                raise ValueError(f"战报紧凑事实声明了被隐藏的事件类型：{kind }")
             for entry in entries:
-                if not entry or len(entry) > 2 or not all(name.strip() for name in entry):
-                    raise ValueError(f"战报紧凑事实条目不合法：{kind}")
+                if (
+                    not entry
+                    or len(entry) > 2
+                    or not all(name.strip() for name in entry)
+                ):
+                    raise ValueError(f"战报紧凑事实条目不合法：{kind }")
         self._validate_records()
 
     def _validate_records(self) -> None:
@@ -533,7 +546,9 @@ class BattleReportCatalog:
         dropped = self.dropped_facts
         both = recorded & dropped
         if both:
-            raise ValueError("战报记录事实同时写在保留与丢弃里：" + "、".join(sorted(both)))
+            raise ValueError(
+                "战报记录事实同时写在保留与丢弃里：" + "、".join(sorted(both))
+            )
         if not recorded:
             raise ValueError("战报记录事实的保留名单不能为空")
         shown = self.internal_details - dropped
@@ -548,7 +563,8 @@ class BattleReportCatalog:
         missing = must_record - recorded
         if missing:
             raise ValueError(
-                "战报要显示的事实没在记录名单里（会渲染成空）：" + "、".join(sorted(missing))
+                "战报要显示的事实没在记录名单里（会渲染成空）："
+                + "、".join(sorted(missing))
             )
         if not self.event_fields or not self.fact_fields:
             raise ValueError(
@@ -600,14 +616,14 @@ def _mapping(value: Mapping[str, Any], key: str) -> Mapping[str, Any]:
 
 def _mapping_value(value: Any, path: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
-        raise TypeError(f"战报配置必须是对象：{path}")
+        raise TypeError(f"战报配置必须是对象：{path }")
     return value
 
 
 def _sequence(value: Mapping[str, Any], key: str) -> Sequence[Any]:
     result = value.get(key)
     if not isinstance(result, list | tuple):
-        raise TypeError(f"战报配置必须是数组：{key}")
+        raise TypeError(f"战报配置必须是数组：{key }")
     return result
 
 
@@ -618,7 +634,7 @@ def _strings(value: Mapping[str, Any], key: str) -> frozenset[str]:
 def _strings_in_order(value: Mapping[str, Any], key: str) -> tuple[str, ...]:
     result = tuple(str(item) for item in _sequence(value, key))
     if any(not item.strip() for item in result):
-        raise ValueError(f"战报配置不能包含空值：{key}")
+        raise ValueError(f"战报配置不能包含空值：{key }")
     return result
 
 
@@ -629,8 +645,8 @@ def _options(value: Mapping[str, Any], key: str) -> list[dict[str, str]]:
         option_id = str(option.get("标识") or "").strip()
         label = str(option.get("名称") or "").strip()
         if not option_id or not label:
-            raise ValueError(f"战报选项缺少标识或名称：{key}")
+            raise ValueError(f"战报选项缺少标识或名称：{key }")
         result.append({"id": option_id, "label": label})
     if len({value["id"] for value in result}) != len(result):
-        raise ValueError(f"战报选项标识重复：{key}")
+        raise ValueError(f"战报选项标识重复：{key }")
     return result

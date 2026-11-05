@@ -41,7 +41,10 @@ class JsonDataService:
             pool_count=loaded.pool_count if loaded is not None else 0,
         )
 
-    def initialize(self, expand: Callable[[str, Mapping[str, Any]], Any] | Literal[False] | None=None) -> JsonDataStatus:
+    def initialize(
+        self,
+        expand: Callable[[str, Mapping[str, Any]], Any] | Literal[False] | None = None,
+    ) -> JsonDataStatus:
         """构建本进程唯一快照；数据更新必须通过重启服务生效。
 
         `expand` 是**装载期后处理钩子**：逐段落改写实体索引，发生在快照冻结之前。构筑模板
@@ -83,7 +86,7 @@ class JsonDataService:
             raise JsonDataError(f"未知实体类别：{section_name or '<空>'}")
         value = values.get(entity_id)
         if value is None:
-            raise JsonDataError(f"实体不存在：{section_name} {entity_id or '<空>'}")
+            raise JsonDataError(f"实体不存在：{section_name } {entity_id or '<空>'}")
         return value
 
     def entities(self, section: str) -> Mapping[str, Mapping[str, Any]]:
@@ -106,7 +109,7 @@ class JsonDataService:
             raise JsonDataError(f"未知实体类别：{section_name or '<空>'}")
         record = records.get(entity_id)
         if record is None:
-            raise JsonDataError(f"实体不存在：{section_name} {entity_id or '<空>'}")
+            raise JsonDataError(f"实体不存在：{section_name } {entity_id or '<空>'}")
         return record
 
     def numbered_entities(self) -> tuple[JsonEntity, ...]:
@@ -180,7 +183,7 @@ class JsonDataService:
         document = loaded.catalog.content_file(str(file_id))
         pool = loaded.pool_definitions.get(document.file_id)
         if pool is None:
-            raise JsonDataError(f"内容文件不是资源池：{document.relative_path}")
+            raise JsonDataError(f"内容文件不是资源池：{document .relative_path }")
         return pool.section
 
     def pool_fields(

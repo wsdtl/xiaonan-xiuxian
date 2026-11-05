@@ -4,6 +4,7 @@
 不隔离的话：① 并行分片会同时写仓库里的 database/game.db，互相踩；
 ② 测试状态会落在真实存档上。所以每个 pytest 进程各用一份临时数据库。
 """
+
 from __future__ import annotations
 
 import os
@@ -13,11 +14,11 @@ from pathlib import Path
 
 import pytest
 
-import game.config as game_config_module
+import game.config
 from game import app
 from game.core.combat import expand_build_section
 from game.core.data import JsonDataService
-from launch.config import config as framework_config
+from launch.config import config
 from launch.log import FILE_FORMAT, local_logger_id, logger
 
 _TEMP_ROOT = Path(__file__).resolve().parents[1] / "_输出" / "临时"
@@ -39,8 +40,8 @@ def _redirect_file_logs() -> None:
     except ValueError:
         pass
     logger.add(
-        root / f"runserver-{os.getpid()}.log",
-        level=framework_config.log.level,
+        root / f"runserver-{os .getpid ()}.log",
+        level=config.log.level,
         format=FILE_FORMAT,
         encoding="utf-8",
         colorize=False,
@@ -62,7 +63,7 @@ def _isolated_database(tmp_path_factory):
     """
 
     root = tmp_path_factory.mktemp("game-db")
-    original = game_config_module.game_config
+    original = game.config.game_config
     isolated = replace(
         original,
         database=replace(original.database, path=root / "game.db"),
@@ -70,11 +71,12 @@ def _isolated_database(tmp_path_factory):
     )
     # 两处引用都要换：组合根用 app 自己的名字，路径函数按需从 game.config 读。
     # 只改一处时，战报/事务回执仍会写进真实的 database/runtime_log.db。
-    game_config_module.game_config = isolated
+    game.config.game_config = isolated
     app.game_config = isolated
     yield
-    game_config_module.game_config = original
+    game.config.game_config = original
     app.game_config = original
+
 
 @pytest.fixture
 def services():
@@ -102,7 +104,7 @@ def save_copy(tmp_path_factory):
 
     source = Path(__file__).resolve().parents[1] / "database" / "game.db"
     if not source.is_file():
-        pytest.skip(f"没有存档快照：{source}")
+        pytest.skip(f"没有存档快照：{source }")
     target = tmp_path_factory.mktemp("save-copy") / "game.db"
     shutil.copy2(source, target)
     return target

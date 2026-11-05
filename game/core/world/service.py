@@ -6,7 +6,7 @@ from collections import deque
 from collections.abc import Mapping, Sequence
 from itertools import pairwise
 
-from game.core.data import JsonDataError, JsonDataService, positive_int as _positive_int
+from game.core.data import JsonDataError, JsonDataService, positive_int
 
 from .contracts import (
     JourneyPlan,
@@ -25,8 +25,20 @@ from .contracts import (
 from .journey import JourneyPlanner
 
 _LOCATION_FIELDS = frozenset(
-    {"坐标", "说明", "可用功能", "功能配置", "设施", "单次遭遇敌人倍率", "刷新区间", "敌人等级区间",
-     "修士阶级区间", "灵兽阶级区间", "修士数量区间", "灵兽数量区间"}
+    {
+        "坐标",
+        "说明",
+        "可用功能",
+        "功能配置",
+        "设施",
+        "单次遭遇敌人倍率",
+        "刷新区间",
+        "敌人等级区间",
+        "修士阶级区间",
+        "灵兽阶级区间",
+        "修士数量区间",
+        "灵兽数量区间",
+    }
 )
 _REGION_FIELDS = frozenset({"类别", "坐标带", "说明"})
 _TERRAIN_ZONE_FIELDS = frozenset({"名称", "地形", "坐标带"})
@@ -69,7 +81,9 @@ class WorldService:
 
         worlds = self._data.entities("世界")
         if len(worlds) != 1:
-            raise JsonDataError(f"当前世界地图必须且只能定义一个世界：{tuple(worlds)}")
+            raise JsonDataError(
+                f"当前世界地图必须且只能定义一个世界：{tuple (worlds )}"
+            )
         world_name, world = next(iter(worlds.items()))
         self._locations = self._data.entities("地点")
         self._regions = self._data.entities("区域")
@@ -79,7 +93,7 @@ class WorldService:
             raise JsonDataError("地势数据必须是对象")
         self._surface = _surface_grid(terrain.get("地表高度"))
         self._bounds = _xy_bounds(terrain.get("坐标边界"))
-        cell_size_meters = _positive_int(
+        cell_size_meters = positive_int(
             terrain.get("水平每格米数"),
             "地势.水平每格米数",
         )
@@ -96,7 +110,7 @@ class WorldService:
         )
         if altitude_range != surface_range:
             raise JsonDataError(
-                f"地势.海拔范围与地表高度不一致：{altitude_range} != {surface_range}"
+                f"地势.海拔范围与地表高度不一致：{altitude_range } != {surface_range }"
             )
 
         self._load_region_domains()
@@ -116,9 +130,7 @@ class WorldService:
             self._feature_contents,
             self._feature_requirements,
             self._feature_config_functions,
-        ) = _feature_definitions(
-            definitions
-        )
+        ) = _feature_definitions(definitions)
         for location_key, raw in self._locations.items():
             _validate_location_data(
                 raw,
@@ -169,9 +181,9 @@ class WorldService:
     def _index_locations(self) -> None:
         """把每个地点登记进区域表与坐标表，顺带查坐标重复与区域不一致。"""
         for location_name, raw in self._locations.items():
-            xy = _xy(raw.get("坐标"), f"地点 {location_name}.坐标")
+            xy = _xy(raw.get("坐标"), f"地点 {location_name }.坐标")
             if xy in self._locations_by_xy:
-                raise JsonDataError(f"地点坐标重复：{xy}")
+                raise JsonDataError(f"地点坐标重复：{xy }")
             directory_region = self._data.entity_record(
                 "地点", location_name
             ).directory_owner
@@ -179,25 +191,26 @@ class WorldService:
             #: 特殊地点（`世界/内容/地点/特殊地点/`）没有目录区域，按坐标定区域。
             if directory_region and directory_region != coordinate_region:
                 raise JsonDataError(
-                    f"地点 {location_name} 的目录区域与坐标区域不一致："
-                    f"{directory_region} != {coordinate_region}"
+                    f"地点 {location_name } 的目录区域与坐标区域不一致："
+                    f"{directory_region } != {coordinate_region }"
                 )
-            self._location_regions[location_name] = directory_region or coordinate_region
+            self._location_regions[location_name] = (
+                directory_region or coordinate_region
+            )
             self._locations_by_xy[xy] = (location_name, raw)
-
 
     def _require_location_contents(self) -> None:
         """查每个地点的地形池与可用功能是否都登记齐全。"""
         for location_name, raw in self._locations.items():
-            xy = _xy(raw.get("坐标"), f"地点 {location_name}.坐标")
+            xy = _xy(raw.get("坐标"), f"地点 {location_name }.坐标")
             terrain_name = self._terrain_at(xy)
-            self._require_pool(f"灵植-{terrain_name}", "基础物品")
-            self._require_pool(f"灵矿-{terrain_name}", "基础物品")
+            self._require_pool(f"灵植-{terrain_name }", "基础物品")
+            self._require_pool(f"灵矿-{terrain_name }", "基础物品")
             for function in _strings(raw.get("可用功能")):
                 sections = self._feature_contents.get(function)
                 if sections is None:
                     raise JsonDataError(
-                        f"地点 {location_name} 使用未登记功能：{function}"
+                        f"地点 {location_name } 使用未登记功能：{function }"
                     )
                 for section in sections:
                     if section == "商店":
@@ -210,7 +223,6 @@ class WorldService:
                         self._companion_locations.add(location_name)
                     else:
                         self._require_location_pool(location_name, section)
-
 
     @property
     def altitude_unit(self) -> str:
@@ -250,15 +262,15 @@ class WorldService:
         ]
         if len(owners) != 1:
             raise JsonDataError(
-                f"地点专属功能 {name} 必须且只能有一个地点：{tuple(owners)}"
+                f"地点专属功能 {name } 必须且只能有一个地点：{tuple (owners )}"
             )
         raw = self._locations[owners[0]]
         configs = raw.get("功能配置")
         if not isinstance(configs, Mapping):
-            raise JsonDataError(f"地点 {owners[0]} 缺少功能配置：{name}")
+            raise JsonDataError(f"地点 {owners [0 ]} 缺少功能配置：{name }")
         config = configs.get(name)
         if not isinstance(config, Mapping):
-            raise JsonDataError(f"地点 {owners[0]}.功能配置.{name} 必须是对象")
+            raise JsonDataError(f"地点 {owners [0 ]}.功能配置.{name } 必须是对象")
         return config
 
     def facility_count(self) -> int:
@@ -274,8 +286,8 @@ class WorldService:
             location_key = location_name
             raw = self._locations.get(location_key)
             if raw is None:
-                raise JsonDataError(f"地点不存在：{location_name}")
-            xy = _xy(raw.get("坐标"), f"地点 {location_name}.坐标")
+                raise JsonDataError(f"地点不存在：{location_name }")
+            xy = _xy(raw.get("坐标"), f"地点 {location_name }.坐标")
             region = self._location_regions[location_key]
         else:
             xy = _validate_xy(query.xy, self._bounds)
@@ -300,10 +312,10 @@ class WorldService:
             (config or {}).get("可采集", True) is not False
             for config in (raw.get("功能配置") or {}).values()
         )
-        plant_pool = (f"灵植-{terrain}",) if gatherable else ()
-        mineral_pool = (f"灵矿-{terrain}",) if gatherable else ()
+        plant_pool = (f"灵植-{terrain }",) if gatherable else ()
+        mineral_pool = (f"灵矿-{terrain }",) if gatherable else ()
         companion_pool = (
-            (f"{location_key}道侣",)
+            (f"{location_key }道侣",)
             if location_key
             and "道侣" in content_sections
             and location_key in self._companion_locations
@@ -395,7 +407,7 @@ class WorldService:
     def _map_locations(self) -> tuple[MapLocation, ...]:
         locations: list[MapLocation] = []
         for location_name, raw in self._locations.items():
-            xy = _xy(raw.get("坐标"), f"地点 {location_name}.坐标")
+            xy = _xy(raw.get("坐标"), f"地点 {location_name }.坐标")
             region = self._location_regions[location_name]
             locations.append(
                 MapLocation(
@@ -420,31 +432,35 @@ class WorldService:
             raise JsonDataError("世界必须引用至少一种道路")
         unknown = set(road_types) - set(road_documents)
         if unknown:
-            raise JsonDataError(f"世界引用不存在的道路：{'、'.join(sorted(unknown))}")
+            raise JsonDataError(
+                f"世界引用不存在的道路：{'、'.join (sorted (unknown ))}"
+            )
         roads: list[MapRoad] = []
         for road_type in road_types:
             values = road_documents[road_type]
             if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
-                raise JsonDataError(f"道路文件必须是字典列表：{road_type}")
+                raise JsonDataError(f"道路文件必须是字典列表：{road_type }")
             for index, raw in enumerate(values):
                 if not isinstance(raw, Mapping):
-                    raise JsonDataError(f"道路必须是对象：{road_type}[{index}]")
+                    raise JsonDataError(f"道路必须是对象：{road_type }[{index }]")
                 start = str(raw.get("起点") or "").strip()
                 end = str(raw.get("终点") or "").strip()
                 if start not in self._locations or end not in self._locations:
                     raise JsonDataError(
-                        f"道路端点不存在：{road_type}[{index}] {start or '<空>'} -> {end or '<空>'}"
+                        f"道路端点不存在：{road_type }[{index }] {start or '<空>'} -> {end or '<空>'}"
                     )
                 coordinates = _coordinates(
                     raw.get("途经坐标"),
-                    f"道路 {road_type}[{index}].途经坐标",
+                    f"道路 {road_type }[{index }].途经坐标",
                     self._bounds,
                 )
-                start_xy = _xy(self._locations[start].get("坐标"), f"地点 {start}.坐标")
-                end_xy = _xy(self._locations[end].get("坐标"), f"地点 {end}.坐标")
+                start_xy = _xy(
+                    self._locations[start].get("坐标"), f"地点 {start }.坐标"
+                )
+                end_xy = _xy(self._locations[end].get("坐标"), f"地点 {end }.坐标")
                 if coordinates[0] != start_xy or coordinates[-1] != end_xy:
                     raise JsonDataError(
-                        f"道路坐标端点与地点不一致：{road_type}[{index}] {start} -> {end}"
+                        f"道路坐标端点与地点不一致：{road_type }[{index }] {start } -> {end }"
                     )
                 crossed_locations = {
                     self._locations_by_xy[xy][0]
@@ -453,8 +469,8 @@ class WorldService:
                 }
                 if crossed_locations:
                     raise JsonDataError(
-                        f"道路中段穿过非端点地点：{road_type}[{index}] "
-                        f"{start} -> {end} -> {'、'.join(sorted(crossed_locations))}"
+                        f"道路中段穿过非端点地点：{road_type }[{index }] "
+                        f"{start } -> {end } -> {'、'.join (sorted (crossed_locations ))}"
                     )
                 roads.append(
                     MapRoad(
@@ -477,14 +493,14 @@ class WorldService:
         try:
             self._data.pool_members((file_id,), section)
         except JsonDataError as exc:
-            raise JsonDataError(f"派生资源池无效：{file_id} -> {section}") from exc
+            raise JsonDataError(f"派生资源池无效：{file_id } -> {section }") from exc
 
     def _require_location_pool(self, location_name: str, section: str) -> None:
-        file_id = f"{location_name}{section}"
+        file_id = f"{location_name }{section }"
         try:
             members = self._data.pool_members((file_id,), section)
         except JsonDataError as exc:
-            raise JsonDataError(f"派生资源池无效：{file_id} -> {section}") from exc
+            raise JsonDataError(f"派生资源池无效：{file_id } -> {section }") from exc
         misplaced = tuple(
             member
             for member in members
@@ -493,23 +509,23 @@ class WorldService:
         )
         if misplaced:
             raise JsonDataError(
-                f"地点资源池不在对应目录：{file_id} -> {'、'.join(misplaced)}"
+                f"地点资源池不在对应目录：{file_id } -> {'、'.join (misplaced )}"
             )
 
     def _require_location_shop(self, location_name: str) -> None:
-        file_id = f"{location_name}商店"
+        file_id = f"{location_name }商店"
         shop = self._data.entities("地点商店").get(file_id)
         if shop is None:
-            raise JsonDataError(f"交易地点缺少同目录商店：{location_name}")
+            raise JsonDataError(f"交易地点缺少同目录商店：{location_name }")
         owner = self._data.entity_record("地点商店", file_id).directory_owner
         if owner != location_name:
-            raise JsonDataError(f"地点商店不在对应目录：{file_id} -> {owner}")
+            raise JsonDataError(f"地点商店不在对应目录：{file_id } -> {owner }")
 
     def _region_at(self, xy: tuple[int, int]) -> str:
         try:
             return self._region_by_xy[xy]
         except KeyError as exc:
-            raise JsonDataError(f"xy 不属于任何区域：{xy}") from exc
+            raise JsonDataError(f"xy 不属于任何区域：{xy }") from exc
 
     def _altitude(self, xy: tuple[int, int]) -> int:
         x, y = xy
@@ -531,7 +547,7 @@ class WorldService:
         try:
             return self._terrain_by_xy[xy][1]
         except KeyError as exc:
-            raise JsonDataError(f"xy 不属于任何地形分区：{xy}") from exc
+            raise JsonDataError(f"xy 不属于任何地形分区：{xy }") from exc
 
     def _load_region_domains(self) -> None:
         self._region_cells = {}
@@ -540,21 +556,21 @@ class WorldService:
             unknown = set(raw) - _REGION_FIELDS
             if unknown:
                 raise JsonDataError(
-                    f"区域 {region_name} 存在未声明字段：{'、'.join(sorted(unknown))}"
+                    f"区域 {region_name } 存在未声明字段：{'、'.join (sorted (unknown ))}"
                 )
             category = raw.get("类别")
             description = raw.get("说明")
             if not isinstance(category, str) or not category.strip():
-                raise JsonDataError(f"区域 {region_name}.类别必须是非空字符串")
+                raise JsonDataError(f"区域 {region_name }.类别必须是非空字符串")
             if not isinstance(description, str) or not description.strip():
-                raise JsonDataError(f"区域 {region_name}.说明必须是非空字符串")
+                raise JsonDataError(f"区域 {region_name }.说明必须是非空字符串")
             cells = _coordinate_domain(
                 raw.get("坐标带"),
-                f"区域 {region_name}.坐标带",
+                f"区域 {region_name }.坐标带",
                 self._bounds,
             )
             if not _connected(cells):
-                raise JsonDataError(f"区域坐标域必须连通：{region_name}")
+                raise JsonDataError(f"区域坐标域必须连通：{region_name }")
             self._region_cells[region_name] = cells
             _register_cells(self._region_by_xy, cells, region_name, "区域")
         _require_full_coverage(self._region_by_xy, self._bounds, "区域")
@@ -567,30 +583,30 @@ class WorldService:
         self._terrain_by_xy = {}
         for index, raw in enumerate(values):
             if not isinstance(raw, Mapping):
-                raise JsonDataError(f"地形分区[{index}]必须是对象")
+                raise JsonDataError(f"地形分区[{index }]必须是对象")
             unknown = set(raw) - _TERRAIN_ZONE_FIELDS
             if unknown:
                 raise JsonDataError(
-                    f"地形分区[{index}]存在未声明字段：{'、'.join(sorted(unknown))}"
+                    f"地形分区[{index }]存在未声明字段：{'、'.join (sorted (unknown ))}"
                 )
             name = str(raw.get("名称") or "").strip()
             terrain = str(raw.get("地形") or "").strip()
             if not name or not terrain or name in self._terrain_zones:
                 raise JsonDataError(
-                    f"地形分区[{index}]名称、地形不能为空且名称不能重复"
+                    f"地形分区[{index }]名称、地形不能为空且名称不能重复"
                 )
             cells = _coordinate_domain(
                 raw.get("坐标带"),
-                f"地形分区 {name}.坐标带",
+                f"地形分区 {name }.坐标带",
                 self._bounds,
             )
             if not _connected(cells):
-                raise JsonDataError(f"地形分区坐标域必须连通：{name}")
+                raise JsonDataError(f"地形分区坐标域必须连通：{name }")
             self._terrain_zones[name] = (terrain, cells)
             for xy in cells:
                 if xy in self._terrain_by_xy:
                     previous = self._terrain_by_xy[xy][0]
-                    raise JsonDataError(f"地形分区重叠：{xy} -> {previous}、{name}")
+                    raise JsonDataError(f"地形分区重叠：{xy } -> {previous }、{name }")
                 self._terrain_by_xy[xy] = (name, terrain)
         _require_full_coverage(self._terrain_by_xy, self._bounds, "地形分区")
 
@@ -622,16 +638,16 @@ def _range_bounds(
     label: str,
 ) -> tuple[tuple[int, int], tuple[int, int]]:
     if not isinstance(value, Mapping):
-        raise JsonDataError(f"{label}必须是对象")
+        raise JsonDataError(f"{label }必须是对象")
     return (
-        _axis_range(value.get("x轴"), f"{label}.x轴"),
-        _axis_range(value.get("y轴"), f"{label}.y轴"),
+        _axis_range(value.get("x轴"), f"{label }.x轴"),
+        _axis_range(value.get("y轴"), f"{label }.y轴"),
     )
 
 
 def _axis_range(value: object, label: str) -> tuple[int, int]:
     if not _ordered_pair(value):
-        raise JsonDataError(f"{label}必须是两个顺序整数")
+        raise JsonDataError(f"{label }必须是两个顺序整数")
     return (value[0], value[1])
 
 
@@ -641,19 +657,19 @@ def _coordinates(
     bounds: tuple[int, int, int, int],
 ) -> tuple[tuple[int, int], ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or not value:
-        raise JsonDataError(f"{label}必须是非空二维坐标数组")
+        raise JsonDataError(f"{label }必须是非空二维坐标数组")
     coordinates = tuple(_validate_xy(item, bounds) for item in value)
     for previous, current in pairwise(coordinates):
         dx = abs(current[0] - previous[0])
         dy = abs(current[1] - previous[1])
         if (dx, dy) == (0, 0) or dx > 1 or dy > 1:
-            raise JsonDataError(f"{label}存在不连续坐标：{previous} -> {current}")
+            raise JsonDataError(f"{label }存在不连续坐标：{previous } -> {current }")
     return coordinates
 
 
 def _xy(value: object, label: str) -> tuple[int, int]:
     if not _valid_pair(value):
-        raise JsonDataError(f"{label}必须是两个整数")
+        raise JsonDataError(f"{label }必须是两个整数")
     return (value[0], value[1])
 
 
@@ -663,7 +679,7 @@ def _validate_xy(
 ) -> tuple[int, int]:
     xy = _xy(value, "xy")
     if not (bounds[0] <= xy[0] <= bounds[1] and bounds[2] <= xy[1] <= bounds[3]):
-        raise JsonDataError(f"xy 超出世界边界：{xy}")
+        raise JsonDataError(f"xy 超出世界边界：{xy }")
     return xy
 
 
@@ -686,12 +702,12 @@ def _coordinate_domain(
     bounds: tuple[int, int, int, int],
 ) -> frozenset[tuple[int, int]]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or not value:
-        raise JsonDataError(f"{label}必须是非空字典列表")
+        raise JsonDataError(f"{label }必须是非空字典列表")
     cells: set[tuple[int, int]] = set()
     seen_y: set[int] = set()
     for index, band in enumerate(value):
         if not isinstance(band, Mapping) or set(band) != {"y", "x轴"}:
-            raise JsonDataError(f"{label}[{index}]必须只包含 y 和 x轴")
+            raise JsonDataError(f"{label }[{index }]必须只包含 y 和 x轴")
         y = band.get("y")
         if (
             isinstance(y, bool)
@@ -699,7 +715,7 @@ def _coordinate_domain(
             or not bounds[2] <= y <= bounds[3]
             or y in seen_y
         ):
-            raise JsonDataError(f"{label}[{index}].y 越界或重复")
+            raise JsonDataError(f"{label }[{index }].y 越界或重复")
         seen_y.add(y)
         x_ranges = band.get("x轴")
         if (
@@ -707,7 +723,7 @@ def _coordinate_domain(
             or isinstance(x_ranges, (str, bytes))
             or not x_ranges
         ):
-            raise JsonDataError(f"{label}[{index}].x轴必须是非空范围列表")
+            raise JsonDataError(f"{label }[{index }].x轴必须是非空范围列表")
         previous_end = bounds[0] - 1
         for range_index, x_range in enumerate(x_ranges):
             if (
@@ -717,7 +733,7 @@ def _coordinate_domain(
                 or x_range[0] <= previous_end
             ):
                 raise JsonDataError(
-                    f"{label}[{index}].x轴[{range_index}]越界、重叠或未排序"
+                    f"{label }[{index }].x轴[{range_index }]越界、重叠或未排序"
                 )
             cells.update((x, y) for x in range(x_range[0], x_range[1] + 1))
             previous_end = x_range[1]
@@ -733,7 +749,7 @@ def _register_cells(
     for xy in cells:
         previous = owners.get(xy)
         if previous is not None:
-            raise JsonDataError(f"{label}坐标域重叠：{xy} -> {previous}、{name}")
+            raise JsonDataError(f"{label }坐标域重叠：{xy } -> {previous }、{name }")
         owners[xy] = name
 
 
@@ -751,7 +767,9 @@ def _require_full_coverage(
     if actual != expected:
         missing = len(expected - actual)
         extra = len(actual - expected)
-        raise JsonDataError(f"{label}必须完整覆盖世界坐标：缺少{missing}，越界{extra}")
+        raise JsonDataError(
+            f"{label }必须完整覆盖世界坐标：缺少{missing }，越界{extra }"
+        )
 
 
 def _connected(cells: frozenset[tuple[int, int]]) -> bool:
@@ -827,21 +845,27 @@ def _facility(value: object, location_name: str) -> CraftFacility | None:
     if value is None:
         return None
     if not isinstance(value, Mapping):
-        raise JsonDataError(f"地点 {location_name}.设施必须是对象")
+        raise JsonDataError(f"地点 {location_name }.设施必须是对象")
     unknown = set(value) - {"类别", "名称", "材料节省万分比"}
     if unknown:
         raise JsonDataError(
-            f"地点 {location_name}.设施存在未声明字段：{'、'.join(sorted(unknown))}"
+            f"地点 {location_name }.设施存在未声明字段：{'、'.join (sorted (unknown ))}"
         )
     category = str(value.get("类别") or "").strip()
     if category not in {"炼器", "炼丹", "炼阵"}:
-        raise JsonDataError(f"地点 {location_name}.设施.类别不合法：{category}")
+        raise JsonDataError(f"地点 {location_name }.设施.类别不合法：{category }")
     name = str(value.get("名称") or "").strip()
     if not name:
-        raise JsonDataError(f"地点 {location_name}.设施.名称不能为空")
+        raise JsonDataError(f"地点 {location_name }.设施.名称不能为空")
     raw_saving = value.get("材料节省万分比", 0)
-    if isinstance(raw_saving, bool) or not isinstance(raw_saving, int) or not 0 <= raw_saving <= 10_000:
-        raise JsonDataError(f"地点 {location_name}.设施.材料节省万分比必须是0至10000的整数")
+    if (
+        isinstance(raw_saving, bool)
+        or not isinstance(raw_saving, int)
+        or not 0 <= raw_saving <= 10_000
+    ):
+        raise JsonDataError(
+            f"地点 {location_name }.设施.材料节省万分比必须是0至10000的整数"
+        )
     return CraftFacility(category, name, raw_saving)
 
 
@@ -856,20 +880,22 @@ def _validate_location_data(
     unknown = tuple(sorted(set(raw) - _LOCATION_FIELDS))
     if unknown:
         raise JsonDataError(
-            f"地点 {location_name} 存在未声明字段：{'、'.join(unknown)}；"
+            f"地点 {location_name } 存在未声明字段：{'、'.join (unknown )}；"
             "身份和层级必须由目录表达"
         )
     coordinates = raw.get("坐标")
     if not _valid_pair(coordinates):
-        raise JsonDataError(f"地点 {location_name}.坐标必须是两个整数")
+        raise JsonDataError(f"地点 {location_name }.坐标必须是两个整数")
     description = raw.get("说明")
     if not isinstance(description, str) or not description.strip():
-        raise JsonDataError(f"地点 {location_name}.说明必须是非空字符串")
-    functions = _required_strings(raw.get("可用功能"), f"地点 {location_name}.可用功能")
+        raise JsonDataError(f"地点 {location_name }.说明必须是非空字符串")
+    functions = _required_strings(
+        raw.get("可用功能"), f"地点 {location_name }.可用功能"
+    )
     unknown_functions = tuple(sorted(set(functions) - set(feature_requirements)))
     if unknown_functions:
         raise JsonDataError(
-            f"地点 {location_name} 使用未登记功能：{'、'.join(unknown_functions)}"
+            f"地点 {location_name } 使用未登记功能：{'、'.join (unknown_functions )}"
         )
     required_fields: set[str] = set()
     positive_range_fields: set[str] = set()
@@ -881,39 +907,48 @@ def _validate_location_data(
     _facility(raw.get("设施"), location_name)
     configs = raw.get("功能配置", {})
     if not isinstance(configs, Mapping):
-        raise JsonDataError(f"地点 {location_name}.功能配置必须是对象")
+        raise JsonDataError(f"地点 {location_name }.功能配置必须是对象")
     unknown_configs = set(configs) - set(functions)
     if unknown_configs:
         raise JsonDataError(
-            f"地点 {location_name}.功能配置包含未声明功能："
-            f"{'、'.join(sorted(unknown_configs))}"
+            f"地点 {location_name }.功能配置包含未声明功能："
+            f"{'、'.join (sorted (unknown_configs ))}"
         )
     for function, config in configs.items():
         if not isinstance(config, Mapping):
             raise JsonDataError(
-                f"地点 {location_name}.功能配置.{function} 必须是对象"
+                f"地点 {location_name }.功能配置.{function } 必须是对象"
             )
     missing_configs = (set(functions) & set(feature_config_functions)) - set(configs)
     if missing_configs:
         raise JsonDataError(
-            f"地点 {location_name} 缺少专属功能配置：{'、'.join(sorted(missing_configs))}"
+            f"地点 {location_name } 缺少专属功能配置：{'、'.join (sorted (missing_configs ))}"
         )
     declared_optional = set(raw) - {
-        "坐标", "说明", "可用功能", "功能配置", "设施", "刷新区间", "敌人等级区间",
-        "修士阶级区间", "灵兽阶级区间", "修士数量区间", "灵兽数量区间",
+        "坐标",
+        "说明",
+        "可用功能",
+        "功能配置",
+        "设施",
+        "刷新区间",
+        "敌人等级区间",
+        "修士阶级区间",
+        "灵兽阶级区间",
+        "修士数量区间",
+        "灵兽数量区间",
     }
     undeclared_optional = declared_optional - required_fields
     if undeclared_optional:
         raise JsonDataError(
-            f"地点 {location_name} 字段没有对应功能要求："
-            f"{'、'.join(sorted(undeclared_optional))}"
+            f"地点 {location_name } 字段没有对应功能要求："
+            f"{'、'.join (sorted (undeclared_optional ))}"
         )
     for field in sorted(required_fields):
         value = raw.get(field)
         if field in positive_range_fields:
-            _positive_range(value, f"地点 {location_name}.{field}")
+            _positive_range(value, f"地点 {location_name }.{field }")
         elif not _nonempty(value):
-            raise JsonDataError(f"地点 {location_name}.{field} 必须非空")
+            raise JsonDataError(f"地点 {location_name }.{field } 必须非空")
 
 
 def _texts_from(value: object) -> tuple[str, ...]:
@@ -963,7 +998,7 @@ def _feature_definitions(
         unknown = set(raw) - {"名称", "同目录内容", "要求", "地点配置"}
         if unknown:
             raise JsonDataError(
-                f"地点功能定义存在未知字段：{'、'.join(sorted(unknown))}"
+                f"地点功能定义存在未知字段：{'、'.join (sorted (unknown ))}"
             )
         name_value = raw.get("名称")
         name = name_value.strip() if isinstance(name_value, str) else ""
@@ -971,49 +1006,52 @@ def _feature_definitions(
             raise JsonDataError("地点功能名称不能为空或重复")
         location_config = raw.get("地点配置", False)
         if not isinstance(location_config, bool):
-            raise JsonDataError(f"地点功能 {name}.地点配置必须是布尔值")
+            raise JsonDataError(f"地点功能 {name }.地点配置必须是布尔值")
         if location_config:
             config_functions.add(name)
         sections = _required_strings(
             raw.get("同目录内容"),
-            f"地点功能 {name}.同目录内容",
+            f"地点功能 {name }.同目录内容",
             allow_empty=True,
         )
         if any(
-            section not in {
-                "道侣", "敌人", "商店",
+            section
+            not in {
+                "道侣",
+                "敌人",
+                "商店",
             }
             for section in sections
         ):
-            raise JsonDataError(f"地点功能使用未知同目录内容：{name} -> {sections}")
+            raise JsonDataError(f"地点功能使用未知同目录内容：{name } -> {sections }")
         requirement = raw.get("要求")
         if not isinstance(requirement, Mapping):
-            raise JsonDataError(f"地点功能 {name}.要求必须是对象")
+            raise JsonDataError(f"地点功能 {name }.要求必须是对象")
         unknown = set(requirement) - {"非空字段", "正数范围字段"}
         if unknown:
             raise JsonDataError(
-                f"地点功能 {name}.要求存在未知字段：{'、'.join(sorted(unknown))}"
+                f"地点功能 {name }.要求存在未知字段：{'、'.join (sorted (unknown ))}"
             )
         nonempty = _required_strings(
             requirement.get("非空字段"),
-            f"地点功能 {name}.要求.非空字段",
+            f"地点功能 {name }.要求.非空字段",
             allow_empty=True,
         )
         positive_range = _required_strings(
             requirement.get("正数范围字段"),
-            f"地点功能 {name}.要求.正数范围字段",
+            f"地点功能 {name }.要求.正数范围字段",
             allow_empty=True,
         )
         overlap = set(nonempty) & set(positive_range)
         if overlap:
             raise JsonDataError(
-                f"地点功能 {name} 的要求字段重复：{'、'.join(sorted(overlap))}"
+                f"地点功能 {name } 的要求字段重复：{'、'.join (sorted (overlap ))}"
             )
         unknown_fields = (set(nonempty) | set(positive_range)) - _LOCATION_FIELDS
         if unknown_fields:
             raise JsonDataError(
-                f"地点功能 {name} 要求了地点未声明字段："
-                f"{'、'.join(sorted(unknown_fields))}"
+                f"地点功能 {name } 要求了地点未声明字段："
+                f"{'、'.join (sorted (unknown_fields ))}"
             )
         contents[name] = sections
         requirements[name] = (nonempty, positive_range)
@@ -1027,14 +1065,14 @@ def _required_strings(
     allow_empty: bool = False,
 ) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是字符串数组")
+        raise JsonDataError(f"{label }必须是字符串数组")
     if any(not isinstance(item, str) for item in value):
-        raise JsonDataError(f"{label}只能包含字符串")
+        raise JsonDataError(f"{label }只能包含字符串")
     result = tuple(item.strip() for item in value)
     if (not allow_empty and not result) or any(not item for item in result):
-        raise JsonDataError(f"{label}不能为空或包含空字符串")
+        raise JsonDataError(f"{label }不能为空或包含空字符串")
     if len(result) != len(set(result)):
-        raise JsonDataError(f"{label}不能重复")
+        raise JsonDataError(f"{label }不能重复")
     return result
 
 
@@ -1052,7 +1090,7 @@ def _nonempty(value: object) -> bool:
 
 def _positive_range(value: object, label: str) -> tuple[int, int]:
     if not _valid_pair(value) or value[0] < 1 or value[1] < value[0]:
-        raise JsonDataError(f"{label}必须是两个顺序正整数")
+        raise JsonDataError(f"{label }必须是两个顺序正整数")
     return (value[0], value[1])
 
 

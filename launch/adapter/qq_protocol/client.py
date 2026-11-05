@@ -16,7 +16,7 @@ from urllib3.exceptions import (
     NewConnectionError,
 )
 from urllib3.exceptions import (
-    HTTPError as Urllib3Error,
+    HTTPError,
 )
 
 from launch.config import config
@@ -410,7 +410,7 @@ class QqOpenApiClient:
                 headers=headers,
                 retries=False,
             )
-        except Urllib3Error as exc:
+        except HTTPError as exc:
             retryable = isinstance(exc, (ConnectTimeoutError, NewConnectionError))
             raise QqOpenApiTransportError(str(exc), retryable=retryable) from exc
 

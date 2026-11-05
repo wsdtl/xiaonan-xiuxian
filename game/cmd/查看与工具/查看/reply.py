@@ -12,7 +12,7 @@ from game.features.weizhi import CharacterPublicProfile, CompanionView, Position
 from message import Action, DocumentMessage, M
 
 from ...actions import CommandAction, message_actions
-from ...character_overview import companion as companion_panel
+from ...character_overview import companion
 from ...character_overview import overview, overview_error
 
 from .items import (
@@ -388,7 +388,7 @@ def companion(
 ) -> DocumentMessage:
     """道侣面板走与人物面板同一套渲染。"""
 
-    return companion_panel(view, copy.cultivator_icon, actions, cultivation)
+    return companion(view, copy.cultivator_icon, actions, cultivation)
 
 
 def cultivator(

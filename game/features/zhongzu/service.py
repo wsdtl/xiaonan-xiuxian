@@ -17,12 +17,11 @@ COPY_SECTIONS: tuple[tuple[str, set[str]], ...] = (
     ("错误", {"未找到", "未找到标题", "页码有误"}),
 )
 
+
 class ZhongzuFeature:
     """只编排角色核心已经查死的登记表与展示数据集里的文案，不算数值。"""
 
-    def __init__(
-        self, data: JsonDataService, character: CharacterService
-    ) -> None:
+    def __init__(self, data: JsonDataService, character: CharacterService) -> None:
         self._data = data
         self._character = character
         self._overview: RaceOverview | None = None
@@ -57,14 +56,18 @@ class ZhongzuFeature:
             grouped.setdefault(race.lineage, []).append(race)
             self._by_number[race.number] = race
             self._by_name[race.name] = race
-        # 一族系一页的时代过去了：现在按**固定条数**切页，页名就是该页的编号区间。
+            # 一族系一页的时代过去了：现在按**固定条数**切页，页名就是该页的编号区间。
         all_entries = tuple(row for rows in grouped.values() for row in rows)
         ordered = tuple(sorted(all_entries, key=lambda row: row.number))
         size = self._page_limit
         pages = [ordered[i : i + size] for i in range(0, len(ordered), size)]
         lineages = tuple(
             RaceLineage(
-                name=(rows[0].number + "–" + rows[-1].number) if len(rows) > 1 else rows[0].number,
+                name=(
+                    (rows[0].number + "–" + rows[-1].number)
+                    if len(rows) > 1
+                    else rows[0].number
+                ),
                 races=rows,
             )
             for rows in pages
@@ -92,7 +95,7 @@ class ZhongzuFeature:
         )
         for section, keys in COPY_SECTIONS:
             if set(text.get(section, {})) != keys:
-                raise JsonDataError(f"种族展示{section}字段不完整")
+                raise JsonDataError(f"种族展示{section }字段不完整")
         return ZhongzuCopy(text)
 
     def copy(self) -> ZhongzuCopy:

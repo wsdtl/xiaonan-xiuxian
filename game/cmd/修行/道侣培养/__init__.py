@@ -11,7 +11,7 @@ from game.features.daolv_peiyang import (
 from game.features.daolv_shiyong import DaolvShiyongError
 
 from ...command import GameCommand
-from ...use_reply import law as render_law, medicine as render_medicine
+from ...use_reply import law, medicine
 from . import reply
 from ...reply_composer import send_game_reply
 from launch.adapter import MessageContext
@@ -83,9 +83,9 @@ async def use_on_companion(
     try:
         result = await feature.use(game_user_id, message_context.request_id, message)
         if result.kind == "medicine":
-            document = render_medicine(services.features.fudan, result.medicine)
+            document = medicine(services.features.fudan, result.medicine)
         elif result.kind == "law":
-            document = render_law(services.features.daolv_peiyang, result.law)
+            document = law(services.features.daolv_peiyang, result.law)
         else:
             document = reply.use_redirect(feature, result)
         await send_game_reply(document, title="道侣使用")

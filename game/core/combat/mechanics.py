@@ -122,8 +122,8 @@ def _validate_listener_entries(ordered: Mapping[str, tuple]) -> None:
         for entry in entries:
             if len(entry) != _LISTENER_ENTRY_LEN:
                 raise ValueError(
-                    f"监听条目布局不合：事件 {event_name} 上有 {len(entry)} 个字段，"
-                    f"应为 {_LISTENER_ENTRY_LEN}（{_LISTENER_ENTRY_FIELDS}）"
+                    f"监听条目布局不合：事件 {event_name } 上有 {len (entry )} 个字段，"
+                    f"应为 {_LISTENER_ENTRY_LEN }（{_LISTENER_ENTRY_FIELDS }）"
                 )
 
 
@@ -143,7 +143,9 @@ class _CandidateList(list):
 
     __slots__ = ("filtered_version", "uncapped", "count_stamp")
 
-    def __init__(self, values: Iterable[tuple[int, Any]]=(), *, filtered_version: int) -> None:
+    def __init__(
+        self, values: Iterable[tuple[int, Any]] = (), *, filtered_version: int
+    ) -> None:
         super().__init__(values)
         self.filtered_version = filtered_version
         self.uncapped = None
@@ -156,37 +158,65 @@ class _CandidateList(list):
             return self
         stamp = self.count_stamp
         budget_version = context.listener_budget_version
-        if (stamp is None or stamp[0] != context.action_number
-                or stamp[1] is not context.trigger_counts or stamp[2] is not context.battle_trigger_counts
-                or stamp[3] != context.chain_serial or stamp[4] is not context.chain_counts
-                or stamp[6] is not context.support_window):
+        if (
+            stamp is None
+            or stamp[0] != context.action_number
+            or stamp[1] is not context.trigger_counts
+            or stamp[2] is not context.battle_trigger_counts
+            or stamp[3] != context.chain_serial
+            or stamp[4] is not context.chain_counts
+            or stamp[6] is not context.support_window
+        ):
             self.uncapped = None
-        elif (self.uncapped is not None and not self.uncapped) or stamp[5] == budget_version:
+        elif (self.uncapped is not None and not self.uncapped) or stamp[
+            5
+        ] == budget_version:
             # 没有新监听耗尽名额，上一轮筛选结果仍有效。长候选表会在同一根链内经历很多
             # 没有监听成功的事件；不必为这些事件重复扫描整张候选表。
             # 若整表已经耗尽，其他监听继续耗费名额也不会使本表重新可用。
             return self if self.uncapped is None else self.uncapped
-        # 同一行动/根链中名额单调消耗，只需复筛上次尚未耗尽的条目。
-        # 回滚会替换计数字典，上面的身份检查会恢复整表。
-        self.count_stamp = (context.action_number, context.trigger_counts, context.battle_trigger_counts,
-                            context.chain_serial, context.chain_counts, budget_version, context.support_window)
+            # 同一行动/根链中名额单调消耗，只需复筛上次尚未耗尽的条目。
+            # 回滚会替换计数字典，上面的身份检查会恢复整表。
+        self.count_stamp = (
+            context.action_number,
+            context.trigger_counts,
+            context.battle_trigger_counts,
+            context.chain_serial,
+            context.chain_counts,
+            budget_version,
+            context.support_window,
+        )
         counts = context.trigger_counts
         battle_counts = context.battle_trigger_counts
         chain_counts = context.chain_counts
         support_counts = context.support_window
         values = self if self.uncapped is None else self.uncapped
-        uncapped = [pair for pair in values if not (
-            chain_counts.get(pair[1][13], 0) >= (
-                pair[1][15] if len(pair[1]) > 15
-                else int((pair[1][6] or {}).get("每条根链最多触发", 1) or 0)
-            ) > 0
-        ) and (not pair[1][12] or not (
-            pair[1][9] and counts.get(pair[1][13], 0) >= pair[1][9]
-            or pair[1][10] and battle_counts.get(pair[1][13], 0) >= pair[1][10]))
+        uncapped = [
+            pair
+            for pair in values
+            if not (
+                chain_counts.get(pair[1][13], 0)
+                >= (
+                    pair[1][15]
+                    if len(pair[1]) > 15
+                    else int((pair[1][6] or {}).get("每条根链最多触发", 1) or 0)
+                )
+                > 0
+            )
+            and (
+                not pair[1][12]
+                or not (
+                    pair[1][9]
+                    and counts.get(pair[1][13], 0) >= pair[1][9]
+                    or pair[1][10]
+                    and battle_counts.get(pair[1][13], 0) >= pair[1][10]
+                )
+            )
             and not (
                 (limit := int((pair[1][6] or {}).get("自身行动间隔最多触发", 0) or 0))
                 and support_counts.get(pair[1][13], 0) >= limit
-            )]
+            )
+        ]
         if len(uncapped) != len(values):
             self.uncapped = uncapped
         return self if self.uncapped is None else self.uncapped
@@ -215,7 +245,11 @@ class _ListenerSink:
         self.engine = engine
         self.order = order
         self.participant_order = participant_order
-        self.participant_order_fallback = len(participant_order) if participant_order_fallback is None else participant_order_fallback
+        self.participant_order_fallback = (
+            len(participant_order)
+            if participant_order_fallback is None
+            else participant_order_fallback
+        )
         self.grouped: dict[str, list[tuple[Any, ...]]] = {}
 
     def add(
@@ -240,9 +274,9 @@ class _ListenerSink:
         if not event_name:
             return
         activation_id = (
-            f"{build_instance}:{item_id}:{listener_id}:{ability_order}:{effect_order}"
+            f"{build_instance }:{item_id }:{listener_id }:{ability_order }:{effect_order }"
             if item_id
-            else f"{build_instance}:{listener_id}"
+            else f"{build_instance }:{listener_id }"
         )
         # `每次全场主行动最多触发` 的名额属于**声明**，不属于那一张卡：同一个修士带两张
         # 同名词条时，它们是同一条声明，共用同一个名额（游戏王 HOPT 的口径）。
@@ -250,7 +284,7 @@ class _ListenerSink:
         # 含上它等于每张卡各给一个名额，卡面写的「每行动只能使用1次」就被翻倍了。
         # 名额**按修士**算，不跨方合并：对面的同名词条是另一份名额。
         activation_budget = (
-            f"{item_id}:{listener_id}:{ability_order}:{effect_order}"
+            f"{item_id }:{listener_id }:{ability_order }:{effect_order }"
             if item_id
             else listener_id
         )
@@ -300,13 +334,35 @@ class AbilityRuntime(ChainRuntime):
     MAX_ABILITY_DEPTH = 64
     MAX_REPEAT = 100
     MAX_TRIGGERED_SKILLS = 8
-    _condition_type_aliases = {"资源类型": "资源", "行动类型": "行动类型", "技能类型": "技能类型"}
-    _executors_using_event_context = frozenset({
-        "顺序执行", "条件执行", "随机执行", "遍历目标", "重复执行", "尝试执行", "事务执行",
-        "造成伤害", "恢复资源", "消耗资源", "支付代价", "设置资源", "转移资源",
-        "转移状态", "修改构筑计量", "转移伤害", "修改事件数值", "记录战斗事实",
-        "保存结果", "回放效果",
-    })
+    _condition_type_aliases = {
+        "资源类型": "资源",
+        "行动类型": "行动类型",
+        "技能类型": "技能类型",
+    }
+    _executors_using_event_context = frozenset(
+        {
+            "顺序执行",
+            "条件执行",
+            "随机执行",
+            "遍历目标",
+            "重复执行",
+            "尝试执行",
+            "事务执行",
+            "造成伤害",
+            "恢复资源",
+            "消耗资源",
+            "支付代价",
+            "设置资源",
+            "转移资源",
+            "转移状态",
+            "修改构筑计量",
+            "转移伤害",
+            "修改事件数值",
+            "记录战斗事实",
+            "保存结果",
+            "回放效果",
+        }
+    )
 
     #: `时序.来源层级` 在装配期摊成的「来源 → 序位」（由 `BattleEngine.__init__` 填，
     #: 见 `_source_layer`）。类上先留一份空的：这样任何构造路径下 `_source_layer`
@@ -364,8 +420,7 @@ class AbilityRuntime(ChainRuntime):
             return None
         if mode in {"权重", "随机"}:
             weights = [
-                max(0.0, float(branch.get("权重", 1) or 1))
-                for branch, _, _ in eligible
+                max(0.0, float(branch.get("权重", 1) or 1)) for branch, _, _ in eligible
             ]
             total = sum(weights)
             if total <= 0:
@@ -377,7 +432,7 @@ class AbilityRuntime(ChainRuntime):
                     return item
             return eligible[-1]
         if mode != "顺序":
-            raise ValueError(f"未知目标分支方式：{mode}")
+            raise ValueError(f"未知目标分支方式：{mode }")
         return eligible[0]
 
     def _execute_mechanism(
@@ -405,29 +460,38 @@ class AbilityRuntime(ChainRuntime):
                 "执行器": "未执行",
             }
             return False
-        # 执行器只是效果节点的**纯函数**，而同一个节点会被反复执行（监听触发一次执行一次）。
-        # 按对象身份缓存 `RuleNode`（命中核 `values is`，与 `CombatCatalog._node_cache` 同一
-        # 手法、同一前提：节点装配期冻结、一场里不换），省掉纯调用开销——实测这一处
-        # **13,259 次调用 / 11,001 次命中 / 现场 10.9 ms**。交给处理器的仍是下面 `dict(effect)`
-        # 那份副本，缓存不碰它。
-        # 这里**不必判 `context is None`**：上面已经读过 `context.ability_depth`，真为 None 早炸了。
+            # 执行器只是效果节点的**纯函数**，而同一个节点会被反复执行（监听触发一次执行一次）。
+            # 按对象身份缓存 `RuleNode`（命中核 `values is`，与 `CombatCatalog._node_cache` 同一
+            # 手法、同一前提：节点装配期冻结、一场里不换），省掉纯调用开销——实测这一处
+            # **13,259 次调用 / 11,001 次命中 / 现场 10.9 ms**。交给处理器的仍是下面 `dict(effect)`
+            # 那份副本，缓存不碰它。
+            # 这里**不必判 `context is None`**：上面已经读过 `context.ability_depth`，真为 None 早炸了。
         cached = context.ability_handler_cache.get(id(effect))
         if cached is None or cached[0] is not effect:
             node = self.catalog.parse_node(effect)
             handler = self._ability_handlers.get(node.executor)
             if handler is None:
-                raise ValueError(f"战斗核心未实现执行器：{node.executor or '<空>'}")
-            if getattr(handler, '__func__', None) is AbilityRuntime._ability_conditional:
+                raise ValueError(f"战斗核心未实现执行器：{node .executor or '<空>'}")
+            if (
+                getattr(handler, "__func__", None)
+                is AbilityRuntime._ability_conditional
+            ):
                 handler = self._compile_conditional(effect)
-            cached = (effect, node, handler, node.executor in self._executors_using_event_context,
-                      node.executor in {'造成伤害', '恢复资源'} and '属性构成' not in effect,
-                      node.category == '效果' and node.executor not in {'回放效果', '保存结果'})
+            cached = (
+                effect,
+                node,
+                handler,
+                node.executor in self._executors_using_event_context,
+                node.executor in {"造成伤害", "恢复资源"} and "属性构成" not in effect,
+                node.category == "效果"
+                and node.executor not in {"回放效果", "保存结果"},
+            )
             context.ability_handler_cache[id(effect)] = cached
         _, node, handler, uses_event, needs_composition, keeps_history = cached
         effective = effect
         if needs_composition and context.current_element_composition:
             effective = dict(effect)
-            effective['属性构成'] = dict(context.current_element_composition)
+            effective["属性构成"] = dict(context.current_element_composition)
         branch = self._choose_target_branch(
             context,
             source,
@@ -474,7 +538,9 @@ class AbilityRuntime(ChainRuntime):
         success = True if result is None else bool(result)
         # 原子执行器没有产生新详情时清空旧详情；每次都替换对象，让外层组合
         # 执行器能够按身份判断子效果是否产生了结果。原地更新会混入前次伤害。
-        details = context.last_result if context.last_result is not previous_result else {}
+        details = (
+            context.last_result if context.last_result is not previous_result else {}
+        )
         context.last_result = {
             **details,
             "成功": success,
@@ -494,13 +560,24 @@ class AbilityRuntime(ChainRuntime):
                     "倍率": multiplier,
                     "成功": True,
                 }
-                if success else {"成功": False}
+                if success
+                else {"成功": False}
             )
             del context.effect_history[:-100]
         return success
 
-    def _run_effects(self, context: BattleContext, source: Fighter, target: Fighter, effects: Sequence[Mapping[str, Any]], multiplier: float, *,
-                     event_amount: float=0.0, event_values: Mapping[str, Any] | None=None, tags: Iterable[str]=()) -> bool:
+    def _run_effects(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effects: Sequence[Mapping[str, Any]],
+        multiplier: float,
+        *,
+        event_amount: float = 0.0,
+        event_values: Mapping[str, Any] | None = None,
+        tags: Iterable[str] = (),
+    ) -> bool:
         # 传**原节点**而不是 `dict(child)`：`_execute_mechanism` 自己会造一份 `effective`
         # 再改，节点本身不动；而 `parse_node` 按对象身份记忆化，每次现造一个字典就等于
         # 每次都缓存不中。
@@ -510,18 +587,40 @@ class AbilityRuntime(ChainRuntime):
         shared_tags = tags if type(tags) is tuple else tuple(tags)
         for child in children:
             if not execute(
-                context, source, target, child, multiplier,
-                event_amount=event_amount, event_values=shared_values, tags=shared_tags,
+                context,
+                source,
+                target,
+                child,
+                multiplier,
+                event_amount=event_amount,
+                event_values=shared_values,
+                tags=shared_tags,
             ):
                 return False
         return True
 
-    def _ability_sequence(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_sequence(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         return self._run_effects(
             context, source, target, effect.get("效果"), multiplier, **kwargs
         )
 
-    def _ability_conditional(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_conditional(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         conditions = effect.get("条件") or ()
         # 空条件恒成立，先看有没有条件再来问：这一层省掉的是**一次调用与三个实参的求值**，
         # 不是循环体里那点活（见 `_conditions_allow` 的说明）。
@@ -543,18 +642,44 @@ class AbilityRuntime(ChainRuntime):
         yes, no = effect.get("成立效果") or (), effect.get("不成立效果") or ()
         if all(raw is None for raw, _, _ in plan):
             branch = yes if all(handler for _, handler, _ in plan) else no
-            def execute_constant(context: BattleContext, source: Fighter, target: Fighter, _effect: Mapping[str, Any], multiplier: float, *,
-                                 event_amount: float=0.0, event_values: Mapping[str, Any] | None=None, tags: Iterable[str]=()) -> bool:
+
+            def execute_constant(
+                context: BattleContext,
+                source: Fighter,
+                target: Fighter,
+                _effect: Mapping[str, Any],
+                multiplier: float,
+                *,
+                event_amount: float = 0.0,
+                event_values: Mapping[str, Any] | None = None,
+                tags: Iterable[str] = (),
+            ) -> bool:
                 if not branch:
                     return True
                 return self._run_effects(
-                    context, source, target, branch, multiplier,
-                    event_amount=event_amount, event_values=event_values, tags=tags,
+                    context,
+                    source,
+                    target,
+                    branch,
+                    multiplier,
+                    event_amount=event_amount,
+                    event_values=event_values,
+                    tags=tags,
                 )
+
             return execute_constant
 
-        def execute(context: BattleContext, source: Fighter, target: Fighter, _effect: Mapping[str, Any], multiplier: float, *,
-                    event_amount: float=0.0, event_values: Mapping[str, Any] | None=None, tags: Iterable[str]=()) -> bool:
+        def execute(
+            context: BattleContext,
+            source: Fighter,
+            target: Fighter,
+            _effect: Mapping[str, Any],
+            multiplier: float,
+            *,
+            event_amount: float = 0.0,
+            event_values: Mapping[str, Any] | None = None,
+            tags: Iterable[str] = (),
+        ) -> bool:
             allowed = not conditions or self._evaluate_condition_plan(
                 context, source, target, plan, event_amount, event_values or {}, tags
             )
@@ -562,15 +687,32 @@ class AbilityRuntime(ChainRuntime):
             if not branch:
                 return True
             return self._run_effects(
-                context, source, target, branch, multiplier,
-                event_amount=event_amount, event_values=event_values, tags=tags,
+                context,
+                source,
+                target,
+                branch,
+                multiplier,
+                event_amount=event_amount,
+                event_values=event_values,
+                tags=tags,
             )
 
         return execute
 
-    def _ability_random(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_random(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         options = list(effect.get("选项") or ())
-        count = min(len(options) if not effect.get("是否放回") else self.MAX_REPEAT, max(0, int(effect.get("抽取数量", 1))))
+        count = min(
+            len(options) if not effect.get("是否放回") else self.MAX_REPEAT,
+            max(0, int(effect.get("抽取数量", 1))),
+        )
         if not options or count <= 0:
             return False
         chosen = (
@@ -580,18 +722,42 @@ class AbilityRuntime(ChainRuntime):
         )
         return self._run_effects(context, source, target, chosen, multiplier, **kwargs)
 
-    def _ability_iterate(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_iterate(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         destinations = self._select_targets(context, source, target, effect.get("目标"))
         if not destinations:
             return False
         ok = True
         for destination in destinations:
-            ok = self._run_effects(
-                context, source, destination, effect.get("效果"), multiplier, **kwargs
-            ) and ok
+            ok = (
+                self._run_effects(
+                    context,
+                    source,
+                    destination,
+                    effect.get("效果"),
+                    multiplier,
+                    **kwargs,
+                )
+                and ok
+            )
         return ok
 
-    def _ability_repeat(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_repeat(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         count = int(
             self._resolve_value(
                 context,
@@ -613,7 +779,15 @@ class AbilityRuntime(ChainRuntime):
                 return False
         return True
 
-    def _ability_attempt(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_attempt(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         success = self._run_effects(
             context, source, target, effect.get("尝试效果"), multiplier, **kwargs
         )
@@ -621,7 +795,15 @@ class AbilityRuntime(ChainRuntime):
         self._run_effects(context, source, target, branch, multiplier, **kwargs)
         return success
 
-    def _ability_transaction(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_transaction(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         snapshot = self._transaction_snapshot(context)
         if self._run_effects(
             context, source, target, effect.get("效果"), multiplier, **kwargs
@@ -702,7 +884,8 @@ class AbilityRuntime(ChainRuntime):
             ],
         }
 
-    #: 回滚点里按「拷一层」处理的字典字段（值多半是标量或改不动的映射）。
+        #: 回滚点里按「拷一层」处理的字典字段（值多半是标量或改不动的映射）。
+
     _SNAPSHOT_DICTS = (
         "attributes",
         "cooldowns",
@@ -716,15 +899,25 @@ class AbilityRuntime(ChainRuntime):
     )
     #: 回滚点里按「列表浅拷」处理的字段。
     _SNAPSHOT_LISTS = ("passives", "tactic")
-    _SNAPSHOT_CONTAINERS = frozenset((*_SNAPSHOT_DICTS, *_SNAPSHOT_LISTS,
-                                    "statuses", "skills", "base_form_skills", "tags"))
-    _SNAPSHOT_SCALAR_FIELDS = tuple(filterfalse(
-        _SNAPSHOT_CONTAINERS.__contains__, Fighter.__slots__
-    ))
+    _SNAPSHOT_CONTAINERS = frozenset(
+        (
+            *_SNAPSHOT_DICTS,
+            *_SNAPSHOT_LISTS,
+            "statuses",
+            "skills",
+            "base_form_skills",
+            "tags",
+        )
+    )
+    _SNAPSHOT_SCALAR_FIELDS = tuple(
+        filterfalse(_SNAPSHOT_CONTAINERS.__contains__, Fighter.__slots__)
+    )
     _SNAPSHOT_SCALAR_GETTER = attrgetter(*_SNAPSHOT_SCALAR_FIELDS)
 
     @staticmethod
-    def _snapshot_instances(values: Iterable[Skill | StatusState]) -> list[tuple[type, dict[str, Any]]]:
+    def _snapshot_instances(
+        values: Iterable[Skill | StatusState],
+    ) -> list[tuple[type, dict[str, Any]]]:
         # 快照只需要字段状态，无须先制造几千个临时 Skill/StatusState 对象。
         # 保留类型与独立字段表，真正回滚时才重建对象；字段的浅拷语义不变。
         return [value.snapshot_state() for value in values]
@@ -743,11 +936,20 @@ class AbilityRuntime(ChainRuntime):
         if type(fighter) is Fighter:
             # 固定字段批量读取；大多数尝试成功，不必在每份快照上逐字段筛类型。
             # 恢复时仍跳过原来的可变值。规则缓存通常是字典，不额外保留它。
-            scalars = dict(zip(AbilityRuntime._SNAPSHOT_SCALAR_FIELDS,
-                               AbilityRuntime._SNAPSHOT_SCALAR_GETTER(fighter)))
-            scalars.update({key: value for key, value in fighter.__dict__.items()
-                            if key not in AbilityRuntime._SNAPSHOT_CONTAINERS
-                            and not isinstance(value, (dict, list, set))})
+            scalars = dict(
+                zip(
+                    AbilityRuntime._SNAPSHOT_SCALAR_FIELDS,
+                    AbilityRuntime._SNAPSHOT_SCALAR_GETTER(fighter),
+                )
+            )
+            scalars.update(
+                {
+                    key: value
+                    for key, value in fighter.__dict__.items()
+                    if key not in AbilityRuntime._SNAPSHOT_CONTAINERS
+                    and not isinstance(value, (dict, list, set))
+                }
+            )
         else:
             # 扩展子类可能自定义属性读取，保留原读取顺序和筛选行为。
             scalars = {
@@ -765,7 +967,10 @@ class AbilityRuntime(ChainRuntime):
                 key: dict(getattr(fighter, key))
                 for key in AbilityRuntime._SNAPSHOT_DICTS
             },
-            "lists": {key: list(getattr(fighter, key)) for key in AbilityRuntime._SNAPSHOT_LISTS},
+            "lists": {
+                key: list(getattr(fighter, key))
+                for key in AbilityRuntime._SNAPSHOT_LISTS
+            },
             "tags": set(fighter.tags),
             "statuses": AbilityRuntime._snapshot_instances(fighter.statuses),
             "skills": AbilityRuntime._snapshot_instances(fighter.skills),
@@ -795,15 +1000,21 @@ class AbilityRuntime(ChainRuntime):
         )
 
     @staticmethod
-    def _restore_transaction(context: BattleContext, snapshot: Mapping[str, Any]) -> None:
+    def _restore_transaction(
+        context: BattleContext, snapshot: Mapping[str, Any]
+    ) -> None:
         current = {fighter.id: fighter for fighter in context.fighters}
         for fighter_id, values in snapshot["fighters"].items():
             fighter = current.get(fighter_id)
             if fighter is None:
                 continue
             AbilityRuntime._restore_fighter(fighter, values)
-        context.left_team[:] = [current[value] for value in snapshot["left_ids"] if value in current]
-        context.right_team[:] = [current[value] for value in snapshot["right_ids"] if value in current]
+        context.left_team[:] = [
+            current[value] for value in snapshot["left_ids"] if value in current
+        ]
+        context.right_team[:] = [
+            current[value] for value in snapshot["right_ids"] if value in current
+        ]
         context.rebuild_indexes()
         context.records = copy.deepcopy(snapshot["records"])
         context.relations = copy.deepcopy(snapshot["relations"])
@@ -813,7 +1024,7 @@ class AbilityRuntime(ChainRuntime):
         context.ability_counters = dict(snapshot["counters"])
         context.saved_results = copy.deepcopy(snapshot["saved"])
         context.event_count = snapshot["event_count"]
-        del context.events[snapshot["captured_event_count"]:]
+        del context.events[snapshot["captured_event_count"] :]
         context.effect_history[:] = snapshot["effect_history"]
         context.rng.setstate(snapshot["rng_state"])
         context.trigger_counts = dict(snapshot["trigger_counts"])
@@ -832,7 +1043,14 @@ class AbilityRuntime(ChainRuntime):
         context.triggered_skill_depth = snapshot["triggered_skill_depth"]
         for saved in snapshot["frames"]:
             frame = saved["frame"]
-            for key in ("kind", "source", "target", "cancelled", "transformed_kind", "original_kind"):
+            for key in (
+                "kind",
+                "source",
+                "target",
+                "cancelled",
+                "transformed_kind",
+                "original_kind",
+            ):
                 setattr(frame, key, saved[key])
             frame.facts = dict(saved["facts"])
             frame.tags = set(saved["tags"])
@@ -841,7 +1059,9 @@ class AbilityRuntime(ChainRuntime):
     def _ability_listener(*_args, **_kwargs) -> bool:
         return True
 
-    def _mark_listeners_dirty_for_status(self, context: BattleContext, status: StatusState) -> None:
+    def _mark_listeners_dirty_for_status(
+        self, context: BattleContext, status: StatusState
+    ) -> None:
         """状态上的监听跟着状态生灭：挂了监听才需要重编监听表。"""
 
         if status.listeners:
@@ -876,7 +1096,9 @@ class AbilityRuntime(ChainRuntime):
             event_name: tuple(sorted(values, key=lambda item: item[0]))
             for event_name, values in sink.grouped.items()
         }
-        membership = tuple((id(fighter), fighter.id, fighter.side) for fighter in context.fighters)
+        membership = tuple(
+            (id(fighter), fighter.id, fighter.side) for fighter in context.fighters
+        )
         previous_index = context.listener_index
         unchanged = set()
         previous_membership = context.listener_membership
@@ -885,16 +1107,20 @@ class AbilityRuntime(ChainRuntime):
         if previous_membership == membership or (
             previous_membership
             and set(previous_membership) <= set(membership)
-            and {row[2] for row in previous_membership} == {row[2] for row in membership}
+            and {row[2] for row in previous_membership}
+            == {row[2] for row in membership}
         ):
             for kind, entries in ordered.items():
                 previous = previous_index.get(kind, ())
-                if len(previous) == len(entries) and all(a is b for a, b in zip(previous, entries)):
+                if len(previous) == len(entries) and all(
+                    a is b for a, b in zip(previous, entries)
+                ):
                     unchanged.add(kind)
         context.listener_membership = membership
         context.listener_index = ordered
         context.listener_max_levels = {
-            event: max(entry[14] for entry in entries) for event, entries in ordered.items()
+            event: max(entry[14] for entry in entries)
+            for event, entries in ordered.items()
         }
         # 布局一处定义、重建后逐条核（规矩 ⑥）：新加的字段若只加在造的一侧、忘了读的一侧，
         # 这里就会当场抛错，而不是静默按错位的下标读下去。
@@ -902,8 +1128,16 @@ class AbilityRuntime(ChainRuntime):
         # 兜底再推一格：真正换表也算一次作废（作废点一律走 `mark_listener_index_dirty`，
         # 这里只是防「有人直接置脏」——多推一格只慢不错）。
         context.listener_table_version += 1
-        context.listener_buckets = {kind: buckets for kind, buckets in context.listener_buckets.items() if kind in unchanged}
-        context.listener_roles = {kind: roles for kind, roles in context.listener_roles.items() if kind in unchanged}
+        context.listener_buckets = {
+            kind: buckets
+            for kind, buckets in context.listener_buckets.items()
+            if kind in unchanged
+        }
+        context.listener_roles = {
+            kind: roles
+            for kind, roles in context.listener_roles.items()
+            if kind in unchanged
+        }
         previous_cache = context.listener_candidate_cache
         retained = {"table": ordered}
         if previous_cache.get("table") is previous_index:
@@ -966,17 +1200,20 @@ class AbilityRuntime(ChainRuntime):
                 slot[None].append(pair)
         for key, full in self_full.items():
             grouped[key][None] = full
-        result = [
-            (role, relation, slot) for (role, relation), slot in grouped.items()
-        ]
+        result = [(role, relation, slot) for (role, relation), slot in grouped.items()]
         context.listener_roles[event_name] = {
-            role: any(r == role and relation in {'自身', '其他己方'} for r, relation in grouped)
+            role: any(
+                r == role and relation in {"自身", "其他己方"}
+                for r, relation in grouped
+            )
             for role, _ in grouped
         }
         context.listener_buckets[event_name] = result
         return result
 
-    def _event_parties(self, context: BattleContext, frame: EventFrame) -> dict[str, Any]:
+    def _event_parties(
+        self, context: BattleContext, frame: EventFrame
+    ) -> dict[str, Any]:
         """事件里的「当事人」：观察角色 → 那个人。
 
         收窄候选与动态判定问的是同三个角色，所以**一次算好、两处共用**：动态判定
@@ -991,7 +1228,9 @@ class AbilityRuntime(ChainRuntime):
         )
         return {"来源": frame.source, "承受者": frame.target, "行动者": actor}
 
-    def _listener_conditions_deterministic(self, conditions: Sequence[Mapping[str, Any]]) -> bool:
+    def _listener_conditions_deterministic(
+        self, conditions: Sequence[Mapping[str, Any]]
+    ) -> bool:
         """Whether skipping an already-capped listener's conditions preserves RNG state."""
 
         def visit(value: object) -> bool:
@@ -1011,7 +1250,13 @@ class AbilityRuntime(ChainRuntime):
 
         return visit(conditions)
 
-    def _listeners_for(self, context: BattleContext, kind: str, frame: EventFrame, parties: Mapping[str, Fighter] | None=None) -> list[tuple[int, Any]]:
+    def _listeners_for(
+        self,
+        context: BattleContext,
+        kind: str,
+        frame: EventFrame,
+        parties: Mapping[str, Fighter] | None = None,
+    ) -> list[tuple[int, Any]]:
         """这一条事件**真正需要问**的监听，带位次、顺序与整张排序表逐条一致。
 
         候选只按「阵营关系」收：自身 → 当事人一个；任意己方 / 其他己方 → 同侧那几位；
@@ -1050,14 +1295,18 @@ class AbilityRuntime(ChainRuntime):
             cache["table"] = table
         roles = context.listener_roles.get(kind)
         source_ref = parties.get("来源") if roles is None or "来源" in roles else None
-        target_ref = parties.get("承受者") if roles is None or "承受者" in roles else None
-        actor_ref = parties.get("行动者") if roles is None or "行动者" in roles else None
+        target_ref = (
+            parties.get("承受者") if roles is None or "承受者" in roles else None
+        )
+        actor_ref = (
+            parties.get("行动者") if roles is None or "行动者" in roles else None
+        )
         if roles is not None:
-            if source_ref is not None and not roles.get('来源'):
+            if source_ref is not None and not roles.get("来源"):
                 source_ref = source_ref.side
-            if target_ref is not None and not roles.get('承受者'):
+            if target_ref is not None and not roles.get("承受者"):
                 target_ref = target_ref.side
-            if actor_ref is not None and not roles.get('行动者'):
+            if actor_ref is not None and not roles.get("行动者"):
                 actor_ref = actor_ref.side
         key = (kind, id(source_ref), id(target_ref), id(actor_ref), context.chain_level)
         hit = cache.get(key)
@@ -1093,31 +1342,36 @@ class AbilityRuntime(ChainRuntime):
             # （`heapq.merge` 那条「键相等时按迭代器先后」的稳定规则在这里根本用不上）。
             # 实测同一批真实候选（2,125 批 / 26,618 条，2~6 个桶）：单条 381.4 ns → 88.3 ns · 4.32×。
             pairs = sorted(chain.from_iterable(groups), key=_POSITION)
-        # 判定要读 `owner.side`，而 `owner.side` 只有换阵营才会变、换阵营必然重排位次换表，
-        # 所以拿当前版本号封一次「已筛」戳是成立的（见 `_CandidateList`）。
-        #
-        # **判不出来就一条不筛**：`_listener_relation_matches` 对认不出的角色 / 关系是抛错，
-        # 而抛错在原先发生在**派发循环轮到它那一条时**（前面几条的效果已经跑过了）。筛在这里
-        # 会把抛错提到循环之前，那就不是「等价改慢」而是改了行为——所以这里一旦抛错，整表退回
-        # 未筛（普通 `list`），让循环照原样逐条问、照原样在原来的位置抛。
-        # 阵营关系已经由桶选择完成；只需在桶内处理身份排除。未知关系仍交还
-        # 派发循环，在原来的监听位置报错，不能提前执行或漏执行前面的监听。
+            # 判定要读 `owner.side`，而 `owner.side` 只有换阵营才会变、换阵营必然重排位次换表，
+            # 所以拿当前版本号封一次「已筛」戳是成立的（见 `_CandidateList`）。
+            #
+            # **判不出来就一条不筛**：`_listener_relation_matches` 对认不出的角色 / 关系是抛错，
+            # 而抛错在原先发生在**派发循环轮到它那一条时**（前面几条的效果已经跑过了）。筛在这里
+            # 会把抛错提到循环之前，那就不是「等价改慢」而是改了行为——所以这里一旦抛错，整表退回
+            # 未筛（普通 `list`），让循环照原样逐条问、照原样在原来的位置抛。
+            # 阵营关系已经由桶选择完成；只需在桶内处理身份排除。未知关系仍交还
+            # 派发循环，在原来的监听位置报错，不能提前执行或漏执行前面的监听。
         if not relations_known:
             fallback = list(pairs)
             cache[key] = (source_ref, target_ref, actor_ref, fallback)
             return fallback
-        # 响应等级由声明决定，同一派发中执行子链后总会恢复原等级。
-        # 在缓存建立时按等级收窄，省去每次派发扫描永久不具资格的条目。
+            # 响应等级由声明决定，同一派发中执行子链后总会恢复原等级。
+            # 在缓存建立时按等级收窄，省去每次派发扫描永久不具资格的条目。
         level = context.chain_level
         if level > 1:
-            pairs = [pair for pair in pairs if (
-                pair[1][14] if len(pair[1]) > 14 else response_level(pair[1][6])
-            ) >= level]
+            pairs = [
+                pair
+                for pair in pairs
+                if (pair[1][14] if len(pair[1]) > 14 else response_level(pair[1][6]))
+                >= level
+            ]
         filtered = _CandidateList(pairs, filtered_version=version)
         cache[key] = (source_ref, target_ref, actor_ref, filtered)
         return filtered
 
-    def _collect_listener_groups(self, buckets: object, parties: Mapping[str, Fighter] | None) -> tuple[list[list[tuple[int, Any]]], bool]:
+    def _collect_listener_groups(
+        self, buckets: object, parties: Mapping[str, Fighter] | None
+    ) -> tuple[list[list[tuple[int, Any]]], bool]:
         """按阵营关系收候选桶，返回（分组表, 关系是否都认得）。"""
 
         groups: list[list[tuple[int, Any]]] = []
@@ -1137,7 +1391,13 @@ class AbilityRuntime(ChainRuntime):
             else:  # 任意（或不认识的关系）：全收
                 hits = by_key.get(None)
             if hits:
-                if who is None or relation not in {"自身", "任意己方", "其他己方", "任意敌方", "任意"}:
+                if who is None or relation not in {
+                    "自身",
+                    "任意己方",
+                    "其他己方",
+                    "任意敌方",
+                    "任意",
+                }:
                     relations_known = False
                 elif relation == "自身":
                     hits = [pair for pair in hits if pair[1][1] is who]
@@ -1147,8 +1407,9 @@ class AbilityRuntime(ChainRuntime):
 
         return groups, relations_known
 
-
-    def _collect_fighter_listeners(self, context: BattleContext, sink: _ListenerSink) -> None:
+    def _collect_fighter_listeners(
+        self, context: BattleContext, sink: _ListenerSink
+    ) -> None:
         """修士自带的监听：被动槽位在前，状态（战丹、长期伤势）在后。
 
         两者留在同一个循环里是有意的：键值完全相同的那两条，最终靠稳定排序保持这个
@@ -1160,7 +1421,12 @@ class AbilityRuntime(ChainRuntime):
         """
 
         passive_signature = tuple(
-            (owner.id, owner, tuple(owner.passives), context.listener_fighter_order.get(owner.id, (2, 0)))
+            (
+                owner.id,
+                owner,
+                tuple(owner.passives),
+                context.listener_fighter_order.get(owner.id, (2, 0)),
+            )
             for owner in context.fighters
         )
         cached_passives = context.listener_passive_index
@@ -1173,11 +1439,18 @@ class AbilityRuntime(ChainRuntime):
                 or len(cached_passives[index][2]) != len(passives)
                 or any(a is not b for a, b in zip(cached_passives[index][2], passives))
                 or cached_passives[index][3] != order
-                for index, (owner_id, owner, passives, order) in enumerate(passive_signature)
+                for index, (owner_id, owner, passives, order) in enumerate(
+                    passive_signature
+                )
             )
         ):
             cached_passives = tuple(
-                (owner.id, self._passive_listener_entries(context, owner), tuple(owner.passives), context.listener_fighter_order.get(owner.id, (2, 0)))
+                (
+                    owner.id,
+                    self._passive_listener_entries(context, owner),
+                    tuple(owner.passives),
+                    context.listener_fighter_order.get(owner.id, (2, 0)),
+                )
                 for owner in context.fighters
             )
             context.listener_passive_index = cached_passives
@@ -1192,7 +1465,7 @@ class AbilityRuntime(ChainRuntime):
                 for index, node in enumerate(status.listeners):
                     sink.add(
                         owner,
-                        f"{status.name}:{index}",
+                        f"{status .name }:{index }",
                         node,
                         source_ability=status.source_ability or status.name,
                         item_id=item_id,
@@ -1201,7 +1474,9 @@ class AbilityRuntime(ChainRuntime):
                         build_instance=str(status.build_instance or ""),
                     )
 
-    def _passive_listener_entries(self, context: BattleContext, owner: Fighter) -> Mapping[str, tuple]:
+    def _passive_listener_entries(
+        self, context: BattleContext, owner: Fighter
+    ) -> Mapping[str, tuple]:
         """修士**被动**那一段编译好的监听条目（纯静态段，按持有者缓存在场上）。
 
         为什么这一段是纯静态的：每一条只由两样东西决定，而这两样在一场战斗里都不再变——
@@ -1241,12 +1516,12 @@ class AbilityRuntime(ChainRuntime):
         ):
             if cached[2] == order:
                 return cached[3]
-            # **只有位次变了**：位次只是排序键里的一位（下标见
-            # `_ListenerSink.PARTICIPANT_ORDER_INDEX`，由 `foundation.EVENT_LISTENER_SORT_ORDER`
-            # 算出），条目里其余的键与值全是「被动表 + 装配期常量」的纯函数（同一批被动对象、
-            # 同一 `_source_layers`、同一 `catalog.timing`），输入一个字没动，所以按位次重拼一遍
-            # 键即可，不必走 `add` 那一路把每条监听从头再造（取值、类型转换、`节点` 浅拷、
-            # 名额键拼串都白做）。实测量到的**九成不命中**都是这一类。
+                # **只有位次变了**：位次只是排序键里的一位（下标见
+                # `_ListenerSink.PARTICIPANT_ORDER_INDEX`，由 `foundation.EVENT_LISTENER_SORT_ORDER`
+                # 算出），条目里其余的键与值全是「被动表 + 装配期常量」的纯函数（同一批被动对象、
+                # 同一 `_source_layers`、同一 `catalog.timing`），输入一个字没动，所以按位次重拼一遍
+                # 键即可，不必走 `add` 那一路把每条监听从头再造（取值、类型转换、`节点` 浅拷、
+                # 名额键拼串都白做）。实测量到的**九成不命中**都是这一类。
             index = _ListenerSink.PARTICIPANT_ORDER_INDEX
             entries = {
                 event_name: tuple(
@@ -1255,7 +1530,12 @@ class AbilityRuntime(ChainRuntime):
                 )
                 for event_name, values in cached[3].items()
             }
-            context.listener_passive_cache[owner.id] = (owner, cached[1], order, entries)
+            context.listener_passive_cache[owner.id] = (
+                owner,
+                cached[1],
+                order,
+                entries,
+            )
             return entries
         sink = _ListenerSink(
             engine=self,
@@ -1279,11 +1559,15 @@ class AbilityRuntime(ChainRuntime):
                     build_instance=str(passive.get("构筑实例") or ""),
                     element_composition=passive.get("属性构成"),
                 )
-        entries = {event_name: tuple(values) for event_name, values in sink.grouped.items()}
+        entries = {
+            event_name: tuple(values) for event_name, values in sink.grouped.items()
+        }
         context.listener_passive_cache[owner.id] = (owner, stamp, order, entries)
         return entries
 
-    def _collect_field_listeners(self, context: BattleContext, sink: _ListenerSink) -> None:
+    def _collect_field_listeners(
+        self, context: BattleContext, sink: _ListenerSink
+    ) -> None:
         """战场环境本阶的常驻监听。"""
 
         if context.field is None:
@@ -1292,16 +1576,18 @@ class AbilityRuntime(ChainRuntime):
         for index, node in enumerate(field.stage.passive_abilities):
             sink.add(
                 field.source,
-                f"环境:{field.definition.environment_id}:{field.stage_index}:{index}",
+                f"环境:{field .definition .environment_id }:{field .stage_index }:{index }",
                 node,
                 source_ability=field.stage.name,
                 settlement_order=0,
-                item_id=f"环境:{field.definition.environment_id}",
+                item_id=f"环境:{field .definition .environment_id }",
                 ability_order=index,
                 source_category="战场环境",
             )
 
-    def _collect_rule_listeners(self, context: BattleContext, sink: _ListenerSink) -> None:
+    def _collect_rule_listeners(
+        self, context: BattleContext, sink: _ListenerSink
+    ) -> None:
         """战场规则声明的监听，归属写明的来源修士。"""
 
         for index, rule in enumerate(context.battle_rules):
@@ -1313,10 +1599,10 @@ class AbilityRuntime(ChainRuntime):
             for listener_index, node in enumerate(rule.get("监听") or ()):
                 sink.add(
                     owner,
-                    f"战场:{identity}:{listener_index}",
+                    f"战场:{identity }:{listener_index }",
                     node,
                     source_ability=str(rule.get("名称") or "战场规则"),
-                    item_id=f"战场:{identity}",
+                    item_id=f"战场:{identity }",
                     ability_order=listener_index,
                     source_category="战场规则",
                     build_instance=str(rule.get("构筑实例") or ""),
@@ -1336,62 +1622,125 @@ class AbilityRuntime(ChainRuntime):
 
         layer_order = self._source_layers.get(str(source))
         if layer_order is None:
-            raise ValueError(f"战斗时序未登记来源层级：{source}")
+            raise ValueError(f"战斗时序未登记来源层级：{source }")
         return layer_order
 
-    def _dispatch_event(self, context: BattleContext, *, kind: str, source: Fighter, target: Fighter, amount: float=0.0, values: Mapping[str, Any] | None=None, tags: Iterable[str]=(), record: bool=True, capture: bool=True) -> EventFrame:
+    def _dispatch_event(
+        self,
+        context: BattleContext,
+        *,
+        kind: str,
+        source: Fighter,
+        target: Fighter,
+        amount: float = 0.0,
+        values: Mapping[str, Any] | None = None,
+        tags: Iterable[str] = (),
+        record: bool = True,
+        capture: bool = True,
+    ) -> EventFrame:
         if context.chain_active:
-            return self._dispatch_event_body(context, kind=kind, source=source, target=target,
-                                             amount=amount, values=values, tags=tags, record=record, capture=capture)
+            return self._dispatch_event_body(
+                context,
+                kind=kind,
+                source=source,
+                target=target,
+                amount=amount,
+                values=values,
+                tags=tags,
+                record=record,
+                capture=capture,
+            )
         with self.root_chain(context):
-            return self._dispatch_event_body(context, kind=kind, source=source, target=target,
-                                             amount=amount, values=values, tags=tags, record=record, capture=capture)
+            return self._dispatch_event_body(
+                context,
+                kind=kind,
+                source=source,
+                target=target,
+                amount=amount,
+                values=values,
+                tags=tags,
+                record=record,
+                capture=capture,
+            )
 
-    def _dispatch_event_body(self, context: BattleContext, *, kind: str, source: Fighter, target: Fighter, amount: float=0.0, values: Mapping[str, Any] | None=None, tags: Iterable[str]=(), record: bool=True, capture: bool=True, chain_entry: tuple | None=None) -> EventFrame:
+    def _dispatch_event_body(
+        self,
+        context: BattleContext,
+        *,
+        kind: str,
+        source: Fighter,
+        target: Fighter,
+        amount: float = 0.0,
+        values: Mapping[str, Any] | None = None,
+        tags: Iterable[str] = (),
+        record: bool = True,
+        capture: bool = True,
+        chain_entry: tuple | None = None,
+    ) -> EventFrame:
         depth_limit = self._event_depth_limit
         # 到顶之后**这次事件照旧发生、照旧进战报，只是不再往下触发监听**——见
         # `data/战斗/规则/说明.md` 的「两条链的上限」。留痕：事实里记 `链深度跳过`。
         over_depth = context.event_depth >= depth_limit
         if str(kind) not in self._event_names:
-            raise ValueError(f"战斗核心未登记事件：{kind}")
+            raise ValueError(f"战斗核心未登记事件：{kind }")
         facts = dict(values or {})
-        facts.setdefault('事件', kind)
-        facts.setdefault('来源', source.id)
-        facts.setdefault('承受者', target.id)
-        facts.setdefault('行动者', source.id)
-        facts.setdefault('原始数值', float(amount))
-        facts.setdefault('当前数值', float(amount))
-        facts['根链'] = context.chain_serial
-        facts['响应来源等级'] = context.chain_level
+        facts.setdefault("事件", kind)
+        facts.setdefault("来源", source.id)
+        facts.setdefault("承受者", target.id)
+        facts.setdefault("行动者", source.id)
+        facts.setdefault("原始数值", float(amount))
+        facts.setdefault("当前数值", float(amount))
+        facts["根链"] = context.chain_serial
+        facts["响应来源等级"] = context.chain_level
         if over_depth:
-            facts['链深度跳过'] = True
+            facts["链深度跳过"] = True
         frame = EventFrame(kind, source, target, facts, set(tags))
         if context.listener_index_dirty:
             self._compiled_listeners(context)
         event_listeners = context.listener_index.get(kind)
         # 当前等级高于全部监听时没有任何回调能运行，故可使用原有空事件路径。
         # 显式链尾条目与深度越界仍走原路径；未编译的测试表保守按最高等级处理。
-        if not over_depth and chain_entry is None and (
-            not event_listeners or context.listener_max_levels.get(kind, 3) < context.chain_level
+        if (
+            not over_depth
+            and chain_entry is None
+            and (
+                not event_listeners
+                or context.listener_max_levels.get(kind, 3) < context.chain_level
+            )
         ):
             if record:
                 context.event_count += 1
-                if capture and (context.event_capture_filter is None or kind not in context.event_capture_filter) and not (
-                    kind in context.event_capture_zero_change_kinds
-                    and frame.amount == 0
-                    and "变化前数值" in frame.facts
-                    and frame.facts["变化前数值"] == frame.facts.get("变化后数值")
+                if (
+                    capture
+                    and (
+                        context.event_capture_filter is None
+                        or kind not in context.event_capture_filter
+                    )
+                    and not (
+                        kind in context.event_capture_zero_change_kinds
+                        and frame.amount == 0
+                        and "变化前数值" in frame.facts
+                        and frame.facts["变化前数值"] == frame.facts.get("变化后数值")
+                    )
                 ):
-                    context.events.append(BattleEvent(
-                        turn=context.action_number, kind=kind, source=source.name,
-                        target=target.name, text=kind, amount=round(frame.amount, 3),
-                        values=record_values(self.recorded_facts, frame.facts),
-                        tags=tuple(sorted(frame.tags)), ability=context.current_ability,
-                        source_id=source.id, target_id=target.id,
-                    ))
+                    context.events.append(
+                        BattleEvent(
+                            turn=context.action_number,
+                            kind=kind,
+                            source=source.name,
+                            target=target.name,
+                            text=kind,
+                            amount=round(frame.amount, 3),
+                            values=record_values(self.recorded_facts, frame.facts),
+                            tags=tuple(sorted(frame.tags)),
+                            ability=context.current_ability,
+                            source_id=source.id,
+                            target_id=target.id,
+                        )
+                    )
             return frame
-        # 候选完全为空时，这条事件只需保留事实与战报。此时没有任何监听能改写
-        # 目标、标签或数值，也没有子事件；先筛候选再压入事件栈，省掉空派发的栈操作。
+            # 候选完全为空时，这条事件只需保留事实与战报。此时没有任何监听能改写
+            # 目标、标签或数值，也没有子事件；先筛候选再压入事件栈，省掉空派发的栈操作。
         parties = self._event_parties(context, frame)
         if over_depth:
             pairs = []
@@ -1404,9 +1753,9 @@ class AbilityRuntime(ChainRuntime):
                 if event_listeners
                 else []
             )
-        # 候选表若已按关系筛过、且监听表版本没变，逐条 `_listener_relation_matches` 就白问
-        # （唯一会变的输入是 `owner.side`，换阵营必重建索引换表 → 版本自增）。
-        # 版本对不上（真的换过表）就退回逐条判定，语义与从前一致。
+            # 候选表若已按关系筛过、且监听表版本没变，逐条 `_listener_relation_matches` 就白问
+            # （唯一会变的输入是 `owner.side`，换阵营必重建索引换表 → 版本自增）。
+            # 版本对不上（真的换过表）就退回逐条判定，语义与从前一致。
         filtered_version = getattr(pairs, "filtered_version", None)
         if filtered_version == context.listener_table_version:
             pairs = pairs.available(context)
@@ -1416,14 +1765,18 @@ class AbilityRuntime(ChainRuntime):
         if not pairs:
             if record:
                 context.event_count += 1
-                if capture and (
-                    context.event_capture_filter is None
-                    or kind not in context.event_capture_filter
-                ) and not (
-                    kind in context.event_capture_zero_change_kinds
-                    and frame.amount == 0
-                    and "变化前数值" in frame.facts
-                    and frame.facts["变化前数值"] == frame.facts.get("变化后数值")
+                if (
+                    capture
+                    and (
+                        context.event_capture_filter is None
+                        or kind not in context.event_capture_filter
+                    )
+                    and not (
+                        kind in context.event_capture_zero_change_kinds
+                        and frame.amount == 0
+                        and "变化前数值" in frame.facts
+                        and frame.facts["变化前数值"] == frame.facts.get("变化后数值")
+                    )
                 ):
                     context.events.append(
                         BattleEvent(
@@ -1465,18 +1818,49 @@ class AbilityRuntime(ChainRuntime):
                                     continue
                             elif context.chain_counts.get(activation, 0) >= chain_limit:
                                 continue
-                        (_, owner, activation_id, _activation_budget, source_ability,
-                         build_instance, node, composition, conditions, per_action,
-                         per_battle, effects, deterministic_conditions, activation,
-                         level, chain_limit, settlement_phase, source_chain_limit) = entry
+                        (
+                            _,
+                            owner,
+                            activation_id,
+                            _activation_budget,
+                            source_ability,
+                            build_instance,
+                            node,
+                            composition,
+                            conditions,
+                            per_action,
+                            per_battle,
+                            effects,
+                            deterministic_conditions,
+                            activation,
+                            level,
+                            chain_limit,
+                            settlement_phase,
+                            source_chain_limit,
+                        ) = entry
                     else:
-                        (_, owner, activation_id, _activation_budget, source_ability,
-                         build_instance, node, composition, conditions, per_action,
-                         per_battle, effects, deterministic_conditions, activation) = entry
+                        (
+                            _,
+                            owner,
+                            activation_id,
+                            _activation_budget,
+                            source_ability,
+                            build_instance,
+                            node,
+                            composition,
+                            conditions,
+                            per_action,
+                            per_battle,
+                            effects,
+                            deterministic_conditions,
+                            activation,
+                        ) = entry
                         level = response_level(node)
                         chain_limit = int(node.get("每条根链最多触发", 1) or 0)
                         settlement_phase = str(node.get("结算阶段") or "")
-                        source_chain_limit = int(node.get("同一事件来源每条根链最多触发", 0) or 0)
+                        source_chain_limit = int(
+                            node.get("同一事件来源每条根链最多触发", 0) or 0
+                        )
                         if level < context.chain_level:
                             continue
                         if chain_limit:
@@ -1488,7 +1872,10 @@ class AbilityRuntime(ChainRuntime):
                     source_budget_key = None
                     if source_chain_limit:
                         source_budget_key = (activation, frame.source.id)
-                        if context.chain_source_counts.get(source_budget_key, 0) >= source_chain_limit:
+                        if (
+                            context.chain_source_counts.get(source_budget_key, 0)
+                            >= source_chain_limit
+                        ):
                             continue
                     support_limit = int(node.get("自身行动间隔最多触发", 0) or 0)
                     if support_limit:
@@ -1503,16 +1890,32 @@ class AbilityRuntime(ChainRuntime):
                     if settlement_phase == "链尾" and chain_entry is None:
                         if activation not in context.chain_queued:
                             context.chain_queued.add(activation)
-                            context.chain_pending.append((entry, kind, source.id, frame.target.id,
-                                                          frame.amount, dict(frame.facts), event_tags))
+                            context.chain_pending.append(
+                                (
+                                    entry,
+                                    kind,
+                                    source.id,
+                                    frame.target.id,
+                                    frame.amount,
+                                    dict(frame.facts),
+                                    event_tags,
+                                )
+                            )
                         continue
-                    # 名额按（修士, 词条, 声明）算，不按卡的第几张算。
+                        # 名额按（修士, 词条, 声明）算，不按卡的第几张算。
                     if deterministic_conditions:
                         if activation in context.trigger_stack:
                             continue
-                        if per_action and context.trigger_counts.get(activation, 0) >= per_action:
+                        if (
+                            per_action
+                            and context.trigger_counts.get(activation, 0) >= per_action
+                        ):
                             continue
-                        if per_battle and context.battle_trigger_counts.get(activation, 0) >= per_battle:
+                        if (
+                            per_battle
+                            and context.battle_trigger_counts.get(activation, 0)
+                            >= per_battle
+                        ):
                             continue
                     if conditions:
                         # 条件中的构筑计量属于这条监听，而非派发事件的上一条能力。
@@ -1521,7 +1924,13 @@ class AbilityRuntime(ChainRuntime):
                         context.current_build_instance = build_instance
                         try:
                             allowed = self._conditions_allow(
-                                context, owner, frame.target, conditions, frame.amount, frame.facts, event_tags
+                                context,
+                                owner,
+                                frame.target,
+                                conditions,
+                                frame.amount,
+                                frame.facts,
+                                event_tags,
                             )
                         finally:
                             context.current_build_instance = previous_condition_instance
@@ -1530,9 +1939,16 @@ class AbilityRuntime(ChainRuntime):
                     if not deterministic_conditions:
                         if activation in context.trigger_stack:
                             continue
-                        if per_action and context.trigger_counts.get(activation, 0) >= per_action:
+                        if (
+                            per_action
+                            and context.trigger_counts.get(activation, 0) >= per_action
+                        ):
                             continue
-                        if per_battle and context.battle_trigger_counts.get(activation, 0) >= per_battle:
+                        if (
+                            per_battle
+                            and context.battle_trigger_counts.get(activation, 0)
+                            >= per_battle
+                        ):
                             continue
                     action_count = context.trigger_counts.get(activation, 0)
                     battle_count = context.battle_trigger_counts.get(activation, 0)
@@ -1549,10 +1965,14 @@ class AbilityRuntime(ChainRuntime):
                     # 候选表只需在某条监听刚刚耗尽名额时重筛。名额尚有剩余时，
                     # 计数虽增加，但候选资格没有变化；逐次递增会让每个嵌套事件都重扫整张表。
                     if (
-                        chain_limit and previous_chain_count < chain_limit <= chain_count
-                        or deterministic_conditions and (
-                            per_action and action_count < per_action <= action_count + 1
-                            or per_battle and battle_count < per_battle <= battle_count + 1
+                        chain_limit
+                        and previous_chain_count < chain_limit <= chain_count
+                        or deterministic_conditions
+                        and (
+                            per_action
+                            and action_count < per_action <= action_count + 1
+                            or per_battle
+                            and battle_count < per_battle <= battle_count + 1
                         )
                     ):
                         context.listener_budget_version += 1
@@ -1596,19 +2016,21 @@ class AbilityRuntime(ChainRuntime):
                         filtered_version = getattr(pairs, "filtered_version", None)
                         if filtered_version == context.listener_table_version:
                             pairs = pairs.available(context)
-                        pairs = pairs[bisect.bisect_right(pairs, position, key=_POSITION):]
+                        pairs = pairs[
+                            bisect.bisect_right(pairs, position, key=_POSITION) :
+                        ]
                         rescan = True
                         break
-            # 转化目标若已经在结算栈上，这次转化没有意义——那等于重入一个正在结算
-            # 的事件。此时**放弃转化**，让原事件按自己的语义继续结算。
-            #
-            # 之所以不抛错：成环不是单张卡的错，而是两张卡对向作用的结果
-            # （例：己方「反哺」把敌方恢复转成护盾，那个护盾又引出一次恢复，
-            # 被敌方的「反哺」再转成护盾）。「每次全场主行动最多触发」是按监听实例
-            # 算的，双方各一个实例就合法地触发两次，足够闭环。作者在本地看不到
-            # 这个环，所以语义只能由引擎定；而定成「炸掉整场战斗」意味着
-            # 带这套构筑的玩家每打一架都报错。
-            # 跳过仍然留痕：`事实` 里记下被放弃的目标事件，便于事后审。
+                        # 转化目标若已经在结算栈上，这次转化没有意义——那等于重入一个正在结算
+                        # 的事件。此时**放弃转化**，让原事件按自己的语义继续结算。
+                        #
+                        # 之所以不抛错：成环不是单张卡的错，而是两张卡对向作用的结果
+                        # （例：己方「反哺」把敌方恢复转成护盾，那个护盾又引出一次恢复，
+                        # 被敌方的「反哺」再转成护盾）。「每次全场主行动最多触发」是按监听实例
+                        # 算的，双方各一个实例就合法地触发两次，足够闭环。作者在本地看不到
+                        # 这个环，所以语义只能由引擎定；而定成「炸掉整场战斗」意味着
+                        # 带这套构筑的玩家每打一架都报错。
+                        # 跳过仍然留痕：`事实` 里记下被放弃的目标事件，便于事后审。
             if frame.transformed_kind and frame.transformed_kind in {
                 item.kind for item in context.event_stack
             }:
@@ -1619,14 +2041,18 @@ class AbilityRuntime(ChainRuntime):
                 frame.facts["事件"] = frame.transformed_kind
             if record and not frame.transformed_kind:
                 context.event_count += 1
-                if capture and (
-                    context.event_capture_filter is None
-                    or frame.kind not in context.event_capture_filter
-                ) and not (
-                    frame.kind in context.event_capture_zero_change_kinds
-                    and frame.amount == 0
-                    and "变化前数值" in frame.facts
-                    and frame.facts["变化前数值"] == frame.facts.get("变化后数值")
+                if (
+                    capture
+                    and (
+                        context.event_capture_filter is None
+                        or frame.kind not in context.event_capture_filter
+                    )
+                    and not (
+                        frame.kind in context.event_capture_zero_change_kinds
+                        and frame.amount == 0
+                        and "变化前数值" in frame.facts
+                        and frame.facts["变化前数值"] == frame.facts.get("变化后数值")
+                    )
                 ):
                     context.events.append(
                         BattleEvent(
@@ -1663,7 +2089,7 @@ class AbilityRuntime(ChainRuntime):
 
     @staticmethod
     def _passive_listener_nodes(
-        passive: Mapping[str, Any]
+        passive: Mapping[str, Any],
     ) -> tuple[tuple[str, dict[str, Any]], ...]:
         """只登记监听节点；被动槽位里的非监听效果不参与事件索引。
 
@@ -1677,7 +2103,9 @@ class AbilityRuntime(ChainRuntime):
             return ()
         return ((str(passive.get("监听键") or "内联被动"), dict(raw)),)
 
-    def _listener_relation_matches(self, owner: Fighter, node: Mapping[str, Any], parties: Mapping[str, Any]) -> bool:
+    def _listener_relation_matches(
+        self, owner: Fighter, node: Mapping[str, Any], parties: Mapping[str, Any]
+    ) -> bool:
         """这条监听此刻该不该问：看它观察的角色与持有者的阵营关系。
 
         `parties` 由调用方一次算好（见 `_event_parties`）——事件目标中途被改时，
@@ -1692,7 +2120,7 @@ class AbilityRuntime(ChainRuntime):
         role = str(node.get("观察角色") or "来源")
         observed = parties.get(role)
         if observed is None:
-            raise ValueError(f"未知事件观察角色：{role}")
+            raise ValueError(f"未知事件观察角色：{role }")
         relation = str(node.get("阵营关系") or "自身")
         if relation == "自身":
             return observed is owner
@@ -1704,9 +2132,18 @@ class AbilityRuntime(ChainRuntime):
             return observed.side != owner.side
         if relation == "任意":
             return True
-        raise ValueError(f"未知阵营关系：{relation}")
+        raise ValueError(f"未知阵营关系：{relation }")
 
-    def _conditions_allow(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, conditions: Sequence[Mapping[str, Any]], event_amount: float, event_values: Mapping[str, Any], tags: Iterable[str]) -> bool:
+    def _conditions_allow(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        conditions: Sequence[Mapping[str, Any]],
+        event_amount: float,
+        event_values: Mapping[str, Any],
+        tags: Iterable[str],
+    ) -> bool:
         """这一串条件是否**全部成立**；**空条件恒成立**。
 
         调用方**先看有没有条件再来问**（`_ability_conditional` / `_dispatch_event`
@@ -1727,7 +2164,11 @@ class AbilityRuntime(ChainRuntime):
         plan = None
         if context is not None:
             cached = context.condition_executor_cache.get(id(conditions))
-            if cached is None or cached[0] is not conditions or len(cached[1]) != len(conditions):
+            if (
+                cached is None
+                or cached[0] is not conditions
+                or len(cached[1]) != len(conditions)
+            ):
                 cached = (conditions, self._compile_condition_sequence(conditions))
                 context.condition_executor_cache[id(conditions)] = cached
             plan = cached[1]
@@ -1737,13 +2178,26 @@ class AbilityRuntime(ChainRuntime):
             context, source, target, plan, event_amount, event_values, tags
         )
 
-    def _compile_condition_sequence(self, conditions: Sequence[Mapping[str, Any]]) -> tuple:
+    def _compile_condition_sequence(
+        self, conditions: Sequence[Mapping[str, Any]]
+    ) -> tuple:
         return tuple(
-            self._compile_condition_plan_item(raw, self.catalog.parse_node(raw).executor)
+            self._compile_condition_plan_item(
+                raw, self.catalog.parse_node(raw).executor
+            )
             for raw in conditions or ()
         )
 
-    def _evaluate_condition_plan(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, plan: tuple, event_amount: float, event_values: Mapping[str, Any], tags: Iterable[str]) -> bool:
+    def _evaluate_condition_plan(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        plan: tuple,
+        event_amount: float,
+        event_values: Mapping[str, Any],
+        tags: Iterable[str],
+    ) -> bool:
         for raw, handler, executor in plan:
             if raw is None:
                 if not handler:
@@ -1751,21 +2205,36 @@ class AbilityRuntime(ChainRuntime):
                 continue
             if handler is None:
                 raise ValueError(f"战斗核心未实现条件执行器：{executor or '<空>'}")
-            # 条件处理器只读字段；节点来自装配期冻结的 JSON，直接复用映射可省掉
-            # 每个条件、每次监听触发的一次字典复制。
-            if not handler(context, source, target, raw, event_amount, event_values, tags):
+                # 条件处理器只读字段；节点来自装配期冻结的 JSON，直接复用映射可省掉
+                # 每个条件、每次监听触发的一次字典复制。
+            if not handler(
+                context, source, target, raw, event_amount, event_values, tags
+            ):
                 return False
         return True
 
-    def _compile_condition_plan_item(self, raw: Mapping[str, Any], executor: str) -> tuple:
+    def _compile_condition_plan_item(
+        self, raw: Mapping[str, Any], executor: str
+    ) -> tuple:
         """编译一条条件；只折叠完全由字面量决定的数值条件。"""
 
         handler = self._condition_handlers.get(executor)
-        if executor == "组合条件" and getattr(handler, '__func__', None) is AbilityRuntime._condition_combined:
+        if (
+            executor == "组合条件"
+            and getattr(handler, "__func__", None) is AbilityRuntime._condition_combined
+        ):
             children = self._compile_condition_sequence(raw.get("条件") or ())
             relation = str(raw.get("关系") or "全部成立")
 
-            def evaluate_combined(context: BattleContext, source: Fighter, target: Fighter, condition: Mapping[str, Any], amount: float, values: Mapping[str, Any], tags: Iterable[str]) -> bool:
+            def evaluate_combined(
+                context: BattleContext,
+                source: Fighter,
+                target: Fighter,
+                condition: Mapping[str, Any],
+                amount: float,
+                values: Mapping[str, Any],
+                tags: Iterable[str],
+            ) -> bool:
                 results = [
                     self._evaluate_condition_plan(
                         context, source, target, (child,), amount, values, tags
@@ -1779,14 +2248,23 @@ class AbilityRuntime(ChainRuntime):
                     return any(results)
                 if relation_value == "全部不成立":
                     return not any(results)
-                raise ValueError(f"未知组合条件关系：{relation_value}")
+                raise ValueError(f"未知组合条件关系：{relation_value }")
 
             return (raw, evaluate_combined, executor)
-        if executor == "数值条件" and getattr(handler, '__func__', None) is AbilityRuntime._condition_numeric:
+        if (
+            executor == "数值条件"
+            and getattr(handler, "__func__", None) is AbilityRuntime._condition_numeric
+        ):
             left = raw.get("左值")
             right = raw.get("右值")
             if type(left) in (int, float) and type(right) in (int, float):
-                return (None, self._compare(float(left), float(right), str(raw.get("比较") or "等于")), executor)
+                return (
+                    None,
+                    self._compare(
+                        float(left), float(right), str(raw.get("比较") or "等于")
+                    ),
+                    executor,
+                )
             left_plan = self._compile_condition_value(left)
             right_plan = self._compile_condition_value(right)
             if left_plan is not None or right_plan is not None:
@@ -1794,26 +2272,67 @@ class AbilityRuntime(ChainRuntime):
                 # 字面量无需在每次判定时经过通用数值分派。动态一侧仍实时求值。
                 if left_plan is not None and left_plan[0] == "常量":
                     constant = left_plan[1]
-                    def evaluate_left(context: BattleContext, source: Fighter, target: Fighter, condition: Mapping[str, Any], amount: float, values: Mapping[str, Any], _tags: Iterable[str]) -> bool:
+
+                    def evaluate_left(
+                        context: BattleContext,
+                        source: Fighter,
+                        target: Fighter,
+                        condition: Mapping[str, Any],
+                        amount: float,
+                        values: Mapping[str, Any],
+                        _tags: Iterable[str],
+                    ) -> bool:
                         right_value = self._resolve_condition_value(
                             context, right_plan, right, source, target, amount, values
                         )
                         return self._compare(constant, right_value, relation)
+
                     return (raw, evaluate_left, executor)
                 if right_plan is not None and right_plan[0] == "常量":
                     constant = right_plan[1]
-                    def evaluate_right(context: BattleContext, source: Fighter, target: Fighter, condition: Mapping[str, Any], amount: float, values: Mapping[str, Any], _tags: Iterable[str]) -> bool:
+
+                    def evaluate_right(
+                        context: BattleContext,
+                        source: Fighter,
+                        target: Fighter,
+                        condition: Mapping[str, Any],
+                        amount: float,
+                        values: Mapping[str, Any],
+                        _tags: Iterable[str],
+                    ) -> bool:
                         left_value = self._resolve_condition_value(
                             context, left_plan, left, source, target, amount, values
                         )
                         return self._compare(left_value, constant, relation)
+
                     return (raw, evaluate_right, executor)
-                def evaluate(context: BattleContext, source: Fighter, target: Fighter, condition: Mapping[str, Any], amount: float, values: Mapping[str, Any], _tags: Iterable[str]) -> bool:
+
+                def evaluate(
+                    context: BattleContext,
+                    source: Fighter,
+                    target: Fighter,
+                    condition: Mapping[str, Any],
+                    amount: float,
+                    values: Mapping[str, Any],
+                    _tags: Iterable[str],
+                ) -> bool:
                     left_value = self._resolve_condition_value(
-                        context, left_plan, condition.get("左值"), source, target, amount, values
+                        context,
+                        left_plan,
+                        condition.get("左值"),
+                        source,
+                        target,
+                        amount,
+                        values,
                     )
                     right_value = self._resolve_condition_value(
-                        context, right_plan, condition.get("右值"), source, target, amount, values
+                        context,
+                        right_plan,
+                        condition.get("右值"),
+                        source,
+                        target,
+                        amount,
+                        values,
                     )
                     return self._compare(
                         left_value, right_value, str(condition.get("比较") or "等于")
@@ -1828,12 +2347,23 @@ class AbilityRuntime(ChainRuntime):
         if not isinstance(value, Mapping) or "能力" not in value:
             return None
         node = self.catalog.parse_node(value)
-        if node.executor == "读取数值" and getattr(self._value_handlers.get(node.executor), '__func__', None) is AbilityRuntime._value_read:
+        if (
+            node.executor == "读取数值"
+            and getattr(self._value_handlers.get(node.executor), "__func__", None)
+            is AbilityRuntime._value_read
+        ):
             return ("读取数值", (node.values, self._compile_read_value(node.values)))
         return None
 
     def _resolve_condition_value(
-        self, context: BattleContext | None, plan: tuple | None, raw: Any, source: Fighter | None, target: Fighter, amount: float, values: Mapping[str, Any]
+        self,
+        context: BattleContext | None,
+        plan: tuple | None,
+        raw: Any,
+        source: Fighter | None,
+        target: Fighter,
+        amount: float,
+        values: Mapping[str, Any],
     ) -> float:
         if plan is None:
             return self._resolve_value(context, raw, source, target, amount, values)
@@ -1845,25 +2375,42 @@ class AbilityRuntime(ChainRuntime):
         if type(result) is float:
             return result
         if isinstance(result, bool) or not isinstance(result, (int, float)):
-            raise TypeError(f"战斗数值必须是数字：{result!r}")
+            raise TypeError(f"战斗数值必须是数字：{result !r }")
         return float(result)
 
     def _compile_read_value(self, node: Mapping[str, Any]) -> Callable[..., Any]:
         """预绑定只读数值节点的字段；每次仍重新选目标、读取状态并求值。"""
         origin = str(node.get("来源") or "固定值")
-        if origin not in {"固定值", "自身属性", "效果来源属性", "目标属性", "事件事实", "本次数值", "构筑计量", "状态层数", "行动条"}:
+        if origin not in {
+            "固定值",
+            "自身属性",
+            "效果来源属性",
+            "目标属性",
+            "事件事实",
+            "本次数值",
+            "构筑计量",
+            "状态层数",
+            "行动条",
+        }:
             return self._value_read
         selector = node.get("目标")
-        dependent = origin in {"目标属性", "构筑计量", "状态层数", "行动条"} or selector is not None
+        dependent = (
+            origin in {"目标属性", "构筑计量", "状态层数", "行动条"}
+            or selector is not None
+        )
         if origin == "固定值":
             constant = node.get("固定值", 0)
             read = lambda context, source, selected, amount, values: constant
         elif origin in {"自身属性", "效果来源属性"}:
             attribute = str(node.get("属性") or "")
-            read = lambda context, source, selected, amount, values: source.value(attribute)
+            read = lambda context, source, selected, amount, values: source.value(
+                attribute
+            )
         elif origin == "目标属性":
             attribute = str(node.get("属性") or "")
-            read = lambda context, source, selected, amount, values: selected.value(attribute)
+            read = lambda context, source, selected, amount, values: selected.value(
+                attribute
+            )
         elif origin == "事件事实":
             fact = str(node.get("事实") or "")
             read = lambda context, source, selected, amount, values: values.get(fact, 0)
@@ -1872,21 +2419,46 @@ class AbilityRuntime(ChainRuntime):
         elif origin == "构筑计量":
             counter = str(node.get("计量") or "")
             instance = node.get("构筑实例")
-            read = lambda context, source, selected, amount, values: context.ability_counters.get((selected.id, str(instance or context.current_build_instance or "").strip(), counter), 0)
+            read = lambda context, source, selected, amount, values: context.ability_counters.get(
+                (
+                    selected.id,
+                    str(instance or context.current_build_instance or "").strip(),
+                    counter,
+                ),
+                0,
+            )
         elif origin == "状态层数":
             name = str(node.get("状态") or "")
-            read = lambda context, source, selected, amount, values: sum(status.stacks for status in selected.statuses.named(name))
+            read = lambda context, source, selected, amount, values: sum(
+                status.stacks for status in selected.statuses.named(name)
+            )
         else:
-            read = lambda context, source, selected, amount, values: context.action_progress.get(selected.id, 0) * 100
+            read = (
+                lambda context, source, selected, amount, values: context.action_progress.get(
+                    selected.id, 0
+                )
+                * 100
+            )
         percent = node.get("百分比", 100)
         has_low, has_high = "最低值" in node, "最高值" in node
-        numeric_bounds = type(percent) in (int, float) and (not has_low or type(node['最低值']) in (int, float)) and (not has_high or type(node['最高值']) in (int, float))
+        numeric_bounds = (
+            type(percent) in (int, float)
+            and (not has_low or type(node["最低值"]) in (int, float))
+            and (not has_high or type(node["最高值"]) in (int, float))
+        )
         if numeric_bounds:
             percent = float(percent)
-            lower = float(node['最低值']) if has_low else None
-            upper = float(node['最高值']) if has_high else None
+            lower = float(node["最低值"]) if has_low else None
+            upper = float(node["最高值"]) if has_high else None
 
-        def evaluate(context: BattleContext, source: Fighter, target: Fighter, _node: Mapping[str, Any], amount: float, values: Mapping[str, Any]) -> Any:
+        def evaluate(
+            context: BattleContext,
+            source: Fighter,
+            target: Fighter,
+            _node: Mapping[str, Any],
+            amount: float,
+            values: Mapping[str, Any],
+        ) -> Any:
             selected = target
             if dependent:
                 destinations = self._select_targets(context, source, target, selector)
@@ -1903,7 +2475,11 @@ class AbilityRuntime(ChainRuntime):
                 if has_high:
                     value = value if value < upper else upper
                 return value
-            if type(value) in (int, float) or isinstance(value, (int, float)) and not isinstance(value, bool):
+            if (
+                type(value) in (int, float)
+                or isinstance(value, (int, float))
+                and not isinstance(value, bool)
+            ):
                 value = float(value) * float(percent) / 100.0
                 if has_low:
                     value = max(float(node["最低值"]), value)
@@ -1913,11 +2489,32 @@ class AbilityRuntime(ChainRuntime):
 
         return evaluate
 
-    def _condition_probability(self, context: BattleContext, source: Fighter, target: Fighter, condition: Mapping[str, Any], *_) -> bool:
-        chance = self._resolve_value(context, condition.get("概率", 0), source, target, 0, {}) / 100.0
+    def _condition_probability(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        condition: Mapping[str, Any],
+        *_,
+    ) -> bool:
+        chance = (
+            self._resolve_value(
+                context, condition.get("概率", 0), source, target, 0, {}
+            )
+            / 100.0
+        )
         return self._judgement(context, "概率", chance)
 
-    def _condition_numeric(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, condition: Mapping[str, Any], event_amount: float, event_values: Mapping[str, Any], _tags: Iterable[str]) -> bool:
+    def _condition_numeric(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        condition: Mapping[str, Any],
+        event_amount: float,
+        event_values: Mapping[str, Any],
+        _tags: Iterable[str],
+    ) -> bool:
         raw_left = condition.get("左值")
         raw_right = condition.get("右值")
         # 语料中大量条件两侧是冻结的数字常量；这些值不需要经过能力节点解析。
@@ -1925,27 +2522,56 @@ class AbilityRuntime(ChainRuntime):
         left = (
             float(raw_left)
             if type(raw_left) in (int, float)
-            else self._resolve_value(context, raw_left, source, target, event_amount, event_values)
+            else self._resolve_value(
+                context, raw_left, source, target, event_amount, event_values
+            )
         )
         right = (
             float(raw_right)
             if type(raw_right) in (int, float)
-            else self._resolve_value(context, raw_right, source, target, event_amount, event_values)
+            else self._resolve_value(
+                context, raw_right, source, target, event_amount, event_values
+            )
         )
         return self._compare(left, right, str(condition.get("比较") or "等于"))
 
-    def _condition_status(self, context: BattleContext, source: Fighter, target: Fighter, condition: Mapping[str, Any], *_) -> bool:
-        destinations = self._select_targets(context, source, target, condition.get("目标"))
+    def _condition_status(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        condition: Mapping[str, Any],
+        *_,
+    ) -> bool:
+        destinations = self._select_targets(
+            context, source, target, condition.get("目标")
+        )
         name = str(condition.get("状态") or "")
-        count = sum(status.stacks for fighter in destinations for status in fighter.statuses if not name or status.name == name)
+        count = sum(
+            status.stacks
+            for fighter in destinations
+            for status in fighter.statuses
+            if not name or status.name == name
+        )
         relation = str(condition.get("比较") or "存在")
         if relation == "存在":
             return count > 0
         if relation == "不存在":
             return count == 0
-        return self._compare(count, float(condition.get("层数", 1)), relation.removeprefix("层数"))
+        return self._compare(
+            count, float(condition.get("层数", 1)), relation.removeprefix("层数")
+        )
 
-    def _condition_type(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, condition: Mapping[str, Any], _amount: float, event_values: Mapping[str, Any], _tags: Iterable[str]) -> bool:
+    def _condition_type(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        condition: Mapping[str, Any],
+        _amount: float,
+        event_values: Mapping[str, Any],
+        _tags: Iterable[str],
+    ) -> bool:
         subject = source if str(condition.get("对象") or "目标") == "来源" else target
         kind = str(condition.get("类型") or "")
         expected = str(condition.get("值") or "")
@@ -1958,8 +2584,22 @@ class AbilityRuntime(ChainRuntime):
         aliases = self._condition_type_aliases
         return str(event_values.get(aliases.get(kind, kind), "")) == expected
 
-    def _condition_combined(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, condition: Mapping[str, Any], amount: float, values: Mapping[str, Any], tags: Iterable[str]) -> bool:
-        results = [self._conditions_allow(context, source, target, (item,), amount, values, tags) for item in condition.get("条件") or ()]
+    def _condition_combined(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        condition: Mapping[str, Any],
+        amount: float,
+        values: Mapping[str, Any],
+        tags: Iterable[str],
+    ) -> bool:
+        results = [
+            self._conditions_allow(
+                context, source, target, (item,), amount, values, tags
+            )
+            for item in condition.get("条件") or ()
+        ]
         relation = str(condition.get("关系") or "全部成立")
         if relation == "全部成立":
             return all(results)
@@ -1967,9 +2607,18 @@ class AbilityRuntime(ChainRuntime):
             return any(results)
         if relation == "全部不成立":
             return not any(results)
-        raise ValueError(f"未知组合条件关系：{relation}")
+        raise ValueError(f"未知组合条件关系：{relation }")
 
-    def _condition_tags(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, condition: Mapping[str, Any], _amount: float, event_values: Mapping[str, Any], event_tags: Iterable[str]) -> bool:
+    def _condition_tags(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        condition: Mapping[str, Any],
+        _amount: float,
+        event_values: Mapping[str, Any],
+        event_tags: Iterable[str],
+    ) -> bool:
         actual = set(event_tags)
         expected = {str(value) for value in condition.get("事件标签") or ()}
         relation = str(condition.get("关系") or "包含任一")
@@ -1983,7 +2632,7 @@ class AbilityRuntime(ChainRuntime):
             return not actual
         if relation == "数量至少":
             return len(actual) >= max(1, int(condition.get("数量", 1)))
-        raise ValueError(f"未知标签关系：{relation}")
+        raise ValueError(f"未知标签关系：{relation }")
 
     @staticmethod
     def _compare(left: float, right: float, relation: str) -> bool:
@@ -2001,7 +2650,15 @@ class AbilityRuntime(ChainRuntime):
             return left <= right
         return False
 
-    def _ability_damage(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_damage(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         destinations = self._select_targets(context, source, target, effect.get("目标"))
         if not destinations:
             return False
@@ -2039,7 +2696,10 @@ class AbilityRuntime(ChainRuntime):
                 )
             for component, resource in components:
                 amount = component * multiplier * element_multiplier
-                if source.current_skill and str(effect.get("伤害形式") or "直接") == "直接":
+                if (
+                    source.current_skill
+                    and str(effect.get("伤害形式") or "直接") == "直接"
+                ):
                     amount *= max(0.0, self._percent(source, "技能威力"))
                 resolution = self._apply_damage(
                     context,
@@ -2079,7 +2739,15 @@ class AbilityRuntime(ChainRuntime):
                 context.last_result = {**context.last_result, **resolution.values()}
         return success
 
-    def _ability_recover_resource(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_recover_resource(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         """恢复资源。**资源语义全部来自 `资源.json` 的表**，执行器不认资源名。
 
         曾经这里有五处 `if 资源 == "血气"` / `"护盾"`：加成属性、事件名、承受方加成
@@ -2093,12 +2761,29 @@ class AbilityRuntime(ChainRuntime):
         """
 
         requested_resource = str(effect.get("资源") or "血气")
-        definition, _resource_field, _cap_attribute, _minimum = self._resource_runtime_entry(requested_resource)
+        definition, _resource_field, _cap_attribute, _minimum = (
+            self._resource_runtime_entry(requested_resource)
+        )
         changed = False
         attempted = False
-        for destination in self._select_targets(context, source, target, effect.get("目标")):
-            amount = max(0.0, self._resolve_value(context, effect.get("数值"), source, destination, kwargs.get("event_amount", 0), kwargs.get("event_values") or {}) * multiplier)
-            multiplier, relation = self._element_multiplier(context, source, destination, effect)
+        for destination in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
+            amount = max(
+                0.0,
+                self._resolve_value(
+                    context,
+                    effect.get("数值"),
+                    source,
+                    destination,
+                    kwargs.get("event_amount", 0),
+                    kwargs.get("event_values") or {},
+                )
+                * multiplier,
+            )
+            multiplier, relation = self._element_multiplier(
+                context, source, destination, effect
+            )
             amount *= multiplier
             baseline_attribute = str(definition.get("加成属性") or "")
             if baseline_attribute:
@@ -2112,11 +2797,23 @@ class AbilityRuntime(ChainRuntime):
                 amount *= max(0.0, self._percent(source, builtin_bonus))
             before, maximum = self._resource_values(destination, requested_resource)
             kind = str(definition.get("恢复前事件") or "资源恢复前")
-            frame = self._dispatch_event(context, kind=kind, source=source, target=destination, amount=amount, values={"资源": requested_resource, "变化前数值": before, "上限": maximum}, tags=(*effect.get("事件标签", ()), "恢复", requested_resource))
+            frame = self._dispatch_event(
+                context,
+                kind=kind,
+                source=source,
+                target=destination,
+                amount=amount,
+                values={
+                    "资源": requested_resource,
+                    "变化前数值": before,
+                    "上限": maximum,
+                },
+                tags=(*effect.get("事件标签", ()), "恢复", requested_resource),
+            )
             if frame.cancelled:
                 continue
-            # 事件可以被监听者改写，资源身份**不跟着事件名走**：`资源变化` 类监听可能
-            # 把事件转成别的名字，但这次恢复的仍然是 `requested_resource`。
+                # 事件可以被监听者改写，资源身份**不跟着事件名走**：`资源变化` 类监听可能
+                # 把事件转成别的名字，但这次恢复的仍然是 `requested_resource`。
             destination = frame.target
             # 恢复已满不是执行失败；后续顺序效果仍必须继续执行。
             attempted = True
@@ -2128,13 +2825,35 @@ class AbilityRuntime(ChainRuntime):
             applied = min(maximum - before, received)
             self._set_resource(destination, requested_resource, before + applied)
             after_event = str(definition.get("恢复后事件") or "资源恢复后")
-            values = {"资源": requested_resource, "变化前数值": before, "变化后数值": before + applied, "实际数值": applied, "溢出数值": max(0.0, received - applied)}
+            values = {
+                "资源": requested_resource,
+                "变化前数值": before,
+                "变化后数值": before + applied,
+                "实际数值": applied,
+                "溢出数值": max(0.0, received - applied),
+            }
             if relation:
                 values["五行关系"] = relation
                 values["五行倍率"] = multiplier
             event_tags = (*frame.tags, "恢复", requested_resource)
-            self._dispatch_event(context, kind=after_event, source=source, target=destination, amount=applied, values=values, tags=event_tags)
-            self._dispatch_event(context, kind="资源变化后", source=source, target=destination, amount=applied, values=values, tags=(*frame.tags, "增加", requested_resource))
+            self._dispatch_event(
+                context,
+                kind=after_event,
+                source=source,
+                target=destination,
+                amount=applied,
+                values=values,
+                tags=event_tags,
+            )
+            self._dispatch_event(
+                context,
+                kind="资源变化后",
+                source=source,
+                target=destination,
+                amount=applied,
+                values=values,
+                tags=(*frame.tags, "增加", requested_resource),
+            )
             changed = changed or applied > 0
             if applied > 0:
                 self._mark_team_synergy(context, source, effect)
@@ -2145,10 +2864,12 @@ class AbilityRuntime(ChainRuntime):
 
         definition = self._resource_definitions.get(resource)
         if definition is None:
-            raise ValueError(f"战斗核心未登记资源：{resource}")
+            raise ValueError(f"战斗核心未登记资源：{resource }")
         return definition
 
-    def _percent(self, fighter: Fighter, attribute: str, default: float | None = None) -> float:
+    def _percent(
+        self, fighter: Fighter, attribute: str, default: float | None = None
+    ) -> float:
         """读一个百分比属性的比值；基准与口径见 `models.attribute_ratio`。
 
         与旧实现的两点不同：基准从**属性自己的 `默认值`** 来（不再由调用点写 `1 + …`
@@ -2156,45 +2877,71 @@ class AbilityRuntime(ChainRuntime):
         它们本来就是「加成口径、基准 100」，不该有两套读法。
         """
 
-        baseline = self._attribute_defaults.get(attribute, 0.0) if default is None else float(default) * 100.0
+        baseline = (
+            self._attribute_defaults.get(attribute, 0.0)
+            if default is None
+            else float(default) * 100.0
+        )
         return fighter.value(attribute, baseline) / 100.0
 
-    def _element_multiplier(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any]) -> float:
+    def _element_multiplier(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+    ) -> float:
         composition = effect.get("属性构成")
         if not composition:
             return 1.0, ""
-        # 属性构成会随继承来源被复制到临时效果节点。按效果身份缓存会保留每次
-        # 临时节点及其整棵定义；按标量构成复用只需保留实际出现过的配比。
-        composition_key = tuple(composition.items()) if type(composition) is dict else None
+            # 属性构成会随继承来源被复制到临时效果节点。按效果身份缓存会保留每次
+            # 临时节点及其整棵定义；按标量构成复用只需保留实际出现过的配比。
+        composition_key = (
+            tuple(composition.items()) if type(composition) is dict else None
+        )
         standard = composition_key is not None and all(
             type(key) is str and type(value) in (int, float)
             for key, value in composition_key
         )
-        cached = context.element_composition_cache.get(composition_key) if standard else None
+        cached = (
+            context.element_composition_cache.get(composition_key) if standard else None
+        )
         if cached is None:
-            values = {str(key): float(value) for key, value in dict(composition).items()}
+            values = {
+                str(key): float(value) for key, value in dict(composition).items()
+            }
             cached = (values, tuple(values.items()))
             if standard:
                 context.element_composition_cache[composition_key] = cached
         values, composition_signature = cached
         if not values or "无相" in values and len(values) == 1:
             # 无相不再是恒 1.0：它读规则里的「倍率.无相」（委托方口径）。
-            return float(self.catalog.five_elements.get("倍率", {}).get("无相", 1.0)), ""
+            return (
+                float(self.catalog.five_elements.get("倍率", {}).get("无相", 1.0)),
+                "",
+            )
         source_root = source.five_elements
         target_root = target.five_elements
         rules = self.catalog.five_elements
-        signature = (composition_signature, tuple(source_root.items()), tuple(target_root.items()))
+        signature = (
+            composition_signature,
+            tuple(source_root.items()),
+            tuple(target_root.items()),
+        )
         pair = context.element_multiplier_cache.get(signature)
         multipliers = rules.get("倍率", {})
         if pair is None:
             generating = self._element_generating
             overcoming = self._element_overcoming
             root_rules = rules.get("根性倍率", {})
-            root_score = sum(
-                source_root[element] * weight
-                for element, weight in values.items()
-                if element in source_root
-            ) / 100.0
+            root_score = (
+                sum(
+                    source_root[element] * weight
+                    for element, weight in values.items()
+                    if element in source_root
+                )
+                / 100.0
+            )
             root_multiplier = max(
                 float(root_rules.get("最低", 0.9)),
                 min(
@@ -2209,23 +2956,27 @@ class AbilityRuntime(ChainRuntime):
             # （实测 48% 挤在 ±5% 里），等于没关系。
             relation_factor = 1.0
             relation_text = ""
-            source_main = max(values.items(), key=lambda item: item[1])[0] if values else ""
+            source_main = (
+                max(values.items(), key=lambda item: item[1])[0] if values else ""
+            )
             target_main = (
-                max(target_root.items(), key=lambda item: item[1])[0] if target_root else ""
+                max(target_root.items(), key=lambda item: item[1])[0]
+                if target_root
+                else ""
             )
             if source_main and target_main and "无相" not in (source_main, target_main):
                 if source_main == target_main:
                     relation_factor = float(multipliers.get("同属性", 1.0))
-                    relation_text = f"{source_main} 同属"
+                    relation_text = f"{source_main } 同属"
                 elif generating.get(source_main) == target_main:
                     relation_factor = float(multipliers.get("相生", 1.03))
-                    relation_text = f"{source_main} 生 {target_main}"
+                    relation_text = f"{source_main } 生 {target_main }"
                 elif overcoming.get(source_main) == target_main:
                     relation_factor = float(multipliers.get("相克", 1.15))
-                    relation_text = f"{source_main} 克 {target_main}"
+                    relation_text = f"{source_main } 克 {target_main }"
                 elif overcoming.get(target_main) == source_main:
                     relation_factor = float(multipliers.get("被克", 0.85))
-                    relation_text = f"{source_main} 被{target_main}克"
+                    relation_text = f"{source_main } 被{target_main }克"
                 else:
                     relation_factor = float(multipliers.get("无关", 1.0))
             result = root_multiplier * relation_factor
@@ -2238,10 +2989,14 @@ class AbilityRuntime(ChainRuntime):
                 break
         return result, relation_text
 
-    def _mark_team_synergy(self, context: BattleContext, source: Fighter, effect: Mapping[str, Any]) -> None:
+    def _mark_team_synergy(
+        self, context: BattleContext, source: Fighter, effect: Mapping[str, Any]
+    ) -> None:
         composition = effect.get("属性构成") or {}
         generating = self._element_generating
-        elements = [generating[element] for element in composition if element in generating]
+        elements = [
+            generating[element] for element in composition if element in generating
+        ]
         if not elements:
             return
         element = elements[0]
@@ -2250,56 +3005,154 @@ class AbilityRuntime(ChainRuntime):
                 continue
             ally.team_synergy[element] = 1
 
-    def _ability_consume_resource(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_consume_resource(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         resource = str(effect.get("资源") or "精神")
         changed = False
-        for destination in self._select_targets(context, source, target, effect.get("目标")):
-            amount = max(0.0, self._resolve_value(context, effect.get("数值"), source, destination, kwargs.get("event_amount", 0), kwargs.get("event_values") or {}) * multiplier)
+        for destination in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
+            amount = max(
+                0.0,
+                self._resolve_value(
+                    context,
+                    effect.get("数值"),
+                    source,
+                    destination,
+                    kwargs.get("event_amount", 0),
+                    kwargs.get("event_values") or {},
+                )
+                * multiplier,
+            )
             before, _ = self._resource_values(destination, resource)
-            frame = self._dispatch_event(context, kind="资源消耗前", source=source, target=destination, amount=amount, values={"资源": resource, "变化前数值": before}, tags=("消耗", resource))
+            frame = self._dispatch_event(
+                context,
+                kind="资源消耗前",
+                source=source,
+                target=destination,
+                amount=amount,
+                values={"资源": resource, "变化前数值": before},
+                tags=("消耗", resource),
+            )
             destination = frame.target
             before, _ = self._resource_values(destination, resource)
-            if frame.cancelled or (before < frame.amount and effect.get("不足时是否失败", True)):
+            if frame.cancelled or (
+                before < frame.amount and effect.get("不足时是否失败", True)
+            ):
                 return False
             applied = min(before, max(0.0, frame.amount))
             self._set_resource(destination, resource, before - applied)
-            values = {"资源": resource, "变化前数值": before, "变化后数值": before - applied, "实际数值": applied}
-            self._dispatch_event(context, kind="资源消耗后", source=source, target=destination, amount=applied, values=values, tags=(*frame.tags, "消耗", resource))
-            self._dispatch_event(context, kind="资源变化后", source=source, target=destination, amount=-applied, values=values, tags=(*frame.tags, "减少", resource))
+            values = {
+                "资源": resource,
+                "变化前数值": before,
+                "变化后数值": before - applied,
+                "实际数值": applied,
+            }
+            self._dispatch_event(
+                context,
+                kind="资源消耗后",
+                source=source,
+                target=destination,
+                amount=applied,
+                values=values,
+                tags=(*frame.tags, "消耗", resource),
+            )
+            self._dispatch_event(
+                context,
+                kind="资源变化后",
+                source=source,
+                target=destination,
+                amount=-applied,
+                values=values,
+                tags=(*frame.tags, "减少", resource),
+            )
             changed = changed or applied > 0
         return changed
 
-    def _ability_pay_cost(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_pay_cost(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         kind = str(effect.get("代价类型") or "资源")
         if kind == "资源":
-            return self._ability_consume_resource(context, source, target, effect, multiplier, **kwargs)
+            return self._ability_consume_resource(
+                context, source, target, effect, multiplier, **kwargs
+            )
         if kind == "状态层数":
             # 以状态层数为代价：方向写死在数据里（减少 + 不足即失败），不再靠
             # `consume=` 位置参数告诉执行器「这次是消耗」。
             value = {**effect, "方式": "减少", "不足时是否失败": True}
-            return self._ability_modify_status_stacks(context, source, target, value, multiplier)
+            return self._ability_modify_status_stacks(
+                context, source, target, value, multiplier
+            )
         if kind == "行动条":
             value = {**effect, "方式": "减少"}
-            return self._ability_modify_action_progress(context, source, target, value, multiplier, cost=True)
+            return self._ability_modify_action_progress(
+                context, source, target, value, multiplier, cost=True
+            )
         if kind == "技能冷却":
             value = {**effect, "方式": "增加"}
-            return self._ability_modify_cooldown(context, source, target, value, multiplier)
-        raise ValueError(f"未知代价类型：{kind}")
+            return self._ability_modify_cooldown(
+                context, source, target, value, multiplier
+            )
+        raise ValueError(f"未知代价类型：{kind }")
 
-    def _ability_set_resource(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_set_resource(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         resource = str(effect.get("资源") or "血气")
         changed = False
-        for destination in self._select_targets(context, source, target, effect.get("目标")):
+        for destination in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
             before, maximum = self._resource_values(destination, resource)
-            value = self._resolve_value(context, effect.get("数值"), source, destination, kwargs.get("event_amount", 0), kwargs.get("event_values") or {}) * multiplier
+            value = (
+                self._resolve_value(
+                    context,
+                    effect.get("数值"),
+                    source,
+                    destination,
+                    kwargs.get("event_amount", 0),
+                    kwargs.get("event_values") or {},
+                )
+                * multiplier
+            )
             after = self._clamp(value, 0, maximum)
             self._set_resource(destination, resource, after)
             changed = changed or before != after
         return changed
 
-    def _ability_transfer_resource(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_transfer_resource(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         donors = self._select_targets(context, source, target, effect.get("来源目标"))
-        receivers = self._select_targets(context, source, target, effect.get("接收目标"))
+        receivers = self._select_targets(
+            context, source, target, effect.get("接收目标")
+        )
         if not donors or not receivers:
             return False
         donor, receiver = donors[0], receivers[0]
@@ -2307,7 +3160,18 @@ class AbilityRuntime(ChainRuntime):
         target_resource = str(effect.get("接收资源") or source_resource)
         if donor is receiver and source_resource == target_resource:
             return False
-        amount = max(0.0, self._resolve_value(context, effect.get("数值"), source, donor, kwargs.get("event_amount", 0), kwargs.get("event_values") or {}) * multiplier)
+        amount = max(
+            0.0,
+            self._resolve_value(
+                context,
+                effect.get("数值"),
+                source,
+                donor,
+                kwargs.get("event_amount", 0),
+                kwargs.get("event_values") or {},
+            )
+            * multiplier,
+        )
         before, _ = self._resource_values(donor, source_resource)
         if before < amount and effect.get("不足时是否失败", True):
             return False
@@ -2318,21 +3182,39 @@ class AbilityRuntime(ChainRuntime):
         self._set_resource(receiver, target_resource, receiver_before + applied)
         return applied > 0
 
-    def _ability_add_status(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_add_status(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         changed = False
-        for destination in self._select_targets(context, source, target, effect.get("目标")):
+        for destination in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
             original = effect.get("状态")
             cached = context.definition_copy_cache.get(id(original))
             if cached is None or cached[0] is not original:
                 cached = (original, compile_definition_copy(dict(original or {})))
                 context.definition_copy_cache[id(original)] = cached
             definition = cached[1]()
-            frame = self._dispatch_event(context, kind="添加状态前", source=source, target=destination, values={"状态": definition.get("名称", ""), "状态定义": definition})
+            frame = self._dispatch_event(
+                context,
+                kind="添加状态前",
+                source=source,
+                target=destination,
+                values={"状态": definition.get("名称", ""), "状态定义": definition},
+            )
             destination = frame.target
             failure = "被取消" if frame.cancelled else ""
             is_control = bool(definition.get("是否控制", False)) or "控制" in frame.tags
             if not failure and is_control:
-                control_limit = int(destination.battle_profile.get("同时承受控制上限", 0))
+                control_limit = int(
+                    destination.battle_profile.get("同时承受控制上限", 0)
+                )
                 if control_limit:
                     active_controls = sum(
                         1
@@ -2343,45 +3225,92 @@ class AbilityRuntime(ChainRuntime):
                         failure = "控制承载已满"
             if not failure and is_control:
                 base = float(definition.get("控制基础命中率", 100)) / 100.0
-                chance = self._clamp(base + self._percent(source, "控制命中率") - self._percent(destination, "控制抵抗率"), 0.0, 1.0)
+                chance = self._clamp(
+                    base
+                    + self._percent(source, "控制命中率")
+                    - self._percent(destination, "控制抵抗率"),
+                    0.0,
+                    1.0,
+                )
                 if not self._judgement(context, "控制", chance):
                     failure = "控制抵抗"
             if failure:
-                self._dispatch_event(context, kind="添加状态失败后", source=source, target=destination, values={"状态": str(definition.get("名称") or ""), "原因": failure}, tags=tuple(frame.tags))
+                self._dispatch_event(
+                    context,
+                    kind="添加状态失败后",
+                    source=source,
+                    target=destination,
+                    values={"状态": str(definition.get("名称") or ""), "原因": failure},
+                    tags=tuple(frame.tags),
+                )
                 continue
             definition["来源"] = source.id
             definition["来源名称"] = source.name
             definition["来源能力"] = context.current_ability
             definition["构筑实例"] = self._build_instance(context, definition)
-            definition["属性"] = {str(k): float(v) * multiplier for k, v in dict(definition.get("属性") or {}).items()}
-            if is_control and str(definition.get("持续单位") or "状态承受者行动") != "整场战斗":
+            definition["属性"] = {
+                str(k): float(v) * multiplier
+                for k, v in dict(definition.get("属性") or {}).items()
+            }
+            if (
+                is_control
+                and str(definition.get("持续单位") or "状态承受者行动") != "整场战斗"
+            ):
                 duration = max(1, int(definition.get("剩余行动", 1)))
-                duration = max(1, math.ceil(duration * (1.0 - self._clamp(self._percent(destination, "韧性"), 0.0, 0.9))))
+                duration = max(
+                    1,
+                    math.ceil(
+                        duration
+                        * (
+                            1.0
+                            - self._clamp(self._percent(destination, "韧性"), 0.0, 0.9)
+                        )
+                    ),
+                )
                 duration_limit = int(destination.battle_profile.get("控制持续上限", 0))
-                definition["剩余行动"] = min(duration, duration_limit) if duration_limit else duration
+                definition["剩余行动"] = (
+                    min(duration, duration_limit) if duration_limit else duration
+                )
             template = context.status_definition_cache.get(id(original))
             status = None
-            if template is not None and template[0] is original and template[1] == definition and same_definition(template[1], definition):
+            if (
+                template is not None
+                and template[0] is original
+                and template[1] == definition
+                and same_definition(template[1], definition)
+            ):
                 fields = template[2]
             else:
                 status = StatusState.from_dict(definition)
-                fields = status.__dict__ if type(status) is StatusState else {
-                    key: getattr(status, key) for key in ('name', 'build_instance', 'stacks', 'remaining_turns')
-                }
+                fields = (
+                    status.__dict__
+                    if type(status) is StatusState
+                    else {
+                        key: getattr(status, key)
+                        for key in (
+                            "name",
+                            "build_instance",
+                            "stacks",
+                            "remaining_turns",
+                        )
+                    }
+                )
                 if type(status) is StatusState:
                     context.status_definition_cache[id(original)] = (
-                        original, copy.deepcopy(definition), copy.deepcopy(status.__dict__)
+                        original,
+                        copy.deepcopy(definition),
+                        copy.deepcopy(status.__dict__),
                     )
             allow_cross_build = bool(definition.get("允许跨构筑", False))
             existing = next(
                 (
                     item
-                    for item in destination.statuses.named(fields['name'])
+                    for item in destination.statuses.named(fields["name"])
                     if (
                         allow_cross_build
-                        or not fields['build_instance']
+                        or not fields["build_instance"]
                         or not item.build_instance
-                        or fields['build_instance'] == item.build_instance
+                        or fields["build_instance"] == item.build_instance
                     )
                     and (
                         definition.get("叠加范围", "同名共享") == "同名共享"
@@ -2391,28 +3320,42 @@ class AbilityRuntime(ChainRuntime):
                 None,
             )
             mode = str(definition.get("重复方式") or "刷新持续")
-            previous_status = None if existing is None else (existing.stacks, existing.remaining_turns)
+            previous_status = (
+                None
+                if existing is None
+                else (existing.stacks, existing.remaining_turns)
+            )
             if existing is None:
                 if status is None:
                     status = StatusState.__new__(StatusState)
                     fields = fields.copy()
-                    fields['modifiers'] = ModifierMap(fields['modifiers'])
-                    fields['values'] = copy_value(fields['values'])
-                    fields['listeners'] = tuple(copy_value(item) for item in fields['listeners'])
+                    fields["modifiers"] = ModifierMap(fields["modifiers"])
+                    fields["values"] = copy_value(fields["values"])
+                    fields["listeners"] = tuple(
+                        copy_value(item) for item in fields["listeners"]
+                    )
                     status.__dict__.update(fields)
                 destination.statuses.append(status)
                 self._mark_listeners_dirty_for_status(context, status)
             elif mode == "不叠加":
                 continue
             elif mode == "增加层数":
-                existing.stacks = min(existing.max_stacks, existing.stacks + fields['stacks'])
+                existing.stacks = min(
+                    existing.max_stacks, existing.stacks + fields["stacks"]
+                )
             elif mode == "增加层数并刷新":
-                existing.stacks = min(existing.max_stacks, existing.stacks + fields['stacks'])
-                existing.remaining_turns = max(existing.remaining_turns, fields['remaining_turns'])
+                existing.stacks = min(
+                    existing.max_stacks, existing.stacks + fields["stacks"]
+                )
+                existing.remaining_turns = max(
+                    existing.remaining_turns, fields["remaining_turns"]
+                )
             elif mode == "延长持续":
-                existing.remaining_turns += fields['remaining_turns']
+                existing.remaining_turns += fields["remaining_turns"]
             else:
-                existing.remaining_turns = max(existing.remaining_turns, fields['remaining_turns'])
+                existing.remaining_turns = max(
+                    existing.remaining_turns, fields["remaining_turns"]
+                )
             applied_status = status if existing is None else existing
             self._dispatch_event(
                 context,
@@ -2427,20 +3370,35 @@ class AbilityRuntime(ChainRuntime):
                     "持续单位": applied_status.duration_unit,
                     "来源名称": applied_status.source_name,
                 },
-                capture=(context.event_capture_filter is None or previous_status != (applied_status.stacks, applied_status.remaining_turns)),
+                capture=(
+                    context.event_capture_filter is None
+                    or previous_status
+                    != (applied_status.stacks, applied_status.remaining_turns)
+                ),
             )
-            self._resolve_status_reactions(context, source, destination, fields['name'], multiplier)
+            self._resolve_status_reactions(
+                context, source, destination, fields["name"], multiplier
+            )
             changed = True
         return changed
 
-    def _resolve_status_reactions(self, context: BattleContext, source: Fighter, target: Fighter, added_name: str, multiplier: float) -> None:
+    def _resolve_status_reactions(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        added_name: str,
+        multiplier: float,
+    ) -> None:
         for reaction in self.catalog.status_reactions:
             required = [str(value) for value in reaction.get("需要状态") or ()]
             if added_name not in required:
                 continue
             matched = []
             for name in required:
-                status = next((value for value in target.statuses if value.name == name), None)
+                status = next(
+                    (value for value in target.statuses if value.name == name), None
+                )
                 if status is None:
                     break
                 matched.append(status)
@@ -2463,7 +3421,9 @@ class AbilityRuntime(ChainRuntime):
                     generated_status = StatusState.from_dict(value)
                     target.statuses.append(generated_status)
                     self._mark_listeners_dirty_for_status(context, generated_status)
-                self._run_effects(context, source, target, reaction.get("效果") or (), multiplier)
+                self._run_effects(
+                    context, source, target, reaction.get("效果") or (), multiplier
+                )
                 self._dispatch_event(
                     context,
                     kind="状态反应后",
@@ -2472,11 +3432,17 @@ class AbilityRuntime(ChainRuntime):
                     values={
                         "反应": str(reaction.get("名称") or "状态反应"),
                         "消耗状态": required,
-                        "生成状态": str((generated or {}).get("名称") or "") if isinstance(generated, Mapping) else "",
+                        "生成状态": (
+                            str((generated or {}).get("名称") or "")
+                            if isinstance(generated, Mapping)
+                            else ""
+                        ),
                     },
                 )
 
-    def _matching_statuses(self, context: BattleContext, fighter: Fighter, selector: Mapping[str, Any]) -> list[StatusState]:
+    def _matching_statuses(
+        self, context: BattleContext, fighter: Fighter, selector: Mapping[str, Any]
+    ) -> list[StatusState]:
         name = str(selector.get("名称") or "")
         category = str(selector.get("分类") or "")
         allow_cross_build = bool(selector.get("允许跨构筑", False))
@@ -2509,7 +3475,9 @@ class AbilityRuntime(ChainRuntime):
             values = values[: max(1, int(selector.get("数量", 1)))]
         return values
 
-    def _select_statuses(self, context: BattleContext, source: Fighter, target: Fighter, value: object) -> list[tuple[Fighter, StatusState]]:
+    def _select_statuses(
+        self, context: BattleContext, source: Fighter, target: Fighter, value: object
+    ) -> list[tuple[Fighter, StatusState]]:
         if not isinstance(value, Mapping):
             return []
         node = self.catalog.parse_node(value)
@@ -2517,25 +3485,56 @@ class AbilityRuntime(ChainRuntime):
             raise ValueError("状态字段必须使用选择状态")
         result = []
         for fighter in self._select_targets(context, source, target, value.get("目标")):
-            result.extend((fighter, status) for status in self._matching_statuses(context, fighter, value))
+            result.extend(
+                (fighter, status)
+                for status in self._matching_statuses(context, fighter, value)
+            )
         return result
 
-    def _ability_remove_status(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_remove_status(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del multiplier
         pairs = self._select_statuses(context, source, target, effect.get("状态"))
         removed = False
         for owner, status in pairs:
-            frame = self._dispatch_event(context, kind="移除状态前", source=source, target=owner, values={"状态": status.name, "状态层数": status.stacks})
+            frame = self._dispatch_event(
+                context,
+                kind="移除状态前",
+                source=source,
+                target=owner,
+                values={"状态": status.name, "状态层数": status.stacks},
+            )
             if frame.cancelled:
                 continue
             if status in owner.statuses:
                 owner.statuses.remove(status)
                 self._mark_listeners_dirty_for_status(context, status)
-                self._dispatch_event(context, kind="移除状态后", source=source, target=owner, values={"状态": status.name, "状态层数": status.stacks})
+                self._dispatch_event(
+                    context,
+                    kind="移除状态后",
+                    source=source,
+                    target=owner,
+                    values={"状态": status.name, "状态层数": status.stacks},
+                )
                 removed = True
         return removed
 
-    def _ability_modify_status_stacks(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_status_stacks(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         """改状态层数。方向由 `方式` 决定（`增加` / `减少`），没有第二个开关。
 
         曾经这里还认一个 `consume=True` 位置参数和 `数值` 字段名兜底——那是
@@ -2559,20 +3558,50 @@ class AbilityRuntime(ChainRuntime):
             if status.stacks <= 0 and status in owner.statuses:
                 owner.statuses.remove(status)
                 self._mark_listeners_dirty_for_status(context, status)
-            self._dispatch_event(context, kind="状态层数变化后", source=source, target=owner, values={"状态": status.name, "变化前数值": before, "变化后数值": status.stacks})
+            self._dispatch_event(
+                context,
+                kind="状态层数变化后",
+                source=source,
+                target=owner,
+                values={
+                    "状态": status.name,
+                    "变化前数值": before,
+                    "变化后数值": status.stacks,
+                },
+            )
         return True
 
-    def _ability_modify_status_duration(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_status_duration(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         pairs = self._select_statuses(context, source, target, effect.get("状态"))
         amount = max(0, int(float(effect.get("持续数值", 1)) * multiplier))
         mode = str(effect.get("方式") or "增加")
         for _, status in pairs:
-            status.remaining_turns = max(0, status.remaining_turns + (amount if mode == "增加" else -amount))
+            status.remaining_turns = max(
+                0, status.remaining_turns + (amount if mode == "增加" else -amount)
+            )
         return bool(pairs)
 
-    def _ability_copy_status(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_copy_status(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         sources = self._select_statuses(context, source, target, effect.get("状态"))
-        receivers = self._select_targets(context, source, target, effect.get("接收目标"))
+        receivers = self._select_targets(
+            context, source, target, effect.get("接收目标")
+        )
         if not sources or not receivers:
             return False
         for _, status in sources:
@@ -2609,9 +3638,19 @@ class AbilityRuntime(ChainRuntime):
                 )
         return True
 
-    def _ability_transfer_status(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_transfer_status(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         pairs = self._select_statuses(context, source, target, effect.get("状态"))
-        receivers = self._select_targets(context, source, target, effect.get("接收目标"))
+        receivers = self._select_targets(
+            context, source, target, effect.get("接收目标")
+        )
         if not pairs or not receivers:
             return False
         moved = False
@@ -2624,15 +3663,28 @@ class AbilityRuntime(ChainRuntime):
             moved = True
         return moved
 
-    def _ability_modify_action_progress(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, cost: bool=False, **_) -> bool:
+    def _ability_modify_action_progress(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        cost: bool = False,
+        **_,
+    ) -> bool:
         amount = max(0.0, float(effect.get("数值", 0)) * multiplier) / 100.0
         mode = str(effect.get("方式") or "增加")
         changed = False
-        for destination in self._select_targets(context, source, target, effect.get("目标")):
+        for destination in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
             # 星铁式语义：`减少` 是**拉条**（提前，行动条往前推）；`增加` 是**推条**
             # （延后，累积器模型里没有「负数」，所以记到 `action_delay` 上）。
             if mode == "增加":
-                context.action_delay[destination.id] = context.action_delay.get(destination.id, 0.0) + amount
+                context.action_delay[destination.id] = (
+                    context.action_delay.get(destination.id, 0.0) + amount
+                )
                 changed = True
                 self._dispatch_event(
                     context,
@@ -2640,7 +3692,11 @@ class AbilityRuntime(ChainRuntime):
                     source=source,
                     target=destination,
                     amount=amount * 100,
-                    values={"方式": mode, "数值": amount * 100, "延后": context.action_delay[destination.id] * 100},
+                    values={
+                        "方式": mode,
+                        "数值": amount * 100,
+                        "延后": context.action_delay[destination.id] * 100,
+                    },
                 )
                 continue
             before = context.action_progress.get(destination.id, 0.0)
@@ -2663,33 +3719,92 @@ class AbilityRuntime(ChainRuntime):
                     context.action_progress[destination.id] = after
                     shortfall = remain - (before - after)
                     if shortfall > 0:
-                        context.action_delay[destination.id] = context.action_delay.get(destination.id, 0.0) - shortfall
+                        context.action_delay[destination.id] = (
+                            context.action_delay.get(destination.id, 0.0) - shortfall
+                        )
                 else:
                     delta = -take
-            # 上报的改写量：`delta` 是行动条本身的位移，`shortfall` 那截转成了「提前量」，
-            # 两者都算这次改写实际发生的量——只报 delta 会在余数为 0 时永远报 0。
-            reported = abs(delta) + locals().get("shortfall", 0.0) + locals().get("take", 0.0)
-            self._dispatch_event(context, kind="行动条变化后", source=source, target=destination, amount=reported * 100, values={"变化前数值": before * 100, "变化后数值": context.action_progress.get(destination.id, 0.0) * 100})
+                    # 上报的改写量：`delta` 是行动条本身的位移，`shortfall` 那截转成了「提前量」，
+                    # 两者都算这次改写实际发生的量——只报 delta 会在余数为 0 时永远报 0。
+            reported = (
+                abs(delta) + locals().get("shortfall", 0.0) + locals().get("take", 0.0)
+            )
+            self._dispatch_event(
+                context,
+                kind="行动条变化后",
+                source=source,
+                target=destination,
+                amount=reported * 100,
+                values={
+                    "变化前数值": before * 100,
+                    "变化后数值": context.action_progress.get(destination.id, 0.0)
+                    * 100,
+                },
+            )
             changed = changed or reported > 0
         return changed
 
-    def _ability_modify_cooldown(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_cooldown(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         mode = str(effect.get("方式") or "减少")
         amount = max(0, int(float(effect.get("数值", 0)) * multiplier))
         changed = False
-        for fighter in self._select_targets(context, source, target, effect.get("目标")):
+        for fighter in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
             for key in self._select_skills(context, fighter, effect.get("技能")):
                 before = fighter.cooldowns.get(key, 0)
-                after = amount if mode == "设置" else before + amount if mode == "增加" else 0 if mode == "清空" else max(0, before - amount)
+                after = (
+                    amount
+                    if mode == "设置"
+                    else (
+                        before + amount
+                        if mode == "增加"
+                        else 0 if mode == "清空" else max(0, before - amount)
+                    )
+                )
                 fighter.cooldowns[key] = after
                 skill = self._skill_by_key(fighter, key)
-                self._dispatch_event(context, kind="技能冷却变化后", source=source, target=fighter, amount=after - before, values={"技能": skill.name if skill else key, "技能键": key, "变化前数值": before, "变化后数值": after})
+                self._dispatch_event(
+                    context,
+                    kind="技能冷却变化后",
+                    source=source,
+                    target=fighter,
+                    amount=after - before,
+                    values={
+                        "技能": skill.name if skill else key,
+                        "技能键": key,
+                        "变化前数值": before,
+                        "变化后数值": after,
+                    },
+                )
                 if before > 0 and after == 0:
-                    self._dispatch_event(context, kind="技能冷却完成后", source=source, target=fighter, values={"技能": skill.name if skill else key, "技能键": key})
+                    self._dispatch_event(
+                        context,
+                        kind="技能冷却完成后",
+                        source=source,
+                        target=fighter,
+                        values={"技能": skill.name if skill else key, "技能键": key},
+                    )
                 changed = changed or before != after
         return changed
 
-    def _ability_modify_counter(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_modify_counter(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         static = context.ability_static_cache.get(id(effect))
         if static is None or static[0] is not effect:
             static = (
@@ -2704,50 +3819,128 @@ class AbilityRuntime(ChainRuntime):
             context.ability_static_cache[id(effect)] = static
         _, name, mode, initial, insufficient_fails, minimum, maximum = static
         instance = self._build_instance(context, effect)
-        amount = self._resolve_value(context, effect.get("数值", 0), source, target, kwargs.get("event_amount", 0), kwargs.get("event_values") or {}) * multiplier
+        amount = (
+            self._resolve_value(
+                context,
+                effect.get("数值", 0),
+                source,
+                target,
+                kwargs.get("event_amount", 0),
+                kwargs.get("event_values") or {},
+            )
+            * multiplier
+        )
         changed = False
-        for fighter in self._select_targets(context, source, target, effect.get("目标")):
+        for fighter in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
             key = (fighter.id, instance, name)
             before = context.ability_counters.get(key, initial)
             if mode == "减少" and before < amount and insufficient_fails:
                 return False
-            after = amount if mode == "设置" else 0 if mode == "清空" else before + amount if mode == "增加" else before - amount
+            after = (
+                amount
+                if mode == "设置"
+                else (
+                    0
+                    if mode == "清空"
+                    else before + amount if mode == "增加" else before - amount
+                )
+            )
             after = self._clamp(after, minimum, maximum)
             context.ability_counters[key] = after
             changed = changed or before != after
         return changed
 
     @staticmethod
-    def _build_instance(context: BattleContext, node: Mapping[str, Any] | None = None) -> str:
+    def _build_instance(
+        context: BattleContext, node: Mapping[str, Any] | None = None
+    ) -> str:
         """解析当前能力所属构筑实例；公共能力保持空作用域。"""
 
         value = (node or {}).get("构筑实例") if isinstance(node, Mapping) else None
         return str(value or context.current_build_instance or "").strip()
 
-    def _ability_additional_attack(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_additional_attack(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         destinations = self._select_targets(context, source, target, effect.get("目标"))
         if not destinations:
             return False
-        cap = min(int(self.catalog.action_rules.get("每次主行动最多追加攻击", 3)), int(effect.get("每次主行动最多追加攻击", 3)))
+        cap = min(
+            int(self.catalog.action_rules.get("每次主行动最多追加攻击", 3)),
+            int(effect.get("每次主行动最多追加攻击", 3)),
+        )
         key = (source.id, "追加攻击")
         count = context.trigger_counts.get(key, 0)
         if count >= cap:
             return False
         context.trigger_counts[key] = count + 1
         destination = destinations[0]
-        self._dispatch_event(context, kind="追加攻击前", source=source, target=destination, values={"行动类型": "追加攻击"}, tags=("追加攻击",))
-        applied = self._deal_attack(context, source, destination, max(0.0, float(effect.get("威力倍率", 1)) * multiplier), str(effect.get("名称") or "追加攻击"), tags=("追加攻击", "派生伤害"), allow_followups=False)
-        self._dispatch_event(context, kind="追加攻击后", source=source, target=destination, amount=applied, values={"实际数值": applied, "行动类型": "追加攻击"}, tags=("追加攻击",))
+        self._dispatch_event(
+            context,
+            kind="追加攻击前",
+            source=source,
+            target=destination,
+            values={"行动类型": "追加攻击"},
+            tags=("追加攻击",),
+        )
+        applied = self._deal_attack(
+            context,
+            source,
+            destination,
+            max(0.0, float(effect.get("威力倍率", 1)) * multiplier),
+            str(effect.get("名称") or "追加攻击"),
+            tags=("追加攻击", "派生伤害"),
+            allow_followups=False,
+        )
+        self._dispatch_event(
+            context,
+            kind="追加攻击后",
+            source=source,
+            target=destination,
+            amount=applied,
+            values={"实际数值": applied, "行动类型": "追加攻击"},
+            tags=("追加攻击",),
+        )
         return True
 
-    def _ability_transfer_damage(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_transfer_damage(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         frame = self._current_event(context)
         if frame.kind not in {"造成伤害前", "受到致命伤害"}:
             raise ValueError("转移伤害只能修改伤害前或致命伤害事件")
         destinations = self._select_targets(context, source, target, effect.get("目标"))
         if not destinations:
             return False
-        amount = min(frame.amount, max(0.0, self._resolve_value(context, effect.get("数值"), source, target, kwargs.get("event_amount", 0), kwargs.get("event_values") or {}) * multiplier))
+        amount = min(
+            frame.amount,
+            max(
+                0.0,
+                self._resolve_value(
+                    context,
+                    effect.get("数值"),
+                    source,
+                    target,
+                    kwargs.get("event_amount", 0),
+                    kwargs.get("event_values") or {},
+                )
+                * multiplier,
+            ),
+        )
         remaining_damage = max(0.0, frame.amount - amount)
         if frame.kind == "受到致命伤害":
             frame.cancelled = True
@@ -2758,10 +3951,29 @@ class AbilityRuntime(ChainRuntime):
             )
         else:
             frame.facts["当前数值"] = remaining_damage
-        self._apply_damage(context, frame.source, destinations[0], amount, label=str(effect.get("名称") or "转移伤害"), damage_form="转移", defense_rule="真实", can_critical=False, can_block=False, tags=("转移",))
+        self._apply_damage(
+            context,
+            frame.source,
+            destinations[0],
+            amount,
+            label=str(effect.get("名称") or "转移伤害"),
+            damage_form="转移",
+            defense_rule="真实",
+            can_critical=False,
+            can_block=False,
+            tags=("转移",),
+        )
         return True
 
-    def _ability_fatal_guard(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_fatal_guard(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         frame = self._current_event(context, "受到致命伤害")
         key = "保留神魂" if float(frame.facts.get("神魂伤害") or 0) > 0 else "保留血气"
         amount = max(1.0, float(effect.get(key, 1)) * multiplier)
@@ -2769,16 +3981,40 @@ class AbilityRuntime(ChainRuntime):
         frame.cancelled = True
         return True
 
-    def _ability_revive(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_revive(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         changed = False
-        for fighter in self._select_targets(context, source, target, effect.get("目标")):
+        for fighter in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
             if fighter.alive:
                 continue
             fighter.active = True
             context.dead_reported.discard(fighter.id)
-            fighter.health = max(1.0, fighter.health_max * float(effect.get("血气百分比", 10)) / 100.0 * multiplier)
-            fighter.spirit = fighter.spirit_max * float(effect.get("精神百分比", 0)) / 100.0
-            fighter.soul = max(0.0, fighter.soul_max * float(effect.get("血气百分比", 10)) / 100.0 * multiplier)
+            fighter.health = max(
+                1.0,
+                fighter.health_max
+                * float(effect.get("血气百分比", 10))
+                / 100.0
+                * multiplier,
+            )
+            fighter.spirit = (
+                fighter.spirit_max * float(effect.get("精神百分比", 0)) / 100.0
+            )
+            fighter.soul = max(
+                0.0,
+                fighter.soul_max
+                * float(effect.get("血气百分比", 10))
+                / 100.0
+                * multiplier,
+            )
             self._dispatch_event(
                 context,
                 kind="复活后",
@@ -2793,16 +4029,57 @@ class AbilityRuntime(ChainRuntime):
             changed = True
         return changed
 
-    def _ability_modify_event_value(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_modify_event_value(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         frame = self._current_event(context)
         if not self._event_mutation_allowed(frame, "当前数值"):
             return False
-        amount = self._resolve_value(context, effect.get("数值"), source, target, kwargs.get("event_amount", frame.amount), frame.facts) * multiplier
+        amount = (
+            self._resolve_value(
+                context,
+                effect.get("数值"),
+                source,
+                target,
+                kwargs.get("event_amount", frame.amount),
+                frame.facts,
+            )
+            * multiplier
+        )
         mode = str(effect.get("方式") or "设置")
-        frame.facts["当前数值"] = max(0.0, amount if mode == "设置" else frame.amount + amount if mode == "增加" else frame.amount - amount if mode == "减少" else frame.amount * amount / 100.0)
+        frame.facts["当前数值"] = max(
+            0.0,
+            (
+                amount
+                if mode == "设置"
+                else (
+                    frame.amount + amount
+                    if mode == "增加"
+                    else (
+                        frame.amount - amount
+                        if mode == "减少"
+                        else frame.amount * amount / 100.0
+                    )
+                )
+            ),
+        )
         return True
 
-    def _ability_modify_event_target(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_event_target(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del multiplier
         frame = self._current_event(context)
         if not self._event_mutation_allowed(frame, "目标"):
@@ -2814,18 +4091,38 @@ class AbilityRuntime(ChainRuntime):
         frame.facts["承受者"] = values[0].id
         return True
 
-    def _ability_modify_event_tags(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_event_tags(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del source, target, multiplier
         frame = self._current_event(context)
         if not self._event_mutation_allowed(frame, "事件标签"):
             return False
         values = {str(value) for value in effect.get("事件标签") or ()}
         mode = str(effect.get("方式") or "添加")
-        frame.tags = values if mode == "设置" else frame.tags - values if mode == "移除" else frame.tags | values
+        frame.tags = (
+            values
+            if mode == "设置"
+            else frame.tags - values if mode == "移除" else frame.tags | values
+        )
         frame.facts["事件标签"] = sorted(frame.tags)
         return True
 
-    def _ability_cancel_event(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_cancel_event(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del source, target, effect, multiplier
         frame = self._current_event(context)
         if not self._event_mutation_allowed(frame, "取消"):
@@ -2834,14 +4131,26 @@ class AbilityRuntime(ChainRuntime):
         frame.facts["已取消"] = True
         return True
 
-    def _ability_trigger_skill(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
-        limit = int(self.catalog.action_rules.get("触发技能嵌套上限", self.MAX_TRIGGERED_SKILLS))
+    def _ability_trigger_skill(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
+        limit = int(
+            self.catalog.action_rules.get("触发技能嵌套上限", self.MAX_TRIGGERED_SKILLS)
+        )
         if context.triggered_skill_depth >= limit:
             return False
         selected = self._select_skills(context, source, effect.get("技能"))
         if not selected:
             return False
-        destinations = self._select_targets(context, source, target, effect.get("目标")) or [target]
+        destinations = self._select_targets(
+            context, source, target, effect.get("目标")
+        ) or [target]
         context.triggered_skill_depth += 1
         try:
             return self._cast_skill(
@@ -2857,14 +4166,29 @@ class AbilityRuntime(ChainRuntime):
         finally:
             context.triggered_skill_depth -= 1
 
-    def _ability_record_fact(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_record_fact(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         owners = (
             self._select_targets(context, source, target, effect.get("归属"))
             if effect.get("归属") is not None
             else [source]
         )
         name = str(effect.get("名称") or "")
-        value = self._resolve_any(context, effect.get("值"), source, target, kwargs.get("event_amount", 0), kwargs.get("event_values") or {})
+        value = self._resolve_any(
+            context,
+            effect.get("值"),
+            source,
+            target,
+            kwargs.get("event_amount", 0),
+            kwargs.get("event_values") or {},
+        )
         mode = str(effect.get("方式") or "追加")
         limit = max(1, int(effect.get("保留数量", 1)))
         for owner in owners:
@@ -2875,29 +4199,73 @@ class AbilityRuntime(ChainRuntime):
             elif mode == "覆盖":
                 values[:] = [copy.deepcopy(value)]
             elif mode == "累加":
-                values[:] = [float(values[-1] if values else 0) + float(value) * multiplier]
+                values[:] = [
+                    float(values[-1] if values else 0) + float(value) * multiplier
+                ]
             else:
                 values.append(copy.deepcopy(value))
                 del values[:-limit]
         return True
 
-    def _ability_modify_relation(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_relation(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del multiplier
-        left = self._select_targets(context, source, target, effect.get("一方")) or [source]
-        right = self._select_targets(context, source, target, effect.get("另一方")) or [target]
+        left = self._select_targets(context, source, target, effect.get("一方")) or [
+            source
+        ]
+        right = self._select_targets(context, source, target, effect.get("另一方")) or [
+            target
+        ]
         name = str(effect.get("名称") or "关联")
         mode = str(effect.get("方式") or "建立")
         before = len(context.relations)
         if mode == "解除":
-            context.relations[:] = [item for item in context.relations if not (item["名称"] == name and {item["一方"], item["另一方"]} == {left[0].id, right[0].id})]
+            context.relations[:] = [
+                item
+                for item in context.relations
+                if not (
+                    item["名称"] == name
+                    and {item["一方"], item["另一方"]} == {left[0].id, right[0].id}
+                )
+            ]
         else:
-            context.relations.append({"名称": name, "一方": left[0].id, "另一方": right[0].id, "记录": copy.deepcopy(dict(effect.get("记录") or {}))})
-        self._dispatch_event(context, kind="关联变化后", source=source, target=right[0], values={"关联": name, "方式": mode})
+            context.relations.append(
+                {
+                    "名称": name,
+                    "一方": left[0].id,
+                    "另一方": right[0].id,
+                    "记录": copy.deepcopy(dict(effect.get("记录") or {})),
+                }
+            )
+        self._dispatch_event(
+            context,
+            kind="关联变化后",
+            source=source,
+            target=right[0],
+            values={"关联": name, "方式": mode},
+        )
         return before != len(context.relations)
 
-    def _ability_modify_skill(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_skill(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         changed = False
-        for fighter in self._select_targets(context, source, target, effect.get("目标")):
+        for fighter in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
             for key in self._select_skills(context, fighter, effect.get("技能")):
                 skill = self._skill_by_key(fighter, key)
                 if skill is None:
@@ -2905,13 +4273,26 @@ class AbilityRuntime(ChainRuntime):
                 field = str(effect.get("字段") or "")
                 mode = str(effect.get("方式") or "设置")
                 value = effect.get("值")
-                attr = {"名称": "name", "精神消耗": "spirit_cost", "冷却行动": "cooldown_actions", "释放顺序": "release_order", "威力倍率": "multiplier", "禁用": "disabled", "目标标签": "tags", "效果": "effects"}.get(field)
+                attr = {
+                    "名称": "name",
+                    "精神消耗": "spirit_cost",
+                    "冷却行动": "cooldown_actions",
+                    "释放顺序": "release_order",
+                    "威力倍率": "multiplier",
+                    "禁用": "disabled",
+                    "目标标签": "tags",
+                    "效果": "effects",
+                }.get(field)
                 if attr is None:
-                    raise ValueError(f"技能字段不能修改：{field}")
+                    raise ValueError(f"技能字段不能修改：{field }")
                 before = getattr(skill, attr)
                 if isinstance(before, (int, float)) and not isinstance(before, bool):
                     numeric = float(value) * multiplier
-                    after = numeric if mode == "设置" else before + numeric if mode == "增加" else before - numeric
+                    after = (
+                        numeric
+                        if mode == "设置"
+                        else before + numeric if mode == "增加" else before - numeric
+                    )
                     if isinstance(before, int):
                         after = int(after)
                 elif attr in {"tags", "effects"}:
@@ -2920,13 +4301,35 @@ class AbilityRuntime(ChainRuntime):
                 else:
                     after = bool(value) if attr == "disabled" else str(value)
                 setattr(skill, attr, after)
-                self._dispatch_event(context, kind="技能变化后", source=source, target=fighter, values={"技能": skill.name, "技能键": key, "字段": field, "变化前数值": before, "变化后数值": after})
+                self._dispatch_event(
+                    context,
+                    kind="技能变化后",
+                    source=source,
+                    target=fighter,
+                    values={
+                        "技能": skill.name,
+                        "技能键": key,
+                        "字段": field,
+                        "变化前数值": before,
+                        "变化后数值": after,
+                    },
+                )
                 changed = True
         return changed
 
-    def _ability_copy_skill(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_copy_skill(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         sources = self._select_targets(context, source, target, effect.get("来源目标"))
-        receivers = self._select_targets(context, source, target, effect.get("接收目标"))
+        receivers = self._select_targets(
+            context, source, target, effect.get("接收目标")
+        )
         if not sources or not receivers:
             return False
         keys = self._select_skills(context, sources[0], effect.get("技能"))
@@ -2934,12 +4337,23 @@ class AbilityRuntime(ChainRuntime):
             return False
         original = self._skill_by_key(sources[0], keys[0])
         receiver = receivers[0]
-        copied = original.clone(key=f"复制:{receiver.id}:{len(receiver.skills)}:{original.key}", name=str(effect.get("名称") or original.name))
+        copied = original.clone(
+            key=f"复制:{receiver .id }:{len (receiver .skills )}:{original .key }",
+            name=str(effect.get("名称") or original.name),
+        )
         copied.multiplier *= multiplier
         receiver.skills.append(copied)
         return True
 
-    def _ability_modify_intent(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_intent(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del multiplier
         intent = context.action_intent
         if intent is None:
@@ -2961,36 +4375,69 @@ class AbilityRuntime(ChainRuntime):
             intent.skill_key = skills[0]
             intent.action = "技能"
         else:
-            raise ValueError(f"未知行动意图字段：{field}")
+            raise ValueError(f"未知行动意图字段：{field }")
         if context.event_stack and context.event_stack[-1].kind == "行动决策前":
             frame = context.event_stack[-1]
             frame.cancelled = intent.cancelled
-            frame.facts.update({"行动类型": intent.action, "技能键": intent.skill_key, "目标ID": intent.target_id})
+            frame.facts.update(
+                {
+                    "行动类型": intent.action,
+                    "技能键": intent.skill_key,
+                    "目标ID": intent.target_id,
+                }
+            )
             selected_target = context.fighter_by_id(intent.target_id)
             if selected_target is not None:
                 frame.target = selected_target
-        self._dispatch_event(context, kind="行动意图变化后", source=source, target=target, values={"字段": field, "行动": intent.action, "技能键": intent.skill_key, "目标ID": intent.target_id})
+        self._dispatch_event(
+            context,
+            kind="行动意图变化后",
+            source=source,
+            target=target,
+            values={
+                "字段": field,
+                "行动": intent.action,
+                "技能键": intent.skill_key,
+                "目标ID": intent.target_id,
+            },
+        )
         return True
 
-    def _ability_transform_event(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_transform_event(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del multiplier
         frame = self._current_event(context)
         destination = str(effect.get("事件") or "")
         self.catalog.require_event(destination)
         if frame is None:
             return False
-        # 转化只在三种「资源到手之前」的事件之间有共同结算语义。**不合法就拒绝这次转化
-        # 并留痕，不抛错**：同一个能力在别的上下文里可能合法（效果会被保存后回放，
-        # 回放时的当前事件与声明时不同），一条录下来的效果回放到别的时点，不该把整场
-        # 战斗炸掉。与「事件链到顶不再往下触发」同一口径。
+            # 转化只在三种「资源到手之前」的事件之间有共同结算语义。**不合法就拒绝这次转化
+            # 并留痕，不抛错**：同一个能力在别的上下文里可能合法（效果会被保存后回放，
+            # 回放时的当前事件与声明时不同），一条录下来的效果回放到别的时点，不该把整场
+            # 战斗炸掉。与「事件链到顶不再往下触发」同一口径。
         if not self._event_mutation_allowed(frame, "类型"):
             return False
         transformable = self._transformable_events()
         if frame.kind not in transformable or destination not in transformable:
-            self._refuse_event_mutation(frame, f"{frame.kind} 不能转化为 {destination}")
+            self._refuse_event_mutation(
+                frame, f"{frame .kind } 不能转化为 {destination }"
+            )
             return False
         frame.transformed_kind = destination
-        self._dispatch_event(context, kind="事件转化后", source=source, target=target, values={"原事件": frame.kind, "新事件": destination})
+        self._dispatch_event(
+            context,
+            kind="事件转化后",
+            source=source,
+            target=target,
+            values={"原事件": frame.kind, "新事件": destination},
+        )
         return True
 
     @staticmethod
@@ -2999,12 +4446,25 @@ class AbilityRuntime(ChainRuntime):
 
         return frozenset({"恢复前", "获得护盾前", "资源恢复前"})
 
-    def _ability_modify_judgement(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_judgement(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del multiplier
         # 写了 `目标` 才限定「只改这些人的判定」；不写 = 全局（战场环境就是这么用的）。
         scope_ids = ()
         if isinstance(effect.get("目标"), Mapping):
-            scope_ids = tuple(str(value.id) for value in self._select_targets(context, source, target, effect.get("目标")))
+            scope_ids = tuple(
+                str(value.id)
+                for value in self._select_targets(
+                    context, source, target, effect.get("目标")
+                )
+            )
         kind = str(effect.get("判定") or "任意")
         # 战场环境的无目标覆盖是真正的全局规则；普通能力的不带目标覆盖只作用于施术者自己。
         field = context.field
@@ -3013,63 +4473,122 @@ class AbilityRuntime(ChainRuntime):
             and source is field.source
             and context.current_ability == field.stage.name
         )
-        context.judgement_overrides.setdefault(kind, []).append({
-            "方式": str(effect.get("方式") or "必定成功"),
-            "次数": max(1, int(effect.get("次数", 1))),
-            "来源": source.id,
-            "限定": scope_ids,
-            "全局": global_override,
-        })
+        context.judgement_overrides.setdefault(kind, []).append(
+            {
+                "方式": str(effect.get("方式") or "必定成功"),
+                "次数": max(1, int(effect.get("次数", 1))),
+                "来源": source.id,
+                "限定": scope_ids,
+                "全局": global_override,
+            }
+        )
         return True
 
-    def _ability_modify_battle_rule(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_battle_rule(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del target, multiplier
         name = str(effect.get("名称") or "")
         mode = str(effect.get("方式") or "添加")
         if mode == "移除":
             before = len(context.battle_rules)
-            context.battle_rules[:] = [rule for rule in context.battle_rules if str(rule.get("名称") or "") != name]
+            context.battle_rules[:] = [
+                rule
+                for rule in context.battle_rules
+                if str(rule.get("名称") or "") != name
+            ]
             changed = before != len(context.battle_rules)
             if changed:
                 context.mark_listener_index_dirty()
         else:
             duplicate_mode = str(effect.get("重复处理") or "允许")
             existing = [
-                rule for rule in context.battle_rules
+                rule
+                for rule in context.battle_rules
                 if str(rule.get("名称") or "") == name
-                and (duplicate_mode != "同源唯一" or
-                     (rule.get("来源") == source.id and rule.get("构筑实例", "") == context.current_build_instance))
+                and (
+                    duplicate_mode != "同源唯一"
+                    or (
+                        rule.get("来源") == source.id
+                        and rule.get("构筑实例", "") == context.current_build_instance
+                    )
+                )
             ]
             if existing and duplicate_mode in {"拒绝", "已存在则拒绝", "同源唯一"}:
                 return False
             definition = copy.deepcopy(dict(effect.get("规则") or {}))
             unknown = set(definition) - {"监听"}
             if unknown:
-                raise ValueError("战场规则存在无执行语义字段：" + "、".join(sorted(unknown)))
+                raise ValueError(
+                    "战场规则存在无执行语义字段：" + "、".join(sorted(unknown))
+                )
             context.battle_rule_serial += 1
-            context.battle_rules.append({
-                **definition,
-                "运行编号": context.battle_rule_serial,
-                "构筑实例": context.current_build_instance,
-                "名称": name,
-                "来源": source.id,
-                "来源退场时移除": bool(effect.get("来源退场时移除", False)),
-            })
+            context.battle_rules.append(
+                {
+                    **definition,
+                    "运行编号": context.battle_rule_serial,
+                    "构筑实例": context.current_build_instance,
+                    "名称": name,
+                    "来源": source.id,
+                    "来源退场时移除": bool(effect.get("来源退场时移除", False)),
+                }
+            )
             context.mark_listener_index_dirty()
             changed = True
-        self._dispatch_event(context, kind="战场规则变化后", source=source, target=source, values={"规则": name, "方式": mode})
+        self._dispatch_event(
+            context,
+            kind="战场规则变化后",
+            source=source,
+            target=source,
+            values={"规则": name, "方式": mode},
+        )
         return changed
 
-    def _ability_save_result(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_save_result(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         name = str(effect.get("名称") or "")
         source_name = str(effect.get("来源") or "上个效果")
-        value = context.last_result if source_name == "上个效果" else self._resolve_any(context, effect.get("值"), source, target, kwargs.get("event_amount", 0), kwargs.get("event_values") or {})
+        value = (
+            context.last_result
+            if source_name == "上个效果"
+            else self._resolve_any(
+                context,
+                effect.get("值"),
+                source,
+                target,
+                kwargs.get("event_amount", 0),
+                kwargs.get("event_values") or {},
+            )
+        )
         context.saved_results[name] = copy.deepcopy(value)
         return True
 
-    def _ability_switch_form(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_switch_form(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         changed = False
-        for fighter in self._select_targets(context, source, target, effect.get("目标")):
+        for fighter in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
             name = str(effect.get("形态") or "")
             definition = dict(effect.get("定义") or fighter.forms.get(name) or {})
             if not name or fighter.form == name:
@@ -3083,8 +4602,8 @@ class AbilityRuntime(ChainRuntime):
             }
             for key, value in fighter.form_modifiers.items():
                 fighter.attributes[key] = fighter.attributes.get(key, 0.0) + value
-            # 形态的**时限**：能力上写了 `持续行动` 就用它，否则看定义里的同名键；
-            # 0 表示不自动回（老数据行为不变）。
+                # 形态的**时限**：能力上写了 `持续行动` 就用它，否则看定义里的同名键；
+                # 0 表示不自动回（老数据行为不变）。
             limit = effect.get("持续行动")
             if limit is None:
                 limit = definition.get("持续行动")
@@ -3095,19 +4614,32 @@ class AbilityRuntime(ChainRuntime):
             if fighter.base_form_skills is None:
                 fighter.base_form_skills = copy_skills(fighter.skills)
             if definition.get("替换技能"):
-                fighter.skills = [self._skill_from_definition(fighter, index, value) for index, value in enumerate(definition["替换技能"])]
+                fighter.skills = [
+                    self._skill_from_definition(fighter, index, value)
+                    for index, value in enumerate(definition["替换技能"])
+                ]
             else:
                 fighter.skills = copy_skills(fighter.base_form_skills)
             if not definition.get("保留冷却", True):
                 fighter.cooldowns.clear()
             fighter.form = name
-            self._dispatch_event(context, kind="形态切换后", source=source, target=fighter, values={"原形态": before, "形态": name})
+            self._dispatch_event(
+                context,
+                kind="形态切换后",
+                source=source,
+                target=fighter,
+                values={"原形态": before, "形态": name},
+            )
             changed = True
         return changed
 
     def _remove_source_lifetimes(self, context: BattleContext, source: Fighter) -> None:
         for fighter in context.fighters:
-            expired = [status for status in fighter.statuses if status.expire_with_source and status.source == source.id]
+            expired = [
+                status
+                for status in fighter.statuses
+                if status.expire_with_source and status.source == source.id
+            ]
             for status in expired:
                 fighter.statuses.remove(status)
                 self._mark_listeners_dirty_for_status(context, status)
@@ -3116,14 +4648,22 @@ class AbilityRuntime(ChainRuntime):
                     kind="移除状态后",
                     source=source,
                     target=fighter,
-                    values={"状态": status.name, "状态层数": status.stacks, "原因": "来源退场"},
+                    values={
+                        "状态": status.name,
+                        "状态层数": status.stacks,
+                        "原因": "来源退场",
+                    },
                 )
         removed_rules = [
-            rule for rule in context.battle_rules
-            if str(rule.get("来源") or "") == source.id and rule.get("来源退场时移除", False)
+            rule
+            for rule in context.battle_rules
+            if str(rule.get("来源") or "") == source.id
+            and rule.get("来源退场时移除", False)
         ]
         if removed_rules:
-            context.battle_rules[:] = [rule for rule in context.battle_rules if rule not in removed_rules]
+            context.battle_rules[:] = [
+                rule for rule in context.battle_rules if rule not in removed_rules
+            ]
             context.mark_listener_index_dirty()
             for rule in removed_rules:
                 self._dispatch_event(
@@ -3131,10 +4671,21 @@ class AbilityRuntime(ChainRuntime):
                     kind="战场规则变化后",
                     source=source,
                     target=source,
-                    values={"规则": str(rule.get("名称") or ""), "方式": "来源退场移除"},
+                    values={
+                        "规则": str(rule.get("名称") or ""),
+                        "方式": "来源退场移除",
+                    },
                 )
 
-    def _ability_modify_ownership(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_ownership(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del multiplier
         values = self._select_targets(context, source, target, effect.get("目标"))
         if not values:
@@ -3142,29 +4693,47 @@ class AbilityRuntime(ChainRuntime):
         destination = values[0]
         field = str(effect.get("字段") or "阵营")
         if field == "阵营":
-            new_side = source.side if str(effect.get("阵营") or "己方") == "己方" else 1 - source.side
+            new_side = (
+                source.side
+                if str(effect.get("阵营") or "己方") == "己方"
+                else 1 - source.side
+            )
             if destination.side != new_side:
-                old_team = context.left_team if destination.side == 0 else context.right_team
+                old_team = (
+                    context.left_team if destination.side == 0 else context.right_team
+                )
                 new_team = context.left_team if new_side == 0 else context.right_team
                 old_team.remove(destination)
                 new_team.append(destination)
                 destination.side = new_side
                 context.rebuild_indexes()
         elif field == "主人":
-            owners = self._select_targets(context, source, target, effect.get("归属目标"))
+            owners = self._select_targets(
+                context, source, target, effect.get("归属目标")
+            )
             if not owners:
                 return False
             destination.owner_id = owners[0].id
         elif field == "控制者":
-            controllers = self._select_targets(context, source, target, effect.get("归属目标"))
+            controllers = self._select_targets(
+                context, source, target, effect.get("归属目标")
+            )
             if not controllers:
                 return False
             destination.controller_id = controllers[0].id
         else:
-            raise ValueError(f"未知归属字段：{field}")
+            raise ValueError(f"未知归属字段：{field }")
         return True
 
-    def _ability_replay_effect(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **kwargs) -> bool:
+    def _ability_replay_effect(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
         scope = str(effect.get("范围") or "上个效果")
         history = [item for item in context.effect_history if item.get("成功")]
         if scope == "自身上个效果":
@@ -3172,20 +4741,45 @@ class AbilityRuntime(ChainRuntime):
         if not history:
             return False
         item = copy.deepcopy(history[-1])
-        destinations = self._select_targets(context, source, target, effect.get("目标")) or [target]
-        return self._execute_mechanism(context, source, destinations[0], item["节点"], float(item.get("倍率", 1)) * float(effect.get("倍率", 1)) * multiplier, **kwargs)
+        destinations = self._select_targets(
+            context, source, target, effect.get("目标")
+        ) or [target]
+        return self._execute_mechanism(
+            context,
+            source,
+            destinations[0],
+            item["节点"],
+            float(item.get("倍率", 1)) * float(effect.get("倍率", 1)) * multiplier,
+            **kwargs,
+        )
 
-    def _ability_modify_tactic(self, context: BattleContext, source: Fighter, target: Fighter, effect: Mapping[str, Any], multiplier: float, **_) -> bool:
+    def _ability_modify_tactic(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
         del multiplier
         changed = False
-        for fighter in self._select_targets(context, source, target, effect.get("目标")):
+        for fighter in self._select_targets(
+            context, source, target, effect.get("目标")
+        ):
             mode = str(effect.get("方式") or "替换")
             rules = copy.deepcopy(list(effect.get("战术") or ()))
-            fighter.tactic = rules if mode == "替换" else [*fighter.tactic, *rules] if mode == "追加" else []
+            fighter.tactic = (
+                rules
+                if mode == "替换"
+                else [*fighter.tactic, *rules] if mode == "追加" else []
+            )
             changed = True
         return changed
 
-    def _select_skills(self, context: BattleContext, fighter: Fighter, value: object) -> list[str]:
+    def _select_skills(
+        self, context: BattleContext, fighter: Fighter, value: object
+    ) -> list[str]:
         if not isinstance(value, Mapping):
             return []
         node = self.catalog.parse_node(value)
@@ -3193,57 +4787,113 @@ class AbilityRuntime(ChainRuntime):
             raise ValueError("技能字段必须使用选择技能")
         return self._skills_select(context, fighter, fighter, value, 0, {}, ())
 
-    def _skills_select(self, context: BattleContext, source: Fighter, target: Fighter, selector: Mapping[str, Any], *_) -> list[str]:
+    def _skills_select(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        selector: Mapping[str, Any],
+        *_,
+    ) -> list[str]:
         del target
         scope = str(selector.get("范围") or "全部技能")
-        candidates = [skill for skill in source.skills if (scope != "冷却中的技能" or source.cooldowns.get(skill.key, 0) > 0) and (scope != "可用技能" or self._skill_available(source, skill))]
+        candidates = [
+            skill
+            for skill in source.skills
+            if (scope != "冷却中的技能" or source.cooldowns.get(skill.key, 0) > 0)
+            and (scope != "可用技能" or self._skill_available(source, skill))
+        ]
         if scope == "当前技能":
-            candidates = [skill for skill in candidates if skill.key == source.current_skill]
+            candidates = [
+                skill for skill in candidates if skill.key == source.current_skill
+            ]
         if scope == "指定技能":
             name = str(selector.get("名称") or "")
-            candidates = [skill for skill in candidates if skill.key == name or skill.name == name]
+            candidates = [
+                skill for skill in candidates if skill.key == name or skill.name == name
+            ]
         order = str(selector.get("排序") or "无")
         if order == "随机":
             candidates = list(candidates)
             context.rng.shuffle(candidates)
         elif order == "冷却从高到低":
-            candidates.sort(key=lambda skill: source.cooldowns.get(skill.key, 0), reverse=True)
+            candidates.sort(
+                key=lambda skill: source.cooldowns.get(skill.key, 0), reverse=True
+            )
         elif order == "冷却从低到高":
             candidates.sort(key=lambda skill: source.cooldowns.get(skill.key, 0))
         elif order == "释放顺序":
             candidates.sort(key=self._skill_order_key)
-        count = len(candidates) if selector.get("选择全部", False) else max(1, int(selector.get("数量", 1)))
+        count = (
+            len(candidates)
+            if selector.get("选择全部", False)
+            else max(1, int(selector.get("数量", 1)))
+        )
         return [skill.key for skill in candidates[:count]]
 
-    def _resolve_value(self, context: BattleContext | None, value: Any, source: Fighter | None, target: Fighter | None, event_amount: float=0.0, event_values: Mapping[str, Any] | None=None) -> float:
+    def _resolve_value(
+        self,
+        context: BattleContext | None,
+        value: Any,
+        source: Fighter | None,
+        target: Fighter | None,
+        event_amount: float = 0.0,
+        event_values: Mapping[str, Any] | None = None,
+    ) -> float:
         if type(value) in (int, float):
             return float(value)
-        result = self._resolve_any(context, value, source, target, event_amount, event_values or {})
+        result = self._resolve_any(
+            context, value, source, target, event_amount, event_values or {}
+        )
         if isinstance(result, bool) or not isinstance(result, (int, float)):
-            raise TypeError(f"战斗数值必须是数字：{result!r}")
+            raise TypeError(f"战斗数值必须是数字：{result !r }")
         return float(result)
 
-    def _resolve_any(self, context: BattleContext | None, value: Any, source: Fighter | None, target: Fighter | None, event_amount: float=0.0, event_values: Mapping[str, Any] | None=None) -> Any:
+    def _resolve_any(
+        self,
+        context: BattleContext | None,
+        value: Any,
+        source: Fighter | None,
+        target: Fighter | None,
+        event_amount: float = 0.0,
+        event_values: Mapping[str, Any] | None = None,
+    ) -> Any:
         if isinstance(value, Mapping):
             if "能力" not in value:
                 return copy_value(dict(value))
-            # 与 `_execute_mechanism` / 目标解析两处同一手法：先按对象身份查一次缓存，省掉
-            # `parse_node` 的**调用开销**（这一处实测 7,583 次调用里 6,591 次命中）。取值算子里
-            # 只有带「能力」的 Mapping 才走解析，`value` 来自装配期冻结的内容、一场里不换。
-            # **`context` 可能为 `None`**（没有战斗现场也要算一遍），
-            # 所以先判空、没有现场就退回 `parse_node`——语义一字不差；交给处理器的仍是 `dict(value)` 副本。
-            node = context.ability_node_cache.get(id(value)) if context is not None else None
+                # 与 `_execute_mechanism` / 目标解析两处同一手法：先按对象身份查一次缓存，省掉
+                # `parse_node` 的**调用开销**（这一处实测 7,583 次调用里 6,591 次命中）。取值算子里
+                # 只有带「能力」的 Mapping 才走解析，`value` 来自装配期冻结的内容、一场里不换。
+                # **`context` 可能为 `None`**（没有战斗现场也要算一遍），
+                # 所以先判空、没有现场就退回 `parse_node`——语义一字不差；交给处理器的仍是 `dict(value)` 副本。
+            node = (
+                context.ability_node_cache.get(id(value))
+                if context is not None
+                else None
+            )
             if node is None or node.values is not value:
                 node = self.catalog.parse_node(value)
                 if context is not None:
                     context.ability_node_cache[id(value)] = node
             handler = self._value_handlers.get(node.executor)
             if handler is None:
-                raise ValueError(f"战斗核心未实现数值执行器：{node.executor or '<空>'}")
-            return handler(context, source, target, value, event_amount, event_values or {})
+                raise ValueError(
+                    f"战斗核心未实现数值执行器：{node .executor or '<空>'}"
+                )
+            return handler(
+                context, source, target, value, event_amount, event_values or {}
+            )
         return value if value is not None else 0
 
-    def _value_read(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, node: Mapping[str, Any], event_amount: float, event_values: Mapping[str, Any]) -> Any:
+    def _value_read(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        node: Mapping[str, Any],
+        event_amount: float,
+        event_values: Mapping[str, Any],
+    ) -> Any:
         origin = str(node.get("来源") or "固定值")
         target_value_origins = {
             "目标属性",
@@ -3254,12 +4904,13 @@ class AbilityRuntime(ChainRuntime):
             "技能冷却",
         }
         selected = target
-        target_dependent = (
-            origin in target_value_origins
-            or origin.startswith(("目标当前", "目标已损失"))
+        target_dependent = origin in target_value_origins or origin.startswith(
+            ("目标当前", "目标已损失")
         )
         if target_dependent or node.get("目标") is not None:
-            destinations = self._select_targets(context, source, target, node.get("目标")) or [target]
+            destinations = self._select_targets(
+                context, source, target, node.get("目标")
+            ) or [target]
             selected = destinations[0]
         elif context is None or target is None:
             self._select_targets(context, source, target, None)
@@ -3292,11 +4943,16 @@ class AbilityRuntime(ChainRuntime):
             )
         elif origin == "状态层数":
             status_name = str(node.get("状态") or "")
-            value = sum(status.stacks for status in selected.statuses.named(status_name))
+            value = sum(
+                status.stacks for status in selected.statuses.named(status_name)
+            )
         elif origin == "行动条":
             value = context.action_progress.get(selected.id, 0) * 100
         elif origin == "技能冷却":
-            value = sum(selected.cooldowns.get(key, 0) for key in self._select_skills(context, selected, node.get("技能")))
+            value = sum(
+                selected.cooldowns.get(key, 0)
+                for key in self._select_skills(context, selected, node.get("技能"))
+            )
         elif origin.startswith("目标当前"):
             resource = origin.removeprefix("目标当前")
             value = self._resource_values(selected, resource)[0]
@@ -3304,10 +4960,14 @@ class AbilityRuntime(ChainRuntime):
             resource = origin.removeprefix("自身当前")
             value = self._resource_values(source, resource)[0]
         elif origin.startswith("目标已损失"):
-            current, maximum = self._resource_values(selected, origin.removeprefix("目标已损失"))
+            current, maximum = self._resource_values(
+                selected, origin.removeprefix("目标已损失")
+            )
             value = maximum - current
         elif origin.startswith("自身已损失"):
-            current, maximum = self._resource_values(source, origin.removeprefix("自身已损失"))
+            current, maximum = self._resource_values(
+                source, origin.removeprefix("自身已损失")
+            )
             value = maximum - current
         else:
             value = event_values.get(origin, 0)
@@ -3319,11 +4979,29 @@ class AbilityRuntime(ChainRuntime):
                 value = min(float(node["最高值"]), value)
         return value
 
-    def _value_calculate(self, context: BattleContext, source: Fighter, target: Fighter, node: Mapping[str, Any], amount: float, values: Mapping[str, Any]) -> float:
-        left = self._resolve_value(context, node.get("左值"), source, target, amount, values)
-        right = self._resolve_value(context, node.get("右值"), source, target, amount, values)
+    def _value_calculate(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        node: Mapping[str, Any],
+        amount: float,
+        values: Mapping[str, Any],
+    ) -> float:
+        left = self._resolve_value(
+            context, node.get("左值"), source, target, amount, values
+        )
+        right = self._resolve_value(
+            context, node.get("右值"), source, target, amount, values
+        )
         mode = str(node.get("方式") or "相加")
-        result = {"相加": left + right, "相减": left - right, "相乘": left * right, "取小": min(left, right), "取大": max(left, right)}.get(mode)
+        result = {
+            "相加": left + right,
+            "相减": left - right,
+            "相乘": left * right,
+            "取小": min(left, right),
+            "取大": max(left, right),
+        }.get(mode)
         if mode == "相除":
             result = 0.0 if right == 0 else left / right
         elif mode == "取余":
@@ -3331,27 +5009,63 @@ class AbilityRuntime(ChainRuntime):
         elif mode == "乘方":
             result = left**right
         if result is None:
-            raise ValueError(f"未知数值计算方式：{mode}")
-        result = self._clamp(result, float(node.get("最低值", -math.inf)), float(node.get("最高值", math.inf)))
+            raise ValueError(f"未知数值计算方式：{mode }")
+        result = self._clamp(
+            result,
+            float(node.get("最低值", -math.inf)),
+            float(node.get("最高值", math.inf)),
+        )
         return round(result, max(0, int(node.get("保留小数位", 4))))
 
-    def _value_random(self, context: BattleContext, source: Fighter, target: Fighter, node: Mapping[str, Any], *_) -> float:
+    def _value_random(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        node: Mapping[str, Any],
+        *_,
+    ) -> float:
         del source, target
         low, high = float(node.get("最低值", 0)), float(node.get("最高值", 0))
         value = context.rng.uniform(low, high)
         return round(value) if node.get("取整", False) else value
 
-    def _value_aggregate(self, context: BattleContext, source: Fighter, target: Fighter, node: Mapping[str, Any], amount: float, values: Mapping[str, Any]) -> float:
+    def _value_aggregate(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        node: Mapping[str, Any],
+        amount: float,
+        values: Mapping[str, Any],
+    ) -> float:
         targets = self._select_targets(context, source, target, node.get("目标"))
         mode = str(node.get("方式") or "数量")
         if mode == "数量":
             return float(len(targets))
-        data = [self._resolve_value(context, node.get("数值"), source, fighter, amount, values) for fighter in targets]
+        data = [
+            self._resolve_value(
+                context, node.get("数值"), source, fighter, amount, values
+            )
+            for fighter in targets
+        ]
         if not data:
             return 0.0
-        return {"总和": sum(data), "最小": min(data), "最大": max(data), "平均": sum(data) / len(data), "不同值数量": float(len(set(data)))}.get(mode, 0.0)
+        return {
+            "总和": sum(data),
+            "最小": min(data),
+            "最大": max(data),
+            "平均": sum(data) / len(data),
+            "不同值数量": float(len(set(data))),
+        }.get(mode, 0.0)
 
-    def _select_targets(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, value: object) -> list[Fighter]:
+    def _select_targets(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        value: object,
+    ) -> list[Fighter]:
         """解析一个「目标/来源目标/归属」字段。
 
         三种写法都接受：
@@ -3377,49 +5091,84 @@ class AbilityRuntime(ChainRuntime):
             elif isinstance(value, str):
                 scope = value.strip()
                 if scope not in TARGET_SCOPES:
-                    raise ValueError('未知目标范围：' + (scope or '<空>') + '；可用：' + '、'.join(TARGET_SCOPES))
+                    raise ValueError(
+                        "未知目标范围："
+                        + (scope or "<空>")
+                        + "；可用："
+                        + "、".join(TARGET_SCOPES)
+                    )
                 selector = _SCOPE_SELECTORS[scope]
             elif isinstance(value, Mapping):
                 selector = value
             else:
-                raise TypeError('目标字段必须是范围名或选择目标对象')
-            if self.catalog.parse_node(selector).executor != '选择目标':
-                raise ValueError('目标字段必须使用选择目标')
-            scope = str(selector.get('范围') or '当前目标')
-            simple = scope if selector.keys() <= _TARGET_SELECTOR_BARE_KEYS and scope in {'自身', '当前目标'} else None
+                raise TypeError("目标字段必须是范围名或选择目标对象")
+            if self.catalog.parse_node(selector).executor != "选择目标":
+                raise ValueError("目标字段必须使用选择目标")
+            scope = str(selector.get("范围") or "当前目标")
+            simple = (
+                scope
+                if selector.keys() <= _TARGET_SELECTOR_BARE_KEYS
+                and scope in {"自身", "当前目标"}
+                else None
+            )
             cached = (value, selector, simple)
             context.target_selector_cache[id(value)] = cached
         if cached[2] is not None:
-            chosen = source if cached[2] == '自身' else target
+            chosen = source if cached[2] == "自身" else target
             return self._single_target(context, source, chosen)
         return self._target_select(context, source, target, cached[1])
 
-    def _select_targets_uncached(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, value: object) -> list[Fighter]:
+    def _select_targets_uncached(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        value: object,
+    ) -> list[Fighter]:
         if value is None:
             selector = _SCOPE_SELECTORS[DEFAULT_TARGET_SCOPE]
         elif isinstance(value, str):
             scope = value.strip()
             if scope not in TARGET_SCOPES:
-                raise ValueError('未知目标范围：' + (scope or '<空>') + '；可用：' + '、'.join(TARGET_SCOPES))
+                raise ValueError(
+                    "未知目标范围："
+                    + (scope or "<空>")
+                    + "；可用："
+                    + "、".join(TARGET_SCOPES)
+                )
             selector = _SCOPE_SELECTORS[scope]
         elif isinstance(value, Mapping):
             selector = value
         else:
-            raise TypeError('目标字段必须是范围名或选择目标对象')
-        if self.catalog.parse_node(selector).executor != '选择目标':
-            raise ValueError('目标字段必须使用选择目标')
+            raise TypeError("目标字段必须是范围名或选择目标对象")
+        if self.catalog.parse_node(selector).executor != "选择目标":
+            raise ValueError("目标字段必须使用选择目标")
         return self._target_select(context, source, target, selector)
 
-    def _single_target(self, context: BattleContext | None, source: Fighter | None, chosen: Fighter | None) -> list[Fighter]:
+    def _single_target(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        chosen: Fighter | None,
+    ) -> list[Fighter]:
         if chosen is None or not chosen.alive:
             return []
         return [chosen]
 
-    def _target_select(self, context: BattleContext | None, source: Fighter | None, target: Fighter | None, selector: Mapping[str, Any], *_) -> list[Fighter]:
+    def _target_select(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        selector: Mapping[str, Any],
+        *_,
+    ) -> list[Fighter]:
         if selector.keys() <= _TARGET_SELECTOR_BARE_KEYS:
-            scope = str(selector.get('范围') or '当前目标')
-            if scope in {'自身', '当前目标'}:
-                return self._single_target(context, source, source if scope == '自身' else target)
+            scope = str(selector.get("范围") or "当前目标")
+            if scope in {"自身", "当前目标"}:
+                return self._single_target(
+                    context, source, source if scope == "自身" else target
+                )
         scope = str(selector.get("范围") or "当前目标")
         frame = context.event_stack[-1] if context.event_stack else None
         if scope == "自身":
@@ -3433,7 +5182,11 @@ class AbilityRuntime(ChainRuntime):
         elif scope == "事件承受者":
             candidates = [frame.target] if frame else []
         elif scope == "行动者":
-            actor = context.fighter_by_id(str(frame.facts.get("行动者") or "")) if frame else None
+            actor = (
+                context.fighter_by_id(str(frame.facts.get("行动者") or ""))
+                if frame
+                else None
+            )
             candidates = [actor] if actor else []
         elif scope in {"己方", "友方全体"}:
             candidates = context.allies_of(source, alive=None)
@@ -3455,8 +5208,14 @@ class AbilityRuntime(ChainRuntime):
             candidates = list(context.fighters)
         elif scope == "关联对象":
             name = str(selector.get("关联") or "")
-            ids = [item["另一方"] if item["一方"] == source.id else item["一方"] for item in context.relations if item["名称"] == name and source.id in {item["一方"], item["另一方"]}]
-            candidates = [fighter for value in ids if (fighter := context.fighter_by_id(value))]
+            ids = [
+                item["另一方"] if item["一方"] == source.id else item["一方"]
+                for item in context.relations
+                if item["名称"] == name and source.id in {item["一方"], item["另一方"]}
+            ]
+            candidates = [
+                fighter for value in ids if (fighter := context.fighter_by_id(value))
+            ]
         elif scope == "主人":
             owner = context.fighter_by_id(source.owner_id)
             candidates = [owner] if owner else []
@@ -3482,7 +5241,7 @@ class AbilityRuntime(ChainRuntime):
                 reverse=True,
             )
         else:
-            raise ValueError(f"未知目标范围：{scope}")
+            raise ValueError(f"未知目标范围：{scope }")
         candidates = [value for value in candidates if value is not None]
         life = str(selector.get("生存状态") or "存活")
         if life == "存活":
@@ -3493,10 +5252,19 @@ class AbilityRuntime(ChainRuntime):
             candidates = [value for value in candidates if value is not source]
         combatant_type = str(selector.get("身份") or "")
         if combatant_type:
-            candidates = [value for value in candidates if value.combatant_type == combatant_type or combatant_type in value.tags]
+            candidates = [
+                value
+                for value in candidates
+                if value.combatant_type == combatant_type
+                or combatant_type in value.tags
+            ]
         status_name = str(selector.get("拥有状态") or "")
         if status_name:
-            candidates = [value for value in candidates if any(status.name == status_name for status in value.statuses)]
+            candidates = [
+                value
+                for value in candidates
+                if any(status.name == status_name for status in value.statuses)
+            ]
         if selector.get("排除有护盾", False):
             candidates = [value for value in candidates if value.shield <= 0]
         if selector.get("排除无负面", False):
@@ -3533,11 +5301,14 @@ class AbilityRuntime(ChainRuntime):
             candidates = sorted(
                 candidates,
                 key=lambda value: tuple(
-                    self._target_sort_value(context, value, order)
-                    for order in orders
+                    self._target_sort_value(context, value, order) for order in orders
                 ),
             )
-        count = len(candidates) if selector.get("选择全部", False) else max(1, int(selector.get("数量", 1)))
+        count = (
+            len(candidates)
+            if selector.get("选择全部", False)
+            else max(1, int(selector.get("数量", 1)))
+        )
         return candidates[:count]
 
     def _target_sort_value(
@@ -3567,11 +5338,12 @@ class AbilityRuntime(ChainRuntime):
                 for status in value.statuses
                 if status.category == "负面"
             )
-        raise ValueError(f"未知目标排序：{order}")
+        raise ValueError(f"未知目标排序：{order }")
 
-    #: 资源 -> `Fighter` 上承载它的属性名。资源身份与字段名的对应关系在这里写一次，
-    #: 不再散成 `if 资源 == "血气": return target.health` 这样的三分支（加第四个资源
-    #: 就要在每处补一条）。
+        #: 资源 -> `Fighter` 上承载它的属性名。资源身份与字段名的对应关系在这里写一次，
+        #: 不再散成 `if 资源 == "血气": return target.health` 这样的三分支（加第四个资源
+        #: 就要在每处补一条）。
+
     _RESOURCE_FIELDS = {
         "血气": "health",
         "精神": "spirit",
@@ -3582,35 +5354,43 @@ class AbilityRuntime(ChainRuntime):
     def _resource_values(self, target: Fighter, resource: str) -> tuple[float, float]:
         """`(当前值, 上限)`。上限取资源声明的 `上限属性`。"""
 
-        definition, field, cap_attribute, _minimum = self._resource_runtime_entry(resource)
+        definition, field, cap_attribute, _minimum = self._resource_runtime_entry(
+            resource
+        )
         maximum = target.value(cap_attribute, 0.0) if cap_attribute else 0.0
         return float(getattr(target, field)), max(0.0, float(maximum))
 
     def _set_resource(self, target: Fighter, resource: str, value: float) -> None:
-        _definition, field, _cap_attribute, minimum = self._resource_runtime_entry(resource)
+        _definition, field, _cap_attribute, minimum = self._resource_runtime_entry(
+            resource
+        )
         setattr(target, field, max(float(minimum), float(value)))
 
-    def _resource_runtime_entry(self, resource: str) -> tuple[Mapping[str, Any], str, str, float]:
+    def _resource_runtime_entry(
+        self, resource: str
+    ) -> tuple[Mapping[str, Any], str, str, float]:
         entry = self._resource_runtime.get(resource)
         if entry is None:
             self._resource_definition(resource)
             raise AssertionError("unreachable")
         if entry[1] is None:
-            raise ValueError(f"战斗核心未登记资源的承载字段：{resource}")
+            raise ValueError(f"战斗核心未登记资源的承载字段：{resource }")
         return entry
 
     def _resource_field(self, resource: str) -> str:
         field = self._RESOURCE_FIELDS.get(resource)
         if field is None:
-            raise ValueError(f"战斗核心未登记资源的承载字段：{resource}")
+            raise ValueError(f"战斗核心未登记资源的承载字段：{resource }")
         return field
 
-    def _current_event(self, context: BattleContext, expected: str | None = None) -> EventFrame:
+    def _current_event(
+        self, context: BattleContext, expected: str | None = None
+    ) -> EventFrame:
         if not context.event_stack:
             raise ValueError("当前没有可以修改的战斗事件")
         frame = context.event_stack[-1]
         if expected and frame.kind != expected:
-            raise ValueError(f"当前事件不是{expected}")
+            raise ValueError(f"当前事件不是{expected }")
         return frame
 
     def _event_mutation_allowed(self, frame: EventFrame, field: str) -> bool:
@@ -3625,7 +5405,7 @@ class AbilityRuntime(ChainRuntime):
         contract = self.catalog.require_event(frame.kind)
         if field in set(contract.get("可修改") or ()):
             return True
-        self._refuse_event_mutation(frame, f"事件 {frame.kind} 不允许修改{field}")
+        self._refuse_event_mutation(frame, f"事件 {frame .kind } 不允许修改{field }")
         return False
 
     @staticmethod
@@ -3634,8 +5414,19 @@ class AbilityRuntime(ChainRuntime):
 
         frame.facts["改写非法"] = reason
 
-    def _judgement(self, context: BattleContext, kind: str, chance: float, roll: float | None=None, who: Fighter | None=None) -> bool:
-        source = context.judgement_overrides.get(kind) or context.judgement_overrides.get("任意") or []
+    def _judgement(
+        self,
+        context: BattleContext,
+        kind: str,
+        chance: float,
+        roll: float | None = None,
+        who: Fighter | None = None,
+    ) -> bool:
+        source = (
+            context.judgement_overrides.get(kind)
+            or context.judgement_overrides.get("任意")
+            or []
+        )
         overrides = list(source)
         if who is not None:
             # `限定` 非空 = 只改这些人的判定；无目标覆盖默认只作用于施术者，
@@ -3678,7 +5469,11 @@ class AbilityRuntime(ChainRuntime):
 
     @staticmethod
     def _skill_available(fighter: Fighter, skill: Skill) -> bool:
-        return not skill.disabled and (not skill.use_limit or skill.uses < skill.use_limit) and fighter.cooldowns.get(skill.key, 0) <= 0
+        return (
+            not skill.disabled
+            and (not skill.use_limit or skill.uses < skill.use_limit)
+            and fighter.cooldowns.get(skill.key, 0) <= 0
+        )
 
     def _skill_order_key(self, skill: Skill) -> tuple:
         values = {
@@ -3692,12 +5487,14 @@ class AbilityRuntime(ChainRuntime):
         return tuple(values[field] for field in order) + (str(skill.key),)
 
     @staticmethod
-    def _skill_from_definition(owner: Fighter, index: int, definition: Mapping[str, Any], prefix: str="") -> Skill:
+    def _skill_from_definition(
+        owner: Fighter, index: int, definition: Mapping[str, Any], prefix: str = ""
+    ) -> Skill:
         value = dict(definition)
         source_id = str(value.get("编号") or prefix or owner.id)
         return Skill(
-            key=str(value.get("编号") or f"{prefix or owner.id}:技能:{index}"),
-            name=str(value.get("名称") or f"技能{index + 1}"),
+            key=str(value.get("编号") or f"{prefix or owner .id }:技能:{index }"),
+            name=str(value.get("名称") or f"技能{index +1 }"),
             born_order=index,
             release_order=int(value.get("释放顺序", index + 1)),
             source_id=source_id,

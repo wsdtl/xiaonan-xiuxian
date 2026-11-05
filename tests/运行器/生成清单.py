@@ -1,13 +1,14 @@
 """生成 tests/判据/清单.md，供路由审查。"""
+
 from __future__ import annotations
 
-import 变更选择 as selector
+import 变更选择 as 变更选择
 
 
 def main() -> int:
     criteria = [
         item
-        for item in selector.load_criteria()
+        for item in 变更选择.load_criteria()
         if item.relative.startswith("tests/判据/")
     ]
     lines = [
@@ -15,7 +16,7 @@ def main() -> int:
         "",
         "自动生成，不改手写；运行 `python tests/运行器/生成清单.py` 刷新。",
         "",
-        f"共 {len(criteria)} 个判据。",
+        f"共 {len (criteria )} 个判据。",
         "",
         "| 编号 | 判据 | 文件 | 覆盖 |",
         "| --- | --- | --- | --- |",
@@ -28,10 +29,8 @@ def main() -> int:
         else:
             title = identifier
         covers = "<br>".join(item.covers) if item.covers else "（无，ALWAYS）"
-        lines.append(
-            f"| {identifier} | {title} | {item.relative} | {covers} |"
-        )
-    output = selector.ROOT / "tests" / "判据" / "清单.md"
+        lines.append(f"| {identifier } | {title } | {item .relative } | {covers } |")
+    output = 变更选择.ROOT / "tests" / "判据" / "清单.md"
     output.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(output, len(criteria))
     return 0

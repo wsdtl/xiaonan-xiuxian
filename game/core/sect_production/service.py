@@ -23,10 +23,10 @@ from game.core.asset import AssetEntry, AssetService
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
-    nonempty_text as _text,
+    require_mapping,
+    nonempty_text,
     nonnegative_int,
-    positive_int as _positive_int,
+    positive_int,
 )
 from game.core.location import LocationService
 from game.core.pool import PoolService
@@ -80,23 +80,25 @@ class SectProductionService:
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于宗门资源生产核心启动")
         raw = dict(self._data.dataset("产出周期").get("周期"))
-        self._rule_version = _text(raw.get("规则版本"), "产出.规则版本")
-        period = _positive_int(raw.get("周期秒"), "产出.周期秒")
-        catch_up = _positive_int(raw.get("累计轮数上限"), "产出.累计轮数上限")
+        self._rule_version = nonempty_text(raw.get("规则版本"), "产出.规则版本")
+        period = positive_int(raw.get("周期秒"), "产出.周期秒")
+        catch_up = positive_int(raw.get("累计轮数上限"), "产出.累计轮数上限")
         multiplier = _positive_float(raw.get("基础产量倍率"), "产出.基础产量倍率")
         rule_sources = {"灵脉": "灵脉规则", "灵田": "灵田规则"}
         outputs: dict[str, object] = {}
         for kind in _FACILITY_TYPES:
-            value = _mapping(
+            value = require_mapping(
                 self._data.dataset(rule_sources[kind]).get(kind),
                 f"产出.规则.{kind }",
             )
-            if _text(value.get("名称"), f"产出.规则.{kind }.名称") != kind:
+            if nonempty_text(value.get("名称"), f"产出.规则.{kind }.名称") != kind:
                 raise JsonDataError(f"产出设施名称必须为{kind }")
-            outputs[kind] = _mapping(value.get("产出"), f"产出.规则.{kind }.产出")
+            outputs[kind] = require_mapping(
+                value.get("产出"), f"产出.规则.{kind }.产出"
+            )
         loaded: dict[str, SectProductionFacility] = {}
         for kind in _FACILITY_TYPES:
-            output = _mapping(outputs.get(kind), f"产出.产出.{kind }")
+            output = require_mapping(outputs.get(kind), f"产出.产出.{kind }")
             primary_key = "灵石范围" if kind == "灵脉" else "灵植数量"
             material_key = "灵矿数量" if kind == "灵脉" else "灵植数量"
             loaded[kind] = SectProductionFacility(
@@ -143,7 +145,7 @@ class SectProductionService:
             return await self._initialize_shared_entity(
                 game_user_id, request_id, current, entity_type, facility, member
             )
-        value = _mapping(record.value, entity_type)
+        value = require_mapping(record.value, entity_type)
         last = _time(value.get("上次结算时间"), f"{entity_type }.上次结算时间")
         sequence = _nonnegative_int(value.get("结算序号"), f"{entity_type }.结算序号")
         terrain = _selected_terrain(value, facility)
@@ -326,7 +328,7 @@ class SectProductionService:
                 f"{facility .kind }尚未开启，请先发送：{facility .kind } 开启"
             )
         current = _utc(now)
-        value = _mapping(record.value, entity_type)
+        value = require_mapping(record.value, entity_type)
         last = _time(value.get("上次结算时间"), f"{entity_type }.上次结算时间")
         sequence = _nonnegative_int(value.get("结算序号"), f"{entity_type }.结算序号")
         next_value = _state_value(
@@ -530,7 +532,7 @@ class SectProductionService:
 
     def _validate_outputs(self, outputs: Mapping[str, object]) -> None:
         for kind in _FACILITY_TYPES:
-            value = _mapping(outputs.get(kind), f"产出.产出.{kind }")
+            value = require_mapping(outputs.get(kind), f"产出.产出.{kind }")
             if kind == "灵脉" and _texts(
                 value.get("类别"), f"产出.产出.{kind }.类别"
             ) != ("灵石", "灵矿"):
@@ -613,7 +615,7 @@ def _time(value: object, label: str) -> datetime:
 def _texts(value: object, label: str) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise JsonDataError(f"{label }必须是字符串数组")
-    return tuple(_text(item, label) for item in value)
+    return tuple(nonempty_text(item, label) for item in value)
 
 
 def _nonnegative_int(value: object, label: str) -> int:

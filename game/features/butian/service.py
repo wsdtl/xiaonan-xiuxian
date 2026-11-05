@@ -15,8 +15,8 @@ from game.core.companion import (
     CompanionError,
     CompanionService,
 )
-from ..presentation import copy_text as shared_copy_text
-from game.core.data import JsonDataError, JsonDataService, nonempty_text as _text
+from ..presentation import copy_text
+from game.core.data import JsonDataError, JsonDataService, nonempty_text
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
@@ -66,9 +66,9 @@ class ButianFeature:
         if self._copy is not None:
             raise RuntimeError("补天玩法已经初始化")
         rule = self._world.feature_config("补天")
-        self._medicine_id = _text(rule.get("丹药"), "补天.丹药")
+        self._medicine_id = nonempty_text(rule.get("丹药"), "补天.丹药")
         self._location_function = "补天"
-        self._guard_rule = _text(rule.get("状态守卫"), "补天.状态守卫")
+        self._guard_rule = nonempty_text(rule.get("状态守卫"), "补天.状态守卫")
         copy = self._data.dataset("补天展示").get("文本")
         if not isinstance(copy, Mapping):
             raise JsonDataError("补天展示缺少文本.json")
@@ -77,7 +77,7 @@ class ButianFeature:
     def copy(
         self, section: str, key: str, values: Mapping[str, object] | None = None
     ) -> str:
-        return shared_copy_text(self._copy, section, key, values, "补天", JsonDataError)
+        return copy_text(self._copy, section, key, values, "补天", JsonDataError)
 
     async def apply_from_text(
         self, game_user_id: str, request_id: str, raw_message: str

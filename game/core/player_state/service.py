@@ -10,7 +10,7 @@ from game.core.data import (
     ContractSet,
     JsonDataService,
     materialize,
-    mapping,
+    require_mapping,
     strict_text,
 )
 from game.core.database import (
@@ -866,7 +866,7 @@ def _dictionary_list(value: object, label: str) -> tuple[Mapping[str, Any], ...]
 
 
 def _mapping(value: object, label: str) -> Mapping[str, Any]:
-    return mapping(value, label, error=PlayerStateRuleError)
+    return require_mapping(value, label, error=PlayerStateRuleError)
 
 
 def _text(value: object, label: str) -> str:

@@ -7,7 +7,7 @@ from game.features.daolv_jiejiao import CompanionAccessError
 from game.features.daolv_peiyang import CompanionCultivationFeatureError
 from message import DocumentMessage
 
-from .character_overview import companion as companion_panel
+from .character_overview import companion
 from .reply_composer import send_game_reply
 
 
@@ -34,9 +34,7 @@ async def _companion_page(
         if interaction is not None
         else weizhi.nearby_cultivator_actions(1, False)
     )
-    return view, companion_panel(
-        view, weizhi.copy().cultivator_icon, actions, cultivation
-    )
+    return view, companion(view, weizhi.copy().cultivator_icon, actions, cultivation)
 
 
 async def companion_document(

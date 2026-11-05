@@ -21,6 +21,7 @@ from typing import Any
 
 from game.core.data import DefinitionSchemaValidator, SchemaError
 
+
 class RuleSchemaError(SchemaError):
     """原子能力定义或能力树不符合声明规则。
 
@@ -28,9 +29,13 @@ class RuleSchemaError(SchemaError):
     诊断输出，也会影响捕获该类型的调用方。
     """
 
-#: 原子能力定义的顶层键；`字段` 与 `约束` 由基类处理。
+    #: 原子能力定义的顶层键；`字段` 与 `约束` 由基类处理。
+
+
 _ENTRY_KEYS = frozenset({"类别", "执行器", "说明", "字段", "约束"})
-_CATEGORIES = frozenset({"装配", "引用", "组合", "触发", "数值", "目标", "条件", "效果"})
+_CATEGORIES = frozenset(
+    {"装配", "引用", "组合", "触发", "数值", "目标", "条件", "效果"}
+)
 #: 引用类字段类型；引用表由构造参数给出。
 _REFERENCE_TYPES = ("属性引用", "资源引用", "事件引用")
 #: 领域扩展的字段类型。
@@ -45,7 +50,9 @@ _DOMAIN_TYPES = frozenset(
     }
 )
 #: 领域扩展的字段规格键。
-_DOMAIN_KEYS = frozenset({"允许类别", "允许能力", "允许执行器", "目标类别", "目标执行器"})
+_DOMAIN_KEYS = frozenset(
+    {"允许类别", "允许能力", "允许执行器", "目标类别", "目标执行器"}
+)
 #: 声明为"非空字符串数组"的领域规格键。
 _DOMAIN_LIST_KEYS = ("允许类别", "允许能力", "允许执行器", "目标类别", "目标执行器")
 #: 数字判据的候选类型元组；**不要**写成 `isinstance(value, int | float)`
@@ -93,7 +100,7 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
         #: 与节点无关，原先每个节点都要现取现校验一遍。
         self._node_axes: dict[str, tuple[str, str]] = {}
 
-    # ------------------------------------------------------------------ 领域扩展
+        # ------------------------------------------------------------------ 领域扩展
 
     @property
     def ability_types(self) -> frozenset[str]:
@@ -133,7 +140,7 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
             for index, child in enumerate(self._list(value, path, spec)):
                 self.validate_node(
                     child,
-                    f"{path}[{index}]",
+                    f"{path }[{index }]",
                     allowed_categories=spec.get("允许类别"),
                     allowed_abilities=spec.get("允许能力"),
                     allowed_executors=spec.get("允许执行器"),
@@ -141,7 +148,7 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
             return True
         if field_type == "数值或能力":
             if isinstance(value, bool):
-                raise RuleSchemaError(f"{path}：不能是布尔值")
+                raise RuleSchemaError(f"{path }：不能是布尔值")
             if isinstance(value, _NUMBER_TYPES):
                 self._number(value, path, spec)
             else:
@@ -161,20 +168,20 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
             self.item_count(values, spec, path)
             for attribute, amount in values.items():
                 if attribute not in self.attributes:
-                    raise RuleSchemaError(f"{path}.{attribute}：未知战斗属性")
-                self._number(amount, f"{path}.{attribute}", {})
+                    raise RuleSchemaError(f"{path }.{attribute }：未知战斗属性")
+                self._number(amount, f"{path }.{attribute }", {})
             return True
         if field_type == "属性构成":
             values = self._object(value, path)
             allowed = {"木", "火", "土", "金", "水", "无相"}
             if not values or len(values) > 3 or not set(values) <= allowed:
-                raise RuleSchemaError(f"{path}：属性构成必须包含1至3种正式属性")
+                raise RuleSchemaError(f"{path }：属性构成必须包含1至3种正式属性")
             total = 0.0
             for attribute, amount in values.items():
-                self._number(amount, f"{path}.{attribute}", {"最小": 0})
+                self._number(amount, f"{path }.{attribute }", {"最小": 0})
                 total += float(amount)
             if abs(total - 100.0) > 1e-6:
-                raise RuleSchemaError(f"{path}：属性构成总和必须为100")
+                raise RuleSchemaError(f"{path }：属性构成总和必须为100")
             return True
         return False
 
@@ -183,33 +190,37 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
 
         for category in spec.get("允许类别", []):
             if category not in _CATEGORIES:
-                raise RuleSchemaError(f"{path}.允许类别：未知类别 {category}")
+                raise RuleSchemaError(f"{path }.允许类别：未知类别 {category }")
         for ability in spec.get("允许能力", []):
             if ability not in self.abilities:
-                raise RuleSchemaError(f"{path}.允许能力：未知原子能力 {ability}")
+                raise RuleSchemaError(f"{path }.允许能力：未知原子能力 {ability }")
         for executor in (*spec.get("允许执行器", []), *spec.get("目标执行器", [])):
             if executor not in self.executor_categories:
-                raise RuleSchemaError(f"{path}：未知执行器 {executor}")
+                raise RuleSchemaError(f"{path }：未知执行器 {executor }")
         for category in spec.get("目标类别", []):
             if category not in _CATEGORIES:
-                raise RuleSchemaError(f"{path}.目标类别：未知类别 {category}")
+                raise RuleSchemaError(f"{path }.目标类别：未知类别 {category }")
 
     def validate_definition(self, definition: Mapping[str, Any], path: str) -> None:
         """校验类别与执行器：执行器必须存在且能用于该类别。"""
 
-        category = self._nonempty_string(definition.get("类别"), f"{path}.类别")
+        category = self._nonempty_string(definition.get("类别"), f"{path }.类别")
         if category not in _CATEGORIES:
-            raise RuleSchemaError(f"{path}.类别：未知类别 {category}")
-        executor = self._nonempty_string(definition.get("执行器"), f"{path}.执行器")
+            raise RuleSchemaError(f"{path }.类别：未知类别 {category }")
+        executor = self._nonempty_string(definition.get("执行器"), f"{path }.执行器")
         accepted = self.executor_categories.get(executor)
         if accepted is None:
-            raise RuleSchemaError(f"{path}.执行器：战斗核心没有执行器 {executor}")
+            raise RuleSchemaError(f"{path }.执行器：战斗核心没有执行器 {executor }")
         if category not in accepted:
-            raise RuleSchemaError(f"{path}.执行器：{executor} 不能用于 {category} 类能力")
+            raise RuleSchemaError(
+                f"{path }.执行器：{executor } 不能用于 {category } 类能力"
+            )
 
-    # ------------------------------------------------------------------ 公开入口
+            # ------------------------------------------------------------------ 公开入口
 
-    def validate_definitions(self, path: str = "rules/战斗/原子能力.json -> 原子能力") -> None:
+    def validate_definitions(
+        self, path: str = "rules/战斗/原子能力.json -> 原子能力"
+    ) -> None:
         super().validate_definitions(self.abilities, path)
 
     def validate_node(
@@ -228,9 +239,9 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
         """
 
         node = self._object(raw_node, path)
-        ability_name = self._nonempty_string(node.get("能力"), f"{path}.能力")
+        ability_name = self._nonempty_string(node.get("能力"), f"{path }.能力")
         if ability_name not in self.abilities:
-            raise RuleSchemaError(f"{path}.能力：未知原子能力 {ability_name}")
+            raise RuleSchemaError(f"{path }.能力：未知原子能力 {ability_name }")
         definition = self.abilities[ability_name]
         # 类别与执行器是**原子能力定义**的性质，与正在校验的节点无关，而同一个能力
         # 在一次启动里要被校验上万次（实测 67791 个节点 / 65 个能力）。合并查表并缓存，
@@ -238,8 +249,8 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
         cached = self._node_axes.get(ability_name)
         if cached is None:
             cached = (
-                self._nonempty_string(definition.get("类别"), f"{path}.类别"),
-                self._nonempty_string(definition.get("执行器"), f"{path}.执行器"),
+                self._nonempty_string(definition.get("类别"), f"{path }.类别"),
+                self._nonempty_string(definition.get("执行器"), f"{path }.执行器"),
             )
             self._node_axes[ability_name] = cached
         category, executor = cached
@@ -251,23 +262,39 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
         self.validate_constraints(node, definition.get("约束", []), path)
         if ability_name == "监听事件" and node.get("结算阶段") == "链尾":
             from .chains import response_level
+
             if node.get("同一事件来源每条根链最多触发", 0):
-                raise RuleSchemaError(f"{path}：链尾已按声明合并通知，不可再设置同源根链次数")
-            if response_level(node) == 3 or str(node.get("事件", "")).endswith("前") or node.get("事件") in {"受到致命伤害", "行动决策后"}:
-                raise RuleSchemaError(f"{path}：裁断与前置监听不可延迟到链尾")
+                raise RuleSchemaError(
+                    f"{path }：链尾已按声明合并通知，不可再设置同源根链次数"
+                )
+            if (
+                response_level(node) == 3
+                or str(node.get("事件", "")).endswith("前")
+                or node.get("事件") in {"受到致命伤害", "行动决策后"}
+            ):
+                raise RuleSchemaError(f"{path }：裁断与前置监听不可延迟到链尾")
             if node.get("每条根链最多触发", 1) != 1:
-                raise RuleSchemaError(f"{path}：链尾兑现每条根链必须限一次")
+                raise RuleSchemaError(f"{path }：链尾兑现每条根链必须限一次")
+
             def check_delayed(value: Any) -> None:
                 if isinstance(value, Mapping):
                     if value.get("能力") == "监听事件":
                         return
-                    if value.get("能力") in {"修改事件数值", "修改事件目标", "修改事件标签", "取消事件", "转化事件", "转移伤害"}:
-                        raise RuleSchemaError(f"{path}：事件改写不可延迟到链尾")
+                    if value.get("能力") in {
+                        "修改事件数值",
+                        "修改事件目标",
+                        "修改事件标签",
+                        "取消事件",
+                        "转化事件",
+                        "转移伤害",
+                    }:
+                        raise RuleSchemaError(f"{path }：事件改写不可延迟到链尾")
                     for child in value.values():
                         check_delayed(child)
                 elif isinstance(value, (list, tuple)):
                     for child in value:
                         check_delayed(child)
+
             check_delayed(node.get("效果"))
 
     def _fields_for(
@@ -285,9 +312,9 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
         cached = self._node_fields.get(ability_name)
         if cached is not None:
             return cached
-        # 路径只用于「字段规则不是对象」这条坏数据的报错：首次用这个能力校验时抛，
-        # 与原先「每次现算、首次即抛」的报错内容一致。
-        fields = dict(self._object(definition.get("字段", {}), f"{path} 的字段规则"))
+            # 路径只用于「字段规则不是对象」这条坏数据的报错：首次用这个能力校验时抛，
+            # 与原先「每次现算、首次即抛」的报错内容一致。
+        fields = dict(self._object(definition.get("字段", {}), f"{path } 的字段规则"))
         fields["能力"] = {"类型": "字符串", "必填": True}
         self._node_fields[ability_name] = fields
         return fields
@@ -313,17 +340,24 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
         count_rule = constraint.get("数组执行器数量")
         if count_rule is None:
             return
-        value = self._object(count_rule, f"{path}.数组执行器数量")
+        value = self._object(count_rule, f"{path }.数组执行器数量")
         if set(value) - {"字段", "执行器", "最少", "最多"}:
             self._unknown_fields(
-                f"{path}.数组执行器数量", set(value) - {"字段", "执行器", "最少", "最多"}
+                f"{path }.数组执行器数量",
+                set(value) - {"字段", "执行器", "最少", "最多"},
             )
-        field_name = self._nonempty_string(value.get("字段"), f"{path}.数组执行器数量.字段")
+        field_name = self._nonempty_string(
+            value.get("字段"), f"{path }.数组执行器数量.字段"
+        )
         if field_name not in fields or fields[field_name].get("类型") != "能力数组":
-            raise RuleSchemaError(f"{path}.数组执行器数量.字段：必须引用能力数组")
-        executor = self._nonempty_string(value.get("执行器"), f"{path}.数组执行器数量.执行器")
+            raise RuleSchemaError(f"{path }.数组执行器数量.字段：必须引用能力数组")
+        executor = self._nonempty_string(
+            value.get("执行器"), f"{path }.数组执行器数量.执行器"
+        )
         if executor not in self.executor_categories:
-            raise RuleSchemaError(f"{path}.数组执行器数量.执行器：未知执行器 {executor}")
+            raise RuleSchemaError(
+                f"{path }.数组执行器数量.执行器：未知执行器 {executor }"
+            )
         minimum = value.get("最少", 0)
         maximum = value.get("最多", 2**31 - 1)
         if (
@@ -334,7 +368,9 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
             or minimum < 0
             or maximum < minimum
         ):
-            raise RuleSchemaError(f"{path}.数组执行器数量：数量边界必须是递增的非负整数")
+            raise RuleSchemaError(
+                f"{path }.数组执行器数量：数量边界必须是递增的非负整数"
+            )
 
     def validate_constraints(
         self,
@@ -357,17 +393,17 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
             executor = str(count_spec["执行器"])
             values = node.get(field_name) or []
             count = sum(
-                self.executor_of(value, f"{path}.{field_name}") == executor
+                self.executor_of(value, f"{path }.{field_name }") == executor
                 for value in values
             )
             minimum = int(count_spec.get("最少", 0))
             maximum = int(count_spec.get("最多", 2**31 - 1))
             if not minimum <= count <= maximum:
                 raise RuleSchemaError(
-                    f"{path}.{field_name}：执行器 {executor} 的数量必须在 {minimum} 至 {maximum} 之间"
+                    f"{path }.{field_name }：执行器 {executor } 的数量必须在 {minimum } 至 {maximum } 之间"
                 )
 
-    # ------------------------------------------------------------------ 引用
+                # ------------------------------------------------------------------ 引用
 
     def _validate_reference(
         self,
@@ -379,7 +415,7 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
         reference = self._nonempty_string(value, path)
         if not self.resolve_reference(field_type, reference):
             raise RuleSchemaError(
-                f"{path}：未知{self.reference_label(field_type)} {reference}"
+                f"{path }：未知{self .reference_label (field_type )} {reference }"
             )
         self._choice(reference, spec, path)
 

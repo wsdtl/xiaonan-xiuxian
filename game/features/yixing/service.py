@@ -4,8 +4,8 @@ from collections.abc import Mapping
 
 from game.core.asset import AssetService, InventoryAdjustment, InventoryChangeError
 from game.core.character import CharacterCultivationError, CharacterService
-from ..presentation import copy_text as shared_copy_text
-from game.core.data import JsonDataError, JsonDataService, nonempty_text as _text
+from ..presentation import copy_text
+from game.core.data import JsonDataError, JsonDataService, nonempty_text
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
@@ -53,9 +53,9 @@ class YixingFeature:
         if self._copy is not None:
             raise RuntimeError("易形玩法已经初始化")
         rule = self._world.feature_config("易形")
-        self._medicine_id = _text(rule.get("丹药"), "易形.丹药")
+        self._medicine_id = nonempty_text(rule.get("丹药"), "易形.丹药")
         self._location_function = "易形"
-        self._guard_rule = _text(rule.get("状态守卫"), "易形.状态守卫")
+        self._guard_rule = nonempty_text(rule.get("状态守卫"), "易形.状态守卫")
         copy = self._data.dataset("易形展示").get("易形")
         if not isinstance(copy, Mapping):
             raise JsonDataError("易形展示缺少文本.json")
@@ -64,7 +64,7 @@ class YixingFeature:
     def copy(
         self, section: str, key: str, values: Mapping[str, object] | None = None
     ) -> str:
-        return shared_copy_text(self._copy, section, key, values, "易形", JsonDataError)
+        return copy_text(self._copy, section, key, values, "易形", JsonDataError)
 
     async def change(self, game_user_id: str, request_id: str) -> YixingResult:
         committed = await self._database.committed_transaction(game_user_id, request_id)

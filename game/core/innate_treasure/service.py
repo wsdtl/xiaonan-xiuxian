@@ -9,9 +9,9 @@ from game.core.data import (
     ContractSet,
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
+    require_mapping,
     nonempty_text,
-    positive_int as _positive_int,
+    positive_int,
 )
 from game.core.database import DatabaseService, StateAddress, StateMutation
 
@@ -67,13 +67,13 @@ class InnateTreasureService:
             raise RuntimeError("JSON 数据微服务必须先于先天灵宝核心启动")
         if not self._database.status().initialized:
             raise RuntimeError("核心数据库必须先于先天灵宝核心启动")
-        rules = _mapping(
+        rules = require_mapping(
             self._data.dataset("先天灵宝规则").get("先天灵宝"),
             "玩法/先天灵宝/规则/先天灵宝.json",
         )
         self._validate_rules(rules)
-        self._page_limit = _positive_int(
-            _mapping(rules.get("分页"), "先天灵宝.分页").get("每页上限"),
+        self._page_limit = positive_int(
+            require_mapping(rules.get("分页"), "先天灵宝.分页").get("每页上限"),
             "先天灵宝.分页.每页上限",
         )
         contract = ContractSet.load(
@@ -135,7 +135,7 @@ class InnateTreasureService:
         snapshot = await self._database.get(StateAddress(user, STATE_TYPE, STATE_KEY))
         if snapshot is None:
             return InnateTreasureCollection(user, (), None, 0)
-        value = _mapping(snapshot.value, "先天灵宝状态")
+        value = require_mapping(snapshot.value, "先天灵宝状态")
         owned_ids = _unique_ids(value.get("已获得"), "先天灵宝.已获得")
         active_id = str(value.get("当前执掌") or "").strip()
         unknown = set(owned_ids) - set(self._treasures)
@@ -228,7 +228,7 @@ class InnateTreasureService:
         )
 
     def _validate_rules(self, rules: Mapping[str, object]) -> None:
-        slot = _mapping(rules.get("槽位"), "先天灵宝.槽位")
+        slot = require_mapping(rules.get("槽位"), "先天灵宝.槽位")
         expected = {
             "承载者": "玩家人物",
             "数量": 1,
@@ -240,7 +240,7 @@ class InnateTreasureService:
         }
         if dict(slot) != expected:
             raise JsonDataError("先天灵宝槽位规则必须保持玩家单槽、无消耗替换")
-        ownership = _mapping(rules.get("归属"), "先天灵宝.归属")
+        ownership = require_mapping(rules.get("归属"), "先天灵宝.归属")
         if dict(ownership) != {
             "获得后": "永久认主",
             "允许交易": False,
@@ -249,7 +249,7 @@ class InnateTreasureService:
             "允许重复获得": False,
         }:
             raise JsonDataError("先天灵宝必须永久认主且不可流通、掉落或重复获得")
-        values = _mapping(rules.get("数值"), "先天灵宝.数值")
+        values = require_mapping(rules.get("数值"), "先天灵宝.数值")
         if dict(values) != {
             "比例取整": "向上取整",
             "正向数量最低增加": 1,
@@ -263,10 +263,10 @@ class InnateTreasureService:
 
 
 def _treasure(treasure_id: str, value: object) -> InnateTreasure:
-    raw = _mapping(value, f"先天灵宝 {treasure_id }")
+    raw = require_mapping(value, f"先天灵宝 {treasure_id }")
     if _text(raw.get("编号"), "先天灵宝.编号") != treasure_id:
         raise JsonDataError("先天灵宝编号与索引不一致")
-    effect_raw = _mapping(raw.get("规则介入"), "先天灵宝.规则介入")
+    effect_raw = require_mapping(raw.get("规则介入"), "先天灵宝.规则介入")
     node = _text(effect_raw.get("节点"), "先天灵宝.规则介入.节点")
     ability = _text(effect_raw.get("能力"), "先天灵宝.规则介入.能力")
     fields = set(effect_raw) - {"节点", "能力"}
@@ -278,7 +278,7 @@ def _treasure(treasure_id: str, value: object) -> InnateTreasure:
         if key in {"比例", "效率"}:
             _positive_number(raw_value, f"先天灵宝.{ability }.{key }")
         elif key in {"数量", "最低数量", "次数", "进度"}:
-            _positive_int(raw_value, f"先天灵宝.{ability }.{key }")
+            positive_int(raw_value, f"先天灵宝.{ability }.{key }")
         elif key == "材料" and raw_value not in {"兽宝", "灵矿", "灵植"}:
             raise JsonDataError("先天灵宝阵势材料只能是兽宝、灵矿或灵植")
     return InnateTreasure(

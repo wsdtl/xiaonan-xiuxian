@@ -15,8 +15,8 @@ from collections.abc import Mapping
 
 from game.core.asset import AssetService, InventoryAdjustment, InventoryChangeError
 from game.core.character import CharacterCultivationError, CharacterService
-from ..presentation import copy_text as shared_copy_text
-from game.core.data import JsonDataError, JsonDataService, nonempty_text as _text
+from ..presentation import copy_text
+from game.core.data import JsonDataError, JsonDataService, nonempty_text
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
@@ -81,8 +81,8 @@ class XigenFeature:
         if self._copy is not None:
             raise RuntimeError("洗根玩法已经初始化")
         rule = self._world.feature_config(FUNCTION)
-        self._medicine_id = _text(rule.get("丹药"), "洗根.丹药")
-        self._guard_rule = _text(rule.get("状态守卫"), "洗根.状态守卫")
+        self._medicine_id = nonempty_text(rule.get("丹药"), "洗根.丹药")
+        self._guard_rule = nonempty_text(rule.get("状态守卫"), "洗根.状态守卫")
         # 丹名从数据读，别在代码里硬编码——改名时这里要跟着走才对。
         self._medicine_name = str(
             self._data.entity("丹药", self._medicine_id).get("名称") or "灵根重铸丹"
@@ -95,7 +95,7 @@ class XigenFeature:
     def copy(
         self, section: str, key: str, values: Mapping[str, object] | None = None
     ) -> str:
-        return shared_copy_text(self._copy, section, key, values, "洗根", JsonDataError)
+        return copy_text(self._copy, section, key, values, "洗根", JsonDataError)
 
     async def change(self, game_user_id: str, request_id: str) -> XigenResult:
         committed = await self._database.committed_transaction(game_user_id, request_id)

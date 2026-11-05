@@ -3,7 +3,7 @@
 from game.app import current_game_services
 from game.features.zongmen_shengchan import SectProductionFeatureError
 
-from . import production_reply as reply
+from . import production_reply
 from ..reply_composer import send_game_reply
 from typing import Any
 
@@ -15,15 +15,17 @@ async def dispatch(
     try:
         entry = await feature.enter(kind, game_user_id, request_id, query)
     except SectProductionFeatureError as exc:
-        await send_game_reply(reply.error(feature.copy(), str(exc)))
+        await send_game_reply(production_reply.error(feature.copy(), str(exc)))
         return
     if entry.kind == "view" and entry.view is not None:
         await send_game_reply(
-            reply.viewed(feature.copy(), entry.view, feature.actions(entry.view))
+            production_reply.viewed(
+                feature.copy(), entry.view, feature.actions(entry.view)
+            )
         )
     elif entry.kind == "started" and entry.result is not None:
         await send_game_reply(
-            reply.started(
+            production_reply.started(
                 feature.copy(),
                 entry.result,
                 feature.actions(entry.result.view),
@@ -31,7 +33,7 @@ async def dispatch(
         )
     elif entry.kind == "collected" and entry.result is not None:
         await send_game_reply(
-            reply.collected(
+            production_reply.collected(
                 feature.copy(),
                 entry.result,
                 feature.actions(entry.result.view),
@@ -39,11 +41,15 @@ async def dispatch(
         )
     elif entry.kind == "terrains" and entry.view is not None:
         await send_game_reply(
-            reply.terrains(feature.copy(), entry.view, feature.actions(entry.view))
+            production_reply.terrains(
+                feature.copy(), entry.view, feature.actions(entry.view)
+            )
         )
     elif entry.kind == "placed" and entry.view is not None:
         await send_game_reply(
-            reply.placed(feature.copy(), entry.view, feature.actions(entry.view))
+            production_reply.placed(
+                feature.copy(), entry.view, feature.actions(entry.view)
+            )
         )
 
 

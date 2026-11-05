@@ -14,15 +14,15 @@ QQ 驱动器，一旦本文件顺手把 manager / render / payload 全链拉进�
 环节出问题都会让所有游戏命令注册失败、服务起不来。
 """
 
-from .depends import current_qq_event as current_qq_event
-from .depends import current_qq_event_id as current_qq_event_id
-from .depends import current_qq_event_type as current_qq_event_type
-from .depends import current_qq_group_openid as current_qq_group_openid
-from .depends import current_qq_interaction_id as current_qq_interaction_id
-from .depends import current_qq_message_id as current_qq_message_id
-from .depends import current_qq_payload as current_qq_payload
-from .depends import current_qq_send_target as current_qq_send_target
-from .depends import current_qq_platform_user_id as current_qq_platform_user_id
-from .target import QqSendTarget as QqSendTarget
-from .target import qq_group_target as qq_group_target
-from .target import qq_private_target as qq_private_target
+from .depends import current_qq_event
+from .depends import current_qq_event_id
+from .depends import current_qq_event_type
+from .depends import current_qq_group_openid
+from .depends import current_qq_interaction_id
+from .depends import current_qq_message_id
+from .depends import current_qq_payload
+from .depends import current_qq_send_target
+from .depends import current_qq_platform_user_id
+from .target import QqSendTarget
+from .target import qq_group_target
+from .target import qq_private_target

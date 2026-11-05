@@ -1,21 +1,21 @@
 """先天灵宝玩法微服务公共入口。"""
 
 from .contracts import (
-    InnateTreasureEquipRequest as InnateTreasureEquipRequest,
+    InnateTreasureEquipRequest,
 )
 from .contracts import (
-    InnateTreasureEquipResult as InnateTreasureEquipResult,
+    InnateTreasureEquipResult,
 )
 from .contracts import (
-    InnateTreasureFeatureConflictError as InnateTreasureFeatureConflictError,
+    InnateTreasureFeatureConflictError,
 )
 from .contracts import (
-    InnateTreasureFeatureError as InnateTreasureFeatureError,
+    InnateTreasureFeatureError,
 )
 from .contracts import (
-    InnateTreasureView as InnateTreasureView,
+    InnateTreasureView,
 )
-from .service import InnateTreasureFeature as InnateTreasureFeature
+from .service import InnateTreasureFeature
 from .contracts import InnateTreasure
 
 __all__ = [

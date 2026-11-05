@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Protocol
 
-from game.core.data import JsonDataError, JsonDataService, mapping, sequence
+from game.core.data import JsonDataError, JsonDataService, require_mapping, sequence
 from game.core.item_catalog import ItemCatalogError, ItemCatalogService
 
 from .contracts import (
@@ -64,8 +64,8 @@ class DaolvShiyongFeature:
         dataset = self._data.dataset("道侣使用规则")
         if not isinstance(dataset, Mapping) or len(dataset) != 1:
             raise JsonDataError("道侣使用规则必须是单份文档")
-        document = mapping(next(iter(dataset.values())), "道侣使用规则")
-        text = mapping(document.get("文本"), "道侣使用规则.文本")
+        document = require_mapping(next(iter(dataset.values())), "道侣使用规则")
+        text = require_mapping(document.get("文本"), "道侣使用规则.文本")
         self._text = {}
         for key in _TEXT_KEYS:
             value = str(text.get(key) or "").strip()
@@ -77,7 +77,7 @@ class DaolvShiyongFeature:
             raise JsonDataError("道侣使用规则.使用方式不能为空")
         rules: dict[str, Mapping[str, object]] = {}
         for index, raw in enumerate(rows):
-            row = mapping(raw, f"道侣使用规则.使用方式[{index }]")
+            row = require_mapping(raw, f"道侣使用规则.使用方式[{index }]")
             prefix = str(row.get("前缀") or "").strip()
             mode = str(row.get("方式") or "").strip()
             if prefix not in _EXECUTE_PREFIXES | {_REDIRECT_PREFIX}:
@@ -102,7 +102,7 @@ class DaolvShiyongFeature:
                 message = str(row.get("提示") or "").strip()
                 actions = []
                 for action in sequence(row.get("帮助"), f"道侣使用规则.{prefix }.帮助"):
-                    entry = mapping(action, f"道侣使用规则.{prefix }.帮助[]")
+                    entry = require_mapping(action, f"道侣使用规则.{prefix }.帮助[]")
                     label = str(entry.get("名称") or "").strip()
                     command = str(entry.get("命令") or "").strip()
                     if not label or not command:

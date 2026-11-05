@@ -8,7 +8,7 @@ from game.app import current_game_services
 from game.features.hunpei import HunpeiError
 
 from ...command import GameCommand
-from . import input as command_input, reply
+from . import input, reply
 from ...reply_composer import send_game_reply
 
 
@@ -31,7 +31,7 @@ async def birth(game_user_id: str, message: str, manager: Any) -> None:
     services = current_game_services()
     feature = services.features.hunpei
     copy = feature.copy()
-    command_input.parse(message)
+    input.parse(message)
     try:
         state = await feature.view(game_user_id)
         if not state.can_birth:
@@ -66,7 +66,7 @@ async def ask_child(game_user_id: str, message: str, manager: Any) -> None:
     services = current_game_services()
     feature = services.features.hunpei
     copy = feature.copy()
-    command = command_input.parse_request(message)
+    command = input.parse_request(message)
     try:
         if command.action == "ask":
             asked = await feature.ask(game_user_id, command.argument)

@@ -8,8 +8,8 @@ from collections.abc import Mapping
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
-    positive_int as _positive_int,
+    require_mapping,
+    positive_int,
 )
 from game.core.database import (
     DatabaseService,
@@ -67,17 +67,17 @@ class LocationService:
         nearby = rules.get("附近")
         if not isinstance(nearby, Mapping):
             raise JsonDataError("位置规则缺少附近.json")
-        cultivators = _mapping(nearby.get("修士"), "附近.修士")
-        self._radius_meters = _positive_int(
+        cultivators = require_mapping(nearby.get("修士"), "附近.修士")
+        self._radius_meters = positive_int(
             cultivators.get("范围米数"), "附近.修士.范围米数"
         )
-        self._page_size = _positive_int(
+        self._page_size = positive_int(
             cultivators.get("每页数量"), "附近.修士.每页数量"
         )
-        self._visible_limit = _positive_int(
+        self._visible_limit = positive_int(
             cultivators.get("最多可见数量"), "附近.修士.最多可见数量"
         )
-        self._candidate_limit = _positive_int(
+        self._candidate_limit = positive_int(
             cultivators.get("最多候选数量"), "附近.修士.最多候选数量"
         )
         if self._page_size > self._visible_limit:
@@ -312,7 +312,7 @@ class LocationService:
         if committed is not None:
             if committed.receipt.business_type != "人物行路":
                 raise LocationConflictError("请求编号已经用于其他操作")
-            payload = _mapping(committed.payload, "人物行路回执")
+            payload = require_mapping(committed.payload, "人物行路回执")
             if (
                 _payload_xy(payload.get("起点"), "人物行路回执.起点") != expected
                 or _payload_xy(payload.get("终点"), "人物行路回执.终点") != destination
@@ -384,7 +384,7 @@ class LocationService:
             expected_type = "集体行路" if len(participants) > 1 else "人物行路"
             if committed.receipt.business_type != expected_type:
                 raise LocationConflictError("请求编号已经用于其他操作")
-            payload = _mapping(committed.payload, "同行行路回执")
+            payload = require_mapping(committed.payload, "同行行路回执")
             if (
                 _payload_xy(payload.get("起点"), "同行行路回执.起点") != expected
                 or _payload_xy(payload.get("终点"), "同行行路回执.终点") != destination
@@ -459,7 +459,7 @@ class LocationService:
         expected_type = "集体行路" if len(participants) > 1 else "人物行路"
         if committed.receipt.business_type != expected_type:
             raise LocationConflictError("请求编号已经用于其他操作")
-        payload = _mapping(committed.payload, "同行行路回执")
+        payload = require_mapping(committed.payload, "同行行路回执")
         origin = _payload_xy(payload.get("起点"), "同行行路回执.起点")
         destination = _payload_xy(payload.get("终点"), "同行行路回执.终点")
         if tuple(payload.get("同行玩家") or ()) != participants:

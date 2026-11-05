@@ -13,8 +13,8 @@ from game.core.data import (
     ContractSet,
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
-    positive_int as _positive_int,
+    require_mapping,
+    positive_int,
 )
 from game.core.pool import PoolService
 
@@ -26,7 +26,7 @@ from .contracts import (
     RandomCultivationBuild,
     RealmDefinition,
 )
-from game.core.data import number as _number, strict_text as _text
+from game.core.data import number, strict_text
 
 _CATEGORIES = ("功法", "真意")
 
@@ -50,21 +50,21 @@ class GrowthService:
         if not self._pool.status().initialized:
             raise RuntimeError("资源池微服务必须先于成长核心启动")
         rules = self._data.dataset("角色规则")
-        self._cultivator_rule = _mapping(rules.get("修士修炼"), "修士修炼.json")
+        self._cultivator_rule = require_mapping(rules.get("修士修炼"), "修士修炼.json")
         contract = ContractSet.load(
             self._data.dataset("角色字段契约").get("角色字段契约"),
             "角色/规则/角色字段契约.json",
         )
         self._realms = {}
         for realm_id, value in self._data.entities("境界").items():
-            contract.validate(value, "境界", f"境界 {realm_id}")
+            contract.validate(value, "境界", f"境界 {realm_id }")
             self._realms[realm_id] = RealmDefinition(
                 realm_id,
-                _text(value.get("名称"), f"境界 {realm_id}.名称"),
-                _positive_int(value.get("等级下限"), f"境界 {realm_id}.等级下限"),
-                _positive_int(value.get("等级上限"), f"境界 {realm_id}.等级上限"),
+                strict_text(value.get("名称"), f"境界 {realm_id }.名称"),
+                positive_int(value.get("等级下限"), f"境界 {realm_id }.等级下限"),
+                positive_int(value.get("等级上限"), f"境界 {realm_id }.等级上限"),
                 str(value.get("下一境界") or "").strip(),
-                _positive_int(value.get("寿元"), f"境界 {realm_id}.寿元"),
+                positive_int(value.get("寿元"), f"境界 {realm_id }.寿元"),
             )
         self._validate_static_rules()
         self._initialized = True
@@ -87,7 +87,7 @@ class GrowthService:
     def next_realm(self, realm_id: str) -> RealmDefinition:
         current = self.realm(realm_id)
         if not current.next_realm_id:
-            raise GrowthError(f"{current.name}已经是最高境界")
+            raise GrowthError(f"{current .name }已经是最高境界")
         return self.realm(current.next_realm_id)
 
     def realm_for_level(self, level: int) -> RealmDefinition:
@@ -102,40 +102,37 @@ class GrowthService:
             if realm.minimum_level <= level <= realm.maximum_level
         )
         if len(matches) != 1:
-            raise GrowthError(f"等级{level}无法唯一归属境界")
+            raise GrowthError(f"等级{level }无法唯一归属境界")
         return matches[0]
 
     def experience_required(self, level: int) -> int:
         self._require_initialized()
-        maximum = _positive_int(self._cultivator_rule.get("等级上限"), "成长.等级上限")
+        maximum = positive_int(self._cultivator_rule.get("等级上限"), "成长.等级上限")
         if (
             isinstance(level, bool)
             or not isinstance(level, int)
             or not 1 <= level <= maximum
         ):
-            raise GrowthError(f"等级必须在1至{maximum}之间")
+            raise GrowthError(f"等级必须在1至{maximum }之间")
         if level >= maximum:
             return 0
-        curve = _mapping(self._cultivator_rule.get("经验"), "成长.经验")
+        curve = require_mapping(self._cultivator_rule.get("经验"), "成长.经验")
         base = math.floor(
-            _number(curve.get("幂次基数"), "经验.幂次基数")
-            * level ** _number(curve.get("等级幂次"), "经验.等级幂次")
-            + _number(curve.get("等级基数"), "经验.等级基数") * level
+            number(curve.get("幂次基数"), "经验.幂次基数")
+            * level ** number(curve.get("等级幂次"), "经验.等级幂次")
+            + number(curve.get("等级基数"), "经验.等级基数") * level
         )
-        late = _mapping(curve.get("后段"), "经验.后段")
-        start = _positive_int(late.get("起始等级"), "经验.后段.起始等级")
+        late = require_mapping(curve.get("后段"), "经验.后段")
+        start = positive_int(late.get("起始等级"), "经验.后段.起始等级")
         if level <= start:
             return max(1, base)
-        span = _positive_int(late.get("跨度"), "经验.后段.跨度")
+        span = positive_int(late.get("跨度"), "经验.后段.跨度")
         progress = max(0.0, (level - start) / span)
         multiplier = 1.0
         for prefix in ("中段", "高段", "终段"):
-            multiplier += _number(
-                late.get(f"{prefix}系数"), f"经验.后段.{prefix}系数"
-            ) * (
-                progress
-                ** _number(late.get(f"{prefix}幂次"), f"经验.后段.{prefix}幂次")
-            )
+            multiplier += number(
+                late.get(f"{prefix }系数"), f"经验.后段.{prefix }系数"
+            ) * (progress ** number(late.get(f"{prefix }幂次"), f"经验.后段.{prefix }幂次"))
         return max(1, math.floor(base * multiplier))
 
     def advance_cultivator(
@@ -191,15 +188,15 @@ class GrowthService:
             or multiplier <= 0
         ):
             raise GrowthError("成长倍率必须大于0")
-        growth = _mapping(
-            _mapping(self._cultivator_rule.get("等级成长"), "修士修炼.等级成长").get(
-                "每级"
-            ),
+        growth = require_mapping(
+            require_mapping(
+                self._cultivator_rule.get("等级成长"), "修士修炼.等级成长"
+            ).get("每级"),
             "修士修炼.等级成长.每级",
         )
         result: dict[str, int | float] = {}
         for attribute, raw in growth.items():
-            value = _number(raw, f"每级成长.{attribute}") * levels * multiplier
+            value = number(raw, f"每级成长.{attribute }") * levels * multiplier
             result[str(attribute)] = (
                 int(value) if value.is_integer() else round(value, 4)
             )
@@ -257,21 +254,21 @@ class GrowthService:
 
     def _validate_static_rules(self) -> None:
         self._validate_growth_contract()
-        maximum = _positive_int(self._cultivator_rule.get("等级上限"), "修士等级上限")
+        maximum = positive_int(self._cultivator_rule.get("等级上限"), "修士等级上限")
         if maximum != 100:
             raise JsonDataError("当前成长契约要求人物等级上限为100")
         if not self._realms:
             raise JsonDataError("境界定义不能为空")
         for realm in self._realms.values():
             if realm.next_realm_id and realm.next_realm_id not in self._realms:
-                raise JsonDataError(f"境界下一境界不存在：{realm.realm_id}")
-        # 寿元必须随境界**不倒退**（种族的 `寿元系数` 乘在它上面，倒退会让高境界更短命）。
+                raise JsonDataError(f"境界下一境界不存在：{realm .realm_id }")
+                # 寿元必须随境界**不倒退**（种族的 `寿元系数` 乘在它上面，倒退会让高境界更短命）。
         ordered = sorted(self._realms.values(), key=lambda item: item.minimum_level)
         previous = 0
         for realm in ordered:
             if realm.lifespan < previous:
                 raise JsonDataError(
-                    f"境界 {realm.name} 的寿元比上一境界低：{realm.lifespan} < {previous}"
+                    f"境界 {realm .name } 的寿元比上一境界低：{realm .lifespan } < {previous }"
                 )
             previous = realm.lifespan
         for level in range(1, maximum + 1):
@@ -281,7 +278,8 @@ class GrowthService:
                 if realm.minimum_level <= level <= realm.maximum_level
             )
             if len(matches) != 1:
-                raise JsonDataError(f"等级{level}必须唯一归属一个境界")
+                raise JsonDataError(f"等级{level }必须唯一归属一个境界")
+
     def _validate_growth_contract(self) -> None:
         """基础属性必须六项齐全，且固定每级表只覆盖其中的“每级”项。"""
 
@@ -297,31 +295,37 @@ class GrowthService:
         mechanisms: dict[str, str] = {}
         percent_bases: dict[str, str] = {}
         for index, raw in enumerate(raw_attributes):
-            item = _mapping(raw, f"修士修炼.基础属性[{index}]")
-            name = _text(item.get("名称"), f"修士修炼.基础属性[{index}].名称")
-            mechanism = _text(item.get("机制"), f"修士修炼.基础属性[{index}].机制")
-            percent_base = _text(
-                item.get("百分比基数"), f"修士修炼.基础属性[{index}].百分比基数"
+            item = require_mapping(raw, f"修士修炼.基础属性[{index }]")
+            name = strict_text(item.get("名称"), f"修士修炼.基础属性[{index }].名称")
+            mechanism = strict_text(
+                item.get("机制"), f"修士修炼.基础属性[{index }].机制"
+            )
+            percent_base = strict_text(
+                item.get("百分比基数"), f"修士修炼.基础属性[{index }].百分比基数"
             )
             if mechanism not in {"每级", "另计"}:
-                raise JsonDataError(f"基础属性 {name} 的机制不合法：{mechanism}")
+                raise JsonDataError(f"基础属性 {name } 的机制不合法：{mechanism }")
             if percent_base not in {"等级成长", "基础数值"}:
-                raise JsonDataError(f"基础属性 {name} 的百分比基数不合法：{percent_base}")
+                raise JsonDataError(
+                    f"基础属性 {name } 的百分比基数不合法：{percent_base }"
+                )
             if name in mechanisms:
-                raise JsonDataError(f"基础属性重复：{name}")
+                raise JsonDataError(f"基础属性重复：{name }")
             names.append(name)
             mechanisms[name] = mechanism
             percent_bases[name] = percent_base
         if tuple(names) != expected:
             raise JsonDataError("修士修炼.基础属性必须依次为：" + "、".join(expected))
 
-        level_growth = _mapping(
+        level_growth = require_mapping(
             self._cultivator_rule.get("等级成长"), "修士修炼.等级成长"
         )
-        per_level = _mapping(level_growth.get("每级"), "修士修炼.等级成长.每级")
+        per_level = require_mapping(level_growth.get("每级"), "修士修炼.等级成长.每级")
         expected_per_level = set(expected[:5])
         if set(per_level) != expected_per_level:
-            raise JsonDataError("等级成长.每级必须恰好覆盖力量/气血/神魂/精神/防御五项固定成长")
+            raise JsonDataError(
+                "等级成长.每级必须恰好覆盖力量/气血/神魂/精神/防御五项固定成长"
+            )
         if any(mechanisms[name] != "每级" for name in per_level):
             raise JsonDataError("等级成长.每级包含未声明为“每级”的属性")
         if mechanisms.get("速度") != "另计":
@@ -330,7 +334,7 @@ class GrowthService:
             raise JsonDataError("速度百分比基数必须是基础数值")
         for name in expected[:5]:
             if percent_bases.get(name) != "等级成长":
-                raise JsonDataError(f"{name}百分比基数必须是等级成长")
+                raise JsonDataError(f"{name }百分比基数必须是等级成长")
         self._base_attribute_percentage_bases = MappingProxyType(dict(percent_bases))
 
     def base_attribute_percentage_bases(self) -> Mapping[str, str]:

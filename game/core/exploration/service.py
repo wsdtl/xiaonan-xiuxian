@@ -17,8 +17,8 @@ from game.core.activity import (
     ActivityLifecycleService,
 )
 from game.core.activity_shared import (
-    parse_time as shared_parse_time,
-    participants as shared_participants,
+    parse_time,
+    participants,
 )
 from game.core.asset import (
     AssetService,
@@ -44,7 +44,7 @@ from game.core.companion import CompanionService
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping,
+    require_mapping,
     materialize,
     nonnegative_int,
     positive_int,
@@ -67,7 +67,7 @@ from game.core.injury import PLAYER_KEY, InjuryService, companion_subject
 from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureService,
-    activation_from_payload as shared_payload_activation,
+    activation_from_payload,
 )
 from game.core.location import LocationService
 from game.core.medicine import MedicineService, RecoveryMedicineStack
@@ -1846,7 +1846,7 @@ def _user_summary(value: Mapping[str, object]) -> ExplorationUserSummary:
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    return shared_payload_activation(value, "探险结算", _mapping, _text)
+    return activation_from_payload(value, "探险结算", _mapping, _text)
 
 
 def _item_tuple(value: object) -> tuple[str, str, int]:
@@ -1859,7 +1859,7 @@ def _item_tuple(value: object) -> tuple[str, str, int]:
 
 
 def _participants(owner: str, values: tuple[str, ...], maximum: int) -> tuple[str, ...]:
-    return shared_participants(owner, values, maximum, "探险", _user_id)
+    return participants(owner, values, maximum, "探险", _user_id)
 
 
 def _stable_seed(game_user_id: str, request_id: str) -> int:
@@ -1877,11 +1877,11 @@ def _utc(value: datetime | None) -> datetime:
 
 
 def _parse_time(value: object, label: str) -> datetime:
-    return shared_parse_time(value, label, _text, ExplorationStateError)
+    return parse_time(value, label, _text, ExplorationStateError)
 
 
 def _mapping(value: object, label: str) -> Mapping[str, object]:
-    return mapping(value, label, error=ExplorationStateError)
+    return require_mapping(value, label, error=ExplorationStateError)
 
 
 def _sequence(

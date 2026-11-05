@@ -19,7 +19,7 @@ from game.core.database import (
     TransactionCommand,
 )
 
-from .dna import breed as _breed, dna_matches_gender, random_dna as _random_dna
+from .dna import breed, dna_matches_gender, random_dna
 from .rules import (
     BloodlineRules,
     awaken_multiplier,
@@ -296,7 +296,7 @@ class BloodlineService:
         return matched(self.rules(), dna)
 
     def random_dna(self, gender: str, randomizer: random.Random | None = None) -> str:
-        return _random_dna(gender, randomizer or self._random)
+        return random_dna(gender, randomizer or self._random)
 
     def breed(
         self,
@@ -305,7 +305,7 @@ class BloodlineService:
         gender: str,
         randomizer: random.Random | None = None,
     ) -> str:
-        return _breed(father, mother, gender, randomizer or self._random)
+        return breed(father, mother, gender, randomizer or self._random)
 
     def _require_initialized(self) -> None:
         if not self._initialized:

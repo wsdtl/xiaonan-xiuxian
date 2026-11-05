@@ -15,8 +15,8 @@ from types import MappingProxyType
 from game.core.character import CharacterService, CharacterStateError
 from game.core.data import (
     JsonDataService,
-    nonempty_text as _text,
-    positive_int as _positive_int,
+    nonempty_text,
+    positive_int,
 )
 from game.core.location import LocationService
 from game.core.player_state import PlayerStateService
@@ -67,8 +67,10 @@ class CangjingFeature:
             self._data.dataset("藏经阁借阅规则").get("藏经阁"), "藏经阁规则"
         )
         borrowing = require_mapping(rule.get("借阅"), "藏经阁.借阅")
-        self._page_limit = _positive_int(rule.get("每页上限"), "藏经阁.每页上限")
-        self._guard_rule = _text(borrowing.get("状态守卫"), "藏经阁.借阅.状态守卫")
+        self._page_limit = positive_int(rule.get("每页上限"), "藏经阁.每页上限")
+        self._guard_rule = nonempty_text(
+            borrowing.get("状态守卫"), "藏经阁.借阅.状态守卫"
+        )
         raw_copy = require_mapping(
             self._data.dataset("藏经阁页面文案").get("文本"), "藏经阁展示"
         )
@@ -158,7 +160,7 @@ class CangjingFeature:
 
     async def page(self, game_user_id: str, page: int = 1) -> CangjingPage:
         await self._require_cave(game_user_id)
-        page_number = _positive_int(page, "藏经阁页码", CangjingFeatureError)
+        page_number = positive_int(page, "藏经阁页码", CangjingFeatureError)
         try:
             view = await self._library.view(game_user_id)
         except SectLibraryError as exc:

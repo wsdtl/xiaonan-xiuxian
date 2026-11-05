@@ -52,13 +52,13 @@ from game.core.companion import CompanionService
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
+    require_mapping,
     materialize,
-    nonnegative_int as _nonnegative,
-    nonnegative_int as _stored_nonnegative,
+    nonnegative_int,
+    nonnegative_int,
     positive_int,
-    positive_int as _positive,
-    strict_text as _text,
+    positive_int,
+    strict_text,
 )
 from game.core.location import LocationService
 from game.core.medicine import MedicineService, RecoveryMedicineStack
@@ -123,26 +123,28 @@ class SectWarService:
             raise RuntimeError("异步玩法生命周期核心必须先于宗门战核心启动")
         if not self._injury.status().initialized:
             raise RuntimeError("长期伤势核心必须先于宗门战核心启动")
-        rule = _mapping(
+        rule = require_mapping(
             self._data.dataset("宗门战对局规则").get("宗门战"), "宗门战.json"
         )
-        battle = _mapping(rule.get("战斗"), "宗门战.战斗")
-        participants = _mapping(rule.get("参战"), "宗门战.参战")
-        challenge = _mapping(rule.get("约战"), "宗门战.约战")
-        history = _mapping(rule.get("记录"), "宗门战.记录")
-        self._challenge_seconds = _positive(
+        battle = require_mapping(rule.get("战斗"), "宗门战.战斗")
+        participants = require_mapping(rule.get("参战"), "宗门战.参战")
+        challenge = require_mapping(rule.get("约战"), "宗门战.约战")
+        history = require_mapping(rule.get("记录"), "宗门战.记录")
+        self._challenge_seconds = positive_int(
             challenge.get("有效秒数"), "宗门战.约战.有效秒数"
         )
-        self._seconds = _positive(battle.get("结算秒数"), "宗门战.战斗.结算秒数")
-        self._actions = _positive(
+        self._seconds = positive_int(battle.get("结算秒数"), "宗门战.战斗.结算秒数")
+        self._actions = positive_int(
             battle.get("战斗行动上限"), "宗门战.战斗.战斗行动上限"
         )
-        self._maximum = _positive(participants.get("玩家上限"), "宗门战.参战.玩家上限")
-        self._history_page_size = _positive(
+        self._maximum = positive_int(
+            participants.get("玩家上限"), "宗门战.参战.玩家上限"
+        )
+        self._history_page_size = positive_int(
             history.get("每页数量"), "宗门战.记录.每页数量"
         )
-        self._behavior = _text(
-            _mapping(rule.get("状态"), "宗门战.状态").get("行为"),
+        self._behavior = strict_text(
+            require_mapping(rule.get("状态"), "宗门战.状态").get("行为"),
             "宗门战.状态.行为",
         )
         if self._state.state_type(self._behavior) != "行为":
@@ -206,8 +208,8 @@ class SectWarService:
         value = dict(record.value)
         if value.get("状态") != "待应战" or value.get("乙方") != member.sect_id:
             raise SectWarError("cannot_accept")
-        attacker_sect = await self._sect.sect(_text(value.get("甲方"), "甲方"))
-        defender_sect = await self._sect.sect(_text(value.get("乙方"), "乙方"))
+        attacker_sect = await self._sect.sect(strict_text(value.get("甲方"), "甲方"))
+        defender_sect = await self._sect.sect(strict_text(value.get("乙方"), "乙方"))
         if attacker_sect is None or defender_sect is None:
             raise SectWarError("sect_changed")
         attacker_follow = await self._sect.follow(attacker_sect.sect_id)
@@ -490,7 +492,7 @@ class SectWarService:
         member = await self._member(game_user_id)
         record = await self._current_record(member.sect_id, game_user_id)
         value = record.value
-        status = _text(value.get("状态"), "宗门战.状态")
+        status = strict_text(value.get("状态"), "宗门战.状态")
         if status == "战斗中":
             phase = "running"
         elif status == "已结算":
@@ -504,7 +506,7 @@ class SectWarService:
             ActivityFacts(
                 activity_type="宗门战",
                 activity_id=record.entity_id,
-                owner_id=_text(value.get("甲方"), "宗门战.甲方"),
+                owner_id=strict_text(value.get("甲方"), "宗门战.甲方"),
                 participant_user_ids=participants,
                 settlement_user_ids=participants,
                 phase=phase,
@@ -558,12 +560,12 @@ class SectWarService:
             return await self._view(value)
         if _now() < _time(value.get("结束时间")):
             raise SectWarError("not_ended")
-        result_rows = _mapping(value.get("战果"), "宗门战.战果")
+        result_rows = require_mapping(value.get("战果"), "宗门战.战果")
         result_operations: list[object] = []
         reward_operations: list[object] = []
         for raw in result_rows.values():
-            item = _mapping(raw, "宗门战.战果[]")
-            owner = _text(item.get("用户编号"), "战果.用户编号")
+            item = require_mapping(raw, "宗门战.战果[]")
+            owner = strict_text(item.get("用户编号"), "战果.用户编号")
             if bool(item.get("道侣")):
                 result_operations.append(
                     (
@@ -585,10 +587,10 @@ class SectWarService:
                     ).operations
                 )
             injuries = self._injury.restore(
-                _mapping(item.get("伤势"), "战果.伤势"),
+                require_mapping(item.get("伤势"), "战果.伤势"),
                 game_user_id=owner,
-                subject_key=_text(item.get("伤势主体"), "战果.伤势主体"),
-                version=_stored_nonnegative(item.get("伤势版本"), "战果.伤势版本"),
+                subject_key=strict_text(item.get("伤势主体"), "战果.伤势主体"),
+                version=nonnegative_int(item.get("伤势版本"), "战果.伤势版本"),
             )
             if injuries.entries or injuries.version:
                 result_operations.append(self._injury.settlement_mutation(injuries))
@@ -910,10 +912,10 @@ class SectWarService:
             attacker_locked=bool(raw.get("甲方锁定")),
             defender_locked=bool(raw.get("乙方锁定")),
             report_id=str(raw.get("战报编号") or ""),
-            attacker_companion_count=_stored_nonnegative(
+            attacker_companion_count=nonnegative_int(
                 raw.get("甲方道侣数", 0), "宗门战.甲方道侣数"
             ),
-            defender_companion_count=_stored_nonnegative(
+            defender_companion_count=nonnegative_int(
                 raw.get("乙方道侣数", 0), "宗门战.乙方道侣数"
             ),
         )
@@ -1034,7 +1036,7 @@ def _request_positive(value: int, label: str) -> int:
 def _stored_texts(value: int, label: str) -> tuple[str, ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise JsonDataError(f"{label }必须是数组")
-    return tuple(_text(item, f"{label }[]") for item in value)
+    return tuple(strict_text(item, f"{label }[]") for item in value)
 
 
 def _stored_xy(value: int) -> tuple[int, int]:

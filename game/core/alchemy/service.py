@@ -26,11 +26,11 @@ from game.core.data import (
     ContractSet,
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
+    require_mapping,
     nonempty_text,
     nonnegative_int,
     positive_int,
-    positive_int as _positive_int,
+    positive_int,
     speech,
 )
 from game.core.database import (
@@ -42,7 +42,7 @@ from game.core.database import (
 from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureService,
-    activation_from_payload as shared_payload_activation,
+    activation_from_payload,
     activation_payload,
 )
 from game.core.location import LocationService
@@ -63,7 +63,7 @@ from .contracts import (
     AlchemyResult,
     AlchemyStatus,
 )
-from game.core.data import sequence as _sequence, strict_text, strict_text as _text
+from game.core.data import sequence, strict_text, strict_text
 from game.core.promotion import MaterialRequirement
 
 _CATEGORIES = ("恢复丹", "战丹", "突破丹", "特殊丹")
@@ -113,15 +113,16 @@ class AlchemyService:
             if not ready:
                 raise RuntimeError(f"{label }必须先于炼丹核心启动")
         rules = self._data.dataset("炼药规则")
-        dan_rule = _mapping(rules.get("丹则"), "炼药规则.丹则")
-        self._town_max_grade_id = _text(
-            _mapping(dan_rule.get("成丹"), "丹则.成丹").get("城镇最高品级"),
+        dan_rule = require_mapping(rules.get("丹则"), "炼药规则.丹则")
+        self._town_max_grade_id = strict_text(
+            require_mapping(dan_rule.get("成丹"), "丹则.成丹").get("城镇最高品级"),
             "丹则.成丹.城镇最高品级",
         )
         # 成丹品级按「最低余量进阶」算（算法本身写在下面几处计算里）。声明在数据里，
         # 这里读死，免得数据说一套、实现做另一套。
-        grade_rule = _mapping(
-            _mapping(dan_rule.get("成丹"), "丹则.成丹").get("品级"), "丹则.成丹.品级"
+        grade_rule = require_mapping(
+            require_mapping(dan_rule.get("成丹"), "丹则.成丹").get("品级"),
+            "丹则.成丹.品级",
         )
         if grade_rule.get("算法") != "最低余量进阶":
             raise JsonDataError("成丹品级算法必须是「最低余量进阶」")
@@ -138,13 +139,13 @@ class AlchemyService:
             }
         )
         self._cost_rules = CraftCostRules(self._data)
-        paging = _mapping(
+        paging = require_mapping(
             self._data.dataset("炼丹展示").get("炼丹-分页"), "炼丹展示.炼丹-分页"
         )
-        self._page_limit = _positive_int(
-            _mapping(self._data.dataset("炼药规则").get("丹则"), "炼药规则.丹则").get(
-                "每页上限"
-            ),
+        self._page_limit = positive_int(
+            require_mapping(
+                self._data.dataset("炼药规则").get("丹则"), "炼药规则.丹则"
+            ).get("每页上限"),
             "炼丹.每页上限",
         )
         if tuple(_texts(paging.get("分类顺序"), "炼丹分页.分类顺序")) != _CATEGORIES:
@@ -174,13 +175,13 @@ class AlchemyService:
         """把一颗丹药的材料表按数量展开成升阶要求。"""
 
         self._require_initialized()
-        count = _positive_int(quantity, "炼制数量")
+        count = positive_int(quantity, "炼制数量")
         recipe = self._resolve_recipe(identifier)
         result: list[MaterialRequirement] = []
         for raw in recipe.materials:
-            category = _text(raw.get("类别"), f"{recipe .name }.材料.类别")
+            category = strict_text(raw.get("类别"), f"{recipe .name }.材料.类别")
             item_id = str(raw.get("编号") or "")
-            need = _positive_int(raw.get("数量"), f"{recipe .name }.材料.数量") * count
+            need = positive_int(raw.get("数量"), f"{recipe .name }.材料.数量") * count
             minimum = self._asset.grade(str(raw.get("最低品级") or "黄品"))
             result.append(
                 MaterialRequirement(category, item_id, need, minimum.grade_id)
@@ -275,7 +276,7 @@ class AlchemyService:
         quantity: int = 1,
     ) -> AlchemyPreview:
         normalized = _request_text(game_user_id, "user_id")
-        count = _positive_int(quantity, "炼制数量")
+        count = positive_int(quantity, "炼制数量")
         recipe = self._resolve_recipe(identifier)
         environment = await self._environment(normalized)
         entries = await self._material_entries(normalized)
@@ -506,9 +507,9 @@ class AlchemyService:
         matched: list[AlchemyMaterial] = []
         missing: list[AlchemyMissingMaterial] = []
         for raw in recipe.materials:
-            category = _text(raw.get("类别"), f"{recipe .name }.材料.类别")
+            category = strict_text(raw.get("类别"), f"{recipe .name }.材料.类别")
             item_id = str(raw.get("编号") or "")
-            base_count = _positive_int(raw.get("数量"), f"{recipe .name }.材料.数量")
+            base_count = positive_int(raw.get("数量"), f"{recipe .name }.材料.数量")
             need = max(base_count, ceil(base_count * factor)) * quantity
             if facility is not None:
                 need = material_quantity(need, facility.material_saving_bp)
@@ -603,10 +604,10 @@ class AlchemyService:
         )
         for medicine_id, raw in self._data.entities("丹药").items():
             contract.validate(raw, "丹药", f"丹药 {medicine_id }")
-            name = _text(raw.get("名称"), f"丹药 {medicine_id }.名称")
+            name = strict_text(raw.get("名称"), f"丹药 {medicine_id }.名称")
             materials = tuple(
-                _mapping(item, f"丹药 {name }.材料[]")
-                for item in _sequence(raw.get("材料", ()), f"丹药 {name }.材料")
+                require_mapping(item, f"丹药 {name }.材料[]")
+                for item in sequence(raw.get("材料", ()), f"丹药 {name }.材料")
             )
             if name in names:
                 raise JsonDataError(f"丹药名称重复：{name }")
@@ -626,8 +627,8 @@ class AlchemyService:
         return result
 
     def _validate_static_rules(self, rules: Mapping[str, object]) -> None:
-        dan_rule = _mapping(rules.get("丹则"), "炼药规则.丹则")
-        output = _mapping(dan_rule.get("成丹"), "丹则.成丹")
+        dan_rule = require_mapping(rules.get("丹则"), "炼药规则.丹则")
+        output = require_mapping(dan_rule.get("成丹"), "丹则.成丹")
         if output.get("基础数量") != 1:
             raise JsonDataError("炼丹核心只支持每炉基础产出一枚丹药")
         if output.get("城镇最高品级") != "04":
@@ -652,7 +653,7 @@ def _material_payload(material: AlchemyMaterial | None) -> dict[str, object] | N
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    return shared_payload_activation(value, "炼丹事务", _mapping, _payload_text)
+    return activation_from_payload(value, "炼丹事务", require_mapping, _payload_text)
 
 
 def _payload_materials(
@@ -674,7 +675,7 @@ def _payload_material(
 ) -> AlchemyMaterial | None:
     if value is None:
         return None
-    raw = _mapping(value, f"炼丹事务.{label }")
+    raw = require_mapping(value, f"炼丹事务.{label }")
     item_id = _payload_text(raw.get("编号"), f"炼丹事务.{label }.编号")
     grade = asset.grade(_payload_text(raw.get("品级"), f"炼丹事务.{label }.品级"))
     category = _payload_text(raw.get("类别"), f"炼丹事务.{label }.类别")
@@ -699,11 +700,13 @@ def _item_ids(data: JsonDataService, category: str) -> set[str]:
 
 
 def _entity_name(data: JsonDataService, item_id: str) -> str:
-    return _text(data.entity("基础物品", item_id).get("名称"), f"物品 {item_id }.名称")
+    return strict_text(
+        data.entity("基础物品", item_id).get("名称"), f"物品 {item_id }.名称"
+    )
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(raw, label) for raw in _sequence(value, label))
+    return tuple(strict_text(raw, label) for raw in sequence(value, label))
 
 
 def _request_text(value: object, label: str) -> str:

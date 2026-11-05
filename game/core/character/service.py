@@ -35,17 +35,17 @@ from game.core.combat import (
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping,
-    mapping as _mapping,
+    require_mapping,
+    require_mapping,
     materialize,
     nonnegative_int,
     positive_int,
-    positive_int as _positive_int,
+    positive_int,
     boolean,
-    boolean as _bool,
-    sequence as _sequence,
+    boolean,
+    sequence,
     strict_text,
-    strict_text as _text,
+    strict_text,
     bounded_number,
 )
 from game.core.forging import ForgingError, ForgingService
@@ -195,29 +195,29 @@ class CharacterService:
         grade_rows = self._data.dataset("基础定义").get("品级")
         if not isinstance(grade_rows, Sequence) or isinstance(grade_rows, (str, bytes)):
             raise JsonDataError("基础定义缺少品级.json")
-        creation = _mapping(role_rule.get("创建"), "人物.json.创建")
+        creation = require_mapping(role_rule.get("创建"), "人物.json.创建")
         self._data.entity(
-            "武器", _text(creation.get("初始武器"), "人物.json.创建.初始武器")
+            "武器", strict_text(creation.get("初始武器"), "人物.json.创建.初始武器")
         )
         attributes = self._data.dataset("战斗字段定义").get("属性")
-        self._five_element_rules = _mapping(
+        self._five_element_rules = require_mapping(
             self._data.dataset("战斗规则").get("五行"), "战斗/规则/五行.json"
         )
-        medicine_rules = _mapping(
+        medicine_rules = require_mapping(
             self._data.dataset("服丹规则").get("服丹"), "玩法/服丹/规则/服丹.json"
         )
-        medicine_auto = _mapping(medicine_rules.get("自动用药"), "服丹.自动用药")
+        medicine_auto = require_mapping(medicine_rules.get("自动用药"), "服丹.自动用药")
         self._role_rule = role_rule
         self._coverable = frozenset(
             {"力量", "气血上限", "神魂上限", "精神上限", "防御", "速度"}
         )
         self._gender_values = _strings(genders)
         self._grade_values = frozenset(
-            str(_mapping(raw, "品级.json").get("编号") or "").strip()
+            str(require_mapping(raw, "品级.json").get("编号") or "").strip()
             for raw in grade_rows
         )
-        self._attributes = _mapping(attributes, "战斗定义.属性")
-        self._medicine_default = _bool(
+        self._attributes = require_mapping(attributes, "战斗定义.属性")
+        self._medicine_default = boolean(
             medicine_auto.get("默认开启"), "服丹.自动用药.默认开启"
         )
         self._races = MappingProxyType(self._load_races())
@@ -284,7 +284,7 @@ class CharacterService:
 
         from datetime import datetime, timezone
 
-        creation = _mapping(self._role_rule.get("创建"), "人物.json.创建")
+        creation = require_mapping(self._role_rule.get("创建"), "人物.json.创建")
         base = int(creation.get("初始年龄") or 16)
         ratio = float(creation.get("年岁比例") or 1.0)
         born = character.get("诞生")
@@ -513,14 +513,14 @@ class CharacterService:
 
         if not body:
             return (), {}, 0.0
-        carrier = _mapping(body.get("载体"), f"武器 {weapon_id }.兵势.载体")
-        amp = _mapping(carrier.get("增幅"), f"武器 {weapon_id }.兵势.增幅")
-        per_tier = _mapping(amp.get("每阶"), f"武器 {weapon_id }.兵势.增幅.每阶")
-        baseline = _mapping(amp.get("基准"), f"武器 {weapon_id }.兵势.增幅.基准")
+        carrier = require_mapping(body.get("载体"), f"武器 {weapon_id }.兵势.载体")
+        amp = require_mapping(carrier.get("增幅"), f"武器 {weapon_id }.兵势.增幅")
+        per_tier = require_mapping(amp.get("每阶"), f"武器 {weapon_id }.兵势.增幅.每阶")
+        baseline = require_mapping(amp.get("基准"), f"武器 {weapon_id }.兵势.增幅.基准")
         modifiers: list[tuple[str, float]] = []
         for name, spec in per_tier.items():
             key = str(name)
-            cell = _mapping(spec, f"兵势.增幅.每阶.{key }")
+            cell = require_mapping(spec, f"兵势.增幅.每阶.{key }")
             step = float(_number(cell.get("数值"), f"兵势.增幅.每阶.{key }.数值"))
             owner = _state_text(cell.get("归属"), f"兵势.增幅.每阶.{key }.归属")
             if owner == "状态修正":
@@ -538,7 +538,7 @@ class CharacterService:
             if isinstance(raw_listeners, Mapping)
             else []
         )
-        counter = _mapping(body.get("战斗档"), f"武器 {weapon_id }.兵势.战斗档")
+        counter = require_mapping(body.get("战斗档"), f"武器 {weapon_id }.兵势.战斗档")
         counter_name = _state_text(
             counter.get("计量"), f"武器 {weapon_id }.兵势.战斗档.计量"
         )
@@ -618,17 +618,17 @@ class CharacterService:
         attributes.setdefault("血气上限", attributes.get("气血上限", 1))
         resources = dict(profile.resources)
         weapon = self._data.entity("武器", profile.weapon.content_id)
-        coefficients = _mapping(
+        coefficients = require_mapping(
             weapon.get("攻魂系数"), f"武器 {profile .weapon .content_id }.攻魂系数"
         )
         race = self._races.get(profile.race, {})
-        affinity = _mapping(
+        affinity = require_mapping(
             race.get("武器适配") or {}, f"种族 {profile .race }.武器适配"
         )
         affinity_value = float(affinity.get(profile.weapon.content_id, 1.0))
         attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
         soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
-        for name, value in _mapping(
+        for name, value in require_mapping(
             weapon.get("六项非基础"), f"武器 {profile .weapon .content_id }.六项非基础"
         ).items():
             attributes[str(name)] = (
@@ -641,7 +641,9 @@ class CharacterService:
             attributes,
         )
         if speed_percentage:
-            speed_definition = _mapping(self._attributes.get("速度"), "属性.速度")
+            speed_definition = require_mapping(
+                self._attributes.get("速度"), "属性.速度"
+            )
             speed_base = float(speed_definition.get("默认值") or 100.0)
             _apply_speed_percentage(attributes, speed_base, speed_percentage)
         dna = profile.dna
@@ -701,13 +703,13 @@ class CharacterService:
     async def create(self, command: CharacterCreateCommand) -> CharacterCreationResult:
         self._require_initialized()
         self._validate_command(command)
-        creation = _mapping(self._role_rule.get("创建"), "人物.json.创建")
+        creation = require_mapping(self._role_rule.get("创建"), "人物.json.创建")
         realm_id = str(creation.get("初始境界") or "").strip()
         realm = self._data.entity("境界", realm_id)
         realm_name = str(realm.get("名称") or "").strip()
         if not realm_name:
             raise JsonDataError(f"初始境界缺少名称：{realm_id }")
-        initial_level = _positive_int(self._role_rule.get("等级"), "人物初始等级")
+        initial_level = positive_int(self._role_rule.get("等级"), "人物初始等级")
         if not _in_range(initial_level, realm.get("等级下限"), realm.get("等级上限")):
             raise JsonDataError("初始等级不属于初始境界")
 
@@ -1342,7 +1344,7 @@ class CharacterService:
         )
         if snapshot is None:
             raise CharacterStateError("人物缺少修行构筑")
-        cultivation = dict(_mapping(snapshot.value, "cultivation/main"))
+        cultivation = dict(require_mapping(snapshot.value, "cultivation/main"))
         slots = list(_state_slots(cultivation.get("功法"), "功法"))
         if slot < 1 or slot > len(slots):
             raise CharacterStateError(f"人物只有{len (slots )}个功法槽")
@@ -1377,7 +1379,7 @@ class CharacterService:
         )
         if snapshot is None:
             return CharacterSlotPlan(0, ())
-        cultivation = dict(_mapping(snapshot.value, "cultivation/main"))
+        cultivation = dict(require_mapping(snapshot.value, "cultivation/main"))
         slots = list(_state_slots(cultivation.get("功法"), "功法"))
         cleared = 0
         for index, raw in enumerate(slots):
@@ -1900,8 +1902,8 @@ class CharacterService:
             uid = f"weapon-{uuid .uuid4 ().hex [:16 ]}"
             instances[uid] = {
                 "唯一编号": uid,
-                "编号": _text(weapon.get("编号"), "武器.编号"),
-                "名称": _text(weapon.get("名称"), "武器.名称"),
+                "编号": strict_text(weapon.get("编号"), "武器.编号"),
+                "名称": strict_text(weapon.get("名称"), "武器.名称"),
                 "等级": level,
                 "经验": 0,
                 "器阶": stage_name,
@@ -1964,7 +1966,7 @@ class CharacterService:
             raise CharacterStateError("人物缺少武器状态")
         state = dict(_state_mapping(snapshot.value, "weapon/main"))
         instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
-        uid = _text(weapon_uid, "武器.装备")
+        uid = strict_text(weapon_uid, "武器.装备")
         if uid not in instances:
             raise CharacterStateError(f"武器实例不存在：{uid }")
         state["装备"] = uid
@@ -1993,7 +1995,7 @@ class CharacterService:
         target = dict(_state_mapping(target_snapshot.value, "weapon/main"))
         source_instances = dict(_state_mapping(source.get("实例"), "武器.实例"))
         target_instances = dict(_state_mapping(target.get("实例"), "武器.实例"))
-        uid = _text(weapon_uid, "武器.装备")
+        uid = strict_text(weapon_uid, "武器.装备")
         if uid not in source_instances:
             raise CharacterStateError(f"武器实例不存在：{uid }")
         if uid in target_instances:
@@ -2152,23 +2154,23 @@ class CharacterService:
         medicine = self._data.entity("丹药", normalized)
         if self._data.entity_record("丹药", normalized).number_category != "丹药":
             raise CharacterCultivationError("只能使用突破丹突破境界")
-        effect = _mapping(medicine.get("使用效果"), "突破丹.使用效果")
+        effect = require_mapping(medicine.get("使用效果"), "突破丹.使用效果")
         if (
             effect.get("类型") != "境界突破"
             or effect.get("目标境界") != target_realm_id
         ):
             raise CharacterCultivationError("该突破丹不对应下一境界")
-        permanent = _mapping(effect.get("永久属性", {}), "突破丹.永久属性")
+        permanent = require_mapping(effect.get("永久属性", {}), "突破丹.永久属性")
         return medicine, {
             str(name): _number(raw, f"突破丹.永久属性.{name }")
             for name, raw in permanent.items()
         }
 
     def _validate_static_rules(self) -> None:
-        creation = _mapping(self._role_rule.get("创建"), "人物.json.创建")
-        name_rule = _mapping(creation.get("姓名"), "人物.json.创建.姓名")
-        minimum = _positive_int(name_rule.get("最短长度"), "姓名最短长度")
-        maximum = _positive_int(name_rule.get("最长长度"), "姓名最长长度")
+        creation = require_mapping(self._role_rule.get("创建"), "人物.json.创建")
+        name_rule = require_mapping(creation.get("姓名"), "人物.json.创建.姓名")
+        minimum = positive_int(name_rule.get("最短长度"), "姓名最短长度")
+        maximum = positive_int(name_rule.get("最长长度"), "姓名最长长度")
         if minimum > maximum:
             raise JsonDataError("人物.json.创建.姓名长度范围无效")
         pattern = str(name_rule.get("匹配") or "")
@@ -2179,9 +2181,9 @@ class CharacterService:
         except re.error as exc:
             raise JsonDataError("人物.json.创建.姓名匹配规则无效") from exc
         self._data.entity("境界", str(creation.get("初始境界") or ""))
-        _mapping(creation.get("初始出生地"), "人物.json.创建.初始出生地")
+        require_mapping(creation.get("初始出生地"), "人物.json.创建.初始出生地")
         self._data.entity(
-            "武器", _text(creation.get("初始武器"), "人物.json.创建.初始武器")
+            "武器", strict_text(creation.get("初始武器"), "人物.json.创建.初始武器")
         )
         _initial_items(self._role_rule)
         for dataset, item_id, grade, _ in _initial_items(self._role_rule):
@@ -2252,7 +2254,7 @@ class CharacterService:
             equipped_laws.append(EquippedContent("器律", slot, content_id, name))
         content_id = _state_text(weapon.get("编号"), "武器.编号")
         definition = self._data.entity("武器", content_id)
-        bingshi = _mapping(definition.get("兵势"), f"武器 {content_id }.兵势")
+        bingshi = require_mapping(definition.get("兵势"), f"武器 {content_id }.兵势")
         return WeaponProfile(
             name=_state_text(weapon.get("名称"), "武器.名称"),
             level=level,
@@ -2273,8 +2275,8 @@ class CharacterService:
         name = command.name.strip()
         if name != command.name:
             raise CharacterInputError("姓名不能带首尾空白")
-        creation = _mapping(self._role_rule.get("创建"), "人物.json.创建")
-        name_rule = _mapping(creation.get("姓名"), "人物.json.创建.姓名")
+        creation = require_mapping(self._role_rule.get("创建"), "人物.json.创建")
+        name_rule = require_mapping(creation.get("姓名"), "人物.json.创建.姓名")
         minimum = int(name_rule["最短长度"])
         maximum = int(name_rule["最长长度"])
         if not minimum <= len(name) <= maximum:
@@ -2308,9 +2310,9 @@ class CharacterService:
     def _character_state(
         self, command: CharacterCreateCommand, realm_id: str
     ) -> dict[str, object]:
-        base = _mapping(self._role_rule.get("基础属性"), "人物.json.基础属性")
+        base = require_mapping(self._role_rule.get("基础属性"), "人物.json.基础属性")
         attributes: dict[str, object] = {
-            name: _mapping(raw, f"属性.{name }").get("默认值")
+            name: require_mapping(raw, f"属性.{name }").get("默认值")
             for name, raw in self._attributes.items()
         }
         attributes.update(base)
@@ -2329,7 +2331,7 @@ class CharacterService:
             "种族": command.race or self._initial_race,
             "角色类型": str(self._role_rule.get("角色类型") or "修士"),
             "境界": realm_id,
-            "等级": _positive_int(self._role_rule.get("等级"), "人物初始等级"),
+            "等级": positive_int(self._role_rule.get("等级"), "人物初始等级"),
             "经验": int(self._role_rule.get("经验") or 0),
             "宗门贡献": 0,
             "属性": attributes,
@@ -2341,14 +2343,14 @@ class CharacterService:
         }
 
     def _cultivation_state(self) -> dict[str, object]:
-        slots = _mapping(self._role_rule.get("修行槽位"), "人物.json.修行槽位")
+        slots = require_mapping(self._role_rule.get("修行槽位"), "人物.json.修行槽位")
         return {
-            category: [None] * _positive_int(slots.get(category), f"{category }槽位")
+            category: [None] * positive_int(slots.get(category), f"{category }槽位")
             for category in ("功法", "真意")
         }
 
     def _weapon_state(self, creation: Mapping[str, object]) -> dict[str, object]:
-        content_id = _text(creation.get("初始武器"), "人物.json.创建.初始武器")
+        content_id = strict_text(creation.get("初始武器"), "人物.json.创建.初始武器")
         weapon = self._data.entity("武器", content_id)
         uid = f"weapon-{uuid .uuid4 ().hex [:16 ]}"
         return {
@@ -2357,7 +2359,7 @@ class CharacterService:
                 uid: {
                     "唯一编号": uid,
                     "编号": content_id,
-                    "名称": _text(weapon.get("名称"), f"武器 {content_id }.名称"),
+                    "名称": strict_text(weapon.get("名称"), f"武器 {content_id }.名称"),
                     "等级": 1,
                     "经验": 0,
                     "器阶": "凡器",
@@ -2372,7 +2374,7 @@ class CharacterService:
 
 
 def _state_mapping(value: object, label: str) -> Mapping[str, object]:
-    return mapping(value, label, error=CharacterStateError)
+    return require_mapping(value, label, error=CharacterStateError)
 
 
 def _equipped_weapon(state: Mapping[str, object]) -> Mapping[str, object]:
@@ -2584,7 +2586,7 @@ def _state_five_elements(value: object) -> dict[str, float]:
 def _realm_order(lower_level: object) -> int:
     """境界序号：每境界五级，用现成的等级下限推，不新增字段（1~20）。"""
 
-    return (_positive_int(lower_level, "境界.等级下限") - 1) // 5 + 1
+    return (positive_int(lower_level, "境界.等级下限") - 1) // 5 + 1
 
 
 def _state_redeemed(value: object) -> tuple[str, ...]:
@@ -2650,7 +2652,7 @@ def _initial_items(
         raise JsonDataError("人物.json.初始物品必须是字典列表")
     result: list[tuple[str, str, str, int]] = []
     for index, raw in enumerate(raw_items):
-        entry = _mapping(raw, f"人物.json.初始物品[{index }]")
+        entry = require_mapping(raw, f"人物.json.初始物品[{index }]")
         dataset = str(entry.get("数据集") or "").strip()
         item_id = str(entry.get("编号") or "").strip()
         grade = str(entry.get("品级") or "").strip()

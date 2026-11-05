@@ -1,24 +1,24 @@
 """第四个公共核心微服务：物品查询。"""
 
 from .contracts import (
-    ItemCatalogError as ItemCatalogError,
+    ItemCatalogError,
 )
 from .contracts import (
-    ItemCatalogStatus as ItemCatalogStatus,
+    ItemCatalogStatus,
 )
 from .contracts import (
-    ItemDetail as ItemDetail,
+    ItemDetail,
 )
 from .contracts import (
-    ItemNameAmbiguousError as ItemNameAmbiguousError,
+    ItemNameAmbiguousError,
 )
 from .contracts import (
-    ItemNotFoundError as ItemNotFoundError,
+    ItemNotFoundError,
 )
 from .contracts import (
-    ItemSummary as ItemSummary,
+    ItemSummary,
 )
-from .service import ItemCatalogService as ItemCatalogService
+from .service import ItemCatalogService
 
 __all__ = [
     "ItemCatalogError",

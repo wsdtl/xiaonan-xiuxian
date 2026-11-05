@@ -23,7 +23,7 @@ from collections.abc import Mapping
 
 from game.core.asset import AssetService, InventoryAdjustment, InventoryChangeError
 from game.core.character import CharacterCultivationError, CharacterService
-from ..presentation import copy_text as shared_copy_text
+from ..presentation import copy_text
 from game.core.data import JsonDataError, JsonDataService
 from game.core.database import (
     DatabaseService,
@@ -106,9 +106,7 @@ class DuihuanFeature:
     def copy(
         self, section: str, key: str, values: Mapping[str, object] | None = None
     ) -> str:
-        return shared_copy_text(
-            self._copy, section, key, values, "兑换码", JsonDataError
-        )
+        return copy_text(self._copy, section, key, values, "兑换码", JsonDataError)
 
     async def redeem(
         self, game_user_id: str, request_id: str, raw: str

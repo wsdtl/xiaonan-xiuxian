@@ -16,9 +16,9 @@ from game.core.asset import (
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
-    positive_int as _positive_int,
-    nonempty_text as _text,
+    require_mapping,
+    positive_int,
+    nonempty_text,
 )
 from game.core.database import (
     DatabaseService,
@@ -110,7 +110,7 @@ class SectFacilityService:
         }
         for facility_type in _FACILITY_TYPES:
             dataset, key = building_sources[facility_type]
-            value = _mapping(
+            value = require_mapping(
                 self._data.dataset(dataset).get(key),
                 f"炼制.建筑.{facility_type }",
             )
@@ -119,14 +119,14 @@ class SectFacilityService:
             )
             self._facilities[facility_type] = SectFacility(
                 facility_type,
-                _text(value.get("名称"), f"炼制.建筑.{facility_type }.名称"),
-                _text(value.get("范围"), f"炼制.建筑.{facility_type }.范围"),
+                nonempty_text(value.get("名称"), f"炼制.建筑.{facility_type }.名称"),
+                nonempty_text(value.get("范围"), f"炼制.建筑.{facility_type }.范围"),
                 supported,
             )
         costs = self._data.dataset("灵石消耗").get("灵石消耗")
-        base = _mapping(costs.get("基础"), "炼制.灵石消耗.基础")
+        base = require_mapping(costs.get("基础"), "炼制.灵石消耗.基础")
         self._base_cost = {
-            kind: _positive_int(base.get(kind), f"炼制.灵石消耗.基础.{kind }")
+            kind: positive_int(base.get(kind), f"炼制.灵石消耗.基础.{kind }")
             for kind in _FACILITY_TYPES
         }
         grade_rows = self._data.dataset("基础定义").get("品级")
@@ -134,17 +134,19 @@ class SectFacilityService:
             raise JsonDataError("品级.json 必须是数组")
         self._grade_multiplier = {}
         for index, raw in enumerate(grade_rows):
-            row = _mapping(raw, f"品级[{index }]")
-            name = _text(row.get("名称"), f"品级[{index }].名称")
+            row = require_mapping(raw, f"品级[{index }]")
+            name = nonempty_text(row.get("名称"), f"品级[{index }].名称")
             if name in self._grade_multiplier:
                 raise JsonDataError(f"品级名称重复：{name }")
-            self._grade_multiplier[name] = _positive_int(
+            self._grade_multiplier[name] = positive_int(
                 row.get("宗门炼制倍率"), f"品级[{index }].宗门炼制倍率"
             )
         self._stage_multiplier = _positive_map(
             costs.get("器阶倍率"), "炼制.灵石消耗.器阶倍率"
         )
-        settlement = _mapping(self._data.dataset("结算").get("结算"), "炼制.结算")
+        settlement = require_mapping(
+            self._data.dataset("结算").get("结算"), "炼制.结算"
+        )
         if settlement.get("失败") != "不扣灵石、不扣材料、不产出":
             raise JsonDataError("炼制失败必须不扣灵石、不扣材料、不产出")
         self._initialized = True
@@ -588,9 +590,9 @@ def _texts(value: object, label: str) -> tuple[str, ...]:
 
 
 def _positive_map(value: object, label: str) -> dict[str, int]:
-    raw = _mapping(value, label)
+    raw = require_mapping(value, label)
     return {
-        str(key): _positive_int(item, f"{label }.{key }") for key, item in raw.items()
+        str(key): positive_int(item, f"{label }.{key }") for key, item in raw.items()
     }
 
 

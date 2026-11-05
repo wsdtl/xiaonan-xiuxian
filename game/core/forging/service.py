@@ -27,12 +27,12 @@ from game.core.data import (
     ContractSet,
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
+    require_mapping,
     nonempty_text,
     nonnegative_int,
-    nonnegative_int as _nonnegative_int,
+    nonnegative_int,
     positive_int,
-    positive_int as _positive_int,
+    positive_int,
     speech,
 )
 from game.core.database import (
@@ -44,7 +44,7 @@ from game.core.database import (
 from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureService,
-    activation_from_payload as shared_payload_activation,
+    activation_from_payload,
     activation_payload,
 )
 from game.core.location import LocationService
@@ -70,10 +70,10 @@ from .contracts import (
 )
 from game.core.data import (
     number,
-    number as _number,
-    sequence as _sequence,
+    number,
+    sequence,
     strict_text,
-    strict_text as _text,
+    strict_text,
 )
 from game.core.promotion import MaterialRequirement
 
@@ -122,20 +122,24 @@ class ForgingService:
                 raise RuntimeError(f"{label }必须先于炼器核心启动")
         rules = self._data.dataset("炼器规则")
         self._weapon_rule = MappingProxyType(
-            dict(_mapping(self._data.dataset("装备规则").get("武器"), "装备规则.武器"))
+            dict(
+                require_mapping(
+                    self._data.dataset("装备规则").get("武器"), "装备规则.武器"
+                )
+            )
         )
-        law_rule = _mapping(rules.get("器则"), "炼器规则.器则")
+        law_rule = require_mapping(rules.get("器则"), "炼器规则.器则")
         stage_documents = self._data.dataset("器阶规则")
         rows = tuple(
-            _mapping(raw, "器阶规则.器阶[]")
-            for raw in _sequence(stage_documents.get("器阶"), "器阶规则.器阶")
+            require_mapping(raw, "器阶规则.器阶[]")
+            for raw in sequence(stage_documents.get("器阶"), "器阶规则.器阶")
         )
         self._stages = tuple(_weapon_stage(row) for row in rows)
         # 器阶和品级一样是单表：身份、孔位、等级参考、矿材参数都在这里。
         # **没有强度系数**：器律的强度来自它所在的解锁池（后天灵宝池的内容本身就更强），
         # 设计上刻意不引入品阶/倍率，所以这里只校验顺序与解锁范围。
         orders = tuple(
-            _positive_int(row.get("阶序"), "器阶规则.器阶[].阶序") for row in rows
+            positive_int(row.get("阶序"), "器阶规则.器阶[].阶序") for row in rows
         )
         if orders != tuple(range(1, len(rows) + 1)):
             raise JsonDataError("器阶阶序必须是 1..N 且与数组顺序一致")
@@ -174,7 +178,7 @@ class ForgingService:
 
     def material_name(self, item_id: str) -> str:
         self._require_initialized()
-        return _entity_name(self._data, _text(item_id, "材料编号"))
+        return _entity_name(self._data, strict_text(item_id, "材料编号"))
 
     def requirements(
         self, identifier: str, quantity: int = 1
@@ -182,13 +186,13 @@ class ForgingService:
         """把一件器律的材料表按数量展开成升阶要求。"""
 
         self._require_initialized()
-        count = _positive_int(quantity, "炼制数量")
+        count = positive_int(quantity, "炼制数量")
         law = self._resolve_law(identifier)
         result: list[MaterialRequirement] = []
         for raw in law.materials:
-            category = _text(raw.get("类别"), f"{law .name }.材料.类别")
+            category = strict_text(raw.get("类别"), f"{law .name }.材料.类别")
             item_id = str(raw.get("编号") or "")
-            need = _positive_int(raw.get("数量"), f"{law .name }.材料.数量") * count
+            need = positive_int(raw.get("数量"), f"{law .name }.材料.数量") * count
             minimum = self._asset.grade(str(raw.get("最低品级") or "黄品"))
             result.append(
                 MaterialRequirement(category, item_id, need, minimum.grade_id)
@@ -222,11 +226,11 @@ class ForgingService:
 
     def initial_weapon_level(self) -> int:
         self._require_initialized()
-        return _positive_int(self._weapon_rule.get("初始等级"), "武器.初始等级")
+        return positive_int(self._weapon_rule.get("初始等级"), "武器.初始等级")
 
     def weapon_experience_required(self, level: int) -> int:
         self._require_initialized()
-        maximum = _positive_int(self._weapon_rule.get("等级上限"), "武器.等级上限")
+        maximum = positive_int(self._weapon_rule.get("等级上限"), "武器.等级上限")
         if (
             isinstance(level, bool)
             or not isinstance(level, int)
@@ -235,24 +239,24 @@ class ForgingService:
             raise ForgingError(f"武器等级必须在1至{maximum }之间")
         if level == maximum:
             return 0
-        curve = _mapping(self._weapon_rule.get("经验"), "武器.经验")
+        curve = require_mapping(self._weapon_rule.get("经验"), "武器.经验")
         base = math.floor(
-            _number(curve.get("幂次基数"), "武器.经验.幂次基数")
-            * level ** _number(curve.get("等级幂次"), "武器.经验.等级幂次")
-            + _number(curve.get("等级基数"), "武器.经验.等级基数") * level
+            number(curve.get("幂次基数"), "武器.经验.幂次基数")
+            * level ** number(curve.get("等级幂次"), "武器.经验.等级幂次")
+            + number(curve.get("等级基数"), "武器.经验.等级基数") * level
         )
-        late = _mapping(curve.get("后段"), "武器.经验.后段")
-        start = _positive_int(late.get("起始等级"), "武器.经验.后段.起始等级")
+        late = require_mapping(curve.get("后段"), "武器.经验.后段")
+        start = positive_int(late.get("起始等级"), "武器.经验.后段.起始等级")
         if level <= start:
             return max(1, base)
-        progress = (level - start) / _positive_int(
+        progress = (level - start) / positive_int(
             late.get("跨度"), "武器.经验.后段.跨度"
         )
         multiplier = 1.0
         for prefix in ("中段", "高段", "终段"):
-            multiplier += _number(
+            multiplier += number(
                 late.get(f"{prefix }系数"), f"武器.经验.后段.{prefix }系数"
-            ) * progress ** _number(late.get(f"{prefix }幂次"), f"武器.经验.后段.{prefix }幂次")
+            ) * progress ** number(late.get(f"{prefix }幂次"), f"武器.经验.后段.{prefix }幂次")
         return max(1, math.floor(base * multiplier))
 
     def advance_weapon(
@@ -267,7 +271,7 @@ class ForgingService:
         if level < 1 or experience < 0 or gained < 0:
             raise ForgingError("武器等级必须为正，经验不能为负")
         before = self.weapon_stage(level)
-        maximum = _positive_int(self._weapon_rule.get("等级上限"), "武器.等级上限")
+        maximum = positive_int(self._weapon_rule.get("等级上限"), "武器.等级上限")
         current_level = level
         current_experience = experience + gained
         while current_level < maximum:
@@ -358,7 +362,7 @@ class ForgingService:
         self, game_user_id: str, identifier: str, quantity: int = 1
     ) -> ForgingPreview:
         normalized = _request_text(game_user_id, "user_id")
-        count = _positive_int(quantity, "炼制数量")
+        count = positive_int(quantity, "炼制数量")
         law = self._resolve_law(identifier)
         environment = await self._environment(normalized)
         entries = await self._material_entries(normalized)
@@ -558,9 +562,9 @@ class ForgingService:
         minerals: list[ForgingMaterial] = []
         missing: list[ForgingMissingMaterial] = []
         for raw in law.materials:
-            category = _text(raw.get("类别"), f"{law .name }.材料.类别")
+            category = strict_text(raw.get("类别"), f"{law .name }.材料.类别")
             item_id = str(raw.get("编号") or "")
-            need = _positive_int(raw.get("数量"), f"{law .name }.材料.数量") * quantity
+            need = positive_int(raw.get("数量"), f"{law .name }.材料.数量") * quantity
             if facility is not None:
                 need = material_quantity(need, facility.material_saving_bp)
             minimum = self._asset.grade(str(raw.get("最低品级") or "黄品"))
@@ -636,14 +640,14 @@ class ForgingService:
         result: dict[str, ForgingLaw] = {}
         names: set[str] = set()
         for law_id, raw in self._data.entities("器律").items():
-            name = _text(raw.get("名称"), f"器律 {law_id }.名称")
+            name = strict_text(raw.get("名称"), f"器律 {law_id }.名称")
             if name in names:
                 raise JsonDataError(f"器律名称重复：{name }")
             names.add(name)
-            stage = _text(raw.get("器阶"), f"器律 {law_id }.器阶")
+            stage = strict_text(raw.get("器阶"), f"器律 {law_id }.器阶")
             materials = tuple(
-                _mapping(item, f"器律 {name }.材料[]")
-                for item in _sequence(raw.get("材料", ()), f"器律 {name }.材料")
+                require_mapping(item, f"器律 {name }.材料[]")
+                for item in sequence(raw.get("材料", ()), f"器律 {name }.材料")
             )
             if not materials:
                 raise JsonDataError(f"器律 {name } 缺少材料表")
@@ -651,7 +655,7 @@ class ForgingService:
         return result
 
     def _validate_static_rules(self, law_rule: Mapping[str, object]) -> None:
-        maximum = _positive_int(self._weapon_rule.get("等级上限"), "武器.等级上限")
+        maximum = positive_int(self._weapon_rule.get("等级上限"), "武器.等级上限")
         if maximum != 100:
             raise JsonDataError("当前武器等级上限必须为100")
         if not self._stages or self._stages[0].name != "凡器":
@@ -667,7 +671,7 @@ class ForgingService:
             stage = self._stage_by_name.get(law.stage)
             if stage is None or law.stage == "凡器":
                 raise JsonDataError(f"器律使用未知器阶：{law .name } -> {law .stage }")
-        forging = _mapping(law_rule.get("炼制"), "器则.炼制")
+        forging = require_mapping(law_rule.get("炼制"), "器则.炼制")
         if (
             forging.get("产出数量") != 1
             or forging.get("进入") != "器藏"
@@ -691,7 +695,7 @@ def _material_payload(material: ForgingMaterial) -> dict[str, object]:
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    return shared_payload_activation(value, "炼器事务", _mapping, _payload_text)
+    return activation_from_payload(value, "炼器事务", require_mapping, _payload_text)
 
 
 def _payload_materials(
@@ -739,12 +743,12 @@ def _weapon_stage(value: Mapping[str, object]) -> WeaponStage:
     bounds = _integer_pair(value.get("等级范围"), "器阶.等级范围")
     minerals = _integer_pair(value.get("矿材份数"), "器阶.矿材份数")
     return WeaponStage(
-        _text(value.get("名称"), "器阶.名称"),
+        strict_text(value.get("名称"), "器阶.名称"),
         bounds[0],
         bounds[1],
-        _nonnegative_int(value.get("开放器律孔"), "器阶.开放器律孔"),
+        nonnegative_int(value.get("开放器律孔"), "器阶.开放器律孔"),
         minerals,
-        _text(value.get("最低灵矿品级"), "器阶.最低灵矿品级"),
+        strict_text(value.get("最低灵矿品级"), "器阶.最低灵矿品级"),
     )
 
 
@@ -757,11 +761,13 @@ def _item_ids(data: JsonDataService, category: str) -> set[str]:
 
 
 def _entity_name(data: JsonDataService, item_id: str) -> str:
-    return _text(data.entity("基础物品", item_id).get("名称"), f"物品 {item_id }.名称")
+    return strict_text(
+        data.entity("基础物品", item_id).get("名称"), f"物品 {item_id }.名称"
+    )
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(raw, label) for raw in _sequence(value, label))
+    return tuple(strict_text(raw, label) for raw in sequence(value, label))
 
 
 def _request_text(value: object, label: str) -> str:
@@ -773,7 +779,7 @@ def _request_number(value: object, label: str) -> float:
 
 
 def _integer_pair(value: object, label: str) -> tuple[int, int]:
-    values = _sequence(value, label)
+    values = sequence(value, label)
     if len(values) != 2 or any(
         isinstance(raw, bool) or not isinstance(raw, int) for raw in values
     ):

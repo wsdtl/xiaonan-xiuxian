@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from game.core.data import JsonDataError, JsonDataService, mapping as _json_mapping
+from game.core.data import JsonDataError, JsonDataService, require_mapping
 from game.core.sect import SectService
 from game.core.team import TeamConflictError, TeamService
 
@@ -31,7 +31,7 @@ class ActionGroupService:
             raise RuntimeError("队伍核心必须先于行动编排核心启动")
         if not self._sect.status().initialized:
             raise RuntimeError("宗门核心必须先于行动编排核心启动")
-        follow = _json_mapping(
+        follow = require_mapping(
             self._data.dataset("宗门同行规则").get("同行"), "同行.json"
         )
         self._common_actions = _actions(follow.get("共同行动"), "宗门.同行.共同行动")

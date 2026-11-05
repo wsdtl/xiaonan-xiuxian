@@ -11,7 +11,7 @@
 import asyncio
 from types import SimpleNamespace
 
-import game.app as app
+import game.app
 from game.core.character.contracts import CharacterCreateCommand
 from game.core.database import TransactionCommand
 
@@ -43,7 +43,9 @@ def test_weapon_commands_change_state(services, monkeypatch) -> None:
         )
     )
     uid = uids[0]
-    import game.cmd.修行.人物培养 as command
+    from importlib import import_module
+
+    character_commands = import_module("game.cmd.修行.人物培养")
     from game.cmd.command import registered_commands
 
     calls = []
@@ -51,17 +53,19 @@ def test_weapon_commands_change_state(services, monkeypatch) -> None:
     async def fake(message, **kwargs):
         calls.append((message, kwargs))
 
-    monkeypatch.setattr(command, "send_game_reply", fake)
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(character_commands, "send_game_reply", fake)
+    monkeypatch.setattr(game.app, "_services", services)
     context = SimpleNamespace(request_id="cmd-equip")
-    asyncio.run(command.equip_weapon("cmd-weapon-a", uid, context, None))
+    asyncio.run(character_commands.equip_weapon("cmd-weapon-a", uid, context, None))
     profile = asyncio.run(services.core.character.profile("cmd-weapon-a"))
     assert profile.weapon.uid == uid
     assert len(calls) == 1
 
     calls.clear()
     context = SimpleNamespace(request_id="cmd-gift")
-    asyncio.run(command.gift_weapon("cmd-weapon-a", f"命令乙 {uid }", context, None))
+    asyncio.run(
+        character_commands.gift_weapon("cmd-weapon-a", f"命令乙 {uid}", context, None)
+    )
     target = asyncio.run(services.core.character.profile("cmd-weapon-b"))
     assert uid in {value.uid for value in target.weapons}
     assert len(calls) == 1

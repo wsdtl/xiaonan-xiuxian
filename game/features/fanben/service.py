@@ -12,8 +12,8 @@ from collections.abc import Mapping
 
 from game.core.asset import AssetService, InventoryAdjustment, InventoryChangeError
 from game.core.character import CharacterCultivationError, CharacterService
-from ..presentation import copy_text as shared_copy_text
-from game.core.data import JsonDataError, JsonDataService, nonempty_text as _text
+from ..presentation import copy_text
+from game.core.data import JsonDataError, JsonDataService, nonempty_text
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
@@ -64,9 +64,9 @@ class FanbenFeature:
         if self._copy is not None:
             raise RuntimeError("返本玩法已经初始化")
         rule = self._world.feature_config(FUNCTION)
-        self._medicine_id = _text(rule.get("丹药"), "返本.丹药")
+        self._medicine_id = nonempty_text(rule.get("丹药"), "返本.丹药")
         # 候选来自登记表（与「易形」的性别取值同构，只是这里整张表都可选）。
-        source = _text(rule.get("候选来源"), "化形.候选来源")
+        source = nonempty_text(rule.get("候选来源"), "化形.候选来源")
         if source != "种族登记表":
             raise JsonDataError(f"化形.候选来源 只支持「种族登记表」：{source }")
         self._candidates = tuple(sorted(self._character.races()))
@@ -74,7 +74,7 @@ class FanbenFeature:
         self._medicine_name = str(
             self._data.entity("丹药", self._medicine_id).get("名称") or "换种族丹"
         )
-        self._guard_rule = _text(rule.get("状态守卫"), "返本.状态守卫")
+        self._guard_rule = nonempty_text(rule.get("状态守卫"), "返本.状态守卫")
         copy = self._data.dataset("化形展示").get("化形")
         if not isinstance(copy, Mapping):
             raise JsonDataError("返本展示缺少文本.json")
@@ -83,7 +83,7 @@ class FanbenFeature:
     def copy(
         self, section: str, key: str, values: Mapping[str, object] | None = None
     ) -> str:
-        return shared_copy_text(self._copy, section, key, values, "返本", JsonDataError)
+        return copy_text(self._copy, section, key, values, "返本", JsonDataError)
 
     async def change(
         self, game_user_id: str, request_id: str, race: str

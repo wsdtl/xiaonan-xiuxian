@@ -6,7 +6,7 @@ from game.app import current_game_services
 from game.features.tuoguan import HostingFeatureError
 
 from ...command import GameCommand
-from . import reply, runtime as runtime
+from . import reply, runtime
 from ...reply_composer import send_game_reply
 from launch.adapter import MessageContext
 from typing import Any

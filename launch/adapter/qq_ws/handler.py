@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from launch.config import config as framework_config
+from launch.config import config
 from launch.log import C, logger
 
 from ..base_handler import BaseMessageHandler
@@ -63,7 +63,7 @@ class QqWsEventHandler(MessageDispatchMixin, BaseMessageHandler):
             )
             return
 
-        if framework_config.server.reload:
+        if config.server.reload:
             # 开发热重载每次保存都会重建进程，QQ 长连接必然断一次；
             # 这是环境提示，不是重连逻辑能修的。
             logger.opt(colors=True).warning(

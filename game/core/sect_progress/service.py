@@ -10,9 +10,9 @@ from game.core.character import CharacterService
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
+    require_mapping,
     nonempty_text,
-    positive_int as _positive_int,
+    positive_int,
 )
 from game.core.sect import SectService
 
@@ -37,15 +37,17 @@ class SectProgressService:
     def initialize(self) -> SectProgressStatus:
         if self._initialized:
             raise RuntimeError("宗门贡献等级核心已经初始化")
-        raw = _mapping(self._data.dataset("宗门创造规则").get("宗门"), "宗门.json")
-        level = _mapping(raw.get("等级"), "宗门.等级")
-        maximum = _positive_int(level.get("最高等级"), "宗门.等级.最高等级")
+        raw = require_mapping(
+            self._data.dataset("宗门创造规则").get("宗门"), "宗门.json"
+        )
+        level = require_mapping(raw.get("等级"), "宗门.等级")
+        maximum = positive_int(level.get("最高等级"), "宗门.等级.最高等级")
         thresholds = _positive_or_zero_ints(level.get("阈值"), "宗门.等级.阈值")
         if len(thresholds) != maximum or thresholds[0] != 0:
             raise JsonDataError("宗门等级阈值必须从0开始且与最高等级一致")
         if any(current <= previous for previous, current in pairwise(thresholds)):
             raise JsonDataError("宗门等级阈值必须递增")
-        gains = _mapping(level.get("增益"), "宗门.等级.增益")
+        gains = require_mapping(level.get("增益"), "宗门.等级.增益")
         self._thresholds = thresholds
         self._production = _multipliers(
             gains.get("生产数量倍率"), maximum, "生产数量倍率"

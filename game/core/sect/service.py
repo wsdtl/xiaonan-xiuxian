@@ -9,8 +9,8 @@ from uuid import NAMESPACE_URL, uuid5
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
-    positive_int as _positive_int,
+    require_mapping,
+    positive_int,
 )
 from game.core.database import (
     DatabaseService,
@@ -74,20 +74,24 @@ class SectService:
             raise RuntimeError("JSON 数据服务必须先于宗门核心启动")
         if not self._database.status().initialized:
             raise RuntimeError("核心数据库必须先于宗门核心启动")
-        rule = _mapping(self._data.dataset("宗门创造规则").get("宗门"), "宗门.json")
-        name = _mapping(rule.get("名称"), "宗门.名称")
-        creation = _mapping(rule.get("创建"), "宗门.创建")
+        rule = require_mapping(
+            self._data.dataset("宗门创造规则").get("宗门"), "宗门.json"
+        )
+        name = require_mapping(rule.get("名称"), "宗门.名称")
+        creation = require_mapping(rule.get("创建"), "宗门.创建")
         self._space_name_suffix = _text(creation.get("空间名称后缀"))
-        follow = _mapping(self._data.dataset("宗门同行规则").get("同行"), "同行.json")
-        invitation = _mapping(rule.get("邀请"), "宗门.邀请")
-        roles = _mapping(rule.get("身份"), "宗门.身份")
-        self._name_min = _positive_int(name.get("最短长度"), "宗门.名称.最短长度")
-        self._name_max = _positive_int(name.get("最长长度"), "宗门.名称.最长长度")
+        follow = require_mapping(
+            self._data.dataset("宗门同行规则").get("同行"), "同行.json"
+        )
+        invitation = require_mapping(rule.get("邀请"), "宗门.邀请")
+        roles = require_mapping(rule.get("身份"), "宗门.身份")
+        self._name_min = positive_int(name.get("最短长度"), "宗门.名称.最短长度")
+        self._name_max = positive_int(name.get("最长长度"), "宗门.名称.最长长度")
         self._name_pattern = _text(name.get("匹配"))
-        self._maximum_followers = _positive_int(
+        self._maximum_followers = positive_int(
             follow.get("成员上限"), "宗门.同行.成员上限"
         )
-        self._invitation_seconds = _positive_int(
+        self._invitation_seconds = positive_int(
             invitation.get("有效秒数"), "宗门.邀请.有效秒数"
         )
         self._guard_rule = _text(creation.get("状态守卫"))

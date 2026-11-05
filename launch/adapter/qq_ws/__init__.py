@@ -7,13 +7,13 @@
 
 from __future__ import annotations
 
-from .gateway import describe_intents as describe_intents
-from .gateway import resolve_intents as resolve_intents
-from .handler import QqWsEventHandler as QqWsEventHandler
-from .runtime import QqGatewayRuntime as QqGatewayRuntime
-from .runtime import QqWsSession as QqWsSession
-from .runtime import QqWsSettings as QqWsSettings
-from .runtime import QqWsStats as QqWsStats
+from .gateway import describe_intents
+from .gateway import resolve_intents
+from .handler import QqWsEventHandler
+from .runtime import QqGatewayRuntime
+from .runtime import QqWsSession
+from .runtime import QqWsSettings
+from .runtime import QqWsStats
 
 
 def runtime() -> QqGatewayRuntime:

@@ -9,27 +9,27 @@
 共 146 处。
 """
 
-from .contracts import JsonDataError as JsonDataError
-from .contracts import JsonDataStatus as JsonDataStatus
-from .contracts import JsonEntity as JsonEntity
-from .contracts import JsonValue as JsonValue
-from .files import freeze_json as freeze_json
-from .fields import boolean as boolean
-from .fields import bounded_number as bounded_number
-from .fields import mapping as mapping
-from .fields import nonempty_text as nonempty_text
-from .fields import nonnegative_int as nonnegative_int
-from .fields import number as number
-from .fields import positive_int as positive_int
-from .fields import sequence as sequence
-from .fields import speech as speech
-from .fields import strict_text as strict_text
-from .schema import ContractSet as ContractSet
-from .schema import DefinitionSchemaValidator as DefinitionSchemaValidator
-from .schema import SchemaError as SchemaError
-from .schema import SchemaValidator as SchemaValidator
-from .service import JsonDataService as JsonDataService
-from .service import materialize as materialize
+from .contracts import JsonDataError
+from .contracts import JsonDataStatus
+from .contracts import JsonEntity
+from .contracts import JsonValue
+from .files import freeze_json
+from .fields import boolean
+from .fields import bounded_number
+from .fields import require_mapping
+from .fields import nonempty_text
+from .fields import nonnegative_int
+from .fields import number
+from .fields import positive_int
+from .fields import sequence
+from .fields import speech
+from .fields import strict_text
+from .schema import ContractSet
+from .schema import DefinitionSchemaValidator
+from .schema import SchemaError
+from .schema import SchemaValidator
+from .service import JsonDataService
+from .service import materialize
 
 __all__ = [
     "ContractSet",

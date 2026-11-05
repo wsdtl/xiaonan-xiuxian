@@ -2,6 +2,7 @@
 
 只读原始 report，不读文本展示包；文本模式与动画模式共用同一份战报。
 """
+
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -10,7 +11,12 @@ from typing import Any
 from .catalog import BattleReportCatalog
 
 DEFAULT_PACING = {"行动": 1200, "事件": 500, "多段": 360, "收尾": 1400}
-_RESOURCE_LABELS = {"血气": "health", "神魂": "soul", "精神": "spirit", "护盾": "shield"}
+_RESOURCE_LABELS = {
+    "血气": "health",
+    "神魂": "soul",
+    "精神": "spirit",
+    "护盾": "shield",
+}
 _STATUS_CATEGORIES = {"正面", "负面", "控制", "中性"}
 
 
@@ -53,7 +59,7 @@ def _event_ref(value: Any, formations: Mapping[str, str]) -> str:
     raw = _text(value)
     if raw.startswith("阵法:"):
         number = raw.split(":", 1)[1]
-        return formations.get(number, f"formation:{number}")
+        return formations.get(number, f"formation:{number }")
     if raw.startswith("战场环境:"):
         return "environment"
     return raw or "system"
@@ -102,27 +108,43 @@ def _unit(participant: Mapping[str, Any]) -> dict[str, Any]:
         if isinstance(value, Mapping)
     }
     initial = dict(participant.get("initial_resources") or {})
-    health_max = _number(attributes.get("血气上限"), _number((resources.get("health") or {}).get("maximum"), 0.0))
+    health_max = _number(
+        attributes.get("血气上限"),
+        _number((resources.get("health") or {}).get("maximum"), 0.0),
+    )
     soul_max = _number(
         attributes.get("神魂上限"),
         _number(participant.get("initial_soul"), 0.0),
     )
-    spirit_max = _number(attributes.get("精神上限"), _number((resources.get("spirit") or {}).get("maximum"), 0.0))
+    spirit_max = _number(
+        attributes.get("精神上限"),
+        _number((resources.get("spirit") or {}).get("maximum"), 0.0),
+    )
     shield_max = _number((resources.get("shield") or {}).get("maximum"), 0.0)
     if shield_max <= 0:
-        shield_max = max(0.0, health_max * _number(attributes.get("护盾上限"), 0.0) / 100.0)
+        shield_max = max(
+            0.0, health_max * _number(attributes.get("护盾上限"), 0.0) / 100.0
+        )
     start_health = _number(initial.get("health"), health_max)
-    start_soul = _number(initial.get("soul"), _number(participant.get("initial_soul"), soul_max))
+    start_soul = _number(
+        initial.get("soul"), _number(participant.get("initial_soul"), soul_max)
+    )
     start_spirit = _number(initial.get("spirit"), 0.0)
     start_shield = _number(initial.get("shield"), 0.0)
     statuses = [
         value
-        for value in (_status_snapshot(item) for item in participant.get("initial_statuses") or ())
+        for value in (
+            _status_snapshot(item) for item in participant.get("initial_statuses") or ()
+        )
         if value is not None
     ]
     raw_id = _text(participant.get("id"))
     name = _text(participant.get("name"), raw_id)
-    kind = "player" if raw_id.startswith("player:") else "companion" if raw_id.startswith("companion:") else "other"
+    kind = (
+        "player"
+        if raw_id.startswith("player:")
+        else "companion" if raw_id.startswith("companion:") else "other"
+    )
     qq = ""
     if kind == "player":
         qq = raw_id.split(":", 1)[1]
@@ -136,15 +158,21 @@ def _unit(participant: Mapping[str, Any]) -> dict[str, Any]:
         avatar_kind = "player"
     elif kind == "companion":
         avatar_kind = "companion"
-    elif raw_id.startswith("boss:") or any(marker in combatant_type for marker in ("首领", "Boss", "boss", "妖王")):
+    elif raw_id.startswith("boss:") or any(
+        marker in combatant_type for marker in ("首领", "Boss", "boss", "妖王")
+    ):
         avatar_kind = "boss"
     else:
         avatar_kind = "enemy" if kind == "other" else "other"
     avatar_asset = _text(participant.get("avatar_asset"))
     if not avatar_asset and avatar_kind == "boss" and content_id:
-        avatar_asset = f"boss/{content_id}.webp"
-    avatar_mode = "qq" if avatar_kind == "player" and qq else "asset" if avatar_asset else "generated"
-    avatar_seed = f"{raw_id}:{content_id}:{name}"
+        avatar_asset = f"boss/{content_id }.webp"
+    avatar_mode = (
+        "qq"
+        if avatar_kind == "player" and qq
+        else "asset" if avatar_asset else "generated"
+    )
+    avatar_seed = f"{raw_id }:{content_id }:{name }"
     return {
         "id": raw_id,
         "name": name,
@@ -177,59 +205,69 @@ def _unit(participant: Mapping[str, Any]) -> dict[str, Any]:
             "shield": max(0.0, start_shield),
         },
         "statuses": statuses,
-        "alive": bool(
-            start_health > 0 and start_soul > 0
-        ),
+        "alive": bool(start_health > 0 and start_soul > 0),
         "outcome": _text(participant.get("outcome")),
     }
 
 
-def _formations(report: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+def _formations(
+    report: Mapping[str, Any],
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
     rows: list[dict[str, Any]] = []
-    mapping: dict[str, str] = {}
+    require_mapping: dict[str, str] = {}
     for raw in report.get("formations") or ():
         if not isinstance(raw, Mapping):
             continue
         number = _text(raw.get("id"))
-        ref = f"formation:{number}"
-        mapping[number] = ref
-        rows.append({
-            "id": ref,
-            "template_id": _text(raw.get("template_id"), number),
-            "side": _text(raw.get("side"), "left"),
-            "name": _text(raw.get("name"), number),
-            "grade": _text(raw.get("grade")),
-            "owner_group": _text(raw.get("owner_group")),
-            "capacity": _number(raw.get("capacity"), 0.0),
-            "start_capacity": _number(raw.get("capacity"), 0.0),
-            "impact": _number(raw.get("impact"), 0.0),
-            "nodes": _integer(raw.get("nodes"), 0),
-            "position": _integer(raw.get("position"), 0),
-            "collapsed": bool(raw.get("collapsed")),
-        })
-    return rows, mapping
+        ref = f"formation:{number }"
+        require_mapping[number] = ref
+        rows.append(
+            {
+                "id": ref,
+                "template_id": _text(raw.get("template_id"), number),
+                "side": _text(raw.get("side"), "left"),
+                "name": _text(raw.get("name"), number),
+                "grade": _text(raw.get("grade")),
+                "owner_group": _text(raw.get("owner_group")),
+                "capacity": _number(raw.get("capacity"), 0.0),
+                "start_capacity": _number(raw.get("capacity"), 0.0),
+                "impact": _number(raw.get("impact"), 0.0),
+                "nodes": _integer(raw.get("nodes"), 0),
+                "position": _integer(raw.get("position"), 0),
+                "collapsed": bool(raw.get("collapsed")),
+            }
+        )
+    return rows, require_mapping
 
 
 def _environment(report: Mapping[str, Any]) -> dict[str, Any] | None:
     field = report.get("field")
     if not isinstance(field, Mapping):
         return None
-    changes = [value for value in field.get("stage_changes") or () if isinstance(value, Mapping)]
+    changes = [
+        value
+        for value in field.get("stage_changes") or ()
+        if isinstance(value, Mapping)
+    ]
     stages: list[dict[str, Any]] = []
     for change in changes:
         name = _text(change.get("to"))
         if name and all(value.get("name") != name for value in stages):
-            stages.append({"name": name, "damage_ratio": _number(change.get("damage_ratio"), 0.0)})
+            stages.append(
+                {"name": name, "damage_ratio": _number(change.get("damage_ratio"), 0.0)}
+            )
     stage = _text(field.get("stage_name"))
     if changes:
         first = _text(changes[0].get("from"))
         if first and all(value.get("name") != first for value in stages):
             stages.insert(0, {"name": first, "damage_ratio": 0.0})
     if stage and all(value.get("name") != stage for value in stages):
-        stages.append({"name": stage, "damage_ratio": _number(field.get("damage_ratio"), 0.0)})
+        stages.append(
+            {"name": stage, "damage_ratio": _number(field.get("damage_ratio"), 0.0)}
+        )
     initial_stage = _text(changes[0].get("from")) if changes else stage
     return {
-        "id": f"environment:{_text(field.get('environment_id'))}",
+        "id": f"environment:{_text (field .get ('environment_id'))}",
         "name": _text(field.get("name")),
         "scene": _text(field.get("scene")),
         "stage": stage,
@@ -243,7 +281,9 @@ def _environment(report: Mapping[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def _action_for_turn(events: Sequence[Mapping[str, Any]]) -> tuple[str, str, list[str], str]:
+def _action_for_turn(
+    events: Sequence[Mapping[str, Any]],
+) -> tuple[str, str, list[str], str]:
     actor = ""
     skill = ""
     targets: list[str] = []
@@ -260,10 +300,24 @@ def _action_for_turn(events: Sequence[Mapping[str, Any]]) -> tuple[str, str, lis
                     "普通攻击后": "普通攻击",
                     "追加攻击后": "追加攻击",
                 }.get(kind, "")
-        if kind in {"造成伤害后", "闪避后", "恢复后", "资源恢复后", "获得护盾后", "添加状态后", "死亡后"} and target:
+        if (
+            kind
+            in {
+                "造成伤害后",
+                "闪避后",
+                "恢复后",
+                "资源恢复后",
+                "获得护盾后",
+                "添加状态后",
+                "死亡后",
+            }
+            and target
+        ):
             targets.append(target)
         if not skill:
-            skill = _text(_details(event).get("伤害名称")) or _text(event.get("ability"))
+            skill = _text(_details(event).get("伤害名称")) or _text(
+                event.get("ability")
+            )
     if not actor:
         for event in events:
             source = _text((event.get("source") or {}).get("id"))
@@ -306,17 +360,29 @@ def _animation_kind(events: Sequence[dict[str, Any]], actor: str) -> str:
         return "shield"
     if any(event.get("category") == "控制" for event in statuses):
         return "control"
-    if any(event.get("target") == actor and event.get("category") == "正面" for event in statuses):
+    if any(
+        event.get("target") == actor and event.get("category") == "正面"
+        for event in statuses
+    ):
         return "buff"
-    if any(event.get("target") != actor and event.get("category") == "负面" for event in statuses):
+    if any(
+        event.get("target") != actor and event.get("category") == "负面"
+        for event in statuses
+    ):
         return "debuff"
     return "other"
 
 
-def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog) -> dict[str, Any]:
+def build_animation_view(
+    report: Mapping[str, Any], catalog: BattleReportCatalog
+) -> dict[str, Any]:
     """从原始 report 生成一份整场动画 JSON。"""
 
-    units = [_unit(value) for value in report.get("participants") or () if isinstance(value, Mapping)]
+    units = [
+        _unit(value)
+        for value in report.get("participants") or ()
+        if isinstance(value, Mapping)
+    ]
     formations, formation_map = _formations(report)
     environment = _environment(report)
     formation_left = {value["id"]: value["start_capacity"] for value in formations}
@@ -327,7 +393,9 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
             if key in raw_pacing:
                 paced[key] = max(1, _integer(raw_pacing[key], paced[key]))
 
-    timeline: list[dict[str, Any]] = [{"t": 0, "seq": 0, "turn": 0, "type": "battle_start"}]
+    timeline: list[dict[str, Any]] = [
+        {"t": 0, "seq": 0, "turn": 0, "type": "battle_start"}
+    ]
     seq = 1
     last_t = 0
 
@@ -358,12 +426,19 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
             item: dict[str, Any] | None = None
             if kind == "阵法展开":
                 number = _text(values.get("阵法编号"))
-                item = {"t": 0, "turn": turn, "type": "formation_cast", "formation": formation_map.get(number, f"formation:{number}")}
+                item = {
+                    "t": 0,
+                    "turn": turn,
+                    "type": "formation_cast",
+                    "formation": formation_map.get(number, f"formation:{number }"),
+                }
             elif kind == "阵法轮转后":
                 number = _text(values.get("阵法编号"))
                 item = {
-                    "t": 0, "turn": turn, "type": "formation_turn",
-                    "formation": formation_map.get(number, f"formation:{number}"),
+                    "t": 0,
+                    "turn": turn,
+                    "type": "formation_turn",
+                    "formation": formation_map.get(number, f"formation:{number }"),
                     "rotation": _integer(values.get("累计轮转"), 0),
                     "detection": {
                         "label": _text(values.get("检测字段")),
@@ -377,9 +452,9 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
             elif kind == "阵法冲击后":
                 number = _text(values.get("阵法编号"))
                 hit_formation = bool(values.get("是否命中阵法"))
-                ref = formation_map.get(number, f"formation:{number}")
+                ref = formation_map.get(number, f"formation:{number }")
                 target_ref = (
-                    formation_map.get(target_id[3:], f"formation:{target_id[3:]}")
+                    formation_map.get(target_id[3:], f"formation:{target_id [3 :]}")
                     if target_id.startswith("阵法:")
                     else _event_ref(target_id, formation_map)
                 )
@@ -388,16 +463,23 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
                     after = max(0.0, before - _number(values.get("实际数值"), 0.0))
                     formation_left[target_ref] = after
                     item = {
-                        "t": 0, "turn": turn, "type": "formation_impact",
-                        "source": ref, "target": target_ref,
+                        "t": 0,
+                        "turn": turn,
+                        "type": "formation_impact",
+                        "source": ref,
+                        "target": target_ref,
                         "value": _number(values.get("实际数值"), 0.0),
                         "hit_formation": True,
-                        "before": before, "after": after,
+                        "before": before,
+                        "after": after,
                     }
                 else:
                     item = {
-                        "t": 0, "turn": turn, "type": "formation_impact",
-                        "source": ref, "target": _event_ref(target_id, formation_map),
+                        "t": 0,
+                        "turn": turn,
+                        "type": "formation_impact",
+                        "source": ref,
+                        "target": _event_ref(target_id, formation_map),
                         "value": _number(values.get("实际数值"), 0.0),
                         "hit_formation": False,
                         "resource": "health",
@@ -406,10 +488,17 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
                     }
             elif kind == "阵法崩解后":
                 number = _text(values.get("阵法编号"))
-                item = {"t": 0, "turn": turn, "type": "formation_break", "formation": formation_map.get(number, f"formation:{number}")}
+                item = {
+                    "t": 0,
+                    "turn": turn,
+                    "type": "formation_break",
+                    "formation": formation_map.get(number, f"formation:{number }"),
+                }
             elif kind == "地势承伤后":
                 item = {
-                    "t": 0, "turn": turn, "type": "environment_charge",
+                    "t": 0,
+                    "turn": turn,
+                    "type": "environment_charge",
                     "value": _number(values.get("本次承伤"), 0.0),
                     "accumulated": _number(values.get("累计承伤"), 0.0),
                     "ratio": _number(values.get("承伤比例"), 0.0),
@@ -417,7 +506,9 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
                 }
             elif kind == "地势变化后":
                 item = {
-                    "t": 0, "turn": turn, "type": "environment_stage",
+                    "t": 0,
+                    "turn": turn,
+                    "type": "environment_stage",
                     "from": _text(values.get("原阶段")),
                     "to": _text(values.get("新阶段")),
                     "accumulated": _number(values.get("累计承伤"), 0.0),
@@ -429,7 +520,9 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
 
         if actor and not actor.startswith(("阵法:", "战场环境:", "system")):
             action = {
-                "t": action_t, "turn": turn, "type": "action",
+                "t": action_t,
+                "turn": turn,
+                "type": "action",
                 "actor": _unit_ref(actor),
                 "skill": skill,
                 "targets": [_event_ref(value, formation_map) for value in targets],
@@ -446,7 +539,11 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
             if kind == "造成伤害后":
                 soul = _number(values.get("神魂伤害"), 0.0)
                 health = _number(values.get("血气伤害"), 0.0)
-                resource = "soul" if soul > 0 or ("伤害前神魂" in values and health <= 0) else "health"
+                resource = (
+                    "soul"
+                    if soul > 0 or ("伤害前神魂" in values and health <= 0)
+                    else "health"
+                )
                 shield = _number(values.get("护盾伤害"), 0.0)
                 value = soul if resource == "soul" else health
                 if value <= 0:
@@ -454,9 +551,13 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
                 if value <= 0 and shield <= 0:
                     continue
                 item = {
-                    "t": 0, "turn": turn, "type": "damage",
-                    "source": source, "target": target,
-                    "resource": resource, "value": value,
+                    "t": 0,
+                    "turn": turn,
+                    "type": "damage",
+                    "source": source,
+                    "target": target,
+                    "resource": resource,
+                    "value": value,
                     "shield_absorbed": shield,
                     "crit": bool(values.get("暴击")),
                     "blocked": bool(values.get("格挡")),
@@ -469,7 +570,13 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
                 if after_key in values:
                     item["after"] = _number(values.get(after_key), 0.0)
             elif kind == "闪避后":
-                item = {"t": 0, "turn": turn, "type": "miss", "source": source, "target": target}
+                item = {
+                    "t": 0,
+                    "turn": turn,
+                    "type": "miss",
+                    "source": source,
+                    "target": target,
+                }
             elif kind in {"恢复后", "资源恢复后", "复活后", "获得护盾后"}:
                 resource = _resource_key(values.get("资源"))
                 value = _number(values.get("实际数值"), 0.0)
@@ -484,9 +591,24 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
                         "soul": _number(values.get("神魂实际数值"), 0.0),
                     }
                 elif resource == "shield" or kind == "获得护盾后":
-                    item = {"t": 0, "turn": turn, "type": "shield", "source": source, "target": target, "value": value}
+                    item = {
+                        "t": 0,
+                        "turn": turn,
+                        "type": "shield",
+                        "source": source,
+                        "target": target,
+                        "value": value,
+                    }
                 else:
-                    item = {"t": 0, "turn": turn, "type": "heal", "source": source, "target": target, "resource": resource, "value": value}
+                    item = {
+                        "t": 0,
+                        "turn": turn,
+                        "type": "heal",
+                        "source": source,
+                        "target": target,
+                        "resource": resource,
+                        "value": value,
+                    }
                 if "变化前数值" in values:
                     item["before"] = _number(values.get("变化前数值"), 0.0)
                 if "变化后数值" in values:
@@ -494,33 +616,73 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
             elif kind == "资源消耗后":
                 resource = _resource_key(values.get("资源"))
                 value = _number(values.get("实际数值"), 0.0)
-                item = {"t": 0, "turn": turn, "type": "resource", "target": target, "resource": resource, "delta": -value, "before": _number(values.get("变化前数值"), 0.0), "after": _number(values.get("变化后数值"), 0.0)}
+                item = {
+                    "t": 0,
+                    "turn": turn,
+                    "type": "resource",
+                    "target": target,
+                    "resource": resource,
+                    "delta": -value,
+                    "before": _number(values.get("变化前数值"), 0.0),
+                    "after": _number(values.get("变化后数值"), 0.0),
+                }
             elif kind == "添加状态后":
                 name = _text(values.get("状态"))
                 if name:
-                    item = {"t": 0, "turn": turn, "type": "status_add", "source": source, "target": target, "name": name, "category": _status_category(values.get("状态类别")), "stacks": max(1, _integer(values.get("状态层数"), 1)), "duration": max(0, _integer(values.get("剩余行动"), 0))}
+                    item = {
+                        "t": 0,
+                        "turn": turn,
+                        "type": "status_add",
+                        "source": source,
+                        "target": target,
+                        "name": name,
+                        "category": _status_category(values.get("状态类别")),
+                        "stacks": max(1, _integer(values.get("状态层数"), 1)),
+                        "duration": max(0, _integer(values.get("剩余行动"), 0)),
+                    }
             elif kind == "移除状态后":
                 name = _text(values.get("状态"))
                 if name:
-                    item = {"t": 0, "turn": turn, "type": "status_remove", "target": target, "name": name, "reason": _text(values.get("原因"))}
+                    item = {
+                        "t": 0,
+                        "turn": turn,
+                        "type": "status_remove",
+                        "target": target,
+                        "name": name,
+                        "reason": _text(values.get("原因")),
+                    }
             elif kind == "状态层数变化后":
                 name = _text(values.get("状态"))
                 if name:
-                    item = {"t": 0, "turn": turn, "type": "status_stack", "target": target, "name": name, "stacks": max(0, _integer(values.get("变化后数值"), 0)), "delta": _number(values.get("变化后数值"), 0.0) - _number(values.get("变化前数值"), 0.0)}
+                    item = {
+                        "t": 0,
+                        "turn": turn,
+                        "type": "status_stack",
+                        "target": target,
+                        "name": name,
+                        "stacks": max(0, _integer(values.get("变化后数值"), 0)),
+                        "delta": _number(values.get("变化后数值"), 0.0)
+                        - _number(values.get("变化前数值"), 0.0),
+                    }
             elif kind == "死亡后":
                 item = {"t": 0, "turn": turn, "type": "unit_down", "target": target}
             elif kind == "战斗结束":
-                item = {"t": 0, "turn": turn, "type": "battle_end", "winner": _result_side(report)}
+                item = {
+                    "t": 0,
+                    "turn": turn,
+                    "type": "battle_end",
+                    "winner": _result_side(report),
+                }
             if item is not None:
                 item["t"] = max(last_t + paced["事件"], action_t + paced["事件"])
                 mapped.append(item)
 
-        # 同 turn 的事件按 action → 状态/伤害/环境 顺序排；t 仍可能相同，seq 保序。
+                # 同 turn 的事件按 action → 状态/伤害/环境 顺序排；t 仍可能相同，seq 保序。
         for item in mapped:
             if item["type"] == "action":
                 item["animation"] = _animation_kind(mapped, item["actor"])
-        # 同一主行动的事件不能全挤在同一毫秒：给非行动事件一个短时间窗，
-        # 让画面逐条推进；窗口不超过一次行动间隔，避免压到下一次行动。
+                # 同一主行动的事件不能全挤在同一毫秒：给非行动事件一个短时间窗，
+                # 让画面逐条推进；窗口不超过一次行动间隔，避免压到下一次行动。
         non_action = [item for item in mapped if item["type"] != "action"]
         if non_action:
             span = min(
@@ -542,14 +704,22 @@ def build_animation_view(report: Mapping[str, Any], catalog: BattleReportCatalog
     duration = max(last_t + paced["收尾"], 1000)
     title = _text(report.get("headline"))
     if len(units) > 4:
-        left_groups = {unit.get("group") or unit["id"] for unit in units if unit["side"] == "left"}
-        right_groups = {unit.get("group") or unit["id"] for unit in units if unit["side"] == "right"}
-        if left_groups and right_groups and (len(left_groups) < sum(1 for unit in units if unit["side"] == "left")):
-            title = f"{len(left_groups)} 单位 对 {len(right_groups)} 单位"
+        left_groups = {
+            unit.get("group") or unit["id"] for unit in units if unit["side"] == "left"
+        }
+        right_groups = {
+            unit.get("group") or unit["id"] for unit in units if unit["side"] == "right"
+        }
+        if (
+            left_groups
+            and right_groups
+            and (len(left_groups) < sum(1 for unit in units if unit["side"] == "left"))
+        ):
+            title = f"{len (left_groups )} 单位 对 {len (right_groups )} 单位"
         else:
             left_count = sum(1 for unit in units if unit["side"] == "left")
             right_count = sum(1 for unit in units if unit["side"] == "right")
-            title = f"{left_count} 对 {right_count}"
+            title = f"{left_count } 对 {right_count }"
     return {
         "schema": catalog.animation_schema,
         "version": catalog.animation_version,

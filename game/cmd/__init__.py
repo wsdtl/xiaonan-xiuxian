@@ -8,17 +8,17 @@ from pkgutil import walk_packages
 
 from fastapi import APIRouter
 
-from .icons import register as _register_icons
-from . import space_guard as _space_guard  # noqa: F401 - 注册空间路由守卫
+from .icons import register
+from . import space_guard  # noqa: F401 - 注册空间路由守卫
 
-_register_icons()
+register()
 
 
 def _load_component_routers() -> APIRouter:
     router = APIRouter()
     package_path = [str(Path(__file__).parent)]
     components = sorted(
-        walk_packages(package_path, prefix=f"{__name__}."),
+        walk_packages(package_path, prefix=f"{__name__ }."),
         key=lambda item: item.name,
     )
     for component in components:
@@ -29,7 +29,7 @@ def _load_component_routers() -> APIRouter:
         if component_router is None:
             continue
         if not isinstance(component_router, APIRouter):
-            raise TypeError(f"命令组件 router 必须是 APIRouter：{module.__name__}")
+            raise TypeError(f"命令组件 router 必须是 APIRouter：{module .__name__ }")
         router.include_router(component_router)
     return router
 

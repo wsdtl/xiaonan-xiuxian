@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from launch import config as framework_config
+from launch import config
 
 
 class CustomConfigSource(Protocol):
@@ -57,7 +57,7 @@ class GameConfig:
     console: GameConsoleConfig
 
 
-def load_game_config(source: CustomConfigSource = framework_config) -> GameConfig:
+def load_game_config(source: CustomConfigSource = config) -> GameConfig:
     """读取并校验游戏自定义配置，不向框架注册业务字段。"""
 
     database = GameDatabaseConfig(
@@ -65,7 +65,9 @@ def load_game_config(source: CustomConfigSource = framework_config) -> GameConfi
         busy_timeout_ms=_positive_int(source, "DATABASE_BUSY_TIMEOUT_MS", 5000),
     )
     runtime_log = GameRuntimeLogConfig(
-        path=_custom_path(source, "RUNTIME_LOG_DATABASE_PATH", "database/runtime_log.db"),
+        path=_custom_path(
+            source, "RUNTIME_LOG_DATABASE_PATH", "database/runtime_log.db"
+        ),
         busy_timeout_ms=_positive_int(source, "RUNTIME_LOG_BUSY_TIMEOUT_MS", 5000),
     )
     console = GameConsoleConfig(
@@ -73,7 +75,9 @@ def load_game_config(source: CustomConfigSource = framework_config) -> GameConfi
         # 与游戏侧同源，不再各写默认值。
         runtime_log_path=runtime_log.path,
         runtime_log_busy_timeout_ms=runtime_log.busy_timeout_ms,
-        media_dir=_custom_path(source, "RUNTIME_LOG_MEDIA_DIR", ".runtime/runtime_log_media"),
+        media_dir=_custom_path(
+            source, "RUNTIME_LOG_MEDIA_DIR", ".runtime/runtime_log_media"
+        ),
     )
     return GameConfig(database=database, runtime_log=runtime_log, console=console)
 
@@ -89,9 +93,9 @@ def _positive_int(source: CustomConfigSource, name: str, default: int) -> int:
     try:
         value = int(raw)
     except ValueError as exc:
-        raise ValueError(f"{name} 必须是整数") from exc
+        raise ValueError(f"{name } 必须是整数") from exc
     if value < 1:
-        raise ValueError(f"{name} 必须大于 0")
+        raise ValueError(f"{name } 必须大于 0")
     return value
 
 

@@ -40,7 +40,6 @@ from .contracts import (
 from .damage import DamageEngine, DamageRequest, DamageResolution
 from .mechanics import AbilityRuntime
 
-
 #: 递归派发用的进程递归下限：两层链的上限写在数据里，帧数要跟得上（见 `__init__`）。
 RECURSION_LIMIT = 8000
 
@@ -58,7 +57,9 @@ class BattleEngine(AbilityRuntime):
         #: 战斗日志记哪些事实键（`展示/战报.json` 的 `标准化.记录事实`），见 `_recorded_facts`。
         #: `None` = 不筛（没接线时照旧全记）：这个方向的默认值是安全的——忘了接线只会
         #: 「没省下来」，不会把该记的东西丢掉；漏记由 `战报记录通道` 判据兜。
-        self.recorded_facts = None if recorded_facts is None else frozenset(recorded_facts)
+        self.recorded_facts = (
+            None if recorded_facts is None else frozenset(recorded_facts)
+        )
         #: 血脉核心：给基础加法与觉醒倍数；None = 没接线（照旧不算血脉）。
         self._bloodline = bloodline
         # 事件与能力是**递归派发**的：一层连锁要吃掉好几个 Python 帧。两条链的上限写在
@@ -74,10 +75,14 @@ class BattleEngine(AbilityRuntime):
         }
         self._event_names = frozenset(self.catalog.events)
         self._event_depth_limit = int(
-            self.catalog.action_rules.get("事件链深度上限", AbilityRuntime.MAX_EVENT_DEPTH)
+            self.catalog.action_rules.get(
+                "事件链深度上限", AbilityRuntime.MAX_EVENT_DEPTH
+            )
         )
         self._ability_depth_limit = int(
-            self.catalog.action_rules.get("能力链深度上限", AbilityRuntime.MAX_ABILITY_DEPTH)
+            self.catalog.action_rules.get(
+                "能力链深度上限", AbilityRuntime.MAX_ABILITY_DEPTH
+            )
         )
         # 资源定义在战斗期间只读；资源结算是高频路径，避免每次通过目录映射再做
         # 一层动态查找，同时保留未登记资源的原有报错。
@@ -247,10 +252,13 @@ class BattleEngine(AbilityRuntime):
             formations=runtime_formations,
             event_capture_filter=event_capture_filter,
             event_capture_zero_change_kinds=(
-                frozenset(str(definition.get("恢复后事件") or "资源恢复后")
-                          for definition in self._resource_definitions.values())
+                frozenset(
+                    str(definition.get("恢复后事件") or "资源恢复后")
+                    for definition in self._resource_definitions.values()
+                )
                 | {"状态层数变化后", "行动条变化后"}
-                if event_capture_filter is not None else frozenset()
+                if event_capture_filter is not None
+                else frozenset()
             ),
         )
         context.engine = self
@@ -262,7 +270,7 @@ class BattleEngine(AbilityRuntime):
             "战斗开始",
             context.left,
             context.right,
-            f"{'、'.join(value.name for value in left_fighters)}与{'、'.join(value.name for value in right_fighters)}进入战斗",
+            f"{'、'.join (value .name for value in left_fighters )}与{'、'.join (value .name for value in right_fighters )}进入战斗",
             values={
                 "左方": [value.id for value in left_fighters],
                 "右方": [value.id for value in right_fighters],
@@ -284,9 +292,11 @@ class BattleEngine(AbilityRuntime):
             "战斗结束",
             context.left,
             context.right,
-            "战斗未分胜负"
-            if draw
-            else f"{'、'.join(value.name for value in left_alive or right_alive)}取胜",
+            (
+                "战斗未分胜负"
+                if draw
+                else f"{'、'.join (value .name for value in left_alive or right_alive )}取胜"
+            ),
             values={
                 "结果": "未分胜负" if draw else "分出胜负",
                 "行动数": context.action_number,
@@ -300,7 +310,11 @@ class BattleEngine(AbilityRuntime):
             # 归属转换可能让一方队伍为空；摘要字段保留原始首位，
             # 队伍字段仍如实反映战斗结束时的实际阵营。
             left=left_results[0] if left_results else self._fighter_result(left_anchor),
-            right=right_results[0] if right_results else self._fighter_result(right_anchor),
+            right=(
+                right_results[0]
+                if right_results
+                else self._fighter_result(right_anchor)
+            ),
             actions=context.action_number,
             events=tuple(context.events),
             total_event_count=context.event_count,
@@ -329,7 +343,6 @@ class BattleEngine(AbilityRuntime):
             with self.root_chain(context):
                 self._take_action(context, actor)
 
-
     @staticmethod
     def _share_inventories(fighters: list[Fighter]) -> None:
         groups: dict[str, list[Fighter]] = {}
@@ -337,9 +350,11 @@ class BattleEngine(AbilityRuntime):
             if fighter.inventory_owner_id:
                 groups.setdefault(fighter.inventory_owner_id, []).append(fighter)
         for owner_id, members in groups.items():
-            declared = [dict(member.inventory) for member in members if member.inventory]
+            declared = [
+                dict(member.inventory) for member in members if member.inventory
+            ]
             if declared and any(value != declared[0] for value in declared[1:]):
-                raise ValueError(f"同一库存归属提交了不同库存快照：{owner_id}")
+                raise ValueError(f"同一库存归属提交了不同库存快照：{owner_id }")
             shared = declared[0] if declared else {}
             for member in members:
                 member.inventory = shared
@@ -380,9 +395,10 @@ class BattleEngine(AbilityRuntime):
                 "阵法展开",
                 context.left if formation.side == 0 else context.right,
                 context.right if formation.side == 0 else context.left,
-                f"{formation.definition.name}以{formation.definition.grade}品展开",
+                f"{formation .definition .name }以{formation .definition .grade }品展开",
                 values={
-                    "阵法编号": formation.definition.instance_id or formation.definition.formation_id,
+                    "阵法编号": formation.definition.instance_id
+                    or formation.definition.formation_id,
                     "阵法模板": formation.definition.formation_id,
                     "阵法名称": formation.definition.name,
                     "品级": formation.definition.grade,
@@ -398,8 +414,7 @@ class BattleEngine(AbilityRuntime):
     def _formation_result(value: RuntimeFormation) -> CombatFormationResult:
         return CombatFormationResult(
             formation_id=value.definition.formation_id,
-            instance_id=value.definition.instance_id
-            or value.definition.formation_id,
+            instance_id=value.definition.instance_id or value.definition.formation_id,
             name=value.definition.name,
             grade=value.definition.grade,
             side=value.definition.side,
@@ -423,7 +438,9 @@ class BattleEngine(AbilityRuntime):
         # 调平衡时看不见真因）。地形的战斗语义从此为空，`地形.json` 里那张倍率表一并移除。
         # `pace_percent` 只留给**判据/工具**钉死节奏用（正式战斗永不传，见 `simulate_teams`）。
         base = float(rules.get("输出倍率", 100))
-        rules["输出倍率"] = base if pace_percent is None else base * float(pace_percent) / 100.0
+        rules["输出倍率"] = (
+            base if pace_percent is None else base * float(pace_percent) / 100.0
+        )
         return DamageEngine(rules, self.catalog.attributes)
 
     @staticmethod
@@ -434,12 +451,10 @@ class BattleEngine(AbilityRuntime):
         if definition is None:
             return None
         health_basis = sum(
-            fighter.health_max
-            for fighter in fighters
-            if fighter.counts_for_victory
+            fighter.health_max for fighter in fighters if fighter.counts_for_victory
         )
         source = Fighter(
-            id=f"战场环境:{definition.environment_id}",
+            id=f"战场环境:{definition .environment_id }",
             name=definition.name,
             attributes={
                 "血气上限": 1,
@@ -479,7 +494,7 @@ class BattleEngine(AbilityRuntime):
             "战场形成",
             field.source,
             context.left,
-            f"{definition.name}形成，当前地势为{field.stage.name}",
+            f"{definition .name }形成，当前地势为{field .stage .name }",
             values={
                 "环境编号": definition.environment_id,
                 "环境": definition.name,
@@ -504,7 +519,7 @@ class BattleEngine(AbilityRuntime):
             "地势承伤后",
             field.source,
             target,
-            f"{field.definition.name}承受战斗余波 {amount:.3f}",
+            f"{field .definition .name }承受战斗余波 {amount :.3f}",
             amount,
             values={
                 "环境编号": field.definition.environment_id,
@@ -524,7 +539,7 @@ class BattleEngine(AbilityRuntime):
                 "地势变化前",
                 field.source,
                 target,
-                f"{field.definition.name}将由{previous.name}转为{next_stage.name}",
+                f"{field .definition .name }将由{previous .name }转为{next_stage .name }",
                 values={
                     "环境编号": field.definition.environment_id,
                     "原阶段": previous.name,
@@ -546,7 +561,7 @@ class BattleEngine(AbilityRuntime):
                 "地势变化后",
                 field.source,
                 target,
-                f"{field.definition.name}进入{field.stage.name}",
+                f"{field .definition .name }进入{field .stage .name }",
                 values={
                     "环境编号": field.definition.environment_id,
                     "原阶段": previous.name,
@@ -600,14 +615,19 @@ class BattleEngine(AbilityRuntime):
             "行动开始",
             actor,
             actor,
-            f"{actor.name}的[{before}]到点散去",
-            values={"行动": context.action_number, "行动者": actor.id, "形态": actor.form},
+            f"{actor .name }的[{before }]到点散去",
+            values={
+                "行动": context.action_number,
+                "行动者": actor.id,
+                "形态": actor.form,
+            },
         )
 
     def _take_action(self, context: BattleContext, actor: Fighter) -> None:
         # 仅持有者自己的主行动刷新其预算；其他人的行动、追加攻击不刷新。
         context.support_window = {
-            key: value for key, value in context.support_window.items()
+            key: value
+            for key, value in context.support_window.items()
             if key[0] != actor.id
         }
         self._expire_form(context, actor)
@@ -616,7 +636,7 @@ class BattleEngine(AbilityRuntime):
             "行动开始",
             actor,
             actor,
-            f"{actor.name}开始行动",
+            f"{actor .name }开始行动",
             values={"行动": context.action_number, "行动者": actor.id},
         )
         self._recover_at_action_start(context, actor)
@@ -630,7 +650,7 @@ class BattleEngine(AbilityRuntime):
             "行动决策前",
             actor,
             planned_target,
-            f"{actor.name}准备行动",
+            f"{actor .name }准备行动",
             values={
                 "行动者": actor.id,
                 "行动类型": intent.action,
@@ -645,7 +665,7 @@ class BattleEngine(AbilityRuntime):
             "行动决策后",
             actor,
             decision.target if decision is not None else planned_target,
-            f"{actor.name}确定行动",
+            f"{actor .name }确定行动",
             values={
                 "行动者": actor.id,
                 "行动类型": intent.action,
@@ -659,7 +679,7 @@ class BattleEngine(AbilityRuntime):
                 "行动跳过后",
                 actor,
                 actor,
-                f"{actor.name}未能行动",
+                f"{actor .name }未能行动",
                 values={"行动者": actor.id, "行动类型": intent.action},
             )
         elif intent.action == "技能":
@@ -678,12 +698,14 @@ class BattleEngine(AbilityRuntime):
             "行动结束",
             actor,
             actual_target,
-            f"{actor.name}结束行动",
+            f"{actor .name }结束行动",
             values={"行动": context.action_number, "行动者": actor.id},
         )
         self._rotate_formations(context)
 
-    def _formation_active(self, context: BattleContext, formation: RuntimeFormation) -> bool:
+    def _formation_active(
+        self, context: BattleContext, formation: RuntimeFormation
+    ) -> bool:
         """阵基未崩，且主人单位（玩家+道侣）至少一人存活。"""
 
         if not formation.active:
@@ -702,7 +724,9 @@ class BattleEngine(AbilityRuntime):
         """到期的阵法各轮转一次：定目标、摊算冲击、结算、播报。"""
 
         active = [
-            value for value in context.formations if self._formation_active(context, value)
+            value
+            for value in context.formations
+            if self._formation_active(context, value)
         ]
         due = [
             value for value in active if context.action_number >= value.next_rotation
@@ -779,7 +803,9 @@ class BattleEngine(AbilityRuntime):
         elif field == "当前形态":
             value = 1 if source.form != "本相" else 0
         elif field == "双方等级差":
-            enemy_level = max((value.level for value in enemy_team), default=source.level)
+            enemy_level = max(
+                (value.level for value in enemy_team), default=source.level
+            )
             value = max(0, source.level - enemy_level)
         elif field == "本场触发次数":
             value = sum(context.battle_trigger_counts.values())
@@ -791,7 +817,9 @@ class BattleEngine(AbilityRuntime):
             value = max(ratios, default=0.0)
         else:
             return 1.0, {}
-        match = re.search(r"每(?:损失|有|多|过|触发|剩)?\s*(\d+(?:\.\d+)?)", detection.relation)
+        match = re.search(
+            r"每(?:损失|有|多|过|触发|剩)?\s*(\d+(?:\.\d+)?)", detection.relation
+        )
         step = float(match.group(1)) if match else 1.0
         units = max(0.0, float(value)) / max(1.0, step)
         multiplier = 1.0 + float(detection.coefficient) * units
@@ -842,8 +870,8 @@ class BattleEngine(AbilityRuntime):
             )
             formation.next_rotation = context.action_number + interval
             formation.rotations += 1
-            detection_multiplier, detection_values = self._formation_detection_multiplier(
-                context, formation
+            detection_multiplier, detection_values = (
+                self._formation_detection_multiplier(context, formation)
             )
             impact = (
                 formation.definition.impact
@@ -858,9 +886,10 @@ class BattleEngine(AbilityRuntime):
                 "阵法轮转后",
                 context.left if formation.side == 0 else context.right,
                 context.right if formation.side == 0 else context.left,
-                f"{formation.definition.name}完成第{formation.rotations}次轮转",
+                f"{formation .definition .name }完成第{formation .rotations }次轮转",
                 values={
-                    "阵法编号": formation.definition.instance_id or formation.definition.formation_id,
+                    "阵法编号": formation.definition.instance_id
+                    or formation.definition.formation_id,
                     "阵法模板": formation.definition.formation_id,
                     "阵法名称": formation.definition.name,
                     "方位": formation.definition.position,
@@ -885,8 +914,7 @@ class BattleEngine(AbilityRuntime):
         enemy_formations = [
             value
             for value in active
-            if value.side != formation.side
-            and self._formation_active(context, value)
+            if value.side != formation.side and self._formation_active(context, value)
         ]
         if node_rules.enemy_formation_first and enemy_formations:
             return (
@@ -899,9 +927,7 @@ class BattleEngine(AbilityRuntime):
                 ),
             )
         enemies = context.right_team if formation.side == 0 else context.left_team
-        alive = [
-            value for value in enemies if value.alive and value.counts_for_victory
-        ]
+        alive = [value for value in enemies if value.alive and value.counts_for_victory]
         if not alive:
             return None
         minimum = node_rules.minimum_targets
@@ -948,9 +974,11 @@ class BattleEngine(AbilityRuntime):
                 target_fighter = (
                     context.left
                     if isinstance(target, RuntimeFormation) and target.side == 0
-                    else context.right
-                    if isinstance(target, RuntimeFormation)
-                    else target
+                    else (
+                        context.right
+                        if isinstance(target, RuntimeFormation)
+                        else target
+                    )
                 )
                 impact_events.append(
                     (
@@ -965,11 +993,13 @@ class BattleEngine(AbilityRuntime):
                             "方位": formation.definition.position,
                             "主人": formation.definition.owner_group,
                             "冲击目标": (
-                                target.definition.instance_id
-                                or target.definition.formation_id
-                            )
-                            if isinstance(target, RuntimeFormation)
-                            else target.id,
+                                (
+                                    target.definition.instance_id
+                                    or target.definition.formation_id
+                                )
+                                if isinstance(target, RuntimeFormation)
+                                else target.id
+                            ),
                             "覆盖目标数": len(targets),
                             "冲击数值": split_impact,
                             "是否命中阵法": isinstance(target, RuntimeFormation),
@@ -1064,7 +1094,8 @@ class BattleEngine(AbilityRuntime):
                         if (
                             value.definition.instance_id
                             or value.definition.formation_id
-                        ) == event_values["冲击目标"]
+                        )
+                        == event_values["冲击目标"]
                     ),
                     None,
                 )
@@ -1088,7 +1119,7 @@ class BattleEngine(AbilityRuntime):
                 "阵法冲击后",
                 source,
                 target,
-                f"{event_values['阵法名称']}完成宏观冲击",
+                f"{event_values ['阵法名称']}完成宏观冲击",
                 impact,
                 values=event_values,
                 tags=("阵法", "宏观冲击"),
@@ -1104,9 +1135,10 @@ class BattleEngine(AbilityRuntime):
                 "阵法崩解后",
                 context.left if formation.side == 0 else context.right,
                 context.right if formation.side == 0 else context.left,
-                f"{formation.definition.name}阵基崩解",
+                f"{formation .definition .name }阵基崩解",
                 values={
-                    "阵法编号": formation.definition.instance_id or formation.definition.formation_id,
+                    "阵法编号": formation.definition.instance_id
+                    or formation.definition.formation_id,
                     "阵法模板": formation.definition.formation_id,
                     "阵法名称": formation.definition.name,
                     "方位": formation.definition.position,
@@ -1116,7 +1148,9 @@ class BattleEngine(AbilityRuntime):
                 },
             )
 
-    def _decide_action(self, context: BattleContext, actor: Fighter, default_target: Fighter) -> ActionIntent:
+    def _decide_action(
+        self, context: BattleContext, actor: Fighter, default_target: Fighter
+    ) -> ActionIntent:
         for rule in sorted(
             actor.tactic, key=lambda value: int(value.get("优先级", 0)), reverse=True
         ):
@@ -1385,7 +1419,9 @@ class BattleEngine(AbilityRuntime):
         return effective / baseline
 
     @staticmethod
-    def _normalize_battle_profile(value: Mapping[str, object] | None) -> dict[str, object]:
+    def _normalize_battle_profile(
+        value: Mapping[str, object] | None,
+    ) -> dict[str, object]:
         profile = copy.deepcopy(dict(value or {}))
         allowed = {"同时承受控制上限", "控制持续上限"}
         unknown = set(profile) - allowed
@@ -1398,10 +1434,12 @@ class BattleEngine(AbilityRuntime):
             if field in profile:
                 limit = profile[field]
                 if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
-                    raise ValueError(f"战斗规格.{field}必须是正整数")
+                    raise ValueError(f"战斗规格.{field }必须是正整数")
         return profile
 
-    def _technique_rules(self, techniques: tuple[Mapping[str, Any], ...], attributes: dict[str, float]) -> tuple[tuple[Skill, ...], tuple[Skill, ...]]:
+    def _technique_rules(
+        self, techniques: tuple[Mapping[str, Any], ...], attributes: dict[str, float]
+    ) -> tuple[tuple[Skill, ...], tuple[Skill, ...]]:
         skills, passives = [], []
         for instance in sorted(
             techniques, key=lambda value: int(value.get("出生序号", 0))
@@ -1419,7 +1457,7 @@ class BattleEngine(AbilityRuntime):
                 executor = self.catalog.parse_node(raw).executor
                 handler = self._assembly_handlers.get(executor)
                 if handler is None:
-                    raise ValueError(f"战斗核心未实现装配执行器：{executor}")
+                    raise ValueError(f"战斗核心未实现装配执行器：{executor }")
                 handler(instance, index, node, attributes, skills, passives)
         skills.sort(key=self._skill_order_key)
         passives.sort(
@@ -1434,7 +1472,14 @@ class BattleEngine(AbilityRuntime):
         return tuple(skills), tuple(passives)
 
     @staticmethod
-    def _assemble_attributes(instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]]) -> None:
+    def _assemble_attributes(
+        instance: Mapping[str, Any],
+        index: int,
+        node: Mapping[str, Any],
+        attributes: dict[str, float],
+        skills: list[Skill],
+        passives: list[dict[str, Any]],
+    ) -> None:
         del index, skills, passives
         multiplier = float(instance.get("威力倍率", 1))
         for key, value in dict(node.get("属性") or {}).items():
@@ -1442,7 +1487,15 @@ class BattleEngine(AbilityRuntime):
                 attributes.get(str(key), 0) + float(value) * multiplier
             )
 
-    def _assemble_overflow(self, instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]]) -> None:
+    def _assemble_overflow(
+        self,
+        instance: Mapping[str, Any],
+        index: int,
+        node: Mapping[str, Any],
+        attributes: dict[str, float],
+        skills: list[Skill],
+        passives: list[dict[str, Any]],
+    ) -> None:
         """把某项属性**超出最高有效值**的那一截，按比例折成另一项属性。
 
         `最高值` 是有效上限不是硬上限（见 `_normalize_attributes`）：暴击率堆到 150，
@@ -1468,13 +1521,21 @@ class BattleEngine(AbilityRuntime):
             gained = round(gained / step) * step
         attributes[target_key] = attributes.get(target_key, 0) + gained
 
-    def _assemble_active_skill(self, instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]]) -> None:
+    def _assemble_active_skill(
+        self,
+        instance: Mapping[str, Any],
+        index: int,
+        node: Mapping[str, Any],
+        attributes: dict[str, float],
+        skills: list[Skill],
+        passives: list[dict[str, Any]],
+    ) -> None:
         del attributes, passives
         source_name = str(instance.get("功法") or instance.get("名称") or "能力")
         source_id = str(instance.get("编号") or source_name)
         skills.append(
             Skill(
-                key=f"{instance.get('实例', source_name)}:{index}",
+                key=f"{instance .get ('实例',source_name )}:{index }",
                 name=str(node.get("名称") or source_name),
                 born_order=int(instance.get("出生序号", 0)),
                 release_order=int(node.get("释放顺序", index + 1)),
@@ -1492,12 +1553,24 @@ class BattleEngine(AbilityRuntime):
                 cooldown_group=str(node.get("共享冷却") or ""),
                 rollback_on_failure=bool(node.get("失败时回滚", False)),
                 element_composition=copy_definition(
-                    dict(node.get("属性构成") or instance.get("属性构成") or {"无相": 100})
+                    dict(
+                        node.get("属性构成")
+                        or instance.get("属性构成")
+                        or {"无相": 100}
+                    )
                 ),
             )
         )
 
-    def _assemble_passive_skill(self, instance: Mapping[str, Any], index: int, node: Mapping[str, Any], attributes: dict[str, float], skills: list[Skill], passives: list[dict[str, Any]]) -> None:
+    def _assemble_passive_skill(
+        self,
+        instance: Mapping[str, Any],
+        index: int,
+        node: Mapping[str, Any],
+        attributes: dict[str, float],
+        skills: list[Skill],
+        passives: list[dict[str, Any]],
+    ) -> None:
         """装配一条被动。"""
 
         del attributes, skills
@@ -1507,7 +1580,7 @@ class BattleEngine(AbilityRuntime):
         for effect_index, raw in enumerate(node.get("效果") or ()):
             passives.append(
                 {
-                    "监听键": f"{source_name}:{index}:{effect_index}",
+                    "监听键": f"{source_name }:{index }:{effect_index }",
                     "来源能力": str(node.get("名称") or source_name),
                     "结算顺序": int(node.get("结算顺序", 1)),
                     "装配位序": born_order,
@@ -1515,7 +1588,11 @@ class BattleEngine(AbilityRuntime):
                     "来源类别": str(instance.get("来源类别") or "功法"),
                     "构筑实例": str(instance.get("实例") or ""),
                     "属性构成": copy_definition(
-                        dict(node.get("属性构成") or instance.get("属性构成") or {"无相": 100})
+                        dict(
+                            node.get("属性构成")
+                            or instance.get("属性构成")
+                            or {"无相": 100}
+                        )
                     ),
                     "能力序号": index,
                     "效果序号": effect_index,
@@ -1546,7 +1623,9 @@ class BattleEngine(AbilityRuntime):
         applied = actor.bloodline_applied
         for key in tuple(applied):
             if key in actor.attributes:
-                actor.attributes[key] = float(actor.attributes[key]) - float(applied[key])
+                actor.attributes[key] = float(actor.attributes[key]) - float(
+                    applied[key]
+                )
         applied.clear()
         bloodline = self._bloodline
         if bloodline is None or not actor.dna or actor.bloodline_disabled:
@@ -1556,6 +1635,7 @@ class BattleEngine(AbilityRuntime):
             amount = float(value)
             actor.attributes[name] = float(actor.attributes.get(name, 0.0)) + amount
             applied[name] = amount
+
     def _growth_at_action_start(self, context, actor) -> None:
         """铁律：等级成长那一份 ×（觉醒倍数 + 兵势百分比）。
 
@@ -1567,7 +1647,9 @@ class BattleEngine(AbilityRuntime):
         applied = actor.growth_applied
         for key in tuple(applied):
             if key in actor.attributes:
-                actor.attributes[key] = float(actor.attributes[key]) - float(applied[key])
+                actor.attributes[key] = float(actor.attributes[key]) - float(
+                    applied[key]
+                )
         applied.clear()
         if not actor.growth_base:
             self._sync_derived_attack(actor)
@@ -1609,7 +1691,7 @@ class BattleEngine(AbilityRuntime):
                 "技能冷却变化后",
                 fighter,
                 fighter,
-                f"{skill.name if skill else key}冷却推进",
+                f"{skill .name if skill else key }冷却推进",
                 after - before,
                 values={
                     "技能": skill.name if skill else key,
@@ -1623,7 +1705,7 @@ class BattleEngine(AbilityRuntime):
                     "技能冷却完成后",
                     fighter,
                     fighter,
-                    f"{skill.name if skill else key}冷却完成",
+                    f"{skill .name if skill else key }冷却完成",
                     values={"技能": skill.name if skill else key, "技能键": key},
                 )
 
@@ -1639,10 +1721,10 @@ class BattleEngine(AbilityRuntime):
         target: Fighter,
         skill: Skill,
         *,
-        triggered: bool=False,
-        ignore_cost: bool=False,
-        ignore_cooldown: bool=False,
-        multiplier: float=1.0,
+        triggered: bool = False,
+        ignore_cost: bool = False,
+        ignore_cooldown: bool = False,
+        multiplier: float = 1.0,
     ) -> bool:
         """施放一门技能：过闸、付代价、跑效果、落冷却；任一步失败都按原因播报。"""
 
@@ -1682,7 +1764,8 @@ class BattleEngine(AbilityRuntime):
         # 触发技忽略代价的情况也相同；其余情况仍在付代价前保存全场。
         snapshot = (
             self._transaction_snapshot(context)
-            if skill.rollback_on_failure or (not ignore_cost and (spirit_cost > 0 or skill.costs))
+            if skill.rollback_on_failure
+            or (not ignore_cost and (spirit_cost > 0 or skill.costs))
             else None
         )
         if not self._pay_skill_costs(
@@ -1741,7 +1824,14 @@ class BattleEngine(AbilityRuntime):
         return False
 
     def _skill_cast_failed(
-        self, context: BattleContext, actor: Fighter, target: Fighter, skill: Skill, reason: str, *, tags: tuple[str, ...]=()
+        self,
+        context: BattleContext,
+        actor: Fighter,
+        target: Fighter,
+        skill: Skill,
+        reason: str,
+        *,
+        tags: tuple[str, ...] = (),
     ) -> None:
         """播报一次施放失败。原因写在 values 里，前端按它取文案。"""
 
@@ -1755,7 +1845,15 @@ class BattleEngine(AbilityRuntime):
         )
 
     def _announce_skill_cast(
-        self, context: BattleContext, actor: Fighter, target: Fighter, skill: Skill, spirit_cost: float, *, triggered: bool, kind: str
+        self,
+        context: BattleContext,
+        actor: Fighter,
+        target: Fighter,
+        skill: Skill,
+        spirit_cost: float,
+        *,
+        triggered: bool,
+        kind: str,
     ) -> EventFrame:
         """播报一次施放事件，返回事件帧。「施放前」与「施放后」同构，只有 kind 不同，
         所以载荷只写一份——两处各写一份时，改了一个必忘另一个。
@@ -1776,7 +1874,15 @@ class BattleEngine(AbilityRuntime):
         )
 
     def _pay_skill_costs(
-        self, context: BattleContext, actor: Fighter, target: Fighter, skill: Skill, spirit_cost: float, snapshot: RuntimeCombatantSnapshot, *, ignore_cost: bool
+        self,
+        context: BattleContext,
+        actor: Fighter,
+        target: Fighter,
+        skill: Skill,
+        spirit_cost: float,
+        snapshot: RuntimeCombatantSnapshot,
+        *,
+        ignore_cost: bool,
     ) -> bool:
         """先付精神、再付额外代价；任一项不足就回滚本次事务并播报。"""
 
@@ -1807,7 +1913,14 @@ class BattleEngine(AbilityRuntime):
                 return False
         return True
 
-    def _run_skill_effects(self, context: BattleContext, actor: Fighter, target: Fighter, skill: Skill, multiplier: float) -> bool:
+    def _run_skill_effects(
+        self,
+        context: BattleContext,
+        actor: Fighter,
+        target: Fighter,
+        skill: Skill,
+        multiplier: float,
+    ) -> bool:
         """跑完技能的全部效果，返回是否全部成功。
 
         期间把「当前能力 / 构筑实例 / 五行构成」换成这门技能的，好让效果里的取值
@@ -1852,7 +1965,9 @@ class BattleEngine(AbilityRuntime):
             math.ceil(raw_cooldown) if rounding == "向上取整" else int(raw_cooldown),
         )
 
-    def _apply_skill_cooldown(self, actor: Fighter, skill: Skill, cooldown: int) -> None:
+    def _apply_skill_cooldown(
+        self, actor: Fighter, skill: Skill, cooldown: int
+    ) -> None:
         """落冷却；带冷却组的技能会把同组技能一起压到不低于本次冷却。"""
 
         if not cooldown:
@@ -1865,7 +1980,9 @@ class BattleEngine(AbilityRuntime):
                         actor.cooldowns.get(other.key, 0), cooldown
                     )
 
-    def _basic_attack(self, context: BattleContext, source: Fighter, target: Fighter) -> bool:
+    def _basic_attack(
+        self, context: BattleContext, source: Fighter, target: Fighter
+    ) -> bool:
         if self._action_restricted(context, source, "普通攻击"):
             return False
         frame = self._dispatch_event(
@@ -1894,11 +2011,16 @@ class BattleEngine(AbilityRuntime):
         )
         return True
 
-    def _action_restricted(self, context: BattleContext, fighter: Fighter, action: str) -> bool:
+    def _action_restricted(
+        self, context: BattleContext, fighter: Fighter, action: str
+    ) -> bool:
         """这条状态限制得住这次行动吗。"""
 
         for status in fighter.statuses:
-            if "行动" not in status.action_limits and action not in status.action_limits:
+            if (
+                "行动" not in status.action_limits
+                and action not in status.action_limits
+            ):
                 continue
             return True
         return False
@@ -1911,21 +2033,23 @@ class BattleEngine(AbilityRuntime):
         power: float,
         label: str,
         *,
-        damage_form: str="直接",
-        defense_rule: str="普通",
-        tags: tuple[str, ...]=(),
-        can_miss: bool=True,
-        can_critical: bool=True,
-        can_block: bool=True,
-        allow_followups: bool=True,
-        raw_amount: float | None=None,
-        can_lifesteal: bool=True,
+        damage_form: str = "直接",
+        defense_rule: str = "普通",
+        tags: tuple[str, ...] = (),
+        can_miss: bool = True,
+        can_critical: bool = True,
+        can_block: bool = True,
+        allow_followups: bool = True,
+        raw_amount: float | None = None,
+        can_lifesteal: bool = True,
     ) -> float:
         raw = max(
             0.0,
-            float(raw_amount)
-            if raw_amount is not None
-            else source.value("攻击", 1) * max(0.0, float(power)),
+            (
+                float(raw_amount)
+                if raw_amount is not None
+                else source.value("攻击", 1) * max(0.0, float(power))
+            ),
         )
         resolution = self._apply_damage(
             context,
@@ -1967,7 +2091,9 @@ class BattleEngine(AbilityRuntime):
             allow_followups
             and resolution.actual_damage > 0
             and target.alive
-            and self._judgement(context, "连击", self._percent(source, "连击率"), who=source)
+            and self._judgement(
+                context, "连击", self._percent(source, "连击率"), who=source
+            )
         ):
             self._deal_attack(
                 context,
@@ -1987,17 +2113,17 @@ class BattleEngine(AbilityRuntime):
         target: Fighter,
         amount: float,
         *,
-        ignore_defense: bool=False,
-        label: str="伤害",
-        damage_form: str="直接",
-        defense_rule: str="普通",
-        resource: str="血气",
-        can_miss: bool=False,
-        can_critical: bool=True,
-        can_block: bool=True,
-        tags: tuple[str, ...]=(),
-        allow_reactions: bool=True,
-        element_facts: dict[str, object] | None=None,
+        ignore_defense: bool = False,
+        label: str = "伤害",
+        damage_form: str = "直接",
+        defense_rule: str = "普通",
+        resource: str = "血气",
+        can_miss: bool = False,
+        can_critical: bool = True,
+        can_block: bool = True,
+        tags: tuple[str, ...] = (),
+        allow_reactions: bool = True,
+        element_facts: dict[str, object] | None = None,
     ) -> DamageResolution:
         effective_rule = (
             "无视防御" if ignore_defense and defense_rule == "普通" else defense_rule
@@ -2117,9 +2243,7 @@ class BattleEngine(AbilityRuntime):
             )
             if fatal.cancelled:
                 keep_key = (
-                    "保留神魂"
-                    if resolution.request.resource == "神魂"
-                    else "保留血气"
+                    "保留神魂" if resolution.request.resource == "神魂" else "保留血气"
                 )
                 resolution = self.damage.with_minimum_resource(
                     resolution, float(fatal.facts.get(keep_key, 1))
@@ -2190,8 +2314,12 @@ class BattleEngine(AbilityRuntime):
                 amount=resolution.shield_damage,
                 values=values,
                 tags=tags,
-        )
-        if target_was_alive and not target.alive and target.id not in context.dead_reported:
+            )
+        if (
+            target_was_alive
+            and not target.alive
+            and target.id not in context.dead_reported
+        ):
             context.dead_reported.add(target.id)
             target.spirit = 0
             self._dispatch_event(
@@ -2239,7 +2367,9 @@ class BattleEngine(AbilityRuntime):
             if (
                 source.alive
                 and target.alive
-                and self._judgement(context, "反击", self._percent(target, "反击率"), who=target)
+                and self._judgement(
+                    context, "反击", self._percent(target, "反击率"), who=target
+                )
             ):
                 self._deal_attack(
                     context,
@@ -2261,14 +2391,14 @@ class BattleEngine(AbilityRuntime):
             if status.remaining_turns > 0 or status.duration_unit == "整场战斗":
                 kept.append(status)
                 continue
-            # 监听表只装监听节点：掉的是没挂监听的状态，表不用重编（见
-            # `AbilityRuntime._mark_listeners_dirty_for_status`）。
+                # 监听表只装监听节点：掉的是没挂监听的状态，表不用重编（见
+                # `AbilityRuntime._mark_listeners_dirty_for_status`）。
             dropped_with_listeners = dropped_with_listeners or bool(status.listeners)
             context.event(
                 "移除状态后",
                 actor,
                 actor,
-                f"{status.name}消散",
+                f"{status .name }消散",
                 values={"状态": status.name, "原因": "到期"},
             )
         if dropped_with_listeners:
@@ -2328,7 +2458,7 @@ class BattleEngine(AbilityRuntime):
                 "使用丹药后",
                 fighter,
                 fighter,
-                f"{fighter.name}服用丹药恢复{resource}",
+                f"{fighter .name }服用丹药恢复{resource }",
                 after - before,
                 values={
                     "丹药编号": medicine.medicine_id,

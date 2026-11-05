@@ -48,8 +48,12 @@ def expand_build_section(section: str, values: Any) -> Any:
     """
 
     if section not in (
-        "功法", "真意", "器律",
-        "战场环境", "伤势", "丹药",
+        "功法",
+        "真意",
+        "器律",
+        "战场环境",
+        "伤势",
+        "丹药",
     ):
         return values
 
@@ -84,9 +88,7 @@ class CombatService:
             self._data,
             formation_rules=self._formation.node_rules(),
         )
-        build_counts = validate_builds(
-            self._data, load_build_contracts(self._data)
-        )
+        build_counts = validate_builds(self._data, load_build_contracts(self._data))
         self._build_count = sum(build_counts.values())
         report_dataset = materialize(self._data.dataset("战斗页面文案"))
         report_catalog = BattleReportCatalog.from_mapping(
@@ -136,9 +138,11 @@ class CombatService:
         文本模式与动画模式共用这一份；不再有首屏/片段/事件/参战者/转场五套载荷。
         """
 
-        from .presentation import build_battle_report_view as _build
+        from .presentation import build_battle_report_view
 
-        return _build(report, self._require_report_catalog(), only=only)
+        return build_battle_report_view(
+            report, self._require_report_catalog(), only=only
+        )
 
     async def execute(self, request: CombatRequest) -> CombatResult:
         """执行唯一的公共战斗请求，不阻塞异步消息驱动。"""
@@ -247,7 +251,7 @@ class CombatService:
             stages,
             profile.detection,
             spec.owner_group,
-            instance_id=f"{side}:{spec.owner_group or 'unowned'}:{spec.formation_id}:{spec.position}:{ordinal}",
+            instance_id=f"{side }:{spec .owner_group or 'unowned'}:{spec .formation_id }:{spec .position }:{ordinal }",
         )
 
     def _prepared_field(
@@ -306,12 +310,10 @@ class CombatService:
             if section not in BUILD_SECTIONS:
                 raise ValueError(f"战斗构筑不支持实体类别：{section or '<空>'}")
             definition = materialize(self._data.entity(section, content_id))
-            definition["属性构成"] = dict(
-                definition.get("属性构成") or {"无相": 100}
-            )
+            definition["属性构成"] = dict(definition.get("属性构成") or {"无相": 100})
             definition["来源类别"] = section
             definition["实例"] = (
-                reference.instance_id or f"{value.id}:{section}:{index}"
+                reference.instance_id or f"{value .id }:{section }:{index }"
             )
             definition["出生序号"] = int(reference.born_order)
             definition["威力倍率"] = float(reference.power_multiplier)
@@ -327,7 +329,7 @@ class CombatService:
             level=value.level,
             combatant_type=value.combatant_type,
             gender=value.gender,
-                attack_ratio=value.attack_ratio,
+            attack_ratio=value.attack_ratio,
             soul_ratio=value.soul_ratio,
             techniques=tuple(techniques),
             health=value.health,
@@ -370,7 +372,12 @@ class CombatService:
             raise ValueError("参战者编号不能重复")
         for side, formations, team, groups in (
             ("左方", request.left_formations, request.left_team, request.left_groups),
-            ("右方", request.right_formations, request.right_team, request.right_groups),
+            (
+                "右方",
+                request.right_formations,
+                request.right_team,
+                request.right_groups,
+            ),
         ):
             owners: set[str] = set()
             members_by_group: dict[str, list[CombatantSpec]] = {}
@@ -380,20 +387,27 @@ class CombatService:
             for formation in formations:
                 owner = str(formation.owner_group or "").strip()
                 if groups and not owner:
-                    raise ValueError(f"{side}阵法必须声明主人编组")
+                    raise ValueError(f"{side }阵法必须声明主人编组")
                 if owner:
                     if owner in owners:
-                        raise ValueError(f"{side}每个战斗单位只能有一座阵法：{owner}")
+                        raise ValueError(f"{side }每个战斗单位只能有一座阵法：{owner }")
                     owners.add(owner)
                     members = members_by_group.get(owner) or []
                     if not members:
-                        raise ValueError(f"{side}阵法主人编组不存在：{owner}")
-                    primaries = [value for value in members if value.group_role == "主战者"]
+                        raise ValueError(f"{side }阵法主人编组不存在：{owner }")
+                    primaries = [
+                        value for value in members if value.group_role == "主战者"
+                    ]
                     if len(primaries) != 1:
-                        raise ValueError(f"{side}阵法主人编组必须恰好有一名主战者：{owner}")
+                        raise ValueError(
+                            f"{side }阵法主人编组必须恰好有一名主战者：{owner }"
+                        )
         instance_ids = [
-            f"{side}:{formation.owner_group or 'unowned'}:{formation.formation_id}:{formation.position}:{index}"
-            for side, formations in (("0", request.left_formations), ("1", request.right_formations))
+            f"{side }:{formation .owner_group or 'unowned'}:{formation .formation_id }:{formation .position }:{index }"
+            for side, formations in (
+                ("0", request.left_formations),
+                ("1", request.right_formations),
+            )
             for index, formation in enumerate(formations)
         ]
         if len(set(instance_ids)) != len(instance_ids):
@@ -412,25 +426,29 @@ class CombatService:
             grouped: set[str] = set()
             for group in groups:
                 if group.group_id in declared:
-                    raise ValueError(f"{side}编组编号不能重复：{group.group_id}")
+                    raise ValueError(f"{side }编组编号不能重复：{group .group_id }")
                 declared.add(group.group_id)
                 current = set(group.member_ids)
                 if current - known:
-                    raise ValueError(f"{side}编组引用未知参战者")
+                    raise ValueError(f"{side }编组引用未知参战者")
                 for member in members:
-                    if member.id in current and member.group_id and member.group_id != group.group_id:
-                        raise ValueError(f"{side}参战者的编组归属与编组契约不一致")
+                    if (
+                        member.id in current
+                        and member.group_id
+                        and member.group_id != group.group_id
+                    ):
+                        raise ValueError(f"{side }参战者的编组归属与编组契约不一致")
                 if current & grouped:
-                    raise ValueError(f"{side}参战者不能同时属于多个编组")
+                    raise ValueError(f"{side }参战者不能同时属于多个编组")
                 grouped.update(current)
             if grouped != known:
-                raise ValueError(f"{side}编组必须覆盖全部参战者")
+                raise ValueError(f"{side }编组必须覆盖全部参战者")
 
     def _prepared_status(self, value: CombatStatusSpec) -> dict[str, Any]:
         listeners = []
         for index, node in enumerate(value.listeners):
             if not isinstance(node, Mapping) or node.get("能力") != "监听事件":
-                raise ValueError(f"战前状态第{index}个监听不是监听事件节点")
+                raise ValueError(f"战前状态第{index }个监听不是监听事件节点")
             listeners.append(materialize(node))
         record = dict(value.metadata)
         return {
@@ -497,7 +515,7 @@ class CombatService:
             attributes = dict(value.attributes)
             participants.append(
                 RuntimeBattleReportParticipant(
-            content_id=runtime.content_id if runtime else "",
+                    content_id=runtime.content_id if runtime else "",
                     group_id=value.group_id,
                     id=value.id,
                     name=value.name,
@@ -537,16 +555,14 @@ class CombatService:
                         )
                     ),
                     final_spirit=value.spirit,
-                    initial_shield=original.shield
-                    if original is not None
-                    else value.shield,
+                    initial_shield=(
+                        original.shield if original is not None else value.shield
+                    ),
                     final_shield=value.shield,
                     initial_statuses=(
                         runtime.statuses
                         if runtime is not None
-                        else original.statuses
-                        if original is not None
-                        else ()
+                        else original.statuses if original is not None else ()
                     ),
                     statuses=value.statuses,
                     techniques=runtime.techniques if runtime is not None else (),

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from game.core.data import JsonDataError, mapping as require_mapping, strict_text as _text
+from game.core.data import JsonDataError, require_mapping, strict_text
 from game.features.presentation import (
     BUTTON_KEYS_WITHOUT_CONDITION,
     Button,
@@ -33,14 +33,20 @@ def load_xuemai_presentation(
     for page, row in text_value.items():
         key = str(page)
         if key not in PAGES:
-            raise JsonDataError(f"血脉展示出现未知页面：{key}")
-        cells = require_mapping(row, f"血脉文本.{key}")
+            raise JsonDataError(f"血脉展示出现未知页面：{key }")
+        cells = require_mapping(row, f"血脉文本.{key }")
         text[key] = MappingProxyType(
-            {str(name): _text(value, f"血脉文本.{key}.{name}") for name, value in cells.items()}
+            {
+                str(name): strict_text(value, f"血脉文本.{key }.{name }")
+                for name, value in cells.items()
+            }
         )
 
     icons = MappingProxyType(
-        {str(name): _text(value, f"血脉图标.{name}") for name, value in icons_value.items()}
+        {
+            str(name): strict_text(value, f"血脉图标.{name }")
+            for name, value in icons_value.items()
+        }
     )
 
     buttons = project_unique_buttons(

@@ -54,11 +54,11 @@ def _player_description(detail: ItemDetail) -> str:
             elif kind == "境界突破":
                 description = re.sub(r"，永久增[^。]+。", "。", description, count=1)
             elif kind == "寄存战丹":
-                description = re.split(r"\s+触发：", description, maxsplit=1)[0].rstrip()
+                description = re.split(r"\s+触发：", description, maxsplit=1)[
+                    0
+                ].rstrip()
         description = description.replace(" 触发：", "\n触发：", 1)
-        description = description.replace(
-            "；丹成而药意犹存", "；\n丹成而药意犹存", 1
-        )
+        description = description.replace("；丹成而药意犹存", "；\n丹成而药意犹存", 1)
     if detail.section == "种族":
         description = description.replace("；同伴", "；\n同伴", 1)
     if detail.section == "阵法":
@@ -67,18 +67,16 @@ def _player_description(detail: ItemDetail) -> str:
     if detail.section == "敌人":
         race = str(detail.fields.get("种族") or "").strip()
         if race:
-            description = re.sub(
-                rf"^{re.escape(race)}人也[，,]\s*", "", description
-            )
+            description = re.sub(rf"^{re .escape (race )}人也[，,]\s*", "", description)
         return description
     if detail.section not in {"功法", "真意", "器律"}:
         return description
     if not description:
         return ""
 
-    # 内容 JSON 中的说明可能沿用“类别[名称]：五行根基……”的卡头，
-    # 查看页已经有实体标题和五行栏，因此只留下真正的引言。
-    prefix = rf"^(?:功法|真意|器律)\[{re.escape(detail.name)}\][：:]\s*"
+        # 内容 JSON 中的说明可能沿用“类别[名称]：五行根基……”的卡头，
+        # 查看页已经有实体标题和五行栏，因此只留下真正的引言。
+    prefix = rf"^(?:功法|真意|器律)\[{re .escape (detail .name )}\][：:]\s*"
     description = re.sub(prefix, "", description)
     description = re.sub(r"^五行根基为[^。；]+。\s*", "", description)
 
@@ -87,14 +85,16 @@ def _player_description(detail: ItemDetail) -> str:
     if detail.section == "器律" and "。" in description:
         description = description.split("。", 1)[0].strip() + "。"
 
-    # 主动、被动、常驻和计量结算的完整效果由“法门”结构化展示。
+        # 主动、被动、常驻和计量结算的完整效果由“法门”结构化展示。
     cut = re.search(r"(?:主动|被动|常驻|闭环结算)(?:[，,:：]|\[)", description)
     if cut:
         description = description[: cut.start()].rstrip("。；： ") + "。"
     return description.strip("。 ") + ("。" if description.strip("。 ") else "")
 
 
-def _build_description_lines(detail: ItemDetail, rendered: tuple[str, ...] = ()) -> tuple[str, ...]:
+def _build_description_lines(
+    detail: ItemDetail, rendered: tuple[str, ...] = ()
+) -> tuple[str, ...]:
     """构筑查看正文 = 卡头（人工写）+ 规则正文（由能力树现算）。
 
     `说明` 只保存卡头风味简介。规则正文由玩法层从卡片自己的能力树渲染好传进来
@@ -109,16 +109,16 @@ def _build_description_lines(detail: ItemDetail, rendered: tuple[str, ...] = ())
     if isinstance(attributes, Mapping):
         lines.append(
             "五行根基："
-            + " · ".join(f"{key}{value}%" for key, value in attributes.items())
+            + " · ".join(f"{key }{value }%" for key, value in attributes.items())
         )
     if detail.section == "器律":
         for key in ("器阶",):
             if key in fields:
-                lines.append(f"{key}：{fields[key]}")
+                lines.append(f"{key }：{fields [key ]}")
 
-    # 卡头里重复了标题与五行；展示层已经单独显示，这里只留风味引言。
+                # 卡头里重复了标题与五行；展示层已经单独显示，这里只留风味引言。
     description = _normalize_brackets(detail.description.strip())
-    prefix = rf"^(?:功法|真意|器律)\[{re.escape(detail.name)}\][：:]\s*"
+    prefix = rf"^(?:功法|真意|器律)\[{re .escape (detail .name )}\][：:]\s*"
     description = re.sub(prefix, "", description, count=1)
     description = re.sub(r"^五行根基为[^。；]+。\s*", "", description, count=1)
     body = description.splitlines()
@@ -151,15 +151,15 @@ def _effect_lines(value: object, prefix: str = "") -> tuple[str, ...]:
     if isinstance(value, Mapping):
         lines: list[str] = []
         for key, raw in value.items():
-            label = f"{prefix}·{key}" if prefix else str(key)
+            label = f"{prefix }·{key }" if prefix else str(key)
             if isinstance(raw, Mapping):
                 lines.extend(_effect_lines(raw, label))
             elif isinstance(raw, (list, tuple)):
-                lines.append(f"{label}：{'、'.join(map(str, raw))}")
+                lines.append(f"{label }：{'、'.join (map (str ,raw ))}")
             else:
-                lines.append(f"{label}：{raw}")
+                lines.append(f"{label }：{raw }")
         return tuple(lines)
-    return (f"{prefix}：{value}" if prefix else str(value),)
+    return (f"{prefix }：{value }" if prefix else str(value),)
 
 
 def _definition_lines(
@@ -192,33 +192,31 @@ def _daolv_lines(
 
     lines = []
     if "性别" in source.fields:
-        lines.append(f"性别：{source.fields['性别']}")
+        lines.append(f"性别：{source .fields ['性别']}")
     identity = source.fields.get("身份")
     if isinstance(identity, Mapping):
         title = identity.get("称号")
         if title:
-            lines.append(f"身份：{title}")
+            lines.append(f"身份：{title }")
     relationship = source.fields.get("结交")
     if isinstance(relationship, Mapping):
         pools = relationship.get("灵植池")
         if isinstance(pools, Sequence) and not isinstance(pools, (str, bytes)):
             lines.append(
                 "偏好："
-                + "、".join(
-                    str(pool).removeprefix("灵植-") + "灵植" for pool in pools
-                )
+                + "、".join(str(pool).removeprefix("灵植-") + "灵植" for pool in pools)
             )
         reward = relationship.get("圆满回礼")
         if isinstance(reward, Mapping):
             #: 数量为 1 或缺省就不印「× 1」——那是中性倍率，等于零信息（判据：没有中性倍率）。
             reward_quantity = reward.get("数量")
             reward_suffix = (
-                f" × {reward_quantity}" if reward_quantity not in (None, 1) else ""
+                f" × {reward_quantity }" if reward_quantity not in (None, 1) else ""
             )
-            lines.append(f"圆满回礼：达成圆满后可得专属回礼{reward_suffix}")
+            lines.append(f"圆满回礼：达成圆满后可得专属回礼{reward_suffix }")
     weapon = source.fields.get("武器")
     if isinstance(weapon, Mapping) and weapon.get("名称"):
-        lines.append(f"武器：{weapon['名称']}")
+        lines.append(f"武器：{weapon ['名称']}")
     return tuple(lines)
 
 
@@ -229,14 +227,14 @@ def _innate_treasure_lines(
 
     lines = []
     if "权柄" in source.fields:
-        lines.append(f"权柄：{source.fields['权柄']}")
+        lines.append(f"权柄：{source .fields ['权柄']}")
     intervention = source.fields.get("规则介入")
     if isinstance(intervention, Mapping):
         node = intervention.get("节点", "触发时")
         ability = intervention.get("能力", "产生作用")
         quantity = intervention.get("数量")
-        suffix = f" · {quantity}份" if quantity is not None else ""
-        lines.append(f"作用：{node}时，{ability}{suffix}")
+        suffix = f" · {quantity }份" if quantity is not None else ""
+        lines.append(f"作用：{node }时，{ability }{suffix }")
     return tuple(lines)
 
 
@@ -276,7 +274,7 @@ def _formation_lines(
     if "宏观监测" in source.fields:
         lines.append("监测：" + "、".join(map(str, source.fields["宏观监测"])))
     if "阵法核心" in source.fields:
-        lines.append(f"核心：{source.fields['阵法核心']}")
+        lines.append(f"核心：{source .fields ['阵法核心']}")
     grades = source.fields.get("品级")
     if isinstance(grades, Sequence) and not isinstance(grades, (str, bytes)):
         names = [
@@ -294,24 +292,24 @@ def _injury_lines(
 
     lines = []
     if "来源类别" in source.fields:
-        lines.append(f"来源：{source.fields['来源类别']}")
+        lines.append(f"来源：{source .fields ['来源类别']}")
     rendered = [line for line in source.rendered if line.strip()]
     if rendered:
         # 状态本身、属性与层数上限由「添加状态」原子能力一起成句；
         # 这里只加展示标签，不再手搓第二套状态模板。
-        lines.extend(f"效果：{line}" for line in rendered)
+        lines.extend(f"效果：{line }" for line in rendered)
     else:
         state = source.fields.get("战斗状态")
         if isinstance(state, Mapping):
             details = [str(state.get("类别") or "")]
             remaining = state.get("剩余行动")
             if remaining is not None:
-                details.append(f"持续{remaining}次行动")
+                details.append(f"持续{remaining }次行动")
             attributes = state.get("属性")
             if isinstance(attributes, Mapping) and attributes:
                 details.append(
                     "、".join(
-                        f"{name}{float(value):+g}"
+                        f"{name }{float (value ):+g}"
                         for name, value in attributes.items()
                     )
                 )
@@ -325,10 +323,10 @@ def _injury_lines(
             lines.append("效果：" + " · ".join(item for item in details if item))
         stacking = source.fields.get("叠加")
         if isinstance(stacking, Mapping) and "层数上限" in stacking:
-            lines.append(f"叠加：最多{stacking['层数上限']}层")
+            lines.append(f"叠加：最多{stacking ['层数上限']}层")
     treatment = source.fields.get("治疗")
     if isinstance(treatment, Mapping) and "每层所需轮数" in treatment:
-        lines.append(f"疗伤：每层需要闭关{treatment['每层所需轮数']}轮")
+        lines.append(f"疗伤：每层需要闭关{treatment ['每层所需轮数']}轮")
     return tuple(lines)
 
 
@@ -347,9 +345,11 @@ def _realm_lines(
 
     lines = []
     if "等级下限" in source.fields and "等级上限" in source.fields:
-        lines.append(f"等级：{source.fields['等级下限']}至{source.fields['等级上限']}级")
+        lines.append(
+            f"等级：{source .fields ['等级下限']}至{source .fields ['等级上限']}级"
+        )
     next_realm = _related_name(source.fields.get("下一境界"), source.related)
-    lines.append(f"下一境界：{next_realm}" if next_realm else "已至当前修行尽头")
+    lines.append(f"下一境界：{next_realm }" if next_realm else "已至当前修行尽头")
     return tuple(lines)
 
 
@@ -360,9 +360,7 @@ def _person_state_lines(
 
     transitions = source.fields.get("可转入")
     lines = []
-    if isinstance(transitions, Sequence) and not isinstance(
-        transitions, (str, bytes)
-    ):
+    if isinstance(transitions, Sequence) and not isinstance(transitions, (str, bytes)):
         names = [_related_name(value, source.related) for value in transitions]
         lines.append("可转入：" + "、".join(name for name in names if name))
     if "附近公开" in source.fields:
@@ -378,9 +376,9 @@ def _generic_lines(fields: Mapping[str, object]) -> tuple[str, ...]:
         if isinstance(value, Mapping):
             lines.extend(_effect_lines(value, key))
         elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-            lines.append(f"{key}：{'、'.join(map(str, value))}")
+            lines.append(f"{key }：{'、'.join (map (str ,value ))}")
         else:
-            lines.append(f"{key}：{value}")
+            lines.append(f"{key }：{value }")
     return tuple(lines)
 
 
@@ -390,7 +388,7 @@ def _race_lines(source: SectionInput) -> tuple[str, ...]:
     lines = []
     life = source.fields.get("寿元系数")
     if life is not None:
-        lines.append(f"寿元系数：×{_display_number(life)}")
+        lines.append(f"寿元系数：×{_display_number (life )}")
     return tuple(lines) if lines else None
 
 
@@ -405,10 +403,10 @@ def _build_lines(source: SectionInput) -> tuple[str, ...]:
         names = [_related_name(value, source.related) for value in values]
         names = [name for name in names if name]
         if names:
-            lines.append(f"{category}（{len(names)}）：" + "、".join(names))
+            lines.append(f"{category }（{len (names )}）：" + "、".join(names))
     race = _related_name(source.fields.get("建议种族"), source.related)
     if race:
-        lines.append(f"建议种族：{race}")
+        lines.append(f"建议种族：{race }")
     return tuple(lines) if lines else None
 
 
@@ -418,10 +416,12 @@ def _bloodline_lines(source: SectionInput) -> tuple[str, ...]:
     lines = []
     judge = source.fields.get("判定")
     if judge:
-        lines.append(f"生效判断：{judge}")
+        lines.append(f"生效判断：{judge }")
     else:
         conditions = source.fields.get("条件")
-        if isinstance(conditions, Sequence) and not isinstance(conditions, (str, bytes)):
+        if isinstance(conditions, Sequence) and not isinstance(
+            conditions, (str, bytes)
+        ):
             parts = []
             for row in conditions:
                 if not isinstance(row, Mapping):
@@ -431,14 +431,14 @@ def _bloodline_lines(source: SectionInput) -> tuple[str, ...]:
                 high = row.get("上限")
                 if low is None and high is None:
                     continue
-                label = f"G{group}" if group is not None else "条件"
-                parts.append(f"{label}：{low}~{high}")
+                label = f"G{group }" if group is not None else "条件"
+                parts.append(f"{label }：{low }~{high }")
             if parts:
                 lines.append("生效判断：" + "；".join(parts))
     for key in ("形态", "负面"):
         value = source.fields.get(key)
         if value:
-            lines.append(f"{key}：{value}")
+            lines.append(f"{key }：{value }")
     if "能觉醒" in source.fields:
         lines.append("可觉醒：" + ("是" if source.fields["能觉醒"] else "否"))
     for line in source.rendered:
@@ -455,42 +455,49 @@ def _enemy_lines(source: SectionInput) -> tuple[str, ...]:
     lines: list[str] = []
     race = str(fields.get("种族") or "").strip()
     if race:
-        lines.append(f"种族：{race}")
+        lines.append(f"种族：{race }")
     gender = str(fields.get("性别") or "").strip()
     if gender:
-        lines.append(f"性别：{gender}")
+        lines.append(f"性别：{gender }")
     stage = str(fields.get("境界") or "").strip()
     if stage:
-        lines.append(f"境界：{stage}")
+        lines.append(f"境界：{stage }")
     level = fields.get("等级")
     if isinstance(level, Sequence) and not isinstance(level, str) and len(level) == 2:
-        lines.append(f"等级：{level[0]} ~ {level[1]}")
+        lines.append(f"等级：{level [0 ]} ~ {level [1 ]}")
     swing = fields.get("实力波动")
     if isinstance(swing, Mapping):
         attributes = swing.get("属性")
         multiplier = swing.get("倍率")
-        if isinstance(attributes, Sequence) and isinstance(multiplier, Sequence) and len(multiplier) == 2 and not isinstance(multiplier, str):
+        if (
+            isinstance(attributes, Sequence)
+            and isinstance(multiplier, Sequence)
+            and len(multiplier) == 2
+            and not isinstance(multiplier, str)
+        ):
             lines.append(
                 "实力波动："
                 + "、".join(str(item) for item in attributes)
-                + f"　{multiplier[0]}% ~ {multiplier[1]}%"
+                + f"　{multiplier [0 ]}% ~ {multiplier [1 ]}%"
             )
     for label, key in (("灵石", "掉落"), ("人物经验", "交锋所得")):
         block = fields.get(key)
         if isinstance(block, Mapping):
             span = block.get(label)
-            if isinstance(span, Sequence) and not isinstance(span, str) and len(span) == 2:
-                lines.append(f"{label}：{span[0]} ~ {span[1]}")
+            if (
+                isinstance(span, Sequence)
+                and not isinstance(span, str)
+                and len(span) == 2
+            ):
+                lines.append(f"{label }：{span [0 ]} ~ {span [1 ]}")
     weapon = fields.get("武器")
     if isinstance(weapon, Mapping):
-        lines.append(
-            f"武器：{weapon.get('名称')}（攻击 {weapon.get('攻击')}）"
-        )
+        lines.append(f"武器：{weapon .get ('名称')}（攻击 {weapon .get ('攻击')}）")
     build_id = str(fields.get("构筑") or "").strip()
     build_detail = source.related.get(build_id)
     build = getattr(build_detail, "fields", None)
     if isinstance(build, Mapping):
-        lines.append(f"构筑：{getattr(build_detail, 'name', '')}")
+        lines.append(f"构筑：{getattr (build_detail ,'name','')}")
         for category in ("功法", "真意"):
             values = build.get(category)
             if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
@@ -498,13 +505,15 @@ def _enemy_lines(source: SectionInput) -> tuple[str, ...]:
             names = [_related_name(value, source.related) for value in values]
             names = [name for name in names if name]
             if names:
-                lines.append(f"{category}（{len(names)}）：" + "、".join(names))
+                lines.append(f"{category }（{len (names )}）：" + "、".join(names))
         suggested = _related_name(build.get("建议种族"), source.related)
         if suggested:
-            lines.append(f"建议种族：{suggested}")
+            lines.append(f"建议种族：{suggested }")
     return tuple(lines) if lines else None
 
-#: 领域 → 自己的详情行构造。返回 `None` 表示不接管，交给 `_generic_lines` 兜底。
+    #: 领域 → 自己的详情行构造。返回 `None` 表示不接管，交给 `_generic_lines` 兜底。
+
+
 _SECTION_LINES = {
     "道侣": _daolv_lines,
     "先天灵宝": _innate_treasure_lines,
@@ -520,6 +529,8 @@ _SECTION_LINES = {
     "构筑": _build_lines,
     "血脉": _bloodline_lines,
 }
+
+
 def _previous_realm_name(target: object, related: Mapping[str, object]) -> str:
     """找出「下一境界」指向目标的那个境界名——境界链单向，只能反查。"""
 
@@ -546,26 +557,26 @@ def _item_effect_lines(
         "突破补正": "补正人物或当前同行道侣的突破所得",
         "护持道契": "在铜雀台夺元时护持道契",
         "转变性别": "改变人物性别",
-    "转变种族": "改变人物种族",
-    "重铸灵根": "重掷五行根性",
+        "转变种族": "改变人物种族",
+        "重铸灵根": "重掷五行根性",
     }.get(kind, kind)
-    lines = [f"用途：{purpose}"]
+    lines = [f"用途：{purpose }"]
     if "恢复百分比" in effect:
-        lines.append(f"恢复：{effect['恢复百分比']}%")
+        lines.append(f"恢复：{effect ['恢复百分比']}%")
     target_realm = _related_name(effect.get("目标境界"), related)
     if target_realm:
         # 境界链单向，来源要反查：谁写了「下一境界」指到目标，谁就是这一段。
         source_realm = _previous_realm_name(effect.get("目标境界"), related)
         if source_realm:
-            lines.append(f"境界突破：{source_realm} → {target_realm}")
+            lines.append(f"境界突破：{source_realm } → {target_realm }")
         else:
-            lines.append(f"可突破至：{target_realm}")
+            lines.append(f"可突破至：{target_realm }")
     permanent = effect.get("永久属性")
     if isinstance(permanent, Mapping) and permanent:
         lines.append(
             "永久增益："
             + "、".join(
-                f"{key}{_signed('增加' if _number(value) >= 0 else '减少', _display_number(abs(_number(value))))}"
+                f"{key }{_signed ('增加'if _number (value )>=0 else '减少',_display_number (abs (_number (value ))))}"
                 for key, value in permanent.items()
             )
         )
@@ -576,10 +587,10 @@ def _item_effect_lines(
         changes = ""
         if isinstance(attributes, Mapping) and attributes:
             changes = "：" + "、".join(
-                f"{key}{_signed('增加' if _number(value) >= 0 else '减少', _display_number(abs(_number(value))))}"
+                f"{key }{_signed ('增加'if _number (value )>=0 else '减少',_display_number (abs (_number (value ))))}"
                 for key, value in attributes.items()
             )
-        lines.append(f"战前生效：获得“{state_name}”{changes}，持续整场战斗")
+        lines.append(f"战前生效：获得“{state_name }”{changes }，持续整场战斗")
     handled = {"类型", "恢复百分比", "目标境界", "永久属性", "战前状态", "监听"}
     labels = {
         "目标角色": "适用对象",
@@ -594,5 +605,5 @@ def _item_effect_lines(
     for key, value in effect.items():
         if key in handled:
             continue
-        lines.append(f"{labels.get(str(key), str(key))}：{_plain_value(value)}")
+        lines.append(f"{labels .get (str (key ),str (key ))}：{_plain_value (value )}")
     return tuple(lines)

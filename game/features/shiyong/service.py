@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import replace
 
-from game.core.data import JsonDataError, JsonDataService, mapping, sequence
+from game.core.data import JsonDataError, JsonDataService, require_mapping, sequence
 from game.core.item_catalog import ItemCatalogError, ItemCatalogService
 from game.core.location import LocationService
 
@@ -59,7 +59,7 @@ class UseGatewayFeature:
             raise RuntimeError("物品查询微服务必须先于使用网关启动")
         raw = self._data.dataset("使用规则")
         document = self._one_document(raw)
-        text = mapping(document.get("文本"), "使用规则.文本")
+        text = require_mapping(document.get("文本"), "使用规则.文本")
         self._text = {
             "错误标题": str(text.get("错误标题") or "").strip(),
             "错误状态": str(text.get("错误状态") or "").strip(),
@@ -72,7 +72,7 @@ class UseGatewayFeature:
         rows = sequence(document.get("使用方式"), "使用规则.使用方式")
         profiles: dict[str, dict[str, UseProfile]] = {}
         for row in rows:
-            value = mapping(row, "使用规则.使用方式[]")
+            value = require_mapping(row, "使用规则.使用方式[]")
             prefix = str(value.get("前缀") or "").strip()
             mode = str(value.get("方式") or "").strip()
             effect = str(value.get("效果") or "").strip()
@@ -407,9 +407,9 @@ class UseGatewayFeature:
     @staticmethod
     def _one_document(raw: Mapping[str, object]) -> Mapping[str, object]:
         if "使用" in raw:
-            return mapping(raw["使用"], "使用规则")
+            return require_mapping(raw["使用"], "使用规则")
         if len(raw) == 1:
-            return mapping(next(iter(raw.values())), "使用规则")
+            return require_mapping(next(iter(raw.values())), "使用规则")
         raise JsonDataError("使用规则数据集必须有且只有一个文件")
 
     def _require_initialized(self) -> None:

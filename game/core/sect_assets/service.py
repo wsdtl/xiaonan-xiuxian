@@ -36,10 +36,10 @@ from game.core.character import (
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
+    require_mapping,
     positive_int,
-    positive_int as _rule_positive_int,
-    nonempty_text as _rule_text,
+    positive_int,
+    nonempty_text,
 )
 from game.core.innate_treasure import (
     InnateTreasureActivation,
@@ -89,24 +89,24 @@ class SectAssetService:
             raise RuntimeError("宗门公共资产核心已经初始化")
         if not self._innate_treasure.status().initialized:
             raise RuntimeError("先天灵宝核心必须先于宗门公共资产核心启动")
-        wanzhen = _mapping(
+        wanzhen = require_mapping(
             self._data.dataset("万珍殿存储规则").get("万珍殿"), "宗门/万珍殿.json"
         )
         self._products = _texts(wanzhen.get("成品类别"), "万珍殿.成品类别")
         if self._products != ("丹药", "器律", "阵法"):
             raise JsonDataError("万珍殿成品类别与正式资产分类不一致")
-        sect_rule = _mapping(
+        sect_rule = require_mapping(
             self._data.dataset("宗门创造规则").get("宗门"), "宗门事务/宗门.json"
         )
-        contribution = _mapping(sect_rule.get("贡献"), "宗门.贡献")
-        sources = _mapping(contribution.get("来源"), "宗门.贡献.来源")
-        craft = _mapping(sources.get("炼制"), "宗门.贡献.来源.炼制")
-        self._contribution_price_field = _rule_text(
+        contribution = require_mapping(sect_rule.get("贡献"), "宗门.贡献")
+        sources = require_mapping(contribution.get("来源"), "宗门.贡献.来源")
+        craft = require_mapping(sources.get("炼制"), "宗门.贡献.来源.炼制")
+        self._contribution_price_field = nonempty_text(
             craft.get("计价字段"), "宗门.贡献.来源.炼制.计价字段"
         )
         if craft.get("使用品级价格系数") is not True:
             raise JsonDataError("炼制贡献必须使用品级价格系数")
-        self._contribution_divisor = _rule_positive_int(
+        self._contribution_divisor = positive_int(
             craft.get("贡献除数"), "宗门.贡献.来源.炼制.贡献除数"
         )
         if craft.get("取整") != "向下取整":
@@ -223,8 +223,8 @@ class SectAssetService:
         record = await self._database.get_shared_entity(WANZHEN_TYPE, actor.sect_id)
         if record is None:
             raise SectAssetError("万珍殿中没有可发放物资")
-        value = dict(_mapping(record.value, "万珍殿"))
-        entries = dict(_mapping(value.get("条目", {}), "万珍殿.条目"))
+        value = dict(require_mapping(record.value, "万珍殿"))
+        entries = dict(require_mapping(value.get("条目", {}), "万珍殿.条目"))
         raw = entries.get(entry_key)
         if not isinstance(raw, Mapping):
             raise SectAssetError("万珍殿中没有该条目")
@@ -376,15 +376,15 @@ class SectAssetService:
         """规划消耗万珍殿中的一座阵法，供正式宗门玩法并入自身事务。"""
 
         self._require_initialized()
-        normalized_sect_id = _rule_text(sect_id, "宗门编号")
-        normalized_key = _rule_text(entry_key, "万珍殿阵法条目")
+        normalized_sect_id = nonempty_text(sect_id, "宗门编号")
+        normalized_key = nonempty_text(entry_key, "万珍殿阵法条目")
         record = await self._database.get_shared_entity(
             WANZHEN_TYPE, normalized_sect_id
         )
         if record is None:
             raise SectAssetError("万珍殿中没有可用阵法")
-        value = dict(_mapping(record.value, "万珍殿"))
-        entries = dict(_mapping(value.get("条目", {}), "万珍殿.条目"))
+        value = dict(require_mapping(record.value, "万珍殿"))
+        entries = dict(require_mapping(value.get("条目", {}), "万珍殿.条目"))
         raw = entries.get(normalized_key)
         if raw is None:
             raise SectAssetError("万珍殿中没有这座阵法")
@@ -396,7 +396,7 @@ class SectAssetService:
         if entry.quantity == 1:
             entries.pop(normalized_key)
         else:
-            updated = dict(_mapping(raw, "万珍殿.阵法条目"))
+            updated = dict(require_mapping(raw, "万珍殿.阵法条目"))
             updated["数量"] = entry.quantity - 1
             entries[normalized_key] = updated
         value["条目"] = entries
@@ -413,7 +413,8 @@ class SectAssetService:
     async def has_assets(self, sect_id: str) -> bool:
         record = await self._database.get_shared_entity(WANZHEN_TYPE, sect_id)
         return bool(
-            record is not None and _mapping(record.value, WANZHEN_TYPE).get("条目")
+            record is not None
+            and require_mapping(record.value, WANZHEN_TYPE).get("条目")
         )
 
     async def _product_take(
@@ -546,7 +547,7 @@ class SectAssetService:
                 "条目": {},
             }
         )
-        entries = dict(_mapping(value.get("条目", {}), f"{name }.条目"))
+        entries = dict(require_mapping(value.get("条目", {}), f"{name }.条目"))
         grade = self._asset.grade(grade_id) if grade_id else None
         # 阵法里「圣品」与「带先天灵宝的固定品」都是独立实例：一份实例一个条目，
         # 不能按品级并成一条——否则两座不同灵宝的阵法会互相盖住，发放回去也就丢了加成。
@@ -615,8 +616,8 @@ class SectAssetService:
         record = await self._database.get_shared_entity(WANZHEN_TYPE, sect_id)
         if record is None:
             return SectAssetVault(sect_id, name, 0, ())
-        value = _mapping(record.value, name)
-        entries = _mapping(value.get("条目", {}), f"{name }.条目")
+        value = require_mapping(record.value, name)
+        entries = require_mapping(value.get("条目", {}), f"{name }.条目")
         return SectAssetVault(
             sect_id,
             name,
@@ -635,12 +636,14 @@ class SectAssetService:
         )
 
     def _entry(self, key: str, raw: object) -> SectAssetEntry:
-        value = _mapping(raw, f"宗门资产.{key }")
+        value = require_mapping(raw, f"宗门资产.{key }")
         grade_id = str(value.get("品级") or "")
         grade_name = self._asset.grade(grade_id).name if grade_id else ""
         materials = tuple(
             (name, int(amount))
-            for name, amount in _mapping(value.get("实际投入", {}), "实际投入").items()
+            for name, amount in require_mapping(
+                value.get("实际投入", {}), "实际投入"
+            ).items()
         )
         return SectAssetEntry(
             key,
@@ -654,7 +657,7 @@ class SectAssetService:
             str(value.get("灵宝编号") or ""),
             tuple(
                 (str(field), str(raw))
-                for field, raw in _mapping(
+                for field, raw in require_mapping(
                     value.get("灵宝效果", {}), "灵宝效果"
                 ).items()
             ),

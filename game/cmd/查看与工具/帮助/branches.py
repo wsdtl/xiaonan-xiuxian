@@ -1,4 +1,5 @@
 """「一键多分支」的隐藏入口：只把消息交给纯解析器。"""
+
 from __future__ import annotations
 
 from typing import Any

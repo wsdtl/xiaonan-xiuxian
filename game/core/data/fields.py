@@ -25,14 +25,13 @@ from types import MappingProxyType
 from .contracts import JsonDataError
 
 
-
 def positive_int(
     value: object, label: str, error: type[Exception] = JsonDataError
 ) -> int:
     """取正整数。`bool` 是 `int` 的子类，必须显式排除。"""
 
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise error(f"{label}必须是正整数")
+        raise error(f"{label }必须是正整数")
     return value
 
 
@@ -42,17 +41,17 @@ def nonnegative_int(
     """取非负整数。同样要排除 `bool`。"""
 
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise error(f"{label}必须是非负整数")
+        raise error(f"{label }必须是非负整数")
     return value
 
 
-def mapping(
+def require_mapping(
     value: object, label: str, error: type[Exception] = JsonDataError
 ) -> Mapping[str, Any]:
     """取对象。"""
 
     if not isinstance(value, Mapping):
-        raise error(f"{label}必须是对象")
+        raise error(f"{label }必须是对象")
     return value
 
 
@@ -63,7 +62,7 @@ def nonempty_text(
 
     result = str(value or "").strip()
     if not result:
-        raise error(f"{label}不能为空")
+        raise error(f"{label }不能为空")
     return result
 
 
@@ -73,7 +72,7 @@ def strict_text(
     """取非空文本，但本来就要求是 `str`：不代做类型转换。"""
 
     if not isinstance(value, str) or not value.strip():
-        raise error(f"{label}必须是非空文本")
+        raise error(f"{label }必须是非空文本")
     return value.strip()
 
 
@@ -81,7 +80,7 @@ def boolean(value: object, label: str, error: type[Exception] = JsonDataError) -
     """取布尔值。`1` / `0` 不是布尔，不代转。"""
 
     if not isinstance(value, bool):
-        raise error(f"{label}必须是布尔值")
+        raise error(f"{label }必须是布尔值")
     return value
 
 
@@ -89,7 +88,7 @@ def number(value: object, label: str, error: type[Exception] = JsonDataError) ->
     """取数值（`int` 或 `float`），返回 `float`。`bool` 是 `int` 的子类，要排除。"""
 
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise error(f"{label}必须是数值")
+        raise error(f"{label }必须是数值")
     return float(value)
 
 
@@ -103,25 +102,25 @@ def sequence(
     """取数组，返回 `tuple`。字符串与字节串不算数组。"""
 
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise error(f"{label}必须是数组")
+        raise error(f"{label }必须是数组")
     result = tuple(value)
     if not result and not allow_empty:
-        raise error(f"{label}不能为空")
+        raise error(f"{label }不能为空")
     return result
-
-
 
 
 def speech(value: object, label: str) -> Mapping[str, str]:
     """取五段讲稿：总览／审材／齐备／不足／完成，键集必须刚好齐、值必须是非空文本。"""
 
     if not isinstance(value, Mapping):
-        raise JsonDataError(f"{label}必须是对象")
+        raise JsonDataError(f"{label }必须是对象")
     expected = {"总览", "审材", "齐备", "不足", "完成"}
     if set(value) != expected:
         sep = chr(39) + chr(12289) + chr(39)
-        raise JsonDataError(f"{label}必须完整包含：{sep.join(sorted(expected))}")
-    return MappingProxyType({key: nonempty_text(value[key], f"{label}.{key}") for key in expected})
+        raise JsonDataError(f"{label }必须完整包含：{sep .join (sorted (expected ))}")
+    return MappingProxyType(
+        {key: nonempty_text(value[key], f"{label }.{key }") for key in expected}
+    )
 
 
 def bounded_number(
@@ -130,7 +129,7 @@ def bounded_number(
     """取一个夹在 [0, maximum] 里的数值；整数就回整数，否则保留三位小数。"""
 
     raw = number(value, label, error)
-    upper = number(maximum, f"{label}上限", error)
+    upper = number(maximum, f"{label }上限", error)
     bounded = min(max(0.0, float(raw)), max(0.0, float(upper)))
     return int(bounded) if bounded.is_integer() else round(bounded, 3)
 

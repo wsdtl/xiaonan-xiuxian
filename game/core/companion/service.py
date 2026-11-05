@@ -22,12 +22,12 @@ from game.core.data import (
     ContractSet,
     JsonDataError,
     JsonDataService,
-    mapping,
-    mapping as _mapping,
+    require_mapping,
+    require_mapping,
     nonnegative_int,
-    nonnegative_int as _nonnegative_int,
+    nonnegative_int,
     positive_int,
-    positive_int as _positive_int,
+    positive_int,
     nonempty_text,
     bounded_number,
     sequence,
@@ -78,7 +78,7 @@ from .contracts import (
     InvitedCompanion,
     LocalCultivator,
 )
-from game.core.data import boolean, boolean as _bool, strict_text as _text
+from game.core.data import boolean, boolean, strict_text
 
 RELATION_STATE = "companion_relation"
 ACTIVE_STATE = "companion_active"
@@ -131,20 +131,20 @@ class CompanionService:
             raise RuntimeError("炼器核心必须先于道侣核心启动")
         if not self._bloodline.status().initialized:
             raise RuntimeError("血脉核心必须先于道侣核心启动")
-        self._five_element_rules = _mapping(
+        self._five_element_rules = require_mapping(
             self._data.dataset("战斗规则").get("五行"), "战斗/规则/五行.json"
         )
         self._rules = self._load_rules()
         self._coverable = frozenset(
             str(value)
             for value in (
-                _mapping(
+                require_mapping(
                     self._data.dataset("角色规则").get("人物"), "角色规则.人物"
                 ).get("属性覆盖白名单")
                 or ()
             )
         )
-        self._attribute_definitions = _mapping(
+        self._attribute_definitions = require_mapping(
             self._data.dataset("战斗字段定义").get("属性"), "战斗定义.属性"
         )
         if self._rules.active_limit != 1:
@@ -153,7 +153,7 @@ class CompanionService:
             raise JsonDataError("当前回礼契约要求每名道侣终身次数为1")
         realms = self._realms()
         grade_ids = frozenset(
-            _text(value.get("编号"), "品级.编号")
+            strict_text(value.get("编号"), "品级.编号")
             for value in _sequence(
                 self._data.dataset("基础定义").get("品级"), "基础/定义/品级.json"
             )
@@ -531,13 +531,13 @@ class CompanionService:
         attributes.setdefault("血气上限", attributes.get("气血上限", 1))
         resources = dict(instance.resources)
         weapon = self._data.entity("武器", definition.weapon_id)
-        coefficients = _mapping(weapon.get("攻魂系数"), "道侣武器.攻魂系数")
+        coefficients = require_mapping(weapon.get("攻魂系数"), "道侣武器.攻魂系数")
         race = self._races.get(definition.race, {})
-        affinity = _mapping(race.get("武器适配") or {}, "道侣种族.武器适配")
+        affinity = require_mapping(race.get("武器适配") or {}, "道侣种族.武器适配")
         affinity_value = float(affinity.get(definition.weapon_id, 1.0))
         attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
         soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
-        for name, value in _mapping(
+        for name, value in require_mapping(
             weapon.get("六项非基础"), "道侣武器.六项非基础"
         ).items():
             attributes[str(name)] = (
@@ -812,8 +812,8 @@ class CompanionService:
         current = await self.active_instance(game_user_id)
         before = current.instance
         law = self._data.entity("器律", str(law_id or "").strip())
-        law_name = _text(law.get("名称"), "器律.名称")
-        law_stage = _text(law.get("器阶"), "器律.器阶")
+        law_name = strict_text(law.get("名称"), "器律.名称")
+        law_stage = strict_text(law.get("器阶"), "器律.器阶")
         open_slots = self._forging.stage_by_name(before.weapon_stage).open_law_slots
         if slot > open_slots:
             raise CompanionCultivationError(f"当前道侣武器只开放{open_slots }个器律孔")
@@ -822,7 +822,7 @@ class CompanionService:
         laws = list(before.weapon_laws)
         laws.extend([None] * (slot - len(laws)))
         replaced = laws[slot - 1]
-        normalized_law_id = _text(law.get("编号") or law_id, "器律.编号")
+        normalized_law_id = strict_text(law.get("编号") or law_id, "器律.编号")
         laws[slot - 1] = normalized_law_id
         after = CompanionInstance(
             before.companion_id,
@@ -1078,7 +1078,7 @@ class CompanionService:
 
         current = await self.active_instance(game_user_id)
         before = current.instance
-        expected_id = _text(companion_id, "闭关道侣编号")
+        expected_id = strict_text(companion_id, "闭关道侣编号")
         if before.companion_id != expected_id:
             raise CompanionCultivationError("同行道侣已经发生变化")
         gained = _request_nonnegative_int(experience, "闭关道侣经验")
@@ -1218,7 +1218,7 @@ class CompanionService:
         if record.get("补正来源丹药"):
             raise CompanionCultivationError("当前突破节点已经补正")
         _, original_permanent = self._breakthrough_medicine(
-            _text(record.get("突破丹"), "突破记录.突破丹"), before.realm_id
+            strict_text(record.get("突破丹"), "突破记录.突破丹"), before.realm_id
         )
         if original_permanent:
             raise CompanionCultivationError("只有纯突破节点可以补正")
@@ -1311,13 +1311,13 @@ class CompanionService:
         medicine = self._data.entity("丹药", normalized)
         if self._data.entity_record("丹药", normalized).number_category != "丹药":
             raise CompanionCultivationError("只能使用突破丹突破境界")
-        effect = _mapping(medicine.get("使用效果"), "突破丹.使用效果")
+        effect = require_mapping(medicine.get("使用效果"), "突破丹.使用效果")
         if (
             effect.get("类型") != "境界突破"
             or effect.get("目标境界") != target_realm_id
         ):
             raise CompanionCultivationError("该突破丹不对应道侣的下一境界")
-        permanent = _mapping(effect.get("永久属性", {}), "突破丹.永久属性")
+        permanent = require_mapping(effect.get("永久属性", {}), "突破丹.永久属性")
         return medicine, {
             str(name): _number(raw, f"突破丹.永久属性.{name }")
             for name, raw in permanent.items()
@@ -1533,24 +1533,26 @@ class CompanionService:
         definition: CompanionDefinition,
     ) -> dict[str, int | float]:
         attributes = {
-            name: _number(_mapping(raw, f"属性.{name }").get("默认值"), name)
+            name: _number(require_mapping(raw, f"属性.{name }").get("默认值"), name)
             for name, raw in self._attribute_definitions.items()
         }
-        role = _mapping(
+        role = require_mapping(
             self._data.dataset("角色规则").get("人物"), "角色/规则/主体/人物.json"
         )
-        attributes.update(_mapping(role.get("基础属性"), "人物.基础属性"))
+        attributes.update(require_mapping(role.get("基础属性"), "人物.基础属性"))
         attributes.update(dict(definition.attribute_overrides))
         return attributes
 
     def _load_rules(self) -> CompanionRules:
-        value = _mapping(
+        value = require_mapping(
             self._data.dataset("角色规则").get("道侣"),
             "角色/规则/主体/道侣.json",
         )
-        invitation = _mapping(value.get("邀约"), "道侣.邀约")
-        gift_rules = _mapping(value.get("赠礼喜好"), "道侣.赠礼喜好")
-        acceptable_rule = _mapping(gift_rules.get("合意推导"), "道侣.赠礼喜好.合意推导")
+        invitation = require_mapping(value.get("邀约"), "道侣.邀约")
+        gift_rules = require_mapping(value.get("赠礼喜好"), "道侣.赠礼喜好")
+        acceptable_rule = require_mapping(
+            gift_rules.get("合意推导"), "道侣.赠礼喜好.合意推导"
+        )
         if acceptable_rule != {
             "来源": "道侣.所在地地形",
             "条件": "与所在地地形相同",
@@ -1558,49 +1560,49 @@ class CompanionService:
             raise JsonDataError("道侣合意灵植必须按所在地地形推导")
         if gift_rules.get("拒绝倍率") != 0:
             raise JsonDataError("道侣拒绝赠礼倍率必须为0")
-        reward = _mapping(value.get("圆满回礼"), "道侣.圆满回礼")
-        slots_value = _mapping(value.get("修行槽位"), "道侣.修行槽位")
-        medicine_rules = _mapping(
+        reward = require_mapping(value.get("圆满回礼"), "道侣.圆满回礼")
+        slots_value = require_mapping(value.get("修行槽位"), "道侣.修行槽位")
+        medicine_rules = require_mapping(
             self._data.dataset("服丹规则").get("服丹"), "玩法/服丹/规则/服丹.json"
         )
-        medicine_auto = _mapping(medicine_rules.get("自动用药"), "服丹.自动用药")
+        medicine_auto = require_mapping(medicine_rules.get("自动用药"), "服丹.自动用药")
         return CompanionRules(
             _positive_affection(value.get("赠礼每件好感"), "道侣.赠礼每件好感"),
             _positive_affection(gift_rules.get("偏爱倍率"), "道侣.赠礼喜好.偏爱倍率"),
             _positive_affection(gift_rules.get("合意倍率"), "道侣.赠礼喜好.合意倍率"),
-            _positive_int(value.get("同行上限"), "道侣.同行上限"),
+            positive_int(value.get("同行上限"), "道侣.同行上限"),
             _positive_affection(invitation.get("好感要求"), "道侣.邀约.好感要求"),
-            _text(
+            strict_text(
                 invitation.get("首次邀约性别关系"),
                 "道侣.邀约.首次邀约性别关系",
             ),
-            _bool(
+            boolean(
                 invitation.get("再次邀约检查性别"),
                 "道侣.邀约.再次邀约检查性别",
             ),
             _positive_affection(reward.get("触发好感"), "道侣.圆满回礼.触发好感"),
-            _positive_int(
+            positive_int(
                 reward.get("每名道侣终身次数"),
                 "道侣.圆满回礼.每名道侣终身次数",
             ),
             MappingProxyType(
                 {
-                    category: _positive_int(
+                    category: positive_int(
                         slots_value.get(category), f"道侣.修行槽位.{category }"
                     )
                     for category in ("功法", "真意")
                 }
             ),
-            _bool(medicine_auto.get("默认开启"), "服丹.自动用药.默认开启"),
+            boolean(medicine_auto.get("默认开启"), "服丹.自动用药.默认开启"),
         )
 
     def _realms(self) -> tuple[tuple[str, str, int, int], ...]:
         return tuple(
             (
                 realm_id,
-                _text(value.get("名称"), f"境界 {realm_id }.名称"),
-                _positive_int(value.get("等级下限"), f"境界 {realm_id }.等级下限"),
-                _positive_int(value.get("等级上限"), f"境界 {realm_id }.等级上限"),
+                strict_text(value.get("名称"), f"境界 {realm_id }.名称"),
+                positive_int(value.get("等级下限"), f"境界 {realm_id }.等级下限"),
+                positive_int(value.get("等级上限"), f"境界 {realm_id }.等级上限"),
             )
             for realm_id, value in self._data.entities("境界").items()
         )
@@ -1613,8 +1615,10 @@ class CompanionService:
         grade_ids: frozenset[str],
     ) -> CompanionDefinition:
         record = self._data.entity_record("道侣", companion_id)
-        location_name = _text(record.directory_owner, f"道侣 {companion_id }.归属地点")
-        level = _positive_int(value.get("等级"), f"道侣 {companion_id }.等级")
+        location_name = strict_text(
+            record.directory_owner, f"道侣 {companion_id }.归属地点"
+        )
+        level = positive_int(value.get("等级"), f"道侣 {companion_id }.等级")
         matches = tuple(
             (realm_id, realm_name)
             for realm_id, realm_name, minimum, maximum in realms
@@ -1622,9 +1626,9 @@ class CompanionService:
         )
         if len(matches) != 1:
             raise JsonDataError(f"道侣 {companion_id } 的等级无法唯一归属境界")
-        join = _mapping(value.get("结交"), f"道侣 {companion_id }.结交")
+        join = require_mapping(value.get("结交"), f"道侣 {companion_id }.结交")
         favorite_pools = tuple(
-            _text(raw, f"道侣 {companion_id }.结交.灵植池")
+            strict_text(raw, f"道侣 {companion_id }.结交.灵植池")
             for raw in _sequence(join.get("灵植池"), "道侣.结交.灵植池")
         )
         favorite_items = frozenset(self._data.pool_members(favorite_pools, "基础物品"))
@@ -1651,11 +1655,11 @@ class CompanionService:
             if acceptable_pools
             else frozenset()
         ) - favorite_items
-        reward_value = _mapping(join.get("圆满回礼"), "道侣.结交.圆满回礼")
+        reward_value = require_mapping(join.get("圆满回礼"), "道侣.结交.圆满回礼")
         reward = CompanionReward(
-            _text(reward_value.get("编号"), "圆满回礼.编号"),
-            _text(reward_value.get("品级"), "圆满回礼.品级"),
-            _positive_int(reward_value.get("数量"), "圆满回礼.数量"),
+            strict_text(reward_value.get("编号"), "圆满回礼.编号"),
+            strict_text(reward_value.get("品级"), "圆满回礼.品级"),
+            positive_int(reward_value.get("数量"), "圆满回礼.数量"),
         )
         try:
             self._data.entity("基础物品", reward.item_id)
@@ -1664,8 +1668,8 @@ class CompanionService:
         if reward.grade_id not in grade_ids:
             raise JsonDataError(f"道侣 {companion_id } 使用未知回礼品级")
         attributes: dict[str, object] = {}
-        build_id = _text(value.get("构筑"), f"道侣 {companion_id }.构筑")
-        template = _mapping(
+        build_id = strict_text(value.get("构筑"), f"道侣 {companion_id }.构筑")
+        template = require_mapping(
             self._data.entity("构筑", build_id),
             f"道侣 {companion_id }.构筑",
         )
@@ -1673,9 +1677,9 @@ class CompanionService:
         if slot_value is None:
             slots = self._rules.cultivation_slots
         else:
-            slot_map = _mapping(slot_value, f"道侣 {companion_id }.修行槽位")
+            slot_map = require_mapping(slot_value, f"道侣 {companion_id }.修行槽位")
             slots = {
-                category: _positive_int(
+                category: positive_int(
                     slot_map.get(category),
                     f"道侣 {companion_id }.修行槽位.{category }",
                 )
@@ -1684,7 +1688,7 @@ class CompanionService:
         fixed_build: dict[str, tuple[str, ...]] = {}
         for category in ("功法", "真意"):
             ids = tuple(
-                _text(item, f"构筑 {build_id }.{category }[]")
+                strict_text(item, f"构筑 {build_id }.{category }[]")
                 for item in _sequence(
                     template.get(category),
                     f"构筑 {build_id }.{category }",
@@ -1702,9 +1706,9 @@ class CompanionService:
                 )
             fixed_build[category] = ids
         fixed_build = MappingProxyType(fixed_build)
-        weapon = _mapping(value.get("武器"), f"道侣 {companion_id }.武器")
+        weapon = require_mapping(value.get("武器"), f"道侣 {companion_id }.武器")
         weapon_laws = tuple(
-            _text(raw, f"道侣 {companion_id }.武器.器律[]")
+            strict_text(raw, f"道侣 {companion_id }.武器.器律[]")
             for raw in _sequence(
                 weapon.get("器律"),
                 f"道侣 {companion_id }.武器.器律",
@@ -1716,10 +1720,10 @@ class CompanionService:
         realm_id, realm_name = matches[0]
         return CompanionDefinition(
             companion_id,
-            _text(value.get("名称"), f"道侣 {companion_id }.名称"),
-            _text(value.get("性别"), f"道侣 {companion_id }.性别"),
-            _text(value.get("种族"), f"道侣 {companion_id }.种族"),
-            _text(value.get("说明"), f"道侣 {companion_id }.说明"),
+            strict_text(value.get("名称"), f"道侣 {companion_id }.名称"),
+            strict_text(value.get("性别"), f"道侣 {companion_id }.性别"),
+            strict_text(value.get("种族"), f"道侣 {companion_id }.种族"),
+            strict_text(value.get("说明"), f"道侣 {companion_id }.说明"),
             location_name,
             realm_id,
             realm_name,
@@ -1731,23 +1735,23 @@ class CompanionService:
             reward,
             CompanionDialogue(
                 _text_sequence(join.get("日常话语"), "道侣.结交.日常话语"),
-                _text(join.get("喜好话语"), "道侣.结交.喜好话语"),
+                strict_text(join.get("喜好话语"), "道侣.结交.喜好话语"),
                 _text_sequence(join.get("收礼话语"), "道侣.结交.收礼话语"),
                 _text_sequence(join.get("婉拒话语"), "道侣.结交.婉拒话语"),
-                _text(join.get("圆满话语"), "道侣.结交.圆满话语"),
-                _text(join.get("邀约话语"), "道侣.结交.邀约话语"),
-                _text(join.get("暂别话语"), "道侣.结交.暂别话语"),
+                strict_text(join.get("圆满话语"), "道侣.结交.圆满话语"),
+                strict_text(join.get("邀约话语"), "道侣.结交.邀约话语"),
+                strict_text(join.get("暂别话语"), "道侣.结交.暂别话语"),
             ),
             fixed_build,
             MappingProxyType({}),
-            _text(weapon.get("名称"), f"道侣 {companion_id }.武器.名称"),
-            _positive_int(weapon.get("等级"), f"道侣 {companion_id }.武器.等级"),
+            strict_text(weapon.get("名称"), f"道侣 {companion_id }.武器.名称"),
+            positive_int(weapon.get("等级"), f"道侣 {companion_id }.武器.等级"),
             self._forging.stage_by_name(
-                _text(weapon.get("器阶"), f"道侣 {companion_id }.武器.器阶")
+                strict_text(weapon.get("器阶"), f"道侣 {companion_id }.武器.器阶")
             ).name,
-            _nonnegative_int(weapon.get("经验"), f"道侣 {companion_id }.武器.经验"),
+            nonnegative_int(weapon.get("经验"), f"道侣 {companion_id }.武器.经验"),
             weapon_laws,
-            _text(weapon.get("编号"), f"道侣 {companion_id }.武器.编号"),
+            strict_text(weapon.get("编号"), f"道侣 {companion_id }.武器.编号"),
         )
 
     def race_of(self, companion_id: str) -> str:
@@ -1948,7 +1952,7 @@ def _state_affection(value: object, label: str) -> Decimal:
 
 
 def _state_mapping(value: object, label: str) -> Mapping[str, object]:
-    return mapping(value, label, error=CompanionStateError)
+    return require_mapping(value, label, error=CompanionStateError)
 
 
 def _state_five_elements(value: object) -> dict[str, float]:
@@ -1985,7 +1989,7 @@ def _state_sequence(
 
 
 def _text_sequence(value: object, label: str) -> tuple[str, ...]:
-    return tuple(_text(raw, f"{label }[]") for raw in _sequence(value, label))
+    return tuple(strict_text(raw, f"{label }[]") for raw in _sequence(value, label))
 
 
 def _state_text(value: object, label: str) -> str:

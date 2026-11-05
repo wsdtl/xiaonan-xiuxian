@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from string import Formatter
 from types import MappingProxyType
 
-from game.core.data import JsonDataError, strict_text as _text
+from game.core.data import JsonDataError, strict_text
 from game.features.presentation import require_mapping
 
 from .contracts import CompanionAction, CompanionCopy
@@ -37,8 +37,10 @@ def load_companion_presentation(
         {
             section: MappingProxyType(
                 {
-                    str(key): _text(raw, f"道侣文本.{section}.{key}")
-                    for key, raw in require_mapping(value, f"道侣文本.{section}").items()
+                    str(key): strict_text(raw, f"道侣文本.{section }.{key }")
+                    for key, raw in require_mapping(
+                        value, f"道侣文本.{section }"
+                    ).items()
                 }
             )
             for section, value in text_value.items()
@@ -60,7 +62,7 @@ def load_companion_presentation(
         raise JsonDataError("道侣展示图标不完整")
     icons = MappingProxyType(
         {
-            str(key): _text(value, f"道侣图标.{key}")
+            str(key): strict_text(value, f"道侣图标.{key }")
             for key, value in icons_value.items()
         }
     )
@@ -87,7 +89,7 @@ def _buttons(value: object) -> tuple[CompanionButton, ...]:
         raise JsonDataError("玩法/道侣/展示/按钮/道侣.json必须是字典列表")
     result: list[CompanionButton] = []
     for index, raw in enumerate(value):
-        row = require_mapping(raw, f"道侣按钮[{index}]")
+        row = require_mapping(raw, f"道侣按钮[{index }]")
         if unknown := set(row) - {
             "页面",
             "条件",
@@ -98,34 +100,45 @@ def _buttons(value: object) -> tuple[CompanionButton, ...]:
             "样式",
         }:
             raise JsonDataError(
-                f"道侣按钮[{index}]存在未知字段：{'、'.join(sorted(unknown))}"
+                f"道侣按钮[{index }]存在未知字段：{'、'.join (sorted (unknown ))}"
             )
-        page = _text(row.get("页面"), f"道侣按钮[{index}].页面")
-        if page not in {"查看", "交谈", "赠礼", "邀约", "暂别", "格式查看", "格式交谈", "格式邀约", "格式暂别", "格式赠予"}:
-            raise JsonDataError(f"道侣按钮[{index}]页面无效：{page}")
+        page = strict_text(row.get("页面"), f"道侣按钮[{index }].页面")
+        if page not in {
+            "查看",
+            "交谈",
+            "赠礼",
+            "邀约",
+            "暂别",
+            "格式查看",
+            "格式交谈",
+            "格式邀约",
+            "格式暂别",
+            "格式赠予",
+        }:
+            raise JsonDataError(f"道侣按钮[{index }]页面无效：{page }")
         condition = str(row.get("条件") or "").strip()
         if condition not in {"", "可邀约", "同行中"}:
-            raise JsonDataError(f"道侣按钮[{index}]条件无效：{condition}")
-        label = _template(row.get("名称"), f"道侣按钮[{index}].名称", set())
+            raise JsonDataError(f"道侣按钮[{index }]条件无效：{condition }")
+        label = _template(row.get("名称"), f"道侣按钮[{index }].名称", set())
         command_fields = (
             set() if page == "暂别" or page.startswith("格式") else {"道侣"}
         )
         command = _template(
             row.get("命令"),
-            f"道侣按钮[{index}].命令",
+            f"道侣按钮[{index }].命令",
             command_fields,
         )
-        behavior = _text(row.get("行为"), f"道侣按钮[{index}].行为")
-        style = _text(row.get("样式"), f"道侣按钮[{index}].样式")
+        behavior = strict_text(row.get("行为"), f"道侣按钮[{index }].行为")
+        style = strict_text(row.get("样式"), f"道侣按钮[{index }].样式")
         if behavior not in {"callback", "send", "fill", "link"}:
-            raise JsonDataError(f"道侣按钮[{index}]行为无效：{behavior}")
+            raise JsonDataError(f"道侣按钮[{index }]行为无效：{behavior }")
         if style not in {"primary", "secondary"}:
-            raise JsonDataError(f"道侣按钮[{index}]样式无效：{style}")
+            raise JsonDataError(f"道侣按钮[{index }]样式无效：{style }")
         result.append(
             CompanionButton(
                 page,
                 condition,
-                _text(row.get("编号"), f"道侣按钮[{index}].编号"),
+                strict_text(row.get("编号"), f"道侣按钮[{index }].编号"),
                 label,
                 command,
                 behavior,
@@ -136,7 +149,7 @@ def _buttons(value: object) -> tuple[CompanionButton, ...]:
 
 
 def _template(value: object, label: str, fields: set[str]) -> str:
-    template = _text(value, label)
+    template = strict_text(value, label)
     found: set[str] = set()
     try:
         for _, field_name, format_spec, conversion in Formatter().parse(template):
@@ -146,9 +159,11 @@ def _template(value: object, label: str, fields: set[str]) -> str:
                 raise ValueError
             found.add(field_name)
     except ValueError as exc:
-        raise JsonDataError(f"{label}包含无效模板") from exc
+        raise JsonDataError(f"{label }包含无效模板") from exc
     if found != fields:
-        raise JsonDataError(f"{label}占位符必须是：{'、'.join(sorted(fields)) or '无'}")
+        raise JsonDataError(
+            f"{label }占位符必须是：{'、'.join (sorted (fields ))or '无'}"
+        )
     return template
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from game.core.data import JsonDataError, JsonDataService, strict_text as _text
+from game.core.data import JsonDataError, JsonDataService, strict_text
 from game.features.presentation import project_buttons, require_mapping
 
 from .contracts import AlchemyAction, AlchemyCopy
@@ -41,8 +41,10 @@ def load_presentation(
         {
             str(section): MappingProxyType(
                 {
-                    str(key): _text(value, f"炼丹文本.{section}.{key}")
-                    for key, value in require_mapping(raw, f"炼丹文本.{section}").items()
+                    str(key): strict_text(value, f"炼丹文本.{section }.{key }")
+                    for key, value in require_mapping(
+                        raw, f"炼丹文本.{section }"
+                    ).items()
                 }
             )
             for section, raw in raw_text.items()
@@ -52,7 +54,7 @@ def load_presentation(
         raise JsonDataError("炼丹文本页面必须完整且不能包含未声明页面")
     for section, fields in _REQUIRED_TEXT.items():
         if set(text[section]) != set(fields):
-            raise JsonDataError(f"炼丹文本字段不完整：{section}")
+            raise JsonDataError(f"炼丹文本字段不完整：{section }")
     buttons = project_buttons(
         data.dataset("炼丹按钮").get("按钮"),
         label="炼丹按钮",
@@ -82,7 +84,7 @@ def actions(
             and (not button["条件"] or button["条件"] in conditions)
         )
     except KeyError as exc:
-        raise RuntimeError(f"炼丹按钮缺少模板变量：{exc.args[0]}") from exc
+        raise RuntimeError(f"炼丹按钮缺少模板变量：{exc .args [0 ]}") from exc
 
 
 def _validate_buttons(buttons: tuple[Mapping[str, str], ...]) -> None:

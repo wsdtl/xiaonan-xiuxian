@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from game.core.data import JsonDataError, JsonDataService, mapping, positive_int
+from game.core.data import JsonDataError, JsonDataService, require_mapping, positive_int
 from game.core.location import LocationService
 from game.core.world import CraftFacility, LocationQuery, WorldService
 
@@ -90,22 +90,24 @@ class CraftCostRules:
     """普通炼制与宗门炼制共用的灵石消耗表。"""
 
     def __init__(self, data: JsonDataService) -> None:
-        raw = mapping(data.dataset("灵石消耗").get("灵石消耗"), "灵石消耗")
-        base = mapping(raw.get("基础"), "灵石消耗.基础")
+        raw = require_mapping(data.dataset("灵石消耗").get("灵石消耗"), "灵石消耗")
+        base = require_mapping(raw.get("基础"), "灵石消耗.基础")
         self._base = {
             kind: positive_int(base.get(kind), f"灵石消耗.基础.{kind }")
             for kind in _CRAFT_KINDS
         }
         self._stage_multiplier = {
             str(key): positive_int(value, f"灵石消耗.器阶倍率.{key }")
-            for key, value in mapping(raw.get("器阶倍率"), "灵石消耗.器阶倍率").items()
+            for key, value in require_mapping(
+                raw.get("器阶倍率"), "灵石消耗.器阶倍率"
+            ).items()
         }
         grade_rows = data.dataset("基础定义").get("品级")
         if not isinstance(grade_rows, Sequence) or isinstance(grade_rows, (str, bytes)):
             raise JsonDataError("品级.json 必须是数组")
         self._grade_multiplier: dict[str, int] = {}
         for index, row in enumerate(grade_rows):
-            item = mapping(row, f"品级[{index }]")
+            item = require_mapping(row, f"品级[{index }]")
             name = str(item.get("名称") or "").strip()
             if not name or name in self._grade_multiplier:
                 raise JsonDataError(f"品级名称重复或为空：{name }")

@@ -18,9 +18,9 @@ from uuid import NAMESPACE_URL, uuid5
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
-    positive_int as _positive_int,
-    boolean as _boolean,
+    require_mapping,
+    positive_int,
+    boolean,
 )
 from game.core.database import (
     DatabaseService,
@@ -80,22 +80,22 @@ class TeamService:
             raise RuntimeError("核心数据库必须先于队伍核心启动")
         if not self._player_state.status().initialized:
             raise RuntimeError("人物状态核心必须先于队伍核心启动")
-        root = _mapping(self._data.dataset("队伍规则").get("队伍"), "队伍.json")
-        capacity = _mapping(root.get("人数"), "队伍.人数")
-        invitation = _mapping(root.get("邀请"), "队伍.邀请")
-        states = _mapping(root.get("玩家状态"), "队伍.玩家状态")
-        roles = _mapping(root.get("身份"), "队伍.身份")
-        public = _mapping(root.get("附近公开"), "队伍.附近公开")
-        self._maximum_players = _positive_int(
+        root = require_mapping(self._data.dataset("队伍规则").get("队伍"), "队伍.json")
+        capacity = require_mapping(root.get("人数"), "队伍.人数")
+        invitation = require_mapping(root.get("邀请"), "队伍.邀请")
+        states = require_mapping(root.get("玩家状态"), "队伍.玩家状态")
+        roles = require_mapping(root.get("身份"), "队伍.身份")
+        public = require_mapping(root.get("附近公开"), "队伍.附近公开")
+        self._maximum_players = positive_int(
             capacity.get("最多玩家"), "队伍.人数.最多玩家"
         )
-        self._invitation_seconds = _positive_int(
+        self._invitation_seconds = positive_int(
             invitation.get("有效秒数"), "队伍.邀请.有效秒数"
         )
-        self._allow_single = _boolean(
+        self._allow_single = boolean(
             capacity.get("允许单人队伍"), "队伍.人数.允许单人队伍"
         )
-        self._disband_single = _boolean(
+        self._disband_single = boolean(
             capacity.get("只剩一人时解散"), "队伍.人数.只剩一人时解散"
         )
         self._ungrouped_state_id = _text(states.get("未组队"))
@@ -104,10 +104,10 @@ class TeamService:
         self._role_field = _text(states.get("身份字段"))
         self._leader_role = _text(roles.get("队长"))
         self._member_role = _text(roles.get("队员"))
-        self._public_grouped = _boolean(
+        self._public_grouped = boolean(
             public.get("显示组队状态"), "队伍.附近公开.显示组队状态"
         )
-        self._public_count = _boolean(
+        self._public_count = boolean(
             public.get("显示玩家人数"), "队伍.附近公开.显示玩家人数"
         )
         if not self._allow_single:

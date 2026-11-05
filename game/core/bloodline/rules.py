@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from game.core.data import JsonDataError, mapping as require_mapping, strict_text as _text
+from game.core.data import JsonDataError, require_mapping, strict_text
 
 #: DNA 的组数（12 位 = 6 组，每组 0~99）。
 GROUPS = 6
@@ -90,11 +90,12 @@ def match_shape(groups: Sequence[int], expression: str) -> bool:
         raise JsonDataError("形态判定写错了：%s" % text) from exc
     return bool(_eval_node(tree, names))
 
+    #: 形态表达式里允许出现的记号：
+    #:   G1..G6      —— 那一组的整组值
+    #:   G11 G12     —— 第 1 组的第 1 个 / 第 2 个数字（即十位 / 个位）
+    #:   最多重复数   —— 六组里重复出现最多的次数
 
-#: 形态表达式里允许出现的记号：
-#:   G1..G6      —— 那一组的整组值
-#:   G11 G12     —— 第 1 组的第 1 个 / 第 2 个数字（即十位 / 个位）
-#:   最多重复数   —— 六组里重复出现最多的次数
+
 def _dna_names(groups: Sequence[int]) -> dict[str, int]:
     names: dict[str, int] = {}
     for index, value in enumerate(groups):
@@ -161,6 +162,7 @@ def _eval_node(node: object, names: Mapping[str, int]) -> object:
         return True
     raise JsonDataError("形态判定里有不允许的写法")
 
+
 def load_bloodline_rules(dataset: Mapping[str, object]) -> BloodlineRules:
     """装载血脉规则：22 条普通 ＋ 10 件天外 ＋ 觉醒档。"""
 
@@ -174,27 +176,43 @@ def load_bloodline_rules(dataset: Mapping[str, object]) -> BloodlineRules:
             conditions: list[tuple[int, int, int]] = []
             if not outer:
                 conds = item.get("条件")
-                if not isinstance(conds, Sequence) or isinstance(conds, (str, bytes)) or not conds:
+                if (
+                    not isinstance(conds, Sequence)
+                    or isinstance(conds, (str, bytes))
+                    or not conds
+                ):
                     raise JsonDataError("%s[%d] 至少要有 1 条条件" % (block, index))
                 for cond in conds:
                     row = require_mapping(cond, "%s[%d].条件" % (block, index))
                     conditions.append(
-                        (int(row.get("组") or 0), int(row.get("下限") or 0), int(row.get("上限") or 0))
+                        (
+                            int(row.get("组") or 0),
+                            int(row.get("下限") or 0),
+                            int(row.get("上限") or 0),
+                        )
                     )
-            shape_name = "" if not outer else _text(item.get("形态"), "%s[%d].形态" % (block, index))
+            shape_name = (
+                ""
+                if not outer
+                else strict_text(item.get("形态"), "%s[%d].形态" % (block, index))
+            )
             judge = ""
             if outer:
-                judge = _text(item.get("判定"), "%s[%d].判定" % (block, index))
+                judge = strict_text(item.get("判定"), "%s[%d].判定" % (block, index))
                 # 装载期就试着解释一次：判定写错了要在这里报，不能带进战斗。
                 match_shape(parse_dna("000000000000"), judge)
             abilities: list[Mapping[str, object]] = []
             for ability in item.get("能力") or ():
-                abilities.append(require_mapping(ability, "%s[%d].能力" % (block, index)))
+                abilities.append(
+                    require_mapping(ability, "%s[%d].能力" % (block, index))
+                )
             rows.append(
                 Bloodline(
-                    code=_text(item.get("编号"), "%s[%d].编号" % (block, index)),
-                    name=_text(item.get("名称"), "%s[%d].名称" % (block, index)),
-                    strength=_text(item.get("强度") or "极强", "%s[%d].强度" % (block, index)),
+                    code=strict_text(item.get("编号"), "%s[%d].编号" % (block, index)),
+                    name=strict_text(item.get("名称"), "%s[%d].名称" % (block, index)),
+                    strength=strict_text(
+                        item.get("强度") or "极强", "%s[%d].强度" % (block, index)
+                    ),
                     awake=bool(item.get("能觉醒")),
                     conditions=tuple(conditions),
                     shape_name=shape_name,
@@ -210,7 +228,7 @@ def load_bloodline_rules(dataset: Mapping[str, object]) -> BloodlineRules:
             (
                 Decimal(str(row.get("下限") or 0)),
                 Decimal(str(row.get("上限") or 100)),
-                Decimal(_text(row.get("倍率"), "觉醒档[%d].倍率" % index)),
+                Decimal(strict_text(row.get("倍率"), "觉醒档[%d].倍率" % index)),
             )
         )
     if not tiers:

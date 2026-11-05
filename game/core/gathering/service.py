@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from game.core.activity_shared import (
-    parse_time as shared_parse_time,
-    participants as shared_participants,
+    parse_time,
+    participants,
 )
 from game.core.asset import AssetService, InventoryAdjustment
 from game.core.character import CharacterService
@@ -21,13 +21,13 @@ from game.core.companion import CompanionService
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping,
-    mapping as _rule_mapping,
+    require_mapping,
+    require_mapping,
     nonempty_text,
-    nonempty_text as _rule_text,
+    nonempty_text,
     nonnegative_int,
     positive_int,
-    positive_int as _rule_positive_int,
+    positive_int,
 )
 from game.core.database import (
     DatabaseService,
@@ -39,7 +39,7 @@ from game.core.database import (
 from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureService,
-    activation_from_payload as shared_payload_activation,
+    activation_from_payload,
     activation_payload,
 )
 from game.core.location import LocationService
@@ -744,13 +744,11 @@ class GatheringService:
 
 
 def _parse_mode(kind: str, value: object) -> _Mode:
-    rules = _rule_mapping(value, f"规则/玩法/{kind }.json")
-    seconds = _rule_positive_int(rules.get("每轮秒数"), f"{kind }.每轮秒数")
-    maximum = _rule_positive_int(rules.get("最多轮数"), f"{kind }.最多轮数")
-    duration = _rule_positive_int(rules.get("持续秒数"), f"{kind }.持续秒数")
-    participants = _rule_positive_int(
-        rules.get("参与用户上限"), f"{kind }.参与用户上限"
-    )
+    rules = require_mapping(value, f"规则/玩法/{kind }.json")
+    seconds = positive_int(rules.get("每轮秒数"), f"{kind }.每轮秒数")
+    maximum = positive_int(rules.get("最多轮数"), f"{kind }.最多轮数")
+    duration = positive_int(rules.get("持续秒数"), f"{kind }.持续秒数")
+    participants = positive_int(rules.get("参与用户上限"), f"{kind }.参与用户上限")
     if seconds * maximum != duration:
         raise JsonDataError(f"{kind }持续秒数必须等于每轮秒数乘最多轮数")
     expected = {
@@ -762,14 +760,14 @@ def _parse_mode(kind: str, value: object) -> _Mode:
         rules.get(key) != expected_value for key, expected_value in expected.items()
     ):
         raise JsonDataError(f"{kind }提前结束或品级来源不符合采集契约")
-    companion = _rule_mapping(rules.get("同行道侣"), f"{kind }.同行道侣")
+    companion = require_mapping(rules.get("同行道侣"), f"{kind }.同行道侣")
     if companion != {
         "方式": "相助",
         "每名玩家上限": 1,
         "血气要求": "大于0",
     }:
         raise JsonDataError(f"{kind }同行道侣必须按有血气的一名道侣相助")
-    settlement = _rule_mapping(rules.get("结算"), f"{kind }.结算")
+    settlement = require_mapping(rules.get("结算"), f"{kind }.结算")
     if settlement != {
         "归属": "所属玩家纳戒",
         "时机": "结束时一次写入",
@@ -778,15 +776,13 @@ def _parse_mode(kind: str, value: object) -> _Mode:
         raise JsonDataError(f"{kind }结算必须分别写入所属玩家纳戒")
     return _Mode(
         kind,
-        _rule_text(rules.get("资源类别"), f"{kind }.资源类别"),
-        _rule_text(rules.get("行为状态"), f"{kind }.行为状态"),
+        nonempty_text(rules.get("资源类别"), f"{kind }.资源类别"),
+        nonempty_text(rules.get("行为状态"), f"{kind }.行为状态"),
         seconds,
         maximum,
         duration,
-        _rule_positive_int(
-            rules.get("每单位每轮抽取次数"), f"{kind }.每单位每轮抽取次数"
-        ),
-        _rule_positive_int(rules.get("每次物品数量"), f"{kind }.每次物品数量"),
+        positive_int(rules.get("每单位每轮抽取次数"), f"{kind }.每单位每轮抽取次数"),
+        positive_int(rules.get("每次物品数量"), f"{kind }.每次物品数量"),
         participants,
     )
 
@@ -856,11 +852,11 @@ def _apply_treasure_bonus(
 
 
 def _payload_activation(value: object) -> InnateTreasureActivation | None:
-    return shared_payload_activation(value, "采集结算", _mapping, _text)
+    return activation_from_payload(value, "采集结算", _mapping, _text)
 
 
 def _participants(owner: str, values: tuple[str, ...], maximum: int) -> tuple[str, ...]:
-    return shared_participants(owner, values, maximum, "采集", _user_id)
+    return participants(owner, values, maximum, "采集", _user_id)
 
 
 def _stable_seed(kind: str, owner: str, request_id: str) -> int:
@@ -877,11 +873,11 @@ def _utc(value: datetime | None) -> datetime:
 
 
 def _parse_time(value: object, label: str) -> datetime:
-    return shared_parse_time(value, label, _text, GatheringStateError)
+    return parse_time(value, label, _text, GatheringStateError)
 
 
 def _mapping(value: object, label: str) -> Mapping[str, object]:
-    return mapping(value, label, error=GatheringStateError)
+    return require_mapping(value, label, error=GatheringStateError)
 
 
 def _sequence(

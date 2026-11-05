@@ -8,7 +8,7 @@ from game.app import current_game_services
 from game.features.xuemai import GenealogyQueryError, XuemaiError
 
 from ...command import GameCommand
-from . import input as command_input, reply
+from . import input, reply
 from ...reply_composer import send_game_reply
 
 _SUBCOMMANDS = ("族谱",)
@@ -32,7 +32,7 @@ async def xuemai(game_user_id: str, message: str, manager: Any) -> None:
     services = current_game_services()
     feature = services.features.xuemai
     copy = feature.copy()
-    param = command_input.parse(message)
+    param = input.parse(message)
     if param.subcommand not in _SUBCOMMANDS:
         await send_game_reply(
             reply.error(copy, copy.text["命令"]["格式"]), title="血脉"

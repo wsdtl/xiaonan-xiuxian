@@ -21,7 +21,7 @@ from types import MappingProxyType
 from typing import Any
 
 from game.core.asset import ItemRef, ItemRefError, format_item_ref, parse_item_ref
-from game.core.data import JsonDataError, mapping as require_mapping
+from game.core.data import JsonDataError, require_mapping
 
 # 按钮 JSON 的固定字段；顺序即投影顺序。
 BUTTON_KEYS = ("页面", "条件", "编号", "名称", "命令", "行为", "样式")
@@ -47,11 +47,11 @@ def copy_text(
     """读取玩法展示文本并格式化；只放各玩法逐字节相同的读取骨架。"""
 
     if copy is None:
-        raise RuntimeError(f"{label}玩法尚未初始化")
+        raise RuntimeError(f"{label }玩法尚未初始化")
     group = copy.get(section)
     value = group.get(key) if isinstance(group, Mapping) else None
     if not isinstance(value, str):
-        raise error(f"{label}展示缺少文本：{section}.{key}")
+        raise error(f"{label }展示缺少文本：{section }.{key }")
     return value.format_map(values or {})
 
 
@@ -59,7 +59,7 @@ def require_sequence(value: object, label: str) -> Sequence[Any]:
     """要求 `value` 是列表；字符串与字节串不算列表。"""
 
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise JsonDataError(f"{label}必须是字典列表")
+        raise JsonDataError(f"{label }必须是字典列表")
     return value
 
 
@@ -81,15 +81,16 @@ def project_buttons(
     return tuple(
         MappingProxyType(
             {
-                key: str(require_mapping(row, f"{label}[]").get(key) or "").strip()
+                key: str(require_mapping(row, f"{label }[]").get(key) or "").strip()
                 for key in keys
             }
         )
         for row in require_sequence(rows, label)
     )
 
+    #: 按钮「行为」的白名单。
 
-#: 按钮「行为」的白名单。
+
 BUTTON_BEHAVIORS = frozenset({"callback", "send", "fill", "link"})
 
 
@@ -107,12 +108,14 @@ def project_unique_buttons(
 
     result = project_buttons(rows, label=label, keys=keys)
     if len({button["编号"] for button in result}) != len(result):
-        raise JsonDataError(f"{label}按钮编号不能重复")
+        raise JsonDataError(f"{label }按钮编号不能重复")
     if any(
-        not button["编号"] or not button["命令"] or button["行为"] not in BUTTON_BEHAVIORS
+        not button["编号"]
+        or not button["命令"]
+        or button["行为"] not in BUTTON_BEHAVIORS
         for button in result
     ):
-        raise JsonDataError(f"{label}存在不完整按钮")
+        raise JsonDataError(f"{label }存在不完整按钮")
     return result
 
 
@@ -137,9 +140,7 @@ def select_buttons(
     )
 
 
-def project_dungeon_buttons(
-    value: object, label: str
-) -> tuple[Button, ...]:
+def project_dungeon_buttons(value: object, label: str) -> tuple[Button, ...]:
     """宗门两处（藏经阁 / 万珍殿）共用的按钮投影。
 
     三个服务原先各写一份逐字相同的包装（投影 + 洞天按钮列），收在这里；
@@ -152,11 +153,13 @@ def project_dungeon_buttons(
 def validate_page_buttons(buttons: tuple[Button, ...], label: str) -> None:
     """按钮只许落在「开始 / 进度 / 总结」三页，且同一页面内编号唯一。"""
 
-    if any(button["页面"] not in {"开始", "进度", "总结", "格式"} for button in buttons):
-        raise JsonDataError(f"{label}按钮使用了未知页面")
+    if any(
+        button["页面"] not in {"开始", "进度", "总结", "格式"} for button in buttons
+    ):
+        raise JsonDataError(f"{label }按钮使用了未知页面")
     identities = tuple((button["页面"], button["编号"]) for button in buttons)
     if len(identities) != len(set(identities)):
-        raise JsonDataError(f"{label}同一页面的按钮编号不能重复")
+        raise JsonDataError(f"{label }同一页面的按钮编号不能重复")
 
 
 def format_command(button: Button, variables: Mapping[str, object] | None) -> str:

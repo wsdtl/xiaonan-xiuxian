@@ -1,24 +1,24 @@
 """第三个公共核心微服务：资源池抽取。"""
 
 from .contracts import (
-    ALLOW_REPEATS as ALLOW_REPEATS,
+    ALLOW_REPEATS,
 )
 from .contracts import (
-    EXPAND_DEDUPLICATED as EXPAND_DEDUPLICATED,
+    EXPAND_DEDUPLICATED,
 )
 from .contracts import (
-    PoolEntry as PoolEntry,
+    PoolEntry,
 )
 from .contracts import (
-    PoolRequest as PoolRequest,
+    PoolRequest,
 )
 from .contracts import (
-    PoolResult as PoolResult,
+    PoolResult,
 )
 from .contracts import (
-    PoolStatus as PoolStatus,
+    PoolStatus,
 )
-from .service import PoolService as PoolService
+from .service import PoolService
 
 __all__ = [
     "ALLOW_REPEATS",

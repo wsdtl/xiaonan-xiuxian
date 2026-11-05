@@ -14,15 +14,15 @@ from game.core.combat import CombatantSpec, CombatBuildRef, generate_five_elemen
 from game.core.data import (
     JsonDataError,
     JsonDataService,
-    mapping as _mapping,
-    positive_int as _positive_int,
+    require_mapping,
+    positive_int,
 )
 from game.core.forging import ForgingService
 from game.core.growth import GrowthService
 from game.core.pool import PoolService
 
 from .contracts import EnemyDrop, EnemyGroup, EnemyInstance, EnemyReward, EnemyStatus
-from game.core.data import sequence as _sequence, strict_text as _text
+from game.core.data import sequence, strict_text
 
 
 class EnemyService:
@@ -57,32 +57,38 @@ class EnemyService:
         if self._initialized:
             raise RuntimeError("敌人核心已经初始化")
         role_rules = self._data.dataset("角色规则")
-        self._five_element_rules = _mapping(
+        self._five_element_rules = require_mapping(
             self._data.dataset("战斗规则").get("五行"), "战斗/规则/五行.json"
         )
         self._role_rules = MappingProxyType(
             {
-                name: _mapping(role_rules.get(name), f"角色规则.{name}")
+                name: require_mapping(role_rules.get(name), f"角色规则.{name }")
                 for name in ("敌方修士", "灵兽")
             }
         )
         self._coverable = frozenset(
             {
-                "力量", "气血上限", "神魂上限", "精神上限", "防御", "速度",
-                "血气上限", "攻击",
+                "力量",
+                "气血上限",
+                "神魂上限",
+                "精神上限",
+                "防御",
+                "速度",
+                "血气上限",
+                "攻击",
             }
         )
         self._attribute_definitions = MappingProxyType(
             {
-                str(name): _mapping(raw, f"属性.{name}")
-                for name, raw in _mapping(
+                str(name): require_mapping(raw, f"属性.{name }")
+                for name, raw in require_mapping(
                     self._data.dataset("战斗字段定义").get("属性"), "战斗定义.属性"
                 ).items()
             }
         )
         if not self._forging.status().initialized:
             raise RuntimeError("炼器核心必须先于敌人核心启动")
-        gender = _mapping(self._data.dataset("角色定义").get("性别"), "性别")
+        gender = require_mapping(self._data.dataset("角色定义").get("性别"), "性别")
         self._genders = _texts(gender.get("取值"), "性别.取值")
         self._builds = self._load_builds()
         self._races = MappingProxyType(self._load_races())
@@ -92,7 +98,7 @@ class EnemyService:
             except JsonDataError:
                 entities = {}
             definitions = {
-                name: _mapping(raw, f"{section}.{name}")
+                name: require_mapping(raw, f"{section }.{name }")
                 for name, raw in entities.items()
             }
             for name, raw in definitions.items():
@@ -108,11 +114,11 @@ class EnemyService:
         entries = self._data.entities("种族")
         result: dict[str, Mapping[str, object]] = {}
         for race_id, raw in entries.items():
-            where = f"种族[{race_id}]"
-            entry = _mapping(raw, where)
-            name = _text(entry.get("名称"), f"{where}.名称")
+            where = f"种族[{race_id }]"
+            entry = require_mapping(raw, where)
+            name = strict_text(entry.get("名称"), f"{where }.名称")
             if name in result:
-                raise JsonDataError(f"{where}.种族重名：{name}")
+                raise JsonDataError(f"{where }.种族重名：{name }")
             result[name] = entry
         return result
 
@@ -121,11 +127,11 @@ class EnemyService:
 
         builds: dict[str, Mapping[str, object]] = {}
         for build_id, raw in self._data.entities("构筑").items():
-            template = _mapping(raw, f"构筑.{build_id}")
+            template = require_mapping(raw, f"构筑.{build_id }")
             for category in ("功法", "真意"):
-                ids = _texts(template.get(category), f"构筑.{build_id}.{category}")
+                ids = _texts(template.get(category), f"构筑.{build_id }.{category }")
                 if len(ids) != len(set(ids)):
-                    raise JsonDataError(f"构筑.{build_id}.{category} 存在重复编号")
+                    raise JsonDataError(f"构筑.{build_id }.{category } 存在重复编号")
             builds[str(build_id)] = template
         if not builds:
             raise JsonDataError("构筑模板不能为空")
@@ -174,22 +180,20 @@ class EnemyService:
         self._require_initialized()
         definitions = self._definitions_by_section.get(str(section))
         if definitions is None:
-            raise JsonDataError(f"未登记敌方内容类别：{section}")
+            raise JsonDataError(f"未登记敌方内容类别：{section }")
         if isinstance(count, bool) or not isinstance(count, int) or count < 1:
             raise ValueError("敌人数量必须是正整数")
         source = random.Random(seed)
         candidates = list(self._data.pool_members(pool_names, section))
         if required_tier is not None:
-            required_tier = _text(required_tier, "敌方阶梯")
+            required_tier = strict_text(required_tier, "敌方阶梯")
             candidates = [
                 item
                 for item in candidates
                 if self._definition_hits_tier(definitions[item], required_tier)
             ]
             if not candidates:
-                raise JsonDataError(
-                    f"{section}池没有符合阶梯的实体：{required_tier}"
-                )
+                raise JsonDataError(f"{section }池没有符合阶梯的实体：{required_tier }")
         if not candidates:
             raise JsonDataError("地点敌人池不能为空")
         selected: list[str] = []
@@ -198,7 +202,7 @@ class EnemyService:
             name = source.choices(
                 remaining,
                 weights=[
-                    _positive_int(definitions[item].get("权重"), f"{item}.权重")
+                    positive_int(definitions[item].get("权重"), f"{item }.权重")
                     for item in remaining
                 ],
                 k=1,
@@ -210,7 +214,7 @@ class EnemyService:
                 source.choices(
                     candidates,
                     weights=[
-                        _positive_int(definitions[item].get("权重"), f"{item}.权重")
+                        positive_int(definitions[item].get("权重"), f"{item }.权重")
                         for item in candidates
                     ],
                     k=1,
@@ -220,7 +224,7 @@ class EnemyService:
             self._instance(
                 name,
                 source,
-                instance_id=f"{instance_prefix}:{index}",
+                instance_id=f"{instance_prefix }:{index }",
                 definitions=definitions,
                 required_tier=required_tier,
                 level_range=level_range,
@@ -241,7 +245,11 @@ class EnemyService:
     ) -> tuple[EnemyGroup, ...]:
         """按组独立抽取；每组独立决定数量、成员、等级和奖励。"""
 
-        if isinstance(group_count, bool) or not isinstance(group_count, int) or group_count < 1:
+        if (
+            isinstance(group_count, bool)
+            or not isinstance(group_count, int)
+            or group_count < 1
+        ):
             raise ValueError("敌方编组数量必须是正整数")
         low, high = unit_count_range
         if low < 1 or high < low:
@@ -249,7 +257,7 @@ class EnemyService:
         source = random.Random(seed)
         groups: list[EnemyGroup] = []
         for index in range(1, group_count + 1):
-            group_id = f"{instance_prefix}:组{index:02d}"
+            group_id = f"{instance_prefix }:组{index :02d}"
             members = self.generate(
                 pool_names=pool_names,
                 count=source.randint(low, high),
@@ -288,44 +296,47 @@ class EnemyService:
         raw = (definitions or self._definitions)[name]
         # 池成员现在是编号（编号实体池）：显示名与兽宝池名一律取定义里的「名称」。
         display_name = str(raw.get("名称") or name)
-        role_name = _text(raw.get("角色规则"), f"{name}.角色规则")
+        role_name = strict_text(raw.get("角色规则"), f"{name }.角色规则")
         role = self._role_rules[role_name]
-        low, high = _range(raw.get("等级"), f"{name}.等级")
+        low, high = _range(raw.get("等级"), f"{name }.等级")
         if level_range is not None:
             low = max(low, int(level_range[0]))
             high = min(high, int(level_range[1]))
             if low > high:
-                raise JsonDataError(f"敌人 {name} 的等级区间与地点区间无交集")
+                raise JsonDataError(f"敌人 {name } 的等级区间与地点区间无交集")
         level = source.randint(low, high)
         tier = _tier(role, level, role_name)
-        if required_tier is not None and str(tier.get("阶梯") or "").strip() != required_tier:
-            raise JsonDataError(f"{name}实际等级未命中要求阶梯：{required_tier}")
+        if (
+            required_tier is not None
+            and str(tier.get("阶梯") or "").strip() != required_tier
+        ):
+            raise JsonDataError(f"{name }实际等级未命中要求阶梯：{required_tier }")
         attributes = {
-            key: _number(value.get("默认值"), f"属性.{key}.默认值")
+            key: _number(value.get("默认值"), f"属性.{key }.默认值")
             for key, value in self._attribute_definitions.items()
         }
         overrides = (
             {}
             if role_name == "敌方修士"
-            else _mapping(raw.get("属性覆盖") or {}, f"{name}.属性覆盖")
+            else require_mapping(raw.get("属性覆盖") or {}, f"{name }.属性覆盖")
         )
         unknown = set(overrides) - set(self._attribute_definitions)
         if unknown:
             raise JsonDataError(
-                f"{name}.属性覆盖含未知属性：" + "、".join(sorted(unknown))
+                f"{name }.属性覆盖含未知属性：" + "、".join(sorted(unknown))
             )
         attributes.update(
             {
-                str(key): _number(value, f"{name}.属性覆盖.{key}")
+                str(key): _number(value, f"{name }.属性覆盖.{key }")
                 for key, value in overrides.items()
             }
         )
         # 种族由实体在设计时选定，不再从档次里随机抽。
         race = str(raw.get("种族") or "").strip()
         if role_name == "灵兽":
-            per_level = _mapping(raw.get("每级成长"), f"{name}.每级成长")
+            per_level = require_mapping(raw.get("每级成长"), f"{name }.每级成长")
             growth = {
-                str(key): _number(value, f"{name}.每级成长.{key}") * max(0, level - 1)
+                str(key): _number(value, f"{name }.每级成长.{key }") * max(0, level - 1)
                 for key, value in per_level.items()
             }
         else:
@@ -334,38 +345,38 @@ class EnemyService:
             # 种族不再提供成长倍率：成长那一份直接并入，不乘任何倍率。
             attributes[key] = float(attributes.get(key, 0)) + float(value)
         attributes["速度"] = float(attributes.get("速度", 0)) + _number(
-            tier.get("每级速度"), f"{role_name}.每级速度"
+            tier.get("每级速度"), f"{role_name }.每级速度"
         ) * max(0, level - 1)
         attributes["控制抵抗率"] = _number(
-            tier.get("固定控制抵抗率"), f"{role_name}.固定控制抵抗率"
+            tier.get("固定控制抵抗率"), f"{role_name }.固定控制抵抗率"
         )
-        attributes["韧性"] = _number(tier.get("固定韧性"), f"{role_name}.固定韧性")
+        attributes["韧性"] = _number(tier.get("固定韧性"), f"{role_name }.固定韧性")
         attributes = {
             key: _clamp_attribute(key, value, self._attribute_definitions)
             for key, value in attributes.items()
         }
         build_id = str(raw.get("构筑") or "").strip()
         if build_id:
-            template = _mapping(self._builds.get(build_id), f"{name}.构筑")
+            template = require_mapping(self._builds.get(build_id), f"{name }.构筑")
             slot_value = raw.get("修行槽位")
-            slots = _mapping(
+            slots = require_mapping(
                 slot_value if slot_value is not None else tier.get("修行槽位"),
-                f"{name}.修行槽位",
+                f"{name }.修行槽位",
             )
             fixed: dict[str, tuple[str, ...]] = {}
             for category in ("功法", "真意"):
-                ids = _texts(template.get(category), f"{name}.构筑.{category}")
-                expected = _positive_int(
+                ids = _texts(template.get(category), f"{name }.构筑.{category }")
+                expected = positive_int(
                     slots.get(category),
-                    f"{role_name}.修行槽位.{category}",
+                    f"{role_name }.修行槽位.{category }",
                 )
                 if len(ids) != expected:
                     raise JsonDataError(
-                        f"{name}.构筑.{category} 有 {len(ids)} 条，"
-                        f"但 {role_name}.修行槽位.{category} 是 {expected}"
+                        f"{name }.构筑.{category } 有 {len (ids )} 条，"
+                        f"但 {role_name }.修行槽位.{category } 是 {expected }"
                     )
                 if len(ids) != len(set(ids)):
-                    raise JsonDataError(f"{name}.构筑.{category} 存在重复编号")
+                    raise JsonDataError(f"{name }.构筑.{category } 存在重复编号")
                 fixed[category] = ids
         else:
             fixed = {}
@@ -373,13 +384,13 @@ class EnemyService:
             CombatBuildRef(
                 section=category,
                 content_id=str(content_id),
-                instance_id=f"{instance_id}:{category}:{index}",
+                instance_id=f"{instance_id }:{category }:{index }",
                 born_order=index,
                 power_multiplier=self._content_multiplier(category, str(content_id)),
             )
             for category in ("功法", "真意")
             for index, content_id in enumerate(
-                _sequence(fixed.get(category) or (), f"{role_name}.构筑.{category}"),
+                sequence(fixed.get(category) or (), f"{role_name }.构筑.{category }"),
                 start=1,
             )
         ]
@@ -387,31 +398,34 @@ class EnemyService:
         soul_ratio = 0.0
         gender = str(raw.get("性别") or "").strip()
         if not gender and role_name in {"敌方修士", "灵兽"}:
-            raise JsonDataError(f"{name} 缺少性别")
+            raise JsonDataError(f"{name } 缺少性别")
         if role_name == "敌方修士":
-            weapon_id = _text(template.get("武器"), f"{name}.构筑.武器")
+            weapon_id = strict_text(template.get("武器"), f"{name }.构筑.武器")
             weapon_entity = self._data.entity("武器", weapon_id)
-            coefficients = _mapping(weapon_entity.get("攻魂系数"), f"武器 {weapon_id}.攻魂系数")
-            affinity = _mapping(
+            coefficients = require_mapping(
+                weapon_entity.get("攻魂系数"), f"武器 {weapon_id }.攻魂系数"
+            )
+            affinity = require_mapping(
                 self._races.get(race, {}).get("武器适配") or {},
-                f"{name}.种族.武器适配",
+                f"{name }.种族.武器适配",
             )
             affinity_value = float(affinity.get(weapon_id, 1.0))
             attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
             soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
-            for stat_name, stat_value in _mapping(
-                weapon_entity.get("六项非基础"), f"武器 {weapon_id}.六项非基础"
+            for stat_name, stat_value in require_mapping(
+                weapon_entity.get("六项非基础"), f"武器 {weapon_id }.六项非基础"
             ).items():
-                attributes[str(stat_name)] = float(
-                    attributes.get(str(stat_name), 0.0)
-                ) + float(stat_value) * affinity_value
+                attributes[str(stat_name)] = (
+                    float(attributes.get(str(stat_name), 0.0))
+                    + float(stat_value) * affinity_value
+                )
             attributes.setdefault("力量", attributes.get("攻击", 0.0))
             open_slots = self._forging.weapon_stage(level).open_law_slots
             laws = list(
                 self._data.pool_members(
                     tuple(
                         _texts(
-                            _mapping(role.get("武器"), "敌方修士.武器").get(
+                            require_mapping(role.get("武器"), "敌方修士.武器").get(
                                 "器律池"
                             ),
                             "敌方修士.器律池",
@@ -426,16 +440,16 @@ class EnemyService:
                     CombatBuildRef(
                         "器律",
                         content_id,
-                        f"{instance_id}:器律:{index}",
+                        f"{instance_id }:器律:{index }",
                         index,
                     )
                 )
         if role_name == "灵兽":
-            coefficients = _mapping(raw.get("攻魂系数"), f"{name}.攻魂系数")
+            coefficients = require_mapping(raw.get("攻魂系数"), f"{name }.攻魂系数")
             attack_ratio = float(coefficients.get("攻击", 1.0))
             soul_ratio = float(coefficients.get("神识", 0.0))
             attributes.setdefault("力量", attributes.get("攻击", 0.0))
-        # 性别先定，DNA 的 G6 只跟随性别；不从 G6 反推性别。
+            # 性别先定，DNA 的 G6 只跟随性别；不从 G6 反推性别。
         dna = random_dna(gender, source)
         combatant = CombatantSpec(
             id=instance_id,
@@ -443,7 +457,7 @@ class EnemyService:
             name=display_name,
             attributes=MappingProxyType(attributes),
             level=level,
-            combatant_type=_text(role.get("角色类型"), f"{role_name}.角色类型"),
+            combatant_type=strict_text(role.get("角色类型"), f"{role_name }.角色类型"),
             attack_ratio=attack_ratio,
             soul_ratio=soul_ratio,
             build=tuple(build_refs),
@@ -453,7 +467,9 @@ class EnemyService:
             gender=gender,
             dna=dna,
             five_elements=generate_five_elements(self._five_element_rules, source),
-            race_bonus=dict(self._races.get(race, {}).get("天生属性") or {}) if race else {},
+            race_bonus=(
+                dict(self._races.get(race, {}).get("天生属性") or {}) if race else {}
+            ),
         )
         return EnemyInstance(
             name,
@@ -470,19 +486,19 @@ class EnemyService:
         level: int,
     ) -> EnemyReward:
         display_name = str(raw.get("名称") or name)
-        loot = _mapping(raw.get("掉落"), f"{name}.掉落")
-        stones = source.randint(*_range(loot.get("灵石"), f"{name}.掉落.灵石"))
-        rewards = _mapping(raw.get("交锋所得"), f"{name}.交锋所得")
+        loot = require_mapping(raw.get("掉落"), f"{name }.掉落")
+        stones = source.randint(*_range(loot.get("灵石"), f"{name }.掉落.灵石"))
+        rewards = require_mapping(raw.get("交锋所得"), f"{name }.交锋所得")
         weapon_exp = source.randint(
-            *_range(rewards.get("武器经验"), f"{name}.武器经验")
+            *_range(rewards.get("武器经验"), f"{name }.武器经验")
         )
         pool_groups: list[tuple[str, ...]] = []
         if role_name == "灵兽":
-            pool_groups.append((f"兽宝-{display_name}",))
+            pool_groups.append((f"兽宝-{display_name }",))
         extra = loot.get("丹药池", ())
         if extra:
             # 同一组候选只抽一次，避免三个恢复丹文件各掉一颗。
-            pool_groups.append(tuple(_texts(extra, f"{name}.丹药池")))
+            pool_groups.append(tuple(_texts(extra, f"{name }.丹药池")))
         drops: list[EnemyDrop] = []
         weapon_drops: list[EnemyDrop] = []
         for group in pool_groups:
@@ -498,18 +514,18 @@ class EnemyService:
             build_id = str(raw.get("构筑") or "").strip()
             template = self._builds.get(build_id)
             if template is not None:
-                weapon_id = _text(template.get("武器"), f"{name}.构筑.武器")
+                weapon_id = strict_text(template.get("武器"), f"{name }.构筑.武器")
                 stage = self._forging.weapon_stage(level)
                 stage_names = [value.name for value in self._forging.stages()]
                 index = stage_names.index(stage.name)
                 stage_name = source.choices(
                     stage_names[: index + 1],
-                    weights=[max(1, 60 - 12 * position) for position in range(index + 1)],
+                    weights=[
+                        max(1, 60 - 12 * position) for position in range(index + 1)
+                    ],
                     k=1,
                 )[0]
-                weapon_drops.append(
-                    EnemyDrop("", "", 1, weapon_id, stage_name, 1)
-                )
+                weapon_drops.append(EnemyDrop("", "", 1, weapon_id, stage_name, 1))
         return EnemyReward(stones, weapon_exp, tuple(drops), tuple(weapon_drops))
 
     def _content_multiplier(self, category: str, content_id: str) -> float:
@@ -521,34 +537,34 @@ class EnemyService:
     ) -> bool:
         """敌人等级区间是否与指定阶梯的等级范围相交。"""
 
-        role_name = _text(raw.get("角色规则"), "敌人.角色规则")
+        role_name = strict_text(raw.get("角色规则"), "敌人.角色规则")
         role = self._role_rules[role_name]
         low, high = _range(raw.get("等级"), "敌人.等级")
-        for tier_raw in _sequence(role.get("阶梯"), f"{role_name}.阶梯"):
-            tier = _mapping(tier_raw, f"{role_name}.阶梯[]")
+        for tier_raw in sequence(role.get("阶梯"), f"{role_name }.阶梯"):
+            tier = require_mapping(tier_raw, f"{role_name }.阶梯[]")
             if str(tier.get("阶梯") or "").strip() != required_tier:
                 continue
             tier_low, tier_high = _range(
-                tier.get("等级范围"), f"{role_name}.{required_tier}.等级范围"
+                tier.get("等级范围"), f"{role_name }.{required_tier }.等级范围"
             )
             return max(low, tier_low) <= min(high, tier_high)
-        raise JsonDataError(f"{role_name} 没有阶梯：{required_tier}")
+        raise JsonDataError(f"{role_name } 没有阶梯：{required_tier }")
 
     def _validate_definition(self, name: str, raw: Mapping[str, object]) -> None:
-        role_name = _text(raw.get("角色规则"), f"{name}.角色规则")
+        role_name = strict_text(raw.get("角色规则"), f"{name }.角色规则")
         if role_name not in self._role_rules:
-            raise JsonDataError(f"敌人 {name} 使用未知角色规则：{role_name}")
-        _positive_int(raw.get("权重"), f"{name}.权重")
-        _range(raw.get("等级"), f"{name}.等级")
-        _mapping(raw.get("属性覆盖"), f"{name}.属性覆盖")
-        _mapping(raw.get("掉落"), f"{name}.掉落")
-        _mapping(raw.get("交锋所得"), f"{name}.交锋所得")
+            raise JsonDataError(f"敌人 {name } 使用未知角色规则：{role_name }")
+        positive_int(raw.get("权重"), f"{name }.权重")
+        _range(raw.get("等级"), f"{name }.等级")
+        require_mapping(raw.get("属性覆盖"), f"{name }.属性覆盖")
+        require_mapping(raw.get("掉落"), f"{name }.掉落")
+        require_mapping(raw.get("交锋所得"), f"{name }.交锋所得")
         if role_name == "敌方修士":
-            build_id = _text(raw.get("构筑"), f"{name}.构筑")
+            build_id = strict_text(raw.get("构筑"), f"{name }.构筑")
             if build_id not in self._builds:
-                raise JsonDataError(f"敌人 {name} 使用未知构筑：{build_id}")
+                raise JsonDataError(f"敌人 {name } 使用未知构筑：{build_id }")
         elif "构筑" in raw:
-            raise JsonDataError(f"敌人 {name} 不是修士，不能声明构筑")
+            raise JsonDataError(f"敌人 {name } 不是修士，不能声明构筑")
 
     def _require_initialized(self) -> None:
         if not self._initialized:
@@ -557,14 +573,14 @@ class EnemyService:
 
 def _tier(role: Mapping[str, object], level: int, label: str) -> Mapping[str, object]:
     matches = [
-        _mapping(raw, f"{label}.阶梯[]")
-        for raw in _sequence(role.get("阶梯"), f"{label}.阶梯")
-        if _range(_mapping(raw, "阶梯").get("等级范围"), "阶梯.等级范围")[0]
+        require_mapping(raw, f"{label }.阶梯[]")
+        for raw in sequence(role.get("阶梯"), f"{label }.阶梯")
+        if _range(require_mapping(raw, "阶梯").get("等级范围"), "阶梯.等级范围")[0]
         <= level
-        <= _range(_mapping(raw, "阶梯").get("等级范围"), "阶梯.等级范围")[1]
+        <= _range(require_mapping(raw, "阶梯").get("等级范围"), "阶梯.等级范围")[1]
     ]
     if len(matches) != 1:
-        raise JsonDataError(f"{label}等级 {level} 无法唯一命中阶梯")
+        raise JsonDataError(f"{label }等级 {level } 无法唯一命中阶梯")
     return matches[0]
 
 
@@ -583,26 +599,26 @@ def _clamp_attribute(
 
 
 def _texts(value: object, label: str) -> tuple[str, ...]:
-    result = tuple(_text(raw, f"{label}[]") for raw in _sequence(value, label))
+    result = tuple(strict_text(raw, f"{label }[]") for raw in sequence(value, label))
     if not result:
-        raise JsonDataError(f"{label}不能为空")
+        raise JsonDataError(f"{label }不能为空")
     return result
 
 
 def _range(value: object, label: str) -> tuple[int, int]:
-    values = _sequence(value, label)
+    values = sequence(value, label)
     if len(values) != 2:
-        raise JsonDataError(f"{label}必须包含下限和上限")
-    low = _positive_int(values[0], f"{label}.下限")
-    high = _positive_int(values[1], f"{label}.上限")
+        raise JsonDataError(f"{label }必须包含下限和上限")
+    low = positive_int(values[0], f"{label }.下限")
+    high = positive_int(values[1], f"{label }.上限")
     if low > high:
-        raise JsonDataError(f"{label}下限不能大于上限")
+        raise JsonDataError(f"{label }下限不能大于上限")
     return low, high
 
 
 def _number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise JsonDataError(f"{label}必须是数值")
+        raise JsonDataError(f"{label }必须是数值")
     return value
 
 

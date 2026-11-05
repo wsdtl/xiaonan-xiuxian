@@ -15,7 +15,7 @@ from game.core.character.contracts import CharacterPublicProfile
 
 from .contracts import CompanionView
 from game.core.companion import CompanionService, LocalCultivator
-from game.core.data import JsonDataError, JsonDataService, positive_int as _positive_int
+from game.core.data import JsonDataError, JsonDataService, positive_int
 from game.core.player_state import PlayerStateService
 from game.core.sect import SectService
 from game.core.team import TeamService
@@ -86,10 +86,10 @@ class PositionFeature:
         nearby = self._data.dataset("位置页面规则").get("附近")
         nearby_rule = require_mapping(nearby, "附近.json")
         location_rule = require_mapping(nearby_rule.get("地点"), "附近.地点")
-        self._location_radius_meters = _positive_int(
+        self._location_radius_meters = positive_int(
             location_rule.get("范围米数"), "附近.地点.范围米数"
         )
-        self._location_limit = _positive_int(
+        self._location_limit = positive_int(
             location_rule.get("最多数量"), "附近.地点.最多数量"
         )
         presentation = load_position_presentation(self._data.dataset("位置页面文案"))

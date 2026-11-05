@@ -8,6 +8,7 @@
 分支控件只按结构解析、只出菜单；不查命令是否存在、不判断能否执行、不发送。
 分支串属于展示区：生成方必须用中文名/品级名，不写编号；编号只用于 help 与存储。
 """
+
 from __future__ import annotations
 
 import re
@@ -52,7 +53,7 @@ def _shared_tail(segments: tuple[str, ...]) -> tuple[str, ...]:
     _last_word, separator, tail = segments[-1].partition(" ")
     shared = tail if separator else ""
     commands = [
-        f"{part} {shared}".strip() if shared else part for part in segments[:-1]
+        f"{part } {shared }".strip() if shared else part for part in segments[:-1]
     ]
     commands.append(segments[-1])
     return _finish(commands)
@@ -70,7 +71,7 @@ def _shared_head(text: str) -> tuple[str, ...]:
     if any(" " in arg for arg in segments[1:]):
         raise BranchParseError("共享头写法后面每段只能是一个值")
     commands = [segments[0]]
-    commands.extend(f"{prefix} {arg}" for arg in segments[1:])
+    commands.extend(f"{prefix } {arg }" for arg in segments[1:])
     return _finish(commands)
 
 

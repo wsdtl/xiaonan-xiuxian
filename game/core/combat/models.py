@@ -9,7 +9,8 @@ import copy
 import random
 import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field as dataclass_field
+import dataclasses
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from game.core.formation import FormationDetection, FormationNodeRules
@@ -47,7 +48,7 @@ def copy_value(value: Any) -> Any:
         for item in value:
             if type(item) not in ATOMIC_TYPES:
                 return copy.deepcopy(value)
-        # 元组不可变：深拷贝对全原子元组本来也返回同一个对象。
+                # 元组不可变：深拷贝对全原子元组本来也返回同一个对象。
         return value
     return copy.deepcopy(value)
 
@@ -75,14 +76,21 @@ def copy_definition(value: Any) -> Any:
     kind = type(value)
     if kind is dict:
         return {
-            (key if type(key) in ATOMIC_TYPES else copy_definition(key)):
-            (item if type(item) in ATOMIC_TYPES else copy_definition(item))
+            (key if type(key) in ATOMIC_TYPES else copy_definition(key)): (
+                item if type(item) in ATOMIC_TYPES else copy_definition(item)
+            )
             for key, item in value.items()
         }
     if kind is list:
-        return [item if type(item) in ATOMIC_TYPES else copy_definition(item) for item in value]
+        return [
+            item if type(item) in ATOMIC_TYPES else copy_definition(item)
+            for item in value
+        ]
     if kind is tuple:
-        rebuilt = [item if type(item) in ATOMIC_TYPES else copy_definition(item) for item in value]
+        rebuilt = [
+            item if type(item) in ATOMIC_TYPES else copy_definition(item)
+            for item in value
+        ]
         for original, copied in zip(value, rebuilt):
             if original is not copied:
                 return tuple(rebuilt)
@@ -95,15 +103,21 @@ def copy_definition(value: Any) -> Any:
 def compile_definition_copy(value: Any) -> Callable[[], object]:
     """冻结 JSON 定义的复制计划；每次只重建可变容器。"""
     if type(value) is dict and all(type(key) is str for key in value):
-        nested = [(key, compile_definition_copy(item)) for key, item in value.items() if type(item) not in ATOMIC_TYPES]
+        nested = [
+            (key, compile_definition_copy(item))
+            for key, item in value.items()
+            if type(item) not in ATOMIC_TYPES
+        ]
         base = dict(value)
         if not nested:
             return base.copy
+
         def clone_dict() -> object:
             result = base.copy()
             for key, clone in nested:
                 result[key] = clone()
             return result
+
         return clone_dict
     if type(value) in (list, tuple):
         if all(type(item) in ATOMIC_TYPES for item in value):
@@ -111,9 +125,11 @@ def compile_definition_copy(value: Any) -> Callable[[], object]:
         children = tuple(compile_definition_copy(item) for item in value)
         if type(value) is list:
             return lambda: [clone() for clone in children]
+
         def clone_tuple() -> object:
             result = tuple(clone() for clone in children)
             return value if all(a is b for a, b in zip(result, value)) else result
+
         return clone_tuple
     if type(value) in ATOMIC_TYPES:
         return lambda: value
@@ -127,13 +143,19 @@ def same_definition(left: object, right: object) -> bool:
     if type(left) is not type(right):
         return False
     if type(left) is dict:
-        return left.keys() == right.keys() and all(same_definition(value, right[key]) for key, value in left.items())
+        return left.keys() == right.keys() and all(
+            same_definition(value, right[key]) for key, value in left.items()
+        )
     if type(left) in (list, tuple):
-        return len(left) == len(right) and all(same_definition(a, b) for a, b in zip(left, right))
+        return len(left) == len(right) and all(
+            same_definition(a, b) for a, b in zip(left, right)
+        )
     return type(left) in ATOMIC_TYPES and left == right
 
 
-def record_values(recorded: frozenset[str] | None, facts: Mapping[str, Any]) -> dict[str, Any]:
+def record_values(
+    recorded: frozenset[str] | None, facts: Mapping[str, Any]
+) -> dict[str, Any]:
     """按登记表筛出**要进日志**的事实，再按需深拷（见 `copy_value`）。
 
     日志只记重要的动作与数据：名单在 `展示/战报.json` 的 `标准化.记录事实`，由战斗核心
@@ -168,9 +190,9 @@ class CombatCatalog:
     five_elements: Mapping[str, Any]
     formation_rules: FormationNodeRules
     #: 地形战斗节奏（`data/战斗/规则/地形.json`）：地形 → 输出倍率百分比；无名之地按进度加。
-    terrain_pace: Mapping[str, Any] = dataclass_field(default_factory=dict)
+    terrain_pace: Mapping[str, Any] = dataclasses.field(default_factory=dict)
     #: 节点解析缓存：`id(节点) -> RuleNode`（见 `parse_node`）。装配期节点不换，按身份缓存安全。
-    _node_cache: dict[int, RuleNode] = dataclass_field(
+    _node_cache: dict[int, RuleNode] = dataclasses.field(
         default_factory=dict, init=False, repr=False, compare=False
     )
 
@@ -204,7 +226,7 @@ class CombatCatalog:
         try:
             return self.events[str(key)]
         except KeyError as exc:
-            raise ValueError(f"战斗核心未登记事件：{key}") from exc
+            raise ValueError(f"战斗核心未登记事件：{key }") from exc
 
     def terrain_percent(self, terrain: str) -> float | None:
         """这场仗所在**地形**的战斗节奏（百分比）；没登记过这条地形就返回空。"""
@@ -286,7 +308,7 @@ def _shallow_clone(value: Any) -> Any:
 class ModifierMap(dict):
     """属性修正表；公开的字典写法仍可用，写入自动作废订阅者索引。"""
 
-    def __init__(self, values: Mapping[str, Any] | None=()) -> None:
+    def __init__(self, values: Mapping[str, Any] | None = ()) -> None:
         super().__init__(values)
         self.subscribers = {}
 
@@ -320,7 +342,7 @@ class ModifierMap(dict):
         self.invalidate()
         return super().popitem()
 
-    def setdefault(self, key: str, default: Any=None) -> object:
+    def setdefault(self, key: str, default: Any = None) -> object:
         self.invalidate()
         return super().setdefault(key, default)
 
@@ -338,7 +360,7 @@ class ModifierMap(dict):
 class StatusList(list):
     """状态列表的属性倒排索引，保留顺序及列表增删接口。"""
 
-    def __init__(self, values: Iterable[StatusState]=()) -> None:
+    def __init__(self, values: Iterable[StatusState] = ()) -> None:
         super().__init__(values)
         self.modifier_index = None
 
@@ -366,7 +388,9 @@ class StatusList(list):
             self.name_index = names
             self.modifier_index = index
 
-    def __setitem__(self, key: int | slice, value: StatusState | Iterable[StatusState]) -> None:
+    def __setitem__(
+        self, key: int | slice, value: StatusState | Iterable[StatusState]
+    ) -> None:
         self.modifier_index = None
         super().__setitem__(key, value)
 
@@ -390,7 +414,7 @@ class StatusList(list):
         self.modifier_index = None
         super().insert(index, value)
 
-    def pop(self, index: int=-1) -> StatusState:
+    def pop(self, index: int = -1) -> StatusState:
         self.modifier_index = None
         return super().pop(index)
 
@@ -447,8 +471,15 @@ class SnapshotState:
         for base in type(self).__mro__:
             slots = base.__dict__.get("__slots__", ())
             for name in (slots,) if isinstance(slots, str) else slots:
-                if name not in {"__dict__", "__weakref__", "_snapshot_cache", "_modifier_subscribers"} and hasattr(self, name):
-                    object.__setattr__(result, name, copy.deepcopy(getattr(self, name), memo))
+                if name not in {
+                    "__dict__",
+                    "__weakref__",
+                    "_snapshot_cache",
+                    "_modifier_subscribers",
+                } and hasattr(self, name):
+                    object.__setattr__(
+                        result, name, copy.deepcopy(getattr(self, name), memo)
+                    )
         return result
 
     def snapshot_state(self) -> tuple[type[SnapshotState], dict[str, object]]:
@@ -473,7 +504,9 @@ class StatusState(SnapshotState):
                 value = ModifierMap(value)
         super().__setattr__(name, value)
 
-    def subscribe_modifiers(self, key: int, reference: weakref.ReferenceType[StatusList]) -> None:
+    def subscribe_modifiers(
+        self, key: int, reference: weakref.ReferenceType[StatusList]
+    ) -> None:
         subscribers = getattr(self, "_modifier_subscribers", None)
         if subscribers is None:
             subscribers = {}
@@ -488,13 +521,13 @@ class StatusState(SnapshotState):
     source_name: str = ""
     source_ability: str = ""
     build_instance: str = ""
-    modifiers: dict[str, float] = dataclass_field(default_factory=dict)
+    modifiers: dict[str, float] = dataclasses.field(default_factory=dict)
     stacks: int = 1
     max_stacks: int = 1
     duration_unit: str = "状态承受者行动"
     action_limits: tuple[str, ...] = ()
     listeners: tuple[Mapping[str, Any], ...] = ()
-    values: dict[str, Any] = dataclass_field(default_factory=dict)
+    values: dict[str, Any] = dataclasses.field(default_factory=dict)
     expire_with_source: bool = False
 
     #: 浅拷走快路径（见 `_shallow_clone`）：回滚时逐个状态要拷，通用路太贵。
@@ -503,13 +536,32 @@ class StatusState(SnapshotState):
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> StatusState:
         allowed = {
-            "名称", "类别", "剩余行动", "来源", "来源名称", "来源能力", "构筑实例", "属性", "层数",
-            "层数上限", "持续单位", "行动限制", "监听", "记录",
-            "来源退场时移除", "叠加范围", "重复方式", "允许跨构筑", "是否控制", "控制基础命中率",
+            "名称",
+            "类别",
+            "剩余行动",
+            "来源",
+            "来源名称",
+            "来源能力",
+            "构筑实例",
+            "属性",
+            "层数",
+            "层数上限",
+            "持续单位",
+            "行动限制",
+            "监听",
+            "记录",
+            "来源退场时移除",
+            "叠加范围",
+            "重复方式",
+            "允许跨构筑",
+            "是否控制",
+            "控制基础命中率",
         }
         unknown = set(value) - allowed
         if unknown:
-            raise ValueError("状态存在未知字段：" + "、".join(sorted(str(item) for item in unknown)))
+            raise ValueError(
+                "状态存在未知字段：" + "、".join(sorted(str(item) for item in unknown))
+            )
         fields = dict(
             name=str(value.get("名称") or "").strip(),
             category=str(value.get("类别") or "中性").strip(),
@@ -518,7 +570,9 @@ class StatusState(SnapshotState):
             source_name=str(value.get("来源名称") or "").strip(),
             source_ability=str(value.get("来源能力") or "").strip(),
             build_instance=str(value.get("构筑实例") or "").strip(),
-            modifiers={str(k): float(v) for k, v in dict(value.get("属性") or {}).items()},
+            modifiers={
+                str(k): float(v) for k, v in dict(value.get("属性") or {}).items()
+            },
             stacks=max(1, int(value.get("层数") or 1)),
             max_stacks=max(1, int(value.get("层数上限") or 1)),
             duration_unit=str(value.get("持续单位") or "状态承受者行动"),
@@ -530,7 +584,7 @@ class StatusState(SnapshotState):
 
         if cls is not StatusState:
             return cls(**fields)
-        fields['modifiers'] = ModifierMap(fields['modifiers'])
+        fields["modifiers"] = ModifierMap(fields["modifiers"])
         status = cls.__new__(cls)
         status.__dict__.update(fields)
         return status
@@ -578,8 +632,8 @@ class Skill(SnapshotState):
     cooldown_group: str = ""
     rollback_on_failure: bool = False
     source_skill: str = ""
-    temporary_changes: dict[str, Any] = dataclass_field(default_factory=dict)
-    element_composition: Mapping[str, float] = dataclass_field(
+    temporary_changes: dict[str, Any] = dataclasses.field(default_factory=dict)
+    element_composition: Mapping[str, float] = dataclasses.field(
         default_factory=lambda: {"无相": 100}
     )
 
@@ -629,15 +683,15 @@ class Fighter(RuntimeExtensions):
     spirit: float
     soul: float = 0.0
     shield: float = 0.0
-    statuses: list[StatusState] = dataclass_field(default_factory=list)
-    skills: list[Skill] = dataclass_field(default_factory=list)
-    passives: list[dict[str, Any]] = dataclass_field(default_factory=list)
-    cooldowns: dict[str, int] = dataclass_field(default_factory=dict)
-    inventory: dict[str, int] = dataclass_field(default_factory=dict)
+    statuses: list[StatusState] = dataclasses.field(default_factory=list)
+    skills: list[Skill] = dataclasses.field(default_factory=list)
+    passives: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    cooldowns: dict[str, int] = dataclasses.field(default_factory=dict)
+    inventory: dict[str, int] = dataclasses.field(default_factory=dict)
     inventory_owner_id: str = ""
     auto_medicine: bool = False
     medicine_threshold: float = 0.3
-    consumed_items: dict[str, int] = dataclass_field(default_factory=dict)
+    consumed_items: dict[str, int] = dataclasses.field(default_factory=dict)
     skill_cursor: int = 0
     current_skill: str = ""
     level: int = 1
@@ -652,26 +706,26 @@ class Fighter(RuntimeExtensions):
     #: 形态剩余行动：>0 时到点自动回「本相」，0 表示不自动回。
     form_remaining: int = 0
     form: str = "本相"
-    forms: dict[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
-    form_modifiers: dict[str, float] = dataclass_field(default_factory=dict)
+    forms: dict[str, Mapping[str, Any]] = dataclasses.field(default_factory=dict)
+    form_modifiers: dict[str, float] = dataclasses.field(default_factory=dict)
     base_form_skills: list[Skill] | None = None
-    tags: set[str] = dataclass_field(default_factory=set)
-    tactic: list[Mapping[str, Any]] = dataclass_field(default_factory=list)
-    battle_profile: dict[str, Any] = dataclass_field(default_factory=dict)
+    tags: set[str] = dataclasses.field(default_factory=set)
+    tactic: list[Mapping[str, Any]] = dataclasses.field(default_factory=list)
+    battle_profile: dict[str, Any] = dataclasses.field(default_factory=dict)
     gender: str = ""
     active: bool = True
     can_act: bool = True
     counts_for_victory: bool = True
-    five_elements: dict[str, float] = dataclass_field(default_factory=dict)
-    team_synergy: dict[str, int] = dataclass_field(default_factory=dict)
+    five_elements: dict[str, float] = dataclasses.field(default_factory=dict)
+    team_synergy: dict[str, int] = dataclasses.field(default_factory=dict)
     #: 上一轮行动加进去的血脉量：重算时先减掉，避免叠加。
-    bloodline_applied: dict[str, float] = dataclass_field(default_factory=dict)
+    bloodline_applied: dict[str, float] = dataclasses.field(default_factory=dict)
     #: 血脉是否失效（寿元将尽）：为真则这一场不加血脉那一份。
     bloodline_disabled: bool = False
     #: 等级成长那一份（属性 → 增量）＋放大它的百分比之和；重算时先减旧再加新。
-    growth_base: Mapping[str, float] = dataclass_field(default_factory=dict)
+    growth_base: Mapping[str, float] = dataclasses.field(default_factory=dict)
     growth_amplifier: float = 1.0
-    growth_applied: dict[str, float] = dataclass_field(default_factory=dict)
+    growth_applied: dict[str, float] = dataclasses.field(default_factory=dict)
     #: 血脉的 DNA（12 位）：从参战者快照带进来，供「行动开始按气血重算血脉」用。
     dna: str = ""
 
@@ -693,11 +747,11 @@ class Fighter(RuntimeExtensions):
             if modifier:
                 stacks = status.stacks
                 result += modifier * (stacks if stacks > 1 else 1)
-        # 已经是 `float` 就直接还，省掉一次 C 层 `float()`——**同值、同类型、同字面**：
-        # `float(x)` 对 `float` 实例返回的就是它本身；`int`（含 `default` 是整数那种）照旧
-        # 走 `float()`，`bool` 与 `float` 子类被 `type(...) is float` 挡在外面、也照旧。
-        # 实测（合成数据、96 万次/读数、3 轮中位）370.0 → 351.6 ms · **1.05×**、单次省 ~20 ns；
-        # 真实调用量 475,339 次 ⇒ 约 9.5 ms ≈ 0.7%；等价自检 20 组「同值同类型同字面 不符 0 处」。
+                # 已经是 `float` 就直接还，省掉一次 C 层 `float()`——**同值、同类型、同字面**：
+                # `float(x)` 对 `float` 实例返回的就是它本身；`int`（含 `default` 是整数那种）照旧
+                # 走 `float()`，`bool` 与 `float` 子类被 `type(...) is float` 挡在外面、也照旧。
+                # 实测（合成数据、96 万次/读数、3 轮中位）370.0 → 351.6 ms · **1.05×**、单次省 ~20 ns；
+                # 真实调用量 475,339 次 ⇒ 约 9.5 ms ≈ 0.7%；等价自检 20 组「同值同类型同字面 不符 0 处」。
         if type(result) is float:
             return result
         return float(result)
@@ -763,8 +817,8 @@ def attribute_ratio(
         value = baseline
     else:
         value = fighter.value(attribute, baseline)
-    # 「加成」口径：正数线性（+200% 是 ×3），负数走分母衰减（-200% 是 ×1/3），
-    # 永远减不完。其余口径（倍率、概率、减免、比率）保持线性不变。
+        # 「加成」口径：正数线性（+200% 是 ×3），负数走分母衰减（-200% 是 ×1/3），
+        # 永远减不完。其余口径（倍率、概率、减免、比率）保持线性不变。
     shape = str(definition.get("口径") or "")
     if shape == "加成" and baseline == 100.0:
         delta = (value - baseline) / baseline
@@ -797,8 +851,8 @@ class EventFrame(RuntimeExtensions):
     kind: str
     source: Fighter
     target: Fighter
-    facts: dict[str, Any] = dataclass_field(default_factory=dict)
-    tags: set[str] = dataclass_field(default_factory=set)
+    facts: dict[str, Any] = dataclasses.field(default_factory=dict)
+    tags: set[str] = dataclasses.field(default_factory=set)
     cancelled: bool = False
     transformed_kind: str = ""
     original_kind: str = ""
@@ -851,8 +905,8 @@ class RuntimeCombatantSnapshot:
     soul: float | None = None
     shield: float = 0.0
     statuses: tuple[Mapping[str, Any], ...] = ()
-    cooldowns: Mapping[str, int] = dataclass_field(default_factory=dict)
-    inventory: Mapping[str, int] = dataclass_field(default_factory=dict)
+    cooldowns: Mapping[str, int] = dataclasses.field(default_factory=dict)
+    inventory: Mapping[str, int] = dataclasses.field(default_factory=dict)
     inventory_owner_id: str = ""
     auto_medicine: bool = False
     medicine_threshold: float = 0.3
@@ -862,7 +916,7 @@ class RuntimeCombatantSnapshot:
     group_id: str = ""
     group_role: str = "主战者"
     form: str = "本相"
-    forms: Mapping[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
+    forms: Mapping[str, Mapping[str, Any]] = dataclasses.field(default_factory=dict)
     #: 计不计胜负（讨伐属从不计）。
     counts_for_victory: bool = True
     #: 血脉的 DNA（12 位）：随快照进战斗。
@@ -870,19 +924,20 @@ class RuntimeCombatantSnapshot:
     #: 血脉是否失效（寿元将尽）。
     bloodline_disabled: bool = False
     #: 等级成长那一份（属性 → 增量），与放大它的百分比之和。
-    growth_base: Mapping[str, float] = dataclass_field(default_factory=dict)
+    growth_base: Mapping[str, float] = dataclasses.field(default_factory=dict)
     growth_amplifier: float = 1.0
 
     tags: tuple[str, ...] = ()
     tactic: tuple[Mapping[str, Any], ...] = ()
-    battle_profile: Mapping[str, Any] = dataclass_field(default_factory=dict)
+    battle_profile: Mapping[str, Any] = dataclasses.field(default_factory=dict)
     gender: str = ""
-    five_elements: Mapping[str, float] = dataclass_field(
+    five_elements: Mapping[str, float] = dataclasses.field(
         default_factory=lambda: {"木": 20, "火": 20, "土": 20, "金": 20, "水": 20}
     )
 
-
     content_id: str = ""
+
+
 @dataclass(frozen=True)
 class PreparedFieldStage:
     name: str
@@ -972,10 +1027,10 @@ class BattleContext(RuntimeExtensions):
     medicine_definitions: dict[str, CombatMedicineSpec]
     medicine_selection_strategy: str = ""
     field: RuntimeCombatField | None = None
-    formations: list[RuntimeFormation] = dataclass_field(default_factory=list)
-    left_team: list[Fighter] = dataclass_field(default_factory=list)
-    right_team: list[Fighter] = dataclass_field(default_factory=list)
-    events: list[BattleEvent] = dataclass_field(default_factory=list)
+    formations: list[RuntimeFormation] = dataclasses.field(default_factory=list)
+    left_team: list[Fighter] = dataclasses.field(default_factory=list)
+    right_team: list[Fighter] = dataclasses.field(default_factory=list)
+    events: list[BattleEvent] = dataclasses.field(default_factory=list)
     #: 结算实际派发并记录的事件总数；可大于 ``len(events)``，因为战报模式会
     #: 按数据目录跳过仅供内部流程使用的事件对象构建。
     event_count: int = 0
@@ -986,104 +1041,152 @@ class BattleContext(RuntimeExtensions):
     engine: BattleEngine | None = None
     #: 键是（修士 id, 词条, 监听声明）；键长不固定，所以用变长元组。
     #: 追加攻击也往这里记账，它用的是（来源 id, "追加攻击"）。
-    trigger_counts: dict[tuple[str, ...], int] = dataclass_field(default_factory=dict)
+    trigger_counts: dict[tuple[str, ...], int] = dataclasses.field(default_factory=dict)
     # 高频辅助监听的“持有者行动间隔”预算；按持有者下一次主行动前清理。
-    support_window: dict[tuple[str, ...], int] = dataclass_field(default_factory=dict)
-    battle_trigger_counts: dict[tuple[str, ...], int] = dataclass_field(default_factory=dict)
+    support_window: dict[tuple[str, ...], int] = dataclasses.field(default_factory=dict)
+    battle_trigger_counts: dict[tuple[str, ...], int] = dataclasses.field(
+        default_factory=dict
+    )
     #: 监听刚耗尽触发名额时递增；供候选表复用“仍可触发”的筛选结果。
     listener_budget_version: int = 0
     chain_serial: int = 0
     chain_active: bool = False
     chain_level: int = 1
-    chain_counts: dict[tuple[str, ...], int] = dataclass_field(default_factory=dict)
-    chain_exhausted: set[tuple[str, ...]] = dataclass_field(default_factory=set)
-    chain_source_counts: dict[tuple[tuple[str, ...], str], int] = dataclass_field(default_factory=dict)
-    chain_pending: list = dataclass_field(default_factory=list)
-    chain_queued: set = dataclass_field(default_factory=set)
+    chain_counts: dict[tuple[str, ...], int] = dataclasses.field(default_factory=dict)
+    chain_exhausted: set[tuple[str, ...]] = dataclasses.field(default_factory=set)
+    chain_source_counts: dict[tuple[tuple[str, ...], str], int] = dataclasses.field(
+        default_factory=dict
+    )
+    chain_pending: list = dataclasses.field(default_factory=list)
+    chain_queued: set = dataclasses.field(default_factory=set)
     battle_rule_serial: int = 0
     event_depth: int = 0
     ability_depth: int = 0
     triggered_skill_depth: int = 0
-    action_progress: dict[str, float] = dataclass_field(default_factory=dict)
+    action_progress: dict[str, float] = dataclasses.field(default_factory=dict)
     #: 行动延后量（累积器模型里「推条」没有对应状态，用它记「还要等几轮才继续推进」）。
-    action_delay: dict[str, float] = dataclass_field(default_factory=dict)
-    ability_counters: dict[tuple[str, str, str], float] = dataclass_field(default_factory=dict)
+    action_delay: dict[str, float] = dataclasses.field(default_factory=dict)
+    ability_counters: dict[tuple[str, str, str], float] = dataclasses.field(
+        default_factory=dict
+    )
     current_ability: str = ""
     current_build_instance: str = ""
-    current_element_composition: dict[str, float] = dataclass_field(
+    current_element_composition: dict[str, float] = dataclasses.field(
         default_factory=lambda: {"无相": 100}
     )
-    trigger_stack: set[tuple[str, str]] = dataclass_field(default_factory=set)
-    event_stack: list[EventFrame] = dataclass_field(default_factory=list)
-    records: dict[tuple[str, str], list[Any]] = dataclass_field(default_factory=dict)
-    relations: list[dict[str, Any]] = dataclass_field(default_factory=list)
-    battle_rules: list[dict[str, Any]] = dataclass_field(default_factory=list)
-    saved_results: dict[str, Any] = dataclass_field(default_factory=dict)
+    trigger_stack: set[tuple[str, str]] = dataclasses.field(default_factory=set)
+    event_stack: list[EventFrame] = dataclasses.field(default_factory=list)
+    records: dict[tuple[str, str], list[Any]] = dataclasses.field(default_factory=dict)
+    relations: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    battle_rules: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    saved_results: dict[str, Any] = dataclasses.field(default_factory=dict)
     #: 目标分支已选好的目标；只对分支写入的 selector 对象生效，避免处理器二次摇随机。
     target_override: tuple[Mapping[str, Any], tuple[Fighter, ...]] | None = None
-    last_result: dict[str, Any] = dataclass_field(default_factory=dict)
-    effect_history: list[dict[str, Any]] = dataclass_field(default_factory=list)
+    last_result: dict[str, Any] = dataclasses.field(default_factory=dict)
+    effect_history: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     action_intent: ActionIntent | None = None
-    judgement_overrides: dict[str, list[dict[str, Any]]] = dataclass_field(default_factory=dict)
+    judgement_overrides: dict[str, list[dict[str, Any]]] = dataclasses.field(
+        default_factory=dict
+    )
     #: 已播报过倒下的单位；同一单位一次生命只发一次「死亡后」。
-    dead_reported: set[str] = dataclass_field(default_factory=set)
+    dead_reported: set[str] = dataclasses.field(default_factory=set)
     # Runtime indexes are derived state. They are rebuilt when a transaction
     # restores team membership.
-    fighters_by_id: dict[str, Fighter] = dataclass_field(default_factory=dict, init=False)
-    fighter_order: dict[str, int] = dataclass_field(default_factory=dict, init=False)
-    listener_fighter_order: dict[str, tuple[int, int]] = dataclass_field(default_factory=dict, init=False, repr=False)
-    _fighters_cache: tuple[Fighter, ...] = dataclass_field(default_factory=tuple, init=False, repr=False)
-    listener_index: dict[str, tuple[ListenerEntry, ...]] = dataclass_field(
+    fighters_by_id: dict[str, Fighter] = dataclasses.field(
+        default_factory=dict, init=False
+    )
+    fighter_order: dict[str, int] = dataclasses.field(default_factory=dict, init=False)
+    listener_fighter_order: dict[str, tuple[int, int]] = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
+    _fighters_cache: tuple[Fighter, ...] = dataclasses.field(
+        default_factory=tuple, init=False, repr=False
+    )
+    listener_index: dict[str, tuple[ListenerEntry, ...]] = dataclasses.field(
         default_factory=dict, init=False, repr=False
     )
     #: 监听分桶：`事件 → (观察角色, 阵营关系) → 持有者 → [(位次, 监听条目)]`。
     #: 派发时按「阵营关系」把候选收到当事人身上，再按位次合并——顺序与 `listener_index` 逐条一致。
-    listener_buckets: dict = dataclass_field(default_factory=dict, init=False, repr=False)
-    listener_roles: dict = dataclass_field(default_factory=dict, init=False, repr=False)
+    listener_buckets: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
+    listener_roles: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
     #: 监听表里**纯静态段**（修士被动）的编译结果：`持有者编号 → (被动表, 参与者位次, 事件 → 条目)`。
     #: 内容只由装配期的被动表与参与者位次决定，所以一场里重编 30~60 遍的那部分可以直接回放
     #: （见 `AbilityRuntime._passive_listener_entries`）。
-    listener_passive_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
-    listener_passive_index: tuple[tuple[str, Mapping[str, tuple], tuple, tuple[int, int]], ...] | None = dataclass_field(default=None, init=False, repr=False)
-    listener_index_dirty: bool = dataclass_field(default=True, init=False, repr=False)
+    listener_passive_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
+    listener_passive_index: (
+        tuple[tuple[str, Mapping[str, tuple], tuple, tuple[int, int]], ...] | None
+    ) = dataclasses.field(default=None, init=False, repr=False)
+    listener_index_dirty: bool = dataclasses.field(default=True, init=False, repr=False)
     #: `_listeners_for` 的**候选表缓存**：`"table"` 存当时那份监听表对象，其余键是
     #: `(事件种类, 来源 id, 承受者 id, 行动者 id, 响应等级)`，值是 `(三个当事人, 候选表)`（命中时逐个核身份）。
     #: 重编后只保留成员关系与监听顺序均未变的事件候选，首次命中再刷新版本。
-    listener_candidate_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
-    listener_membership: tuple = dataclass_field(default_factory=tuple, init=False, repr=False)
+    listener_candidate_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
+    listener_membership: tuple = dataclasses.field(
+        default_factory=tuple, init=False, repr=False
+    )
     #: 随监听表重建的最高响应等级；空调度仍记录事件，不抑制原子行为。
-    listener_max_levels: dict[str, int] = dataclass_field(default_factory=dict, init=False, repr=False)
+    listener_max_levels: dict[str, int] = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
     #: `_dispatch_event` 的**节点字段缓存**：键是 `id(节点)`，值是
     #: `(节点, 条件, 每次全场主行动最多触发, 每场战斗最多触发, 效果)`——命中时再核 `节点 is 原节点`，
     #: 所以 `id` 被复用也不会误用。这三样只是节点的**纯函数**，而同一个节点在这条事件的每个
     #: 候补、以及整场战斗的多次派发上会被反复问；与 `CombatCatalog._node_cache` 同一手法、
     #: 同一前提（节点在装配期冻结、一场里不换）。**加新的「每候选都要读的节点字段」时，
     #: 一并加进这个元组的末尾**（读处按位置解包，见 `_dispatch_event`）。
-    node_field_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
+    node_field_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
     #: `_conditions_allow` 的**条件执行器缓存**：键 `id(条件序列)`，值 `(条件序列, 执行器元组)`。
     #: 条件序列来自装配期冻结的内容，执行器只是它的**纯函数**，整批算一次与逐条现问等价。
     #: ⚠️ **调用方可能拿到 `context=None`**：没有战斗现场时也要问一遍条件；
     #: 所以读这张表的代码**必须先判空**，没有 context 就退回逐条现算（见 `_conditions_allow`）。
-    condition_executor_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
+    condition_executor_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
     #: `_execute_mechanism` 的**效果节点解析缓存**：键 `id(效果节点)`，值是 `RuleNode`——
     #: 命中时核 `node.values is 原节点`。执行器只是节点的**纯函数**（`parse_node` 自己就按身份
     #: 缓存），这里省掉的是**纯调用开销**（实测 13,259 次调用里 11,001 次命中、现场 10.9 ms）。
     #: 节点来自装配期冻结的内容；交给处理器的仍是 `dict(effect)` 副本，缓存不碰那份副本。
-    ability_node_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
+    ability_node_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
     #: 效果节点对应的执行器函数缓存；与节点缓存使用同一对象身份护栏。
-    ability_handler_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
+    ability_handler_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
     #: 高频效果执行器的静态字段缓存，按节点对象身份核验。
-    ability_static_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
+    ability_static_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
     #: 按标量属性配比复用规范化构成，不强引用临时效果节点。
-    element_composition_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
-    element_multiplier_cache: dict[str, float] = dataclass_field(default_factory=dict, init=False, repr=False)
-    target_selector_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
-    definition_copy_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
-    status_definition_cache: dict = dataclass_field(default_factory=dict, init=False, repr=False)
+    element_composition_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
+    element_multiplier_cache: dict[str, float] = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
+    target_selector_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
+    definition_copy_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
+    status_definition_cache: dict = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
     #: 监听表的**版本号**：每次真重建（`_compiled_listeners` 换掉 `listener_index` 对象）就 +1。
     #: 候选表缓存里那份「按关系判定筛过」的候选表带的就是这个号；派发循环逐候选比一次，
     #: 号一变就退回逐条判定——因为**判定要读 `owner.side`**，而换阵营会重排位次、换表。
-    listener_table_version: int = dataclass_field(default=0, init=False, repr=False)
+    listener_table_version: int = dataclasses.field(default=0, init=False, repr=False)
 
     def __post_init__(self) -> None:
         if not self.left_team:
@@ -1134,18 +1237,24 @@ class BattleContext(RuntimeExtensions):
 
     @property
     def both_sides_alive(self) -> bool:
-        return any(value.alive and value.counts_for_victory for value in self.left_team) and any(value.alive and value.counts_for_victory for value in self.right_team)
+        return any(
+            value.alive and value.counts_for_victory for value in self.left_team
+        ) and any(value.alive and value.counts_for_victory for value in self.right_team)
 
     def side_index(self, fighter: Fighter) -> int:
         if fighter not in self.fighters:
             raise ValueError("参战者不属于当前战斗")
         return fighter.side
 
-    def allies_of(self, fighter: Fighter, *, alive: bool | None = True) -> list[Fighter]:
+    def allies_of(
+        self, fighter: Fighter, *, alive: bool | None = True
+    ) -> list[Fighter]:
         values = self.left_team if fighter.side == 0 else self.right_team
         return [value for value in values if alive is None or value.alive is alive]
 
-    def enemies_of(self, fighter: Fighter, *, alive: bool | None = True) -> list[Fighter]:
+    def enemies_of(
+        self, fighter: Fighter, *, alive: bool | None = True
+    ) -> list[Fighter]:
         values = self.right_team if fighter.side == 0 else self.left_team
         return [value for value in values if alive is None or value.alive is alive]
 
@@ -1188,8 +1297,8 @@ class BattleContext(RuntimeExtensions):
             event_values = dict(frame.facts)
             target = frame.target
             kind = frame.transformed_kind or frame.kind
-        # 第二处记录口（战场形成 / 阵法 / 地势这些由引擎直接派发的事件）：与
-        # `mechanics._dispatch_event` 走同一份筛选，不然这些事件会带着整本账进日志。
+            # 第二处记录口（战场形成 / 阵法 / 地势这些由引擎直接派发的事件）：与
+            # `mechanics._dispatch_event` 走同一份筛选，不然这些事件会带着整本账进日志。
         recorded = self.engine.recorded_facts if self.engine is not None else None
         self.event_count += 1
         if self.event_capture_filter is None or kind not in self.event_capture_filter:
@@ -1200,7 +1309,15 @@ class BattleContext(RuntimeExtensions):
                     source.name,
                     target.name,
                     text,
-                    round(float(event_values.get("实际数值", event_values.get("当前数值", amount)) or 0), 3),
+                    round(
+                        float(
+                            event_values.get(
+                                "实际数值", event_values.get("当前数值", amount)
+                            )
+                            or 0
+                        ),
+                        3,
+                    ),
                     record_values(recorded, event_values),
                     tuple(tags),
                     ability,

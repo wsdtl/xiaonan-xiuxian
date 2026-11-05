@@ -67,8 +67,6 @@ def _resource_fields(
             builder.field(name, _display_number(value))
 
 
-
-
 def overview_error() -> DocumentMessage:
     return (
         M.document()
@@ -97,7 +95,7 @@ def overview(
                 "种族",
                 M.command(
                     character.race or "人族",
-                    f"种族 {character.race or '人族'}",
+                    f"种族 {character .race or '人族'}",
                 ),
             ),
             ("身份", character.character_type),
@@ -106,7 +104,7 @@ def overview(
         .row(
             (
                 "寿元",
-                f"{character.age} / {character.lifespan} 岁"
+                f"{character .age } / {character .lifespan } 岁"
                 + ("（寿元将尽）" if character.lifespan_full else ""),
             ),
         )
@@ -123,14 +121,13 @@ def overview(
             element_parts.append(" ")
         element_parts.append(
             M.text(
-                f"{element}{_display_number(value)}",
+                f"{element }{_display_number (value )}",
                 tone=_element_tone(element),
             )
         )
     builder = builder.line(*element_parts)
     builder = (
-        builder
-        .section("状态", icon="game.seed")
+        builder.section("状态", icon="game.seed")
         .row(
             *(
                 (label, M.status(value, tone=_state_tone(value)))
@@ -141,8 +138,8 @@ def overview(
         .field("地点", result.location_name or "野外")
         .row(("区域", result.region), ("地形", result.terrain))
         .row(
-            ("坐标", f"{result.xy[0]}, {result.xy[1]}"),
-            ("海拔", f"{result.altitude}{unit}"),
+            ("坐标", f"{result .xy [0 ]}, {result .xy [1 ]}"),
+            ("海拔", f"{result .altitude }{unit }"),
         )
         .section("资源", icon="game.swords")
     )
@@ -160,22 +157,22 @@ def overview(
     if result.injuries:
         builder.section("伤势", icon="game.blood_drop")
         for name, stacks in result.injuries:
-            builder.line(
-                M.command(f"{name} × {stacks}", f"查看 {name}")
-            )
+            builder.line(M.command(f"{name } × {stacks }", f"查看 {name }"))
     else:
-        builder.inline_section("伤势", M.status("无", tone="positive"), icon="game.blood_drop")
+        builder.inline_section(
+            "伤势", M.status("无", tone="positive"), icon="game.blood_drop"
+        )
     builder.section("槽位", icon="game.hex").row(
         *(
-            (category, f"{equipped}/{total}")
+            (category, f"{equipped }/{total }")
             for category, equipped, total in result.cultivation_usage
         )
     )
     for content in character.equipped_content:
         builder.field(
-            f"{content.category}{content.slot}",
+            f"{content .category }{content .slot }",
             M.text(content.grade_name or "")
-            + (M.command(content.name, f"查看 {content.name}"),),
+            + (M.command(content.name, f"查看 {content .name }"),),
         )
     if result.innate_treasure is None:
         builder.inline_section(
@@ -184,12 +181,12 @@ def overview(
     else:
         builder.section("灵宝", icon="game.amulet").field(
             "槽位",
-            f"{result.innate_treasure_usage[0]}/{result.innate_treasure_usage[1]}",
+            f"{result .innate_treasure_usage [0 ]}/{result .innate_treasure_usage [1 ]}",
         )
         builder.line(
             M.command(
                 result.innate_treasure.name,
-                f"查看 {result.innate_treasure.treasure_id}",
+                f"查看 {result .innate_treasure .treasure_id }",
             ),
             ": ",
             result.innate_treasure.authority,
@@ -202,20 +199,20 @@ def overview(
     )
     builder.row(
         ("等级", weapon.level),
-        ("器律", f"{len(weapon.equipped_laws)}/{weapon.open_law_slots}"),
+        ("器律", f"{len (weapon .equipped_laws )}/{weapon .open_law_slots }"),
     )
     for law in weapon.equipped_laws:
-        builder.item(law.slot, M.command(law.name, f"查看 {law.name}"))
+        builder.item(law.slot, M.command(law.name, f"查看 {law .name }"))
     if len(character.weapons) > 1:
         builder.section("武器库", icon="game.dagger")
         for value in character.weapons:
             mark = "当前" if value.uid == weapon.uid else ""
             builder.line(
                 M.command(
-                    f"{value.name}·{value.stage}·{value.level}级",
-                    f"装备武器 {value.uid}",
+                    f"{value .name }·{value .stage }·{value .level }级",
+                    f"装备武器 {value .uid }",
                 ),
-                f" {mark}",
+                f" {mark }",
             )
     builder.section("物资", icon="game.bag").row(
         ("种类", character.inventory.stack_count),
@@ -246,11 +243,13 @@ def companion(
             ("道侣", view.name),
             (
                 "种族",
-                M.command(view.race or "人族", f"种族 {view.race or '人族'}"),
+                M.command(view.race or "人族", f"种族 {view .race or '人族'}"),
             ),
             ("境界", view.realm_name),
         )
-        .row(("等级", view.level), ("经验", M.text(view.experience, tone="cultivation")))
+        .row(
+            ("等级", view.level), ("经验", M.text(view.experience, tone="cultivation"))
+        )
         .section("资源", icon="game.swords")
     )
     _resource_fields(builder, tuple(view.resources.items()), dict(view.attributes))
@@ -259,7 +258,7 @@ def companion(
     names = getattr(cultivation, "cultivation_names", ()) or ()
     if names:
         for category, values in names:
-            builder.section(f"修行构筑 {category}", icon="game.gear")
+            builder.section(f"修行构筑 {category }", icon="game.gear")
             values = list(values)
             for start in range(0, len(values), 2):
                 chunk = values[start : start + 2]
@@ -267,7 +266,7 @@ def companion(
                 for index, value in enumerate(chunk):
                     if index:
                         parts.append("、")
-                    parts.append(M.command(str(value), f"查看 {value}"))
+                    parts.append(M.command(str(value), f"查看 {value }"))
                 builder.line(*parts)
     builder.section("武器", icon="game.dagger")
     stage = str(getattr(cultivation, "weapon_stage", "") or "")
@@ -278,12 +277,15 @@ def companion(
     )
     builder.row(
         ("等级", view.weapon_level),
-        ("器律", f"{len(laws)}/{int(getattr(cultivation, 'open_law_slots', 0) or 0)}"),
+        (
+            "器律",
+            f"{len (laws )}/{int (getattr (cultivation ,'open_law_slots',0 )or 0 )}",
+        ),
     )
     if getattr(character.weapon, "bingshi", None):
         builder.row(("兵势", "入场0阶 · 战斗升至9阶"))
     for slot, law_name in laws:
-        builder.item(int(slot), M.command(str(law_name), f"查看 {law_name}"))
+        builder.item(int(slot), M.command(str(law_name), f"查看 {law_name }"))
     return builder.actions(message_actions(actions)).build()
 
 
@@ -319,7 +321,6 @@ def _state_tone(value: str) -> str:
     if any(word in value for word in ("休息", "空闲", "就绪", "正常")):
         return "positive"
     return "info"
-
 
 
 __all__ = ["overview", "overview_error"]

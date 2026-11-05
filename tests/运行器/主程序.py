@@ -6,6 +6,7 @@
 
 选中 4 个以上判据时按本机 CPU 一半分片，每片独立 pytest 进程。
 """
+
 from __future__ import annotations
 
 import argparse
@@ -15,13 +16,13 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-import 变更选择 as selector
+import 变更选择 as 变更选择
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PARALLEL_MIN_FILES = 4
 
 
-def _print_selection(items: list[selector.Criterion]) -> None:
+def _print_selection(items: list[变更选择.Criterion]) -> None:
     for item in items:
         print(item.relative)
 
@@ -80,7 +81,7 @@ def _run_selected(paths: list[pathlib.Path]) -> int:
     with ThreadPoolExecutor(max_workers=len(chunks)) as pool:
         results = list(pool.map(_run_shard, chunks))
     for index, (code, output) in enumerate(results, start=1):
-        print(f"--- 分片 {index}/{len(chunks)}，退出码 {code} ---")
+        print(f"--- 分片 {index }/{len (chunks )}，退出码 {code } ---")
         print(output, end="")
     return 0 if all(code == 0 for code, _ in results) else 1
 
@@ -91,17 +92,17 @@ def main() -> int:
     parser.add_argument("--list", action="store_true", help="只列出选中判据，不运行")
     args = parser.parse_args()
 
-    criteria = selector.load_criteria()
+    criteria = 变更选择.load_criteria()
     if not criteria:
         print("没有找到任何判据：tests/判据/**/*.py")
         return 2
 
-    changed = args.paths if args.paths is not None else selector.changed_files()
+    changed = args.paths if args.paths is not None else 变更选择.changed_files()
     if not changed:
         print("工作区没有变更；未运行判据。")
         return 0
-    selected = selector.select_criteria(criteria, changed)
-    uncovered = selector.uncovered_paths(criteria, changed)
+    selected = 变更选择.select_criteria(criteria, changed)
+    uncovered = 变更选择.uncovered_paths(criteria, changed)
 
     if uncovered:
         print("失败关闭：以下变更没有判据覆盖（补 COVERS 或新判据）：")
@@ -113,7 +114,7 @@ def main() -> int:
         print("没有选中判据；未运行。")
         return 0
 
-    print(f"选中判据 {len(selected)} 个：")
+    print(f"选中判据 {len (selected )} 个：")
     _print_selection(selected)
     if args.list:
         return 0
