@@ -1382,13 +1382,12 @@ class CharacterService:
     async def plan_assembly(
         self, user_id: str,
         build: Mapping[str, Sequence[Mapping[str, str] | None]],
-        *, retain_replaced: bool = False,
     ) -> CharacterAssemblyPlan:
         """整套计划只校验最终构筑；保持槽位不重复消耗，所有写入一次提交。"""
         from .assembly import plan_assembly
 
         self._require_initialized()
-        return await plan_assembly(self, user_id, build, retain_replaced=retain_replaced)
+        return await plan_assembly(self, user_id, build)
 
     def _equip_target(
         self, user_id: str, category: str, slot: int, content_id: str, grade_id: str

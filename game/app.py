@@ -909,7 +909,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     zhanbao.initialize()
     wangye = WangyeFeature(data, visibility)
     wangye.initialize()
-    zhuangpei = ZhuangpeiFeature(data, asset, character, database, innate_treasure, player_state, combat, visibility)
+    zhuangpei = ZhuangpeiFeature(data, asset, character, database, player_state, combat, visibility)
     daolv_peiyang = CompanionCultivationFeature(
         data,
         companion,

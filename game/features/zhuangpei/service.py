@@ -11,7 +11,6 @@ from game.core.database import (
     DatabaseService, TransactionCommand,
     StateConflictError, IdempotencyConflictError,
 )
-from game.core.innate_treasure import InnateTreasureService, InnateTreasureError
 from game.core.visibility import VisibilityService
 from game.core.player_state import PlayerStateService, PlayerStateError
 
@@ -24,7 +23,7 @@ IMPORT = "装配台整套导入"
 class ZhuangpeiFeature:
     def __init__(
         self, data: JsonDataService, asset: AssetService, character: CharacterService,
-        database: DatabaseService, innate_treasure: InnateTreasureService,
+        database: DatabaseService,
         player_state: PlayerStateService, combat: CombatService,
         web_public: VisibilityService,
     ) -> None:
@@ -32,7 +31,6 @@ class ZhuangpeiFeature:
         self._asset = asset
         self._character = character
         self._database = database
-        self._treasure = innate_treasure
         self._player_state = player_state
         self._combat = combat
         self._web_public = web_public
@@ -220,17 +218,15 @@ class ZhuangpeiFeature:
         try:
             guards = await self._player_state.plan_guard(user_id, "空闲或活动中")
             value = self.scheme(build)
-            effect, treasure_guard = await self._treasure.plan_effect(user_id, "真意替换")
-            retain = effect is not None and effect.ability == "保留被替换资粮"
-            plan = await self._character.plan_assembly(user_id, build, retain_replaced=retain)
+            plan = await self._character.plan_assembly(user_id, build)
             payload = {"码": canonical, "明细": value["lines"], "变更槽位": plan.changed_slots}
-            await self._database.commit(TransactionCommand(user_id, request_id, IMPORT, (*guards, treasure_guard, *plan.operations), payload))
+            await self._database.commit(TransactionCommand(user_id, request_id, IMPORT, (*guards, *plan.operations), payload))
         except (StateConflictError, IdempotencyConflictError) as exc:
             replay = await self._replay(user_id, request_id, IMPORT, canonical)
             if replay is not None:
                 return self._result(replay, replayed=True)
             raise ZhuangpeiFeatureError("人物或库存已经变化，请重新导入") from exc
-        except (AssetStateError, CharacterStateError, CharacterNotFoundError, JsonDataError, PlayerStateError, InnateTreasureError) as exc:
+        except (AssetStateError, CharacterStateError, CharacterNotFoundError, JsonDataError, PlayerStateError) as exc:
             # 同一个 request_id 的两个并发请求：后到的那个可能在库存校验时先失败
             # （前一个刚把库存扣掉）。只要前一个已经落库，这里就按回执回放，不重复扣料。
             replay = await self._replay(user_id, request_id, IMPORT, canonical)

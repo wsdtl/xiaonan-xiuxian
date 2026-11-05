@@ -58,3 +58,10 @@ def test_full_build_assembly(services, data_service) -> None:
     assert len(profile.equipped_content) == 12
     spec = asyncio.run(services.core.character.combatant(user_id))
     assert len(spec.build) == 12
+    snapshot = asyncio.run(services.core.asset.snapshot(user_id))
+    intents = tuple(
+        entry
+        for entry in snapshot.entries
+        if entry.category == "道藏" and entry.subcategory == "真意"
+    )
+    assert len(intents) == 6

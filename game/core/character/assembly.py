@@ -15,7 +15,6 @@ if TYPE_CHECKING:
 async def plan_assembly(
     service: "CharacterService", user_id: str,
     build: Mapping[str, Sequence[Mapping[str, str] | None]],
-    *, retain_replaced: bool,
 ) -> CharacterAssemblyPlan:
     from .service import _mutable_equipped_weapon
 
