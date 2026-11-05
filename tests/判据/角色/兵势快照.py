@@ -11,6 +11,7 @@ import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
 from game.core.combat import CombatantSpec, CombatRequest
+from game.core.database import TransactionCommand
 
 COVERS = ("game/core/character/", "data/物品/内容/武器/")
 ALWAYS = False
@@ -57,4 +58,31 @@ def test_bingshi_enters_snapshot(services) -> None:
     assert any(
         status.name.startswith("兵势")
         for status in result.left_results[0].statuses
+    )
+    before = profile.weapon.bingshi
+    uids, mutation, _ = asyncio.run(
+        services.core.character.plan_weapon_batch(
+            user_id, (("710002", "凡器", 1),)
+        )
+    )
+    asyncio.run(
+        services.core.database.commit(
+            TransactionCommand(user_id, "swap-weapon", "测试换武器", (mutation,), {})
+        )
+    )
+    equip = asyncio.run(
+        services.core.character.plan_weapon_equip(user_id, weapon_uid=uids[0])
+    )
+    asyncio.run(
+        services.core.database.commit(
+            TransactionCommand(user_id, "swap-equip", "测试换武器", (equip,), {})
+        )
+    )
+    swapped = asyncio.run(services.core.character.profile(user_id))
+    assert swapped.weapon.name == "青锋剑"
+    assert swapped.weapon.bingshi != before
+    swapped_spec = asyncio.run(services.core.character.combatant(user_id))
+    assert any(
+        "青锋剑" in status.name
+        for status in swapped_spec.prepared_statuses
     )
