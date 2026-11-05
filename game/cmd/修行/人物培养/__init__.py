@@ -136,4 +136,71 @@ async def equip_weapon(
         await send_game_reply(builder, title="装备武器")
 
 
+@GameCommand.command(
+    cmd=("赠送武器", "转赠武器"),
+    metadata={
+        "scope": "通用",
+        "help": {
+            "category": "修行",
+            "summary": "把自己的一把武器实例整把转给另一名玩家",
+            "usage": ("赠送武器 目标姓名 武器uid或编号",),
+            "side_effect": "武器等级、器阶、器律一起转移；当前装备被转走时自动换下一把",
+            "order": 34,
+        },
+    },
+)
+async def gift_weapon(
+    user_id: str,
+    message: str,
+    message_context: MessageContext,
+    manager: Any,
+) -> None:
+    services = current_game_services()
+    character = services.core.character
+    parts = message.strip().split(None, 1)
+    try:
+        if len(parts) != 2:
+            raise CharacterStateError("写法：赠送武器 目标姓名 武器uid或编号")
+        target_name, token = parts
+        target_id = await character.find_by_name(target_name)
+        if target_id is None:
+            raise CharacterStateError(f"找不到玩家：{target_name}")
+        instances = await character.weapon_instances(user_id)
+        matches = [
+            row
+            for row in instances
+            if token in {
+                str(row.get("唯一编号") or ""),
+                str(row.get("编号") or ""),
+                str(row.get("名称") or ""),
+            }
+        ]
+        if len(matches) != 1:
+            raise CharacterStateError(f"没有唯一匹配的武器：{token}")
+        chosen = matches[0]
+        uid = str(chosen.get("唯一编号") or "")
+        left, right = await character.plan_weapon_transfer(
+            user_id, target_id, weapon_uid=uid
+        )
+        await services.core.database.commit(
+            TransactionCommand(
+                user_id,
+                message_context.request_id,
+                "赠送武器",
+                (left, right),
+                {"目标": target_id, "武器": uid, "编号": chosen.get("编号")},
+            )
+        )
+        builder = M.document().section("武器", icon="game.dagger")
+        builder.line(
+            M.status("已转赠", tone="positive"),
+            f"{chosen.get('名称')}（{chosen.get('编号')}） → {target_name}",
+        )
+        await send_game_reply(builder, title="赠送武器")
+    except (CharacterStateError, StateConflictError) as exc:
+        builder = M.document().section("武器", icon="game.dagger")
+        builder.line(M.status("无法转赠", tone="negative"), str(exc))
+        await send_game_reply(builder, title="赠送武器")
+
+
 __all__ = []
