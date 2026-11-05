@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from math import ceil
 
+from dataclasses import replace
+
 from game.core.asset import (
     AssetCategory,
     AssetEntry,
@@ -11,7 +13,9 @@ from game.core.asset import (
     AssetSnapshot,
     AssetSortRules,
     AssetStateError,
+    AssetSubcategory,
 )
+from game.core.character import CharacterService
 
 from .contracts import (
     SpiritStoneGrade,
@@ -31,9 +35,12 @@ from .contracts import (
 class NajieFeature:
     """只组合资产视图，不拥有任何资产写权限。"""
 
-    def __init__(self, data, assets: AssetService) -> None:
+    def __init__(
+        self, data, assets: AssetService, character: CharacterService
+    ) -> None:
         self._data = data
         self._assets = assets
+        self._character = character
         self._initialized = False
 
     def initialize(self) -> None:
@@ -184,9 +191,32 @@ class NajieFeature:
         if not self._initialized:
             raise RuntimeError("纳戒玩法微服务尚未初始化")
         try:
-            return await self._assets.snapshot(user_id)
+            snapshot = await self._assets.snapshot(user_id)
         except AssetStateError as exc:
             raise NajieStateError(str(exc)) from exc
+        profile = await self._character.profile(user_id)
+        if not profile.weapons:
+            return snapshot
+        category = AssetCategory("武器", "game.dagger", (AssetSubcategory("武器"),))
+        entries = tuple(
+            AssetEntry(
+                category="武器",
+                subcategory="武器",
+                content_id=weapon.content_id,
+                instance_key=weapon.uid,
+                name=weapon.name,
+                grade_id="01",
+                grade_name=weapon.stage,
+                quantity=1,
+                equipped_slots=("装备",) if weapon.uid == profile.weapon.uid else (),
+            )
+            for weapon in profile.weapons
+        )
+        return replace(
+            snapshot,
+            categories=(*snapshot.categories, category),
+            entries=(*snapshot.entries, *entries),
+        )
 
 
 def _category(snapshot: AssetSnapshot, name: str) -> AssetCategory:
