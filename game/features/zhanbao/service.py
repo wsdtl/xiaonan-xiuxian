@@ -36,7 +36,7 @@ FETCH_LIMIT = 200
 
 
 class BattleReportLog(Protocol):
-    """非资产战报库的**读**契约（由战报日志仓储 `battle_log/service.py` 实现）。
+    """非资产战报库的**读**契约（由 `game/core/database/battle_report_store.py` 实现）。
 
     战报是非资产数据：不归玩家所有、按编号对外分享、只留一段时间。`load` 只给未过期的，
     `peek` 连过期的也给——页面要能把「已过期」和「从来没有过」分开说；

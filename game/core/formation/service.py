@@ -901,25 +901,11 @@ class FormationService:
         direct = next((entry for entry in entries if entry.instance_key == query), None)
         if direct is not None:
             return direct.instance_key
-        # 统一语法：品级可并进阵法名（`黄品周天星斗大阵[乾坤鼎]`）——先拆成品级与
-        # 灵宝两个独立的槽；「阵法名 品级」与「阵法名[灵宝名]」仍然受理。
-        name_part = query
-        grade_word = ""
-        treasure_word = ""
         try:
             ref = parse_item_ref(query)
-        except ItemRefError:
-            ref = None
-        if ref is not None and (ref.grade or ref.treasure):
-            name_part, grade_word, treasure_word = ref.item, ref.grade, ref.treasure
-        elif name_part.endswith("]") and "[" in name_part:
-            name_part, _, treasure_word = name_part[:-1].partition("[")
-            name_part = name_part.strip()
-            treasure_word = treasure_word.strip()
-        elif " " in query:
-            name_part, _, grade_word = query.rpartition(" ")
-            name_part = name_part.strip()
-            grade_word = grade_word.strip()
+        except ItemRefError as exc:
+            raise FormationError("阵藏条目必须使用统一语法") from exc
+        name_part, grade_word, treasure_word = ref.item, ref.grade, ref.treasure
         matches = []
         for entry in entries:
             if entry.name != name_part:
@@ -950,8 +936,8 @@ class FormationService:
         if not matches:
             raise FormationError("阵藏里没有「" + name_part + "」这座阵法。")
         if len(matches) > 1:
-            # 交给命令层铺「选择卡」：显示名带投入（玩家一眼看出差别），中项是**命令尾串**
-            # （品级阵法名 + 三个投入数，即规定的旧写法），命令词由各命令自己拼。
+            # 交给命令层铺「选择卡」：显示名带投入（玩家一眼看出差别），中项是命令尾串，
+            # 命令词由各命令自己拼。
             raise FormationChoiceError(
                 "阵藏里有多条「" + name_part + "」，请点一条：",
                 tuple(

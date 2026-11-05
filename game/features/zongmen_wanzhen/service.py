@@ -27,9 +27,7 @@ from game.core.sect import SectService
 from game.core.sect_assets import SectAssetEntry, SectAssetError, SectAssetService
 
 from game.features.presentation import (
-    ItemRef,
     ItemRefError,
-    format_item_ref,
     parse_item_ref,
     project_dungeon_buttons,
     require_mapping,
@@ -195,24 +193,23 @@ class WanzhenFeature:
         if not parts or parts[0] not in categories:
             raise WanzhenFeatureError("格式：万珍殿 捐入 类别 内容 ...")
         category = parts[0]
-        if category == "阵法" and 2 <= len(parts) <= 3:
+        if category == "阵法" and len(parts) == 2:
             name_word = parts[1]
-            old_qualifier = parts[2] if len(parts) == 3 else ""
             try:
                 ref = parse_item_ref(name_word)
             except ItemRefError:
                 ref = None
             if ref is not None and (ref.grade or ref.treasure):
-                wanted = format_item_ref(
-                    ItemRef(item=ref.item, treasure=ref.treasure)
-                )
-                identifier = await self._formation_key(
-                    user_id, wanted, ref.grade or old_qualifier
-                )
+                wanted = ref.item
+                grade = ref.grade
+                treasure = ref.treasure
             else:
-                identifier = await self._formation_key(
-                    user_id, name_word, old_qualifier
-                )
+                wanted = name_word
+                grade = ""
+                treasure = ""
+            identifier = await self._formation_key(
+                user_id, wanted, grade=grade, treasure=treasure
+            )
             grade_or_key, quantity = identifier, 1
         elif category == "器律" and len(parts) == 3:
             identifier, grade_or_key = parts[1], ""
@@ -269,25 +266,10 @@ class WanzhenFeature:
         )
 
     async def _formation_key(
-        self, user_id: str, wanted: str, qualifier: str
+        self, user_id: str, wanted: str, *, grade: str = "", treasure: str = ""
     ) -> str:
-        query = str(wanted or "").strip()
-        bracket = ""
-        if query.endswith("]") and "[" in query:
-            head, _, bracket = query[:-1].partition("[")
-            head, bracket = head.strip(), bracket.strip()
-            if head.isdecimal():
-                text = self.copy().text
-                raise WanzhenFeatureError(
-                    str(text.get("阵法编号别带方括号") or "阵法编号别带方括号").format(
-                        number=head
-                    )
-                )
-            query = head
-        if bracket and not qualifier:
-            qualifier = bracket
         return await self.resolve_formation_entry(
-            user_id, query, qualifier, treasure=bracket
+            user_id, str(wanted or "").strip(), grade=grade, treasure=treasure
         )
 
     def _positive(self, value: str, label: str) -> int:
@@ -465,7 +447,7 @@ class WanzhenFeature:
         return tuple(products)
 
     async def resolve_formation_entry(
-        self, user_id: str, wanted: str, qualifier: str = "", *, grade: str = "", treasure: str = ""
+        self, user_id: str, wanted: str, *, grade: str = "", treasure: str = ""
     ) -> str:
         """把玩家写的阵法换成他**个人阵藏**里的条目键。
 
@@ -481,7 +463,7 @@ class WanzhenFeature:
             entry
             for entry in entries
             if text in {str(entry.name), str(entry.content_id)}
-            and self._ref_hits(entry, qualifier, grade, treasure, names)
+            and self._ref_hits(entry, grade, treasure, names)
         ]
         if not matched:
             raise WanzhenFeatureError(
@@ -504,35 +486,18 @@ class WanzhenFeature:
             )
         return str(matched[0].instance_key)
 
-    def _qualifier_hits(
-        self, entry: AssetEntry, qualifier: str, names: Mapping[str, str]
-    ) -> bool:
-        """补的限定词（品级编号、品级名或灵宝名）是否与这条条目对得上。"""
-
-        text = str(qualifier or "").strip()
-        if not text:
-            return True
-        identifier = str(getattr(entry, "treasure_id", "") or "")
-        words = {
-            str(getattr(entry, "grade_id", "") or ""),
-            str(getattr(entry, "grade_name", "") or ""),
-            names.get(identifier, identifier) if identifier else "",
-        }
-        return any(word and word.startswith(text) for word in words)
-
     def _ref_hits(
         self,
         entry: AssetEntry,
-        qualifier: str,
         grade: str,
         treasure: str,
         names: Mapping[str, str],
     ) -> bool:
-        """统一语法给的三件套是否与这条条目对得上；两槽都空时退回模糊限定词。"""
+        """统一语法给的三件套是否与这条条目对得上。"""
 
         if grade or treasure:
             return self._grade_hits(entry, grade) and self._treasure_hits(entry, treasure, names)
-        return self._qualifier_hits(entry, qualifier, names)
+        return True
 
     def _grade_hits(self, entry: AssetEntry, grade: str) -> bool:
         """品级槽：品级编号或品级名前缀对得上即可；空槽不设限。"""
