@@ -542,7 +542,8 @@ class HunpeiFeature:
 
         if not companion_code:
             return "000000000000"
-        gender = "女" if self._random.random() < 0.5 else "男"
+        # 道侣的性别是实体定义，不是随机数；DNA 的 G6 必须服从实例性别。
+        gender = self._companion.definition(companion_code).gender
         dna, mutation = await self._bloodline.companion_dna_mutation(
             companion_code, gender
         )

@@ -1,6 +1,6 @@
 """血脉核心微服务：规则、DNA 生成与匹配。"""
 
-from .dna import breed, random_dna
+from .dna import breed, dna_matches_gender, gender_of_dna, random_dna
 from .rules import (
     Bloodline,
     BloodlineRules,
@@ -21,7 +21,9 @@ __all__ = [
     "GROUPS",
     "awaken_multiplier",
     "breed",
+    "dna_matches_gender",
     "format_dna",
+    "gender_of_dna",
     "load_bloodline_rules",
     "matched",
     "parse_dna",

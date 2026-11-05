@@ -9,7 +9,7 @@ from dataclasses import replace
 from types import MappingProxyType
 
 from game.core.asset import AssetService
-from game.core.bloodline import format_dna
+from game.core.bloodline import random_dna
 from game.core.combat import CombatantSpec, CombatBuildRef, generate_five_elements
 from game.core.data import (
     JsonDataError,
@@ -430,15 +430,13 @@ class EnemyService:
                         index,
                     )
                 )
-        dna = ""
         if role_name == "灵兽":
             coefficients = _mapping(raw.get("攻魂系数"), f"{name}.攻魂系数")
             attack_ratio = float(coefficients.get("攻击", 1.0))
             soul_ratio = float(coefficients.get("神识", 0.0))
             attributes.setdefault("力量", attributes.get("攻击", 0.0))
-            groups = [source.randrange(100) for _ in range(6)]
-            dna = format_dna(groups)
-            gender = "男" if groups[-1] % 2 else "女"
+        # 性别先定，DNA 的 G6 只跟随性别；不从 G6 反推性别。
+        dna = random_dna(gender, source)
         combatant = CombatantSpec(
             id=instance_id,
             content_id=str(raw.get("编号") or ""),

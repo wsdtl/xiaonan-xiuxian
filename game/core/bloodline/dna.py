@@ -76,10 +76,26 @@ def breed(father: str, mother: str, gender: str, randomizer: random.Random | Non
     return format_dna(child)
 
 
-def _gender_slot(gender: str, randomizer: random.Random) -> int:
-    """G6 手动位：奇数男、偶数女。"""
+def gender_of_dna(dna: str) -> str:
+    """DNA 的 G6 奇偶决定性别；只认男/女。"""
 
-    odd = str(gender or "").strip() == "男"
+    groups = parse_dna(dna)
+    return "男" if groups[-1] % 2 else "女"
+
+
+def dna_matches_gender(dna: str, gender: str) -> bool:
+    """DNA 是否与指定性别一致。"""
+
+    return gender_of_dna(dna) == str(gender or "").strip()
+
+
+def _gender_slot(gender: str, randomizer: random.Random) -> int:
+    """G6 手动位：奇数男、偶数女；性别必须先确定。"""
+
+    normalized = str(gender or "").strip()
+    if normalized not in ("男", "女"):
+        raise ValueError("DNA 性别只能是男或女")
+    odd = normalized == "男"
     value = randomizer.randrange(GROUP_MAX)
     if (value % 2 == 1) != odd:
         value += 1

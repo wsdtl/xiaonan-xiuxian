@@ -19,7 +19,7 @@ from game.core.database import (
     TransactionCommand,
 )
 
-from .dna import breed as _breed, random_dna as _random_dna
+from .dna import breed as _breed, dna_matches_gender, random_dna as _random_dna
 from .rules import (
     BloodlineRules,
     awaken_multiplier,
@@ -137,8 +137,9 @@ class BloodlineService:
             else {}
         )
         dna = str(value.get("DNA") or "")
-        if dna:
+        if dna and dna_matches_gender(dna, gender):
             return dna, None
+        # 旧 DNA 与指定性别不一致时重定，保证 G6 奇偶只由实例性别决定。
         dna = self.random_dna(gender)
         return dna, StateMutation(
             user_id,
@@ -219,7 +220,7 @@ class BloodlineService:
             else {}
         )
         dna = str(value.get("DNA") or "")
-        if dna:
+        if dna and dna_matches_gender(dna, gender):
             return dna, None
         dna = self.random_dna(gender)
         return dna, StateMutation(
