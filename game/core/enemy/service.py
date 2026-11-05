@@ -478,7 +478,7 @@ class EnemyService:
         stones = source.randint(*_range(loot.get("灵石"), f"{name}.掉落.灵石"))
         rewards = _mapping(raw.get("交锋所得"), f"{name}.交锋所得")
         weapon_exp = source.randint(
-            *_range(rewards.get("本命武器经验"), f"{name}.本命武器经验")
+            *_range(rewards.get("武器经验"), f"{name}.武器经验")
         )
         pool_groups: list[tuple[str, ...]] = []
         if role_name == "灵兽":

@@ -1,4 +1,4 @@
-"""炼器与本命武器核心微服务。"""
+"""炼器与武器核心微服务。"""
 
 from .contracts import (
     ForgingAssessment,

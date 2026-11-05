@@ -178,7 +178,7 @@ class RetreatService:
         settlement = _mapping(self._rules.get("成长结算"), "闭关.成长结算")
         if settlement != {
             "人物经验": True,
-            "本命武器经验": False,
+            "武器经验": False,
             "正式参与者分别结算": True,
         }:
             raise JsonDataError("闭关成长结算必须分别增加人物经验且不增加武器经验")

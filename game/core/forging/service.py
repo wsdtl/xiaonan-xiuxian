@@ -82,7 +82,7 @@ _LAW_STAGE_FLOOR = 2
 
 
 class ForgingService:
-    """炼器内容、本命武器成长和炼制事务的唯一解释入口。"""
+    """炼器内容、武器成长和炼制事务的唯一解释入口。"""
 
     def __init__(
         self,
@@ -122,7 +122,7 @@ class ForgingService:
                 raise RuntimeError(f"{label}必须先于炼器核心启动")
         rules = self._data.dataset("炼器规则")
         self._weapon_rule = MappingProxyType(
-            dict(_mapping(self._data.dataset("装备规则").get("本命武器"), "装备规则.本命武器"))
+            dict(_mapping(self._data.dataset("装备规则").get("武器"), "装备规则.武器"))
         )
         law_rule = _mapping(rules.get("器则"), "炼器规则.器则")
         rows = tuple(
@@ -217,38 +217,38 @@ class ForgingService:
 
     def initial_weapon_level(self) -> int:
         self._require_initialized()
-        return _positive_int(self._weapon_rule.get("初始等级"), "本命武器.初始等级")
+        return _positive_int(self._weapon_rule.get("初始等级"), "武器.初始等级")
 
     def weapon_experience_required(self, level: int) -> int:
         self._require_initialized()
-        maximum = _positive_int(self._weapon_rule.get("等级上限"), "本命武器.等级上限")
+        maximum = _positive_int(self._weapon_rule.get("等级上限"), "武器.等级上限")
         if (
             isinstance(level, bool)
             or not isinstance(level, int)
             or not 1 <= level <= maximum
         ):
-            raise ForgingError(f"本命武器等级必须在1至{maximum}之间")
+            raise ForgingError(f"武器等级必须在1至{maximum}之间")
         if level == maximum:
             return 0
-        curve = _mapping(self._weapon_rule.get("经验"), "本命武器.经验")
+        curve = _mapping(self._weapon_rule.get("经验"), "武器.经验")
         base = math.floor(
-            _number(curve.get("幂次基数"), "本命武器.经验.幂次基数")
-            * level ** _number(curve.get("等级幂次"), "本命武器.经验.等级幂次")
-            + _number(curve.get("等级基数"), "本命武器.经验.等级基数") * level
+            _number(curve.get("幂次基数"), "武器.经验.幂次基数")
+            * level ** _number(curve.get("等级幂次"), "武器.经验.等级幂次")
+            + _number(curve.get("等级基数"), "武器.经验.等级基数") * level
         )
-        late = _mapping(curve.get("后段"), "本命武器.经验.后段")
-        start = _positive_int(late.get("起始等级"), "本命武器.经验.后段.起始等级")
+        late = _mapping(curve.get("后段"), "武器.经验.后段")
+        start = _positive_int(late.get("起始等级"), "武器.经验.后段.起始等级")
         if level <= start:
             return max(1, base)
         progress = (level - start) / _positive_int(
-            late.get("跨度"), "本命武器.经验.后段.跨度"
+            late.get("跨度"), "武器.经验.后段.跨度"
         )
         multiplier = 1.0
         for prefix in ("中段", "高段", "终段"):
             multiplier += _number(
-                late.get(f"{prefix}系数"), f"本命武器.经验.后段.{prefix}系数"
+                late.get(f"{prefix}系数"), f"武器.经验.后段.{prefix}系数"
             ) * progress ** _number(
-                late.get(f"{prefix}幂次"), f"本命武器.经验.后段.{prefix}幂次"
+                late.get(f"{prefix}幂次"), f"武器.经验.后段.{prefix}幂次"
             )
         return max(1, math.floor(base * multiplier))
 
@@ -260,11 +260,11 @@ class ForgingService:
             isinstance(value, bool) or not isinstance(value, int)
             for value in (level, experience, gained)
         ):
-            raise ForgingError("本命武器等级和经验必须是整数")
+            raise ForgingError("武器等级和经验必须是整数")
         if level < 1 or experience < 0 or gained < 0:
-            raise ForgingError("本命武器等级必须为正，经验不能为负")
+            raise ForgingError("武器等级必须为正，经验不能为负")
         before = self.weapon_stage(level)
-        maximum = _positive_int(self._weapon_rule.get("等级上限"), "本命武器.等级上限")
+        maximum = _positive_int(self._weapon_rule.get("等级上限"), "武器.等级上限")
         current_level = level
         current_experience = experience + gained
         while current_level < maximum:
@@ -301,7 +301,7 @@ class ForgingService:
     def weapon_stage(self, level: int) -> WeaponStage:
         self._require_initialized()
         if isinstance(level, bool) or not isinstance(level, int):
-            raise ForgingError("本命武器等级必须是整数")
+            raise ForgingError("武器等级必须是整数")
         for stage in self._stages:
             if stage.minimum_level <= level <= stage.maximum_level:
                 return stage
@@ -312,11 +312,11 @@ class ForgingService:
     def weapon_attack(self, level: int, *, base_attack: float | None = None) -> float:
         self.weapon_stage(level)
         base = (
-            _number(self._weapon_rule.get("基础攻击"), "本命武器.基础攻击")
+            _number(self._weapon_rule.get("基础攻击"), "武器.基础攻击")
             if base_attack is None
-            else _request_number(base_attack, "本命武器基础攻击")
+            else _request_number(base_attack, "武器基础攻击")
         )
-        per_level = _number(self._weapon_rule.get("每级攻击"), "本命武器.每级攻击")
+        per_level = _number(self._weapon_rule.get("每级攻击"), "武器.每级攻击")
         return base + per_level * (level - 1)
 
     def law_allowed_stage(self, weapon_stage: str, law_stage: str) -> bool:
@@ -658,9 +658,9 @@ class ForgingService:
         return result
 
     def _validate_static_rules(self, law_rule: Mapping[str, object]) -> None:
-        maximum = _positive_int(self._weapon_rule.get("等级上限"), "本命武器.等级上限")
+        maximum = _positive_int(self._weapon_rule.get("等级上限"), "武器.等级上限")
         if maximum != 100:
-            raise JsonDataError("当前本命武器等级上限必须为100")
+            raise JsonDataError("当前武器等级上限必须为100")
         if not self._stages or self._stages[0].name != "凡器":
             raise JsonDataError("器阶第一位必须是凡器（凡器不开放器律孔）")
         expected_level = 1
@@ -669,7 +669,7 @@ class ForgingService:
                 raise JsonDataError("器阶等级范围必须连续且从1开始")
             expected_level = stage.maximum_level + 1
         if expected_level != maximum + 1:
-            raise JsonDataError("器阶等级范围没有完整覆盖本命武器等级")
+            raise JsonDataError("器阶等级范围没有完整覆盖武器等级")
         for law in self._laws.values():
             stage = self._stage_by_name.get(law.stage)
             if stage is None or law.stage == "凡器":

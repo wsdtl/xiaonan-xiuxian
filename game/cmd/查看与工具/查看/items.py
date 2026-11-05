@@ -188,7 +188,7 @@ def _definition_lines(
 def _daolv_lines(
     source: SectionInput,
 ) -> tuple[str, ...]:
-    """道侣：性别、身份、结交偏好与本命武器。"""
+    """道侣：性别、身份、结交偏好与武器。"""
 
     lines = []
     if "性别" in source.fields:
@@ -216,9 +216,9 @@ def _daolv_lines(
                 f" × {reward_quantity}" if reward_quantity not in (None, 1) else ""
             )
             lines.append(f"圆满回礼：达成圆满后可得专属回礼{reward_suffix}")
-    weapon = source.fields.get("本命武器")
+    weapon = source.fields.get("武器")
     if isinstance(weapon, Mapping) and weapon.get("名称"):
-        lines.append(f"本命武器：{weapon['名称']}")
+        lines.append(f"武器：{weapon['名称']}")
     return tuple(lines)
 
 
@@ -541,10 +541,10 @@ def _enemy_lines(source: SectionInput) -> tuple[str, ...]:
             span = block.get(label)
             if isinstance(span, Sequence) and not isinstance(span, str) and len(span) == 2:
                 lines.append(f"{label}：{span[0]} ~ {span[1]}")
-    weapon = fields.get("本命武器")
+    weapon = fields.get("武器")
     if isinstance(weapon, Mapping):
         lines.append(
-            f"本命武器：{weapon.get('名称')}（攻击 {weapon.get('攻击')}）"
+            f"武器：{weapon.get('名称')}（攻击 {weapon.get('攻击')}）"
         )
     build_id = str(fields.get("构筑") or "").strip()
     build_detail = source.related.get(build_id)
