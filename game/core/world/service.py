@@ -50,6 +50,7 @@ class WorldService:
             tuple[int, int], tuple[str, Mapping[str, object]]
         ] = {}
         self._feature_contents: dict[str, tuple[str, ...]] = {}
+        self._companion_locations: set[str] = set()
         self._feature_config_functions: frozenset[str] = frozenset()
         self._feature_requirements: dict[
             str, tuple[tuple[str, ...], tuple[str, ...]]
@@ -201,6 +202,12 @@ class WorldService:
                 for section in sections:
                     if section == "商店":
                         self._require_location_shop(location_name)
+                    elif section == "道侣":
+                        try:
+                            self._require_location_pool(location_name, section)
+                        except JsonDataError:
+                            continue
+                        self._companion_locations.add(location_name)
                     else:
                         self._require_location_pool(location_name, section)
 
@@ -297,7 +304,9 @@ class WorldService:
         mineral_pool = (f"灵矿-{terrain}",) if gatherable else ()
         companion_pool = (
             (f"{location_key}道侣",)
-            if location_key and "道侣" in content_sections
+            if location_key
+            and "道侣" in content_sections
+            and location_key in self._companion_locations
             else ()
         )
         #: 敌人的来源是「这一带刷哪几段」：区间在数据里，敌人池按段全局共享。
