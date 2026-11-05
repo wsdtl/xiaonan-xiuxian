@@ -27,7 +27,13 @@ from typing import Any
         "help": {
             "category": "查看与工具",
             "summary": "建立当前账号的唯一修士人物",
-            "usage": ("创建人物 云中鹤 男", "创建人物 姓名 性别 [种族]"),
+            "usage": (
+                "创建人物 男",
+                "创建人物 女 人族",
+                "创建人物 云中鹤 男",
+                "创建人物 云中鹤 男 人族",
+                "创建人物 随机",
+            ),
             "side_effect": "每个账号只能创建一个人物；姓名须 2–12 个汉字、字母或数字，种族可省略（默认人族）",
             "order": 10,
         },
@@ -36,7 +42,10 @@ from typing import Any
 async def create_character(user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
     try:
         result = await current_game_services().features.chuangjian_renwu.create_from_text(
-            user_id, message_context.request_id, message
+            user_id,
+            message_context.request_id,
+            message,
+            default_name=message_context.sender_name,
         )
     except CreateCharacterFormatError:
         await send_game_reply(reply.invalid_create_format(), title="创建人物")

@@ -6,6 +6,8 @@ from game.core.bloodline import BloodlineService
 from game.core.database import (
     StateSnapshot,
     DatabaseService,
+    SharedConstraintError,
+    SharedEntityMutation,
     StateAddress,
     StateConflictError,
     StateMutation,
@@ -419,6 +421,9 @@ class CharacterService:
         wanted = str(name or "").strip()
         if not wanted:
             return None
+        claim = await self._database.get_shared_entity_by_name("角色姓名", wanted)
+        if claim is not None:
+            return str(claim.entity_id)
         for user_id, value in await self._database.list_state_values(
             "character", "main"
         ):
@@ -682,12 +687,20 @@ class CharacterService:
         if not _in_range(initial_level, realm.get("等级下限"), realm.get("等级上限")):
             raise JsonDataError("初始等级不属于初始境界")
 
+        if await self.find_by_name(command.name) is not None:
+            raise CharacterInputError("姓名已被使用")
         character_state = self._character_state(command, realm_id)
         cultivation_state = self._cultivation_state()
         weapon_state = self._weapon_state(creation)
         item_rows = _initial_items(self._role_rule)
         operations = [
             StateMutation(command.user_id, "character", "main", character_state, 0),
+            SharedEntityMutation(
+                "角色姓名",
+                command.user_id,
+                {"名称": command.name},
+                0,
+            ),
             StateMutation(command.user_id, "cultivation", "main", cultivation_state, 0),
             StateMutation(command.user_id, "weapon", "main", weapon_state, 0),
             self._player_state.initial_mutation(command.user_id),
@@ -717,6 +730,8 @@ class CharacterService:
                     },
                 )
             )
+        except SharedConstraintError as exc:
+            raise CharacterInputError("姓名已被使用") from exc
         except StateConflictError as exc:
             existing = await self._database.get(
                 StateAddress(command.user_id, "character", "main")
@@ -2203,6 +2218,8 @@ class CharacterService:
             raise CharacterInputError(
                 f"姓名长度必须在 {minimum} 到 {maximum} 个字符之间"
             )
+        if name.startswith("·") or name.endswith("·") or name.count("·") > 1:
+            raise CharacterInputError("姓名里的「·」只能有一个，且不能在首尾")
         pattern = str(name_rule["匹配"])
         if re.fullmatch(pattern, name) is None:
             raise CharacterInputError("姓名只能使用中文、字母或数字")

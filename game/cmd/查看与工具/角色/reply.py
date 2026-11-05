@@ -15,9 +15,10 @@ def invalid_create_format() -> DocumentMessage:
         .section("创建", icon="game.pin_doc")
         .line(
             M.status("格式有误", tone="warning"),
-            " 创建人物 姓名 性别（男或女）[种族]",
+            " 创建人物 [姓名] 性别（男 / 女 / 随机）[种族]",
         )
-        .line(M.status("提示", tone="info"), " 种族可省略，省略时用基准族人族")
+        .line(M.status("示例", tone="info"), " 创建人物 男 / 创建人物 女 人族 / 创建人物 张三 男")
+        .line(M.status("提示", tone="info"), " 姓名省略时使用 QQ 昵称；重名自动加后缀")
         .build()
     )
 
