@@ -649,6 +649,12 @@ class CharacterService:
         affinity_value = float(affinity.get(profile.weapon.content_id, 1.0))
         attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
         soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
+        for name, value in _mapping(
+            weapon.get("六项非基础"), f"武器 {profile.weapon.content_id}.六项非基础"
+        ).items():
+            attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(
+                value
+            ) * affinity_value
         # 意境：归属为「参战者属性」的项要先并进属性（开局上限与初始值只认属性），其余走状态修正。
         (
             weapon_attack,

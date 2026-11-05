@@ -400,6 +400,12 @@ class EnemyService:
             affinity_value = float(affinity.get(weapon_id, 1.0))
             attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
             soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
+            for stat_name, stat_value in _mapping(
+                weapon_entity.get("六项非基础"), f"武器 {weapon_id}.六项非基础"
+            ).items():
+                attributes[str(stat_name)] = float(
+                    attributes.get(str(stat_name), 0.0)
+                ) + float(stat_value) * affinity_value
             attributes.setdefault("力量", attributes.get("攻击", 0.0))
             open_slots = self._forging.weapon_stage(level).open_law_slots
             laws = list(

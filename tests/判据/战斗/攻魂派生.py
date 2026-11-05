@@ -26,3 +26,5 @@ def test_attack_and_soul_ratio(services) -> None:
     assert spec.attributes["力量"] == 5
     assert spec.attack_ratio == 0.6
     assert spec.soul_ratio == 0.6
+    assert spec.attributes["暴击率"] == 1.2
+    assert spec.attributes["穿透"] == 1.2
