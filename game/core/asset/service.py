@@ -458,8 +458,8 @@ class AssetService:
         normalized: list[tuple[str, str, AssetGrade]] = []
         for acquisition in acquisitions:
             category = _required_text(acquisition.category, "修行取得.类别")
-            if category != "功法":
-                raise AssetStateError(f"只有功法可以收入道藏：{category}")
+            if category not in {"功法", "真意"}:
+                raise AssetStateError(f"只有功法与真意可以收入道藏：{category}")
             content_id = _required_text(acquisition.content_id, "修行取得.编号")
             record = self._data.entity_record(category, content_id)
             if record.number_category != category:
@@ -1276,44 +1276,48 @@ class AssetService:
             self._data.dataset("角色规则").get("修行所得"),
             "角色/规则/修行/修行所得.json",
         )
-        policy = _mapping(rules.get("功法取得"), "修行所得.功法取得")
-        identity = tuple(
-            _text(field, "修行所得.功法取得.唯一实例[]")
-            for field in _sequence(
-                policy.get("唯一实例"), "修行所得.功法取得.唯一实例"
+        for category in ("功法", "真意"):
+            policy = _mapping(
+                rules.get(f"{category}取得"), f"修行所得.{category}取得"
             )
-        )
-        expected = {
-            "相同或更低品级": "复悟",
-            "更高品级": "覆盖并同步已装配槽位",
-            "复悟收益": "无",
-            "积累": "无",
-        }
-        if identity != ("编号",) or any(
-            policy.get(key) != value for key, value in expected.items()
-        ):
-            raise JsonDataError("功法取得规则与道藏唯一所有权契约不一致")
+            identity = tuple(
+                _text(field, f"修行所得.{category}取得.唯一实例[]")
+                for field in _sequence(
+                    policy.get("唯一实例"),
+                    f"修行所得.{category}取得.唯一实例",
+                )
+            )
+            expected = {
+                "相同或更低品级": "复悟",
+                "更高品级": "覆盖并同步已装配槽位",
+                "复悟收益": "无",
+                "积累": "无",
+            }
+            if identity != ("编号",) or any(
+                policy.get(key) != value for key, value in expected.items()
+            ):
+                raise JsonDataError(
+                    f"{category}取得规则与道藏唯一所有权契约不一致"
+                )
         acquisitions = tuple(
             _mapping(value, "修行所得.取得[]")
             for value in _sequence(rules.get("取得"), "修行所得.取得")
         )
-        reserve = next(
-            (
-                value
-                for value in acquisitions
-                if tuple(value.get("类别") or ()) == ("真意",)
-            ),
-            None,
-        )
-        if reserve is None or reserve.get("进入") != "修行资粮" or reserve.get(
-            "相同实例"
-        ) != "累计数量":
-            raise JsonDataError("真意取得规则必须进入修行资粮并累计数量")
-        equip = _mapping(rules.get("装配"), "修行所得.装配")
-        if equip.get("真意气机消耗数量") != 1 or equip.get(
-            "被替换真意气机"
-        ) != "消失":
-            raise JsonDataError("真意装配必须消耗一份且替换后消失")
+        for category in ("功法", "真意"):
+            row = next(
+                (
+                    value
+                    for value in acquisitions
+                    if tuple(value.get("类别") or ()) == (category,)
+                ),
+                None,
+            )
+            if (
+                row is None
+                or row.get("进入") != "道藏"
+                or row.get("相同实例") != "保留一份所有权"
+            ):
+                raise JsonDataError(f"{category}取得规则必须进入道藏并保留一份所有权")
 
     def _number_identity(self, content_id: str) -> tuple[str, str]:
         identity = self._prefixes.get(content_id[:2])

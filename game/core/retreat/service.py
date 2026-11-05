@@ -205,30 +205,37 @@ class RetreatService:
         self._soul_ratio = _ratio(
             recovery.get("神魂上限比例"), "闭关.每轮恢复.神魂上限比例"
         )
-        insight = _mapping(self._rules.get("功法感悟"), "闭关.功法感悟")
-        expected = {
-            "判定对象": "玩家",
-            "每轮独立判定": True,
-            "候选来源": "玩家虚拟全池",
-            "抽取模式": ALLOW_REPEATS,
-            "品级来源": "随机奖励",
-            "取得规则": "修行所得.功法取得",
-        }
-        if any(insight.get(key) != value for key, value in expected.items()):
-            raise JsonDataError("闭关功法感悟规则与当前玩家全池契约不一致")
-        _ratio(insight.get("概率"), "闭关.功法感悟.概率")
+        self._insight_probabilities: dict[str, float] = {}
+        for category, gain_name in (("功法", "功法取得"), ("真意", "真意取得")):
+            insight = _mapping(self._rules.get(f"{category}感悟"), f"闭关.{category}感悟")
+            expected = {
+                "判定对象": "玩家",
+                "每轮独立判定": True,
+                "候选来源": "玩家虚拟全池",
+                "抽取模式": ALLOW_REPEATS,
+                "品级来源": "随机奖励",
+                "取得规则": f"修行所得.{gain_name}",
+            }
+            if any(insight.get(key) != value for key, value in expected.items()):
+                raise JsonDataError(
+                    f"闭关{category}感悟规则与当前玩家全池契约不一致"
+                )
+            self._insight_probabilities[category] = _ratio(
+                insight.get("概率"), f"闭关.{category}感悟.概率"
+            )
         self._initialized = True
         return self.status()
 
     def status(self) -> RetreatStatus:
-        insight = self._rules.get("功法感悟", {})
-        probability = insight.get("概率", 0) if isinstance(insight, Mapping) else 0
+        technique = self._insight_probabilities.get("功法", 0.0)
+        intent = self._insight_probabilities.get("真意", 0.0)
         return RetreatStatus(
             self._initialized,
             int(self._rules.get("每轮秒数", 0)),
             int(self._rules.get("最多轮数", 0)),
             int(self._rules.get("持续秒数", 0)),
-            float(probability),
+            float(technique),
+            float(intent),
         )
 
     async def start(self, command: RetreatStartCommand) -> RetreatStarted:
@@ -396,7 +403,18 @@ class RetreatService:
                     "每轮经验": round_experience,
                     "疗养进度倍率": treatment_multiplier,
                 },
-                "功法感悟": self._precompute_insights(draft.source, insight_attempts),
+                "功法感悟": self._precompute_insights(
+                    draft.source,
+                    insight_attempts,
+                    "功法",
+                    self._insight_probabilities["功法"],
+                ),
+                "真意感悟": self._precompute_insights(
+                    draft.source,
+                    insight_attempts,
+                    "真意",
+                    self._insight_probabilities["真意"],
+                ),
                 "先天灵宝": activation_payload(activation),
             }
             active = await self._companion.active(user_id)
@@ -440,11 +458,12 @@ class RetreatService:
             remaining = 0
         results = _mapping(session.get("用户结果"), "闭关.用户结果")
         own = _mapping(results.get(normalized_user_id), "闭关.本人结果")
-        own_insights = _insights(own.get("功法感悟"), completed)
+        own_insights = _insights(
+            own.get("功法感悟"), completed, "功法"
+        ) + _insights(own.get("真意感悟"), completed, "真意")
         group_insights = sum(
-            len(
-                _insights(_mapping(value, "闭关.用户结果[]").get("功法感悟"), completed)
-            )
+            len(_insights(_mapping(value, "闭关.用户结果[]").get("功法感悟"), completed, "功法"))
+            + len(_insights(_mapping(value, "闭关.用户结果[]").get("真意感悟"), completed, "真意"))
             for value in results.values()
         )
         return RetreatProgress(
@@ -630,11 +649,15 @@ class RetreatService:
             ]
             companion = raw.get("道侣")
             await self._plan_companion_settlement(draft, characters, companion, participant)
-            unlocked = _insights(raw.get("功法感悟"), draft.completed)
+            unlocked = _insights(
+                raw.get("功法感悟"), draft.completed, "功法"
+            ) + _insights(raw.get("真意感悟"), draft.completed, "真意")
             acquisition_plan = await self._asset.plan_cultivation_acquisitions(
                 participant,
                 tuple(
-                    CultivationAcquisition("功法", value.content_id, value.grade_id)
+                    CultivationAcquisition(
+                        value.category, value.content_id, value.grade_id
+                    )
                     for value in unlocked
                 ),
             )
@@ -644,7 +667,7 @@ class RetreatService:
                 tuple(
                     (result.content_id, result.grade.grade_id)
                     for result in acquisition_plan.results
-                    if result.outcome == "升品"
+                    if result.category == "功法" and result.outcome == "升品"
                 ),
             )
             if technique_sync.operation is not None:
@@ -655,6 +678,7 @@ class RetreatService:
                     "编号": result.content_id,
                     "品级": result.grade.grade_id,
                     "结果": result.outcome,
+                    "类别": result.category,
                 }
                 for source, result in zip(
                     unlocked, acquisition_plan.results, strict=True
@@ -668,7 +692,12 @@ class RetreatService:
                     "用户": participant,
                     "人物": _text(player.get("名称"), "闭关.人物.名称"),
                     "角色": characters,
-                    "功法感悟": insights,
+                    "功法感悟": [
+                        value for value in insights if value["类别"] == "功法"
+                    ],
+                    "真意感悟": [
+                        value for value in insights if value["类别"] == "真意"
+                    ],
                     "先天灵宝": raw.get("先天灵宝"),
                 }
             )
@@ -720,16 +749,25 @@ class RetreatService:
             )
 
     def _precompute_insights(
-        self, source: random.Random, attempts_per_round: int = 1
+        self,
+        source: random.Random,
+        attempts_per_round: int = 1,
+        category: str = "功法",
+        probability: float | None = None,
     ) -> list[dict[str, object]]:
+        threshold = (
+            self._insight_probabilities[category]
+            if probability is None
+            else probability
+        )
         result: list[dict[str, object]] = []
         for round_number in range(1, self.status().maximum_rounds + 1):
             for _ in range(attempts_per_round):
-                if source.random() >= self.status().insight_probability:
+                if source.random() >= threshold:
                     continue
                 content = self._pool.draw(
                     PoolRequest(
-                        section="功法",
+                        section=category,
                         count=1,
                         mode=ALLOW_REPEATS,
                         full_pool=True,
@@ -894,15 +932,19 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
     )
     insights = tuple(
         RetreatInsight(
-            _positive_int(row.get("轮次"), "闭关结算.功法感悟.轮次"),
-            _text(row.get("编号"), "闭关结算.功法感悟.编号"),
-            _text(row.get("品级"), "闭关结算.功法感悟.品级"),
+            _positive_int(row.get("轮次"), f"闭关结算.{category}感悟.轮次"),
+            _text(row.get("编号"), f"闭关结算.{category}感悟.编号"),
+            _text(row.get("品级"), f"闭关结算.{category}感悟.品级"),
             _insight_outcome(row.get("结果")),
+            category,
         )
+        for category in ("功法", "真意")
         for row in (
-            _mapping(raw, "闭关结算.功法感悟[]")
+            _mapping(raw, f"闭关结算.{category}感悟[]")
             for raw in _sequence(
-                value.get("功法感悟"), "闭关结算.功法感悟", allow_empty=True
+                value.get(f"{category}感悟"),
+                f"闭关结算.{category}感悟",
+                allow_empty=True,
             )
         )
     )
@@ -915,18 +957,22 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
     )
 
 
-def _insights(value: object, completed_rounds: int) -> tuple[RetreatInsight, ...]:
+def _insights(
+    value: object, completed_rounds: int, category: str = "功法"
+) -> tuple[RetreatInsight, ...]:
+    label = f"{category}感悟"
     return tuple(
         RetreatInsight(
-            _positive_int(row.get("轮次"), "功法感悟.轮次"),
-            _text(row.get("编号"), "功法感悟.编号"),
-            _text(row.get("品级"), "功法感悟.品级"),
+            _positive_int(row.get("轮次"), f"{label}.轮次"),
+            _text(row.get("编号"), f"{label}.编号"),
+            _text(row.get("品级"), f"{label}.品级"),
+            category=category,
         )
         for row in (
-            _mapping(raw, "功法感悟[]")
-            for raw in _sequence(value, "功法感悟", allow_empty=True)
+            _mapping(raw, f"{label}[]")
+            for raw in _sequence(value, label, allow_empty=True)
         )
-        if _positive_int(row.get("轮次"), "功法感悟.轮次") <= completed_rounds
+        if _positive_int(row.get("轮次"), f"{label}.轮次") <= completed_rounds
     )
 
 
@@ -947,9 +993,9 @@ def _payload_activation(value: object) -> InnateTreasureActivation | None:
 
 
 def _insight_outcome(value: object) -> str:
-    outcome = _text(value, "闭关结算.功法感悟.结果")
+    outcome = _text(value, "闭关结算.感悟.结果")
     if outcome not in {"新得", "升品", "复悟"}:
-        raise RetreatStateError(f"未知功法感悟结果：{outcome}")
+        raise RetreatStateError(f"未知感悟结果：{outcome}")
     return outcome
 
 

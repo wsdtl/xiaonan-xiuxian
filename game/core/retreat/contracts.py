@@ -32,6 +32,7 @@ class RetreatStatus:
     maximum_rounds: int
     maximum_seconds: int
     insight_probability: float
+    soul_insight_probability: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,7 @@ class RetreatInsight:
     content_id: str
     grade_id: str
     outcome: str | None = None
+    category: str = "功法"
 
 
 @dataclass(frozen=True)
