@@ -231,6 +231,22 @@ class BloodlineService:
             snapshot.version if snapshot is not None else 0,
         )
 
+    async def ensure_companion_dna(self, companion_code: str, gender: str) -> str:
+        """读道侣 DNA；缺失或 G6 与性别不一致时重定并落库。"""
+
+        dna, mutation = await self.companion_dna_mutation(companion_code, gender)
+        if mutation is not None:
+            await self._database.commit(
+                TransactionCommand(
+                    user_id=companion_code,
+                    request_id="定道侣DNA:%s" % companion_code,
+                    business_type="血脉定道侣DNA",
+                    operations=(mutation,),
+                    payload={"DNA": dna},
+                )
+            )
+        return dna
+
     def rules(self) -> BloodlineRules:
         self._require_initialized()
         if self._rules is None:

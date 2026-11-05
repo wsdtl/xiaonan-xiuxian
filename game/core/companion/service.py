@@ -582,7 +582,9 @@ class CompanionService:
                     metadata=(("占位", "是"),),
                 ),
             ),
-            dna=await self._bloodline.companion_dna(instance.companion_id),
+            dna=await self._bloodline.ensure_companion_dna(
+                instance.companion_id, definition.gender
+            ),
             bloodline_disabled=expired,
             growth_base=(
                 {}
