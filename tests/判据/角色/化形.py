@@ -17,13 +17,34 @@ COVERS = ("game/features/fanben/", "data/世界/内容/地点/特殊地点/太�
 ALWAYS = False
 
 
-def test_fanben_changes_race(services) -> None:
+def test_fanben_changes_race(services, data_service) -> None:
     user_id = "fanben-race"
     asyncio.run(
         services.core.character.create(
             CharacterCreateCommand(user_id, "create-fanben", "化形甲", "男", (60, 52), "")
         )
     )
+    uids, weapon_mutation, _ = asyncio.run(
+        services.core.character.plan_weapon_batch(
+            user_id, (("710002", "凡器", 1),)
+        )
+    )
+    asyncio.run(
+        services.core.database.commit(
+            TransactionCommand(user_id, "grant-weapon", "测试武器", (weapon_mutation,), {})
+        )
+    )
+    equip = asyncio.run(
+        services.core.character.plan_weapon_equip(user_id, weapon_uid=uids[0])
+    )
+    asyncio.run(
+        services.core.database.commit(
+            TransactionCommand(user_id, "equip-weapon", "测试装备", (equip,), {})
+        )
+    )
+    coefficients = data_service.entity("武器", "710002")["攻魂系数"]
+    before = asyncio.run(services.core.character.combatant(user_id))
+    assert before.attack_ratio == coefficients["攻击"]
     grant = asyncio.run(
         services.core.asset.plan_inventory_changes(
             user_id, (InventoryAdjustment("160005", "01", 1),)
@@ -40,3 +61,5 @@ def test_fanben_changes_race(services) -> None:
     assert result.race_after == "妖族"
     profile = asyncio.run(services.core.character.profile(user_id))
     assert profile.race == "妖族"
+    after = asyncio.run(services.core.character.combatant(user_id))
+    assert after.attack_ratio == coefficients["攻击"] * 0.6
