@@ -723,9 +723,10 @@ class CardText:
                 if key in seen:
                     continue
                 seen.add(key)
-                lines.append(f"{_ordinal (index )}[{_join (sorted (names ))}]")
+                labels = sorted({self._counter_display(name) for name in names})
+                lines.append(f"{_ordinal (index )}[{_join (labels)}]")
                 lines.append(self._trigger(node) + "检查。")
-                lines.append(f"[{_join (sorted (names ))}]达到{threshold }时：")
+                lines.append(f"[{_join (labels)}]达到{threshold }时：")
                 lines.extend(self._counter_check(node, sorted(names), threshold))
                 caps = self._listener_caps(node)
                 limits = self._counter_limits(sorted(names))
@@ -874,6 +875,14 @@ class CardText:
                 return False
         return True
 
+    @staticmethod
+    def _counter_display(name: object) -> str:
+        """计量在正文里的名字；兵势档只留「兵势」，不把内部键写进卡面。"""
+        text = str(name or "")
+        if text.startswith("兵势档"):
+            return "兵势"
+        return text
+
     def _counter_limits(self, names: Sequence[str]) -> list[str]:
         """结算限制：上限 + 清零语。
 
@@ -885,7 +894,9 @@ class CardText:
             holder = self.counters.get(name) or {}
             cap = holder.get("最高值")
             if cap is not None:
-                lines.append(f"[{name }]上限{_format_number (cap )}")
+                lines.append(
+                    f"[{self._counter_display(name)}]上限{_format_number(cap)}"
+                )
         if lines:
             lines.append("清零后必须重新积累")
         return lines
@@ -1401,7 +1412,7 @@ class CardText:
         elif source == "目标属性":
             base = f"{owner }的{node .get ('属性')}"
         elif source == "构筑计量":
-            base = f"[{node .get ('计量')}]"
+            base = f"[{self._counter_display(node.get('计量'))}]"
         elif source == "状态层数":
             base = f"[{node .get ('状态')}]层数"
         elif source == "事件事实":
@@ -1670,13 +1681,14 @@ class CardText:
         name = node.get("计量")
         way = str(node.get("方式") or "")
         value = node.get("数值")
+        display = self._counter_display(name)
         if way == "清空":
-            text = f"[{name }]清零"
+            text = f"[{display}]清零"
         elif way == "设置":
-            text = f"[{name }]设为{self ._value (value )}"
+            text = f"[{display}]设为{self ._value (value )}"
         else:
             sign = "+" if way == "增加" else "−"
-            text = f"[{name }]{sign }{self ._value (value )}"
+            text = f"[{display}]{sign }{self ._value (value )}"
         if way != "清空" and node.get("最高值") is not None:
             text += f"（上限{_format_number (node ['最高值'])}）"
         return text + self._short_fall(node)
