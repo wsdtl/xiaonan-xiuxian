@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import 变更选择 as 变更选择
+import 变更选择
 
 
 def main() -> int:

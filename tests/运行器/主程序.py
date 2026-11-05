@@ -16,7 +16,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-import 变更选择 as 变更选择
+import 变更选择
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PARALLEL_MIN_FILES = 4
