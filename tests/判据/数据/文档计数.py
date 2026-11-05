@@ -15,15 +15,23 @@ ALWAYS = False
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_doc_counts_match_data() -> None:
+def test_doc_counts_match_data(data_service) -> None:
+    pills = len(data_service.entities("丹药"))
     item_doc = (ROOT / "data/物品/说明.md").read_text(encoding="utf-8")
-    assert "245 颗" in item_doc
+    assert f"{pills} 颗" in item_doc
     alchemy_doc = (ROOT / "data/物品/规则/炼丹-说明.md").read_text(encoding="utf-8")
-    assert "245 颗" in alchemy_doc
+    assert f"{pills} 颗" in alchemy_doc
+    treasures = len(data_service.entities("先天灵宝"))
     treasure_doc = (ROOT / "data/玩法/修行/先天灵宝/说明.md").read_text(encoding="utf-8")
-    assert "当前 20 件" in treasure_doc
+    assert f"当前 {treasures} 件" in treasure_doc
+    roads = sum(
+        len(json.loads(path.read_text(encoding="utf-8")))
+        for path in (ROOT / "data/世界/内容/道路").glob("*.json")
+    )
+    locations = len(data_service.entities("地点"))
     road_doc = (ROOT / "data/世界/内容/道路/说明.md").read_text(encoding="utf-8")
-    assert "120条道路" in road_doc
-    assert "84个地点" in road_doc
+    assert f"{roads}条道路" in road_doc
+    assert f"{locations}个地点" in road_doc
+    races = len(data_service.entities("种族"))
     role_doc = (ROOT / "data/角色/说明.md").read_text(encoding="utf-8")
-    assert "种族登记 55 条" in role_doc
+    assert f"种族登记 {races} 条" in role_doc

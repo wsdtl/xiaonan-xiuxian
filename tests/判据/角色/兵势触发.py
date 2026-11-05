@@ -36,7 +36,7 @@ TARGET = {
 
 def _target() -> CombatantSpec:
     return CombatantSpec(
-        id="target", name="靶", attributes=TARGET, health=1000000000, soul=1000000000
+        id="bingshi-trigger-target", name="兵势触发靶", attributes=TARGET, health=1000000000, soul=1000000000
     )
 
 

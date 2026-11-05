@@ -29,8 +29,8 @@ def test_bingshi_enters_snapshot(services) -> None:
     spec = asyncio.run(services.core.character.combatant(user_id))
     assert any(status.name.startswith("兵势") for status in spec.prepared_statuses)
     target = CombatantSpec(
-        id="target",
-        name="靶",
+        id="bingshi-snapshot-target",
+        name="兵势快照靶",
         attributes={
             "力量": 0,
             "气血上限": 10000,
