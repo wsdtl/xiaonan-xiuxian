@@ -10,6 +10,7 @@
 import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
+from game.core.combat import CombatRequest, CombatantSpec
 from game.core.database import StateAddress, StateMutation, TransactionCommand
 
 COVERS = ("game/core/character/", "data/战斗/内容/意境/")
@@ -43,3 +44,35 @@ def test_yijing_enters_snapshot(services) -> None:
     assert profile.yijing
     spec = asyncio.run(services.core.character.combatant(user_id))
     assert spec.prepared_statuses
+    target = CombatantSpec(
+        id="dummy",
+        name="靶",
+        attributes={
+            "力量": 0,
+            "气血上限": 1000,
+            "神魂上限": 1000,
+            "精神上限": 1000,
+            "防御": 0,
+            "速度": 1,
+            "命中率": 0,
+            "闪避率": 0,
+            "暴击率": 0,
+            "抗暴率": 0,
+            "伤害加成": 100,
+            "伤害减免": 0,
+            "格挡率": 0,
+            "格挡减伤": 0,
+        },
+        health=1000,
+        spirit=1000,
+        soul=1000,
+    )
+    result = asyncio.run(
+        services.core.combat.execute(
+            CombatRequest((spec,), (target,), seed=5, action_limit=20)
+        )
+    )
+    assert any(
+        status.name.startswith("意境")
+        for status in result.left_results[0].statuses
+    )
