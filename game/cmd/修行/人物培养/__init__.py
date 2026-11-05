@@ -61,6 +61,7 @@ async def breakthrough_character(user_id: str, message: str, message_context: Me
     cmd=("装备武器", "切换武器"),
     metadata={
         "scope": "通用",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "修行",
             "summary": "查看自己持有的武器并切换当前装备",
@@ -140,6 +141,7 @@ async def equip_weapon(
     cmd=("赠送武器", "转赠武器"),
     metadata={
         "scope": "通用",
+        "guard_rule": "自主空闲或休息且可行动",
         "help": {
             "category": "修行",
             "summary": "把自己的一把武器实例整把转给另一名玩家",
