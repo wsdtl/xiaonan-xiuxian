@@ -742,7 +742,10 @@ class SectWarService:
                 )
                 character = replace(
                     character,
-                    prepared_statuses=(self._medicine.prepared_status(definition),),
+                    prepared_statuses=(
+                        *character.prepared_statuses,
+                        self._medicine.prepared_status(definition),
+                    ),
                 )
                 battle_operations.append(
                     (
@@ -775,7 +778,10 @@ class SectWarService:
                     )
                     companion = replace(
                         companion,
-                        prepared_statuses=(self._medicine.prepared_status(definition),),
+                        prepared_statuses=(
+                            *companion.prepared_statuses,
+                            self._medicine.prepared_status(definition),
+                        ),
                     )
                     battle_operations.extend(
                         (

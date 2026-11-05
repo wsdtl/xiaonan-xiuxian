@@ -312,7 +312,10 @@ class ExplorationService:
                 )
                 player = replace(
                     player,
-                    prepared_statuses=(self._medicine.prepared_status(definition),),
+                    prepared_statuses=(
+                        *player.prepared_statuses,
+                        self._medicine.prepared_status(definition),
+                    ),
                 )
                 battle_medicine_operations.append(
                     (
@@ -349,7 +352,10 @@ class ExplorationService:
                     )
                     companion = replace(
                         companion,
-                        prepared_statuses=(self._medicine.prepared_status(definition),),
+                        prepared_statuses=(
+                            *companion.prepared_statuses,
+                            self._medicine.prepared_status(definition),
+                        ),
                     )
                     battle_medicine_operations.extend(
                         (
