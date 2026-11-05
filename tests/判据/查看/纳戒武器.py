@@ -31,3 +31,12 @@ def test_najie_lists_weapon(services) -> None:
     assert page.entries[0].stage == "凡器"
     assert page.entries[0].level == 1
     assert page.entries[0].instance_id
+    asset = asyncio.run(services.core.asset.snapshot(user_id))
+    assert "武器" in {category.name for category in asset.categories}
+    weapon_entries = tuple(
+        entry for entry in asset.entries if entry.category == "武器"
+    )
+    assert len(weapon_entries) == 1
+    assert weapon_entries[0].instance_key == page.entries[0].instance_id
+    assert weapon_entries[0].level == 1
+    assert weapon_entries[0].stage == "凡器"
