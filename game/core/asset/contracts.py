@@ -122,6 +122,7 @@ class CultivationOwnership:
     name: str
     grade: AssetGrade
     version: int
+    state_key: str = ""
 
 
 @dataclass(frozen=True)

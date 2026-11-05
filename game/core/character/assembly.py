@@ -64,7 +64,7 @@ async def plan_assembly(
                     user_id, category, entry["编号"], entry["品级"]
                 )
                 # 所有权也参与版本检查，避免校验后被并发升级或移除。
-                operations.append(StateMutation(user_id, "cultivation_library", ownership.content_id,
+                operations.append(StateMutation(user_id, "cultivation_library", ownership.state_key,
                                                 {"编号": ownership.content_id, "品级": ownership.grade.grade_id},
                                                 ownership.version))
         cultivation[category] = chosen

@@ -457,7 +457,7 @@ class AssetService:
         self._require_initialized()
         normalized_user_id = _required_text(user_id, "user_id")
         normalized_category = _required_text(category, "修行类别")
-        if normalized_category != "功法":
+        if normalized_category not in {"功法", "真意"}:
             raise AssetStateError(f"不能装配该类别：{normalized_category}")
         normalized_content_id = _required_text(content_id, "修行编号")
         normalized_grade_id = self.grade(grade_id).grade_id
@@ -468,19 +468,21 @@ class AssetService:
             StateAddress(
                 normalized_user_id,
                 "cultivation_library",
-                normalized_content_id,
+                _cultivation_state_key(
+                    normalized_category, normalized_content_id, normalized_grade_id
+                ),
             )
         )
         if snapshot is None:
             # 玩家看得懂的话：别把"道藏"当成"没这东西"的黑话。
-            raise AssetStateError("你的道藏里没有这门功法：先取得它，再来装配")
+            raise AssetStateError("你的道藏里没有这门功法或真意：先取得它，再来装配")
         value = _mapping(snapshot.value, "道藏实例")
         if _text(value.get("编号"), "道藏实例.编号") != normalized_content_id:
             raise AssetStateError("道藏状态键与编号不一致")
         stored_grade = self.grade(_text(value.get("品级"), "道藏实例.品级"))
         if stored_grade.grade_id != normalized_grade_id:
             raise AssetStateError(
-                f"道藏中的这门功法是{stored_grade.name}，请按{stored_grade.name}装配"
+                f"道藏中的这门内容品级是{stored_grade.name}，请按{stored_grade.name}装配"
             )
         return CultivationOwnership(
             normalized_category,
@@ -488,6 +490,9 @@ class AssetService:
             _entity_name(self._data, normalized_category, normalized_content_id),
             stored_grade,
             snapshot.version,
+            _cultivation_state_key(
+                normalized_category, normalized_content_id, normalized_grade_id
+            ),
         )
 
     async def plan_cultivation_acquisitions(
