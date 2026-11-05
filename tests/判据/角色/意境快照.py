@@ -28,7 +28,7 @@ def test_yijing_enters_snapshot(services) -> None:
         services.core.database.get(StateAddress(user_id, "character", "main"))
     )
     character = dict(snapshot.value)
-    character["意境"] = {"路": {"630001": 1}, "道行": 0}
+    character["意境"] = {"路": {"630001": 7}, "道行": 0}
     asyncio.run(
         services.core.database.commit(
             TransactionCommand(
@@ -42,6 +42,7 @@ def test_yijing_enters_snapshot(services) -> None:
     )
     profile = asyncio.run(services.core.character.profile(user_id))
     assert profile.yijing
+    assert profile.yijing[0].tier == 7
     spec = asyncio.run(services.core.character.combatant(user_id))
     assert spec.prepared_statuses
     target = CombatantSpec(
@@ -73,6 +74,6 @@ def test_yijing_enters_snapshot(services) -> None:
         )
     )
     assert any(
-        status.name.startswith("意境")
+        status.name.startswith("意境") and "7阶" in status.name
         for status in result.left_results[0].statuses
     )
