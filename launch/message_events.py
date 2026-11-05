@@ -65,16 +65,17 @@ class MessageEvent:
 
     direction: str
     adapter: str
-    bot_key: str
+    official_bot_key: str
     transport: str
     request_id: str
     game_user_id: str
-    group_id: str
+    delivery_target_id: str
     message_id: str
     occurred_at: float
     message_type: str
     content: str
     sender_nickname: str = ""
+    platform_user_id: str = ""
     image: object = ""
     interactions: tuple[MessageInteraction, ...] = ()
 
@@ -140,11 +141,12 @@ def emit_message_event(event: MessageEvent) -> None:
 def event_from_incoming(
     *,
     adapter: str,
-    bot_key: str,
+    official_bot_key: str,
     transport: str,
     game_user_id: object,
+    platform_user_id: object = "",
     request_id: object,
-    group_id: object,
+    delivery_target_id: object,
     message_id: object,
     occurred_at: float,
     message_type: object = "text",
@@ -156,11 +158,12 @@ def event_from_incoming(
     return MessageEvent(
         direction="incoming",
         adapter=_clean_token(adapter, "unknown"),
-        bot_key=_clean_token(bot_key, "unknown"),
+        official_bot_key=_clean_token(official_bot_key, "unknown"),
         transport=_clean_token(transport, "unknown"),
         request_id=_clean_token(request_id),
         game_user_id=_clean_token(game_user_id),
-        group_id=_clean_token(group_id),
+        platform_user_id=_clean_token(platform_user_id),
+        delivery_target_id=_clean_token(delivery_target_id),
         message_id=_clean_token(message_id),
         occurred_at=float(occurred_at),
         message_type=_normalize_message_type(message_type),
@@ -172,11 +175,12 @@ def event_from_incoming(
 def event_from_outgoing(
     *,
     adapter: str,
-    bot_key: str,
+    official_bot_key: str,
     transport: str,
     game_user_id: object,
+    platform_user_id: object = "",
     request_id: object,
-    group_id: object,
+    delivery_target_id: object,
     message_id: object,
     occurred_at: float,
     message: object = "",
@@ -187,11 +191,12 @@ def event_from_outgoing(
     return MessageEvent(
         direction="outgoing",
         adapter=_clean_token(adapter, "unknown"),
-        bot_key=_clean_token(bot_key, "unknown"),
+        official_bot_key=_clean_token(official_bot_key, "unknown"),
         transport=_clean_token(transport, "unknown"),
         request_id=_clean_token(request_id),
         game_user_id=_clean_token(game_user_id),
-        group_id=_clean_token(group_id),
+        platform_user_id=_clean_token(platform_user_id),
+        delivery_target_id=_clean_token(delivery_target_id),
         message_id=_clean_token(message_id),
         occurred_at=float(occurred_at),
         message_type=snapshot.message_type,

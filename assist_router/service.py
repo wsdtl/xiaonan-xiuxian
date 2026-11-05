@@ -26,7 +26,6 @@ from .matcher import match_group, match_user, normalize_text
 from .napcat_ws import NapcatWebSocketClient
 from .store import AssistRouterStore
 
-
 _QUEUE_MAX = 10000
 
 
@@ -52,7 +51,9 @@ class AssistRouterService:
             return
         self.store.open()
         self._queue = asyncio.Queue(maxsize=_QUEUE_MAX)
-        self._worker = asyncio.create_task(self._run_worker(), name="assist-router-worker")
+        self._worker = asyncio.create_task(
+            self._run_worker(), name="assist-router-worker"
+        )
         subscribe_message_events(self.on_framework_message)
         self._started = True
         if self.settings.napcat_url:
@@ -97,11 +98,11 @@ class AssistRouterService:
         self._enqueue(
             RouteEvent(
                 source="qq",
-                bot_key=event.bot_key or "qq",
-                scene="group" if event.group_id else "private",
-                chat_id=event.group_id or event.user_id,
-                sender_id=event.user_id,
-                sender_name=event.sender_name,
+                bot_key=event.official_bot_key or "qq",
+                scene="group" if event.delivery_target_id else "private",
+                chat_id=event.delivery_target_id or event.platform_user_id,
+                sender_id=event.platform_user_id,
+                sender_name=event.sender_nickname,
                 message_id=event.message_id,
                 occurred_at=event.occurred_at,
                 text=normalize_text(event.content),

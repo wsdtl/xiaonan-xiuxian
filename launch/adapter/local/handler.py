@@ -104,7 +104,7 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
                         transport="local",
                         game_user_id=event.game_user_id,
                         request_id=event.event_id,
-                        group_openid="",
+                        delivery_target_id="",
                         message_id=event.event_id,
                         occurred_at=time.time(),
                         message_type="text",

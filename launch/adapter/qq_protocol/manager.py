@@ -349,10 +349,11 @@ class QqReplyManager:
                 official_bot_key="qq",
                 transport="qq",
                 game_user_id=item.qq_uin or item.platform_user_id,
+                platform_user_id=item.platform_user_id,
                 request_id=item.request_id
                 or item.target.event_id
                 or item.target.message_id,
-                group_openid=item.target.group_openid,
+                delivery_target_id=item.target.group_openid,
                 message_id=item.target.message_id,
                 occurred_at=time.time(),
                 message=item.message,

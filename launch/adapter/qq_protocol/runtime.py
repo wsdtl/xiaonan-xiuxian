@@ -178,8 +178,9 @@ class QqDriverRuntime:
                     platform_user_id=event.platform_user_id,
                 )
                 or event.platform_user_id,
+                platform_user_id=event.platform_user_id,
                 request_id=event.event_id or event.message_id,
-                group_openid=event.group_openid,
+                delivery_target_id=event.group_openid,
                 message_id=event.message_id,
                 occurred_at=event.occurred_at,
                 message_type="text",

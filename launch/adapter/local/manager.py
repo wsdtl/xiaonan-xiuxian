@@ -106,7 +106,7 @@ class LocalReplyManager:
                 transport="local",
                 game_user_id=reply.game_user_id,
                 request_id=reply_request_id,
-                group_openid="",
+                delivery_target_id="",
                 message_id=reply_request_id,
                 occurred_at=time.time(),
                 message=request.message,

@@ -168,17 +168,17 @@ class MessageConsoleService:
         result = await dispatch_local_message(
             game_user_id=CONSOLE_USER_ID,
             raw_message=normalized,
-            sender_name=CONSOLE_SENDER_NAME,
+            sender_nickname=CONSOLE_SENDER_NAME,
         )
         if not result.matched:
             emit_message_event(
                 event_from_outgoing(
                     adapter="local",
-                    bot_key="console",
+                    official_bot_key="console",
                     transport="local",
                     game_user_id=CONSOLE_USER_ID,
                     request_id=result.event.event_id,
-                    group_id="",
+                    delivery_target_id="",
                     message_id=result.event.event_id,
                     occurred_at=time.time(),
                     message=(
@@ -253,9 +253,9 @@ class MessageConsoleService:
         now_value = datetime.now(ZoneInfo(config.project.timezone))
         image = self.media.materialize(event.image)
         content, truncated = _bounded_text(event.content, MAX_CONTENT_BYTES)
-        sender_name = event.sender_name.strip()
-        if not sender_name:
-            sender_name = (
+        sender_nickname = event.sender_nickname.strip()
+        if not sender_nickname:
+            sender_nickname = (
                 "晓楠修仙"
                 if event.direction == "outgoing"
                 else event.game_user_id or "未知用户"
@@ -263,16 +263,17 @@ class MessageConsoleService:
         normalized = MessageEvent(
             direction=event.direction,
             adapter=event.adapter,
-            bot_key=event.bot_key,
+            official_bot_key=event.official_bot_key,
             transport=event.transport,
             request_id=event.request_id,
             game_user_id=event.game_user_id,
-            group_id=event.group_id,
+            platform_user_id=event.platform_user_id,
+            delivery_target_id=event.delivery_target_id,
             message_id=event.message_id,
             occurred_at=event.occurred_at,
             message_type=event.message_type,
             content=content,
-            sender_name=sender_name,
+            sender_nickname=sender_nickname,
             image=image,
             interactions=event.interactions,
         )
@@ -281,7 +282,8 @@ class MessageConsoleService:
             adapter=normalized.adapter,
             request_id=normalized.request_id,
             game_user_id=normalized.game_user_id,
-            sender_name=normalized.sender_name,
+            platform_user_id=normalized.platform_user_id,
+            sender_nickname=normalized.sender_nickname,
             message_type=normalized.message_type,
             content=normalized.content,
             image=image,
@@ -382,7 +384,7 @@ def _record_from_row(row: MessageFlowRow) -> ConsoleFlowRecord:
         adapter=str(row.adapter),
         request_id=str(row.request_id),
         game_user_id=str(row.game_user_id),
-        sender_name=str(row.sender_name),
+        sender_nickname=str(row.sender_nickname),
         message_type=str(row.message_type),
         content=str(row.content),
         image=str(row.image),

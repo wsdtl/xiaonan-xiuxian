@@ -24,6 +24,7 @@ class MessageFlowRow:
     adapter: str
     request_id: str
     game_user_id: str
+    platform_user_id: str
     sender_nickname: str
     message_type: str
     content: str
@@ -66,6 +67,7 @@ class MessageFlowStore:
                     adapter TEXT NOT NULL,
                     request_id TEXT NOT NULL,
                     game_user_id TEXT NOT NULL,
+                    platform_user_id TEXT NOT NULL DEFAULT '',
                     sender_nickname TEXT NOT NULL,
                     message_type TEXT NOT NULL,
                     content TEXT NOT NULL,
@@ -95,6 +97,11 @@ class MessageFlowStore:
                     "ALTER TABLE log_message_flows "
                     "RENAME COLUMN sender_name TO sender_nickname"
                 )
+            if "platform_user_id" not in columns:
+                connection.execute(
+                    "ALTER TABLE log_message_flows "
+                    "ADD COLUMN platform_user_id TEXT NOT NULL DEFAULT ''"
+                )
 
     def insert(
         self,
@@ -103,6 +110,7 @@ class MessageFlowStore:
         adapter: str,
         request_id: str,
         game_user_id: str,
+        platform_user_id: str,
         sender_nickname: str,
         message_type: str,
         content: str,
@@ -116,16 +124,17 @@ class MessageFlowStore:
             cursor = connection.execute(
                 """
                 INSERT INTO log_message_flows (
-                    direction, adapter, request_id, game_user_id, sender_nickname,
-                    message_type, content, image, interactions_json,
+                    direction, adapter, request_id, game_user_id, platform_user_id,
+                    sender_nickname, message_type, content, image, interactions_json,
                     content_truncated, created_at, created_at_timestamp, expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     direction,
                     adapter,
                     request_id,
                     game_user_id,
+                    platform_user_id,
                     sender_nickname,
                     message_type,
                     content,
@@ -233,6 +242,7 @@ def _row(row: sqlite3.Row | tuple[object, ...]) -> MessageFlowRow:
         adapter=str(row["adapter"]),
         request_id=str(row["request_id"]),
         game_user_id=str(row["game_user_id"]),
+        platform_user_id=str(row["platform_user_id"]),
         sender_nickname=str(row["sender_nickname"]),
         message_type=str(row["message_type"]),
         content=str(row["content"]),
