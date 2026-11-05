@@ -205,10 +205,12 @@ class NajieFeature:
                 content_id=weapon.content_id,
                 instance_key=weapon.uid,
                 name=weapon.name,
-                grade_id="01",
-                grade_name=weapon.stage,
+                grade_id="",
+                grade_name="",
                 quantity=1,
                 equipped_slots=("装备",) if weapon.uid == profile.weapon.uid else (),
+                level=weapon.level,
+                stage=weapon.stage,
             )
             for weapon in profile.weapons
         )
@@ -295,6 +297,9 @@ def _entry_view(entry: AssetEntry) -> NajieEntry:
         quantity=entry.quantity,
         equipped_slots=entry.equipped_slots,
         material_total=entry.material_total,
+        instance_id=entry.instance_key if entry.category == "武器" else "",
+        stage=entry.stage if entry.category == "武器" else "",
+        level=entry.level,
     )
 
 

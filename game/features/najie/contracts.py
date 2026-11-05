@@ -23,6 +23,9 @@ class NajieEntry:
     quantity: int
     equipped_slots: tuple[str, ...]
     material_total: int | None
+    instance_id: str = ""
+    stage: str = ""
+    level: int = 0
 
 
 @dataclass(frozen=True)

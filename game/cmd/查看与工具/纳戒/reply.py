@@ -110,7 +110,10 @@ def error(message: str) -> DocumentMessage:
 
 def _entry_parts(entry: NajieEntry) -> tuple[object, ...]:
     has_stable_id = entry.content_id.isdigit() and len(entry.content_id) == 6
-    command = f"查看 {entry.name}"
+    if entry.category == "武器":
+        command = f"装备武器 {entry.instance_id or entry.content_id}"
+    else:
+        command = f"查看 {entry.name}"
     if entry.category == "道藏" and entry.grade_id:
         # 展示区分支用中文名与品级名，不写编号；槽位由「使用」再出分支补齐。
         command = f"{command} | 使用 {entry.grade_name}{entry.name}"
@@ -124,6 +127,10 @@ def _entry_parts(entry: NajieEntry) -> tuple[object, ...]:
         else label_text
     )
     parts: list[object] = [label]
+    if entry.category == "武器":
+        parts.extend((" · ", entry.stage or "凡器"))
+        if entry.level:
+            parts.extend((" · ", f"{entry.level}级"))
     if entry.category in {"基础物品", "修行资粮", "器藏"} or entry.quantity > 1:
         parts.append(f" × {entry.quantity}")
     if entry.equipped_slots:

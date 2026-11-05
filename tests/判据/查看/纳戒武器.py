@@ -28,3 +28,6 @@ def test_najie_lists_weapon(services) -> None:
     assert len(page.entries) == 1
     assert page.entries[0].name == "赤手空拳"
     assert page.entries[0].equipped_slots == ("装备",)
+    assert page.entries[0].stage == "凡器"
+    assert page.entries[0].level == 1
+    assert page.entries[0].instance_id

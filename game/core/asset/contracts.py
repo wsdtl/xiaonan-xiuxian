@@ -45,6 +45,8 @@ class AssetEntry:
     #: 阵法条目若带先天灵宝，这里就是它的编号与效果（没有则为空）。
     treasure_id: str = ""
     modifiers: tuple[tuple[str, str], ...] = ()
+    level: int = 0
+    stage: str = ""
 
 
 @dataclass(frozen=True)
