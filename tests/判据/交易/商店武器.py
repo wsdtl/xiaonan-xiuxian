@@ -23,6 +23,10 @@ def test_shop_weapons_only_lowest() -> None:
         shelves = value.get("货架") or []
         assert shelves, path
         assert all(row.get("池名") not in {"气机", "真意"} for row in shelves), path
+        assert any(
+            str(row.get("池名") or "").startswith(("灵植-", "灵矿-"))
+            for row in shelves
+        ), path
         for row in shelves:
             if row.get("类别") == "武器":
                 assert row.get("品级") == ["01"], path
