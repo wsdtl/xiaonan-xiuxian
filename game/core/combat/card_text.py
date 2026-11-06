@@ -1524,16 +1524,28 @@ class CardText:
 
     def _ability_deal_damage(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
-        value = self._value(node.get("数值"))
         form = node.get("伤害形式")
         kind = f"{form }伤害" if form and form != "普通" else "伤害"
         tail: list[str] = []
+        if node.get("防御规则") == "无视防御":
+            tail.append("无视防御")
         if node.get("能否暴击"):
             tail.append("可暴击")
         if node.get("能否格挡"):
             tail.append("可格挡")
-        if node.get("能否闪避") is False:
+        if not bool(node.get("能否闪避", False)):
             tail.append("不可闪避")
+        if "攻击系数" in node or "神识系数" in node:
+            parts: list[str] = []
+            attack = float(node.get("攻击系数", 0) or 0)
+            soul = float(node.get("神识系数", 0) or 0)
+            if attack:
+                parts.append(f"{_format_number(attack)}倍攻击的血气伤害")
+            if soul:
+                parts.append(f"{_format_number(soul)}倍神识的神魂伤害")
+            body = "与".join(parts) if parts else "0伤害"
+            return f"对{target}造成{body}" + (f"（{_join(tail)}）" if tail else "")
+        value = self._value(node.get("数值"))
         return f"对{target }造成{value }的{kind }" + (
             f"（{_join (tail )}）" if tail else ""
         )
