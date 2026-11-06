@@ -2156,31 +2156,55 @@ class BattleEngine(AbilityRuntime):
     ) -> bool:
         if self._action_restricted(context, source, "普通攻击"):
             return False
-        frame = self._dispatch_event(
-            context,
-            kind="普通攻击前",
-            source=source,
-            target=target,
-            values={"行动类型": "普通攻击"},
-            tags=("普通攻击",),
+        context.begin_result_batch(
+            f"普攻:{context.action_number}:{source.id}:{target.id}"
         )
-        if frame.cancelled:
-            return False
-        target = frame.target
-        power = max(0.0, self._percent(source, "普通攻击威力"))
-        applied = self._deal_attack(
-            context, source, target, power, "普通攻击", tags=("普通攻击",)
-        )
-        self._dispatch_event(
-            context,
-            kind="普通攻击后",
-            source=source,
-            target=target,
-            amount=applied,
-            values={"实际数值": applied, "行动类型": "普通攻击"},
-            tags=("普通攻击",),
-        )
-        return True
+        try:
+            frame = self._dispatch_event(
+                context,
+                kind="普通攻击前",
+                source=source,
+                target=target,
+                values={"行动类型": "普通攻击"},
+                tags=("普通攻击",),
+            )
+            if frame.cancelled:
+                return False
+            target = frame.target
+            power = max(0.0, self._percent(source, "普通攻击威力"))
+            applied = self._deal_attack(
+                context, source, target, power, "普通攻击", tags=("普通攻击",)
+            )
+            self._dispatch_event(
+                context,
+                kind="普通攻击后",
+                source=source,
+                target=target,
+                amount=applied,
+                values={"实际数值": applied, "行动类型": "普通攻击"},
+                tags=("普通攻击",),
+            )
+            if applied > 0:
+                context.record_atom_result(
+                    {
+                        "能力": "普通攻击",
+                        "执行器": "普通攻击",
+                        "来源": source.id,
+                        "目标": target.id,
+                        "事件类型": context.atom_event_kinds(),
+                        "结果": {
+                            "实际伤害": applied,
+                            "行动者": source.id,
+                            "事件来源": source.id,
+                            "承受者": target.id,
+                        },
+                    }
+                )
+            return True
+        finally:
+            merged = context.end_result_batch()
+            if merged is not None:
+                context.pending_results.append(merged)
 
     def _action_restricted(
         self, context: BattleContext, fighter: Fighter, action: str
