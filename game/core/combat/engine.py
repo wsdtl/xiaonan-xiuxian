@@ -789,7 +789,10 @@ class BattleEngine(AbilityRuntime):
             while context.pending_extreme_responses and processed < MAX_CHAIN_LINKS:
                 callbacks = tuple(context.pending_extreme_responses)
                 context.pending_extreme_responses.clear()
-                for callback in callbacks:
+                for owner_id, callback in callbacks:
+                    owner = context.fighter_by_id(owner_id)
+                    if owner is None or not owner.alive:
+                        continue
                     callback()
                     processed += 1
                     if processed >= MAX_CHAIN_LINKS:
@@ -914,7 +917,7 @@ class BattleEngine(AbilityRuntime):
                 and len(raw) > 19
                 and str(raw[19]) == "功法"
             ):
-                context.pending_extreme_responses.append(entry.resolve)
+                context.pending_extreme_responses.append((owner.id, entry.resolve))
             else:
                 entries.append(entry)
         return tuple(entries)
@@ -1054,7 +1057,9 @@ class BattleEngine(AbilityRuntime):
                         and len(raw) > 19
                         and str(raw[19]) == "功法"
                     ):
-                        context.pending_extreme_responses.append(entry.resolve)
+                        context.pending_extreme_responses.append(
+                            (owner.id, entry.resolve)
+                        )
                     else:
                         entries.append(entry)
         return tuple(entries)

@@ -25,8 +25,8 @@ ALWAYS = False
 def _context() -> BattleContext:
     return BattleContext(
         random.Random(0),
-        Fighter("a", "甲", {}, 10.0, 10.0),
-        Fighter("b", "乙", {}, 10.0, 10.0),
+        Fighter("a", "甲", {}, 10.0, 10.0, soul=10.0),
+        Fighter("b", "乙", {}, 10.0, 10.0, soul=10.0),
         {},
     )
 
@@ -97,8 +97,9 @@ def test_extreme_responses_run_outside_chain() -> None:
 
     engine = object.__new__(BattleEngine)
     context = _context()
+    context.rebuild_indexes()
     order: list[str] = []
-    context.pending_extreme_responses.append(lambda: order.append("极应对"))
+    context.pending_extreme_responses.append(("a", lambda: order.append("极应对")))
     engine._resolve_extreme_responses(context)
     assert order == ["极应对"]
     assert context.pending_extreme_responses == []
