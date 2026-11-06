@@ -809,6 +809,8 @@ class BattleEngine(AbilityRuntime):
 
         entries: list[ResponseEntry] = []
         seen: set[str] = set()
+        context.response_chain_counts.clear()
+        context.response_chain_source_counts.clear()
         parties = {"来源": frame.source, "承受者": frame.target, "行动者": frame.source}
         for _position, raw in pairs:
             if len(raw) < 15:
@@ -839,6 +841,20 @@ class BattleEngine(AbilityRuntime):
                 tuple(frame.tags),
             ):
                 continue
+            chain_limit = int(raw[15] if len(raw) > 15 else 1)
+            if (
+                chain_limit
+                and context.response_chain_counts.get(activation, 0) >= chain_limit
+            ):
+                continue
+            source_limit = int(raw[17] if len(raw) > 17 else 0)
+            source_key = (activation, frame.source.id)
+            if (
+                source_limit
+                and context.response_chain_source_counts.get(source_key, 0)
+                >= source_limit
+            ):
+                continue
             per_action = raw[9]
             per_battle = raw[10]
             if per_action and context.trigger_counts.get(activation, 0) >= per_action:
@@ -854,6 +870,13 @@ class BattleEngine(AbilityRuntime):
             if not context.consume_response_budget():
                 continue
             seen.add(activation)
+            context.response_chain_counts[activation] = (
+                context.response_chain_counts.get(activation, 0) + 1
+            )
+            if source_limit:
+                context.response_chain_source_counts[source_key] = (
+                    context.response_chain_source_counts.get(source_key, 0) + 1
+                )
             context.trigger_counts[activation] = (
                 context.trigger_counts.get(activation, 0) + 1
             )
@@ -971,6 +994,21 @@ class BattleEngine(AbilityRuntime):
                         tags,
                     ):
                         continue
+                    chain_limit = int(raw[15] if len(raw) > 15 else 1)
+                    if (
+                        chain_limit
+                        and context.response_chain_counts.get(activation, 0)
+                        >= chain_limit
+                    ):
+                        continue
+                    source_limit = int(raw[17] if len(raw) > 17 else 0)
+                    source_key = (activation, source.id)
+                    if (
+                        source_limit
+                        and context.response_chain_source_counts.get(source_key, 0)
+                        >= source_limit
+                    ):
+                        continue
                     per_action = raw[9]
                     per_battle = raw[10]
                     if (
@@ -990,6 +1028,13 @@ class BattleEngine(AbilityRuntime):
                     if not context.consume_response_budget():
                         continue
                     seen.add(activation)
+                    context.response_chain_counts[activation] = (
+                        context.response_chain_counts.get(activation, 0) + 1
+                    )
+                    if source_limit:
+                        context.response_chain_source_counts[source_key] = (
+                            context.response_chain_source_counts.get(source_key, 0) + 1
+                        )
                     context.trigger_counts[activation] = (
                         context.trigger_counts.get(activation, 0) + 1
                     )
@@ -1081,6 +1126,8 @@ class BattleEngine(AbilityRuntime):
             processed = 0
             while context.pending_results and processed < MAX_CHAIN_LINKS:
                 merged = context.pending_results.pop(0)
+                context.response_chain_counts.clear()
+                context.response_chain_source_counts.clear()
                 entries = tuple(provider.entries_for(context, merged))
                 if not entries:
                     continue

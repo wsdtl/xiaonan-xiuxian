@@ -1077,6 +1077,13 @@ class BattleContext(RuntimeExtensions):
     suppress_result_windows: bool = False
     #: 极应对排队到当前行动链结束后链外执行。
     pending_extreme_responses: list = dataclasses.field(default_factory=list)
+    #: 当前响应窗口内“每条根链最多触发”的计数；窗口开始清空。
+    response_chain_counts: dict[tuple[str, ...], int] = dataclasses.field(
+        default_factory=dict
+    )
+    response_chain_source_counts: dict[tuple[tuple[str, ...], str], int] = (
+        dataclasses.field(default_factory=dict)
+    )
     #: 每回合响应预算；按行动号重置，兵势九阶可把上限抬到99。
     response_count: int = 0
     response_action: int = -1
