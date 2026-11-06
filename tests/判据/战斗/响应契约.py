@@ -86,6 +86,11 @@ def test_audit_rejects_missing_or_legacy_declaration() -> None:
         )
 
 
+def test_response_contract_covers_all_data(data_service) -> None:
+    counts = audit_response_contract(data_service.numbered_entities())
+    assert counts == {"监听事件": 1359, "主动技能": 330}
+
+
 def test_true_intent_cannot_carry_active_skill() -> None:
     with pytest.raises(ResponseContractError):
         audit_capability_declarations(
