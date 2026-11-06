@@ -1,0 +1,99 @@
+"""判据 战斗-126｜战斗能力契约
+
+域：战斗
+规则来源：统一九项能力声明；链只是运行方式
+判什么：主动/极主动/应对/应式/固定加成的结算结构与自响应标记；响应ID和类型强制。
+不判什么：不判卡牌实际挂载与链结算。
+覆盖：data/战斗/规则/战斗能力契约.json、game/core/combat/capabilities.py。
+反例：主动写成不入链，或极主动仍带响应ID。
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+from game.core.combat.capabilities import (
+    CapabilityDeclaration,
+    CapabilityError,
+    parse_capability,
+)
+
+COVERS = ("data/战斗/规则/战斗能力契约.json", "game/core/combat/capabilities.py")
+ALWAYS = False
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def _base(**overrides):
+    value = {
+        "来源": "功法",
+        "类型": "主动",
+        "极": "普通",
+        "入链": {"自身可响应": True, "结算结构": "主动开链"},
+        "响应ID": 1,
+        "代价时点": "发动时",
+        "目标时点": "发动时",
+        "次数": {"每回合": 1},
+        "死亡处理": "已入链继续",
+    }
+    value.update(overrides)
+    return value
+
+
+def test_contract_data_shape() -> None:
+    raw = json.loads(
+        (ROOT / "data/战斗/规则/战斗能力契约.json").read_text(encoding="utf-8")
+    )
+    assert set(raw["字段"]) == {
+        "来源", "类型", "极", "入链", "响应ID", "代价时点", "目标时点", "次数", "死亡处理"
+    }
+
+
+def test_normal_active_and_extreme_active() -> None:
+    active = parse_capability(_base())
+    assert active.chain_structure == "主动开链"
+    assert active.self_respondable is True
+    extreme = parse_capability(
+        _base(
+            **{
+                "极": "极",
+                "入链": {"自身可响应": False, "结算结构": "直接结算"},
+                "响应ID": None,
+            }
+        )
+    )
+    assert extreme.chain_structure == "直接结算"
+    assert extreme.self_respondable is False
+
+
+def test_type_structure_enforced() -> None:
+    with pytest.raises(CapabilityError):
+        CapabilityDeclaration(
+            source="功法",
+            type="主动",
+            extreme="普通",
+            self_respondable=False,
+            chain_structure="直接结算",
+            response_id=None,
+            cost_timing="发动时",
+            target_timing="发动时",
+            death_handling="已入链继续",
+        )
+    with pytest.raises(CapabilityError):
+        CapabilityDeclaration(
+            source="功法",
+            type="应式",
+            extreme="普通",
+            self_respondable=False,
+            chain_structure="插入当前链",
+            response_id=2,
+            cost_timing="发动时",
+            target_timing="发动时",
+            death_handling="已入链继续",
+        )
+
+
+def test_response_id_required_for_self_respondable() -> None:
+    with pytest.raises(CapabilityError):
+        parse_capability(_base(**{"响应ID": None}))
+    with pytest.raises(CapabilityError):
+        parse_capability(_base(**{"响应ID": 100000}))
