@@ -34,6 +34,7 @@ from .models import (
     RuntimeCombatantSnapshot,
 )
 from .report import RuntimeBattleReportParticipant, build_battle_report
+from .boundaries import audit_source_boundaries
 from .response_contract import (
     audit_capability_declarations,
     audit_response_contract,
@@ -96,6 +97,10 @@ class CombatService:
         validate_build_templates(self._data)
         audit_response_contract(self._data.numbered_entities())
         audit_capability_declarations(self._data.numbered_entities())
+        audit_source_boundaries(
+            self._data.numbered_entities(),
+            self._data.dataset("战斗规则").get("战斗能力边界") or {},
+        )
         self._build_count = sum(build_counts.values())
         report_dataset = materialize(self._data.dataset("战斗页面文案"))
         report_catalog = BattleReportCatalog.from_mapping(
