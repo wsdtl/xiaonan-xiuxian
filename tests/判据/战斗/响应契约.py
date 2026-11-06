@@ -14,6 +14,7 @@ import pytest
 
 from game.core.combat.response_contract import (
     ResponseContractError,
+    audit_capability_declarations,
     audit_response_contract,
 )
 
@@ -83,6 +84,13 @@ def test_audit_rejects_missing_or_legacy_declaration() -> None:
                 )
             ]
         )
+
+
+def test_capability_declaration_audit_counts(data_service) -> None:
+    counts = audit_capability_declarations(data_service.numbered_entities())
+    assert counts["主动"] == 330
+    assert counts["应对"] == 3
+    assert counts["应式"] == 330
 
 
 def test_item_sources_cannot_carry_active_skill() -> None:

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
+from .capabilities import CapabilityDeclaration
+
 RESPONSE_MODES = ("结果窗口", "事件窗口")
 #: 这些来源只能提供固定/常驻/链外效果，不得携带主动技能。
 NON_CARD_SECTIONS = frozenset(
@@ -49,6 +51,82 @@ def _walk(value: object, path: str, counts: dict[str, int]) -> None:
     elif isinstance(value, (list, tuple)):
         for index, child in enumerate(value):
             _walk(child, f"{path}[{index}]", counts)
+
+
+def _capability_for(
+    section: str, node: Mapping[str, object], path: str
+) -> CapabilityDeclaration | None:
+    ability = node.get("能力")
+    extreme = str(node.get("极") or "普通")
+    response_id = node.get("响应ID")
+    if section == "功法" and ability == "主动技能":
+        normal = extreme == "普通"
+        return CapabilityDeclaration(
+            source="功法",
+            type="主动",
+            extreme=extreme,
+            self_respondable=normal,
+            chain_structure="主动开链" if normal else "直接结算",
+            response_id=response_id if normal else None,
+            cost_timing="发动时",
+            target_timing="发动时",
+            death_handling="已入链继续",
+        )
+    if section == "功法" and ability == "监听事件":
+        return CapabilityDeclaration(
+            source="功法",
+            type="应对",
+            extreme=extreme,
+            self_respondable=True,
+            chain_structure="另开链",
+            response_id=response_id,
+            cost_timing="发动时",
+            target_timing="发动时",
+            death_handling="已入链继续",
+        )
+    if section == "真意" and ability == "监听事件":
+        return CapabilityDeclaration(
+            source="真意",
+            type="应式",
+            extreme=extreme,
+            self_respondable=True,
+            chain_structure="插入当前链",
+            response_id=response_id,
+            cost_timing="发动时",
+            target_timing="发动时",
+            death_handling="已入链继续",
+        )
+    return None
+
+
+def _walk_capabilities(
+    value: object, section: str, path: str, counts: dict[str, int]
+) -> None:
+    if isinstance(value, Mapping):
+        declaration = _capability_for(section, value, path)
+        if declaration is not None:
+            counts[declaration.type] += 1
+        for key, child in value.items():
+            _walk_capabilities(child, section, f"{path}.{key}", counts)
+    elif isinstance(value, (list, tuple)):
+        for index, child in enumerate(value):
+            _walk_capabilities(child, section, f"{path}[{index}]", counts)
+
+
+def audit_capability_declarations(entities: Iterable[object]) -> dict[str, int]:
+    """按九项契约检查功法/真意的类型、极和响应结构。"""
+
+    counts = {"主动": 0, "应对": 0, "应式": 0}
+    for entity in entities:
+        section = str(getattr(entity, "section", ""))
+        if section not in {"功法", "真意"}:
+            continue
+        value = getattr(entity, "value", None)
+        source = getattr(entity, "source_file", "") or getattr(entity, "entity_id", "")
+        if value is None:
+            continue
+        _walk_capabilities(value, section, str(source), counts)
+    return counts
 
 
 def _walk_item_abilities(value: object, path: str) -> None:
