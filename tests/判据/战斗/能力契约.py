@@ -118,3 +118,24 @@ def test_all_active_skills_have_response_id() -> None:
         walk(value)
     assert len(ids) == 330
     assert all(1 <= value <= 99999 for value in ids)
+
+
+def test_all_true_intent_listeners_have_response_id() -> None:
+    ids: list[int] = []
+    for path in sorted((ROOT / "data/战斗/内容/真意").rglob("*.json")):
+        value = json.loads(path.read_text(encoding="utf-8"))
+
+        def walk(node) -> None:
+            if isinstance(node, dict):
+                if node.get("能力") == "监听事件":
+                    assert isinstance(node.get("响应ID"), int), path
+                    ids.append(int(node["响应ID"]))
+                for child in node.values():
+                    walk(child)
+            elif isinstance(node, list):
+                for child in node:
+                    walk(child)
+
+        walk(value)
+    assert len(ids) == 330
+    assert all(1 <= value <= 99999 for value in ids)
