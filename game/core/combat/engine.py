@@ -872,7 +872,8 @@ class BattleEngine(AbilityRuntime):
                     owner_id=owner.id,
                     response_id=response_id,
                     name=str(node.get("名称") or frame.kind),
-                    seals_chain=bool(node.get("封链")),
+                    seals_chain=bool(node.get("封链"))
+                    or str(node.get("极") or "普通") == "极",
                     available=lambda: frame.target.alive,
                     resolve=resolve,
                 )
@@ -1004,7 +1005,8 @@ class BattleEngine(AbilityRuntime):
                             owner_id=owner.id,
                             response_id=response_id,
                             name=str(node.get("名称") or kind),
-                            seals_chain=bool(node.get("封链")),
+                            seals_chain=bool(node.get("封链"))
+                            or str(node.get("极") or "普通") == "极",
                             available=lambda target=target: target.alive,
                             resolve=resolve,
                         )
