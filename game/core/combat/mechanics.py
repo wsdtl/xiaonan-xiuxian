@@ -5508,6 +5508,7 @@ class AbilityRuntime(ChainRuntime):
             effects=tuple(copy.deepcopy(value.get("效果") or ())),
             tags=tuple(str(item) for item in value.get("标签") or ()),
             costs=tuple(copy.deepcopy(value.get("额外代价") or ())),
+            polling=bool(value.get("轮询", True)),
         )
 
     @staticmethod

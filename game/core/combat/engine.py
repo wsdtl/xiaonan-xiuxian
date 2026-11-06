@@ -1181,6 +1181,8 @@ class BattleEngine(AbilityRuntime):
         start = actor.skill_cursor % len(actor.skills)
         for offset in range(len(actor.skills)):
             skill = actor.skills[(start + offset) % len(actor.skills)]
+            if not skill.polling:
+                continue
             if self._skill_available(
                 actor, skill
             ) and actor.spirit >= self._skill_spirit_cost(actor, skill):
@@ -1552,6 +1554,7 @@ class BattleEngine(AbilityRuntime):
                 use_limit=max(0, int(node.get("使用次数", 0))),
                 cooldown_group=str(node.get("共享冷却") or ""),
                 rollback_on_failure=bool(node.get("失败时回滚", False)),
+                polling=str(instance.get("功法类型") or "") != "应式",
                 element_composition=copy_definition(
                     dict(
                         node.get("属性构成")

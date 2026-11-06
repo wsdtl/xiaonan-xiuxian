@@ -1,11 +1,11 @@
 """判据 战斗-118｜阿咸轮转
 
 域：战斗
-规则来源：三核心短冷却 + 三终结长冷却，六功法不固定六拍轮播
-判什么：前六次行动按核心→终结；之后核心继续转，终结按冷却插入。
-不判什么：不判具体伤害与胜率。
+规则来源：三轮询功法进游标，三应式功法只由敌方行动触发
+判什么：主动行动始终只轮询直拳/二连/换气；应式不抢主动游标。
+不判什么：不判应式触发频率、具体伤害与胜率。
 覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/功法/710001-方向。
-反例：六个功法全部 0 冷却，回到固定六拍。
+反例：应式功法也进主动游标，六个技能排队。
 """
 
 import asyncio
@@ -38,7 +38,7 @@ def _target(target_id: str) -> CombatantSpec:
             "神魂上限": 1000000000,
             "精神上限": 1000000000,
             "防御": 0,
-            "速度": 1,
+            "速度": 0,
             "命中率": 0,
             "闪避率": 0,
             "暴击率": 0,
@@ -53,7 +53,7 @@ def _target(target_id: str) -> CombatantSpec:
     )
 
 
-def test_axian_rotation_inserts_finishers(services, data_service) -> None:
+def test_axian_only_three_polling_skills(services, data_service) -> None:
     attacker = CombatantSpec(
         id="axian-rotation",
         name="阿咸轮转",
@@ -87,15 +87,21 @@ def test_axian_rotation_inserts_finishers(services, data_service) -> None:
             )
         )
     )
-    skill_events = [event for event in result.events if event.kind == "技能施放后"]
+    skill_events = [
+        event
+        for event in result.events
+        if event.kind == "技能施放后" and event.values.get("响应来源等级") == 1
+    ]
     names = [str(event.values.get("技能") or event.text) for event in skill_events]
-    assert names[:6] == [
+    assert set(names) == {"咸鱼直拳", "拍浪二连", "收线换气"}, names
+    assert names[:9] == [
         "咸鱼直拳",
         "拍浪二连",
         "收线换气",
-        "翻浪勾拳",
-        "甩竿扫腿",
-        "咸鱼翻身",
+        "咸鱼直拳",
+        "拍浪二连",
+        "收线换气",
+        "咸鱼直拳",
+        "拍浪二连",
+        "收线换气",
     ], names
-    assert names[6:9] == ["咸鱼直拳", "拍浪二连", "收线换气"], names
-    assert "翻浪勾拳" not in names[6:9], names

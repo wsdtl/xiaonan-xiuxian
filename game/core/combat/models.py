@@ -636,6 +636,8 @@ class Skill(SnapshotState):
     element_composition: Mapping[str, float] = dataclasses.field(
         default_factory=lambda: {"无相": 100}
     )
+    #: 是否进入主动技能轮询；应式功法只由触发技能施放，不抢行动位。
+    polling: bool = True
 
     #: 浅拷走快路径（见 `_shallow_clone`）：回滚时逐个技能要拷，通用路太贵。
     __copy__ = _shallow_clone

@@ -138,11 +138,13 @@ def _validate_build(
     if prefix and not content_id.startswith(prefix):
         raise BuildContractError(f"{path }编号必须以{prefix }开头")
     expected = tuple(str(field) for field in contract.get("字段") or ())
+    optional = set(str(field) for field in contract.get("可选字段") or ())
     if expected:
         actual = set(str(key) for key in value)
-        if actual != set(expected):
-            missing = sorted(set(expected) - actual)
-            unknown = sorted(actual - set(expected))
+        allowed = set(expected) | optional
+        missing = sorted(set(expected) - actual)
+        unknown = sorted(actual - allowed)
+        if missing or unknown:
             details = []
             if missing:
                 details.append("缺少 " + "、".join(missing))
@@ -188,6 +190,62 @@ def _validate_build(
                 raise BuildContractError(
                     f"{path }.固定属性被禁止：" + "、".join(sorted(names & forbidden))
                 )
+    _validate_ability_scope(section, path, value, abilities)
+
+
+def _walk_nodes(value: Any):
+    if isinstance(value, Mapping):
+        yield value
+        for child in value.values():
+            yield from _walk_nodes(child)
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        for child in value:
+            yield from _walk_nodes(child)
+
+
+def _validate_ability_scope(
+    section: str, path: str, value: Mapping[str, Any], abilities: list[Any]
+) -> None:
+    """功法分轮询/应式；真意只许观察自身。"""
+    if section == "真意":
+        for node in _walk_nodes(abilities):
+            if node.get("能力") == "监听事件" and node.get("阵营关系") != "自身":
+                raise BuildContractError(f"{path }.真意只能观察自身")
+        return
+    if section != "功法":
+        return
+    mode = str(value.get("功法类型") or "轮询")
+    if mode not in ("轮询", "应式"):
+        raise BuildContractError(f"{path }.功法类型必须是轮询或应式")
+    active = [node for node in abilities if node.get("能力") == "主动技能"]
+    passive = [node for node in abilities if node.get("能力") == "被动技能"]
+    if mode == "轮询":
+        if passive:
+            raise BuildContractError(f"{path }.轮询功法不能带被动监听")
+        return
+    if not active or not passive:
+        raise BuildContractError(f"{path }.应式功法必须同时有主动技能和被动监听")
+    if len(active) != 1:
+        raise BuildContractError(f"{path }.应式功法只能有一个主动技能")
+    skill = active[0]
+    if float(skill.get("精神消耗") or 0) <= 0 or int(skill.get("冷却行动") or 0) <= 0:
+        raise BuildContractError(f"{path }.应式功法必须有精神消耗和冷却")
+    for node in _walk_nodes(passive):
+        if node.get("能力") != "监听事件":
+            continue
+        if node.get("阵营关系") != "任意敌方":
+            raise BuildContractError(f"{path }.应式只能观察敌方行动")
+        triggered = [
+            item for item in _walk_nodes(node) if item.get("能力") == "触发技能"
+        ]
+        if not triggered:
+            raise BuildContractError(f"{path }.应式监听必须触发本卡技能")
+        for item in triggered:
+            selector = item.get("技能")
+            if not isinstance(selector, Mapping):
+                raise BuildContractError(f"{path }.触发技能必须使用选择技能")
+            if str(selector.get("名称") or "") != str(skill.get("名称") or ""):
+                raise BuildContractError(f"{path }.应式只能触发本卡主动技能")
 
 
 def _validate_weight(
