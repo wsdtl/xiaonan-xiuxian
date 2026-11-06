@@ -1,0 +1,108 @@
+"""判据 战斗-125｜联锁链内核
+
+域：战斗
+规则来源：链只入链不立即结算；先发后置；响应ID小号先；同ID随机；99节封链；控制取消未结算链节。
+判什么：链内核的入链、结算、封链、取消、同ID随机可复现。
+不判什么：不判具体卡牌、伤害和战斗上下文。
+覆盖：game/core/combat/response_chain.py。
+反例：activate 时立刻 resolve，或结算顺序变成先发先置。
+"""
+
+import random
+
+import pytest
+
+from game.core.combat.response_chain import (
+    MAX_CHAIN_LINKS,
+    MergedResult,
+    ResponseChain,
+    ResponseChainError,
+    ResponseEntry,
+    ResponseWindow,
+)
+
+COVERS = ("game/core/combat/response_chain.py",)
+ALWAYS = False
+
+
+def _entry(
+    name: str, order: list[str], *, response_id: int = 1, owner: str = "a"
+) -> ResponseEntry:
+    return ResponseEntry(
+        entry_id=name,
+        owner_id=owner,
+        response_id=response_id,
+        name=name,
+        resolve=lambda: order.append(name),
+    )
+
+
+def test_lifo_resolution() -> None:
+    order: list[str] = []
+    chain = ResponseChain(random.Random(7))
+    for name in ("主动", "应式A", "应式B"):
+        assert chain.activate(_entry(name, order))
+    assert order == []
+    chain.resolve()
+    assert order == ["应式B", "应式A", "主动"]
+    with pytest.raises(ResponseChainError):
+        chain.resolve()
+
+
+def test_response_id_order_and_same_id_reproducible() -> None:
+    entries = [
+        _entry("五A", [], response_id=5),
+        _entry("一", [], response_id=1),
+        _entry("五B", [], response_id=5),
+        _entry("五C", [], response_id=5),
+    ]
+    first = ResponseWindow(random.Random(11)).order(entries)
+    second = ResponseWindow(random.Random(11)).order(entries)
+    assert [item.name for item in first] == [item.name for item in second]
+    assert first[0].response_id == 1
+    assert {item.name for item in first[1:]} == {"五A", "五B", "五C"}
+
+
+def test_link_cap_seals() -> None:
+    order: list[str] = []
+    chain = ResponseChain(random.Random(3))
+    for index in range(MAX_CHAIN_LINKS):
+        assert chain.activate(_entry(f"链{index}", order))
+    assert chain.sealed is False
+    assert chain.activate(_entry("溢出", order)) is False
+    assert chain.sealed is True
+    chain.resolve()
+    assert order[0] == "链98"
+    assert order[-1] == "链0"
+
+
+def test_seal_entry_stops_later_links() -> None:
+    order: list[str] = []
+    chain = ResponseChain(random.Random(5))
+    assert chain.activate(_entry("主动", order))
+    sealed = ResponseEntry(
+        "极应式", "a", 9, "极应式", lambda: order.append("极应式"), seals_chain=True
+    )
+    assert chain.activate(sealed)
+    assert chain.sealed is True
+    assert chain.activate(_entry("后继", order)) is False
+    chain.resolve()
+    assert order == ["极应式", "主动"]
+
+
+def test_cancel_owner_only_cancels_pending() -> None:
+    order: list[str] = []
+    chain = ResponseChain(random.Random(13))
+    chain.activate(_entry("甲1", order, owner="甲"))
+    chain.activate(_entry("乙1", order, owner="乙"))
+    chain.activate(_entry("甲2", order, owner="甲"))
+    assert chain.cancel_owner("甲") == 2
+    chain.resolve()
+    assert order == ["乙1"]
+
+
+def test_merged_result_requires_event_key() -> None:
+    with pytest.raises(ResponseChainError):
+        MergedResult("", ())
+    result = MergedResult("事件1", ({"能力": "造成伤害", "数值": 6},))
+    assert result.event_key == "事件1"

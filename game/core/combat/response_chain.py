@@ -1,0 +1,163 @@
+"""联锁链最小内核。
+
+只负责“响应窗口、链节、先发后置、响应ID、封链、取消”的纯运行时；
+不读取卡牌、不执行伤害、不依赖战斗上下文。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+import random
+
+MIN_RESPONSE_ID = 1
+MAX_RESPONSE_ID = 99999
+MAX_CHAIN_LINKS = 99
+
+
+class ResponseChainError(ValueError):
+    """联锁链状态非法。"""
+
+
+@dataclass
+class ResponseEntry:
+    """一个可响应条目。
+
+    resolve 只会在链结算时调用，不会在 activate 时调用。
+    """
+
+    entry_id: str
+    owner_id: str
+    response_id: int
+    name: str
+    resolve: Callable[[], None]
+    can_be_responded: bool = True
+    seals_chain: bool = False
+    metadata: Mapping[str, object] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not str(self.entry_id).strip():
+            raise ResponseChainError("响应条目必须有 entry_id")
+        if not str(self.owner_id).strip():
+            raise ResponseChainError(f"{self.entry_id} 缺少 owner_id")
+        if not str(self.name).strip():
+            raise ResponseChainError(f"{self.entry_id} 缺少名称")
+        if not callable(self.resolve):
+            raise ResponseChainError(f"{self.entry_id}.resolve 必须可调用")
+        if not MIN_RESPONSE_ID <= int(self.response_id) <= MAX_RESPONSE_ID:
+            raise ResponseChainError(f"{self.entry_id} 响应ID越界：{self.response_id}")
+
+
+@dataclass
+class ChainLink:
+    number: int
+    entry: ResponseEntry
+    cancelled: bool = False
+
+
+@dataclass(frozen=True)
+class MergedResult:
+    """同一事件多个原子结果合并后的结果包。"""
+
+    event_key: str
+    atom_results: tuple[Mapping[str, object], ...]
+
+    def __post_init__(self) -> None:
+        if not str(self.event_key).strip():
+            raise ResponseChainError("合并结果必须有 event_key")
+
+
+class ResponseWindow:
+    """同一响应窗口的条目排序。
+
+    响应ID小号先；同ID随机。排序只决定谁先获得响应权，
+    不决定链节结算顺序。
+    """
+
+    def __init__(self, rng: random.Random) -> None:
+        self._rng = rng
+
+    def order(self, entries: Iterable[ResponseEntry]) -> tuple[ResponseEntry, ...]:
+        groups: dict[int, list[ResponseEntry]] = {}
+        for entry in entries:
+            groups.setdefault(int(entry.response_id), []).append(entry)
+        ordered: list[ResponseEntry] = []
+        for response_id in sorted(groups):
+            group = list(groups[response_id])
+            self._rng.shuffle(group)
+            ordered.extend(group)
+        return tuple(ordered)
+
+
+class ResponseChain:
+    """一条联锁链。
+
+    activate 只入链；resolve 才按后加入先结算执行。
+    """
+
+    def __init__(
+        self,
+        rng: random.Random,
+        *,
+        max_links: int = MAX_CHAIN_LINKS,
+    ) -> None:
+        if max_links < 1:
+            raise ResponseChainError("max_links 必须 >= 1")
+        self._rng = rng
+        self._max_links = int(max_links)
+        self._links: list[ChainLink] = []
+        self._sealed = False
+        self._resolved = False
+
+    @property
+    def links(self) -> tuple[ChainLink, ...]:
+        return tuple(self._links)
+
+    @property
+    def sealed(self) -> bool:
+        return self._sealed
+
+    @property
+    def resolved(self) -> bool:
+        return self._resolved
+
+    def seal(self) -> None:
+        self._sealed = True
+
+    def activate(self, entry: ResponseEntry) -> bool:
+        if self._resolved:
+            raise ResponseChainError("链已结算，不能再加入链节")
+        if self._sealed:
+            return False
+        if len(self._links) >= self._max_links:
+            self._sealed = True
+            return False
+        if not entry.can_be_responded:
+            # 不可响应条目仍可作为链节存在，但不能再被后续联锁；
+            # 是否入链由调用方决定；这里只处理封链字段。
+            pass
+        self._links.append(ChainLink(len(self._links) + 1, entry))
+        if entry.seals_chain:
+            self._sealed = True
+        return True
+
+    def cancel_owner(self, owner_id: str) -> int:
+        """控制/离场：取消该 owner 尚未结算的链节。"""
+
+        count = 0
+        for link in self._links:
+            if not link.cancelled and link.entry.owner_id == owner_id:
+                link.cancelled = True
+                count += 1
+        return count
+
+    def resolve(self) -> tuple[ChainLink, ...]:
+        if self._resolved:
+            raise ResponseChainError("链已经结算过")
+        self._resolved = True
+        self._sealed = True
+        for link in reversed(self._links):
+            if link.cancelled:
+                continue
+            link.entry.resolve()
+        return tuple(self._links)

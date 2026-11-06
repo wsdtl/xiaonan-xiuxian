@@ -32,7 +32,7 @@ class RuleSchemaError(SchemaError):
     #: 原子能力定义的顶层键；`字段` 与 `约束` 由基类处理。
 
 
-_ENTRY_KEYS = frozenset({"类别", "执行器", "说明", "字段", "约束"})
+_ENTRY_KEYS = frozenset({"类别", "执行器", "说明", "字段", "约束", "响应"})
 _CATEGORIES = frozenset(
     {"装配", "引用", "组合", "触发", "数值", "目标", "条件", "效果"}
 )

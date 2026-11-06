@@ -48,6 +48,14 @@ from .card_text import render_body
 from .card_text import render_listeners
 from .card_text import render_status
 from .presentation import VIEW_PARTS
+from .response_chain import (
+    MAX_CHAIN_LINKS,
+    MergedResult,
+    ResponseChain,
+    ResponseChainError,
+    ResponseEntry,
+    ResponseWindow,
+)
 from .service import CombatService
 from .service import expand_build_section
 
@@ -71,6 +79,12 @@ __all__ = [
     "CombatantReportSpec",
     "CombatantResult",
     "CombatantSpec",
+    "MAX_CHAIN_LINKS",
+    "MergedResult",
+    "ResponseChain",
+    "ResponseChainError",
+    "ResponseEntry",
+    "ResponseWindow",
     "StatusResult",
     "VIEW_PARTS",
     "expand_build_section",
