@@ -24,6 +24,13 @@ def _entity(section, value):
     )
 
 
+def test_source_boundaries_cover_all_data(data_service) -> None:
+    audit_source_boundaries(
+        data_service.numbered_entities(),
+        data_service.dataset("战斗规则")["战斗能力边界"],
+    )
+
+
 def test_source_boundaries_accept_valid_and_reject_active_item() -> None:
     mapping = {
         "来源": {"武器": {"允许": ["固定加成"], "禁止": ["主动", "应对", "应式"]}}
