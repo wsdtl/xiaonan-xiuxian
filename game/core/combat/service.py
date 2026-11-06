@@ -34,6 +34,7 @@ from .models import (
     RuntimeCombatantSnapshot,
 )
 from .report import RuntimeBattleReportParticipant, build_battle_report
+from .response_contract import audit_response_contract
 
 
 def expand_build_section(section: str, values: Any) -> Any:
@@ -90,6 +91,7 @@ class CombatService:
         )
         build_counts = validate_builds(self._data, load_build_contracts(self._data))
         validate_build_templates(self._data)
+        audit_response_contract(self._data.numbered_entities())
         self._build_count = sum(build_counts.values())
         report_dataset = materialize(self._data.dataset("战斗页面文案"))
         report_catalog = BattleReportCatalog.from_mapping(

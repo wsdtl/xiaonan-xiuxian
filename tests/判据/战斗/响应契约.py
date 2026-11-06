@@ -1,0 +1,82 @@
+"""判据 战斗-129｜响应声明启动审计
+
+域：战斗
+规则来源：旧即时监听已删除，所有监听与主动技能必须带响应ID和响应方式
+判什么：启动审计接受完整声明，拒绝缺响应ID、非法响应方式、旧响应等级/结算阶段。
+不判什么：不判实际链结算。
+覆盖：game/core/combat/response_contract.py。
+反例：监听没有响应ID仍能启动。
+"""
+from types import SimpleNamespace
+
+import pytest
+
+from game.core.combat.response_contract import (
+    ResponseContractError,
+    audit_response_contract,
+)
+
+COVERS = ("game/core/combat/response_contract.py",)
+ALWAYS = False
+
+
+def _entity(value):
+    return SimpleNamespace(value=value, source_file="测试.json", entity_id="1")
+
+
+def test_audit_accepts_complete_declaration() -> None:
+    counts = audit_response_contract(
+        [
+            _entity(
+                {
+                    "能力": "监听事件",
+                    "响应ID": 1,
+                    "响应方式": "事件窗口",
+                    "事件": "行动开始",
+                    "效果": [],
+                }
+            ),
+            _entity(
+                {
+                    "能力": "主动技能",
+                    "响应ID": 2,
+                    "效果": [],
+                }
+            ),
+        ]
+    )
+    assert counts == {"监听事件": 1, "主动技能": 1}
+
+
+def test_audit_rejects_missing_or_legacy_declaration() -> None:
+    with pytest.raises(ResponseContractError):
+        audit_response_contract(
+            [_entity({"能力": "监听事件", "响应方式": "事件窗口", "事件": "行动开始"})]
+        )
+    with pytest.raises(ResponseContractError):
+        audit_response_contract(
+            [
+                _entity(
+                    {
+                        "能力": "监听事件",
+                        "响应ID": 1,
+                        "响应方式": "未知",
+                        "事件": "行动开始",
+                    }
+                )
+            ]
+        )
+    with pytest.raises(ResponseContractError):
+        audit_response_contract(
+            [
+                _entity(
+                    {
+                        "能力": "监听事件",
+                        "响应ID": 1,
+                        "响应方式": "事件窗口",
+                        "响应等级": "随时点",
+                        "事件": "行动开始",
+                    }
+                )
+            ]
+        )
