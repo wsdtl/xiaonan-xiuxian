@@ -560,13 +560,21 @@ class BattleEngine(AbilityRuntime):
             )
             field.stage_index += 1
             context.mark_listener_index_dirty()
-            self._run_effects(
-                context,
-                field.source,
-                target,
-                field.stage.entry_abilities,
-                1.0,
+            context.begin_result_batch(
+                f"环境阶段:{field.definition.environment_id}:{field.stage_index}"
             )
+            try:
+                self._run_effects(
+                    context,
+                    field.source,
+                    target,
+                    field.stage.entry_abilities,
+                    1.0,
+                )
+            finally:
+                merged = context.end_result_batch()
+                if merged is not None:
+                    context.pending_results.append(merged)
             context.event(
                 "地势变化后",
                 field.source,
