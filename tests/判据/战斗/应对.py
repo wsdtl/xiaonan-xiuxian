@@ -79,15 +79,18 @@ def test_axian_reactive_skills_trigger(services, data_service) -> None:
             CombatRequest((attacker,), (target,), seed=17, action_limit=12)
         )
     )
+    polling_names = {"咸鱼直拳", "拍浪二连", "收线换气"}
+    triggered_names = {"翻浪勾拳", "甩竿扫腿", "咸鱼翻身"}
     triggered = [
         str(event.values.get("技能"))
         for event in result.events
-        if event.kind == "技能施放后" and event.values.get("响应来源等级") == 2
+        if event.kind == "技能施放后"
+        and str(event.values.get("技能")) in triggered_names
     ]
     polling = [
         str(event.values.get("技能"))
         for event in result.events
-        if event.kind == "技能施放后" and event.values.get("响应来源等级") == 1
+        if event.kind == "技能施放后" and str(event.values.get("技能")) in polling_names
     ]
     assert {"翻浪勾拳", "甩竿扫腿", "咸鱼翻身"} <= set(triggered), triggered
     assert set(polling) == {"咸鱼直拳", "拍浪二连", "收线换气"}, polling

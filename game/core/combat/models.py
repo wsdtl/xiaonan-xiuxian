@@ -1064,7 +1064,6 @@ class BattleContext(RuntimeExtensions):
     listener_budget_version: int = 0
     chain_serial: int = 0
     chain_active: bool = False
-    chain_level: int = 1
     #: 当前顶层原子执行批次收集到的结果；同一事件多个开窗原子合并成一个事件。
     _atom_batch_key: str = ""
     _atom_batch_depth: int = 0
@@ -1154,10 +1153,6 @@ class BattleContext(RuntimeExtensions):
     )
     listener_membership: tuple = dataclasses.field(
         default_factory=tuple, init=False, repr=False
-    )
-    #: 随监听表重建的最高响应等级；空调度仍记录事件，不抑制原子行为。
-    listener_max_levels: dict[str, int] = dataclasses.field(
-        default_factory=dict, init=False, repr=False
     )
     #: `_dispatch_event` 的**节点字段缓存**：键是 `id(节点)`，值是
     #: `(节点, 条件, 每次全场主行动最多触发, 每场战斗最多触发, 效果)`——命中时再核 `节点 is 原节点`，

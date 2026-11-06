@@ -16,9 +16,7 @@ class ChainRuntime:
             return
         context.chain_serial += 1
         context.chain_active = True
-        context.chain_level = 1
         try:
             yield
         finally:
             context.chain_active = False
-            context.chain_level = 1

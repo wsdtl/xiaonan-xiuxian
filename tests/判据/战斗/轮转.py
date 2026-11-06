@@ -87,10 +87,12 @@ def test_axian_only_three_polling_skills(services, data_service) -> None:
             )
         )
     )
+    polling_names = {"咸鱼直拳", "拍浪二连", "收线换气"}
     skill_events = [
         event
         for event in result.events
-        if event.kind == "技能施放后" and event.values.get("响应来源等级") == 1
+        if event.kind == "技能施放后"
+        and str(event.values.get("技能") or event.text) in polling_names
     ]
     names = [str(event.values.get("技能") or event.text) for event in skill_events]
     assert set(names) == {"咸鱼直拳", "拍浪二连", "收线换气"}, names

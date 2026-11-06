@@ -1117,10 +1117,6 @@ class AbilityRuntime(ChainRuntime):
                     unchanged.add(kind)
         context.listener_membership = membership
         context.listener_index = ordered
-        context.listener_max_levels = {
-            event: max(entry[14] for entry in entries)
-            for event, entries in ordered.items()
-        }
         # 布局一处定义、重建后逐条核（规矩 ⑥）：新加的字段若只加在造的一侧、忘了读的一侧，
         # 这里就会当场抛错，而不是静默按错位的下标读下去。
         _validate_listener_entries(ordered)
@@ -1307,7 +1303,7 @@ class AbilityRuntime(ChainRuntime):
                 target_ref = target_ref.side
             if actor_ref is not None and not roles.get("行动者"):
                 actor_ref = actor_ref.side
-        key = (kind, id(source_ref), id(target_ref), id(actor_ref), context.chain_level)
+        key = (kind, id(source_ref), id(target_ref), id(actor_ref))
         hit = cache.get(key)
         if (
             hit is not None
@@ -1681,7 +1677,6 @@ class AbilityRuntime(ChainRuntime):
         facts.setdefault("原始数值", float(amount))
         facts.setdefault("当前数值", float(amount))
         facts["根链"] = context.chain_serial
-        facts["响应来源等级"] = context.chain_level
         if over_depth:
             facts["链深度跳过"] = True
         frame = EventFrame(kind, source, target, facts, set(tags))
@@ -1691,10 +1686,7 @@ class AbilityRuntime(ChainRuntime):
         event_listeners = context.listener_index.get(kind)
         # 当前等级高于全部监听时没有任何回调能运行，故可使用原有空事件路径。
         # 显式链尾条目与深度越界仍走原路径；未编译的测试表保守按最高等级处理。
-        if not over_depth and (
-            not event_listeners
-            or context.listener_max_levels.get(kind, 3) < context.chain_level
-        ):
+        if not over_depth and (not event_listeners):
             if record:
                 context.event_count += 1
                 if (
