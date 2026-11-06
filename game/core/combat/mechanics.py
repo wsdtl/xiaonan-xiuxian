@@ -112,6 +112,7 @@ _LISTENER_ENTRY_FIELDS = (
     "根链上限",
     "结算阶段",
     "同源根链上限",
+    "来源类别",
 )
 _LISTENER_ENTRY_LEN = len(_LISTENER_ENTRY_FIELDS)
 
@@ -311,6 +312,7 @@ class _ListenerSink:
                 int(node.get("每条根链最多触发", 1) or 0),
                 "",
                 int(node.get("同一事件来源每条根链最多触发", 0) or 0),
+                str(source_category),
             )
         )
 

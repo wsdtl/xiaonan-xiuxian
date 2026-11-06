@@ -879,7 +879,11 @@ class BattleEngine(AbilityRuntime):
                     response_id=response_id,
                     name=str(node.get("名称") or frame.kind),
                     seals_chain=bool(node.get("封链"))
-                    or str(node.get("极") or "普通") == "极",
+                    or (
+                        str(node.get("极") or "普通") == "极"
+                        and len(raw) > 19
+                        and str(raw[19]) == "真意"
+                    ),
                     available=lambda: frame.target.alive,
                     resolve=resolve,
                 )
@@ -1009,7 +1013,11 @@ class BattleEngine(AbilityRuntime):
                             response_id=response_id,
                             name=str(node.get("名称") or kind),
                             seals_chain=bool(node.get("封链"))
-                            or str(node.get("极") or "普通") == "极",
+                            or (
+                                str(node.get("极") or "普通") == "极"
+                                and len(raw) > 19
+                                and str(raw[19]) == "真意"
+                            ),
                             available=lambda target=target: target.alive,
                             resolve=resolve,
                         )
