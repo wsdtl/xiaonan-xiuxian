@@ -27,6 +27,7 @@ from typing import Any
 from .contracts import BattleEvent
 from .chains import ChainRuntime, response_level
 from .foundation import EVENT_LISTENER_SORT_ORDER
+from .response_chain import ResponseChain, ResponseWindow
 
 #: 目标范围名 -> `_target_select` 里的分支名。
 #: 这张表是**唯一出处**：`TARGET_SCOPES` 与作用域校验都从它派生，不许另抄一份。
@@ -1819,6 +1820,13 @@ class AbilityRuntime(ChainRuntime):
         context.event_stack.append(frame)
         context.event_depth += 1
         try:
+            event_entries = self._event_response_entries(context, frame, pairs)
+            if event_entries:
+                chain = ResponseChain(context.rng)
+                for entry in ResponseWindow(context.rng).order(event_entries):
+                    if not chain.activate(entry):
+                        break
+                chain.resolve()
             # 候选集按「事件当下的当事人」收窄。但监听效果里可能改写事件目标；目标一变
             # 就重算候选，只补跑位次在后面的条目，维持原始排序与既有语义。
             narrowed_target = frame.target

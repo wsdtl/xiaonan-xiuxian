@@ -723,6 +723,109 @@ class BattleEngine(AbilityRuntime):
         self._rotate_formations(context)
         self._drain_result_windows(context)
 
+    def _event_response_entries(
+        self, context: BattleContext, frame: EventFrame, pairs: Any
+    ) -> tuple[ResponseEntry, ...]:
+        """事件窗口：在事件结算体内先跑带响应ID的应式。"""
+
+        entries: list[ResponseEntry] = []
+        seen: set[str] = set()
+        parties = {"来源": frame.source, "承受者": frame.target, "行动者": frame.source}
+        for _position, raw in pairs:
+            if len(raw) < 15:
+                continue
+            node = raw[6]
+            response_id = node.get("响应ID")
+            if (
+                response_id is None
+                or str(node.get("响应方式") or "结果窗口") != "事件窗口"
+            ):
+                continue
+            owner = raw[1]
+            if not self._listener_relation_matches(owner, node, parties):
+                continue
+            activation = raw[13]
+            if activation in seen:
+                continue
+            conditions = raw[8]
+            if conditions and not self._conditions_allow(
+                context,
+                owner,
+                frame.target,
+                conditions,
+                frame.amount,
+                frame.facts,
+                tuple(frame.tags),
+            ):
+                continue
+            per_action = raw[9]
+            per_battle = raw[10]
+            if per_action and context.trigger_counts.get(activation, 0) >= per_action:
+                continue
+            if (
+                per_battle
+                and context.battle_trigger_counts.get(activation, 0) >= per_battle
+            ):
+                continue
+            response_id = int(response_id)
+            if not 1 <= response_id <= 99999:
+                continue
+            seen.add(activation)
+            context.trigger_counts[activation] = (
+                context.trigger_counts.get(activation, 0) + 1
+            )
+            context.battle_trigger_counts[activation] = (
+                context.battle_trigger_counts.get(activation, 0) + 1
+            )
+            effects = raw[11]
+            source_ability = raw[4]
+            build_instance = raw[5]
+            composition = raw[7]
+
+            def resolve(
+                *,
+                owner=owner,
+                effects=effects,
+                activation=activation,
+                source_ability=source_ability,
+                build_instance=build_instance,
+                composition=composition,
+            ) -> None:
+                previous_ability = context.current_ability
+                previous_instance = context.current_build_instance
+                previous_composition = context.current_element_composition
+                context.current_ability = source_ability
+                context.current_build_instance = build_instance
+                context.current_element_composition = dict(composition)
+                context.trigger_stack.add(activation)
+                try:
+                    self._run_effects(
+                        context,
+                        owner,
+                        frame.target,
+                        effects,
+                        1.0,
+                        event_amount=frame.amount,
+                        event_values=frame.facts,
+                        tags=tuple(frame.tags),
+                    )
+                finally:
+                    context.trigger_stack.discard(activation)
+                    context.current_ability = previous_ability
+                    context.current_build_instance = previous_instance
+                    context.current_element_composition = previous_composition
+
+            entries.append(
+                ResponseEntry(
+                    entry_id=f"事件:{frame.kind}:{activation}:{response_id}",
+                    owner_id=owner.id,
+                    response_id=response_id,
+                    name=str(node.get("名称") or frame.kind),
+                    resolve=resolve,
+                )
+            )
+        return tuple(entries)
+
     def entries_for(
         self, context: BattleContext, merged: Mapping[str, Any]
     ) -> tuple[ResponseEntry, ...]:
@@ -749,7 +852,10 @@ class BattleEngine(AbilityRuntime):
                     owner = raw[1]
                     node = raw[6]
                     response_id = node.get("响应ID")
-                    if response_id is None:
+                    if (
+                        response_id is None
+                        or str(node.get("响应方式") or "结果窗口") != "结果窗口"
+                    ):
                         continue
                     if not self._listener_relation_matches(owner, node, parties):
                         continue
