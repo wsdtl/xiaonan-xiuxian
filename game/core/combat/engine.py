@@ -794,9 +794,11 @@ class BattleEngine(AbilityRuntime):
                 previous_ability = context.current_ability
                 previous_instance = context.current_build_instance
                 previous_composition = context.current_element_composition
+                previous_level = context.chain_level
                 context.current_ability = source_ability
                 context.current_build_instance = build_instance
                 context.current_element_composition = dict(composition)
+                context.chain_level = 2
                 context.trigger_stack.add(activation)
                 try:
                     self._run_effects(
@@ -814,6 +816,7 @@ class BattleEngine(AbilityRuntime):
                     context.current_ability = previous_ability
                     context.current_build_instance = previous_instance
                     context.current_element_composition = previous_composition
+                    context.chain_level = previous_level
 
             entries.append(
                 ResponseEntry(
@@ -917,9 +920,11 @@ class BattleEngine(AbilityRuntime):
                         previous_ability = context.current_ability
                         previous_instance = context.current_build_instance
                         previous_composition = context.current_element_composition
+                        previous_level = context.chain_level
                         context.current_ability = source_ability
                         context.current_build_instance = build_instance
                         context.current_element_composition = dict(composition)
+                        context.chain_level = 2
                         context.trigger_stack.add(activation)
                         try:
                             self._run_effects(
@@ -937,6 +942,7 @@ class BattleEngine(AbilityRuntime):
                             context.current_ability = previous_ability
                             context.current_build_instance = previous_instance
                             context.current_element_composition = previous_composition
+                            context.chain_level = previous_level
 
                     entries.append(
                         ResponseEntry(
