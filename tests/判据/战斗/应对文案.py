@@ -23,6 +23,7 @@ def test_reactive_and_intent_copy_terms(data_service) -> None:
     assert "应对：" in hook, hook
     assert "触发：" in hook, hook
     assert "每回合限1次" in hook, hook
+    assert "冷却7回合" in hook, hook
     assert "应式" not in hook, hook
     assert "根链" not in hook, hook
     assert "此支路" not in hook, hook

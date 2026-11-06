@@ -455,7 +455,7 @@ class CardText:
             else []
         )
         if "冷却行动" in skill:
-            title.append(f"冷却{_format_number (skill ['冷却行动'])}行动")
+            title.append(f"冷却{_format_number (skill ['冷却行动'])}回合")
         lines = [
             f"{_ordinal (index )}[{name }]："
             + ("，".join(title) + "。" if title else "")
