@@ -729,6 +729,7 @@ class BattleEngine(AbilityRuntime):
                     owner_id=actor.id,
                     response_id=response_id,
                     name=skill.name if skill is not None else "普通攻击",
+                    available=lambda: actual_target.alive,
                     resolve=resolve_behavior,
                 )
                 if skill is not None and skill.extreme:
@@ -868,6 +869,7 @@ class BattleEngine(AbilityRuntime):
                     response_id=response_id,
                     name=str(node.get("名称") or frame.kind),
                     seals_chain=bool(node.get("封链")),
+                    available=lambda: frame.target.alive,
                     resolve=resolve,
                 )
             )
@@ -995,6 +997,7 @@ class BattleEngine(AbilityRuntime):
                             response_id=response_id,
                             name=str(node.get("名称") or kind),
                             seals_chain=bool(node.get("封链")),
+                            available=lambda target=target: target.alive,
                             resolve=resolve,
                         )
                     )
@@ -2812,6 +2815,7 @@ class BattleEngine(AbilityRuntime):
                 owner_id=fighter.id,
                 response_id=90000,
                 name="服用丹药",
+                available=lambda: fighter.alive,
                 resolve=lambda: self._ability_recover_resource(
                     context,
                     fighter,

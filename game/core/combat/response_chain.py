@@ -42,6 +42,8 @@ class ResponseEntry:
     resolve: Callable[[], None]
     can_be_responded: bool = True
     seals_chain: bool = False
+    #: 结算前的目标合法性检查；目标死亡/离场时返回 False，链节跳过效果。
+    available: Callable[[], bool] | None = None
     metadata: Mapping[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -53,6 +55,8 @@ class ResponseEntry:
             raise ResponseChainError(f"{self.entry_id} 缺少名称")
         if not callable(self.resolve):
             raise ResponseChainError(f"{self.entry_id}.resolve 必须可调用")
+        if self.available is not None and not callable(self.available):
+            raise ResponseChainError(f"{self.entry_id}.available 必须可调用")
         if not MIN_RESPONSE_ID <= int(self.response_id) <= MAX_RESPONSE_ID:
             raise ResponseChainError(f"{self.entry_id} 响应ID越界：{self.response_id}")
 
@@ -167,6 +171,8 @@ class ResponseChain:
         self._sealed = True
         for link in reversed(self._links):
             if link.cancelled:
+                continue
+            if link.entry.available is not None and not link.entry.available():
                 continue
             link.entry.resolve()
         return tuple(self._links)

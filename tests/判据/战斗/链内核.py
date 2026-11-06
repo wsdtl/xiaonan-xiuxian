@@ -106,3 +106,23 @@ def test_merged_result_requires_event_key() -> None:
         MergedResult("", ())
     result = MergedResult("事件1", ({"能力": "造成伤害", "数值": 6},))
     assert result.event_key == "事件1"
+
+
+def test_unavailable_entry_is_skipped_before_resolve() -> None:
+    order: list[str] = []
+    state = {"alive": True}
+    chain = ResponseChain(random.Random(17))
+    dead = ResponseEntry(
+        "目标已死",
+        "a",
+        1,
+        "目标已死",
+        lambda: order.append("目标已死"),
+        available=lambda: state["alive"],
+    )
+    live = _entry("仍存活", order, response_id=2)
+    state["alive"] = False
+    assert chain.activate(dead)
+    assert chain.activate(live)
+    chain.resolve()
+    assert order == ["仍存活"]
