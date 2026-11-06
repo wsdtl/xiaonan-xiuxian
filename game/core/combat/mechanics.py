@@ -282,7 +282,6 @@ class _ListenerSink:
         # `(能力序号, 效果序号)` 一对）。这张布局的出处是 `foundation.EVENT_LISTENER_SORT_ORDER`，
         # 启动期按顺序逐字校验过；改那张单子时这里要跟着改（`PARTICIPANT_ORDER_INDEX` 自动跟着走）。
         key = (
-            0,
             self.engine._source_layer(source_category),
             -int(node.get("优先级", 0)),
             int(settlement_order),
