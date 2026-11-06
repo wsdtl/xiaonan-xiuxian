@@ -500,9 +500,7 @@ class CharacterService:
         )
 
     @staticmethod
-    def _bind_bingshi_counter(
-        value: object, base: str, target: str
-    ) -> object:
+    def _bind_bingshi_counter(value: object, base: str, target: str) -> object:
         """把数据里的基础计量名绑定到当前武器：兵势档 → 兵势档·武器名。"""
         if isinstance(value, Mapping):
             return {
@@ -619,6 +617,51 @@ class CharacterService:
                     "每次全场主行动最多触发": 1,
                 }
             )
+        precept = body.get("戒律")
+        if isinstance(precept, Mapping):
+            precept_tier = int(precept.get("阶", 0) or 0)
+            precept_limits = [str(value) for value in precept.get("行动限制") or ()]
+            if precept_tier and precept_limits:
+                listeners.append(
+                    {
+                        "能力": "监听事件",
+                        "响应ID": 50002,
+                        "响应方式": "事件窗口",
+                        "事件": "行动开始",
+                        "观察角色": "行动者",
+                        "阵营关系": "自身",
+                        "条件": [
+                            {
+                                "能力": "数值条件",
+                                "左值": {
+                                    "能力": "读取数值",
+                                    "目标": {"能力": "选择目标", "范围": "自身"},
+                                    "来源": "构筑计量",
+                                    "计量": counter_name,
+                                },
+                                "右值": precept_tier,
+                                "比较": "大于等于",
+                            }
+                        ],
+                        "效果": [
+                            {
+                                "能力": "添加状态",
+                                "状态": {
+                                    "名称": f"兵势戒律·{weapon_name }",
+                                    "类别": "负面",
+                                    "剩余行动": 1,
+                                    "持续单位": "状态承受者行动",
+                                    "行动限制": precept_limits,
+                                    "层数": 1,
+                                    "层数上限": 1,
+                                    "重复方式": "刷新持续",
+                                },
+                                "目标": {"能力": "选择目标", "范围": "自身"},
+                            }
+                        ],
+                        "每次全场主行动最多触发": 1,
+                    }
+                )
         status = CombatStatusSpec(
             name=f"兵势·{weapon_name }",
             category="增益",
