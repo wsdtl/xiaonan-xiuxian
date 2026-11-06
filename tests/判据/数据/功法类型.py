@@ -1,11 +1,11 @@
 """判据 数据-116｜功法类型
 
 域：数据
-规则来源：功法分轮询与应式；应式只由敌方行动触发，必须带精神消耗与冷却
-判什么：阿咸三张轮询、三张应式；应式主动+被动+触发本卡技能；真意只观察自身。
+规则来源：功法分轮询与应对；应对只由敌方行动触发，必须带精神消耗与冷却
+判什么：阿咸三张轮询、三张应对；应对主动+被动+触发本卡技能；真意只观察自身。
 不判什么：不判触发频率与数值平衡。
 覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/功法/710001-方向/、data/战斗/内容/真意/710001-方向/。
-反例：应式没有消耗/冷却，或真意监听敌方。
+反例：应对没有消耗/冷却，或真意监听敌方。
 """
 
 from collections.abc import Mapping, Sequence
@@ -41,7 +41,7 @@ def test_axian_technique_modes(data_service) -> None:
         if mode == "轮询":
             assert not passive, content_id
             continue
-        assert mode == "应式", content_id
+        assert mode == "应对", content_id
         assert len(active) == 1 and passive, content_id
         assert float(active[0].get("精神消耗") or 0) > 0, content_id
         assert int(active[0].get("冷却行动") or 0) > 0, content_id
@@ -55,7 +55,7 @@ def test_axian_technique_modes(data_service) -> None:
                 selector = node.get("技能") or {}
                 assert selector.get("名称") == active[0].get("名称"), content_id
     assert modes.count("轮询") == 3, modes
-    assert modes.count("应式") == 3, modes
+    assert modes.count("应对") == 3, modes
     for content_id in build["真意"]:
         card = data_service.entity("真意", content_id)
         for node in _walk(card):

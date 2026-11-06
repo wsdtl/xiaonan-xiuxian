@@ -392,9 +392,10 @@ class CardText:
         for item in others:
             self._flag("构筑根能力", str(item.get("能力")))
 
+        reactive = str(self.entity.get("功法类型") or "") == "应对"
         lines: list[str] = []
         if actives:
-            lines.append("主动：")
+            lines.append("应对：" if reactive else "主动：")
             for index, skill in enumerate(actives, 1):
                 lines.extend(self._skill(index, skill))
         if passives:
@@ -404,10 +405,11 @@ class CardText:
             visible = [(skill, self._passive_body(skill)) for skill in passives]
             visible = [(skill, body) for skill, body in visible if body]
             if visible:
-                lines.append("被动：")
+                lines.append("触发：" if reactive else "被动：")
                 for index, (skill, body) in enumerate(visible, 1):
+                    name = str(skill.get("名称") or "")
                     lines.append(
-                        f"{_ordinal (index )}[{self ._short_name (skill .get ('名称'))}]"
+                        f"{_ordinal (index )}[{name if reactive else self ._short_name (name )}]"
                     )
                     lines.extend(body)
         for item in converts:
@@ -550,31 +552,23 @@ class CardText:
         """触发上限：按模版单独成行、放在效果之前。"""
 
         caps: list[str] = []
-        from .chains import response_level
-
-        caps.append("裁断（三速）" if response_level(node) == 3 else "应式（二速）")
         chain_limit = int(node.get("每条根链最多触发", 1))
-        caps.append(
-            f"此支路每条根链最多发动{chain_limit }次"
-            if chain_limit
-            else "此支路不设根链次数上限"
-        )
+        if chain_limit != 1:
+            caps.append(
+                f"同一连锁限{_format_number(chain_limit)}次"
+                if chain_limit
+                else "同一连锁不限次数"
+            )
         same_source_limit = int(node.get("同一事件来源每条根链最多触发", 0) or 0)
         if same_source_limit:
-            caps.append(f"同一事件来源每条根链最多发动{same_source_limit }次")
-        if node.get("结算阶段") == "链尾":
-            caps.append("链尾检查条件并兑现，同链多次通知合并一次")
+            caps.append(f"同一来源同一连锁限{_format_number(same_source_limit)}次")
         if node.get("每场战斗最多触发") is not None:
-            caps.append(
-                f"此支路整场最多发动{_format_number (node ['每场战斗最多触发'])}次"
-            )
+            caps.append(f"整场最多发动{_format_number(node['每场战斗最多触发'])}次")
         if node.get("每次全场主行动最多触发") is not None:
-            caps.append(
-                f"此支路每次全场主行动最多发动{_format_number (node ['每次全场主行动最多触发'])}次"
-            )
+            caps.append(f"每回合限{_format_number(node['每次全场主行动最多触发'])}次")
         if node.get("自身行动间隔最多触发"):
             caps.append(
-                f"此支路开战时有{_format_number (node ['自身行动间隔最多触发'])}次发动名额，每次自身主行动开始时重置"
+                f"每回合自身行动限{_format_number(node['自身行动间隔最多触发'])}次"
             )
         return caps
 
@@ -583,15 +577,15 @@ class CardText:
         if not caps:
             if node.get("每次全场主行动最多触发") is not None:
                 detail.append(
-                    f"此支路每次全场主行动最多发动{_format_number (node ['每次全场主行动最多触发'])}次"
+                    f"每回合限{_format_number(node['每次全场主行动最多触发'])}次"
                 )
             if node.get("每场战斗最多触发") is not None:
                 detail.append(
-                    f"此支路整场最多发动{_format_number (node ['每场战斗最多触发'])}次"
+                    f"整场最多发动{_format_number(node['每场战斗最多触发'])}次"
                 )
             if node.get("自身行动间隔最多触发"):
                 detail.append(
-                    f"此支路开战时有{_format_number (node ['自身行动间隔最多触发'])}次发动名额，每次自身主行动开始时重置"
+                    f"每回合自身行动限{_format_number(node['自身行动间隔最多触发'])}次"
                 )
         if node.get("优先级") is not None:
             detail.append(f"优先级{_format_number (node ['优先级'])}")
@@ -1578,10 +1572,18 @@ class CardText:
         holder = node.get("状态") if isinstance(node.get("状态"), Mapping) else {}
         name = holder.get("名称")
         detail: list[str] = []
-        if holder.get("持续单位"):
-            detail.append(str(holder["持续单位"]))
-        if holder.get("剩余行动") is not None and holder.get("持续单位") != "整场战斗":
-            detail.append(f"持续{_format_number (holder ['剩余行动'])}次行动")
+        unit = str(holder.get("持续单位") or "")
+        remaining = holder.get("剩余行动")
+        if unit == "状态承受者行动":
+            who = "自身" if target == "自身" else "目标"
+            detail.append(f"持续{_format_number(remaining)}次{who}行动")
+        elif unit == "整场战斗":
+            detail.append("整场战斗")
+        else:
+            if unit:
+                detail.append(unit)
+            if remaining is not None:
+                detail.append(f"持续{_format_number(remaining)}次行动")
         if holder.get("层数上限") is not None:
             detail.append(f"最多{_format_number (holder ['层数上限'])}层")
         attributes = holder.get("属性")
@@ -1707,6 +1709,8 @@ class CardText:
 
     def _ability_extra_attack(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
+        if target == "事件来源":
+            target = "伤害来源"
         return f"对{target }追加一次{_format_number (node .get ('威力倍率'))}倍威力攻击"
 
     def _ability_overflow_convert(self, node: Mapping) -> str:
@@ -1786,6 +1790,8 @@ class CardText:
     def _ability_trigger_skill(self, node: Mapping) -> str:
         # 引擎的缺省：`目标` 省略 = 当前目标（`_select_targets`），所以走 `_target` 的缺省分支。
         target = self._target(node.get("目标"))
+        if target == "事件来源":
+            target = "触发者"
         skill = self._select_skill(node.get("技能"))
         marks = []
         if node.get("忽略代价"):

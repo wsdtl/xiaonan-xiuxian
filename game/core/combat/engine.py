@@ -1554,7 +1554,7 @@ class BattleEngine(AbilityRuntime):
                 use_limit=max(0, int(node.get("使用次数", 0))),
                 cooldown_group=str(node.get("共享冷却") or ""),
                 rollback_on_failure=bool(node.get("失败时回滚", False)),
-                polling=str(instance.get("功法类型") or "") != "应式",
+                polling=str(instance.get("功法类型") or "") != "应对",
                 element_composition=copy_definition(
                     dict(
                         node.get("属性构成")

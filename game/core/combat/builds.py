@@ -206,7 +206,7 @@ def _walk_nodes(value: Any):
 def _validate_ability_scope(
     section: str, path: str, value: Mapping[str, Any], abilities: list[Any]
 ) -> None:
-    """功法分轮询/应式；真意只许观察自身。"""
+    """功法分轮询/应对；真意只许观察自身。"""
     if section == "真意":
         for node in _walk_nodes(abilities):
             if node.get("能力") == "监听事件" and node.get("阵营关系") != "自身":
@@ -215,8 +215,8 @@ def _validate_ability_scope(
     if section != "功法":
         return
     mode = str(value.get("功法类型") or "轮询")
-    if mode not in ("轮询", "应式"):
-        raise BuildContractError(f"{path }.功法类型必须是轮询或应式")
+    if mode not in ("轮询", "应对"):
+        raise BuildContractError(f"{path }.功法类型必须是轮询或应对")
     active = [node for node in abilities if node.get("能力") == "主动技能"]
     passive = [node for node in abilities if node.get("能力") == "被动技能"]
     if mode == "轮询":
@@ -224,28 +224,28 @@ def _validate_ability_scope(
             raise BuildContractError(f"{path }.轮询功法不能带被动监听")
         return
     if not active or not passive:
-        raise BuildContractError(f"{path }.应式功法必须同时有主动技能和被动监听")
+        raise BuildContractError(f"{path }.应对功法必须同时有主动技能和被动监听")
     if len(active) != 1:
-        raise BuildContractError(f"{path }.应式功法只能有一个主动技能")
+        raise BuildContractError(f"{path }.应对功法只能有一个主动技能")
     skill = active[0]
     if float(skill.get("精神消耗") or 0) <= 0 or int(skill.get("冷却行动") or 0) <= 0:
-        raise BuildContractError(f"{path }.应式功法必须有精神消耗和冷却")
+        raise BuildContractError(f"{path }.应对功法必须有精神消耗和冷却")
     for node in _walk_nodes(passive):
         if node.get("能力") != "监听事件":
             continue
         if node.get("阵营关系") != "任意敌方":
-            raise BuildContractError(f"{path }.应式只能观察敌方行动")
+            raise BuildContractError(f"{path }.应对只能观察敌方行动")
         triggered = [
             item for item in _walk_nodes(node) if item.get("能力") == "触发技能"
         ]
         if not triggered:
-            raise BuildContractError(f"{path }.应式监听必须触发本卡技能")
+            raise BuildContractError(f"{path }.应对监听必须触发本卡技能")
         for item in triggered:
             selector = item.get("技能")
             if not isinstance(selector, Mapping):
                 raise BuildContractError(f"{path }.触发技能必须使用选择技能")
             if str(selector.get("名称") or "") != str(skill.get("名称") or ""):
-                raise BuildContractError(f"{path }.应式只能触发本卡主动技能")
+                raise BuildContractError(f"{path }.应对只能触发本卡主动技能")
 
 
 def _validate_weight(

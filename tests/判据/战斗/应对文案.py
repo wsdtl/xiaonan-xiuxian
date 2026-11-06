@@ -1,0 +1,32 @@
+"""判据 战斗-123｜应对文案
+
+域：战斗
+规则来源：卡面用“应对/触发/每回合限1次/整场最多发动1次”，不显示引擎词
+判什么：翻浪勾拳用应对段和触发段；真意用每回合/整场限制；不出现应式（二速）、根链、此支路。
+不判什么：不判触发频率与数值。
+覆盖：game/core/combat/card_text.py、data/战斗/内容/功法/710001-方向/、data/战斗/内容/真意/710001-方向/。
+反例：卡面继续出现应式（二速）、此支路每条根链。
+"""
+
+from game.core.combat.card_text import CardText
+
+COVERS = (
+    "game/core/combat/card_text.py",
+    "data/战斗/内容/功法/710001-方向/",
+    "data/战斗/内容/真意/710001-方向/",
+)
+ALWAYS = False
+
+
+def test_reactive_and_intent_copy_terms(data_service) -> None:
+    hook = "\n".join(CardText(data_service.entity("功法", "400104")).body())
+    assert "应对：" in hook, hook
+    assert "触发：" in hook, hook
+    assert "每回合限1次" in hook, hook
+    assert "应式" not in hook, hook
+    assert "根链" not in hook, hook
+    assert "此支路" not in hook, hook
+
+    first = "\n".join(CardText(data_service.entity("真意", "410101")).body())
+    assert "整场最多发动1次" in first, first
+    assert "每回合" not in first, first

@@ -14,7 +14,7 @@ def response_level(node: Mapping[str, Any]) -> int:
     if value == "随时点":
         event = str(node.get("事件", ""))
         return 3 if event.endswith("前") else 2
-    return {"应式": 2, "裁断": 3}[value]
+    return {"应对": 2, "裁断": 3}[value]
 
 
 class ChainRuntime:
