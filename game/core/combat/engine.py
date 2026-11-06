@@ -696,16 +696,46 @@ class BattleEngine(AbilityRuntime):
                     f"{actor .name }未能行动",
                     values={"行动者": actor.id, "行动类型": intent.action},
                 )
-            elif intent.action == "技能":
-                skill = self._skill_by_key(actor, intent.skill_key)
-                uses_before = skill.uses if skill is not None else 0
-                succeeded = self._cast_skill(context, actor, actual_target, skill)
-                if skill is not None and skill.uses > uses_before:
-                    self._advance_skill_cursor(actor, skill)
-                if not succeeded:
-                    self._basic_attack(context, actor, actual_target)
             else:
-                self._basic_attack(context, actor, actual_target)
+                skill = (
+                    self._skill_by_key(actor, intent.skill_key)
+                    if intent.action == "技能"
+                    else None
+                )
+
+                def resolve_behavior() -> None:
+                    if intent.action == "技能":
+                        uses_before = skill.uses if skill is not None else 0
+                        succeeded = self._cast_skill(
+                            context, actor, actual_target, skill
+                        )
+                        if skill is not None and skill.uses > uses_before:
+                            self._advance_skill_cursor(actor, skill)
+                        if not succeeded:
+                            self._basic_attack(context, actor, actual_target)
+                    else:
+                        self._basic_attack(context, actor, actual_target)
+
+                response_id = (
+                    skill.response_id
+                    if skill is not None and skill.response_id
+                    else 99999
+                )
+                entry = ResponseEntry(
+                    entry_id=(
+                        f"主动:{context.action_number}:{actor.id}:"
+                        f"{intent.skill_key or intent.action}"
+                    ),
+                    owner_id=actor.id,
+                    response_id=response_id,
+                    name=skill.name if skill is not None else "普通攻击",
+                    resolve=resolve_behavior,
+                )
+                chain = ResponseChain(context.rng)
+                if not chain.activate(entry):
+                    resolve_behavior()
+                else:
+                    chain.resolve()
         finally:
             merged = context.end_result_batch()
             if merged is not None:
@@ -1828,6 +1858,7 @@ class BattleEngine(AbilityRuntime):
                 multiplier=float(instance.get("威力倍率", 1)),
                 spirit_cost=max(0.0, float(node.get("精神消耗", 0))),
                 cooldown_actions=max(0, int(node.get("冷却行动", 0))),
+                response_id=max(0, int(node.get("响应ID", 0) or 0)),
                 effects=tuple(copy_definition(node.get("效果") or ())),
                 tags=tuple(str(value) for value in node.get("标签") or ()),
                 costs=tuple(copy_definition(node.get("额外代价") or ())),
