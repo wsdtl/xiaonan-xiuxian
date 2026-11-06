@@ -222,6 +222,13 @@ class CombatCatalog:
             terrain_pace=dict(source.get("地形节奏") or {}),
         )
 
+    def opens_result_window(self, ability: str) -> bool:
+        """原子定义里的结果窗口标记；未声明按不开处理。"""
+
+        definition = self.abilities.get(str(ability)) or {}
+        response = dict(definition.get("响应") or {})
+        return bool(response.get("开结果窗口", False))
+
     def require_event(self, key: str) -> Mapping[str, Any]:
         try:
             return self.events[str(key)]
@@ -1061,6 +1068,12 @@ class BattleContext(RuntimeExtensions):
     )
     chain_pending: list = dataclasses.field(default_factory=list)
     chain_queued: set = dataclasses.field(default_factory=set)
+    #: 当前顶层原子执行批次收集到的结果；同一事件多个开窗原子合并成一个事件。
+    _atom_batch_key: str = ""
+    _atom_batch_depth: int = 0
+    _atom_batch_results: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    #: 已闭合、等待链运行时消费的合并结果事件。
+    pending_results: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     battle_rule_serial: int = 0
     event_depth: int = 0
     ability_depth: int = 0
@@ -1259,6 +1272,34 @@ class BattleContext(RuntimeExtensions):
     ) -> list[Fighter]:
         values = self.right_team if fighter.side == 0 else self.left_team
         return [value for value in values if alive is None or value.alive is alive]
+
+    def begin_result_batch(self, event_key: str) -> None:
+        """开始一个顶层原子事件的结果收集；嵌套原子不另开事件。"""
+
+        if self._atom_batch_depth == 0:
+            self._atom_batch_key = str(event_key)
+            self._atom_batch_results = []
+        self._atom_batch_depth += 1
+
+    def record_atom_result(self, result: Mapping[str, Any]) -> None:
+        if self._atom_batch_depth > 0:
+            self._atom_batch_results.append(dict(result))
+
+    def end_result_batch(self) -> dict[str, Any] | None:
+        """闭合当前批次；没有可观察结果时返回 None。"""
+
+        if self._atom_batch_depth <= 0:
+            return None
+        self._atom_batch_depth -= 1
+        if self._atom_batch_depth:
+            return None
+        results = tuple(self._atom_batch_results)
+        key = self._atom_batch_key
+        self._atom_batch_key = ""
+        self._atom_batch_results = []
+        if not results:
+            return None
+        return {"事件": key, "结果": results}
 
     def opponent_of(self, fighter: Fighter) -> Fighter:
         candidates = self.enemies_of(fighter)

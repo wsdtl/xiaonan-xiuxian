@@ -517,6 +517,12 @@ class AbilityRuntime(ChainRuntime):
             context.target_override = (target_selector, tuple(selected))
         before_events = context.event_count
         previous_result = context.last_result
+        batch_root = context.ability_depth == 0
+        batch_key = (
+            f"{node.ability}:{context.event_count}:{len(context.pending_results)}"
+        )
+        if batch_root:
+            context.begin_result_batch(batch_key)
         context.ability_depth += 1
         try:
             if uses_event:
@@ -548,6 +554,20 @@ class AbilityRuntime(ChainRuntime):
             "能力": node.ability,
             "执行器": node.executor,
         }
+        if success and self.catalog.opens_result_window(node.ability):
+            context.record_atom_result(
+                {
+                    "能力": node.ability,
+                    "执行器": node.executor,
+                    "来源": source.id,
+                    "目标": target.id,
+                    "结果": dict(details),
+                }
+            )
+        if batch_root:
+            merged = context.end_result_batch()
+            if merged is not None:
+                context.pending_results.append(merged)
         if keeps_history:
             # 执行器只读节点（改写技能/状态都是「先深拷、再换字段」），而读历史的一方
             # （`_ability_replay_effect`）自己会先深拷一份，所以这里不必再拷一次。
