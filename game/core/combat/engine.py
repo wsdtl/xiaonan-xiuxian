@@ -747,6 +747,7 @@ class BattleEngine(AbilityRuntime):
                         resolve_behavior()
                     finally:
                         context.suppress_result_windows = previous_suppress
+                        context.pending_results.clear()
                 else:
                     chain = ResponseChain(context.rng)
                     if not chain.activate(entry):
