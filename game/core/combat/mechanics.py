@@ -1812,6 +1812,8 @@ class AbilityRuntime(ChainRuntime):
                     chain.resolve()
                 finally:
                     context.current_chain = previous_chain
+            if context.pending_results:
+                self._drain_result_windows(context)
             if frame.transformed_kind and frame.transformed_kind in {
                 item.kind for item in context.event_stack
             }:

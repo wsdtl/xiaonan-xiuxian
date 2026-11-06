@@ -1367,6 +1367,7 @@ class BattleEngine(AbilityRuntime):
         不能用名义冲击值。
         """
 
+        context.begin_result_batch(f"阵法冲击:{context.action_number}")
         collapsed: list[RuntimeFormation] = []
         formation_absorbed: dict[int, float] = {}
         for formation in active:
@@ -1393,6 +1394,22 @@ class BattleEngine(AbilityRuntime):
                     health_before,
                     fighter.health,
                 )
+                impact_source = context.left if fighter.side == 1 else context.right
+                context.record_atom_result(
+                    {
+                        "能力": "阵法冲击",
+                        "执行器": "阵法冲击",
+                        "来源": impact_source.id,
+                        "目标": fighter.id,
+                        "事件类型": ("受到伤害后",),
+                        "结果": {
+                            "实际伤害": damage,
+                            "事件来源": impact_source.id,
+                            "承受者": fighter.id,
+                            "行动者": impact_source.id,
+                        },
+                    }
+                )
                 if was_alive and not fighter.alive:
                     fighter.spirit = 0
                     source = context.left if fighter.side == 1 else context.right
@@ -1416,6 +1433,9 @@ class BattleEngine(AbilityRuntime):
                         tags=("阵法", "宏观冲击"),
                     )
                     self._remove_source_lifetimes(context, fighter)
+        merged = context.end_result_batch()
+        if merged is not None:
+            context.pending_results.append(merged)
         return collapsed, formation_absorbed, fighter_health_changes
 
     def _announce_rotation_impacts(
