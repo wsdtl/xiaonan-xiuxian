@@ -89,6 +89,23 @@ def test_audit_rejects_missing_or_legacy_declaration() -> None:
         )
 
 
+def test_invalid_extreme_marker_rejected() -> None:
+    with pytest.raises(ResponseContractError):
+        audit_response_contract(
+            [
+                _entity(
+                    {
+                        "能力": "监听事件",
+                        "响应ID": 1,
+                        "响应方式": "事件窗口",
+                        "极": "极极",
+                        "事件": "行动开始",
+                    }
+                )
+            ]
+        )
+
+
 def test_listener_and_active_support_extreme_field() -> None:
     raw = json.loads(
         (ROOT / "data/战斗/定义/原子能力.json").read_text(encoding="utf-8")

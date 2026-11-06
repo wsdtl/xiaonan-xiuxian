@@ -23,6 +23,8 @@ class ResponseContractError(ValueError):
 def _walk(value: object, path: str, counts: dict[str, int]) -> None:
     if isinstance(value, Mapping):
         ability = value.get("能力")
+        if "极" in value and str(value.get("极")) not in ("普通", "极"):
+            raise ResponseContractError(f"{path}：极标记非法")
         if ability == "监听事件":
             response_id = value.get("响应ID")
             if (
