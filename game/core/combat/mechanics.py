@@ -5546,6 +5546,7 @@ class AbilityRuntime(ChainRuntime):
             spirit_cost=max(0.0, float(value.get("精神消耗", 0))),
             cooldown_actions=max(0, int(value.get("冷却行动", 0))),
             response_id=max(0, int(value.get("响应ID", 0) or 0)),
+            extreme=str(value.get("极") or "普通") == "极",
             effects=tuple(copy.deepcopy(value.get("效果") or ())),
             tags=tuple(str(item) for item in value.get("标签") or ()),
             costs=tuple(copy.deepcopy(value.get("额外代价") or ())),

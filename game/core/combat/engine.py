@@ -731,16 +731,24 @@ class BattleEngine(AbilityRuntime):
                     name=skill.name if skill is not None else "普通攻击",
                     resolve=resolve_behavior,
                 )
-                chain = ResponseChain(context.rng)
-                if not chain.activate(entry):
-                    resolve_behavior()
-                else:
-                    previous_chain = context.current_chain
-                    context.current_chain = chain
+                if skill is not None and skill.extreme:
+                    previous_suppress = context.suppress_result_windows
+                    context.suppress_result_windows = True
                     try:
-                        chain.resolve()
+                        resolve_behavior()
                     finally:
-                        context.current_chain = previous_chain
+                        context.suppress_result_windows = previous_suppress
+                else:
+                    chain = ResponseChain(context.rng)
+                    if not chain.activate(entry):
+                        resolve_behavior()
+                    else:
+                        previous_chain = context.current_chain
+                        context.current_chain = chain
+                        try:
+                            chain.resolve()
+                        finally:
+                            context.current_chain = previous_chain
         finally:
             merged = context.end_result_batch()
             if merged is not None:
@@ -859,6 +867,7 @@ class BattleEngine(AbilityRuntime):
                     owner_id=owner.id,
                     response_id=response_id,
                     name=str(node.get("名称") or frame.kind),
+                    seals_chain=bool(node.get("封链")),
                     resolve=resolve,
                 )
             )
@@ -985,6 +994,7 @@ class BattleEngine(AbilityRuntime):
                             owner_id=owner.id,
                             response_id=response_id,
                             name=str(node.get("名称") or kind),
+                            seals_chain=bool(node.get("封链")),
                             resolve=resolve,
                         )
                     )
@@ -993,6 +1003,9 @@ class BattleEngine(AbilityRuntime):
     def _drain_result_windows(self, context: BattleContext) -> None:
         """消费合并结果事件；未接线时丢弃，避免结果堆积。"""
 
+        if context.suppress_result_windows:
+            context.pending_results.clear()
+            return
         if context.result_drain_depth:
             return
         provider = self._response_provider
@@ -1869,6 +1882,7 @@ class BattleEngine(AbilityRuntime):
                 spirit_cost=max(0.0, float(node.get("精神消耗", 0))),
                 cooldown_actions=max(0, int(node.get("冷却行动", 0))),
                 response_id=max(0, int(node.get("响应ID", 0) or 0)),
+                extreme=str(node.get("极") or "普通") == "极",
                 effects=tuple(copy_definition(node.get("效果") or ())),
                 tags=tuple(str(value) for value in node.get("标签") or ()),
                 costs=tuple(copy_definition(node.get("额外代价") or ())),

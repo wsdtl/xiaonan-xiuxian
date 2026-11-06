@@ -632,6 +632,8 @@ class Skill(SnapshotState):
     cooldown_actions: int = 0
     #: 主动行为自身作为链节时的响应ID；0 表示尚未分配（普通攻击走固定位）。
     response_id: int = 0
+    #: 极版主动不入链，直接结算且结果不开窗。
+    extreme: bool = False
     effects: tuple[Mapping[str, Any], ...] = ()
     tags: tuple[str, ...] = ()
     costs: tuple[Mapping[str, Any], ...] = ()
@@ -1079,6 +1081,8 @@ class BattleContext(RuntimeExtensions):
     pending_results: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     #: 当前正在结算的链；控制生效时取消该链里尚未结算的链节。
     current_chain: Any = None
+    #: 极版直接结算期间关闭结果窗口。
+    suppress_result_windows: bool = False
     #: 结果窗口消费重入保护；链内响应再产生结果时沿用外层循环。
     result_drain_depth: int = 0
     battle_rule_serial: int = 0
