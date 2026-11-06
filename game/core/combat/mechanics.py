@@ -1826,7 +1826,12 @@ class AbilityRuntime(ChainRuntime):
                 for entry in ResponseWindow(context.rng).order(event_entries):
                     if not chain.activate(entry):
                         break
-                chain.resolve()
+                previous_chain = context.current_chain
+                context.current_chain = chain
+                try:
+                    chain.resolve()
+                finally:
+                    context.current_chain = previous_chain
             # 候选集按「事件当下的当事人」收窄。但监听效果里可能改写事件目标；目标一变
             # 就重算候选，只补跑位次在后面的条目，维持原始排序与既有语义。
             narrowed_target = frame.target
@@ -3390,6 +3395,8 @@ class AbilityRuntime(ChainRuntime):
                     existing.remaining_turns, fields["remaining_turns"]
                 )
             applied_status = status if existing is None else existing
+            if is_control and context.current_chain is not None:
+                context.current_chain.cancel_owner(destination.id)
             self._dispatch_event(
                 context,
                 kind="添加状态后",

@@ -735,7 +735,12 @@ class BattleEngine(AbilityRuntime):
                 if not chain.activate(entry):
                     resolve_behavior()
                 else:
-                    chain.resolve()
+                    previous_chain = context.current_chain
+                    context.current_chain = chain
+                    try:
+                        chain.resolve()
+                    finally:
+                        context.current_chain = previous_chain
         finally:
             merged = context.end_result_batch()
             if merged is not None:
@@ -1006,7 +1011,12 @@ class BattleEngine(AbilityRuntime):
                 for entry in ResponseWindow(context.rng).order(entries):
                     if not chain.activate(entry):
                         break
-                chain.resolve()
+                previous_chain = context.current_chain
+                context.current_chain = chain
+                try:
+                    chain.resolve()
+                finally:
+                    context.current_chain = previous_chain
                 processed += 1
             if context.pending_results:
                 context.pending_results.clear()

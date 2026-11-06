@@ -1077,6 +1077,8 @@ class BattleContext(RuntimeExtensions):
     _atom_batch_events: list[str] = dataclasses.field(default_factory=list)
     #: 已闭合、等待链运行时消费的合并结果事件。
     pending_results: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    #: 当前正在结算的链；控制生效时取消该链里尚未结算的链节。
+    current_chain: Any = None
     #: 结果窗口消费重入保护；链内响应再产生结果时沿用外层循环。
     result_drain_depth: int = 0
     battle_rule_serial: int = 0
