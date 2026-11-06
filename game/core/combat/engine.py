@@ -2793,6 +2793,8 @@ class BattleEngine(AbilityRuntime):
                     candidates.append((amount, medicine.grade_order, item_id))
             if not candidates:
                 continue
+            if not context.consume_response_budget():
+                continue
             if context.medicine_selection_strategy != "缺口优先":
                 raise ValueError("战斗不支持该恢复丹选药策略")
             gap = maximum - current
