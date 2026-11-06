@@ -786,6 +786,8 @@ class BattleEngine(AbilityRuntime):
             ):
                 continue
             owner = raw[1]
+            if not owner.alive:
+                continue
             if not self._listener_relation_matches(owner, node, parties):
                 continue
             activation = raw[13]
@@ -901,6 +903,8 @@ class BattleEngine(AbilityRuntime):
                 parties = {"来源": source, "承受者": target, "行动者": source}
                 for raw in self._compiled_listeners(context).get(str(kind), ()):
                     owner = raw[1]
+                    if not owner.alive:
+                        continue
                     node = raw[6]
                     response_id = node.get("响应ID")
                     if (
