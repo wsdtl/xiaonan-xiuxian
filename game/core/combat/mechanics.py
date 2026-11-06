@@ -561,6 +561,7 @@ class AbilityRuntime(ChainRuntime):
                     "执行器": node.executor,
                     "来源": source.id,
                     "目标": target.id,
+                    "事件类型": context.atom_event_kinds(),
                     "结果": dict(details),
                 }
             )
@@ -1715,6 +1716,7 @@ class AbilityRuntime(ChainRuntime):
         if over_depth:
             facts["链深度跳过"] = True
         frame = EventFrame(kind, source, target, facts, set(tags))
+        context.record_event_kind(kind)
         if context.listener_index_dirty:
             self._compiled_listeners(context)
         event_listeners = context.listener_index.get(kind)

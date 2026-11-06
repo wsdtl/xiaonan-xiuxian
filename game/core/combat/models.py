@@ -1072,6 +1072,7 @@ class BattleContext(RuntimeExtensions):
     _atom_batch_key: str = ""
     _atom_batch_depth: int = 0
     _atom_batch_results: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    _atom_batch_events: list[str] = dataclasses.field(default_factory=list)
     #: 已闭合、等待链运行时消费的合并结果事件。
     pending_results: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     battle_rule_serial: int = 0
@@ -1279,7 +1280,15 @@ class BattleContext(RuntimeExtensions):
         if self._atom_batch_depth == 0:
             self._atom_batch_key = str(event_key)
             self._atom_batch_results = []
+            self._atom_batch_events = []
         self._atom_batch_depth += 1
+
+    def record_event_kind(self, kind: str) -> None:
+        if self._atom_batch_depth > 0:
+            self._atom_batch_events.append(str(kind))
+
+    def atom_event_kinds(self) -> tuple[str, ...]:
+        return tuple(self._atom_batch_events)
 
     def record_atom_result(self, result: Mapping[str, Any]) -> None:
         if self._atom_batch_depth > 0:
@@ -1294,12 +1303,14 @@ class BattleContext(RuntimeExtensions):
         if self._atom_batch_depth:
             return None
         results = tuple(self._atom_batch_results)
+        events = tuple(self._atom_batch_events)
         key = self._atom_batch_key
         self._atom_batch_key = ""
         self._atom_batch_results = []
+        self._atom_batch_events = []
         if not results:
             return None
-        return {"事件": key, "结果": results}
+        return {"事件": key, "事件类型": events, "结果": results}
 
     def opponent_of(self, fighter: Fighter) -> Fighter:
         candidates = self.enemies_of(fighter)

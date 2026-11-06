@@ -34,11 +34,13 @@ def _context() -> BattleContext:
 def test_flat_batch_merges_results() -> None:
     context = _context()
     context.begin_result_batch("事件甲")
+    context.record_event_kind("造成伤害后")
     context.record_atom_result({"能力": "造成伤害"})
     context.record_atom_result({"能力": "恢复资源"})
     merged = context.end_result_batch()
     assert merged is not None
     assert merged["事件"] == "事件甲"
+    assert merged["事件类型"] == ("造成伤害后",)
     assert [item["能力"] for item in merged["结果"]] == ["造成伤害", "恢复资源"]
 
 
