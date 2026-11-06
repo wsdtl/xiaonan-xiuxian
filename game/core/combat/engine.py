@@ -39,6 +39,12 @@ from .contracts import (
 )
 from .damage import DamageEngine, DamageRequest, DamageResolution
 from .mechanics import AbilityRuntime
+from .response_chain import (
+    MAX_CHAIN_LINKS,
+    ResponseChain,
+    ResponseProvider,
+    ResponseWindow,
+)
 
 #: 递归派发用的进程递归下限：两层链的上限写在数据里，帧数要跟得上（见 `__init__`）。
 RECURSION_LIMIT = 8000
@@ -52,6 +58,7 @@ class BattleEngine(AbilityRuntime):
         combat_rules: Mapping[str, Any] | None = None,
         recorded_facts: frozenset[str] | None = None,
         bloodline: BloodlineService | None = None,
+        response_provider: ResponseProvider | None = None,
     ) -> None:
         rules = dict(combat_rules or {})
         #: 战斗日志记哪些事实键（`展示/战报.json` 的 `标准化.记录事实`），见 `_recorded_facts`。
@@ -62,6 +69,8 @@ class BattleEngine(AbilityRuntime):
         )
         #: 血脉核心：给基础加法与觉醒倍数；None = 没接线（照旧不算血脉）。
         self._bloodline = bloodline
+        #: 把原子结果翻译成响应条目；未接线时只收集结果，不打开响应窗口。
+        self._response_provider = response_provider
         # 事件与能力是**递归派发**的：一层连锁要吃掉好几个 Python 帧。两条链的上限写在
         # 数据里（`规则/行动.json`），所以进程的递归上限必须跟着抬——否则一条合法但很深的
         # 连锁（返照家族的 `资变` ↔ `伤后` 自环，15 组讨伐实测到事件 141 层 / 能力 244 层）
@@ -702,6 +711,29 @@ class BattleEngine(AbilityRuntime):
             values={"行动": context.action_number, "行动者": actor.id},
         )
         self._rotate_formations(context)
+        self._drain_result_windows(context)
+
+    def _drain_result_windows(self, context: BattleContext) -> None:
+        """消费合并结果事件；未接线时丢弃，避免结果堆积。"""
+
+        provider = self._response_provider
+        if provider is None:
+            context.pending_results.clear()
+            return
+        processed = 0
+        while context.pending_results and processed < MAX_CHAIN_LINKS:
+            merged = context.pending_results.pop(0)
+            entries = tuple(provider.entries_for(context, merged))
+            if not entries:
+                continue
+            chain = ResponseChain(context.rng)
+            for entry in ResponseWindow(context.rng).order(entries):
+                if not chain.activate(entry):
+                    break
+            chain.resolve()
+            processed += 1
+        if context.pending_results:
+            context.pending_results.clear()
 
     def _formation_active(
         self, context: BattleContext, formation: RuntimeFormation

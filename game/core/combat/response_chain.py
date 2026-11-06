@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import Protocol
 import random
 
 MIN_RESPONSE_ID = 1
@@ -17,6 +18,14 @@ MAX_CHAIN_LINKS = 99
 
 class ResponseChainError(ValueError):
     """联锁链状态非法。"""
+
+
+class ResponseProvider(Protocol):
+    """把合并结果事件翻译成候选响应条目。"""
+
+    def entries_for(
+        self, context: object, merged: Mapping[str, object]
+    ) -> Iterable["ResponseEntry"]: ...
 
 
 @dataclass

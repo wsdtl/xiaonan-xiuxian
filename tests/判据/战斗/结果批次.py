@@ -1,18 +1,24 @@
-"""判据 战斗-127｜结果批次
+"""判据 战斗-127｜结果批次与结果窗口消费
 
 域：战斗
-规则来源：同一事件多个开窗原子合并成一个结果事件
-判什么：顶层批次收集结果；嵌套原子不另开事件；空批次丢弃。
-不判什么：不判链结算、响应ID和具体伤害。
-覆盖：game/core/combat/models.py。
-反例：每个原子各开一个事件，或空结果也生成合并事件。
+规则来源：同一事件多个开窗原子合并成一个结果事件；结果窗口由链内核先发后置
+判什么：顶层批次收集结果；嵌套原子不另开事件；空批次丢弃；pending_results 被消费并开窗。
+不判什么：不判真实卡牌条件、具体伤害和战报。
+覆盖：game/core/combat/models.py、game/core/combat/engine.py、game/core/combat/response_chain.py。
+反例：每个原子各开一个事件，或结果窗口永远不消费。
 """
 
 import random
 
+from game.core.combat.engine import BattleEngine
 from game.core.combat.models import BattleContext, Fighter
+from game.core.combat.response_chain import ResponseEntry
 
-COVERS = ("game/core/combat/models.py",)
+COVERS = (
+    "game/core/combat/models.py",
+    "game/core/combat/engine.py",
+    "game/core/combat/response_chain.py",
+)
 ALWAYS = False
 
 
@@ -48,3 +54,37 @@ def test_nested_batch_does_not_open_new_event() -> None:
     assert merged["事件"] == "事件甲"
     assert len(merged["结果"]) == 2
     assert context.end_result_batch() is None
+
+
+class _Provider:
+    def __init__(self) -> None:
+        self.seen = []
+        self.order = []
+
+    def entries_for(self, context, merged):
+        self.seen.append(merged)
+        return (
+            ResponseEntry("一", "a", 1, "先", lambda: self.order.append("先")),
+            ResponseEntry("二", "b", 2, "后", lambda: self.order.append("后")),
+        )
+
+
+def test_drain_opens_result_window_and_lifo() -> None:
+    provider = _Provider()
+    engine = object.__new__(BattleEngine)
+    engine._response_provider = provider
+    context = _context()
+    context.pending_results.append({"事件": "造成伤害", "结果": ()})
+    engine._drain_result_windows(context)
+    assert provider.seen == [{"事件": "造成伤害", "结果": ()}]
+    assert provider.order == ["后", "先"]
+    assert context.pending_results == []
+
+
+def test_no_provider_discards_results() -> None:
+    engine = object.__new__(BattleEngine)
+    engine._response_provider = None
+    context = _context()
+    context.pending_results.append({"事件": "造成伤害", "结果": ()})
+    engine._drain_result_windows(context)
+    assert context.pending_results == []
