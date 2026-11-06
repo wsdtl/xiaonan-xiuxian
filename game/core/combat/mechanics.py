@@ -165,12 +165,11 @@ class _CandidateList(list):
             or stamp[1] is not context.trigger_counts
             or stamp[2] is not context.battle_trigger_counts
             or stamp[3] != context.chain_serial
-            or stamp[4] is not context.chain_counts
-            or stamp[6] is not context.support_window
+            or stamp[5] is not context.support_window
         ):
             self.uncapped = None
         elif (self.uncapped is not None and not self.uncapped) or stamp[
-            5
+            4
         ] == budget_version:
             # 没有新监听耗尽名额，上一轮筛选结果仍有效。长候选表会在同一根链内经历很多
             # 没有监听成功的事件；不必为这些事件重复扫描整张候选表。
@@ -183,28 +182,17 @@ class _CandidateList(list):
             context.trigger_counts,
             context.battle_trigger_counts,
             context.chain_serial,
-            context.chain_counts,
             budget_version,
             context.support_window,
         )
         counts = context.trigger_counts
         battle_counts = context.battle_trigger_counts
-        chain_counts = context.chain_counts
         support_counts = context.support_window
         values = self if self.uncapped is None else self.uncapped
         uncapped = [
             pair
             for pair in values
-            if not (
-                chain_counts.get(pair[1][13], 0)
-                >= (
-                    pair[1][15]
-                    if len(pair[1]) > 15
-                    else int((pair[1][6] or {}).get("每条根链最多触发", 1) or 0)
-                )
-                > 0
-            )
-            and (
+            if (
                 not pair[1][12]
                 or not (
                     pair[1][9]
@@ -876,9 +864,6 @@ class AbilityRuntime(ChainRuntime):
             "trigger_counts": dict(context.trigger_counts),
             "support_window": dict(context.support_window),
             "battle_trigger_counts": dict(context.battle_trigger_counts),
-            "chain_counts": dict(context.chain_counts),
-            "chain_exhausted": set(context.chain_exhausted),
-            "chain_source_counts": dict(context.chain_source_counts),
             "battle_rule_serial": context.battle_rule_serial,
             "judgement_overrides": copy.deepcopy(context.judgement_overrides),
             "dead_reported": set(context.dead_reported),
@@ -1050,9 +1035,6 @@ class AbilityRuntime(ChainRuntime):
         context.trigger_counts = dict(snapshot["trigger_counts"])
         context.support_window = dict(snapshot["support_window"])
         context.battle_trigger_counts = dict(snapshot["battle_trigger_counts"])
-        context.chain_counts = dict(snapshot["chain_counts"])
-        context.chain_exhausted = set(snapshot["chain_exhausted"])
-        context.chain_source_counts = dict(snapshot["chain_source_counts"])
         context.battle_rule_serial = snapshot["battle_rule_serial"]
         context.judgement_overrides = copy.deepcopy(snapshot["judgement_overrides"])
         context.dead_reported = set(snapshot["dead_reported"])

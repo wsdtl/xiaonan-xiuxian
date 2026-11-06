@@ -1065,11 +1065,6 @@ class BattleContext(RuntimeExtensions):
     chain_serial: int = 0
     chain_active: bool = False
     chain_level: int = 1
-    chain_counts: dict[tuple[str, ...], int] = dataclasses.field(default_factory=dict)
-    chain_exhausted: set[tuple[str, ...]] = dataclasses.field(default_factory=set)
-    chain_source_counts: dict[tuple[tuple[str, ...], str], int] = dataclasses.field(
-        default_factory=dict
-    )
     #: 当前顶层原子执行批次收集到的结果；同一事件多个开窗原子合并成一个事件。
     _atom_batch_key: str = ""
     _atom_batch_depth: int = 0

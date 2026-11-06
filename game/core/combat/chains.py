@@ -17,9 +17,6 @@ class ChainRuntime:
         context.chain_serial += 1
         context.chain_active = True
         context.chain_level = 1
-        context.chain_counts.clear()
-        context.chain_exhausted.clear()
-        context.chain_source_counts.clear()
         try:
             yield
         finally:
