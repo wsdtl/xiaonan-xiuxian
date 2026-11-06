@@ -1070,8 +1070,6 @@ class BattleContext(RuntimeExtensions):
     chain_source_counts: dict[tuple[tuple[str, ...], str], int] = dataclasses.field(
         default_factory=dict
     )
-    chain_pending: list = dataclasses.field(default_factory=list)
-    chain_queued: set = dataclasses.field(default_factory=set)
     #: 当前顶层原子执行批次收集到的结果；同一事件多个开窗原子合并成一个事件。
     _atom_batch_key: str = ""
     _atom_batch_depth: int = 0

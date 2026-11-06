@@ -25,7 +25,7 @@ from operator import attrgetter, itemgetter
 from typing import Any
 
 from .contracts import BattleEvent
-from .chains import ChainRuntime, response_level
+from .chains import ChainRuntime
 from .foundation import EVENT_LISTENER_SORT_ORDER
 from .response_chain import ResponseChain, ResponseWindow
 
@@ -294,7 +294,7 @@ class _ListenerSink:
         # `(能力序号, 效果序号)` 一对）。这张布局的出处是 `foundation.EVENT_LISTENER_SORT_ORDER`，
         # 启动期按顺序逐字校验过；改那张单子时这里要跟着改（`PARTICIPANT_ORDER_INDEX` 自动跟着走）。
         key = (
-            -response_level(node),
+            0,
             self.engine._source_layer(source_category),
             -int(node.get("优先级", 0)),
             int(settlement_order),
@@ -320,9 +320,9 @@ class _ListenerSink:
                 node.get("效果") or (),
                 self.engine._listener_conditions_deterministic(node.get("条件") or ()),
                 (owner.id, activation_budget),
-                response_level(node),
+                3,
                 int(node.get("每条根链最多触发", 1) or 0),
-                str(node.get("结算阶段") or ""),
+                "",
                 int(node.get("同一事件来源每条根链最多触发", 0) or 0),
             )
         )
@@ -879,8 +879,6 @@ class AbilityRuntime(ChainRuntime):
             "chain_counts": dict(context.chain_counts),
             "chain_exhausted": set(context.chain_exhausted),
             "chain_source_counts": dict(context.chain_source_counts),
-            "chain_pending": list(context.chain_pending),
-            "chain_queued": set(context.chain_queued),
             "battle_rule_serial": context.battle_rule_serial,
             "judgement_overrides": copy.deepcopy(context.judgement_overrides),
             "dead_reported": set(context.dead_reported),
@@ -1055,8 +1053,6 @@ class AbilityRuntime(ChainRuntime):
         context.chain_counts = dict(snapshot["chain_counts"])
         context.chain_exhausted = set(snapshot["chain_exhausted"])
         context.chain_source_counts = dict(snapshot["chain_source_counts"])
-        context.chain_pending = list(snapshot["chain_pending"])
-        context.chain_queued = set(snapshot["chain_queued"])
         context.battle_rule_serial = snapshot["battle_rule_serial"]
         context.judgement_overrides = copy.deepcopy(snapshot["judgement_overrides"])
         context.dead_reported = set(snapshot["dead_reported"])
@@ -1379,14 +1375,6 @@ class AbilityRuntime(ChainRuntime):
             return fallback
             # 响应等级由声明决定，同一派发中执行子链后总会恢复原等级。
             # 在缓存建立时按等级收窄，省去每次派发扫描永久不具资格的条目。
-        level = context.chain_level
-        if level > 1:
-            pairs = [
-                pair
-                for pair in pairs
-                if (pair[1][14] if len(pair[1]) > 14 else response_level(pair[1][6]))
-                >= level
-            ]
         filtered = _CandidateList(pairs, filtered_version=version)
         cache[key] = (source_ref, target_ref, actor_ref, filtered)
         return filtered
@@ -1697,7 +1685,6 @@ class AbilityRuntime(ChainRuntime):
         tags: Iterable[str] = (),
         record: bool = True,
         capture: bool = True,
-        chain_entry: tuple | None = None,
     ) -> EventFrame:
         depth_limit = self._event_depth_limit
         # 到顶之后**这次事件照旧发生、照旧进战报，只是不再往下触发监听**——见
@@ -1723,13 +1710,9 @@ class AbilityRuntime(ChainRuntime):
         event_listeners = context.listener_index.get(kind)
         # 当前等级高于全部监听时没有任何回调能运行，故可使用原有空事件路径。
         # 显式链尾条目与深度越界仍走原路径；未编译的测试表保守按最高等级处理。
-        if (
-            not over_depth
-            and chain_entry is None
-            and (
-                not event_listeners
-                or context.listener_max_levels.get(kind, 3) < context.chain_level
-            )
+        if not over_depth and (
+            not event_listeners
+            or context.listener_max_levels.get(kind, 3) < context.chain_level
         ):
             if record:
                 context.event_count += 1
@@ -1782,9 +1765,6 @@ class AbilityRuntime(ChainRuntime):
         filtered_version = getattr(pairs, "filtered_version", None)
         if filtered_version == context.listener_table_version:
             pairs = pairs.available(context)
-        if chain_entry is not None:
-            pairs = [(0, chain_entry)]
-            filtered_version = None
         if not pairs:
             if record:
                 context.event_count += 1
