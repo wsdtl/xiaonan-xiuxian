@@ -42,6 +42,7 @@ from .mechanics import AbilityRuntime
 from .response_chain import (
     MAX_CHAIN_LINKS,
     ResponseChain,
+    ResponseEntry,
     ResponseProvider,
     ResponseWindow,
 )
@@ -69,8 +70,8 @@ class BattleEngine(AbilityRuntime):
         )
         #: 血脉核心：给基础加法与觉醒倍数；None = 没接线（照旧不算血脉）。
         self._bloodline = bloodline
-        #: 把原子结果翻译成响应条目；未接线时只收集结果，不打开响应窗口。
-        self._response_provider = response_provider
+        #: 把原子结果翻译成响应条目；默认由引擎自己读取带响应ID的监听。
+        self._response_provider = response_provider or self
         # 事件与能力是**递归派发**的：一层连锁要吃掉好几个 Python 帧。两条链的上限写在
         # 数据里（`规则/行动.json`），所以进程的递归上限必须跟着抬——否则一条合法但很深的
         # 连锁（返照家族的 `资变` ↔ `伤后` 自环，15 组讨伐实测到事件 141 层 / 能力 244 层）
@@ -712,6 +713,126 @@ class BattleEngine(AbilityRuntime):
         )
         self._rotate_formations(context)
         self._drain_result_windows(context)
+
+    def entries_for(
+        self, context: BattleContext, merged: Mapping[str, Any]
+    ) -> tuple[ResponseEntry, ...]:
+        """把带响应ID的监听翻译成结果窗口候选。"""
+
+        entries: list[ResponseEntry] = []
+        seen: set[str] = set()
+        results = merged.get("结果") or ()
+        for result in results:
+            if not isinstance(result, Mapping):
+                continue
+            source = context.fighter_by_id(str(result.get("来源") or ""))
+            target = context.fighter_by_id(str(result.get("目标") or ""))
+            if source is None or target is None:
+                continue
+            facts = dict(result.get("结果") or {})
+            facts.setdefault("行动者", source.id)
+            amount = float(facts.get("实际伤害") or facts.get("实际数值") or 0.0)
+            tags = tuple(str(value) for value in facts.get("事件标签") or ())
+            for kind in result.get("事件类型") or ():
+                frame = EventFrame(str(kind), source, target, facts, set(tags))
+                parties = {"来源": source, "承受者": target, "行动者": source}
+                for raw in self._compiled_listeners(context).get(str(kind), ()):
+                    owner = raw[1]
+                    node = raw[6]
+                    response_id = node.get("响应ID")
+                    if response_id is None:
+                        continue
+                    if not self._listener_relation_matches(owner, node, parties):
+                        continue
+                    activation = raw[13]
+                    if activation in seen:
+                        continue
+                    conditions = raw[8]
+                    if conditions and not self._conditions_allow(
+                        context,
+                        owner,
+                        target,
+                        conditions,
+                        amount,
+                        facts,
+                        tags,
+                    ):
+                        continue
+                    per_action = raw[9]
+                    per_battle = raw[10]
+                    if (
+                        per_action
+                        and context.trigger_counts.get(activation, 0) >= per_action
+                    ):
+                        continue
+                    if (
+                        per_battle
+                        and context.battle_trigger_counts.get(activation, 0)
+                        >= per_battle
+                    ):
+                        continue
+                    response_id = int(response_id)
+                    if not 1 <= response_id <= 99999:
+                        continue
+                    seen.add(activation)
+                    context.trigger_counts[activation] = (
+                        context.trigger_counts.get(activation, 0) + 1
+                    )
+                    context.battle_trigger_counts[activation] = (
+                        context.battle_trigger_counts.get(activation, 0) + 1
+                    )
+                    effects = raw[11]
+                    source_ability = raw[4]
+                    build_instance = raw[5]
+                    composition = raw[7]
+
+                    def resolve(
+                        *,
+                        owner=owner,
+                        effects=effects,
+                        target=target,
+                        facts=facts,
+                        amount=amount,
+                        tags=tags,
+                        activation=activation,
+                        source_ability=source_ability,
+                        build_instance=build_instance,
+                        composition=composition,
+                    ) -> None:
+                        previous_ability = context.current_ability
+                        previous_instance = context.current_build_instance
+                        previous_composition = context.current_element_composition
+                        context.current_ability = source_ability
+                        context.current_build_instance = build_instance
+                        context.current_element_composition = dict(composition)
+                        context.trigger_stack.add(activation)
+                        try:
+                            self._run_effects(
+                                context,
+                                owner,
+                                target,
+                                effects,
+                                1.0,
+                                event_amount=amount,
+                                event_values=facts,
+                                tags=tags,
+                            )
+                        finally:
+                            context.trigger_stack.discard(activation)
+                            context.current_ability = previous_ability
+                            context.current_build_instance = previous_instance
+                            context.current_element_composition = previous_composition
+
+                    entries.append(
+                        ResponseEntry(
+                            entry_id=f"{activation}:{kind}:{response_id}",
+                            owner_id=owner.id,
+                            response_id=response_id,
+                            name=str(node.get("名称") or kind),
+                            resolve=resolve,
+                        )
+                    )
+        return tuple(entries)
 
     def _drain_result_windows(self, context: BattleContext) -> None:
         """消费合并结果事件；未接线时丢弃，避免结果堆积。"""

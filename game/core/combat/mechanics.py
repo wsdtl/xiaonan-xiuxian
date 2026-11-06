@@ -1891,6 +1891,9 @@ class AbilityRuntime(ChainRuntime):
                                     continue
                             elif context.chain_counts.get(activation, 0) >= chain_limit:
                                 continue
+                    if node.get("响应ID"):
+                        # 已迁移到结果窗口的响应条目由 BattleEngine.entries_for 统一处理。
+                        continue
                     source_budget_key = None
                     if source_chain_limit:
                         source_budget_key = (activation, frame.source.id)
