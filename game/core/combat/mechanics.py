@@ -1905,8 +1905,12 @@ class AbilityRuntime(ChainRuntime):
                             elif context.chain_counts.get(activation, 0) >= chain_limit:
                                 continue
                     if node.get("响应ID"):
-                        # 已迁移到结果窗口的响应条目由 BattleEngine.entries_for 统一处理。
+                        # 已迁移到事件/结果窗口的响应条目由链运行时统一处理。
                         continue
+                    raise RuntimeError(
+                        f"未迁移的监听节点：{frame.kind} / {owner.id} / "
+                        f"{node.get('名称') or node.get('事件') or '<空>'}"
+                    )
                     source_budget_key = None
                     if source_chain_limit:
                         source_budget_key = (activation, frame.source.id)

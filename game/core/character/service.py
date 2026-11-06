@@ -573,6 +573,8 @@ class CharacterService:
         listeners.append(
             {
                 "能力": "监听事件",
+                "响应ID": 50000,
+                "响应方式": "事件窗口",
                 "事件": "行动开始",
                 "观察角色": "行动者",
                 "阵营关系": "自身",
@@ -596,6 +598,8 @@ class CharacterService:
             listeners.append(
                 {
                     "能力": "监听事件",
+                    "响应ID": 50001,
+                    "响应方式": "事件窗口",
                     "事件": _state_text(
                         rise.get("事件"), f"武器 {weapon_id }.兵势.战斗档.涨.事件"
                     ),
