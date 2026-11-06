@@ -8,6 +8,8 @@
 反例：监听没有响应ID仍能启动。
 """
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -20,6 +22,7 @@ from game.core.combat.response_contract import (
 
 COVERS = ("game/core/combat/response_contract.py",)
 ALWAYS = False
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def _entity(value, section="功法"):
@@ -84,6 +87,14 @@ def test_audit_rejects_missing_or_legacy_declaration() -> None:
                 )
             ]
         )
+
+
+def test_listener_and_active_support_extreme_field() -> None:
+    raw = json.loads(
+        (ROOT / "data/战斗/定义/原子能力.json").read_text(encoding="utf-8")
+    )
+    assert "极" in raw["监听事件"]["字段"]
+    assert "极" in raw["主动技能"]["字段"]
 
 
 def test_response_contract_covers_all_data(data_service) -> None:
