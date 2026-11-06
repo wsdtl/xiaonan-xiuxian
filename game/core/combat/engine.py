@@ -2051,8 +2051,32 @@ class BattleEngine(AbilityRuntime):
         actor.attributes["神识"] = strength * float(actor.soul_ratio)
 
     def _recover_at_action_start(self, context: BattleContext, actor: Fighter) -> None:
-        self._bloodline_at_action_start(context, actor)
-        self._growth_at_action_start(context, actor)
+        before = {str(key): float(value) for key, value in actor.attributes.items()}
+        context.begin_result_batch(f"血脉成长:{context.action_number}:{actor.id}")
+        try:
+            self._bloodline_at_action_start(context, actor)
+            self._growth_at_action_start(context, actor)
+        finally:
+            after = {str(key): float(value) for key, value in actor.attributes.items()}
+            changed = {
+                key: {"前": before.get(key, 0.0), "后": value}
+                for key, value in after.items()
+                if before.get(key, 0.0) != value
+            }
+            if changed:
+                context.record_atom_result(
+                    {
+                        "能力": "血脉成长",
+                        "执行器": "行动开始重算",
+                        "来源": actor.id,
+                        "目标": actor.id,
+                        "事件类型": ("行动开始",),
+                        "结果": {"属性变化": changed},
+                    }
+                )
+            merged = context.end_result_batch()
+            if merged is not None:
+                context.pending_results.append(merged)
 
     def _tick_cooldowns(self, context: BattleContext, fighter: Fighter) -> None:
         decrement = int(self.catalog.action_rules["技能冷却"]["推进"]["每次减少"])
