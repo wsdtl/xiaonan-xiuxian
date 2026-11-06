@@ -92,6 +92,19 @@ def test_no_provider_discards_results() -> None:
     assert context.pending_results == []
 
 
+def test_extreme_responses_run_outside_chain() -> None:
+    from game.core.combat.engine import BattleEngine
+
+    engine = object.__new__(BattleEngine)
+    context = _context()
+    order: list[str] = []
+    context.pending_extreme_responses.append(lambda: order.append("极应对"))
+    engine._resolve_extreme_responses(context)
+    assert order == ["极应对"]
+    assert context.pending_extreme_responses == []
+    assert context.pending_results == []
+
+
 def test_response_budget_resets_by_action() -> None:
     context = _context()
     context.response_limit = 2

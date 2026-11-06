@@ -764,6 +764,7 @@ class BattleEngine(AbilityRuntime):
             if merged is not None:
                 context.pending_results.append(merged)
             self._drain_result_windows(context)
+        self._resolve_extreme_responses(context)
         context.action_intent = None
         self._advance_lifecycles(context, actor)
         context.event(
@@ -775,6 +776,28 @@ class BattleEngine(AbilityRuntime):
         )
         self._rotate_formations(context)
         self._drain_result_windows(context)
+
+    def _resolve_extreme_responses(self, context: BattleContext) -> None:
+        """极应对：当前行动链结束后，链外按触发顺序直接结算。"""
+
+        if not context.pending_extreme_responses:
+            return
+        previous_suppress = context.suppress_result_windows
+        context.suppress_result_windows = True
+        try:
+            processed = 0
+            while context.pending_extreme_responses and processed < MAX_CHAIN_LINKS:
+                callbacks = tuple(context.pending_extreme_responses)
+                context.pending_extreme_responses.clear()
+                for callback in callbacks:
+                    callback()
+                    processed += 1
+                    if processed >= MAX_CHAIN_LINKS:
+                        break
+        finally:
+            context.pending_extreme_responses.clear()
+            context.pending_results.clear()
+            context.suppress_result_windows = previous_suppress
 
     def _event_response_entries(
         self, context: BattleContext, frame: EventFrame, pairs: Any
@@ -872,22 +895,28 @@ class BattleEngine(AbilityRuntime):
                     context.current_build_instance = previous_instance
                     context.current_element_composition = previous_composition
 
-            entries.append(
-                ResponseEntry(
-                    entry_id=f"事件:{frame.kind}:{activation}:{response_id}",
-                    owner_id=owner.id,
-                    response_id=response_id,
-                    name=str(node.get("名称") or frame.kind),
-                    seals_chain=bool(node.get("封链"))
-                    or (
-                        str(node.get("极") or "普通") == "极"
-                        and len(raw) > 19
-                        and str(raw[19]) == "真意"
-                    ),
-                    available=lambda: frame.target.alive,
-                    resolve=resolve,
-                )
+            entry = ResponseEntry(
+                entry_id=f"事件:{frame.kind}:{activation}:{response_id}",
+                owner_id=owner.id,
+                response_id=response_id,
+                name=str(node.get("名称") or frame.kind),
+                seals_chain=bool(node.get("封链"))
+                or (
+                    str(node.get("极") or "普通") == "极"
+                    and len(raw) > 19
+                    and str(raw[19]) == "真意"
+                ),
+                available=lambda: frame.target.alive,
+                resolve=resolve,
             )
+            if (
+                str(node.get("极") or "普通") == "极"
+                and len(raw) > 19
+                and str(raw[19]) == "功法"
+            ):
+                context.pending_extreme_responses.append(entry.resolve)
+            else:
+                entries.append(entry)
         return tuple(entries)
 
     def entries_for(
@@ -1006,22 +1035,28 @@ class BattleEngine(AbilityRuntime):
                             context.current_build_instance = previous_instance
                             context.current_element_composition = previous_composition
 
-                    entries.append(
-                        ResponseEntry(
-                            entry_id=f"{activation}:{kind}:{response_id}",
-                            owner_id=owner.id,
-                            response_id=response_id,
-                            name=str(node.get("名称") or kind),
-                            seals_chain=bool(node.get("封链"))
-                            or (
-                                str(node.get("极") or "普通") == "极"
-                                and len(raw) > 19
-                                and str(raw[19]) == "真意"
-                            ),
-                            available=lambda target=target: target.alive,
-                            resolve=resolve,
-                        )
+                    entry = ResponseEntry(
+                        entry_id=f"{activation}:{kind}:{response_id}",
+                        owner_id=owner.id,
+                        response_id=response_id,
+                        name=str(node.get("名称") or kind),
+                        seals_chain=bool(node.get("封链"))
+                        or (
+                            str(node.get("极") or "普通") == "极"
+                            and len(raw) > 19
+                            and str(raw[19]) == "真意"
+                        ),
+                        available=lambda target=target: target.alive,
+                        resolve=resolve,
                     )
+                    if (
+                        str(node.get("极") or "普通") == "极"
+                        and len(raw) > 19
+                        and str(raw[19]) == "功法"
+                    ):
+                        context.pending_extreme_responses.append(entry.resolve)
+                    else:
+                        entries.append(entry)
         return tuple(entries)
 
     def _drain_result_windows(self, context: BattleContext) -> None:

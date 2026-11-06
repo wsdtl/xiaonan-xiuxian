@@ -1075,6 +1075,8 @@ class BattleContext(RuntimeExtensions):
     current_chain: Any = None
     #: 极版直接结算期间关闭结果窗口。
     suppress_result_windows: bool = False
+    #: 极应对排队到当前行动链结束后链外执行。
+    pending_extreme_responses: list = dataclasses.field(default_factory=list)
     #: 每回合响应预算；按行动号重置，兵势九阶可把上限抬到99。
     response_count: int = 0
     response_action: int = -1
