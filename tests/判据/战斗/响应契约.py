@@ -7,6 +7,7 @@
 覆盖：game/core/combat/response_contract.py。
 反例：监听没有响应ID仍能启动。
 """
+
 from types import SimpleNamespace
 
 import pytest
@@ -20,8 +21,10 @@ COVERS = ("game/core/combat/response_contract.py",)
 ALWAYS = False
 
 
-def _entity(value):
-    return SimpleNamespace(value=value, source_file="测试.json", entity_id="1")
+def _entity(value, section="功法"):
+    return SimpleNamespace(
+        value=value, source_file="测试.json", entity_id="1", section=section
+    )
 
 
 def test_audit_accepts_complete_declaration() -> None:
@@ -77,6 +80,18 @@ def test_audit_rejects_missing_or_legacy_declaration() -> None:
                         "响应等级": "随时点",
                         "事件": "行动开始",
                     }
+                )
+            ]
+        )
+
+
+def test_item_sources_cannot_carry_active_skill() -> None:
+    with pytest.raises(ResponseContractError):
+        audit_response_contract(
+            [
+                _entity(
+                    {"能力": "主动技能", "响应ID": 1, "效果": []},
+                    section="武器",
                 )
             ]
         )

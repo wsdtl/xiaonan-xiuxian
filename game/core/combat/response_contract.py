@@ -2,11 +2,16 @@
 
 旧即时监听路径已经删除，缺响应ID的节点不能被静默放过。
 """
+
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
 RESPONSE_MODES = ("结果窗口", "事件窗口")
+#: 这些来源只能提供固定/常驻/链外效果，不得携带主动技能。
+NON_CARD_SECTIONS = frozenset(
+    {"武器", "器律", "阵法", "丹药", "战场环境", "血脉", "伤势", "先天灵宝"}
+)
 
 
 class ResponseContractError(ValueError):
@@ -46,6 +51,17 @@ def _walk(value: object, path: str, counts: dict[str, int]) -> None:
             _walk(child, f"{path}[{index}]", counts)
 
 
+def _walk_item_abilities(value: object, path: str) -> None:
+    if isinstance(value, Mapping):
+        if value.get("能力") == "主动技能":
+            raise ResponseContractError(f"{path}：该来源不能携带主动技能")
+        for key, child in value.items():
+            _walk_item_abilities(child, f"{path}.{key}")
+    elif isinstance(value, (list, tuple)):
+        for index, child in enumerate(value):
+            _walk_item_abilities(child, f"{path}[{index}]")
+
+
 def audit_response_contract(entities: Iterable[object]) -> dict[str, int]:
     """遍历数据实体；返回监听/主动技能计数。"""
 
@@ -56,4 +72,6 @@ def audit_response_contract(entities: Iterable[object]) -> dict[str, int]:
         if value is None:
             continue
         _walk(value, str(source), counts)
+        if getattr(entity, "section", "") in NON_CARD_SECTIONS:
+            _walk_item_abilities(value, str(source))
     return counts
