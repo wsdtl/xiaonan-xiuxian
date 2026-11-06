@@ -2748,17 +2748,33 @@ class BattleEngine(AbilityRuntime):
             fighter.inventory[item_id] -= 1
             fighter.consumed_items[item_id] = fighter.consumed_items.get(item_id, 0) + 1
             before, _ = self._resource_values(fighter, resource)
-            self._ability_recover_resource(
-                context,
-                fighter,
-                fighter,
-                {
-                    "目标": {"能力": "选择目标", "范围": "自身"},
-                    "资源": resource,
-                    "数值": amount,
-                },
-                1,
+            context.begin_result_batch(
+                f"服丹:{context.action_number}:{fighter.id}:{resource}"
             )
+            chain = ResponseChain(context.rng)
+            use_entry = ResponseEntry(
+                entry_id=f"服丹:{context.action_number}:{fighter.id}:{resource}",
+                owner_id=fighter.id,
+                response_id=90000,
+                name="服用丹药",
+                resolve=lambda: self._ability_recover_resource(
+                    context,
+                    fighter,
+                    fighter,
+                    {
+                        "目标": {"能力": "选择目标", "范围": "自身"},
+                        "资源": resource,
+                        "数值": amount,
+                    },
+                    1,
+                ),
+            )
+            chain.activate(use_entry)
+            chain.resolve()
+            merged = context.end_result_batch()
+            if merged is not None:
+                context.pending_results.append(merged)
+            self._drain_result_windows(context)
             after, _ = self._resource_values(fighter, resource)
             medicine = context.medicine_definitions[item_id]
             context.event(
