@@ -684,24 +684,33 @@ class BattleEngine(AbilityRuntime):
             },
         )
         actual_target = context.fighter_by_id(intent.target_combatant_id) or target
-        if intent.cancelled or self._action_restricted(context, actor, "行动"):
-            context.event(
-                "行动跳过后",
-                actor,
-                actor,
-                f"{actor .name }未能行动",
-                values={"行动者": actor.id, "行动类型": intent.action},
-            )
-        elif intent.action == "技能":
-            skill = self._skill_by_key(actor, intent.skill_key)
-            uses_before = skill.uses if skill is not None else 0
-            succeeded = self._cast_skill(context, actor, actual_target, skill)
-            if skill is not None and skill.uses > uses_before:
-                self._advance_skill_cursor(actor, skill)
-            if not succeeded:
+        context.begin_result_batch(
+            f"行动:{context.action_number}:{actor.id}:{intent.action}"
+        )
+        try:
+            if intent.cancelled or self._action_restricted(context, actor, "行动"):
+                context.event(
+                    "行动跳过后",
+                    actor,
+                    actor,
+                    f"{actor .name }未能行动",
+                    values={"行动者": actor.id, "行动类型": intent.action},
+                )
+            elif intent.action == "技能":
+                skill = self._skill_by_key(actor, intent.skill_key)
+                uses_before = skill.uses if skill is not None else 0
+                succeeded = self._cast_skill(context, actor, actual_target, skill)
+                if skill is not None and skill.uses > uses_before:
+                    self._advance_skill_cursor(actor, skill)
+                if not succeeded:
+                    self._basic_attack(context, actor, actual_target)
+            else:
                 self._basic_attack(context, actor, actual_target)
-        else:
-            self._basic_attack(context, actor, actual_target)
+        finally:
+            merged = context.end_result_batch()
+            if merged is not None:
+                context.pending_results.append(merged)
+            self._drain_result_windows(context)
         context.action_intent = None
         self._advance_lifecycles(context, actor)
         context.event(
@@ -837,24 +846,30 @@ class BattleEngine(AbilityRuntime):
     def _drain_result_windows(self, context: BattleContext) -> None:
         """消费合并结果事件；未接线时丢弃，避免结果堆积。"""
 
+        if context.result_drain_depth:
+            return
         provider = self._response_provider
         if provider is None:
             context.pending_results.clear()
             return
-        processed = 0
-        while context.pending_results and processed < MAX_CHAIN_LINKS:
-            merged = context.pending_results.pop(0)
-            entries = tuple(provider.entries_for(context, merged))
-            if not entries:
-                continue
-            chain = ResponseChain(context.rng)
-            for entry in ResponseWindow(context.rng).order(entries):
-                if not chain.activate(entry):
-                    break
-            chain.resolve()
-            processed += 1
-        if context.pending_results:
-            context.pending_results.clear()
+        context.result_drain_depth = 1
+        try:
+            processed = 0
+            while context.pending_results and processed < MAX_CHAIN_LINKS:
+                merged = context.pending_results.pop(0)
+                entries = tuple(provider.entries_for(context, merged))
+                if not entries:
+                    continue
+                chain = ResponseChain(context.rng)
+                for entry in ResponseWindow(context.rng).order(entries):
+                    if not chain.activate(entry):
+                        break
+                chain.resolve()
+                processed += 1
+            if context.pending_results:
+                context.pending_results.clear()
+        finally:
+            context.result_drain_depth = 0
 
     def _formation_active(
         self, context: BattleContext, formation: RuntimeFormation
