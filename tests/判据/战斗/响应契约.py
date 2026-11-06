@@ -86,6 +86,18 @@ def test_audit_rejects_missing_or_legacy_declaration() -> None:
         )
 
 
+def test_true_intent_cannot_carry_active_skill() -> None:
+    with pytest.raises(ResponseContractError):
+        audit_capability_declarations(
+            [
+                _entity(
+                    {"能力": "主动技能", "响应ID": 1, "效果": []},
+                    section="真意",
+                )
+            ]
+        )
+
+
 def test_capability_declaration_audit_counts(data_service) -> None:
     counts = audit_capability_declarations(data_service.numbered_entities())
     assert counts["主动"] == 330

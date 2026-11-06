@@ -103,6 +103,10 @@ def _walk_capabilities(
     value: object, section: str, path: str, counts: dict[str, int]
 ) -> None:
     if isinstance(value, Mapping):
+        if section == "真意" and value.get("能力") == "主动技能":
+            raise ResponseContractError(
+                f"{path}：真意只能携带应式监听，不能携带主动技能"
+            )
         declaration = _capability_for(section, value, path)
         if declaration is not None:
             counts[declaration.type] += 1
