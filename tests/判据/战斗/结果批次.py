@@ -90,3 +90,13 @@ def test_no_provider_discards_results() -> None:
     context.pending_results.append({"事件": "造成伤害", "结果": ()})
     engine._drain_result_windows(context)
     assert context.pending_results == []
+
+
+def test_response_budget_resets_by_action() -> None:
+    context = _context()
+    context.response_limit = 2
+    assert context.consume_response_budget() is True
+    assert context.consume_response_budget() is True
+    assert context.consume_response_budget() is False
+    context.action_number = 1
+    assert context.consume_response_budget() is True

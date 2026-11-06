@@ -1083,6 +1083,10 @@ class BattleContext(RuntimeExtensions):
     current_chain: Any = None
     #: 极版直接结算期间关闭结果窗口。
     suppress_result_windows: bool = False
+    #: 每回合响应预算；按行动号重置，兵势九阶可把上限抬到99。
+    response_count: int = 0
+    response_action: int = -1
+    response_limit: int = 99
     #: 结果窗口消费重入保护；链内响应再产生结果时沿用外层循环。
     result_drain_depth: int = 0
     battle_rule_serial: int = 0
@@ -1283,6 +1287,17 @@ class BattleContext(RuntimeExtensions):
     ) -> list[Fighter]:
         values = self.right_team if fighter.side == 0 else self.left_team
         return [value for value in values if alive is None or value.alive is alive]
+
+    def consume_response_budget(self) -> bool:
+        """占用一次响应预算；行动号变化时重置。"""
+
+        if self.response_action != self.action_number:
+            self.response_action = self.action_number
+            self.response_count = 0
+        if self.response_count >= self.response_limit:
+            return False
+        self.response_count += 1
+        return True
 
     def begin_result_batch(self, event_key: str) -> None:
         """开始一个顶层原子事件的结果收集；嵌套原子不另开事件。"""

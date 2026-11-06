@@ -814,6 +814,8 @@ class BattleEngine(AbilityRuntime):
             response_id = int(response_id)
             if not 1 <= response_id <= 99999:
                 continue
+            if not context.consume_response_budget():
+                continue
             seen.add(activation)
             context.trigger_counts[activation] = (
                 context.trigger_counts.get(activation, 0) + 1
@@ -937,6 +939,8 @@ class BattleEngine(AbilityRuntime):
                         continue
                     response_id = int(response_id)
                     if not 1 <= response_id <= 99999:
+                        continue
+                    if not context.consume_response_budget():
                         continue
                     seen.add(activation)
                     context.trigger_counts[activation] = (
