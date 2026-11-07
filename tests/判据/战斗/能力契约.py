@@ -172,6 +172,8 @@ def test_all_true_intent_listeners_have_response_id() -> None:
 def test_all_content_listeners_have_response_id() -> None:
     ids: list[int] = []
     for path in sorted((ROOT / "data/战斗/内容").rglob("*.json")):
+        if "战场环境" in path.parts:
+            continue
         value = json.loads(path.read_text(encoding="utf-8"))
 
         def walk(node) -> None:
@@ -186,7 +188,7 @@ def test_all_content_listeners_have_response_id() -> None:
                     walk(child)
 
         walk(value)
-    assert len(ids) == 725
+    assert len(ids) == 333
     assert all(1 <= value <= 99999 for value in ids)
 
 

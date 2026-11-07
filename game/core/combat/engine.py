@@ -1107,7 +1107,7 @@ class BattleEngine(AbilityRuntime):
     def _run_internal_listeners(
         self, context: BattleContext, frame: EventFrame, pairs: Any
     ) -> None:
-        """物品/状态内部触发：事件链后直接执行，不进入响应链。"""
+        """物品/状态/战场环境的链外触发：事件链后直接执行，不进入响应链。"""
 
         for _position, raw in pairs:
             if len(raw) < 20:

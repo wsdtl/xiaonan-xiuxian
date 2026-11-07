@@ -48,8 +48,8 @@ def _walk(
         if "极" in value and str(value.get("极")) not in ("普通", "极"):
             raise ResponseContractError(f"{path}：极标记非法")
         if ability == "监听事件":
-            # 战丹是战前寄存物，器律是链外常驻：都不要求响应ID/响应方式。
-            if not war_pill and source_section != "器律":
+            # 战丹、器律、战场环境都是链外来源：不要求响应ID/响应方式。
+            if not war_pill and source_section not in {"器律", "战场环境"}:
                 response_id = value.get("响应ID")
                 if (
                     not isinstance(response_id, int)
@@ -229,7 +229,11 @@ def _walk_internal_modes(
     if isinstance(value, Mapping):
         if str(value.get("类型") or "") == "寄存战丹":
             war_pill = True
-        if value.get("能力") == "监听事件" and not war_pill and section != "器律":
+        if (
+            value.get("能力") == "监听事件"
+            and not war_pill
+            and section not in {"器律", "战场环境"}
+        ):
             if str(value.get("响应方式") or "") != "事件窗口":
                 raise ResponseContractError(
                     f"{path}：{section} 内部监听只能使用事件窗口"
