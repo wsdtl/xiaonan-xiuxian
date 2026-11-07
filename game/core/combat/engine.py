@@ -53,19 +53,19 @@ from .response_chain import (
 #: 递归派发用的进程递归下限：两层链的上限写在数据里，帧数要跟得上（见 `__init__`）。
 RECURSION_LIMIT = 8000
 
-def _core_derivation(attack_ratio: float, soul_ratio: float) -> DerivationPipeline:
+def _core_rules(
+    attack_ratio: float, soul_ratio: float
+) -> tuple[DerivationRule, ...]:
     """核心派生：力量是共同源，攻击和神识各读一次，不互相消费。"""
 
-    return DerivationPipeline(
-        (
-            DerivationRule(
-                "力量→攻击", "力量", "攻击", float(attack_ratio), 10
-            ),
-            DerivationRule(
-                "力量→神识", "力量", "神识", float(soul_ratio), 10
-            ),
-        )
+    return (
+        DerivationRule("力量→攻击", "力量", "攻击", float(attack_ratio), 10),
+        DerivationRule("力量→神识", "力量", "神识", float(soul_ratio), 10),
     )
+
+
+def _core_derivation(attack_ratio: float, soul_ratio: float) -> DerivationPipeline:
+    return DerivationPipeline(_core_rules(attack_ratio, soul_ratio))
 
 
 class BattleEngine(AbilityRuntime):
