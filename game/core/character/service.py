@@ -122,6 +122,12 @@ def _apply_speed_percentage(
     attributes["速度"] = speed_base * (1.0 + percentage) + (current - speed_base)
 
 
+def _treatment_multiplier(attributes: Mapping[str, object]) -> float:
+    treatment = max(0.0, float(attributes.get("治疗加成", 100.0)) / 100.0)
+    received = max(0.0, float(attributes.get("受疗加成", 100.0)) / 100.0)
+    return treatment * received
+
+
 class CharacterService:
     """拥有玩家角色状态写权限的唯一核心服务。"""
 
@@ -1014,7 +1020,10 @@ class CharacterService:
         )
         if before >= maximum:
             raise CharacterCultivationError(f"人物{normalized_resource }已满")
-        after = min(maximum, before + maximum * percent / 100)
+        after = min(
+            maximum,
+            before + maximum * percent / 100 * _treatment_multiplier(attributes),
+        )
         resources[normalized_resource] = _clean_number(after)
         character["资源"] = resources
         return CharacterRecoveryPlan(

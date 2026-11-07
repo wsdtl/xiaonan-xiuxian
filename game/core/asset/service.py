@@ -125,6 +125,7 @@ class AssetService:
             self._entry(snapshot, equipped)
             for snapshot in snapshots
             if snapshot.address.state_type in _STATE_TYPES
+            and self._inventory_known(snapshot)
         )
         weapon_entries = self._weapon_entries(snapshots)
         categories = self._categories
@@ -968,6 +969,21 @@ class AssetService:
                 stack.version,
             ),
         )
+
+    def _inventory_known(self, snapshot: StateSnapshot) -> bool:
+        """旧存档持有的已删除物品直接忽略，不再因实体不存在卡住纳戒。"""
+
+        if snapshot.address.state_type != "inventory":
+            return True
+        value = _require_mapping(
+            snapshot.value, f"inventory/{snapshot .address .state_key }"
+        )
+        content_id = _require_text(value.get("编号"), "资产编号")
+        try:
+            _inventory_name(self._data, content_id)
+        except AssetStateError:
+            return False
+        return True
 
     def _entry(
         self,

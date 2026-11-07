@@ -87,6 +87,12 @@ ACTIVE_KEY = "main"
 _AFFECTION_QUANTUM = Decimal("0.1")
 
 
+def _treatment_multiplier(attributes: Mapping[str, object]) -> float:
+    treatment = max(0.0, float(attributes.get("治疗加成", 100.0)) / 100.0)
+    received = max(0.0, float(attributes.get("受疗加成", 100.0)) / 100.0)
+    return treatment * received
+
+
 class CompanionService:
     """拥有道侣静态身份和玩家个人道侣状态的核心边界。"""
 
@@ -917,7 +923,11 @@ class CompanionService:
         )
         if current_value >= maximum:
             raise CompanionCultivationError(f"道侣{normalized_resource }已满")
-        after_value = min(maximum, current_value + maximum * percent / 100)
+        after_value = min(
+            maximum,
+            current_value
+            + maximum * percent / 100 * _treatment_multiplier(before.attributes),
+        )
         resources = dict(before.resources)
         resources[normalized_resource] = _clean_number(after_value)
         after = replace(
