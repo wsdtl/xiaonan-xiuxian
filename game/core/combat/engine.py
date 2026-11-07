@@ -41,7 +41,7 @@ from .contracts import (
 from .damage import DamageEngine, DamageRequest, DamageResolution
 from .derivation import DerivationPipeline, DerivationRule
 from .effective import EffectiveLimits
-from .fixed_rules import FixedDamageRule, TargetCondition
+from .fixed_rules import FixedDamageRule, TargetCondition, TargetPriority
 from .mechanics import AbilityRuntime
 from .response_chain import (
     MAX_CHAIN_LINKS,
@@ -2318,6 +2318,7 @@ class BattleEngine(AbilityRuntime):
         )
         fixed_damage_rules = self._collect_fixed_damage_rules(snapshot.techniques)
         ignore_shield = self._has_fixed_break(snapshot.techniques)
+        target_priority = self._collect_target_priority(snapshot.techniques)
         health_max = max(1.0, attributes.get("血气上限", 1))
         spirit_max = max(0.0, attributes.get("精神上限", 0))
         soul_max = max(1.0, attributes.get("神魂上限", 0))
@@ -2378,6 +2379,7 @@ class BattleEngine(AbilityRuntime):
             derivation_rules=derivation_rules,
             fixed_damage_rules=fixed_damage_rules,
             ignore_shield=ignore_shield,
+            target_priority=target_priority,
         )
         self._sync_derived_attack(fighter)
         return fighter
@@ -2410,6 +2412,25 @@ class BattleEngine(AbilityRuntime):
             for raw in instance.get("能力") or ()
         )
         return with_break
+
+    @staticmethod
+    def _collect_target_priority(
+        techniques: tuple[Mapping[str, Any], ...],
+    ) -> TargetPriority | None:
+        orders = {
+            "血气比例从低到高": ("血气比例", False),
+            "血气比例从高到低": ("血气比例", True),
+            "攻击从高到低": ("攻击", True),
+            "防御从高到低": ("防御", True),
+            "护盾从高到低": ("护盾", True),
+        }
+        for instance in techniques:
+            for raw in instance.get("能力") or ():
+                if isinstance(raw, Mapping) and raw.get("能力") == "固定目标优先":
+                    order = orders.get(str(raw.get("排序") or ""))
+                    if order is not None:
+                        return TargetPriority(order[0], order[1])
+        return None
 
     @staticmethod
     def _fighter_result(fighter: Fighter) -> CombatantResult:
@@ -2594,7 +2615,7 @@ class BattleEngine(AbilityRuntime):
                 # 改交 `raw` 后 `raw`（来自构筑的 `能力` 列表）在一场里身份不变 ⇒ 只剩首见那几次未命中。
                 # 后面 `handler(...)` 拿到的仍是那个副本 `node`，可变、可写，语义未动。
                 executor = self.catalog.parse_node(raw).executor
-                if executor in {"固定增伤", "固定破盾"}:
+                if executor in {"固定增伤", "固定破盾", "固定目标优先"}:
                     continue
                 if executor in {"属性溢出转化", "属性转化"}:
                     source = str(node.get("来源属性") or "")

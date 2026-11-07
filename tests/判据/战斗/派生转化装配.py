@@ -43,6 +43,10 @@ def _snapshot() -> RuntimeCombatantSnapshot:
                 "能力": "固定破盾",
                 "强度": 1,
             },
+            {
+                "能力": "固定目标优先",
+                "排序": "血气比例从低到高",
+            },
         ],
     }
     return RuntimeCombatantSnapshot(
@@ -82,3 +86,5 @@ def test_attribute_conversion_is_assembled(services) -> None:
     assert len(fighter.fixed_damage_rules) == 1
     assert fighter.fixed_damage_rules[0].multiplier == 1.5
     assert fighter.ignore_shield is True
+    assert fighter.target_priority is not None
+    assert fighter.target_priority.field == "血气比例"
