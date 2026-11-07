@@ -1039,33 +1039,38 @@ class BattleEngine(AbilityRuntime):
                 values={"状态": status_name, "原因": "战丹触发"},
             )
             break
-        context.begin_result_batch(
-            f"战丹:{context.action_number}:{owner.id}:{activation}"
-        )
-        previous_ability = context.current_ability
-        previous_instance = context.current_build_instance
-        previous_composition = context.current_element_composition
-        context.current_ability = raw[4]
-        context.current_build_instance = raw[5]
-        context.current_element_composition = dict(raw[7])
-        context.trigger_stack.add(activation)
+        saved_batch = context.isolate_result_batch()
+        merged = None
         try:
-            self._run_effects(
-                context,
-                owner,
-                frame.target,
-                raw[11],
-                1.0,
-                event_amount=frame.amount,
-                event_values=frame.facts,
-                tags=tuple(frame.tags),
+            context.begin_result_batch(
+                f"战丹:{context.action_number}:{owner.id}:{activation}"
             )
+            previous_ability = context.current_ability
+            previous_instance = context.current_build_instance
+            previous_composition = context.current_element_composition
+            context.current_ability = raw[4]
+            context.current_build_instance = raw[5]
+            context.current_element_composition = dict(raw[7])
+            context.trigger_stack.add(activation)
+            try:
+                self._run_effects(
+                    context,
+                    owner,
+                    frame.target,
+                    raw[11],
+                    1.0,
+                    event_amount=frame.amount,
+                    event_values=frame.facts,
+                    tags=tuple(frame.tags),
+                )
+            finally:
+                context.trigger_stack.discard(activation)
+                context.current_ability = previous_ability
+                context.current_build_instance = previous_instance
+                context.current_element_composition = previous_composition
+            merged = context.end_result_batch()
         finally:
-            context.trigger_stack.discard(activation)
-            context.current_ability = previous_ability
-            context.current_build_instance = previous_instance
-            context.current_element_composition = previous_composition
-        merged = context.end_result_batch()
+            context.restore_result_batch(saved_batch)
         if merged is not None:
             context.pending_results.append(merged)
         self._drain_result_windows(context)

@@ -1318,6 +1318,29 @@ class BattleContext(RuntimeExtensions):
         self.response_count += 1
         return True
 
+    def isolate_result_batch(self) -> tuple[int, str, list, list]:
+        """暂存外层结果批次，让一次独立效果拥有自己的结果窗口。"""
+
+        saved = (
+            self._atom_batch_depth,
+            self._atom_batch_key,
+            self._atom_batch_results,
+            self._atom_batch_events,
+        )
+        self._atom_batch_depth = 0
+        self._atom_batch_key = ""
+        self._atom_batch_results = []
+        self._atom_batch_events = []
+        return saved
+
+    def restore_result_batch(self, saved: tuple[int, str, list, list]) -> None:
+        (
+            self._atom_batch_depth,
+            self._atom_batch_key,
+            self._atom_batch_results,
+            self._atom_batch_events,
+        ) = saved
+
     def begin_result_batch(self, event_key: str) -> None:
         """开始一个顶层原子事件的结果收集；嵌套原子不另开事件。"""
 
