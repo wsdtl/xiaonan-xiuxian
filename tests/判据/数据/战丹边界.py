@@ -32,3 +32,5 @@ def test_war_pills_keep_chain_external_shape() -> None:
             assert "响应ID" not in node, path
             assert "响应方式" not in node, path
             assert node.get("事件"), path
+            if not node.get("条件"):
+                assert node["事件"] in {"受到致命伤害", "死亡后"}, path
