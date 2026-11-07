@@ -744,6 +744,7 @@ class Fighter(RuntimeExtensions):
     derivation_base: dict[str, float] = dataclasses.field(default_factory=dict)
     derivation_rules: tuple[DerivationRule, ...] = ()
     fixed_damage_rules: tuple[FixedDamageRule, ...] = ()
+    ignore_shield: bool = False
     #: 血脉的 DNA（12 位）：从参战者快照带进来，供「行动开始按气血重算血脉」用。
     dna: str = ""
 

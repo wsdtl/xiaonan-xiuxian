@@ -210,6 +210,8 @@ class DamageEngine:
         `judge` 时按 `rng.random() < 概率` 自己判。
         """
 
+        if source.ignore_shield and not request.bypass_shield:
+            request = replace(request, bypass_shield=True)
         raw = self._raw_damage(request, source, target)
         hit_chance, hit_roll, hit = self._hit_stage(request, source, target, rng, judge)
         if not hit:

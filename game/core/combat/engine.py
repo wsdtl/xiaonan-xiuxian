@@ -2317,6 +2317,7 @@ class BattleEngine(AbilityRuntime):
             *overflow_rules,
         )
         fixed_damage_rules = self._collect_fixed_damage_rules(snapshot.techniques)
+        ignore_shield = self._has_fixed_break(snapshot.techniques)
         health_max = max(1.0, attributes.get("血气上限", 1))
         spirit_max = max(0.0, attributes.get("精神上限", 0))
         soul_max = max(1.0, attributes.get("神魂上限", 0))
@@ -2376,6 +2377,7 @@ class BattleEngine(AbilityRuntime):
             derivation_base=derivation_base,
             derivation_rules=derivation_rules,
             fixed_damage_rules=fixed_damage_rules,
+            ignore_shield=ignore_shield,
         )
         self._sync_derived_attack(fighter)
         return fighter
@@ -2399,6 +2401,15 @@ class BattleEngine(AbilityRuntime):
                     FixedDamageRule(condition, float(raw.get("倍率", 1.0)))
                 )
         return tuple(rules)
+
+    @staticmethod
+    def _has_fixed_break(techniques: tuple[Mapping[str, Any], ...]) -> bool:
+        with_break = any(
+            isinstance(raw, Mapping) and raw.get("能力") == "固定破盾"
+            for instance in techniques
+            for raw in instance.get("能力") or ()
+        )
+        return with_break
 
     @staticmethod
     def _fighter_result(fighter: Fighter) -> CombatantResult:
@@ -2583,7 +2594,7 @@ class BattleEngine(AbilityRuntime):
                 # 改交 `raw` 后 `raw`（来自构筑的 `能力` 列表）在一场里身份不变 ⇒ 只剩首见那几次未命中。
                 # 后面 `handler(...)` 拿到的仍是那个副本 `node`，可变、可写，语义未动。
                 executor = self.catalog.parse_node(raw).executor
-                if executor == "固定增伤":
+                if executor in {"固定增伤", "固定破盾"}:
                     continue
                 if executor in {"属性溢出转化", "属性转化"}:
                     source = str(node.get("来源属性") or "")

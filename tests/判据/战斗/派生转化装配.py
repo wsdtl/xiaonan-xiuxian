@@ -39,6 +39,10 @@ def _snapshot() -> RuntimeCombatantSnapshot:
                 "目标性别": "男",
                 "倍率": 1.5,
             },
+            {
+                "能力": "固定破盾",
+                "强度": 1,
+            },
         ],
     }
     return RuntimeCombatantSnapshot(
@@ -77,3 +81,4 @@ def test_attribute_conversion_is_assembled(services) -> None:
     assert fighter.attributes["闪避率"] == 80
     assert len(fighter.fixed_damage_rules) == 1
     assert fighter.fixed_damage_rules[0].multiplier == 1.5
+    assert fighter.ignore_shield is True

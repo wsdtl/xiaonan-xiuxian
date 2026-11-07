@@ -249,6 +249,7 @@ ABILITY_RENDERERS: dict[str, str] = {
     "属性溢出转化": "_ability_overflow_convert",
     "属性转化": "_ability_attribute_convert",
     "固定增伤": "_ability_fixed_damage",
+    "固定破盾": "_ability_fixed_break",
     "抵挡致命伤害": "_ability_resist_lethal_damage",
     "复活": "_ability_revive",
     "修改事件数值": "_ability_modify_event_value",
@@ -390,6 +391,7 @@ class CardText:
             if item.get("能力") in ("属性溢出转化", "属性转化")
         ]
         fixed_damage = [item for item in abilities if item.get("能力") == "固定增伤"]
+        fixed_break = [item for item in abilities if item.get("能力") == "固定破盾"]
         others = [
             item
             for item in abilities
@@ -401,6 +403,7 @@ class CardText:
                 "属性溢出转化",
                 "属性转化",
                 "固定增伤",
+                "固定破盾",
             )
         ]
         for item in others:
@@ -433,6 +436,8 @@ class CardText:
                 lines.append(self._ability_overflow_convert(item))
         for item in fixed_damage:
             lines.append(self._ability_fixed_damage(item))
+        for item in fixed_break:
+            lines.append(self._ability_fixed_break(item))
         if statics and not actives and not passives:
             # 只有固定属性加成的卡，没有主动/被动可分，所以不另起小节标题——
             # 「契合」这个词直接当句子主语用，四类方向各叫各的。
@@ -1773,6 +1778,10 @@ class CardText:
         ratio = node.get("转化比例")
         percent = _percent(ratio) if ratio is not None else "100%"
         return f"{source }按{percent }转成{target }"
+
+    def _ability_fixed_break(self, node: Mapping) -> str:
+        del node
+        return "造成的伤害无视护盾"
 
     def _ability_fixed_damage(self, node: Mapping) -> str:
         parts = []

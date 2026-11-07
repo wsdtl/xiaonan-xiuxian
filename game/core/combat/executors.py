@@ -10,6 +10,7 @@ EXECUTOR_CATEGORIES = MappingProxyType(
         "属性溢出转化": frozenset({"装配"}),
         "属性转化": frozenset({"装配"}),
         "固定增伤": frozenset({"装配"}),
+        "固定破盾": frozenset({"装配"}),
         "装配主动技能": frozenset({"装配"}),
         "装配被动技能": frozenset({"装配"}),
         "顺序执行": frozenset({"组合"}),
