@@ -2301,8 +2301,15 @@ class BattleEngine(AbilityRuntime):
         ).apply({"力量": attributes.get("力量", 0.0)})
         attributes["攻击"] = derived.get("攻击", 0.0)
         attributes["神识"] = derived.get("神识", 0.0)
-        skills, passives = self._technique_rules(list(snapshot.techniques), attributes)
+        skills, passives, overflow_rules = self._technique_rules(
+            list(snapshot.techniques), attributes
+        )
         attributes = self._normalize_attributes(attributes)
+        derivation_base = dict(attributes)
+        derivation_rules = (
+            *_core_rules(snapshot.attack_ratio, snapshot.soul_ratio),
+            *overflow_rules,
+        )
         health_max = max(1.0, attributes.get("血气上限", 1))
         spirit_max = max(0.0, attributes.get("精神上限", 0))
         soul_max = max(1.0, attributes.get("神魂上限", 0))
@@ -2359,6 +2366,8 @@ class BattleEngine(AbilityRuntime):
             growth_base=copy.deepcopy(dict(snapshot.growth_base or {})),
             growth_amplifier=float(snapshot.growth_amplifier or 1.0),
             five_elements=self._normalize_five_elements(snapshot.five_elements),
+            derivation_base=derivation_base,
+            derivation_rules=derivation_rules,
         )
         self._sync_derived_attack(fighter)
         return fighter
@@ -2529,8 +2538,9 @@ class BattleEngine(AbilityRuntime):
 
     def _technique_rules(
         self, techniques: tuple[Mapping[str, Any], ...], attributes: dict[str, float]
-    ) -> tuple[tuple[Skill, ...], tuple[Skill, ...]]:
+    ) -> tuple[tuple[Skill, ...], tuple[Skill, ...], tuple[DerivationRule, ...]]:
         skills, passives = [], []
+        overflow_rules: list[DerivationRule] = []
         for instance in sorted(
             techniques, key=lambda value: int(value.get("出生序号", 0))
         ):
@@ -2545,6 +2555,24 @@ class BattleEngine(AbilityRuntime):
                 # 改交 `raw` 后 `raw`（来自构筑的 `能力` 列表）在一场里身份不变 ⇒ 只剩首见那几次未命中。
                 # 后面 `handler(...)` 拿到的仍是那个副本 `node`，可变、可写，语义未动。
                 executor = self.catalog.parse_node(raw).executor
+                if executor == "属性溢出转化":
+                    source = str(node.get("来源属性") or "")
+                    target = str(node.get("目标属性") or "")
+                    definition = self.catalog.attributes.get(source) or {}
+                    ceiling = definition.get("最高值")
+                    overflow_rules.append(
+                        DerivationRule(
+                            f"溢出:{source}→{target}",
+                            source,
+                            target,
+                            float(node.get("转化比例", 1.0)),
+                            100 + len(overflow_rules),
+                            True,
+                            float(ceiling) if ceiling is not None else None,
+                            float(node.get("取整到", 0) or 0),
+                        )
+                    )
+                    continue
                 handler = self._assembly_handlers.get(executor)
                 if handler is None:
                     raise ValueError(f"战斗核心未实现装配执行器：{executor }")
@@ -2559,7 +2587,7 @@ class BattleEngine(AbilityRuntime):
                 int(value.get("效果序号", 0)),
             )
         )
-        return tuple(skills), tuple(passives)
+        return tuple(skills), tuple(passives), tuple(overflow_rules)
 
     @staticmethod
     def _assemble_attributes(
