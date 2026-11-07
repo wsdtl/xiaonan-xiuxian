@@ -492,6 +492,10 @@ class CardText:
 
     def _skill_detail(self, skill: Mapping) -> list[str]:
         detail: list[str] = []
+        if skill.get("响应ID") is not None:
+            detail.append(f"响应顺序{_format_number(skill['响应ID'])}")
+        if str(skill.get("极") or "普通") == "极":
+            detail.append("极：直接结算，不进入主动链")
         if skill.get("共享冷却"):
             detail.append("与其他技能共享冷却")
         if skill.get("失败时回滚"):
@@ -589,6 +593,20 @@ class CardText:
                 )
         if node.get("优先级") is not None:
             detail.append(f"优先级{_format_number (node ['优先级'])}")
+        mode = str(node.get("响应方式") or "")
+        if mode == "事件窗口":
+            detail.append("响应：事件结算时")
+        elif mode == "结果窗口":
+            detail.append("响应：结果落地后")
+        if node.get("响应ID") is not None:
+            detail.append(f"响应顺序{_format_number(node['响应ID'])}")
+        if str(node.get("极") or "普通") == "极":
+            if str(self.entity.get("功法类型") or "") == "应对":
+                detail.append("极：条件满足后另开应对链")
+            else:
+                detail.append("极：加入当前链后封链")
+        elif node.get("封链"):
+            detail.append("发动后封住后续响应")
         return detail
 
     def _usage(self, effect: Mapping) -> list[str]:
