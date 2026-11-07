@@ -63,7 +63,6 @@ def load_battle_foundation(
             "地形节奏": rules["地形"],
             "行动规则": rules["行动"],
             "时序": rules["时序"],
-            "状态反应": rules["状态反应"],
             "环境规则": rules["环境"],
             "五行": rules["五行"],
             "战场环境": {
@@ -238,7 +237,6 @@ def validate_battle_foundation(
     action_rules = _require_mapping(value.get("行动规则"), "行动规则")
     timing = _require_mapping(value.get("时序"), "时序")
     damage_rules = _require_mapping(value.get("伤害规则"), "伤害规则")
-    status_reactions = value.get("状态反应")
     environments = _require_mapping(value.get("战场环境") or {}, "战场环境")
     formation_rules = value.get("阵法规则")
     environment_rules = _require_mapping(value.get("环境规则"), "环境规则")
@@ -270,7 +268,6 @@ def validate_battle_foundation(
     if not isinstance(formation_rules, FormationNodeRules):
         raise TypeError("战斗核心缺少阵法节点运行契约")
     _validate_formation_node_rules(formation_rules)
-    _validate_status_reactions(status_reactions, validator)
     declared = {
         str(definition.get("执行器") or "") for definition in abilities.values()
     }
@@ -754,47 +751,6 @@ def _validate_damage_rules(value: Mapping[str, Any]) -> None:
         _positive_number(number, f"伤害规则.{name }", allow_zero=name != "防御常数")
     if not value["最低命中率"] <= value["基础命中率"] <= value["最高命中率"]:
         raise ValueError("伤害规则命中率必须满足最低值 <= 基础值 <= 最高值")
-
-
-def _validate_status_reactions(value: Any, validator: RuleSchemaValidator) -> None:
-    if not isinstance(value, list):
-        raise TypeError("状态反应必须是数组")
-    names: set[str] = set()
-    for index, raw in enumerate(value):
-        reaction = _require_mapping(raw, f"状态反应[{index }]")
-        unknown = set(reaction) - {"名称", "需要状态", "消耗层数", "生成状态", "效果"}
-        if unknown:
-            raise ValueError(
-                f"状态反应[{index }]存在未知字段：{'、'.join (sorted (unknown ))}"
-            )
-        name = str(reaction.get("名称") or "").strip()
-        if not name or name in names:
-            raise ValueError(f"状态反应[{index }].名称必须非空且不可重复")
-        names.add(name)
-        required = _strings(reaction.get("需要状态"), f"状态反应[{index }].需要状态")
-        if len(required) < 2 or len(required) != len(set(required)):
-            raise ValueError(f"状态反应[{index }].需要状态至少两项且不可重复")
-        consume = reaction.get("消耗层数", 1)
-        if isinstance(consume, bool) or not isinstance(consume, int) or consume < 0:
-            raise ValueError(f"状态反应[{index }].消耗层数必须是非负整数")
-        generated = reaction.get("生成状态")
-        if generated is not None:
-            status = _require_mapping(generated, f"状态反应[{index }].生成状态")
-            if not str(status.get("名称") or "").strip():
-                raise ValueError(f"状态反应[{index }].生成状态必须有名称")
-            validator.validate_node(
-                {
-                    "能力": "添加状态",
-                    "目标": {"能力": "选择目标", "范围": "自身"},
-                    "状态": dict(status),
-                },
-                f"状态反应[{index }].生成状态",
-            )
-        effects = reaction.get("效果", [])
-        if not isinstance(effects, list):
-            raise TypeError(f"状态反应[{index }].效果必须是数组")
-        for effect_index, effect in enumerate(effects):
-            validator.validate_node(effect, f"状态反应[{index }].效果[{effect_index }]")
 
 
 def _positive_number(value: Any, path: str, *, allow_zero: bool = False) -> float:

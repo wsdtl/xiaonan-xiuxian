@@ -3218,71 +3218,8 @@ class AbilityRuntime(ChainRuntime):
                     != (applied_status.stacks, applied_status.remaining_turns)
                 ),
             )
-            self._resolve_status_reactions(
-                context, source, destination, fields["name"], multiplier
-            )
             changed = True
         return changed
-
-    def _resolve_status_reactions(
-        self,
-        context: BattleContext,
-        source: Fighter,
-        target: Fighter,
-        added_name: str,
-        multiplier: float,
-    ) -> None:
-        for reaction in self.catalog.status_reactions:
-            required = [str(value) for value in reaction.get("需要状态") or ()]
-            if added_name not in required:
-                continue
-            matched = []
-            for name in required:
-                status = next(
-                    (value for value in target.statuses if value.name == name), None
-                )
-                if status is None:
-                    break
-                matched.append(status)
-            else:
-                consume = max(0, int(reaction.get("消耗层数", 1)))
-                if any(status.stacks < consume for status in matched):
-                    continue
-                for status in matched:
-                    status.stacks -= consume
-                    if status.stacks <= 0 and status in target.statuses:
-                        target.statuses.remove(status)
-                        self._sync_derived_attack(target)
-                        self._mark_listeners_dirty_for_status(context, status)
-                generated = reaction.get("生成状态")
-                if isinstance(generated, Mapping):
-                    value = copy.deepcopy(dict(generated))
-                    value["来源"] = source.id
-                    value["来源名称"] = source.name
-                    value["来源能力"] = context.current_ability
-                    value["构筑实例"] = self._build_instance(context, value)
-                    generated_status = StatusState.from_dict(value)
-                    target.statuses.append(generated_status)
-                    self._sync_derived_attack(target)
-                    self._mark_listeners_dirty_for_status(context, generated_status)
-                self._run_effects(
-                    context, source, target, reaction.get("效果") or (), multiplier
-                )
-                self._dispatch_event(
-                    context,
-                    kind="状态反应后",
-                    source=source,
-                    target=target,
-                    values={
-                        "反应": str(reaction.get("名称") or "状态反应"),
-                        "消耗状态": required,
-                        "生成状态": (
-                            str((generated or {}).get("名称") or "")
-                            if isinstance(generated, Mapping)
-                            else ""
-                        ),
-                    },
-                )
 
     def _matching_statuses(
         self, context: BattleContext, fighter: Fighter, selector: Mapping[str, Any]

@@ -186,7 +186,6 @@ class CombatCatalog:
     damage_rules: Mapping[str, Any]
     action_rules: Mapping[str, Any]
     timing: Mapping[str, Any]
-    status_reactions: tuple[Mapping[str, Any], ...]
     environments: Mapping[str, Mapping[str, Any]]
     environment_rules: Mapping[str, Any]
     five_elements: Mapping[str, Any]
@@ -216,7 +215,6 @@ class CombatCatalog:
             damage_rules=dict(source.get("伤害规则") or {}),
             action_rules=dict(source.get("行动规则") or {}),
             timing=dict(source.get("时序") or {}),
-            status_reactions=tuple(copy.deepcopy(source.get("状态反应") or ())),
             environments=dict(source.get("战场环境") or {}),
             environment_rules=dict(source.get("环境规则") or {}),
             five_elements=dict(source.get("五行") or {}),
