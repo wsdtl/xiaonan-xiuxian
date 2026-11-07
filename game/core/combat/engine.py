@@ -3612,7 +3612,8 @@ class BattleEngine(AbilityRuntime):
                 * float(fighter.value("受疗加成", 100.0))
                 / 100.0,
             )
-            amount = maximum * medicine.recovery_percent / 100.0 * treatment
+            # 治疗加成与受疗加成由恢复原子按资源定义统一结算，这里只给基础量，避免二次乘算。
+            amount = maximum * medicine.recovery_percent / 100.0
             fighter.inventory[item_id] -= 1
             fighter.consumed_items[item_id] = fighter.consumed_items.get(item_id, 0) + 1
             context.begin_result_batch(

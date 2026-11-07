@@ -96,6 +96,67 @@ def test_auto_medicine_consumes_inventory(services) -> None:
     assert any(event.kind == "使用丹药后" for event in result.events)
 
 
+def test_soul_medicine_heals_soul(services) -> None:
+    actor = _combatant()
+    actor = CombatantSpec(
+        id=actor.id,
+        name=actor.name,
+        attributes=actor.attributes,
+        health=900,
+        spirit=900,
+        soul=100,
+        auto_medicine=True,
+        medicine_threshold=0.5,
+        inventory={"soul-heal": 1},
+    )
+    result = asyncio.run(
+        services.core.combat.execute(
+            CombatRequest(
+                (actor,),
+                (_target(),),
+                seed=11,
+                action_limit=1,
+                medicine_definitions=(
+                    CombatMedicineSpec(
+                        "soul-heal", "100005", "黄品", "神魂", 10, 1
+                    ),
+                ),
+                medicine_selection_strategy="缺口优先",
+            )
+        )
+    )
+    assert result.left.soul > 100
+    assert any(
+        event.kind == "使用丹药后" and event.values.get("资源") == "神魂"
+        for event in result.events
+    )
+
+
+def test_treatment_modifiers_scale_recovery(services) -> None:
+    def recovered(treatment: float) -> float:
+        actor = _combatant()
+        attributes = dict(actor.attributes)
+        attributes.update({"治疗加成": treatment, "受疗加成": 100})
+        actor = CombatantSpec(
+            id=actor.id,
+            name=actor.name,
+            attributes=attributes,
+            health=100,
+            spirit=100,
+            soul=100,
+            auto_medicine=True,
+            medicine_threshold=0.5,
+            inventory={"heal": 1},
+        )
+        result = asyncio.run(services.core.combat.execute(_request(actor)))
+        event = next(
+            event for event in result.events if event.kind == "使用丹药后"
+        )
+        return float(event.values["实际数值"])
+
+    assert recovered(200) == recovered(100) * 2
+
+
 def test_forbidden_healing_skips_medicine(services) -> None:
     actor = _combatant(
         statuses=(
