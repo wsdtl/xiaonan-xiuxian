@@ -2088,12 +2088,14 @@ class BattleEngine(AbilityRuntime):
         formation_damage: dict[int, float],
         fighter_damage: dict[str, float],
     ) -> tuple[
-        list[RuntimeFormation], dict[int, float], dict[str, tuple[float, float]]
+        list[RuntimeFormation],
+        dict[int, float],
+        dict[str, tuple[float, float, float, float]],
     ]:
-        """先扣阵基承载力（归零即崩解），再扣修士血气并处理因此阵亡的挂钩。
+        """先扣阵基承载力，再同时扣修士气血与神魂；阵基归零即崩解。
 
-        返回（崩解清单、阵基实收、各修士血气前后）：播报阶段要用实收值，
-        不能用名义冲击值。
+        返回（崩解清单、阵基实收、各修士四值）：四值是
+        气血前/气血后/神魂前/神魂后。阵法冲击是链外触发，结果仍进结果窗口。
         """
 
         context.begin_result_batch(f"阵法冲击:{context.action_number}")
@@ -2112,16 +2114,20 @@ class BattleEngine(AbilityRuntime):
             if formation.remaining_capacity <= 0 and not formation.collapsed:
                 formation.collapsed = True
                 collapsed.append(formation)
-        fighter_health_changes: dict[str, tuple[float, float]] = {}
+        fighter_health_changes: dict[str, tuple[float, float, float, float]] = {}
         for fighter in context.fighters:
             damage = fighter_damage.get(fighter.id, 0.0)
             if damage > 0 and fighter.alive:
                 health_before = fighter.health
+                soul_before = fighter.soul
                 was_alive = fighter.alive
                 fighter.health = max(0.0, fighter.health - damage)
+                fighter.soul = max(0.0, fighter.soul - damage)
                 fighter_health_changes[fighter.id] = (
                     health_before,
                     fighter.health,
+                    soul_before,
+                    fighter.soul,
                 )
                 impact_source = context.left if fighter.side == 1 else context.right
                 context.record_atom_result(
@@ -2133,6 +2139,10 @@ class BattleEngine(AbilityRuntime):
                         "事件类型": ("受到伤害后",),
                         "结果": {
                             "实际伤害": damage,
+                            "气血前": health_before,
+                            "气血后": fighter.health,
+                            "神魂前": soul_before,
+                            "神魂后": fighter.soul,
                             "事件来源": impact_source.id,
                             "承受者": fighter.id,
                             "行动者": impact_source.id,
@@ -2142,7 +2152,14 @@ class BattleEngine(AbilityRuntime):
                 if was_alive and not fighter.alive:
                     fighter.spirit = 0
                     source = context.left if fighter.side == 1 else context.right
-                    values = {"实际数值": damage, "伤害形式": "阵法冲击"}
+                    values = {
+                        "实际数值": damage,
+                        "伤害形式": "阵法冲击",
+                        "气血前": health_before,
+                        "气血后": fighter.health,
+                        "神魂前": soul_before,
+                        "神魂后": fighter.soul,
+                    }
                     self._dispatch_event(
                         context,
                         kind="死亡后",
@@ -2173,7 +2190,7 @@ class BattleEngine(AbilityRuntime):
         active: list[RuntimeFormation],
         impact_events: list[tuple[Fighter, Fighter, float, Mapping[str, Any]]],
         formation_absorbed: dict[int, float],
-        fighter_health_changes: dict[str, tuple[float, float]],
+        fighter_health_changes: dict[str, tuple[float, float, float, float]],
     ) -> None:
         """播报每次冲击：数值取**实际**发生的那一份（阵基实收或血气差）。"""
 
@@ -2198,14 +2215,24 @@ class BattleEngine(AbilityRuntime):
                     else impact
                 )
             else:
-                health_before, health_after = fighter_health_changes.get(
-                    target.id, (target.health, target.health)
+                health_before, health_after, soul_before, soul_after = (
+                    fighter_health_changes.get(
+                        target.id,
+                        (
+                            target.health,
+                            target.health,
+                            target.soul,
+                            target.soul,
+                        ),
+                    )
                 )
                 event_values.update(
                     {
                         "实际数值": health_before - health_after,
                         "伤害前血气": health_before,
                         "伤害后血气": health_after,
+                        "伤害前神魂": soul_before,
+                        "伤害后神魂": soul_after,
                     }
                 )
             context.event(
