@@ -178,10 +178,10 @@ class ResponseChain:
         if len(self._links) >= self._max_links:
             self._sealed = True
             return False
-        if not entry.can_be_responded:
-            # 不可响应条目仍可作为链节存在，但不能再被后续联锁；
-            # 是否入链由调用方决定；这里只处理封链字段。
-            pass
+        if self._links and not self._links[-1].entry.can_be_responded:
+            # 链尾声明不可被响应：后续链节不能接上来，链尾封死。
+            self._sealed = True
+            return False
         parent = self._links[-1].number if self._links else 0
         self._links.append(
             ChainLink(

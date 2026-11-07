@@ -89,6 +89,17 @@ def test_link_cap_seals() -> None:
     assert order[-1] == "链0"
 
 
+def test_non_responseable_tail_stops_later_links() -> None:
+    order: list[str] = []
+    chain = ResponseChain(random.Random(6))
+    closed = _entry("不可响应", order)
+    closed.can_be_responded = False
+    assert chain.activate(closed)
+    assert chain.activate(_entry("后继", order)) is False
+    chain.resolve()
+    assert order == ["不可响应"]
+
+
 def test_seal_entry_stops_later_links() -> None:
     order: list[str] = []
     chain = ResponseChain(random.Random(5))
