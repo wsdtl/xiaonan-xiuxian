@@ -152,6 +152,8 @@ class CombatantSpec:
     bloodline_disabled: bool = False
     #: **等级成长那一份**（属性 → 增量）：从 1 级到当前级累计的等级成长。它要被「放大成长的百分比」乘。
     growth_base: Mapping[str, float] = field(default_factory=dict)
+    #: 等级成长上的基础属性百分比（分数，0.1 = 10%）。
+    growth_percentages: Mapping[str, float] = field(default_factory=dict)
     #: **放大成长的百分比之和**（觉醒倍数 + 兵势百分比）。等级成长那一份乘它；1.0 表示不放大。
     growth_amplifier: float = 1.0
 

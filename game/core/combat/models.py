@@ -945,6 +945,7 @@ class RuntimeCombatantSnapshot:
     bloodline_disabled: bool = False
     #: 等级成长那一份（属性 → 增量），与放大它的百分比之和。
     growth_base: Mapping[str, float] = dataclasses.field(default_factory=dict)
+    growth_percentages: Mapping[str, float] = dataclasses.field(default_factory=dict)
     growth_amplifier: float = 1.0
 
     tags: tuple[str, ...] = ()

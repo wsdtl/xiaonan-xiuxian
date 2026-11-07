@@ -98,19 +98,11 @@ from .contracts import (
 
 
 def _apply_growth_percentages(
-    attributes: dict[str, object],
     raw_growth: Mapping[str, float],
-    percentages: Mapping[str, float],
 ) -> dict[str, float]:
-    """血气/神魂/精神/攻击/防御五项等级成长：各属性自己的百分比只乘自己的成长。"""
+    """等级成长只保留原始值；百分比在战斗快照里统一加总后乘一次。"""
 
-    growth_base: dict[str, float] = {}
-    for key, raw in raw_growth.items():
-        percentage = float(percentages.get(key, 0.0))
-        growth_base[key] = float(raw) * (1.0 + percentage)
-        if percentage:
-            attributes[key] = float(attributes.get(key, 0.0)) + float(raw) * percentage
-    return growth_base
+    return {str(key): float(raw) for key, raw in raw_growth.items()}
 
 
 def _apply_speed_percentage(
@@ -752,9 +744,7 @@ class CharacterService:
                 ).items()
             }
         )
-        growth_base = _apply_growth_percentages(
-            attributes, raw_growth, growth_percentages
-        )
+        growth_base = _apply_growth_percentages(raw_growth)
         return CombatantSpec(
             id=f"player:{profile .game_user_id }",
             name=profile.name,
@@ -778,6 +768,7 @@ class CharacterService:
             prepared_statuses=bingshi_statuses,
             # 等级成长已按各属性自己的百分比放大；这里只留血脉觉醒这一层全局倍数。
             growth_base=growth_base,
+            growth_percentages=growth_percentages,
             growth_amplifier=1.0,
         )
 

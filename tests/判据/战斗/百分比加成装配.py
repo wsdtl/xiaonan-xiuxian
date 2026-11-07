@@ -39,6 +39,7 @@ def _snapshot(abilities):
         soul=500,
         attack_ratio=1.0,
         growth_base={"力量": 10},
+        growth_percentages={"力量": 0.1},
         techniques=({"出生序号": 0, "能力": abilities},),
     )
 
@@ -53,6 +54,6 @@ def test_base_percentage_uses_growth_and_non_base_adds_directly(services) -> Non
             ]
         )
     )
-    assert fighter.attributes["力量"] == 11
-    assert fighter.attributes["攻击"] == 11
+    assert fighter.attributes["力量"] == 12
+    assert fighter.attributes["攻击"] == 12
     assert fighter.attributes["暴击率"] == 5

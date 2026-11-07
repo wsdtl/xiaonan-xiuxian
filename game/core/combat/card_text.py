@@ -740,7 +740,7 @@ class CardText:
         return lines
 
     def _statics(self, nodes: Sequence[Mapping]) -> list[str]:
-        lines = ["常驻："]
+        lines: list[str] = []
         for node in nodes:
             attributes = node.get("属性")
             if not isinstance(attributes, Mapping):

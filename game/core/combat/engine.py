@@ -2337,6 +2337,7 @@ class BattleEngine(AbilityRuntime):
         self._apply_percentage_bonuses(
             attributes,
             snapshot.growth_base,
+            snapshot.growth_percentages,
             self._collect_percentage_bonuses(snapshot.techniques),
         )
         derivation_base = dict(attributes)
@@ -2464,6 +2465,7 @@ class BattleEngine(AbilityRuntime):
     def _apply_percentage_bonuses(
         attributes: dict[str, float],
         growth_base: Mapping[str, float],
+        base_percentages: Mapping[str, float],
         bonuses: tuple[tuple[str, float], ...],
     ) -> None:
         for name, percent in bonuses:
@@ -2472,9 +2474,12 @@ class BattleEngine(AbilityRuntime):
             if name in {"攻击", "神识"}:
                 raise ValueError("攻击/神识是派生属性，不能写百分比加成")
             if name in {"力量", "气血上限", "血气上限", "神魂上限", "精神上限", "防御"}:
+                total_percent = float(base_percentages.get(name, 0.0)) + (
+                    percent / 100.0
+                )
                 attributes[name] = float(attributes.get(name, 0.0)) + float(
                     growth_base.get(name, 0.0)
-                ) * (percent / 100.0)
+                ) * total_percent
             elif name == "速度":
                 attributes[name] = float(attributes.get(name, 100.0)) * (
                     1.0 + percent / 100.0

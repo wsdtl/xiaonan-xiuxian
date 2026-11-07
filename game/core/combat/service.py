@@ -376,6 +376,7 @@ class CombatService:
             dna=value.dna,
             bloodline_disabled=bool(value.bloodline_disabled),
             growth_base=dict(value.growth_base),
+            growth_percentages=dict(value.growth_percentages),
             growth_amplifier=float(value.growth_amplifier),
             five_elements=copy.deepcopy(dict(value.five_elements)),
         )
