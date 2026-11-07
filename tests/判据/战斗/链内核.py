@@ -90,6 +90,14 @@ def test_seal_entry_stops_later_links() -> None:
     assert order == ["极应式", "主动"]
 
 
+def test_link_parent_is_previous_tail() -> None:
+    chain = ResponseChain(random.Random(1))
+    assert chain.activate(_entry("甲", 2))
+    assert chain.activate(_entry("乙", 3))
+    assert [link.parent for link in chain.links] == [0, 1]
+    assert chain.tail is chain.links[-1]
+
+
 def test_cancel_owner_only_cancels_pending() -> None:
     order: list[str] = []
     chain = ResponseChain(random.Random(13))
