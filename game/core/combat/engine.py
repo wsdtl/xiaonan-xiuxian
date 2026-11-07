@@ -2334,6 +2334,11 @@ class BattleEngine(AbilityRuntime):
             list(snapshot.techniques), attributes
         )
         attributes = self._normalize_attributes(attributes)
+        self._apply_percentage_bonuses(
+            attributes,
+            snapshot.growth_base,
+            self._collect_percentage_bonuses(snapshot.techniques),
+        )
         derivation_base = dict(attributes)
         derivation_rules = (
             *_core_rules(snapshot.attack_ratio, snapshot.soul_ratio),
@@ -2426,6 +2431,44 @@ class BattleEngine(AbilityRuntime):
                     FixedDamageRule(condition, float(raw.get("倍率", 1.0)))
                 )
         return tuple(rules)
+
+    @staticmethod
+    def _collect_percentage_bonuses(
+        techniques: tuple[Mapping[str, Any], ...],
+    ) -> tuple[tuple[str, float], ...]:
+        rows: list[tuple[str, float]] = []
+        for instance in techniques:
+            for raw in instance.get("能力") or ():
+                if isinstance(raw, Mapping) and raw.get("能力") == "百分比加成":
+                    rows.append(
+                        (
+                            str(raw.get("属性") or ""),
+                            float(raw.get("百分比", 0.0) or 0.0),
+                        )
+                    )
+        return tuple(rows)
+
+    @staticmethod
+    def _apply_percentage_bonuses(
+        attributes: dict[str, float],
+        growth_base: Mapping[str, float],
+        bonuses: tuple[tuple[str, float], ...],
+    ) -> None:
+        for name, percent in bonuses:
+            if not name or not percent:
+                continue
+            if name in {"攻击", "神识"}:
+                raise ValueError("攻击/神识是派生属性，不能写百分比加成")
+            if name in {"力量", "气血上限", "血气上限", "神魂上限", "精神上限", "防御"}:
+                attributes[name] = float(attributes.get(name, 0.0)) + float(
+                    growth_base.get(name, 0.0)
+                ) * (percent / 100.0)
+            elif name == "速度":
+                attributes[name] = float(attributes.get(name, 100.0)) * (
+                    1.0 + percent / 100.0
+                )
+            else:
+                attributes[name] = float(attributes.get(name, 0.0)) + percent
 
     @staticmethod
     def _has_fixed_break(techniques: tuple[Mapping[str, Any], ...]) -> bool:
@@ -2638,7 +2681,7 @@ class BattleEngine(AbilityRuntime):
                 # 改交 `raw` 后 `raw`（来自构筑的 `能力` 列表）在一场里身份不变 ⇒ 只剩首见那几次未命中。
                 # 后面 `handler(...)` 拿到的仍是那个副本 `node`，可变、可写，语义未动。
                 executor = self.catalog.parse_node(raw).executor
-                if executor in {"固定增伤", "固定破盾", "固定目标优先"}:
+                if executor in {"固定增伤", "固定破盾", "固定目标优先", "百分比加成"}:
                     continue
                 if executor in {"属性溢出转化", "属性转化"}:
                     source = str(node.get("来源属性") or "")

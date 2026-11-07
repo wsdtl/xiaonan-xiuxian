@@ -27,7 +27,7 @@ TRUE_ATOMS = {
 
 def test_atom_response_flags() -> None:
     rows = json.loads((ROOT / "data/战斗/定义/原子能力.json").read_text(encoding="utf-8"))
-    assert len(rows) == 66
+    assert len(rows) == 67
     opened = set()
     for name, value in rows.items():
         response = value.get("响应")
