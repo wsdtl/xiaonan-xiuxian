@@ -78,3 +78,57 @@ def test_combat_fighter_applies_awakened_percentage(services) -> None:
     fighter = services.core.combat._require_engine()._build_fighter(snapshot)
     assert fighter.bloodline_awaken_percentages == percentages
     assert fighter.attributes[key] >= base.get(key, 0) + percentages[key] * 2.5
+
+def _nonawake_dna(services) -> str:
+    for _ in range(10000):
+        dna = services.core.bloodline.random_dna("男")
+        all_pct = services.core.bloodline.bloodline_percentages(dna)
+        awake_pct = services.core.bloodline.bloodline_percentages(
+            dna, awakenable=True
+        )
+        if all_pct and not awake_pct:
+            return dna
+    raise AssertionError("找不到只有非觉醒血脉百分比的 DNA")
+
+
+def test_nonawake_percentage_is_not_scaled(services) -> None:
+    from game.core.combat.models import RuntimeCombatantSnapshot
+
+    dna = _nonawake_dna(services)
+    percentages = services.core.bloodline.bloodline_percentages(dna)
+    key = next(iter(percentages))
+    base = {"气血上限": 100, "神魂上限": 100, "精神上限": 100, key: 100}
+    snapshot = RuntimeCombatantSnapshot(
+        id="bloodline-static",
+        name="非觉醒测试",
+        attributes=base,
+        health=100,
+        spirit=100,
+        soul=4,
+        dna=dna,
+        attack_ratio=1.0,
+    )
+    fighter = services.core.combat._require_engine()._build_fighter(snapshot)
+    assert fighter.attributes[key] == 100 + percentages[key]
+    assert float(services.core.bloodline.awaken(dna, 100, 4)) == 1.0
+
+def test_fixed_bloodline_value_is_not_scaled(services) -> None:
+    from game.core.combat.models import RuntimeCombatantSnapshot
+
+    dna = _awake_dna(services)
+    fixed = services.core.bloodline.bloodline_fixed(dna)
+    percentages = services.core.bloodline.bloodline_percentages(dna)
+    key = next(key for key in fixed if key not in percentages)
+    base = {"气血上限": 100, "神魂上限": 100, "精神上限": 100, key: 100}
+    snapshot = RuntimeCombatantSnapshot(
+        id="bloodline-fixed",
+        name="固定值测试",
+        attributes=base,
+        health=100,
+        spirit=100,
+        soul=4,
+        dna=dna,
+        attack_ratio=1.0,
+    )
+    fighter = services.core.combat._require_engine()._build_fighter(snapshot)
+    assert fighter.attributes[key] == 100 + fixed[key]
