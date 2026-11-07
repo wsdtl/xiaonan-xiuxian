@@ -1,8 +1,8 @@
 """判据 战斗-125｜联锁链内核
 
 域：战斗
-规则来源：链只入链不立即结算；先发后置；响应ID小号先；同ID随机；99节封链；控制取消未结算链节。
-判什么：链内核的入链、结算、封链、取消、同ID随机可复现。
+规则来源：链只入链不立即结算；先发后置；响应ID小号先；同ID随机；99节封链；链尾绑定。
+判什么：链内核的入链、结算、封链、链尾、同ID随机可复现。
 不判什么：不判具体卡牌、伤害和战斗上下文。
 覆盖：game/core/combat/response_chain.py。
 反例：activate 时立刻 resolve，或结算顺序变成先发先置。
@@ -96,17 +96,6 @@ def test_link_parent_is_previous_tail() -> None:
     assert chain.activate(_entry("乙", 3))
     assert [link.parent for link in chain.links] == [0, 1]
     assert chain.tail is chain.links[-1]
-
-
-def test_cancel_owner_only_cancels_pending() -> None:
-    order: list[str] = []
-    chain = ResponseChain(random.Random(13))
-    chain.activate(_entry("甲1", order, owner="甲"))
-    chain.activate(_entry("乙1", order, owner="乙"))
-    chain.activate(_entry("甲2", order, owner="甲"))
-    assert chain.cancel_owner("甲") == 2
-    chain.resolve()
-    assert order == ["乙1"]
 
 
 def test_merged_result_requires_event_key() -> None:

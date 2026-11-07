@@ -172,16 +172,6 @@ class ResponseChain:
             self._sealed = True
         return True
 
-    def cancel_owner(self, owner_id: str) -> int:
-        """控制/离场：取消该 owner 尚未结算的链节。"""
-
-        count = 0
-        for link in self._links:
-            if not link.cancelled and link.entry.owner_id == owner_id:
-                link.cancelled = True
-                count += 1
-        return count
-
     def resolve(
         self, before_link: Callable[[ChainLink], None] | None = None
     ) -> tuple[ChainLink, ...]:
