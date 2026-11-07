@@ -52,8 +52,19 @@ def test_environment_contract_and_stage_progress(services) -> None:
                 assert node["能力"] == "监听事件", path
                 assert "响应ID" not in node, path
                 assert "响应方式" not in node, path
-            assert "修改事件数值" not in json.dumps(stage, ensure_ascii=False)
-            assert "修改技能冷却" not in json.dumps(stage, ensure_ascii=False)
+            text = json.dumps(stage, ensure_ascii=False)
+            for forbidden in (
+                "修改事件数值",
+                "修改事件目标",
+                "修改事件标签",
+                "修改技能冷却",
+                "固定属性加成",
+                "主动技能",
+                "应对",
+                "应式",
+            ):
+                assert forbidden not in text, (path, forbidden)
+            assert "响应ID" not in text and "响应方式" not in text, path
     assert stage_counts.count(1) == 1
     assert all(count in {3, 4, 5} for count in stage_counts if count != 1)
     assert stage_counts.count(3) == 12
