@@ -31,7 +31,11 @@ def test_formation_identity_is_materials_only(services) -> None:
         for core in data["阵核"]:
             assert core in minerals, (path, core)
             cores.append(core)
-        assert "为核" in data["说明"].split("\n\n")[0], path
+        description = data["说明"]
+        assert "为核" in description, path
+        assert "\n\n" not in description, path
+        assert "道德经" not in description, path
+        assert "检测" not in description, path
     assert len(cores) == 108
     assert len(set(cores)) == 108
 
