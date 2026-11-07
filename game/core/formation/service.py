@@ -227,10 +227,6 @@ class FormationService:
                 formation_id: FormationDefinition(
                     formation_id,
                     strict_text(raw.get("名称"), f"阵法 {formation_id }.名称"),
-                    _require_texts(
-                        raw.get("宏观监测"), f"阵法 {formation_id }.宏观监测"
-                    ),
-                    strict_text(raw.get("阵法核心"), f"阵法 {formation_id }.阵法核心"),
                 )
                 for formation_id, raw in raw_formations.items()
             }

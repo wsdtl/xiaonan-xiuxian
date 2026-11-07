@@ -69,8 +69,6 @@ class FormationStatus:
 class FormationDefinition:
     formation_id: str
     name: str
-    monitors: tuple[str, ...]
-    core: str
 
 
 @dataclass(frozen=True)

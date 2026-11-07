@@ -161,12 +161,6 @@ def inspection(
                 if not preview.quantity
                 else f"持有：{preview .quantity } 个"
             )
-            monitor = detail.fields.get("宏观监测")
-            if isinstance(monitor, Sequence) and not isinstance(monitor, (str, bytes)):
-                reply.line("监测：" + "、".join(map(str, monitor)))
-            core = detail.fields.get("阵法核心")
-            if core:
-                reply.line(f"核心：{core }")
             for line in preview.extra_lines:
                 reply.line(_normalize_brackets(line))
     else:

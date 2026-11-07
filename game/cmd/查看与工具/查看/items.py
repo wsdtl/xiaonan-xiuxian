@@ -268,13 +268,9 @@ def _base_item_lines(
 def _formation_lines(
     source: SectionInput,
 ) -> tuple[str, ...]:
-    """阵法：监测项、核心与可炼品级。"""
+    """阵法：可炼品级。"""
 
     lines = []
-    if "宏观监测" in source.fields:
-        lines.append("监测：" + "、".join(map(str, source.fields["宏观监测"])))
-    if "阵法核心" in source.fields:
-        lines.append(f"核心：{source .fields ['阵法核心']}")
     grades = source.fields.get("品级")
     if isinstance(grades, Sequence) and not isinstance(grades, (str, bytes)):
         names = [

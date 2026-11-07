@@ -27,6 +27,7 @@ def test_formation_identity_is_materials_only(services) -> None:
     for path in paths:
         data = json.loads(path.read_text(encoding="utf-8"))
         assert "地形" not in data, path
+        assert not {"宏观监测", "阵法核心"} & set(data), path
         assert len(data["阵核"]) == 2, path
         for core in data["阵核"]:
             assert core in minerals, (path, core)
