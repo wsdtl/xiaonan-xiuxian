@@ -1790,8 +1790,16 @@ class AbilityRuntime(ChainRuntime):
             ):
                 context.suppress_pre_chain_kind = ""
                 response_pairs = []
-                internal_pairs = []
-                reaction_pairs = []
+                reaction_pairs = [
+                    pair
+                    for pair in pairs
+                    if len(pair[1]) >= 21 and str(pair[1][20]) == "应对"
+                ]
+                internal_pairs = [
+                    pair
+                    for pair in pairs
+                    if len(pair[1]) >= 20 and str(pair[1][19]) not in {"功法", "真意"}
+                ]
             else:
                 reaction_pairs = [
                     pair
