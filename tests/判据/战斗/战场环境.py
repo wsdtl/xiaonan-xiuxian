@@ -53,8 +53,16 @@ def test_environment_contract_and_stage_progress(services) -> None:
                 assert "响应ID" not in node, path
                 assert "响应方式" not in node, path
             assert "修改事件数值" not in json.dumps(stage, ensure_ascii=False)
-    assert stage_counts.count(4) == 54
     assert stage_counts.count(1) == 1
+    assert all(count in {3, 4, 5} for count in stage_counts if count != 1)
+    assert stage_counts.count(3) == 12
+    assert stage_counts.count(4) == 24
+    assert stage_counts.count(5) == 18
+    signatures = {
+        json.dumps(json.loads(path.read_text(encoding="utf-8"))["阶段"], ensure_ascii=False, sort_keys=True)
+        for path in paths
+    }
+    assert len(signatures) == 55
     boundary = json.loads(
         (ROOT / "data/战斗/规则/战斗能力边界.json").read_text(encoding="utf-8")
     )["来源"]["战场环境"]
