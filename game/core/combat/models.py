@@ -1101,6 +1101,8 @@ class BattleContext(RuntimeExtensions):
     current_chain_window: str = ""
     #: 最近一次链节不可结算的具体原因；供战报解释。
     skip_reason: str = ""
+    #: 未进入响应链的候选诊断；有上限，避免刷爆战报。
+    trigger_misses: list = dataclasses.field(default_factory=list)
     response_chain_source_counts: dict[tuple[tuple[str, ...], str], int] = (
         dataclasses.field(default_factory=dict)
     )

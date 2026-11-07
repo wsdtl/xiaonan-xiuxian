@@ -330,6 +330,7 @@ class BattleEngine(AbilityRuntime):
             actions=context.action_number,
             events=tuple(context.events),
             total_event_count=context.event_count,
+            diagnostics=tuple(context.trigger_misses),
             trigger_activations=sum(context.battle_trigger_counts.values()),
             left_team=left_results,
             right_team=right_results,
@@ -1018,11 +1019,13 @@ class BattleEngine(AbilityRuntime):
             per_action = raw[9]
             per_battle = raw[10]
             if per_action and context.trigger_counts.get(activation, 0) >= per_action:
+                self._note_trigger_miss(context, node, activation, "每回合次数已满")
                 continue
             if (
                 per_battle
                 and context.battle_trigger_counts.get(activation, 0) >= per_battle
             ):
+                self._note_trigger_miss(context, node, activation, "每场次数已满")
                 continue
             context.trigger_counts[activation] = (
                 context.trigger_counts.get(activation, 0) + 1
@@ -1104,6 +1107,23 @@ class BattleEngine(AbilityRuntime):
             root = RootChain(chain.root_id)
             context.root_chains[chain.root_id] = root
         root.add_window(chain)
+
+    @staticmethod
+    def _note_trigger_miss(
+        context: BattleContext,
+        node: Mapping[str, Any],
+        activation: str,
+        reason: str,
+    ) -> None:
+        if len(context.trigger_misses) >= 64:
+            return
+        context.trigger_misses.append(
+            {
+                "响应条目": activation,
+                "名称": str(node.get("名称") or ""),
+                "原因": reason,
+            }
+        )
 
     @staticmethod
     def _record_response_skip(context: BattleContext, link: object) -> None:
@@ -1249,11 +1269,13 @@ class BattleEngine(AbilityRuntime):
             ):
                 continue
             owner = raw[1]
+            activation = raw[13]
             if not owner.alive:
+                self._note_trigger_miss(context, node, activation, "持有者已死亡")
                 continue
             if not self._listener_relation_matches(owner, node, parties):
+                self._note_trigger_miss(context, node, activation, "关系不匹配")
                 continue
-            activation = raw[13]
             if activation in seen:
                 continue
             conditions = raw[8]
@@ -1266,12 +1288,14 @@ class BattleEngine(AbilityRuntime):
                 frame.facts,
                 tuple(frame.tags),
             ):
+                self._note_trigger_miss(context, node, activation, "条件不满足")
                 continue
             chain_limit = int(raw[15] if len(raw) > 15 else 1)
             if (
                 chain_limit
                 and context.response_chain_counts.get(activation, 0) >= chain_limit
             ):
+                self._note_trigger_miss(context, node, activation, "同一连锁次数已满")
                 continue
             source_limit = int(raw[17] if len(raw) > 17 else 0)
             source_key = (activation, frame.source.id)
@@ -1280,20 +1304,24 @@ class BattleEngine(AbilityRuntime):
                 and context.response_chain_source_counts.get(source_key, 0)
                 >= source_limit
             ):
+                self._note_trigger_miss(context, node, activation, "同源连链次数已满")
                 continue
             per_action = raw[9]
             per_battle = raw[10]
             if per_action and context.trigger_counts.get(activation, 0) >= per_action:
+                self._note_trigger_miss(context, node, activation, "每回合次数已满")
                 continue
             if (
                 per_battle
                 and context.battle_trigger_counts.get(activation, 0) >= per_battle
             ):
+                self._note_trigger_miss(context, node, activation, "每场次数已满")
                 continue
             response_id = int(response_id)
             if not 1 <= response_id <= 99999:
                 continue
             if not context.consume_response_budget():
+                self._note_trigger_miss(context, node, activation, "响应预算已满")
                 continue
             seen.add(activation)
             context.response_chain_counts[activation] = (
@@ -3440,6 +3468,7 @@ class BattleEngine(AbilityRuntime):
             if not candidates:
                 continue
             if not context.consume_response_budget():
+                self._note_trigger_miss(context, node, activation, "响应预算已满")
                 continue
             if context.medicine_selection_strategy != "缺口优先":
                 raise ValueError("战斗不支持该恢复丹选药策略")

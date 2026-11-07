@@ -117,6 +117,8 @@ def build_battle_report(
         "participants": participant_reports,
         "events": event_reports,
     }
+    if outcome.diagnostics:
+        report["diagnostics"] = [dict(value) for value in outcome.diagnostics]
     if outcome.field is not None:
         report["field"] = _field_report(outcome.field, outcome.events)
     if outcome.formations:

@@ -343,6 +343,7 @@ class CombatResult:
     field: CombatFieldResult | None = None
     formations: tuple[CombatFormationResult, ...] = ()
     total_event_count: int = 0
+    diagnostics: tuple[Mapping[str, Any], ...] = ()
 
     @property
     def left_results(self) -> tuple[CombatantResult, ...]:
