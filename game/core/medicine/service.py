@@ -252,7 +252,11 @@ class MedicineService:
             raise MedicineError("该丹药不是战丹")
         effect = require_mapping(raw.get("使用效果"), "战丹.使用效果")
         listeners = tuple(
-            dict(materialize(node))
+            {
+                key: value
+                for key, value in dict(materialize(node)).items()
+                if key not in {"响应ID", "响应方式"}
+            }
             for node in _mappings(effect.get("监听", ()), "战丹.监听")
         )
         prepared = require_mapping(effect.get("战前状态"), "战丹.战前状态")
