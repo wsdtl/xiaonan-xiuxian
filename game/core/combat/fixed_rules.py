@@ -16,6 +16,7 @@ class TargetCondition:
     gender: str = ""
     has_shield: bool | None = None
     status: str = ""
+    status_category: str = ""
     health_ratio_at_most: float | None = None
     health_ratio_at_least: float | None = None
     level_above_source: bool = False
@@ -31,6 +32,12 @@ class TargetCondition:
         if self.status:
             names = {str(getattr(status, "name", "")) for status in target.statuses}
             if self.status not in names:
+                return False
+        if self.status_category:
+            categories = {
+                str(getattr(status, "category", "")) for status in target.statuses
+            }
+            if self.status_category not in categories:
                 return False
         health = float(getattr(target, "health", 0.0))
         maximum = max(1.0, float(getattr(target, "attributes", {}).get("血气上限", 1.0)))
