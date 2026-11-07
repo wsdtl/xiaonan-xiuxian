@@ -983,13 +983,6 @@ class PreparedCombatField:
 
 
 @dataclass(frozen=True)
-class PreparedFormationStage:
-    threshold_multiplier: float
-    cycle_multiplier: float
-    impact_multiplier: float
-
-
-@dataclass(frozen=True)
 class PreparedFormation:
     formation_id: str
     name: str
@@ -1000,7 +993,6 @@ class PreparedFormation:
     impact: float
     nodes: int
     transmission: float
-    stages: tuple[PreparedFormationStage, ...]
     detection: FormationDetection | None = None
     owner_group: str = ""
     #: 战场内唯一的阵法实例编号；模板编号仍是 formation_id。

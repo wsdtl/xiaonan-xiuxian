@@ -21,7 +21,6 @@ from .contracts import (
     FormationRequirement,
     FormationResult,
     FormationSnapshot,
-    FormationStageProfile,
     FormationStatus,
     FormationUnavailableError,
 )
@@ -49,7 +48,6 @@ __all__ = [
     "FormationResult",
     "FormationService",
     "FormationSnapshot",
-    "FormationStageProfile",
     "FormationStatus",
     "FormationUnavailableError",
 ]

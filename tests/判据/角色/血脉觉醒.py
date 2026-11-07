@@ -14,9 +14,13 @@ ALWAYS = False
 def _awake_dna(services) -> str:
     rules = services.core.bloodline.rules()
     awake_names = {blood.name for blood in rules.bloodlines if blood.awake}
+    base_keys = {"力量", "气血上限", "血气上限", "神魂上限", "精神上限", "防御", "速度"}
     for _ in range(10000):
         dna = services.core.bloodline.random_dna("男")
-        if not services.core.bloodline.bloodline_percentages(dna, awakenable=True):
+        percentages = services.core.bloodline.bloodline_percentages(
+            dna, awakenable=True
+        )
+        if not any(key not in base_keys for key in percentages):
             continue
         if any(name in awake_names for name in services.core.bloodline.bloodlines(dna)):
             return dna

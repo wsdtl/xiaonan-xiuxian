@@ -30,7 +30,6 @@ from .models import (
     PreparedCombatField,
     PreparedFieldStage,
     PreparedFormation,
-    PreparedFormationStage,
     RuntimeCombatantSnapshot,
 )
 from .report import RuntimeBattleReportParticipant, build_battle_report
@@ -242,14 +241,6 @@ class CombatService:
             spec.materials,
             position=spec.position,
         )
-        stages = tuple(
-            PreparedFormationStage(
-                threshold_multiplier=value.threshold_multiplier,
-                cycle_multiplier=value.cycle_multiplier,
-                impact_multiplier=value.impact_multiplier,
-            )
-            for value in profile.stages
-        )
         return PreparedFormation(
             profile.formation_id,
             profile.name,
@@ -260,7 +251,6 @@ class CombatService:
             profile.impact,
             profile.nodes,
             profile.transmission,
-            stages,
             profile.detection,
             spec.owner_group,
             instance_id=f"{side }:{spec .owner_group or 'unowned'}:{spec .formation_id }:{spec .position }:{ordinal }",

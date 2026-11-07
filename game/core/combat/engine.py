@@ -410,12 +410,10 @@ class BattleEngine(AbilityRuntime):
         return max(1, int(section.get("基准周期", 12)))
 
     def _build_formation(self, definition: PreparedFormation) -> RuntimeFormation:
-        stage = definition.stages[0]
         interval = max(
             1,
             math.ceil(
                 self._formation_base_cycle()
-                * stage.cycle_multiplier
                 / max(1.0, definition.transmission)
             ),
         )
@@ -1828,9 +1826,24 @@ class BattleEngine(AbilityRuntime):
         if detection is None:
             return 1.0, {}
         side = formation.side
-        own_team = context.left_team if side == 0 else context.right_team
+        if formation.definition.owner_group:
+            owners = [
+                value
+                for value in context.fighters
+                if value.combat_group_id == formation.definition.owner_group
+                and value.group_role == "主战者"
+            ]
+            own_team = tuple(owners) or (
+                context.left_team if side == 0 else context.right_team
+            )
+            source = next(
+                (value for value in own_team if value.alive),
+                own_team[0] if own_team else context.left,
+            )
+        else:
+            own_team = context.left_team if side == 0 else context.right_team
+            source = context.left if side == 0 else context.right
         enemy_team = context.right_team if side == 0 else context.left_team
-        source = context.left if side == 0 else context.right
         own_alive = [value for value in own_team if value.alive]
         enemy_alive = [value for value in enemy_team if value.alive]
         field = detection.field
@@ -1918,7 +1931,6 @@ class BattleEngine(AbilityRuntime):
         算轮转过一次，只是不播报、不结算。这是原有语义，别把次序调过来。
         """
 
-        stage_index = context.field.stage_index if context.field is not None else 0
         prepared: list[
             tuple[RuntimeFormation, float, tuple[Fighter | RuntimeFormation, ...]]
         ] = []
@@ -1930,14 +1942,10 @@ class BattleEngine(AbilityRuntime):
                 value.definition.formation_id,
             ),
         ):
-            stage = formation.definition.stages[
-                min(stage_index, len(formation.definition.stages) - 1)
-            ]
             interval = max(
                 1,
                 math.ceil(
                     self._formation_base_cycle()
-                    * stage.cycle_multiplier
                     / max(1.0, formation.definition.transmission)
                 ),
             )
@@ -1946,11 +1954,7 @@ class BattleEngine(AbilityRuntime):
             detection_multiplier, detection_values = (
                 self._formation_detection_multiplier(context, formation)
             )
-            impact = (
-                formation.definition.impact
-                * stage.impact_multiplier
-                * detection_multiplier
-            )
+            impact = formation.definition.impact * detection_multiplier
             targets = self._rotation_targets(context, formation, active, node_rules)
             if targets is None:
                 continue
@@ -1968,8 +1972,6 @@ class BattleEngine(AbilityRuntime):
                     "方位": formation.definition.position,
                     "主人": formation.definition.owner_group,
                     "轮转次数": formation.rotations,
-                    "阵势倍率": stage.impact_multiplier,
-                    "行动周期倍率": stage.cycle_multiplier,
                     **detection_values,
                 },
             )

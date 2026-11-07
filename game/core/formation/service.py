@@ -80,7 +80,6 @@ from .contracts import (
     FormationRequirement,
     FormationResult,
     FormationSnapshot,
-    FormationStageProfile,
     FormationStatus,
     FormationUnavailableError,
 )
@@ -738,7 +737,6 @@ class FormationService:
             * ability
             * multipliers["灵植"]
         )
-        stages = tuple(FormationStageProfile(1.0, 1.0, 1.0) for _ in range(4))
         return FormationBattleProfile(
             formation.formation_id,
             formation.name,
@@ -748,7 +746,6 @@ class FormationService:
             impact,
             nodes,
             transmission,
-            stages,
             _detection(raw, formation.formation_id),
         )
 

@@ -188,13 +188,6 @@ class FormationArmResult:
 
 
 @dataclass(frozen=True)
-class FormationStageProfile:
-    threshold_multiplier: float
-    cycle_multiplier: float
-    impact_multiplier: float
-
-
-@dataclass(frozen=True)
 class FormationNodeRules:
     enemy_formation_first: bool
     target_count_field: str
@@ -214,7 +207,6 @@ class FormationBattleProfile:
     impact: float
     nodes: int
     transmission: float
-    stages: tuple[FormationStageProfile, ...]
     detection: FormationDetection | None = None
 
 
@@ -251,7 +243,6 @@ __all__ = [
     "FormationRequirement",
     "FormationResult",
     "FormationSnapshot",
-    "FormationStageProfile",
     "FormationStatus",
     "FormationUnavailableError",
 ]
