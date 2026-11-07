@@ -65,6 +65,10 @@ class ResponseEntry:
 class ChainLink:
     number: int
     entry: ResponseEntry
+    #: 激活时绑定的链尾；入链时只认当前 tail。
+    parent: int = 0
+    #: 激活时的状态快照；供战报与链尾状态检查。
+    input_state: Mapping[str, object] = field(default_factory=dict)
     cancelled: bool = False
 
 
@@ -127,6 +131,10 @@ class ResponseChain:
         return tuple(self._links)
 
     @property
+    def tail(self) -> ChainLink | None:
+        return self._links[-1] if self._links else None
+
+    @property
     def sealed(self) -> bool:
         return self._sealed
 
@@ -137,7 +145,9 @@ class ResponseChain:
     def seal(self) -> None:
         self._sealed = True
 
-    def activate(self, entry: ResponseEntry) -> bool:
+    def activate(
+        self, entry: ResponseEntry, *, state: Mapping[str, object] | None = None
+    ) -> bool:
         if self._resolved:
             raise ResponseChainError("链已结算，不能再加入链节")
         if self._sealed:
@@ -149,7 +159,15 @@ class ResponseChain:
             # 不可响应条目仍可作为链节存在，但不能再被后续联锁；
             # 是否入链由调用方决定；这里只处理封链字段。
             pass
-        self._links.append(ChainLink(len(self._links) + 1, entry))
+        parent = self._links[-1].number if self._links else 0
+        self._links.append(
+            ChainLink(
+                len(self._links) + 1,
+                entry,
+                parent=parent,
+                input_state=dict(state or {}),
+            )
+        )
         if entry.seals_chain:
             self._sealed = True
         return True

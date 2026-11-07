@@ -3157,8 +3157,6 @@ class AbilityRuntime(ChainRuntime):
                     existing.remaining_turns, fields["remaining_turns"]
                 )
             applied_status = status if existing is None else existing
-            if is_control and context.current_chain is not None:
-                context.current_chain.cancel_owner(destination.id)
             self._dispatch_event(
                 context,
                 kind="添加状态后",

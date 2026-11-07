@@ -957,6 +957,29 @@ class BattleEngine(AbilityRuntime):
                 context.current_build_instance = previous_instance
                 context.current_element_composition = previous_composition
 
+    def _result_entry_available(
+        self,
+        context: BattleContext,
+        owner: Fighter,
+        source: Fighter,
+        target: Fighter,
+        node: Mapping[str, Any],
+        conditions: object,
+        facts: Mapping[str, Any],
+        amount: float,
+        tags: tuple[str, ...],
+    ) -> bool:
+        if not owner.alive or not target.alive or not source.alive:
+            return False
+        parties = {"来源": source, "承受者": target, "行动者": source}
+        if not self._listener_relation_matches(owner, node, parties):
+            return False
+        if conditions and not self._conditions_allow(
+            context, owner, target, conditions, amount, facts, tags
+        ):
+            return False
+        return True
+
     def _active_pre_entries(
         self,
         context: BattleContext,
@@ -978,6 +1001,37 @@ class BattleEngine(AbilityRuntime):
         if not pairs:
             return ()
         return self._event_response_entries(context, frame, pairs)
+
+    def _event_entry_available(
+        self,
+        context: BattleContext,
+        owner: Fighter,
+        frame: EventFrame,
+        node: Mapping[str, Any],
+        conditions: object,
+    ) -> bool:
+        """结算前重检：持有者/目标/关系/条件，任一不满足只跳过该链节。"""
+
+        if not owner.alive or not frame.target.alive:
+            return False
+        parties = {
+            "来源": frame.source,
+            "承受者": frame.target,
+            "行动者": frame.source,
+        }
+        if not self._listener_relation_matches(owner, node, parties):
+            return False
+        if conditions and not self._conditions_allow(
+            context,
+            owner,
+            frame.target,
+            conditions,
+            frame.amount,
+            frame.facts,
+            tuple(frame.tags),
+        ):
+            return False
+        return True
 
     def _event_response_entries(
         self, context: BattleContext, frame: EventFrame, pairs: Any
@@ -1117,7 +1171,9 @@ class BattleEngine(AbilityRuntime):
                     and len(raw) > 19
                     and str(raw[19]) == "真意"
                 ),
-                available=lambda: frame.target.alive,
+                available=lambda: self._event_entry_available(
+                    context, owner, frame, node, conditions
+                ),
                 resolve=resolve,
             )
             if (
@@ -1287,7 +1343,17 @@ class BattleEngine(AbilityRuntime):
                             and len(raw) > 19
                             and str(raw[19]) == "真意"
                         ),
-                        available=lambda target=target: target.alive,
+                        available=lambda: self._result_entry_available(
+                            context,
+                            owner,
+                            source,
+                            target,
+                            node,
+                            conditions,
+                            facts,
+                            amount,
+                            tags,
+                        ),
                         resolve=resolve,
                     )
                     if (
