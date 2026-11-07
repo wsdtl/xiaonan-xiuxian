@@ -135,6 +135,20 @@ def audit_capability_declarations(entities: Iterable[object]) -> dict[str, int]:
     return counts
 
 
+def _walk_internal_modes(value: object, section: str, path: str) -> None:
+    if isinstance(value, Mapping):
+        if value.get("能力") == "监听事件":
+            if str(value.get("响应方式") or "") != "事件窗口":
+                raise ResponseContractError(
+                    f"{path}：{section} 内部监听只能使用事件窗口"
+                )
+        for key, child in value.items():
+            _walk_internal_modes(child, section, f"{path}.{key}")
+    elif isinstance(value, (list, tuple)):
+        for index, child in enumerate(value):
+            _walk_internal_modes(child, section, f"{path}[{index}]")
+
+
 def _walk_item_abilities(value: object, path: str) -> None:
     if isinstance(value, Mapping):
         if value.get("能力") == "主动技能":
@@ -156,6 +170,9 @@ def audit_response_contract(entities: Iterable[object]) -> dict[str, int]:
         if value is None:
             continue
         _walk(value, str(source), counts)
-        if getattr(entity, "section", "") in NON_CARD_SECTIONS:
+        section = str(getattr(entity, "section", ""))
+        if section in NON_CARD_SECTIONS:
             _walk_item_abilities(value, str(source))
+        if section not in {"功法", "真意"}:
+            _walk_internal_modes(value, section, str(source))
     return counts

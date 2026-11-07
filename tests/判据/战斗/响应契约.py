@@ -138,6 +138,23 @@ def test_capability_declaration_audit_counts(data_service) -> None:
     assert counts["应式"] == 330
 
 
+def test_internal_source_cannot_use_result_window() -> None:
+    with pytest.raises(ResponseContractError):
+        audit_response_contract(
+            [
+                _entity(
+                    {
+                        "能力": "监听事件",
+                        "响应ID": 1,
+                        "响应方式": "结果窗口",
+                        "事件": "行动开始",
+                    },
+                    section="武器",
+                )
+            ]
+        )
+
+
 def test_item_sources_cannot_carry_active_skill() -> None:
     with pytest.raises(ResponseContractError):
         audit_response_contract(
