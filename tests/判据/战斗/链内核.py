@@ -17,6 +17,7 @@ from game.core.combat.response_chain import (
     MergedResult,
     ResponseChain,
     ResponseChainError,
+    RootChain,
     ResponseEntry,
     ResponseWindow,
 )
@@ -94,6 +95,9 @@ def test_chain_root_and_window_metadata() -> None:
     chain = ResponseChain(random.Random(2), root_id=7, window="事件")
     assert chain.root_id == 7
     assert chain.window == "事件"
+    root = RootChain(7)
+    root.add_window(chain)
+    assert root.windows == [chain]
 
 
 def test_link_parent_is_previous_tail() -> None:

@@ -72,6 +72,25 @@ class ChainLink:
     cancelled: bool = False
 
 
+@dataclass
+class RootChain:
+    """一次主行动/独立触发的根链分组。
+
+    根链不改变各窗口链的结算顺序；它记录同一根下有哪些窗口链，
+    让“根”与“窗口”不再是隐含概念。
+    """
+
+    root_id: int
+    windows: list[ResponseChain] = field(default_factory=list)
+
+    def add_window(self, chain: ResponseChain) -> None:
+        if chain.root_id != self.root_id:
+            raise ResponseChainError(
+                f"窗口链根编号 {chain.root_id} 与根链 {self.root_id} 不一致"
+            )
+        self.windows.append(chain)
+
+
 @dataclass(frozen=True)
 class MergedResult:
     """同一事件多个原子结果合并后的结果包。"""

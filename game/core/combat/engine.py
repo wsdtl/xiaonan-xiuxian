@@ -42,6 +42,7 @@ from .mechanics import AbilityRuntime
 from .response_chain import (
     MAX_CHAIN_LINKS,
     ResponseChain,
+    RootChain,
     ResponseEntry,
     ResponseProvider,
     ResponseWindow,
@@ -786,6 +787,7 @@ class BattleEngine(AbilityRuntime):
                 else:
                     root_id = self._new_chain_root(context)
                     chain = ResponseChain(context.rng, root_id=root_id, window="主动")
+                    self._register_chain(context, chain)
                     if not chain.activate(entry, state=pre_facts):
                         resolve_behavior()
                     else:
@@ -919,6 +921,7 @@ class BattleEngine(AbilityRuntime):
             for entry in ResponseWindow(context.rng).order(entries):
                 root_id = self._new_chain_root(context)
                 chain = ResponseChain(context.rng, root_id=root_id, window="应对")
+                self._register_chain(context, chain)
                 if not chain.activate(entry, state=frame.facts):
                     continue
                 response_owner = context.fighter_by_id(entry.owner_id) or frame.source
@@ -1046,7 +1049,18 @@ class BattleEngine(AbilityRuntime):
     def _new_chain_root(context: BattleContext) -> int:
         context.chain_root_serial += 1
         context.current_root_chain_id = context.chain_root_serial
+        context.root_chains[context.current_root_chain_id] = RootChain(
+            context.current_root_chain_id
+        )
         return context.current_root_chain_id
+
+    @staticmethod
+    def _register_chain(context: BattleContext, chain: ResponseChain) -> None:
+        root = context.root_chains.get(chain.root_id)
+        if root is None:
+            root = RootChain(chain.root_id)
+            context.root_chains[chain.root_id] = root
+        root.add_window(chain)
 
     @staticmethod
     def _bind_chain_state(context: BattleContext, link: object) -> None:
@@ -1484,6 +1498,7 @@ class BattleEngine(AbilityRuntime):
                     continue
                 root_id = self._new_chain_root(context)
                 chain = ResponseChain(context.rng, root_id=root_id, window="结果")
+                self._register_chain(context, chain)
                 ordered_entries = ResponseWindow(context.rng).order(entries)
                 previous_order = context.current_response_order
                 context.current_response_order = ",".join(

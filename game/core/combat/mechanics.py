@@ -1827,6 +1827,7 @@ class AbilityRuntime(ChainRuntime):
                     context
                 )
                 chain = ResponseChain(context.rng, root_id=root_id, window="事件")
+                self.engine._register_chain(context, chain)
                 ordered_entries = ResponseWindow(context.rng).order(event_entries)
                 previous_order = context.current_response_order
                 context.current_response_order = ",".join(
