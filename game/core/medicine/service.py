@@ -228,7 +228,7 @@ class MedicineService:
         effect = require_mapping(raw.get("使用效果"), "恢复丹.使用效果")
         effect_type = str(effect.get("类型") or "")
         resource = effect_type.removeprefix("恢复")
-        if resource not in {"血气", "精神"}:
+        if resource not in {"血气", "精神", "神魂"}:
             raise MedicineError("恢复丹资源类型无效")
         base = effect.get("恢复百分比")
         if isinstance(base, bool) or not isinstance(base, (int, float)) or base <= 0:
