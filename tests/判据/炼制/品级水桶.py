@@ -48,6 +48,13 @@ def test_formation_rejects_ungraded_core(services) -> None:
         services.core.formation._directed_grade(raw, entries, "黄品")
 
 
+def test_requirements_do_not_require_grade_for_directed_material(services) -> None:
+    requirements = services.core.alchemy.requirements("120001", 1)
+    directed = [value for value in requirements if value.item_id]
+    assert directed
+    assert all(value.minimum_grade_id == "" for value in directed)
+
+
 def test_formation_core_grade_is_lowest(services) -> None:
     raw = {"阵核": ["220032", "220086"]}
     entries = (

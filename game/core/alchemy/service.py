@@ -185,9 +185,18 @@ class AlchemyService:
             category = strict_text(raw.get("类别"), f"{recipe .name }.材料.类别")
             item_id = str(raw.get("编号") or "")
             need = positive_int(raw.get("数量"), f"{recipe .name }.材料.数量") * count
-            minimum = self._asset.grade(str(raw.get("最低品级") or "黄品"))
+            minimum = (
+                None
+                if item_id
+                else self._asset.grade(str(raw.get("最低品级") or "黄品"))
+            )
             result.append(
-                MaterialRequirement(category, item_id, need, minimum.grade_id)
+                MaterialRequirement(
+                    category,
+                    item_id,
+                    need,
+                    minimum.grade_id if minimum is not None else "",
+                )
             )
         return tuple(result)
 

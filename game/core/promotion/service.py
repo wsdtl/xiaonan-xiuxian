@@ -235,8 +235,11 @@ class PromotionService:
                     if (not requirement.item_id or key[0] == requirement.item_id)
                     and self._data.entity_record("基础物品", key[0]).number_category
                     == requirement.category
-                    and self._asset.grade(key[1]).order
-                    >= self._asset.grade(requirement.minimum_grade_id).order
+                    and (
+                        not requirement.minimum_grade_id
+                        or self._asset.grade(key[1]).order
+                        >= self._asset.grade(requirement.minimum_grade_id).order
+                    )
                 ),
                 key=lambda key: (self._asset.grade(key[1]).order, key[0]),
             )
@@ -249,6 +252,16 @@ class PromotionService:
             if need <= 0:
                 continue
                 # 再用低品库存升到最低品级；低品先升，保留高品。
+            if not requirement.minimum_grade_id:
+                missing.append(
+                    MaterialRequirement(
+                        requirement.category,
+                        requirement.item_id,
+                        need,
+                        "",
+                    )
+                )
+                continue
             target = self._asset.grade(requirement.minimum_grade_id)
             lower = sorted(
                 (
@@ -314,12 +327,19 @@ class PromotionService:
         if category not in self._allowed_categories:
             raise PromotionError(f"该类别不能升阶：{category }")
         quantity = positive_int(raw.quantity, "材料要求.数量")
-        minimum = self._asset.grade(raw.minimum_grade_id)
+        minimum = (
+            self._asset.grade(raw.minimum_grade_id) if raw.minimum_grade_id else None
+        )
         if raw.item_id:
             value, actual = self._item(raw.item_id)
             if actual != category:
                 raise PromotionError(f"材料编号与类别不一致：{raw .item_id }")
-        return MaterialRequirement(category, raw.item_id, quantity, minimum.grade_id)
+        return MaterialRequirement(
+            category,
+            raw.item_id,
+            quantity,
+            minimum.grade_id if minimum is not None else "",
+        )
 
     def _validate_no_arbitrage(self) -> None:
         """固定 1 枚目标品级灵石的规则下，任何来源/目标组合都不能低于价值增量。"""
