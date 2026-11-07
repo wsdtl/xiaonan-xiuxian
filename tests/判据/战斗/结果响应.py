@@ -96,3 +96,8 @@ def test_intents_run_in_result_window(services, data_service) -> None:
     ]
     assert "眼准" in statuses, statuses
     assert "拳势" in statuses, statuses
+    assert any(
+        event.values.get("响应ID")
+        for event in result.events
+        if event.kind == "添加状态后"
+    )

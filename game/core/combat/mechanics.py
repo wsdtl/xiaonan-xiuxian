@@ -1679,6 +1679,9 @@ class AbilityRuntime(ChainRuntime):
         facts.setdefault("原始数值", float(amount))
         facts.setdefault("当前数值", float(amount))
         facts["根链"] = context.chain_serial
+        if context.current_response_id:
+            facts["响应ID"] = context.current_response_id
+            facts["响应条目"] = context.current_response_entry
         if over_depth:
             facts["链深度跳过"] = True
         frame = EventFrame(kind, source, target, facts, set(tags))

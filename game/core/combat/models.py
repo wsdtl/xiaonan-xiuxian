@@ -1081,6 +1081,9 @@ class BattleContext(RuntimeExtensions):
     response_chain_counts: dict[tuple[str, ...], int] = dataclasses.field(
         default_factory=dict
     )
+    #: 当前正在结算的响应条目；写入事件事实，供战报回放同ID随机顺序。
+    current_response_id: int = 0
+    current_response_entry: str = ""
     response_chain_source_counts: dict[tuple[tuple[str, ...], str], int] = (
         dataclasses.field(default_factory=dict)
     )

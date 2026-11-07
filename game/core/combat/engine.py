@@ -740,6 +740,10 @@ class BattleEngine(AbilityRuntime):
                     available=lambda: actual_target.alive,
                     resolve=resolve_behavior,
                 )
+                previous_response_id = context.current_response_id
+                previous_response_entry = context.current_response_entry
+                context.current_response_id = response_id
+                context.current_response_entry = entry.entry_id
                 if skill is not None and skill.extreme:
                     previous_suppress = context.suppress_result_windows
                     context.suppress_result_windows = True
@@ -759,6 +763,8 @@ class BattleEngine(AbilityRuntime):
                             chain.resolve()
                         finally:
                             context.current_chain = previous_chain
+                context.current_response_id = previous_response_id
+                context.current_response_entry = previous_response_entry
         finally:
             merged = context.end_result_batch()
             if merged is not None:
@@ -900,6 +906,12 @@ class BattleEngine(AbilityRuntime):
                 previous_ability = context.current_ability
                 previous_instance = context.current_build_instance
                 previous_composition = context.current_element_composition
+                previous_response_id = context.current_response_id
+                previous_response_entry = context.current_response_entry
+                context.current_response_id = response_id
+                context.current_response_entry = (
+                    f"事件:{frame.kind}:{activation}:{response_id}"
+                )
                 context.current_ability = source_ability
                 context.current_build_instance = build_instance
                 context.current_element_composition = dict(composition)
@@ -920,6 +932,8 @@ class BattleEngine(AbilityRuntime):
                     context.current_ability = previous_ability
                     context.current_build_instance = previous_instance
                     context.current_element_composition = previous_composition
+                    context.current_response_id = previous_response_id
+                    context.current_response_entry = previous_response_entry
 
             entry = ResponseEntry(
                 entry_id=f"事件:{frame.kind}:{activation}:{response_id}",
@@ -1062,6 +1076,12 @@ class BattleEngine(AbilityRuntime):
                         previous_ability = context.current_ability
                         previous_instance = context.current_build_instance
                         previous_composition = context.current_element_composition
+                        previous_response_id = context.current_response_id
+                        previous_response_entry = context.current_response_entry
+                        context.current_response_id = response_id
+                        context.current_response_entry = (
+                            f"{activation}:{kind}:{response_id}"
+                        )
                         context.current_ability = source_ability
                         context.current_build_instance = build_instance
                         context.current_element_composition = dict(composition)
@@ -1082,6 +1102,8 @@ class BattleEngine(AbilityRuntime):
                             context.current_ability = previous_ability
                             context.current_build_instance = previous_instance
                             context.current_element_composition = previous_composition
+                            context.current_response_id = previous_response_id
+                            context.current_response_entry = previous_response_entry
 
                     entry = ResponseEntry(
                         entry_id=f"{activation}:{kind}:{response_id}",
@@ -2983,7 +3005,15 @@ class BattleEngine(AbilityRuntime):
                 ),
             )
             chain.activate(use_entry)
-            chain.resolve()
+            previous_response_id = context.current_response_id
+            previous_response_entry = context.current_response_entry
+            context.current_response_id = 90000
+            context.current_response_entry = use_entry.entry_id
+            try:
+                chain.resolve()
+            finally:
+                context.current_response_id = previous_response_id
+                context.current_response_entry = previous_response_entry
             merged = context.end_result_batch()
             if merged is not None:
                 context.pending_results.append(merged)
