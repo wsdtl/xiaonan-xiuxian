@@ -196,7 +196,9 @@ class ResponseChain:
         return True
 
     def resolve(
-        self, before_link: Callable[[ChainLink], None] | None = None
+        self,
+        before_link: Callable[[ChainLink], None] | None = None,
+        on_skip: Callable[[ChainLink], None] | None = None,
     ) -> tuple[ChainLink, ...]:
         if self._resolved:
             raise ResponseChainError("链已经结算过")
@@ -208,6 +210,8 @@ class ResponseChain:
             if before_link is not None:
                 before_link(link)
             if link.entry.available is not None and not link.entry.available():
+                if on_skip is not None:
+                    on_skip(link)
                 continue
             link.entry.resolve()
         return tuple(self._links)

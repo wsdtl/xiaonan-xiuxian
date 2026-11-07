@@ -1845,7 +1845,10 @@ class AbilityRuntime(ChainRuntime):
                     chain.resolve(
                         before_link=lambda link: self.engine._bind_chain_state(
                             context, link
-                        )
+                        ),
+                        on_skip=lambda link: self.engine._record_response_skip(
+                            context, link
+                        ),
                     )
                 finally:
                     context.current_chain = previous_chain

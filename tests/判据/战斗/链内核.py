@@ -50,6 +50,18 @@ def test_lifo_resolution() -> None:
         chain.resolve()
 
 
+def test_skip_callback_reports_unavailable_link() -> None:
+    order: list[str] = []
+    skipped: list[str] = []
+    entry = _entry("跳过", order)
+    entry.available = lambda: False
+    chain = ResponseChain(random.Random(4))
+    assert chain.activate(entry)
+    chain.resolve(on_skip=lambda link: skipped.append(link.entry.entry_id))
+    assert skipped == ["跳过"]
+    assert order == []
+
+
 def test_response_id_order_and_same_id_reproducible() -> None:
     entries = [
         _entry("五A", [], response_id=5),

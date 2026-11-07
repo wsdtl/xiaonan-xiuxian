@@ -31,6 +31,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from .contracts import (
+    BattleEvent,
     CombatantResult,
     CombatFieldResult,
     CombatFormationResult,
@@ -806,7 +807,10 @@ class BattleEngine(AbilityRuntime):
                             chain.resolve(
                                 before_link=lambda link: self._bind_chain_state(
                                     context, link
-                                )
+                                ),
+                                on_skip=lambda link: self._record_response_skip(
+                                    context, link
+                                ),
                             )
                         finally:
                             context.current_chain = previous_chain
@@ -939,7 +943,8 @@ class BattleEngine(AbilityRuntime):
                 context.current_chain_window = "应对"
                 try:
                     chain.resolve(
-                        before_link=lambda link: self._bind_chain_state(context, link)
+                        before_link=lambda link: self._bind_chain_state(context, link),
+                        on_skip=lambda link: self._record_response_skip(context, link),
                     )
                 finally:
                     context.current_chain = previous_chain
@@ -1061,6 +1066,47 @@ class BattleEngine(AbilityRuntime):
             root = RootChain(chain.root_id)
             context.root_chains[chain.root_id] = root
         root.add_window(chain)
+
+    @staticmethod
+    def _record_response_skip(context: BattleContext, link: object) -> None:
+        """把“这一节为什么没执行”写进战报，不触发新事件链。"""
+
+        entry = getattr(link, "entry", None)
+        if entry is None:
+            return
+        owner = context.fighter_by_id(str(entry.owner_id))
+        state = getattr(link, "input_state", {}) or {}
+        skip_target_combatant_id = ""
+        for key in ("目标", "目标ID", "承受者"):
+            if state.get(key):
+                skip_target_combatant_id = str(state[key])
+                break
+        target = (
+            context.fighter_by_id(skip_target_combatant_id)
+            if skip_target_combatant_id
+            else None
+        )
+        context.events.append(
+            BattleEvent(
+                turn=context.action_number,
+                kind="响应跳过",
+                source=owner.name if owner is not None else str(entry.owner_id),
+                target=(
+                    target.name if target is not None else skip_target_combatant_id
+                ),
+                text=f"{entry.name}未执行",
+                amount=0,
+                values={
+                    "响应条目": entry.entry_id,
+                    "响应ID": entry.response_id,
+                    "原因": "条件或目标不再满足",
+                },
+                tags=(),
+                ability=context.current_ability,
+                source_id=str(entry.owner_id),
+                target_combatant_id=skip_target_combatant_id,
+            )
+        )
 
     @staticmethod
     def _bind_chain_state(context: BattleContext, link: object) -> None:
@@ -1514,7 +1560,8 @@ class BattleEngine(AbilityRuntime):
                 context.current_chain_window = "结果"
                 try:
                     chain.resolve(
-                        before_link=lambda link: self._bind_chain_state(context, link)
+                        before_link=lambda link: self._bind_chain_state(context, link),
+                        on_skip=lambda link: self._record_response_skip(context, link),
                     )
                 finally:
                     context.current_chain = previous_chain
