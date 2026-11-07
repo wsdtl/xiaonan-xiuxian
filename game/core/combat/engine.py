@@ -715,11 +715,21 @@ class BattleEngine(AbilityRuntime):
                     else None
                 )
 
+                pre_paid = False
+                pre_snapshot: object | None = None
+                paid_spirit_cost: float | None = None
+
                 def resolve_behavior() -> None:
                     if intent.action == "技能":
                         uses_before = skill.uses if skill is not None else 0
                         succeeded = self._cast_skill(
-                            context, actor, actual_target, skill
+                            context,
+                            actor,
+                            actual_target,
+                            skill,
+                            pre_paid=pre_paid,
+                            pre_snapshot=pre_snapshot,
+                            paid_spirit_cost=paid_spirit_cost,
                         )
                         if skill is not None and skill.uses > uses_before:
                             self._advance_skill_cursor(actor, skill)
@@ -771,11 +781,33 @@ class BattleEngine(AbilityRuntime):
                         "行动者": actor.id,
                         "目标ID": actual_target.id,
                     }
+                if (
+                    pre_kind
+                    and skill is not None
+                    and not skill.extreme
+                    and self._skill_cast_allowed(context, actor, skill)
+                ):
+                    paid_spirit_cost = self._skill_spirit_cost(actor, skill)
+                    pre_snapshot = (
+                        self._transaction_snapshot(context)
+                        if skill.rollback_on_failure
+                        or (paid_spirit_cost > 0 or skill.costs)
+                        else None
+                    )
+                    pre_paid = self._pay_skill_costs(
+                        context,
+                        actor,
+                        actual_target,
+                        skill,
+                        paid_spirit_cost,
+                        pre_snapshot,
+                        ignore_cost=False,
+                    )
                 pre_entries = (
                     self._active_pre_entries(
                         context, actor, actual_target, pre_kind, pre_facts
                     )
-                    if pre_kind
+                    if pre_kind and (skill is None or pre_paid)
                     else ()
                 )
                 if skill is not None and skill.extreme:
@@ -2724,6 +2756,9 @@ class BattleEngine(AbilityRuntime):
         ignore_cost: bool = False,
         ignore_cooldown: bool = False,
         multiplier: float = 1.0,
+        pre_paid: bool = False,
+        pre_snapshot: object | None = None,
+        paid_spirit_cost: float | None = None,
     ) -> bool:
         """施放一门技能：过闸、付代价、跑效果、落冷却；任一步失败都按原因播报。"""
 
@@ -2733,14 +2768,18 @@ class BattleEngine(AbilityRuntime):
             or (skill.use_limit and skill.uses >= skill.use_limit)
         ):
             return False
-        spirit_cost = self._skill_spirit_cost(actor, skill)
+        spirit_cost = (
+            float(paid_spirit_cost)
+            if paid_spirit_cost is not None
+            else self._skill_spirit_cost(actor, skill)
+        )
         if self._skill_cast_refused(
             context,
             actor,
             target,
             skill,
             spirit_cost,
-            ignore_cost=ignore_cost,
+            ignore_cost=ignore_cost or pre_paid,
             ignore_cooldown=ignore_cooldown,
         ):
             return False
@@ -2762,12 +2801,16 @@ class BattleEngine(AbilityRuntime):
         # 没有代价且失败不回滚时，没有任何分支会读取事务快照。
         # 触发技忽略代价的情况也相同；其余情况仍在付代价前保存全场。
         snapshot = (
-            self._transaction_snapshot(context)
-            if skill.rollback_on_failure
-            or (not ignore_cost and (spirit_cost > 0 or skill.costs))
-            else None
+            pre_snapshot
+            if pre_paid
+            else (
+                self._transaction_snapshot(context)
+                if skill.rollback_on_failure
+                or (not ignore_cost and (spirit_cost > 0 or skill.costs))
+                else None
+            )
         )
-        if not self._pay_skill_costs(
+        if not pre_paid and not self._pay_skill_costs(
             context,
             actor,
             target,
