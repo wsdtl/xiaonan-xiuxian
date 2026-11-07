@@ -55,6 +55,12 @@ def test_requirements_do_not_require_grade_for_directed_material(services) -> No
     assert all(value.minimum_grade_id == "" for value in directed)
 
 
+def test_formation_requirements_do_not_require_target_grade(services) -> None:
+    requirements = services.core.formation.requirements("530001", "黄品", 1)
+    assert requirements
+    assert all(value.minimum_grade_id == "" for value in requirements)
+
+
 def test_formation_core_grade_is_lowest(services) -> None:
     raw = {"阵核": ["220032", "220086"]}
     entries = (

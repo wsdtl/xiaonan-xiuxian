@@ -306,7 +306,7 @@ class FormationService:
             raise JsonDataError(f"阵法品级不存在：{grade .name }")
         craft = int(number(row.get("炼制倍率"), "品级.炼制倍率"))
         return tuple(
-            MaterialRequirement("灵矿", core_id, craft * count, grade.grade_id)
+            MaterialRequirement("灵矿", core_id, craft * count, "")
             for core_id in core_ids
         )
 
