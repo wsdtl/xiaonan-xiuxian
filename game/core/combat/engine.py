@@ -749,7 +749,11 @@ class BattleEngine(AbilityRuntime):
                 context.current_response_order = entry.entry_id
                 pre_kind = ""
                 pre_facts: dict[str, Any] = {}
-                if skill is not None and not skill.extreme:
+                if (
+                    skill is not None
+                    and not skill.extreme
+                    and self._skill_cast_allowed(context, actor, skill)
+                ):
                     pre_kind = "技能施放前"
                     pre_facts = {
                         "技能": skill.name,
@@ -791,6 +795,7 @@ class BattleEngine(AbilityRuntime):
                         if pre_entries:
                             context.suppress_pre_chain_kind = pre_kind
                         previous_chain = context.current_chain
+                        previous_state = context.current_chain_state
                         context.current_chain = chain
                         try:
                             chain.resolve(
@@ -800,6 +805,7 @@ class BattleEngine(AbilityRuntime):
                             )
                         finally:
                             context.current_chain = previous_chain
+                            context.current_chain_state = previous_state
                             context.suppress_pre_chain_kind = previous_suppress_pre
                 context.current_response_id = previous_response_id
                 context.current_response_entry = previous_response_entry
@@ -917,6 +923,7 @@ class BattleEngine(AbilityRuntime):
                     if not chain.activate(responder, state=frame.facts):
                         break
                 previous_chain = context.current_chain
+                previous_state = context.current_chain_state
                 previous_order = context.current_response_order
                 context.current_response_order = entry.entry_id
                 context.current_chain = chain
@@ -926,6 +933,7 @@ class BattleEngine(AbilityRuntime):
                     )
                 finally:
                     context.current_chain = previous_chain
+                    context.current_chain_state = previous_state
                     context.current_response_order = previous_order
 
     def _run_internal_listeners(
@@ -1450,6 +1458,7 @@ class BattleEngine(AbilityRuntime):
                     if not chain.activate(entry, state=merged):
                         break
                 previous_chain = context.current_chain
+                previous_state = context.current_chain_state
                 context.current_chain = chain
                 try:
                     chain.resolve(
@@ -1457,6 +1466,7 @@ class BattleEngine(AbilityRuntime):
                     )
                 finally:
                     context.current_chain = previous_chain
+                    context.current_chain_state = previous_state
                     context.current_response_order = previous_order
                 processed += 1
             if context.pending_results:
@@ -2610,6 +2620,31 @@ class BattleEngine(AbilityRuntime):
             kind="技能施放后",
         )
         return success
+
+    def _skill_cast_allowed(
+        self,
+        context: BattleContext,
+        actor: Fighter,
+        skill: Skill,
+        *,
+        ignore_cost: bool = False,
+        ignore_cooldown: bool = False,
+    ) -> bool:
+        """无副作用的发动前检查；用于决定是否打开前置响应窗口。"""
+
+        if (
+            skill is None
+            or skill.disabled
+            or (skill.use_limit and skill.uses >= skill.use_limit)
+        ):
+            return False
+        if self._action_restricted(context, actor, "技能"):
+            return False
+        if not ignore_cooldown and actor.cooldowns.get(skill.key, 0) > 0:
+            return False
+        if not ignore_cost and actor.spirit < self._skill_spirit_cost(actor, skill):
+            return False
+        return True
 
     def _skill_cast_refused(
         self,

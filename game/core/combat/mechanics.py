@@ -1821,6 +1821,7 @@ class AbilityRuntime(ChainRuntime):
                     if not chain.activate(entry, state=frame.facts):
                         break
                 previous_chain = context.current_chain
+                previous_state = context.current_chain_state
                 context.current_chain = chain
                 try:
                     chain.resolve(
@@ -1830,6 +1831,7 @@ class AbilityRuntime(ChainRuntime):
                     )
                 finally:
                     context.current_chain = previous_chain
+                    context.current_chain_state = previous_state
                     context.current_response_order = previous_order
             self._run_internal_listeners(context, frame, internal_pairs)
             self._run_reaction_listeners(context, frame, reaction_pairs)
