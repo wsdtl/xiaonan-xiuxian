@@ -1117,11 +1117,13 @@ class BattleEngine(AbilityRuntime):
     ) -> None:
         if len(context.trigger_misses) >= 64:
             return
+        name = str(node.get("名称") or "")
         context.trigger_misses.append(
             {
                 "响应条目": activation,
-                "名称": str(node.get("名称") or ""),
+                "名称": name,
                 "原因": reason,
+                "说明": f"[{name or '响应'}]未进入响应链：{reason}",
             }
         )
 
@@ -1152,7 +1154,7 @@ class BattleEngine(AbilityRuntime):
                 target=(
                     target.name if target is not None else skip_target_combatant_id
                 ),
-                text=f"{entry.name}未执行",
+                text=f"{entry.name}未执行：{context.skip_reason or '条件或目标不再满足'}",
                 amount=0,
                 values={
                     "响应条目": entry.entry_id,
