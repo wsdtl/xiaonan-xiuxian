@@ -1099,6 +1099,8 @@ class BattleContext(RuntimeExtensions):
     root_chains: dict[int, object] = dataclasses.field(default_factory=dict)
     #: 当前正在结算的窗口名：主动/事件/结果/应对。
     current_chain_window: str = ""
+    #: 最近一次链节不可结算的具体原因；供战报解释。
+    skip_reason: str = ""
     response_chain_source_counts: dict[tuple[tuple[str, ...], str], int] = (
         dataclasses.field(default_factory=dict)
     )

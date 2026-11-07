@@ -1039,14 +1039,23 @@ class BattleEngine(AbilityRuntime):
     ) -> bool:
         state = context.current_chain_state or facts
         target = self._state_target(context, state, target)
-        if not owner.alive or not target.alive or not source.alive:
+        if not owner.alive:
+            context.skip_reason = "持有者已死亡"
+            return False
+        if not target.alive:
+            context.skip_reason = "目标已死亡"
+            return False
+        if not source.alive:
+            context.skip_reason = "来源已死亡"
             return False
         parties = {"来源": source, "承受者": target, "行动者": source}
         if not self._listener_relation_matches(owner, node, parties):
+            context.skip_reason = "来源/目标关系已变化"
             return False
         if conditions and not self._conditions_allow(
             context, owner, target, conditions, amount, state, tags
         ):
+            context.skip_reason = "发动条件不再满足"
             return False
         return True
 
@@ -1099,7 +1108,7 @@ class BattleEngine(AbilityRuntime):
                 values={
                     "响应条目": entry.entry_id,
                     "响应ID": entry.response_id,
-                    "原因": "条件或目标不再满足",
+                    "原因": context.skip_reason or "条件或目标不再满足",
                 },
                 tags=(),
                 ability=context.current_ability,
@@ -1107,6 +1116,7 @@ class BattleEngine(AbilityRuntime):
                 target_combatant_id=skip_target_combatant_id,
             )
         )
+        context.skip_reason = ""
 
     @staticmethod
     def _bind_chain_state(context: BattleContext, link: object) -> None:
@@ -1162,7 +1172,11 @@ class BattleEngine(AbilityRuntime):
 
         state = context.current_chain_state or frame.facts
         target = self._state_target(context, state, frame.target)
-        if not owner.alive or not target.alive:
+        if not owner.alive:
+            context.skip_reason = "持有者已死亡"
+            return False
+        if not target.alive:
+            context.skip_reason = "目标已死亡"
             return False
         parties = {
             "来源": frame.source,
@@ -1170,6 +1184,7 @@ class BattleEngine(AbilityRuntime):
             "行动者": frame.source,
         }
         if not self._listener_relation_matches(owner, node, parties):
+            context.skip_reason = "来源/目标关系已变化"
             return False
         if conditions and not self._conditions_allow(
             context,
@@ -1180,6 +1195,7 @@ class BattleEngine(AbilityRuntime):
             state,
             tuple(frame.tags),
         ):
+            context.skip_reason = "发动条件不再满足"
             return False
         return True
 
