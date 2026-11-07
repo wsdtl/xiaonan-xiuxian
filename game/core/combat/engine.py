@@ -747,9 +747,28 @@ class BattleEngine(AbilityRuntime):
                 context.current_response_id = response_id
                 context.current_response_entry = entry.entry_id
                 context.current_response_order = entry.entry_id
+                pre_kind = ""
+                pre_facts: dict[str, Any] = {}
+                if skill is not None and not skill.extreme:
+                    pre_kind = "技能施放前"
+                    pre_facts = {
+                        "技能": skill.name,
+                        "技能键": skill.key,
+                        "行动者": actor.id,
+                        "目标ID": actual_target.id,
+                    }
+                elif skill is None:
+                    pre_kind = "普通攻击前"
+                    pre_facts = {
+                        "行动类型": "普通攻击",
+                        "行动者": actor.id,
+                        "目标ID": actual_target.id,
+                    }
                 pre_entries = (
-                    self._active_pre_entries(context, actor, actual_target, skill)
-                    if skill is not None and not skill.extreme
+                    self._active_pre_entries(
+                        context, actor, actual_target, pre_kind, pre_facts
+                    )
+                    if pre_kind
                     else ()
                 )
                 if skill is not None and skill.extreme:
@@ -768,16 +787,16 @@ class BattleEngine(AbilityRuntime):
                         for pre_entry in ResponseWindow(context.rng).order(pre_entries):
                             if not chain.activate(pre_entry):
                                 break
-                        previous_suppress_pre = context.suppress_skill_pre_chain
+                        previous_suppress_pre = context.suppress_pre_chain_kind
                         if pre_entries:
-                            context.suppress_skill_pre_chain = True
+                            context.suppress_pre_chain_kind = pre_kind
                         previous_chain = context.current_chain
                         context.current_chain = chain
                         try:
                             chain.resolve()
                         finally:
                             context.current_chain = previous_chain
-                            context.suppress_skill_pre_chain = previous_suppress_pre
+                            context.suppress_pre_chain_kind = previous_suppress_pre
                 context.current_response_id = previous_response_id
                 context.current_response_entry = previous_response_entry
                 context.current_response_order = previous_order
@@ -829,7 +848,27 @@ class BattleEngine(AbilityRuntime):
     ) -> None:
         """功法类型=应对：条件满足时各自另开一条链，不并入当前事件链。"""
 
+        ordered: list[tuple[int, Any]] = []
         for pair in pairs:
+            node = pair[1][6] if len(pair[1]) > 6 else {}
+            try:
+                response_id = int(node.get("响应ID") or 99999)
+            except (TypeError, ValueError):
+                response_id = 99999
+            ordered.append((response_id, pair))
+        ordered.sort(key=lambda value: value[0])
+        # 同响应ID随机；应对各自另开根链，不并入当前事件链。
+        start = 0
+        while start < len(ordered):
+            end = start + 1
+            while end < len(ordered) and ordered[end][0] == ordered[start][0]:
+                end += 1
+            if end - start > 1:
+                group = [pair for _, pair in ordered[start:end]]
+                context.rng.shuffle(group)
+                ordered[start:end] = [(ordered[start][0], pair) for pair in group]
+            start = end
+        for _response_id, pair in ordered:
             entries = self._event_response_entries(context, frame, [pair])
             for entry in ResponseWindow(context.rng).order(entries):
                 chain = ResponseChain(context.rng)
@@ -923,28 +962,18 @@ class BattleEngine(AbilityRuntime):
         context: BattleContext,
         actor: Fighter,
         target: Fighter,
-        skill: Skill,
+        kind: str,
+        facts: Mapping[str, Any],
     ) -> tuple[ResponseEntry, ...]:
-        """收集技能施放前的卡牌响应，准备加入主动链。"""
+        """收集主动行为前置事件的卡牌响应，准备加入主动链。"""
 
-        frame = EventFrame(
-            "技能施放前",
-            actor,
-            target,
-            {
-                "技能": skill.name,
-                "技能键": skill.key,
-                "行动者": actor.id,
-                "目标ID": target.id,
-            },
-            set(),
-        )
+        frame = EventFrame(kind, actor, target, dict(facts), set())
         pairs = [
             (index, raw)
-            for index, raw in enumerate(
-                self._compiled_listeners(context).get("技能施放前", ())
-            )
-            if len(raw) >= 20 and str(raw[19]) in {"功法", "真意"}
+            for index, raw in enumerate(self._compiled_listeners(context).get(kind, ()))
+            if len(raw) >= 20
+            and str(raw[19]) in {"功法", "真意"}
+            and not (len(raw) >= 21 and str(raw[20]) == "应对")
         ]
         if not pairs:
             return ()

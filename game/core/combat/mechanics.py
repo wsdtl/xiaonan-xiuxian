@@ -1784,8 +1784,11 @@ class AbilityRuntime(ChainRuntime):
         context.event_stack.append(frame)
         context.event_depth += 1
         try:
-            if context.suppress_skill_pre_chain and frame.kind == "技能施放前":
-                context.suppress_skill_pre_chain = False
+            if (
+                context.suppress_pre_chain_kind
+                and frame.kind == context.suppress_pre_chain_kind
+            ):
+                context.suppress_pre_chain_kind = ""
                 response_pairs = []
                 internal_pairs = []
                 reaction_pairs = []
