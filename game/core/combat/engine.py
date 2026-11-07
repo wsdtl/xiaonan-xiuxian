@@ -869,7 +869,7 @@ class BattleEngine(AbilityRuntime):
         owner: Fighter,
         target: Fighter,
         reaction: ResponseEntry,
-    ) -> tuple[ResponseEntry, ...]:
+    ) -> tuple[EventFrame, tuple[ResponseEntry, ...]]:
         """应对新根链的应式响应窗口；当前只收真意来源。"""
 
         frame = EventFrame(
@@ -892,8 +892,8 @@ class BattleEngine(AbilityRuntime):
             if len(raw) >= 20 and str(raw[19]) == "真意"
         ]
         if not pairs:
-            return ()
-        return self._event_response_entries(context, frame, pairs)
+            return frame, ()
+        return frame, self._event_response_entries(context, frame, pairs)
 
     def _run_reaction_listeners(
         self, context: BattleContext, frame: EventFrame, pairs: Any
@@ -929,11 +929,37 @@ class BattleEngine(AbilityRuntime):
                 if not chain.activate(entry, state=frame.facts):
                     continue
                 response_owner = context.fighter_by_id(entry.owner_id) or frame.source
-                for responder in self._reaction_response_entries(
+                response_frame, responders = self._reaction_response_entries(
                     context, response_owner, frame.target, entry
-                ):
-                    if not chain.activate(responder, state=frame.facts):
+                )
+                for responder in responders:
+                    if not chain.activate(responder, state=response_frame.facts):
                         break
+                context.events.append(
+                    BattleEvent(
+                        turn=context.action_number,
+                        kind="应对发动后",
+                        source=response_owner.name,
+                        target=frame.target.name,
+                        text=f"{entry.name}发动后",
+                        amount=0,
+                        values={
+                            "应对": entry.name,
+                            "响应ID": entry.response_id,
+                            "来源": response_owner.id,
+                            "目标": frame.target.id,
+                            "原事件": frame.kind,
+                        },
+                        tags=("应对",),
+                        ability=context.current_ability,
+                        source_id=response_owner.id,
+                        target_combatant_id=frame.target.id,
+                    )
+                )
+                context.record_event_kind("应对发动后")
+                if responders:
+                    context.event_stack.append(response_frame)
+                    context.event_depth += 1
                 previous_chain = context.current_chain
                 previous_state = context.current_chain_state
                 previous_window = context.current_chain_window
@@ -951,6 +977,9 @@ class BattleEngine(AbilityRuntime):
                     context.current_chain_state = previous_state
                     context.current_chain_window = previous_window
                     context.current_response_order = previous_order
+                    if responders:
+                        context.event_stack.pop()
+                        context.event_depth -= 1
 
     def _run_internal_listeners(
         self, context: BattleContext, frame: EventFrame, pairs: Any
