@@ -784,7 +784,8 @@ class BattleEngine(AbilityRuntime):
                         context.suppress_result_windows = previous_suppress
                         context.pending_results.clear()
                 else:
-                    chain = ResponseChain(context.rng)
+                    root_id = self._new_chain_root(context)
+                    chain = ResponseChain(context.rng, root_id=root_id, window="主动")
                     if not chain.activate(entry, state=pre_facts):
                         resolve_behavior()
                     else:
@@ -913,7 +914,8 @@ class BattleEngine(AbilityRuntime):
         for _response_id, pair in ordered:
             entries = self._event_response_entries(context, frame, [pair])
             for entry in ResponseWindow(context.rng).order(entries):
-                chain = ResponseChain(context.rng)
+                root_id = self._new_chain_root(context)
+                chain = ResponseChain(context.rng, root_id=root_id, window="应对")
                 if not chain.activate(entry, state=frame.facts):
                     continue
                 response_owner = context.fighter_by_id(entry.owner_id) or frame.source
@@ -1032,6 +1034,12 @@ class BattleEngine(AbilityRuntime):
         ):
             return False
         return True
+
+    @staticmethod
+    def _new_chain_root(context: BattleContext) -> int:
+        context.chain_root_serial += 1
+        context.current_root_chain_id = context.chain_root_serial
+        return context.current_root_chain_id
 
     @staticmethod
     def _bind_chain_state(context: BattleContext, link: object) -> None:
@@ -1448,7 +1456,8 @@ class BattleEngine(AbilityRuntime):
                 entries = tuple(provider.entries_for(context, merged))
                 if not entries:
                     continue
-                chain = ResponseChain(context.rng)
+                root_id = self._new_chain_root(context)
+                chain = ResponseChain(context.rng, root_id=root_id, window="结果")
                 ordered_entries = ResponseWindow(context.rng).order(entries)
                 previous_order = context.current_response_order
                 context.current_response_order = ",".join(

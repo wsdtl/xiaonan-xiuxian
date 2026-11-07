@@ -1683,6 +1683,8 @@ class AbilityRuntime(ChainRuntime):
         facts.setdefault("原始数值", float(amount))
         facts.setdefault("当前数值", float(amount))
         facts["根链"] = context.chain_serial
+        if context.current_root_chain_id:
+            facts["链根"] = context.current_root_chain_id
         if context.current_response_id:
             facts["响应ID"] = context.current_response_id
             facts["响应条目"] = context.current_response_entry
@@ -1819,7 +1821,10 @@ class AbilityRuntime(ChainRuntime):
                 ]
             event_entries = self._event_response_entries(context, frame, response_pairs)
             if event_entries:
-                chain = ResponseChain(context.rng)
+                root_id = context.current_root_chain_id or self.engine._new_chain_root(
+                    context
+                )
+                chain = ResponseChain(context.rng, root_id=root_id, window="事件")
                 ordered_entries = ResponseWindow(context.rng).order(event_entries)
                 previous_order = context.current_response_order
                 context.current_response_order = ",".join(

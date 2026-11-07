@@ -90,6 +90,12 @@ def test_seal_entry_stops_later_links() -> None:
     assert order == ["极应式", "主动"]
 
 
+def test_chain_root_and_window_metadata() -> None:
+    chain = ResponseChain(random.Random(2), root_id=7, window="事件")
+    assert chain.root_id == 7
+    assert chain.window == "事件"
+
+
 def test_link_parent_is_previous_tail() -> None:
     chain = ResponseChain(random.Random(1))
     assert chain.activate(_entry("甲", 2))

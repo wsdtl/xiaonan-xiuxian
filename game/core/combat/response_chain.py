@@ -117,11 +117,15 @@ class ResponseChain:
         rng: random.Random,
         *,
         max_links: int = MAX_CHAIN_LINKS,
+        root_id: int = 0,
+        window: str = "",
     ) -> None:
         if max_links < 1:
             raise ResponseChainError("max_links 必须 >= 1")
         self._rng = rng
         self._max_links = int(max_links)
+        self.root_id = int(root_id)
+        self.window = str(window)
         self._links: list[ChainLink] = []
         self._sealed = False
         self._resolved = False

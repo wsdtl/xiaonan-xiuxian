@@ -1092,6 +1092,9 @@ class BattleContext(RuntimeExtensions):
     suppress_pre_chain_kind: str = ""
     #: 当前正在结算的链节状态快照；由 ResponseChain.resolve 的钩子写入。
     current_chain_state: Mapping[str, object] = dataclasses.field(default_factory=dict)
+    #: 根链序号与当前根链编号；窗口链共享根编号，新根链重新分配。
+    chain_root_serial: int = 0
+    current_root_chain_id: int = 0
     response_chain_source_counts: dict[tuple[tuple[str, ...], str], int] = (
         dataclasses.field(default_factory=dict)
     )
