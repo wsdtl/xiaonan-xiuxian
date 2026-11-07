@@ -69,9 +69,7 @@ class FormationCraftFeature:
             return FormationEntry(
                 "overview", overview=await self.overview(game_user_id)
             )
-        identifier, grade, investments, explicit = self._request(query)
-        if not explicit:
-            return FormationEntry("choose_grade", identifier=identifier)
+        identifier, grade, investments, _explicit = self._request(query)
         preview = await self.preview(game_user_id, identifier, grade, investments)
         if not preview.can_form:
             return FormationEntry("preview", preview=preview)
@@ -97,9 +95,7 @@ class FormationCraftFeature:
             return FormationEntry(
                 "overview", overview=await self.overview(game_user_id, page)
             )
-        identifier, grade, investments, explicit = self._request(query)
-        if not explicit:
-            return FormationEntry("choose_grade", identifier=identifier)
+        identifier, grade, investments, _explicit = self._request(query)
         return FormationEntry(
             "preview",
             preview=await self.preview(game_user_id, identifier, grade, investments),
