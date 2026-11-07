@@ -69,7 +69,7 @@ async def breakthrough_companion(
         "help": {
             "category": "修行",
             "summary": "把丹药或器律用于当前同行道侣",
-            "usage": ("道侣使用 小还丹", "道侣使用 庚金 2"),
+            "usage": ("道侣使用 小还丹", "道侣使用 青苔石乳 2"),
             "side_effect": "恢复丹/战丹从共享纳戒消耗；器律覆入道侣武器孔位",
             "order": 72,
         },
