@@ -793,7 +793,11 @@ class BattleEngine(AbilityRuntime):
                         previous_chain = context.current_chain
                         context.current_chain = chain
                         try:
-                            chain.resolve()
+                            chain.resolve(
+                                before_link=lambda link: self._bind_chain_state(
+                                    context, link
+                                )
+                            )
                         finally:
                             context.current_chain = previous_chain
                             context.suppress_pre_chain_kind = previous_suppress_pre
@@ -917,7 +921,9 @@ class BattleEngine(AbilityRuntime):
                 context.current_response_order = entry.entry_id
                 context.current_chain = chain
                 try:
-                    chain.resolve()
+                    chain.resolve(
+                        before_link=lambda link: self._bind_chain_state(context, link)
+                    )
                 finally:
                     context.current_chain = previous_chain
                     context.current_response_order = previous_order
@@ -1012,11 +1018,16 @@ class BattleEngine(AbilityRuntime):
         parties = {"来源": source, "承受者": target, "行动者": source}
         if not self._listener_relation_matches(owner, node, parties):
             return False
+        state = context.current_chain_state or facts
         if conditions and not self._conditions_allow(
-            context, owner, target, conditions, amount, facts, tags
+            context, owner, target, conditions, amount, state, tags
         ):
             return False
         return True
+
+    @staticmethod
+    def _bind_chain_state(context: BattleContext, link: object) -> None:
+        context.current_chain_state = dict(getattr(link, "input_state", {}) or {})
 
     def _active_pre_entries(
         self,
@@ -1059,13 +1070,14 @@ class BattleEngine(AbilityRuntime):
         }
         if not self._listener_relation_matches(owner, node, parties):
             return False
+        state = context.current_chain_state or frame.facts
         if conditions and not self._conditions_allow(
             context,
             owner,
             frame.target,
             conditions,
             frame.amount,
-            frame.facts,
+            state,
             tuple(frame.tags),
         ):
             return False
@@ -1187,7 +1199,7 @@ class BattleEngine(AbilityRuntime):
                         effects,
                         1.0,
                         event_amount=frame.amount,
-                        event_values=frame.facts,
+                        event_values=context.current_chain_state or frame.facts,
                         tags=tuple(frame.tags),
                     )
                 finally:
@@ -1359,7 +1371,7 @@ class BattleEngine(AbilityRuntime):
                                 effects,
                                 1.0,
                                 event_amount=amount,
-                                event_values=facts,
+                                event_values=context.current_chain_state or facts,
                                 tags=tags,
                             )
                         finally:
@@ -1440,7 +1452,9 @@ class BattleEngine(AbilityRuntime):
                 previous_chain = context.current_chain
                 context.current_chain = chain
                 try:
-                    chain.resolve()
+                    chain.resolve(
+                        before_link=lambda link: self._bind_chain_state(context, link)
+                    )
                 finally:
                     context.current_chain = previous_chain
                     context.current_response_order = previous_order

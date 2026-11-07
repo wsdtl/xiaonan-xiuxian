@@ -1090,6 +1090,8 @@ class BattleContext(RuntimeExtensions):
     current_response_order: str = ""
     #: 主动链已收集某个前置事件响应时，该事件本身不再重复开事件链。
     suppress_pre_chain_kind: str = ""
+    #: 当前正在结算的链节状态快照；由 ResponseChain.resolve 的钩子写入。
+    current_chain_state: Mapping[str, object] = dataclasses.field(default_factory=dict)
     response_chain_source_counts: dict[tuple[tuple[str, ...], str], int] = (
         dataclasses.field(default_factory=dict)
     )

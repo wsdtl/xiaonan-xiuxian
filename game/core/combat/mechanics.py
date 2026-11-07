@@ -1823,7 +1823,11 @@ class AbilityRuntime(ChainRuntime):
                 previous_chain = context.current_chain
                 context.current_chain = chain
                 try:
-                    chain.resolve()
+                    chain.resolve(
+                        before_link=lambda link: self.engine._bind_chain_state(
+                            context, link
+                        )
+                    )
                 finally:
                     context.current_chain = previous_chain
                     context.current_response_order = previous_order
