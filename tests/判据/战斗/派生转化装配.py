@@ -26,7 +26,14 @@ def _snapshot() -> RuntimeCombatantSnapshot:
                 "目标属性": "攻击",
                 "转化比例": 0.1,
                 "取整到": 0.1,
-            }
+            },
+            {
+                "能力": "属性转化",
+                "来源属性": "速度",
+                "目标属性": "闪避率",
+                "转化比例": 1.0,
+                "取整到": 1.0,
+            },
         ],
     }
     return RuntimeCombatantSnapshot(
@@ -62,3 +69,4 @@ def test_attribute_conversion_is_assembled(services) -> None:
     engine = services.core.combat._require_engine()
     fighter = engine._build_fighter(_snapshot())
     assert fighter.attributes["攻击"] == 16
+    assert fighter.attributes["闪避率"] == 80

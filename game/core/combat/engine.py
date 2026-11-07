@@ -40,6 +40,7 @@ from .contracts import (
 )
 from .damage import DamageEngine, DamageRequest, DamageResolution
 from .derivation import DerivationPipeline, DerivationRule
+from .effective import EffectiveLimits
 from .mechanics import AbilityRuntime
 from .response_chain import (
     MAX_CHAIN_LINKS,
@@ -104,6 +105,9 @@ class BattleEngine(AbilityRuntime):
             name: float(definition.get("默认值", 0.0))
             for name, definition in self.catalog.attributes.items()
         }
+        self._effective_limits = EffectiveLimits.from_definitions(
+            self.catalog.attributes
+        )
         self._event_names = frozenset(self.catalog.events)
         self._event_depth_limit = int(
             self.catalog.action_rules.get(
@@ -2796,8 +2800,7 @@ class BattleEngine(AbilityRuntime):
             applied[name] = amount
         self._sync_derived_attack(actor)
 
-    @staticmethod
-    def _sync_derived_attack(actor: Fighter) -> None:
+    def _sync_derived_attack(self, actor: Fighter) -> None:
         rules = actor.derivation_rules or _core_rules(
             actor.attack_ratio, actor.soul_ratio
         )
@@ -2811,7 +2814,11 @@ class BattleEngine(AbilityRuntime):
         derived = DerivationPipeline(rules).apply(values)
         targets = {rule.target for rule in rules}
         for key in targets:
-            actor.attributes[key] = derived.get(key, 0.0)
+            value = derived.get(key, 0.0)
+            limit = self._effective_limits.limit(key)
+            if limit is not None:
+                value = limit.apply(value)
+            actor.attributes[key] = value
 
     def _recover_at_action_start(self, context: BattleContext, actor: Fighter) -> None:
         before = {str(key): float(value) for key, value in actor.attributes.items()}
