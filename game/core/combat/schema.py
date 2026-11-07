@@ -202,8 +202,13 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
                 raise RuleSchemaError(f"{path }.目标类别：未知类别 {category }")
 
     def validate_definition(self, definition: Mapping[str, Any], path: str) -> None:
-        """校验类别与执行器：执行器必须存在且能用于该类别。"""
+        """校验类别、执行器与响应标记。"""
 
+        response = definition.get("响应")
+        if not isinstance(response, Mapping) or set(response) != {"开结果窗口"}:
+            raise RuleSchemaError(f"{path }.响应：必须且只能声明 开结果窗口")
+        if not isinstance(response.get("开结果窗口"), bool):
+            raise RuleSchemaError(f"{path }.响应.开结果窗口：必须是布尔")
         category = self._nonempty_string(definition.get("类别"), f"{path }.类别")
         if category not in _CATEGORIES:
             raise RuleSchemaError(f"{path }.类别：未知类别 {category }")
