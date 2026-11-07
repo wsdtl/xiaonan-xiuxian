@@ -2241,9 +2241,29 @@ class BattleEngine(AbilityRuntime):
                 },
             )
 
+    def _priority_target(
+        self, context: BattleContext, actor: Fighter, default_target: Fighter
+    ) -> Fighter:
+        priority = actor.target_priority
+        if priority is None:
+            return default_target
+        candidates = [
+            fighter
+            for fighter in context.fighters
+            if fighter.alive and fighter.side != actor.side
+        ]
+        if not candidates:
+            return default_target
+        return (
+            max(candidates, key=priority.key)
+            if priority.descending
+            else min(candidates, key=priority.key)
+        )
+
     def _decide_action(
         self, context: BattleContext, actor: Fighter, default_target: Fighter
     ) -> ActionIntent:
+        preferred = self._priority_target(context, actor, default_target)
         for rule in sorted(
             actor.tactic, key=lambda value: int(value.get("优先级", 0)), reverse=True
         ):
@@ -2252,8 +2272,11 @@ class BattleEngine(AbilityRuntime):
             ):
                 continue
             targets = self._select_targets(
-                context, actor, default_target, rule.get("目标")
-            ) or [default_target]
+                context,
+                actor,
+                preferred if rule.get("目标") is None else default_target,
+                rule.get("目标"),
+            ) or [preferred]
             skills = self._select_skills(context, actor, rule.get("技能"))
             action = str(rule.get("行动") or ("技能" if skills else "普通攻击"))
             return ActionIntent(
@@ -2264,7 +2287,7 @@ class BattleEngine(AbilityRuntime):
         return ActionIntent(
             actor.id,
             "技能" if skill else fallback,
-            default_target.id,
+            preferred.id,
             skill.key if skill else "",
         )
 
