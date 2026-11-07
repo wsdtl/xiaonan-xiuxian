@@ -15,7 +15,7 @@ ALWAYS = False
 
 def test_beast_dna_and_ratio(services) -> None:
     instance = services.core.enemy._instance(
-        "300143", random.Random(7), instance_id="beast-dna"
+        "300069", random.Random(7), instance_id="beast-dna"
     )
     combatant = instance.combatant
     assert len(combatant.dna) == 12 and combatant.dna.isdigit()
