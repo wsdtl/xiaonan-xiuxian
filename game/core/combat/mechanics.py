@@ -1797,37 +1797,35 @@ class AbilityRuntime(ChainRuntime):
                 reaction_pairs = [
                     pair
                     for pair in pairs
-                    if len(pair[1]) >= 21 and str(pair[1][20]) == "应对"
+                    if len(pair[1]) >= 20 and str(pair[1][19]) == "应对"
                 ]
                 internal_pairs = [
                     pair
                     for pair in pairs
-                    if len(pair[1]) >= 20 and str(pair[1][19]) not in {"功法", "真意"}
+                    if len(pair[1]) >= 19 and str(pair[1][18]) not in {"功法", "真意"}
                 ]
             else:
                 reaction_pairs = [
                     pair
                     for pair in pairs
-                    if len(pair[1]) >= 21 and str(pair[1][20]) == "应对"
+                    if len(pair[1]) >= 20 and str(pair[1][19]) == "应对"
                 ]
                 response_pairs = [
                     pair
                     for pair in pairs
-                    if not (len(pair[1]) >= 21 and str(pair[1][20]) == "应对")
-                    and (len(pair[1]) < 20 or str(pair[1][19]) in {"功法", "真意"})
+                    if not (len(pair[1]) >= 20 and str(pair[1][19]) == "应对")
+                    and (len(pair[1]) < 19 or str(pair[1][18]) in {"功法", "真意"})
                 ]
                 internal_pairs = [
                     pair
                     for pair in pairs
-                    if len(pair[1]) >= 20 and str(pair[1][19]) not in {"功法", "真意"}
+                    if len(pair[1]) >= 19 and str(pair[1][18]) not in {"功法", "真意"}
                 ]
             event_entries = self._event_response_entries(context, frame, response_pairs)
             if event_entries:
-                root_id = context.current_root_chain_id or self.engine._new_chain_root(
-                    context
-                )
+                root_id = context.current_root_chain_id or self._new_chain_root(context)
                 chain = ResponseChain(context.rng, root_id=root_id, window="事件")
-                self.engine._register_chain(context, chain)
+                self._register_chain(context, chain)
                 ordered_entries = ResponseWindow(context.rng).order(event_entries)
                 previous_order = context.current_response_order
                 context.current_response_order = ",".join(
@@ -1843,12 +1841,8 @@ class AbilityRuntime(ChainRuntime):
                 context.current_chain_window = "事件"
                 try:
                     chain.resolve(
-                        before_link=lambda link: self.engine._bind_chain_state(
-                            context, link
-                        ),
-                        on_skip=lambda link: self.engine._record_response_skip(
-                            context, link
-                        ),
+                        before_link=lambda link: self._bind_chain_state(context, link),
+                        on_skip=lambda link: self._record_response_skip(context, link),
                     )
                 finally:
                     context.current_chain = previous_chain

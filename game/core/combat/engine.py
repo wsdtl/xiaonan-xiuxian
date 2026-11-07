@@ -889,7 +889,7 @@ class BattleEngine(AbilityRuntime):
             for index, raw in enumerate(
                 self._compiled_listeners(context).get("应对发动后", ())
             )
-            if len(raw) >= 20 and str(raw[19]) == "真意"
+            if len(raw) >= 19 and str(raw[18]) == "真意"
         ]
         if not pairs:
             return frame, ()
@@ -989,7 +989,7 @@ class BattleEngine(AbilityRuntime):
         for _position, raw in pairs:
             if len(raw) < 20:
                 continue
-            source_category = str(raw[19])
+            source_category = str(raw[18])
             if source_category in {"功法", "真意"}:
                 continue
             node = raw[6]
@@ -1165,9 +1165,9 @@ class BattleEngine(AbilityRuntime):
         pairs = [
             (index, raw)
             for index, raw in enumerate(self._compiled_listeners(context).get(kind, ()))
-            if len(raw) >= 20
-            and str(raw[19]) in {"功法", "真意"}
-            and not (len(raw) >= 21 and str(raw[20]) == "应对")
+            if len(raw) >= 19
+            and str(raw[18]) in {"功法", "真意"}
+            and not (len(raw) >= 20 and str(raw[19]) == "应对")
         ]
         if not pairs:
             return ()
@@ -1364,8 +1364,8 @@ class BattleEngine(AbilityRuntime):
                 seals_chain=bool(node.get("封链"))
                 or (
                     str(node.get("极") or "普通") == "极"
-                    and len(raw) > 19
-                    and str(raw[19]) == "真意"
+                    and len(raw) > 18
+                    and str(raw[18]) == "真意"
                 ),
                 available=lambda: self._event_entry_available(
                     context, owner, frame, node, conditions
@@ -1374,8 +1374,8 @@ class BattleEngine(AbilityRuntime):
             )
             if (
                 str(node.get("极") or "普通") == "极"
-                and len(raw) > 19
-                and str(raw[19]) == "功法"
+                and len(raw) > 18
+                and str(raw[18]) == "功法"
             ):
                 context.pending_extreme_responses.append((owner.id, entry.resolve))
             else:
@@ -1537,8 +1537,8 @@ class BattleEngine(AbilityRuntime):
                         seals_chain=bool(node.get("封链"))
                         or (
                             str(node.get("极") or "普通") == "极"
-                            and len(raw) > 19
-                            and str(raw[19]) == "真意"
+                            and len(raw) > 18
+                            and str(raw[18]) == "真意"
                         ),
                         available=lambda: self._result_entry_available(
                             context,
@@ -1555,8 +1555,8 @@ class BattleEngine(AbilityRuntime):
                     )
                     if (
                         str(node.get("极") or "普通") == "极"
-                        and len(raw) > 19
-                        and str(raw[19]) == "功法"
+                        and len(raw) > 18
+                        and str(raw[18]) == "功法"
                     ):
                         context.pending_extreme_responses.append(
                             (owner.id, entry.resolve)

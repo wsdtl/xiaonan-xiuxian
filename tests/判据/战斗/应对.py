@@ -96,3 +96,4 @@ def test_axian_reactive_skills_trigger(services, data_service) -> None:
     assert set(polling) == {"咸鱼直拳", "拍浪二连", "收线换气"}, polling
     assert result.left.spirit < 1000000, result.left.spirit
     assert result.left.cooldowns, result.left.cooldowns
+    assert any(event.kind == "应对发动后" for event in result.events)
