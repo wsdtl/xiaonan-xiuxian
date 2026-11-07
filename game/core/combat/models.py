@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 from .contracts import BattleEvent, CombatMedicineSpec
 from .derivation import DerivationRule
+from .fixed_rules import FixedDamageRule
 
 #: 不可变标量。容器里只有这些值时，重建容器与深拷贝**语义完全一致**（标量不可变，
 #: 不存在别名风险），所以能省掉整棵树的递归。见 `copy_value`。
@@ -742,6 +743,7 @@ class Fighter(RuntimeExtensions):
     growth_applied: dict[str, float] = dataclasses.field(default_factory=dict)
     derivation_base: dict[str, float] = dataclasses.field(default_factory=dict)
     derivation_rules: tuple[DerivationRule, ...] = ()
+    fixed_damage_rules: tuple[FixedDamageRule, ...] = ()
     #: 血脉的 DNA（12 位）：从参战者快照带进来，供「行动开始按气血重算血脉」用。
     dna: str = ""
 

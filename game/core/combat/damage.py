@@ -288,6 +288,8 @@ class DamageEngine:
         raw = max(0.0, float(request.amount))
         if source.side != target.side:
             raw *= max(0.0, float(self.rules.get("输出倍率", 100))) / 100.0
+            for rule in source.fixed_damage_rules:
+                raw = rule.apply(source, target, raw)
         return raw
 
     def _hit_stage(

@@ -41,6 +41,7 @@ from .contracts import (
 from .damage import DamageEngine, DamageRequest, DamageResolution
 from .derivation import DerivationPipeline, DerivationRule
 from .effective import EffectiveLimits
+from .fixed_rules import FixedDamageRule, TargetCondition
 from .mechanics import AbilityRuntime
 from .response_chain import (
     MAX_CHAIN_LINKS,
@@ -217,6 +218,7 @@ class BattleEngine(AbilityRuntime):
         self._assembly_handlers = {
             "装配属性": self._assemble_attributes,
             "属性溢出转化": self._assemble_overflow,
+            "固定增伤": self._assemble_fixed_damage,
             "装配主动技能": self._assemble_active_skill,
             "装配被动技能": self._assemble_passive_skill,
         }
@@ -2314,6 +2316,7 @@ class BattleEngine(AbilityRuntime):
             *_core_rules(snapshot.attack_ratio, snapshot.soul_ratio),
             *overflow_rules,
         )
+        fixed_damage_rules = self._collect_fixed_damage_rules(snapshot.techniques)
         health_max = max(1.0, attributes.get("血气上限", 1))
         spirit_max = max(0.0, attributes.get("精神上限", 0))
         soul_max = max(1.0, attributes.get("神魂上限", 0))
@@ -2372,9 +2375,30 @@ class BattleEngine(AbilityRuntime):
             five_elements=self._normalize_five_elements(snapshot.five_elements),
             derivation_base=derivation_base,
             derivation_rules=derivation_rules,
+            fixed_damage_rules=fixed_damage_rules,
         )
         self._sync_derived_attack(fighter)
         return fighter
+
+    @staticmethod
+    def _collect_fixed_damage_rules(
+        techniques: tuple[Mapping[str, Any], ...],
+    ) -> tuple[FixedDamageRule, ...]:
+        rules: list[FixedDamageRule] = []
+        for instance in techniques:
+            for raw in instance.get("能力") or ():
+                if not isinstance(raw, Mapping) or raw.get("能力") != "固定增伤":
+                    continue
+                threshold = float(raw.get("目标血气至多", 0) or 0)
+                condition = TargetCondition(
+                    gender=str(raw.get("目标性别") or ""),
+                    status=str(raw.get("目标状态") or ""),
+                    health_ratio_at_most=threshold if threshold > 0 else None,
+                )
+                rules.append(
+                    FixedDamageRule(condition, float(raw.get("倍率", 1.0)))
+                )
+        return tuple(rules)
 
     @staticmethod
     def _fighter_result(fighter: Fighter) -> CombatantResult:
@@ -2559,6 +2583,8 @@ class BattleEngine(AbilityRuntime):
                 # 改交 `raw` 后 `raw`（来自构筑的 `能力` 列表）在一场里身份不变 ⇒ 只剩首见那几次未命中。
                 # 后面 `handler(...)` 拿到的仍是那个副本 `node`，可变、可写，语义未动。
                 executor = self.catalog.parse_node(raw).executor
+                if executor == "固定增伤":
+                    continue
                 if executor in {"属性溢出转化", "属性转化"}:
                     source = str(node.get("来源属性") or "")
                     target = str(node.get("目标属性") or "")
@@ -2612,6 +2638,17 @@ class BattleEngine(AbilityRuntime):
             attributes[str(key)] = (
                 attributes.get(str(key), 0) + float(value) * multiplier
             )
+
+    @staticmethod
+    def _assemble_fixed_damage(
+        instance: Mapping[str, Any],
+        index: int,
+        node: Mapping[str, Any],
+        attributes: dict[str, float],
+        skills: list[Skill],
+        passives: list[dict[str, Any]],
+    ) -> None:
+        del instance, index, node, attributes, skills, passives
 
     def _assemble_overflow(
         self,

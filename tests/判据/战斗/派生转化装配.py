@@ -34,6 +34,11 @@ def _snapshot() -> RuntimeCombatantSnapshot:
                 "转化比例": 1.0,
                 "取整到": 1.0,
             },
+            {
+                "能力": "固定增伤",
+                "目标性别": "男",
+                "倍率": 1.5,
+            },
         ],
     }
     return RuntimeCombatantSnapshot(
@@ -70,3 +75,5 @@ def test_attribute_conversion_is_assembled(services) -> None:
     fighter = engine._build_fighter(_snapshot())
     assert fighter.attributes["攻击"] == 16
     assert fighter.attributes["闪避率"] == 80
+    assert len(fighter.fixed_damage_rules) == 1
+    assert fighter.fixed_damage_rules[0].multiplier == 1.5
