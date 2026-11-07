@@ -89,6 +89,29 @@ def test_audit_rejects_missing_or_legacy_declaration() -> None:
         )
 
 
+def test_war_pill_listener_does_not_require_response_id() -> None:
+    counts = audit_response_contract(
+        [
+            _entity(
+                {
+                    "使用效果": {
+                        "类型": "寄存战丹",
+                        "监听": [
+                            {
+                                "能力": "监听事件",
+                                "事件": "受到致命伤害",
+                                "效果": [],
+                            }
+                        ],
+                    }
+                },
+                section="丹药",
+            )
+        ]
+    )
+    assert counts == {"监听事件": 1, "主动技能": 0}
+
+
 def test_invalid_extreme_marker_rejected() -> None:
     with pytest.raises(ResponseContractError):
         audit_response_contract(

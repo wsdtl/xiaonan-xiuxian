@@ -33,24 +33,32 @@ class ResponseContractError(ValueError):
     """战斗响应声明不完整。"""
 
 
-def _walk(value: object, path: str, counts: dict[str, int]) -> None:
+def _walk(
+    value: object, path: str, counts: dict[str, int], *, war_pill: bool = False
+) -> None:
     if isinstance(value, Mapping):
+        if str(value.get("类型") or "") == "寄存战丹":
+            war_pill = True
         ability = value.get("能力")
         if "极" in value and str(value.get("极")) not in ("普通", "极"):
             raise ResponseContractError(f"{path}：极标记非法")
         if ability == "监听事件":
-            response_id = value.get("响应ID")
-            if (
-                not isinstance(response_id, int)
-                or isinstance(response_id, bool)
-                or not 1 <= response_id <= 99999
-            ):
-                raise ResponseContractError(f"{path}：监听事件缺少合法响应ID")
-            mode = str(value.get("响应方式") or "")
-            if mode not in RESPONSE_MODES:
-                raise ResponseContractError(f"{path}：监听事件响应方式非法")
-            if "响应等级" in value or "结算阶段" in value:
-                raise ResponseContractError(f"{path}：监听事件仍带旧响应等级/结算阶段")
+            # 战丹是战前寄存物，触发不进响应链：不要求响应ID/响应方式。
+            if not war_pill:
+                response_id = value.get("响应ID")
+                if (
+                    not isinstance(response_id, int)
+                    or isinstance(response_id, bool)
+                    or not 1 <= response_id <= 99999
+                ):
+                    raise ResponseContractError(f"{path}：监听事件缺少合法响应ID")
+                mode = str(value.get("响应方式") or "")
+                if mode not in RESPONSE_MODES:
+                    raise ResponseContractError(f"{path}：监听事件响应方式非法")
+                if "响应等级" in value or "结算阶段" in value:
+                    raise ResponseContractError(
+                        f"{path}：监听事件仍带旧响应等级/结算阶段"
+                    )
             counts["监听事件"] += 1
         elif ability == "主动技能":
             response_id = value.get("响应ID")
@@ -62,10 +70,10 @@ def _walk(value: object, path: str, counts: dict[str, int]) -> None:
                 raise ResponseContractError(f"{path}：主动技能缺少合法响应ID")
             counts["主动技能"] += 1
         for key, child in value.items():
-            _walk(child, f"{path}.{key}", counts)
+            _walk(child, f"{path}.{key}", counts, war_pill=war_pill)
     elif isinstance(value, (list, tuple)):
         for index, child in enumerate(value):
-            _walk(child, f"{path}[{index}]", counts)
+            _walk(child, f"{path}[{index}]", counts, war_pill=war_pill)
 
 
 def _check_explicit_contract(
@@ -198,18 +206,22 @@ def audit_capability_declarations(entities: Iterable[object]) -> dict[str, int]:
     return counts
 
 
-def _walk_internal_modes(value: object, section: str, path: str) -> None:
+def _walk_internal_modes(
+    value: object, section: str, path: str, *, war_pill: bool = False
+) -> None:
     if isinstance(value, Mapping):
-        if value.get("能力") == "监听事件":
+        if str(value.get("类型") or "") == "寄存战丹":
+            war_pill = True
+        if value.get("能力") == "监听事件" and not war_pill:
             if str(value.get("响应方式") or "") != "事件窗口":
                 raise ResponseContractError(
                     f"{path}：{section} 内部监听只能使用事件窗口"
                 )
         for key, child in value.items():
-            _walk_internal_modes(child, section, f"{path}.{key}")
+            _walk_internal_modes(child, section, f"{path}.{key}", war_pill=war_pill)
     elif isinstance(value, (list, tuple)):
         for index, child in enumerate(value):
-            _walk_internal_modes(child, section, f"{path}[{index}]")
+            _walk_internal_modes(child, section, f"{path}[{index}]", war_pill=war_pill)
 
 
 def _walk_item_abilities(value: object, path: str) -> None:
