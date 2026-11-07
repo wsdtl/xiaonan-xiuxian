@@ -116,8 +116,6 @@ class CombatantSpec:
     attack_ratio: float = 1.0
     soul_ratio: float = 0.0
     build: tuple[CombatBuildRef, ...] = ()
-    #: 该构筑每个玩家回合允许的主动行为次数；默认 1。
-    actions_per_turn: int = 1
     health: float | None = None
     spirit: float | None = None
     soul: float | None = None

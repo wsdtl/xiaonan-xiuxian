@@ -695,8 +695,6 @@ class Fighter(RuntimeExtensions):
     health: float
     spirit: float
     soul: float = 0.0
-    #: 每回合主动行为次数。
-    actions_per_turn: int = 1
     shield: float = 0.0
     statuses: list[StatusState] = dataclasses.field(default_factory=list)
     skills: list[Skill] = dataclasses.field(default_factory=list)
@@ -915,8 +913,6 @@ class RuntimeCombatantSnapshot:
     attack_ratio: float = 1.0
     soul_ratio: float = 0.0
     techniques: tuple[Mapping[str, Any], ...] = ()
-    #: 每回合主动行为次数。
-    actions_per_turn: int = 1
     health: float | None = None
     spirit: float | None = None
     soul: float | None = None

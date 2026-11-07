@@ -497,18 +497,6 @@ class CompanionService:
             raise CompanionStateError("当前同行道侣缺少培养实例")
         return ActiveCompanionInstance(active, instance)
 
-    @staticmethod
-    def _has_active_skill(value: object) -> bool:
-        if isinstance(value, Mapping):
-            if value.get("能力") == "主动技能":
-                return True
-            return any(
-                CompanionService._has_active_skill(child) for child in value.values()
-            )
-        if isinstance(value, (list, tuple)):
-            return any(CompanionService._has_active_skill(child) for child in value)
-        return False
-
     async def combatant(self, game_user_id: str) -> CombatantSpec | None:
         """返回当前同行道侣的战斗快照；没有同行道侣时返回空。"""
 
@@ -576,13 +564,6 @@ class CompanionService:
                     resources[resource] = min(
                         float(resources[resource]), float(attributes[cap])
                     )
-        actions_per_turn = 0
-        for content_id in instance.cultivation.get("功法", ()):
-            technique = self._data.entity("功法", str(content_id))
-            if str(technique.get("功法类型") or "轮询") == "应对":
-                continue
-            if self._has_active_skill(technique):
-                actions_per_turn += 1
         return CombatantSpec(
             id=f"companion:{game_user_id }:{instance .companion_id }",
             name=definition.name,
@@ -592,7 +573,6 @@ class CompanionService:
             attack_ratio=attack_ratio,
             soul_ratio=soul_ratio,
             build=build,
-            actions_per_turn=max(1, actions_per_turn),
             health=float(resources["血气"]),
             spirit=float(resources["精神"]),
             soul=soul,

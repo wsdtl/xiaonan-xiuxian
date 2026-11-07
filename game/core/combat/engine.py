@@ -348,16 +348,11 @@ class BattleEngine(AbilityRuntime):
             if not actor.alive or not context.both_sides_alive:
                 continue
             context.turn_number += 1
+            context.action_number += 1
             context.trigger_counts.clear()
-            for _ in range(max(1, int(actor.actions_per_turn))):
-                if not actor.alive or not context.both_sides_alive:
-                    break
-                if context.action_number >= limit:
-                    break
-                context.action_number += 1
-                context.saved_results.clear()
-                with self.root_chain(context):
-                    self._take_action(context, actor)
+            context.saved_results.clear()
+            with self.root_chain(context):
+                self._take_action(context, actor)
 
     @staticmethod
     def _share_inventories(fighters: list[Fighter]) -> None:
@@ -1871,7 +1866,6 @@ class BattleEngine(AbilityRuntime):
             auto_medicine=snapshot.auto_medicine,
             medicine_threshold=self._clamp(snapshot.medicine_threshold, 0, 1),
             skill_cursor=max(0, int(snapshot.skill_cursor)),
-            actions_per_turn=max(1, int(snapshot.actions_per_turn)),
             level=max(1, int(snapshot.level)),
             combatant_type=str(snapshot.combatant_type or "修士"),
             attack_ratio=float(snapshot.attack_ratio),

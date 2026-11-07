@@ -344,7 +344,6 @@ class CombatService:
             attack_ratio=value.attack_ratio,
             soul_ratio=value.soul_ratio,
             techniques=tuple(techniques),
-            actions_per_turn=max(1, int(value.actions_per_turn)),
             health=value.health,
             spirit=value.spirit,
             soul=value.soul,
