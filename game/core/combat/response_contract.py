@@ -34,7 +34,12 @@ class ResponseContractError(ValueError):
 
 
 def _walk(
-    value: object, path: str, counts: dict[str, int], *, war_pill: bool = False
+    value: object,
+    path: str,
+    counts: dict[str, int],
+    *,
+    war_pill: bool = False,
+    source_section: str = "",
 ) -> None:
     if isinstance(value, Mapping):
         if str(value.get("类型") or "") == "寄存战丹":
@@ -43,8 +48,8 @@ def _walk(
         if "极" in value and str(value.get("极")) not in ("普通", "极"):
             raise ResponseContractError(f"{path}：极标记非法")
         if ability == "监听事件":
-            # 战丹是战前寄存物，触发不进响应链：不要求响应ID/响应方式。
-            if not war_pill:
+            # 战丹是战前寄存物，器律是链外常驻：都不要求响应ID/响应方式。
+            if not war_pill and source_section != "器律":
                 response_id = value.get("响应ID")
                 if (
                     not isinstance(response_id, int)
@@ -70,10 +75,22 @@ def _walk(
                 raise ResponseContractError(f"{path}：主动技能缺少合法响应ID")
             counts["主动技能"] += 1
         for key, child in value.items():
-            _walk(child, f"{path}.{key}", counts, war_pill=war_pill)
+            _walk(
+                child,
+                f"{path}.{key}",
+                counts,
+                war_pill=war_pill,
+                source_section=source_section,
+            )
     elif isinstance(value, (list, tuple)):
         for index, child in enumerate(value):
-            _walk(child, f"{path}[{index}]", counts, war_pill=war_pill)
+            _walk(
+                child,
+                f"{path}[{index}]",
+                counts,
+                war_pill=war_pill,
+                source_section=source_section,
+            )
 
 
 def _check_explicit_contract(
@@ -212,7 +229,7 @@ def _walk_internal_modes(
     if isinstance(value, Mapping):
         if str(value.get("类型") or "") == "寄存战丹":
             war_pill = True
-        if value.get("能力") == "监听事件" and not war_pill:
+        if value.get("能力") == "监听事件" and not war_pill and section != "器律":
             if str(value.get("响应方式") or "") != "事件窗口":
                 raise ResponseContractError(
                     f"{path}：{section} 内部监听只能使用事件窗口"
@@ -244,7 +261,12 @@ def audit_response_contract(entities: Iterable[object]) -> dict[str, int]:
         source = getattr(entity, "source_file", "") or getattr(entity, "entity_id", "")
         if value is None:
             continue
-        _walk(value, str(source), counts)
+        _walk(
+            value,
+            str(source),
+            counts,
+            source_section=str(getattr(entity, "section", "")),
+        )
         section = str(getattr(entity, "section", ""))
         if section in NON_CARD_SECTIONS:
             _walk_item_abilities(value, str(source))
