@@ -28,8 +28,6 @@ class Bloodline:
     code: str
     name: str
     level: str
-    slot: int
-    strength: str
     awake: bool
     conditions: tuple[tuple[int, int, int], ...]
     abilities: tuple[Mapping[str, object], ...]
@@ -86,30 +84,39 @@ def load_bloodline_rules(dataset: Mapping[str, object]) -> BloodlineRules:
         raise JsonDataError("血脉必须恰好 5 级")
     if len({level.group for level in levels}) != 5:
         raise JsonDataError("血脉五级必须各用一组 DNA")
-    level_order = {level.name: index for index, level in enumerate(levels)}
-
     rows_raw = dataset.get("血脉")
     if not isinstance(rows_raw, Sequence) or isinstance(rows_raw, (str, bytes)):
         raise JsonDataError("血脉规则缺少血脉列表")
     rows: list[Bloodline] = []
     slots: dict[str, set[int]] = {level.name: set() for level in levels}
+    level_by_group = {level.group: level for level in levels}
     for index, raw in enumerate(rows_raw):
         item = require_mapping(raw, "血脉[%d]" % index)
-        level_name = strict_text(item.get("等级"), "血脉[%d].等级" % index)
-        if level_name not in level_order:
-            raise JsonDataError("未知血脉等级：%s" % level_name)
-        slot = int(item.get("槽位") or 0)
-        if not 0 <= slot < 8:
-            raise JsonDataError("血脉槽位必须在 0~7：%s" % level_name)
-        if slot in slots[level_name]:
-            raise JsonDataError("同级血脉槽位重复：%s" % level_name)
-        slots[level_name].add(slot)
-        level = levels[level_order[level_name]]
+        conditions_raw = item.get("条件")
+        if (
+            not isinstance(conditions_raw, Sequence)
+            or isinstance(conditions_raw, (str, bytes))
+            or len(conditions_raw) != 1
+        ):
+            raise JsonDataError("血脉必须恰好一条条件：血脉[%d]" % index)
+        condition_raw = require_mapping(
+            conditions_raw[0], "血脉[%d].条件" % index
+        )
+        group = int(condition_raw.get("组") or 0)
+        low = int(condition_raw.get("下限") or 0)
+        high = int(condition_raw.get("上限") or 0)
+        level = level_by_group.get(group)
+        if level is None:
+            raise JsonDataError("血脉条件只能用 G1~G5：血脉[%d]" % index)
         width = level.probability // 8
-        conditions = ((level.group, slot * width, (slot + 1) * width),)
-        awake = bool(item.get("能觉醒"))
-        if awake and level_name not in {"道血", "先天祖血"}:
-            raise JsonDataError("只有道血、先天祖血能觉醒：%s" % level_name)
+        if high - low != width or low % width:
+            raise JsonDataError("血脉条件必须落在本级等分区间：血脉[%d]" % index)
+        slot = low // width
+        if not 0 <= slot < 8:
+            raise JsonDataError("血脉条件槽位越界：血脉[%d]" % index)
+        if slot in slots[level.name]:
+            raise JsonDataError("同级血脉区间重复：%s" % level.name)
+        slots[level.name].add(slot)
         abilities: list[Mapping[str, object]] = []
         for ability in item.get("能力") or ():
             abilities.append(
@@ -119,13 +126,9 @@ def load_bloodline_rules(dataset: Mapping[str, object]) -> BloodlineRules:
             Bloodline(
                 code=strict_text(item.get("编号"), "血脉[%d].编号" % index),
                 name=strict_text(item.get("名称"), "血脉[%d].名称" % index),
-                level=level_name,
-                slot=slot,
-                strength=strict_text(
-                    item.get("强度") or "极强", "血脉[%d].强度" % index
-                ),
-                awake=awake,
-                conditions=conditions,
+                level=level.name,
+                awake=level.name in {"道血", "先天祖血"},
+                conditions=((group, low, high),),
                 abilities=tuple(abilities),
             )
         )
@@ -163,7 +166,14 @@ def matched(rules: BloodlineRules, dna: str) -> tuple[Bloodline, ...]:
     ]
     order = {level.name: index for index, level in enumerate(rules.levels)}
     return tuple(
-        sorted(hit, key=lambda blood: (order[blood.level], blood.slot, blood.code))
+        sorted(
+            hit,
+            key=lambda blood: (
+                order[blood.level],
+                blood.conditions[0][1],
+                blood.code,
+            ),
+        )
     )
 
 

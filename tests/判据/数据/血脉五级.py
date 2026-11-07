@@ -23,19 +23,24 @@ PROBABILITY = {"异血": 64, "灵血": 40, "宝血": 24, "道血": 16, "先天�
 
 def test_bloodline_levels_and_probabilities(services) -> None:
     rules_service = services.core.bloodline
-    rules = rules_service.rules()
     rows = list((ROOT / "data/战斗/内容/血脉").rglob("*.json"))
     assert len(rows) == 40
     by_level = {}
     for path in rows:
+        level = path.parent.name
+        assert level in LEVELS, path
         data = json.loads(path.read_text(encoding="utf-8"))
-        by_level.setdefault(data["等级"], []).append(data)
-        if data["等级"] in {"道血", "先天祖血"}:
-            assert data["能觉醒"] is True, path
-        else:
-            assert data["能觉醒"] is False, path
+        assert not {"等级", "槽位", "强度", "能觉醒"} & set(data), path
+        assert isinstance(data.get("条件"), list) and len(data["条件"]) == 1, path
+        by_level.setdefault(level, []).append(data)
     assert set(by_level) == set(LEVELS)
     assert all(len(by_level[level]) == 8 for level in LEVELS)
+    for level in LEVELS:
+        signatures = {
+            json.dumps(data["能力"], ensure_ascii=False, sort_keys=True)
+            for data in by_level[level]
+        }
+        assert len(signatures) == 8, level
 
     for level in LEVELS:
         hits = 0
