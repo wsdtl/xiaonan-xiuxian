@@ -843,6 +843,38 @@ class BattleEngine(AbilityRuntime):
             context.pending_results.clear()
             context.suppress_result_windows = previous_suppress
 
+    def _reaction_response_entries(
+        self,
+        context: BattleContext,
+        owner: Fighter,
+        target: Fighter,
+        reaction: ResponseEntry,
+    ) -> tuple[ResponseEntry, ...]:
+        """应对新根链的应式响应窗口；当前只收真意来源。"""
+
+        frame = EventFrame(
+            "应对发动后",
+            owner,
+            target,
+            {
+                "应对": reaction.name,
+                "响应ID": reaction.response_id,
+                "来源": owner.id,
+                "目标": target.id,
+            },
+            set(),
+        )
+        pairs = [
+            (index, raw)
+            for index, raw in enumerate(
+                self._compiled_listeners(context).get("应对发动后", ())
+            )
+            if len(raw) >= 20 and str(raw[19]) == "真意"
+        ]
+        if not pairs:
+            return ()
+        return self._event_response_entries(context, frame, pairs)
+
     def _run_reaction_listeners(
         self, context: BattleContext, frame: EventFrame, pairs: Any
     ) -> None:
@@ -874,6 +906,12 @@ class BattleEngine(AbilityRuntime):
                 chain = ResponseChain(context.rng)
                 if not chain.activate(entry, state=frame.facts):
                     continue
+                response_owner = context.fighter_by_id(entry.owner_id) or frame.source
+                for responder in self._reaction_response_entries(
+                    context, response_owner, frame.target, entry
+                ):
+                    if not chain.activate(responder, state=frame.facts):
+                        break
                 previous_chain = context.current_chain
                 previous_order = context.current_response_order
                 context.current_response_order = entry.entry_id
