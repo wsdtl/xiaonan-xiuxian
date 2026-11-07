@@ -107,17 +107,15 @@ class AlchemyFeature:
         catalog: bool = False,
     ) -> AlchemyEntry:
         item = str(getattr(ref, "item"))
-        grade = str(getattr(ref, "grade") or "")
-        if not grade:
-            # 先确认丹药存在；不存在时不能进入选品级。
-            await self.preview(game_user_id, item, "黄品", quantity)
-            return AlchemyEntry("choose_grade", item=item)
-        preview = await self.preview(game_user_id, item, grade, quantity)
+        # 最终品级由定向材料水桶决定；这里的黄品只是核心 API 的占位。
+        preview = await self.preview(game_user_id, item, "黄品", quantity)
         if not allow_refine or not preview.can_refine:
             return AlchemyEntry("preview", preview=preview, catalog=catalog)
         return AlchemyEntry(
             "completed",
-            result=await self.refine(game_user_id, request_id, item, grade, quantity),
+            result=await self.refine(
+                game_user_id, request_id, item, "黄品", quantity
+            ),
         )
 
     async def overview(self, game_user_id: str) -> AlchemyOverview:
