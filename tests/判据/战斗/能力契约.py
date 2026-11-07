@@ -7,6 +7,7 @@
 覆盖：data/战斗/规则/战斗能力契约.json、game/core/combat/capabilities.py。
 反例：主动写成不入链，或极主动仍带响应ID。
 """
+
 import json
 from pathlib import Path
 
@@ -16,6 +17,10 @@ from game.core.combat.capabilities import (
     CapabilityDeclaration,
     CapabilityError,
     parse_capability,
+)
+from game.core.combat.response_contract import (
+    ResponseContractError,
+    audit_capability_declarations,
 )
 
 COVERS = ("data/战斗/规则/战斗能力契约.json", "game/core/combat/capabilities.py")
@@ -44,7 +49,15 @@ def test_contract_data_shape() -> None:
         (ROOT / "data/战斗/规则/战斗能力契约.json").read_text(encoding="utf-8")
     )
     assert set(raw["字段"]) == {
-        "来源", "类型", "极", "入链", "响应ID", "代价时点", "目标时点", "次数", "死亡处理"
+        "来源",
+        "类型",
+        "极",
+        "入链",
+        "响应ID",
+        "代价时点",
+        "目标时点",
+        "次数",
+        "死亡处理",
     }
 
 
@@ -63,6 +76,21 @@ def test_normal_active_and_extreme_active() -> None:
     )
     assert extreme.chain_structure == "直接结算"
     assert extreme.self_respondable is False
+
+
+def test_explicit_contract_must_match_derived() -> None:
+    class Entity:
+        section = "功法"
+        source_file = "显式契约"
+        value = {
+            "能力": "主动技能",
+            "极": "普通",
+            "响应ID": 1,
+            "入链": {"自身可响应": False, "结算结构": "直接结算"},
+        }
+
+    with pytest.raises(ResponseContractError):
+        audit_capability_declarations([Entity()])
 
 
 def test_type_structure_enforced() -> None:
