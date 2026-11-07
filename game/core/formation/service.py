@@ -786,11 +786,13 @@ class FormationService:
         }
         if not core_ids:
             return fallback
-        grades = [
-            self._asset.grade(entry.grade_id)
-            for entry in entries
-            if entry.subcategory == "灵矿" and entry.content_id in core_ids
-        ]
+        grades = []
+        for entry in entries:
+            if entry.subcategory != "灵矿" or entry.content_id not in core_ids:
+                continue
+            if not str(entry.grade_id).strip():
+                raise FormationError(f"阵核必须有品级：{entry.content_id}")
+            grades.append(self._asset.grade(entry.grade_id))
         if not grades:
             return fallback
         lowest = min(grades, key=lambda value: value.order)

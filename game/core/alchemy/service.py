@@ -509,11 +509,13 @@ class AlchemyService:
         }
         if not directed:
             return self._asset.grade(fallback)
-        grades = [
-            self._asset.grade(entry.grade_id)
-            for entry in entries
-            if entry.content_id in directed
-        ]
+        grades = []
+        for entry in entries:
+            if entry.content_id not in directed:
+                continue
+            if not str(entry.grade_id).strip():
+                raise AlchemyError(f"定向材料必须有品级：{entry.content_id}")
+            grades.append(self._asset.grade(entry.grade_id))
         if not grades:
             return self._asset.grade(fallback)
         return min(grades, key=lambda value: value.order)

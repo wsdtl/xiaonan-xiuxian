@@ -10,6 +10,11 @@
 
 from types import SimpleNamespace
 
+import pytest
+
+from game.core.alchemy import AlchemyError
+from game.core.formation import FormationError
+
 COVERS = ("game/core/alchemy/service.py", "game/core/formation/service.py")
 ALWAYS = False
 
@@ -27,6 +32,20 @@ def test_alchemy_directed_grade_is_lowest(services) -> None:
     )
     grade = services.core.alchemy._directed_grade(recipe, entries, "01")
     assert grade.name == "地品"
+
+
+def test_alchemy_rejects_ungraded_directed_material(services) -> None:
+    recipe = SimpleNamespace(materials=({"编号": "210001"},))
+    entries = (SimpleNamespace(content_id="210001", grade_id=""),)
+    with pytest.raises(AlchemyError):
+        services.core.alchemy._directed_grade(recipe, entries, "01")
+
+
+def test_formation_rejects_ungraded_core(services) -> None:
+    raw = {"阵核": ["220032", "220086"]}
+    entries = (SimpleNamespace(subcategory="灵矿", content_id="220032", grade_id=""),)
+    with pytest.raises(FormationError):
+        services.core.formation._directed_grade(raw, entries, "黄品")
 
 
 def test_formation_core_grade_is_lowest(services) -> None:
