@@ -330,6 +330,14 @@ class CombatService:
             definition["出生序号"] = int(reference.born_order)
             definition["威力倍率"] = float(reference.power_multiplier)
             techniques.append(definition)
+        war_pills = [
+            status
+            for status in value.prepared_statuses
+            if status.source == "丹药"
+            or any(str(key) == "战丹编号" for key, _ in status.metadata)
+        ]
+        if len(war_pills) > 1:
+            raise ValueError(f"{value.id}：战前只能寄存一颗战丹")
         prepared_statuses = tuple(
             self._prepared_status(status) for status in value.prepared_statuses
         )

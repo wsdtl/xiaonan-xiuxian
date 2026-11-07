@@ -10,6 +10,8 @@
 
 import asyncio
 
+import pytest
+
 from game.core.combat import CombatantSpec, CombatRequest, CombatStatusSpec
 
 COVERS = ("game/core/combat/engine.py", "game/core/combat/contracts.py")
@@ -38,6 +40,40 @@ def _target():
         },
         health=1000000,
     )
+
+
+def test_only_one_war_pill_can_be_prepared(services) -> None:
+    first = CombatStatusSpec(
+        name="丹一",
+        category="增益",
+        remaining_actions=1,
+        duration_unit="整场战斗",
+        source="丹药",
+        source_name="丹一",
+        metadata=(("战丹编号", "one"),),
+    )
+    second = CombatStatusSpec(
+        name="丹二",
+        category="增益",
+        remaining_actions=1,
+        duration_unit="整场战斗",
+        source="丹药",
+        source_name="丹二",
+        metadata=(("战丹编号", "two"),),
+    )
+    actor = CombatantSpec(
+        id="war-two",
+        name="双丹者",
+        attributes={"血气上限": 1000, "神魂上限": 1000, "精神上限": 1000, "速度": 100},
+        health=100,
+        prepared_statuses=(first, second),
+    )
+    with pytest.raises(ValueError):
+        asyncio.run(
+            services.core.combat.execute(
+                CombatRequest((actor,), (_target(),), seed=1, action_limit=1)
+            )
+        )
 
 
 def test_war_pill_triggers_once_and_removes_status(services) -> None:
