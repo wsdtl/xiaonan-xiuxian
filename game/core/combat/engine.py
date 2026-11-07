@@ -59,8 +59,12 @@ def _core_rules(
     """核心派生：力量是共同源，攻击和神识各读一次，不互相消费。"""
 
     return (
-        DerivationRule("力量→攻击", "力量", "攻击", float(attack_ratio), 10),
-        DerivationRule("力量→神识", "力量", "神识", float(soul_ratio), 10),
+        DerivationRule(
+            "力量→攻击", "力量", "攻击", float(attack_ratio), 10, replace_target=True
+        ),
+        DerivationRule(
+            "力量→神识", "力量", "神识", float(soul_ratio), 10, replace_target=True
+        ),
     )
 
 
@@ -2762,11 +2766,20 @@ class BattleEngine(AbilityRuntime):
 
     @staticmethod
     def _sync_derived_attack(actor: Fighter) -> None:
-        derived = _core_derivation(actor.attack_ratio, actor.soul_ratio).apply(
-            {"力量": actor.value("力量")}
+        rules = actor.derivation_rules or _core_rules(
+            actor.attack_ratio, actor.soul_ratio
         )
-        actor.attributes["攻击"] = derived.get("攻击", 0.0)
-        actor.attributes["神识"] = derived.get("神识", 0.0)
+        values = dict(actor.derivation_base) or {
+            "力量": float(actor.attributes.get("力量", 0.0))
+        }
+        for key in tuple(values):
+            current = actor.value(key)
+            stored = float(actor.attributes.get(key, values[key]))
+            values[key] = values[key] + (current - stored)
+        derived = DerivationPipeline(rules).apply(values)
+        targets = {rule.target for rule in rules}
+        for key in targets:
+            actor.attributes[key] = derived.get(key, 0.0)
 
     def _recover_at_action_start(self, context: BattleContext, actor: Fighter) -> None:
         before = {str(key): float(value) for key, value in actor.attributes.items()}

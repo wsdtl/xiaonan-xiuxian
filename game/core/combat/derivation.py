@@ -25,6 +25,7 @@ class DerivationRule:
     consume_source: bool = False
     source_cap: float | None = None
     round_to: float = 0.0
+    replace_target: bool = False
 
 
 class DerivationPipeline:
@@ -85,7 +86,10 @@ class DerivationPipeline:
             gained = source * float(rule.ratio)
             if rule.round_to:
                 gained = round(gained / rule.round_to) * rule.round_to
-            result[rule.target] = result.get(rule.target, 0.0) + gained
+            if rule.replace_target:
+                result[rule.target] = gained
+            else:
+                result[rule.target] = result.get(rule.target, 0.0) + gained
             if rule.consume_source:
                 consumed.add(rule.source)
         return result
