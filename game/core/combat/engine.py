@@ -1023,12 +1023,13 @@ class BattleEngine(AbilityRuntime):
         amount: float,
         tags: tuple[str, ...],
     ) -> bool:
+        state = context.current_chain_state or facts
+        target = self._state_target(context, state, target)
         if not owner.alive or not target.alive or not source.alive:
             return False
         parties = {"来源": source, "承受者": target, "行动者": source}
         if not self._listener_relation_matches(owner, node, parties):
             return False
-        state = context.current_chain_state or facts
         if conditions and not self._conditions_allow(
             context, owner, target, conditions, amount, state, tags
         ):
@@ -1067,6 +1068,22 @@ class BattleEngine(AbilityRuntime):
             return ()
         return self._event_response_entries(context, frame, pairs)
 
+    def _state_target(
+        self,
+        context: BattleContext,
+        state: Mapping[str, Any],
+        fallback: Fighter,
+    ) -> Fighter:
+        """链尾状态里的目标优先；没有目标事实时回退到原事件帧。"""
+
+        for key in ("目标", "目标ID", "承受者"):
+            value = state.get(key)
+            if value:
+                fighter = context.fighter_by_id(str(value))
+                if fighter is not None:
+                    return fighter
+        return fallback
+
     def _event_entry_available(
         self,
         context: BattleContext,
@@ -1077,20 +1094,21 @@ class BattleEngine(AbilityRuntime):
     ) -> bool:
         """结算前重检：持有者/目标/关系/条件，任一不满足只跳过该链节。"""
 
-        if not owner.alive or not frame.target.alive:
+        state = context.current_chain_state or frame.facts
+        target = self._state_target(context, state, frame.target)
+        if not owner.alive or not target.alive:
             return False
         parties = {
             "来源": frame.source,
-            "承受者": frame.target,
+            "承受者": target,
             "行动者": frame.source,
         }
         if not self._listener_relation_matches(owner, node, parties):
             return False
-        state = context.current_chain_state or frame.facts
         if conditions and not self._conditions_allow(
             context,
             owner,
-            frame.target,
+            target,
             conditions,
             frame.amount,
             state,
@@ -1208,14 +1226,15 @@ class BattleEngine(AbilityRuntime):
                 context.current_element_composition = dict(composition)
                 context.trigger_stack.add(activation)
                 try:
+                    state = context.current_chain_state or frame.facts
                     self._run_effects(
                         context,
                         owner,
-                        frame.target,
+                        self._state_target(context, state, frame.target),
                         effects,
                         1.0,
                         event_amount=frame.amount,
-                        event_values=context.current_chain_state or frame.facts,
+                        event_values=state,
                         tags=tuple(frame.tags),
                     )
                 finally:
@@ -1380,14 +1399,15 @@ class BattleEngine(AbilityRuntime):
                         context.current_element_composition = dict(composition)
                         context.trigger_stack.add(activation)
                         try:
+                            state = context.current_chain_state or facts
                             self._run_effects(
                                 context,
                                 owner,
-                                target,
+                                self._state_target(context, state, target),
                                 effects,
                                 1.0,
                                 event_amount=amount,
-                                event_values=context.current_chain_state or facts,
+                                event_values=state,
                                 tags=tags,
                             )
                         finally:
