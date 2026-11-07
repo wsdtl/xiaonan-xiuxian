@@ -1092,6 +1092,8 @@ class BattleContext(RuntimeExtensions):
     current_response_entry: str = ""
     #: 本次响应窗口排序后的条目ID顺序；同ID随机后的实际顺序。
     current_response_order: str = ""
+    #: 主动链已收集技能施放前响应时，施放事件本身不再重复开事件链。
+    suppress_skill_pre_chain: bool = False
     response_chain_source_counts: dict[tuple[tuple[str, ...], str], int] = (
         dataclasses.field(default_factory=dict)
     )

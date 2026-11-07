@@ -1780,16 +1780,21 @@ class AbilityRuntime(ChainRuntime):
         context.event_stack.append(frame)
         context.event_depth += 1
         try:
-            response_pairs = [
-                pair
-                for pair in pairs
-                if len(pair[1]) < 20 or str(pair[1][19]) in {"功法", "真意"}
-            ]
-            internal_pairs = [
-                pair
-                for pair in pairs
-                if len(pair[1]) >= 20 and str(pair[1][19]) not in {"功法", "真意"}
-            ]
+            if context.suppress_skill_pre_chain and frame.kind == "技能施放前":
+                context.suppress_skill_pre_chain = False
+                response_pairs = []
+                internal_pairs = []
+            else:
+                response_pairs = [
+                    pair
+                    for pair in pairs
+                    if len(pair[1]) < 20 or str(pair[1][19]) in {"功法", "真意"}
+                ]
+                internal_pairs = [
+                    pair
+                    for pair in pairs
+                    if len(pair[1]) >= 20 and str(pair[1][19]) not in {"功法", "真意"}
+                ]
             event_entries = self._event_response_entries(context, frame, response_pairs)
             if event_entries:
                 chain = ResponseChain(context.rng)

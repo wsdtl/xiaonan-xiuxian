@@ -752,6 +752,11 @@ class BattleEngine(AbilityRuntime):
                 context.current_response_id = response_id
                 context.current_response_entry = entry.entry_id
                 context.current_response_order = entry.entry_id
+                pre_entries = (
+                    self._active_pre_entries(context, actor, actual_target, skill)
+                    if skill is not None and not skill.extreme
+                    else ()
+                )
                 if skill is not None and skill.extreme:
                     previous_suppress = context.suppress_result_windows
                     context.suppress_result_windows = True
@@ -765,12 +770,19 @@ class BattleEngine(AbilityRuntime):
                     if not chain.activate(entry):
                         resolve_behavior()
                     else:
+                        for pre_entry in ResponseWindow(context.rng).order(pre_entries):
+                            if not chain.activate(pre_entry):
+                                break
+                        previous_suppress_pre = context.suppress_skill_pre_chain
+                        if pre_entries:
+                            context.suppress_skill_pre_chain = True
                         previous_chain = context.current_chain
                         context.current_chain = chain
                         try:
                             chain.resolve()
                         finally:
                             context.current_chain = previous_chain
+                            context.suppress_skill_pre_chain = previous_suppress_pre
                 context.current_response_id = previous_response_id
                 context.current_response_entry = previous_response_entry
                 context.current_response_order = previous_order
@@ -889,6 +901,38 @@ class BattleEngine(AbilityRuntime):
                 context.current_ability = previous_ability
                 context.current_build_instance = previous_instance
                 context.current_element_composition = previous_composition
+
+    def _active_pre_entries(
+        self,
+        context: BattleContext,
+        actor: Fighter,
+        target: Fighter,
+        skill: Skill,
+    ) -> tuple[ResponseEntry, ...]:
+        """收集技能施放前的卡牌响应，准备加入主动链。"""
+
+        frame = EventFrame(
+            "技能施放前",
+            actor,
+            target,
+            {
+                "技能": skill.name,
+                "技能键": skill.key,
+                "行动者": actor.id,
+                "目标ID": target.id,
+            },
+            set(),
+        )
+        pairs = [
+            (index, raw)
+            for index, raw in enumerate(
+                self._compiled_listeners(context).get("技能施放前", ())
+            )
+            if len(raw) >= 20 and str(raw[19]) in {"功法", "真意"}
+        ]
+        if not pairs:
+            return ()
+        return self._event_response_entries(context, frame, pairs)
 
     def _event_response_entries(
         self, context: BattleContext, frame: EventFrame, pairs: Any
