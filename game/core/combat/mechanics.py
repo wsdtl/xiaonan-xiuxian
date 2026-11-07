@@ -3177,6 +3177,7 @@ class AbilityRuntime(ChainRuntime):
                     )
                     status.__dict__.update(fields)
                 destination.statuses.append(status)
+                self._sync_derived_attack(destination)
                 self._mark_listeners_dirty_for_status(context, status)
             elif mode == "不叠加":
                 continue
@@ -3251,6 +3252,7 @@ class AbilityRuntime(ChainRuntime):
                     status.stacks -= consume
                     if status.stacks <= 0 and status in target.statuses:
                         target.statuses.remove(status)
+                        self._sync_derived_attack(target)
                         self._mark_listeners_dirty_for_status(context, status)
                 generated = reaction.get("生成状态")
                 if isinstance(generated, Mapping):
@@ -3261,6 +3263,7 @@ class AbilityRuntime(ChainRuntime):
                     value["构筑实例"] = self._build_instance(context, value)
                     generated_status = StatusState.from_dict(value)
                     target.statuses.append(generated_status)
+                    self._sync_derived_attack(target)
                     self._mark_listeners_dirty_for_status(context, generated_status)
                 self._run_effects(
                     context, source, target, reaction.get("效果") or (), multiplier
@@ -3356,6 +3359,7 @@ class AbilityRuntime(ChainRuntime):
                 continue
             if status in owner.statuses:
                 owner.statuses.remove(status)
+                self._sync_derived_attack(owner)
                 self._mark_listeners_dirty_for_status(context, status)
                 self._dispatch_event(
                     context,
@@ -3398,6 +3402,7 @@ class AbilityRuntime(ChainRuntime):
                 status.stacks = min(status.max_stacks, before + amount)
             if status.stacks <= 0 and status in owner.statuses:
                 owner.statuses.remove(status)
+                self._sync_derived_attack(owner)
                 self._mark_listeners_dirty_for_status(context, status)
             self._dispatch_event(
                 context,
@@ -3461,6 +3466,7 @@ class AbilityRuntime(ChainRuntime):
                 receiver = frame.target
                 copied.tags = tuple(frame.tags - {"复制"})
                 receiver.statuses.append(copied)
+                self._sync_derived_attack(receiver)
                 self._mark_listeners_dirty_for_status(context, copied)
                 self._dispatch_event(
                     context,
@@ -3499,7 +3505,9 @@ class AbilityRuntime(ChainRuntime):
             if status not in owner.statuses:
                 continue
             owner.statuses.remove(status)
+            self._sync_derived_attack(owner)
             receivers[0].statuses.append(status)
+            self._sync_derived_attack(receivers[0])
             self._mark_listeners_dirty_for_status(context, status)
             moved = True
         return moved
@@ -4443,6 +4451,7 @@ class AbilityRuntime(ChainRuntime):
             }
             for key, value in fighter.form_modifiers.items():
                 fighter.attributes[key] = fighter.attributes.get(key, 0.0) + value
+            self._sync_derived_attack(fighter)
                 # 形态的**时限**：能力上写了 `持续行动` 就用它，否则看定义里的同名键；
                 # 0 表示不自动回（老数据行为不变）。
             limit = effect.get("持续行动")
@@ -4483,6 +4492,7 @@ class AbilityRuntime(ChainRuntime):
             ]
             for status in expired:
                 fighter.statuses.remove(status)
+                self._sync_derived_attack(fighter)
                 self._mark_listeners_dirty_for_status(context, status)
                 self._dispatch_event(
                     context,

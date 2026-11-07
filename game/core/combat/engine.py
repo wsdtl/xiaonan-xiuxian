@@ -1045,6 +1045,7 @@ class BattleEngine(AbilityRuntime):
             if status.name != status_name:
                 continue
             owner.statuses.remove(status)
+            self._sync_derived_attack(owner)
             context.mark_listener_index_dirty()
             context.event(
                 "移除状态后",
@@ -3579,6 +3580,7 @@ class BattleEngine(AbilityRuntime):
         if dropped_with_listeners:
             context.mark_listener_index_dirty()
         actor.statuses = kept
+        self._sync_derived_attack(actor)
 
     @staticmethod
     def _healing_blocked(fighter: Fighter) -> bool:

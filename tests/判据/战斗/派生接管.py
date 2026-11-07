@@ -20,7 +20,7 @@ def _actor() -> CombatantSpec:
         name="力量测试",
         category="增益",
         remaining_actions=1,
-        duration_unit="状态承受者行动",
+        duration_unit="整场战斗",
         modifiers=(("力量", 5),),
     )
     return CombatantSpec(
