@@ -936,6 +936,8 @@ class BattleEngine(AbilityRuntime):
                 for responder in responders:
                     if not chain.activate(responder, state=response_frame.facts):
                         break
+                context.event_count += 1
+                context.record_event_kind("应对发动后")
                 context.events.append(
                     BattleEvent(
                         turn=context.action_number,
@@ -957,7 +959,6 @@ class BattleEngine(AbilityRuntime):
                         target_combatant_id=frame.target.id,
                     )
                 )
-                context.record_event_kind("应对发动后")
                 if responders:
                     context.event_stack.append(response_frame)
                     context.event_depth += 1
@@ -1146,6 +1147,8 @@ class BattleEngine(AbilityRuntime):
             if skip_target_combatant_id
             else None
         )
+        context.event_count += 1
+        context.record_event_kind("响应跳过")
         context.events.append(
             BattleEvent(
                 turn=context.action_number,
