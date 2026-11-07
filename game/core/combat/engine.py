@@ -1015,6 +1015,61 @@ class BattleEngine(AbilityRuntime):
                         context.event_stack.pop()
                         context.event_depth -= 1
 
+    def _run_war_pill_effect(
+        self,
+        context: BattleContext,
+        frame: EventFrame,
+        owner: Fighter,
+        raw: Any,
+    ) -> None:
+        """战丹：一次性触发，效果不可响应，结果窗口可响应。"""
+
+        activation = raw[13]
+        status_name = str(raw[4])
+        for status in tuple(owner.statuses):
+            if status.name != status_name:
+                continue
+            owner.statuses.remove(status)
+            context.mark_listener_index_dirty()
+            context.event(
+                "移除状态后",
+                owner,
+                owner,
+                f"{status_name}耗尽",
+                values={"状态": status_name, "原因": "战丹触发"},
+            )
+            break
+        context.begin_result_batch(
+            f"战丹:{context.action_number}:{owner.id}:{activation}"
+        )
+        previous_ability = context.current_ability
+        previous_instance = context.current_build_instance
+        previous_composition = context.current_element_composition
+        context.current_ability = raw[4]
+        context.current_build_instance = raw[5]
+        context.current_element_composition = dict(raw[7])
+        context.trigger_stack.add(activation)
+        try:
+            self._run_effects(
+                context,
+                owner,
+                frame.target,
+                raw[11],
+                1.0,
+                event_amount=frame.amount,
+                event_values=frame.facts,
+                tags=tuple(frame.tags),
+            )
+        finally:
+            context.trigger_stack.discard(activation)
+            context.current_ability = previous_ability
+            context.current_build_instance = previous_instance
+            context.current_element_composition = previous_composition
+        merged = context.end_result_batch()
+        if merged is not None:
+            context.pending_results.append(merged)
+        self._drain_result_windows(context)
+
     def _run_internal_listeners(
         self, context: BattleContext, frame: EventFrame, pairs: Any
     ) -> None:
@@ -1066,6 +1121,9 @@ class BattleEngine(AbilityRuntime):
             context.battle_trigger_counts[activation] = (
                 context.battle_trigger_counts.get(activation, 0) + 1
             )
+            if source_category == "战丹":
+                self._run_war_pill_effect(context, frame, owner, raw)
+                continue
             previous_ability = context.current_ability
             previous_instance = context.current_build_instance
             previous_composition = context.current_element_composition

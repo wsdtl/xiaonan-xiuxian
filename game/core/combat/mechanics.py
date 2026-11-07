@@ -1462,7 +1462,11 @@ class AbilityRuntime(ChainRuntime):
                         source_ability=status.source_ability or status.name,
                         item_id=item_id,
                         ability_order=index,
-                        source_category="战丹",
+                        source_category=(
+                            "战丹"
+                            if status.source == "丹药" or status.values.get("战丹编号")
+                            else "状态"
+                        ),
                         build_instance=str(status.build_instance or ""),
                     )
 
