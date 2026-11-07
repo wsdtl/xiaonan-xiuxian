@@ -1,11 +1,11 @@
-"""判据 战斗-139｜战丹先于事件应式
+"""判据 战斗-139｜战丹嵌套执行
 
 域：战斗
-规则来源：战丹满足条件立即嵌套，先改当前事件，再进入普通事件应式
-判什么：受到伤害后，战丹标记先结算，真意 410104 的事件应式后结算。
+规则来源：战丹满足条件立即嵌在当前事件体内执行，然后回到普通事件应式
+判什么：受到伤害后，战丹标记先嵌套结算，事件应式 410104 后结算；两者窗口不同。
 不判什么：不判战丹具体效果与伤害数值。
 覆盖：game/core/combat/engine.py、game/core/combat/mechanics.py、data/战斗/内容/真意/710001-方向/410104。
-反例：事件应式先跑，战丹后跑。
+反例：把战丹当成普通响应条目插到事件链里，或事件应式先跑。
 """
 import asyncio
 
@@ -83,7 +83,7 @@ def _combatant(combat_id: str, health: float, speed: float, *, build=()):
     )
 
 
-def test_war_pill_runs_before_event_response(services) -> None:
+def test_war_pill_executes_nested_inside_event(services) -> None:
     victim = _combatant(
         "before-victim",
         100000,
@@ -117,4 +117,10 @@ def test_war_pill_runs_before_event_response(services) -> None:
         for index, event in enumerate(result.events)
         if event.kind == "追加攻击后"
     )
+    marker_event = result.events[marker]
+    response_event = result.events[response]
     assert marker < response
+    assert marker_event.values.get("链窗口") == "战丹"
+    assert "战丹" not in str(marker_event.values.get("响应条目") or "")
+    assert response_event.values.get("链窗口") == "事件"
+    assert response_event.values.get("响应ID") == 104
