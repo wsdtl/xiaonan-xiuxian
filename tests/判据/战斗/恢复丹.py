@@ -157,6 +157,70 @@ def test_treatment_modifiers_scale_recovery(services) -> None:
     assert recovered(200) == recovered(100) * 2
 
 
+def test_medicine_prefers_lowest_resource(services) -> None:
+    actor = _combatant()
+    actor = CombatantSpec(
+        id=actor.id,
+        name=actor.name,
+        attributes=actor.attributes,
+        health=500,
+        spirit=100,
+        soul=900,
+        auto_medicine=True,
+        medicine_threshold=0.9,
+        inventory={"blood": 1, "spirit": 1},
+    )
+    result = asyncio.run(
+        services.core.combat.execute(
+            CombatRequest(
+                (actor,),
+                (_target(),),
+                seed=11,
+                action_limit=1,
+                medicine_definitions=(
+                    CombatMedicineSpec("blood", "100004", "黄品", "血气", 10, 1),
+                    CombatMedicineSpec("spirit", "100005", "黄品", "精神", 10, 1),
+                ),
+                medicine_selection_strategy="缺口优先",
+            )
+        )
+    )
+    first = next(event for event in result.events if event.kind == "使用丹药后")
+    assert first.values["资源"] == "精神"
+
+
+def test_medicine_prefers_high_grade_same_resource(services) -> None:
+    actor = _combatant()
+    actor = CombatantSpec(
+        id=actor.id,
+        name=actor.name,
+        attributes=actor.attributes,
+        health=100,
+        spirit=900,
+        soul=900,
+        auto_medicine=True,
+        medicine_threshold=0.2,
+        inventory={"low": 1, "high": 1},
+    )
+    result = asyncio.run(
+        services.core.combat.execute(
+            CombatRequest(
+                (actor,),
+                (_target(),),
+                seed=11,
+                action_limit=1,
+                medicine_definitions=(
+                    CombatMedicineSpec("low", "100004", "黄品", "血气", 10, 1),
+                    CombatMedicineSpec("high", "100004", "玄品", "血气", 10, 2),
+                ),
+                medicine_selection_strategy="缺口优先",
+            )
+        )
+    )
+    assert result.left.consumed_items.get("high", 0) == 1
+    assert result.left.consumed_items.get("low", 0) == 0
+
+
 def test_forbidden_healing_skips_medicine(services) -> None:
     actor = _combatant(
         statuses=(
