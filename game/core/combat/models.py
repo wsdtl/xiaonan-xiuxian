@@ -1009,6 +1009,7 @@ class RuntimeFormation:
     next_rotation: int
     rotations: int = 0
     collapsed: bool = False
+    target_policy: str = ""
 
     @property
     def side(self) -> int:

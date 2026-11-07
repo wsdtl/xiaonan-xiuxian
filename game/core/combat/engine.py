@@ -55,6 +55,9 @@ from .response_chain import (
 #: 递归派发用的进程递归下限：两层链的上限写在数据里，帧数要跟得上（见 `__init__`）。
 RECURSION_LIMIT = 8000
 
+#: 阵法在敌方阵基清空后的修士目标策略；正式战斗每座阵法随机取一个。
+FORMATION_TARGET_POLICIES = ("残血", "最高攻击", "最高速度", "最低防御", "前排")
+
 def _core_rules(
     attack_ratio: float, soul_ratio: float
 ) -> tuple[DerivationRule, ...]:
@@ -428,6 +431,10 @@ class BattleEngine(AbilityRuntime):
                 value.definition.formation_id,
             ),
         ):
+            formation.target_policy = (
+                formation.definition.target_policy
+                or context.rng.choice(FORMATION_TARGET_POLICIES)
+            )
             context.event(
                 "阵法展开",
                 context.left if formation.side == 0 else context.right,
@@ -1994,11 +2001,9 @@ class BattleEngine(AbilityRuntime):
     ) -> list[Fighter]:
         """按阵法目标策略给存活修士排目标顺序。"""
 
-        policy = str(formation.definition.target_policy or "随机")
-        if policy == "随机":
-            values = list(enemies)
-            context.rng.shuffle(values)
-            return values
+        policy = formation.target_policy or context.rng.choice(
+            FORMATION_TARGET_POLICIES
+        )
         if policy == "残血":
             return sorted(enemies, key=lambda value: min(value.health, value.soul))
         if policy == "最高攻击":

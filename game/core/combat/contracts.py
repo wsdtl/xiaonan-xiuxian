@@ -41,8 +41,8 @@ class CombatFormationSpec:
     materials: Mapping[str, float] = field(default_factory=dict)
     #: 阵法主人所在的战斗编组；空串表示无主。
     owner_group: str = ""
-    #: 敌方阵基清空后的修士目标策略。
-    target_policy: str = "随机"
+    #: 内部/判据可钉死策略；正式战斗留空，由战斗随机选择。
+    target_policy: str = ""
 
 
 @dataclass(frozen=True)
