@@ -695,6 +695,8 @@ class Fighter(RuntimeExtensions):
     health: float
     spirit: float
     soul: float = 0.0
+    #: 每回合主动行为次数。
+    actions_per_turn: int = 1
     shield: float = 0.0
     statuses: list[StatusState] = dataclasses.field(default_factory=list)
     skills: list[Skill] = dataclasses.field(default_factory=list)
@@ -913,6 +915,8 @@ class RuntimeCombatantSnapshot:
     attack_ratio: float = 1.0
     soul_ratio: float = 0.0
     techniques: tuple[Mapping[str, Any], ...] = ()
+    #: 每回合主动行为次数。
+    actions_per_turn: int = 1
     health: float | None = None
     spirit: float | None = None
     soul: float | None = None
@@ -1051,6 +1055,8 @@ class BattleContext(RuntimeExtensions):
     event_capture_filter: frozenset[str] | None = None
     event_capture_zero_change_kinds: frozenset[str] = frozenset()
     action_number: int = 0
+    #: 玩家回合序号；一个回合可含多次主动行为。
+    turn_number: int = 0
     engine: BattleEngine | None = None
     #: 键是（修士 id, 词条, 监听声明）；键长不固定，所以用变长元组。
     #: 追加攻击也往这里记账，它用的是（来源 id, "追加攻击"）。
@@ -1089,7 +1095,7 @@ class BattleContext(RuntimeExtensions):
     )
     #: 每回合响应预算；按行动号重置，兵势九阶可把上限抬到99。
     response_count: int = 0
-    response_action: int = -1
+    response_turn: int = -1
     response_limit: int = 99
     #: 结果窗口消费重入保护；链内响应再产生结果时沿用外层循环。
     result_drain_depth: int = 0
@@ -1291,8 +1297,8 @@ class BattleContext(RuntimeExtensions):
     def consume_response_budget(self) -> bool:
         """占用一次响应预算；行动号变化时重置。"""
 
-        if self.response_action != self.action_number:
-            self.response_action = self.action_number
+        if self.response_turn != self.turn_number:
+            self.response_turn = self.turn_number
             self.response_count = 0
         if self.response_count >= self.response_limit:
             return False

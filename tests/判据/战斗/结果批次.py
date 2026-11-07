@@ -106,11 +106,11 @@ def test_extreme_responses_run_outside_chain() -> None:
     assert context.pending_results == []
 
 
-def test_response_budget_resets_by_action() -> None:
+def test_response_budget_resets_by_turn() -> None:
     context = _context()
     context.response_limit = 2
     assert context.consume_response_budget() is True
     assert context.consume_response_budget() is True
     assert context.consume_response_budget() is False
-    context.action_number = 1
+    context.turn_number = 1
     assert context.consume_response_budget() is True
