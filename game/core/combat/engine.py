@@ -814,6 +814,79 @@ class BattleEngine(AbilityRuntime):
             context.pending_results.clear()
             context.suppress_result_windows = previous_suppress
 
+    def _run_internal_listeners(
+        self, context: BattleContext, frame: EventFrame, pairs: Any
+    ) -> None:
+        """物品/状态内部触发：事件链后直接执行，不进入响应链。"""
+
+        for _position, raw in pairs:
+            if len(raw) < 20:
+                continue
+            source_category = str(raw[19])
+            if source_category in {"功法", "真意"}:
+                continue
+            node = raw[6]
+            owner = raw[1]
+            if not owner.alive:
+                continue
+            parties = {
+                "来源": frame.source,
+                "承受者": frame.target,
+                "行动者": frame.source,
+            }
+            if not self._listener_relation_matches(owner, node, parties):
+                continue
+            activation = raw[13]
+            conditions = raw[8]
+            if conditions and not self._conditions_allow(
+                context,
+                owner,
+                frame.target,
+                conditions,
+                frame.amount,
+                frame.facts,
+                tuple(frame.tags),
+            ):
+                continue
+            per_action = raw[9]
+            per_battle = raw[10]
+            if per_action and context.trigger_counts.get(activation, 0) >= per_action:
+                continue
+            if (
+                per_battle
+                and context.battle_trigger_counts.get(activation, 0) >= per_battle
+            ):
+                continue
+            context.trigger_counts[activation] = (
+                context.trigger_counts.get(activation, 0) + 1
+            )
+            context.battle_trigger_counts[activation] = (
+                context.battle_trigger_counts.get(activation, 0) + 1
+            )
+            previous_ability = context.current_ability
+            previous_instance = context.current_build_instance
+            previous_composition = context.current_element_composition
+            context.current_ability = raw[4]
+            context.current_build_instance = raw[5]
+            context.current_element_composition = dict(raw[7])
+            context.trigger_stack.add(activation)
+            try:
+                self._run_effects(
+                    context,
+                    owner,
+                    frame.target,
+                    raw[11],
+                    1.0,
+                    event_amount=frame.amount,
+                    event_values=frame.facts,
+                    tags=tuple(frame.tags),
+                )
+            finally:
+                context.trigger_stack.discard(activation)
+                context.current_ability = previous_ability
+                context.current_build_instance = previous_instance
+                context.current_element_composition = previous_composition
+
     def _event_response_entries(
         self, context: BattleContext, frame: EventFrame, pairs: Any
     ) -> tuple[ResponseEntry, ...]:
