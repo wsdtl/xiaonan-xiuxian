@@ -771,6 +771,34 @@ class FormationService:
             positive_int(rules.get("最少目标数"), "阵法规则.最少目标数"),
         )
 
+    def _directed_grade(
+        self,
+        raw: Mapping[str, object],
+        entries: tuple[AssetEntry, ...],
+        fallback: str,
+    ) -> str:
+        """阵核水桶：两条定向阵核的实际最低品级决定最终阵法品级。"""
+
+        core_ids = {
+            str(value)
+            for value in sequence(raw.get("阵核"), "阵法.阵核")
+            if str(value).strip()
+        }
+        if not core_ids:
+            return fallback
+        grades = [
+            self._asset.grade(entry.grade_id)
+            for entry in entries
+            if entry.subcategory == "灵矿" and entry.content_id in core_ids
+        ]
+        if not grades:
+            return fallback
+        lowest = min(grades, key=lambda value: value.order)
+        town_max = self._asset.grade(self._town_max_grade_name)
+        if lowest.order > town_max.order:
+            return town_max.name
+        return lowest.name
+
     def _assess_core(
         self,
         formation: FormationDefinition,
@@ -782,6 +810,7 @@ class FormationService:
     ) -> FormationAssessment:
         """阵核版评估：固定品级按固定消耗，圣品在最低值之上无上限追加。"""
 
+        grade_name = self._directed_grade(raw, entries, grade_name)
         grade_id = _GRADE_IDS[grade_name]
         grade_row = self._grade_rows[grade_name]
         ability = float(number(grade_row.get("能力倍率"), "品级.能力倍率"))

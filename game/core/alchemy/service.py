@@ -494,6 +494,30 @@ class AlchemyService:
             cost,
         )
 
+    def _directed_grade(
+        self,
+        recipe: AlchemyRecipe,
+        entries: tuple[AssetEntry, ...],
+        fallback: str,
+    ) -> object:
+        """定向材料水桶：取所有定向材料中最低的实际品级。"""
+
+        directed = {
+            str(raw.get("编号"))
+            for raw in recipe.materials
+            if str(raw.get("编号") or "").strip()
+        }
+        if not directed:
+            return self._asset.grade(fallback)
+        grades = [
+            self._asset.grade(entry.grade_id)
+            for entry in entries
+            if entry.content_id in directed
+        ]
+        if not grades:
+            return self._asset.grade(fallback)
+        return min(grades, key=lambda value: value.order)
+
     def _assess_materials(
         self,
         recipe: AlchemyRecipe,
@@ -502,7 +526,10 @@ class AlchemyService:
         facility: CraftFacility | None = None,
         quantity: int = 1,
     ) -> AlchemyAssessment:
-        grade = self._asset.grade(grade_name)
+        if recipe.no_grade:
+            grade = self._asset.grade(grade_name)
+        else:
+            grade = self._directed_grade(recipe, entries, grade_name)
         town_max = self._asset.grade(self._town_max_grade_id)
         if grade.order > town_max.order:
             grade = town_max
@@ -516,14 +543,21 @@ class AlchemyService:
             need = max(base_count, ceil(base_count * factor)) * quantity
             if facility is not None:
                 need = material_quantity(need, facility.material_saving_bp)
-            minimum = self._asset.grade(str(raw.get("最低品级") or "黄品"))
+            minimum = (
+                None
+                if item_id
+                else self._asset.grade(str(raw.get("最低品级") or "黄品"))
+            )
             candidates = sorted(
                 (
                     entry
                     for entry in entries
                     if entry.subcategory == category
                     and (not item_id or entry.content_id == item_id)
-                    and self._asset.grade(entry.grade_id).order >= minimum.order
+                    and (
+                        minimum is None
+                        or self._asset.grade(entry.grade_id).order >= minimum.order
+                    )
                 ),
                 key=lambda entry: (
                     self._asset.grade(entry.grade_id).order,
@@ -552,7 +586,7 @@ class AlchemyService:
                 missing.append(
                     AlchemyMissingMaterial(
                         "材料",
-                        f"{minimum .name }及以上{category }"
+                        f"{minimum.name if minimum is not None else '任意品级' }及以上{category }"
                         + (f"（{item_id }）" if item_id else ""),
                         need,
                     )
