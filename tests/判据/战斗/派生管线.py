@@ -69,3 +69,13 @@ def test_cycle_is_rejected() -> None:
                 DerivationRule("防御→攻击", "防御", "攻击", 0.1),
             )
         )
+
+def test_priority_is_deterministic_and_target_can_replace() -> None:
+    pipeline = DerivationPipeline(
+        (
+            DerivationRule("先加", "源", "目标", 1.0, 10),
+            DerivationRule("覆盖", "源", "目标", 2.0, 20, replace_target=True),
+        )
+    )
+    result = pipeline.apply({"源": 5})
+    assert result["目标"] == 10
