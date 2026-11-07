@@ -3496,49 +3496,63 @@ class BattleEngine(AbilityRuntime):
             context.mark_listener_index_dirty()
         actor.statuses = kept
 
+    @staticmethod
+    def _healing_blocked(fighter: Fighter) -> bool:
+        for status in fighter.statuses:
+            if status.name == "禁疗" or bool(status.values.get("禁疗")):
+                return True
+        return False
+
     def _use_medicine(self, context: BattleContext, fighter: Fighter) -> None:
-        if not fighter.auto_medicine:
+        if not fighter.auto_medicine or self._healing_blocked(fighter):
             return
-        for resource in ("血气", "精神"):
-            current, maximum = self._resource_values(fighter, resource)
-            if maximum <= 0 or current / maximum >= fighter.medicine_threshold:
-                continue
-            candidates = []
-            for item_id, quantity in fighter.inventory.items():
-                medicine = context.medicine_definitions.get(item_id)
-                if (
-                    quantity > 0
-                    and medicine is not None
-                    and medicine.resource == resource
-                ):
-                    amount = maximum * medicine.recovery_percent / 100.0
-                    candidates.append((amount, medicine.grade_order, item_id))
-            if not candidates:
-                continue
-            if not context.consume_response_budget():
-                self._note_trigger_miss(context, node, activation, "响应预算已满")
-                continue
-            if context.medicine_selection_strategy != "缺口优先":
-                raise ValueError("战斗不支持该恢复丹选药策略")
-            gap = maximum - current
-            filling = [candidate for candidate in candidates if candidate[0] >= gap]
-            if filling:
-                amount, _, item_id = min(
-                    filling,
-                    key=lambda value: (value[0] - gap, value[1], value[2]),
-                )
-            else:
-                amount, _, item_id = min(
-                    candidates,
-                    key=lambda value: (-value[0], value[1], value[2]),
-                )
+        resources = ("血气", "精神", "神魂")
+        while True:
+            below: list[tuple[float, str, float, float]] = []
+            for resource in resources:
+                current, maximum = self._resource_values(fighter, resource)
+                if maximum > 0 and current / maximum < fighter.medicine_threshold:
+                    below.append((current / maximum, resource, current, maximum))
+            if not below:
+                break
+            selected: tuple[float, str, float, float] | None = None
+            candidates: list[tuple[int, str, float]] = []
+            for ratio, resource, current, maximum in sorted(below):
+                found = []
+                for item_id, quantity in fighter.inventory.items():
+                    medicine = context.medicine_definitions.get(item_id)
+                    if (
+                        quantity > 0
+                        and medicine is not None
+                        and medicine.resource == resource
+                    ):
+                        found.append((medicine.grade_order, item_id, maximum))
+                if found:
+                    selected = (ratio, resource, current, maximum)
+                    candidates = found
+                    break
+            if selected is None or not context.consume_response_budget():
+                break
+            _ratio, resource, before, maximum = selected
+            # 同资源多颗：先高品级；品级相同按堆叠键稳定。
+            _grade, item_id, _maximum = min(
+                candidates, key=lambda value: (-value[0], value[1])
+            )
+            medicine = context.medicine_definitions[item_id]
+            treatment = max(
+                0.0,
+                float(fighter.value("治疗加成", 100.0))
+                / 100.0
+                * float(fighter.value("受疗加成", 100.0))
+                / 100.0,
+            )
+            amount = maximum * medicine.recovery_percent / 100.0 * treatment
             fighter.inventory[item_id] -= 1
             fighter.consumed_items[item_id] = fighter.consumed_items.get(item_id, 0) + 1
-            before, _ = self._resource_values(fighter, resource)
             context.begin_result_batch(
                 f"服丹:{context.action_number}:{fighter.id}:{resource}"
             )
-            chain = ResponseChain(context.rng)
+            chain = ResponseChain(context.rng, window="主动")
             use_entry = ResponseEntry(
                 entry_id=f"服丹:{context.action_number}:{fighter.id}:{resource}",
                 owner_id=fighter.id,
@@ -3572,7 +3586,6 @@ class BattleEngine(AbilityRuntime):
                 context.pending_results.append(merged)
             self._drain_result_windows(context)
             after, _ = self._resource_values(fighter, resource)
-            medicine = context.medicine_definitions[item_id]
             context.event(
                 "使用丹药后",
                 fighter,
@@ -3585,6 +3598,7 @@ class BattleEngine(AbilityRuntime):
                     "堆叠键": item_id,
                     "资源": resource,
                     "恢复比例": medicine.recovery_percent,
+                    "治疗倍率": treatment,
                     "变化前数值": before,
                     "变化后数值": after,
                     "实际数值": after - before,
