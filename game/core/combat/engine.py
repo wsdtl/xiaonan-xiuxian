@@ -1048,6 +1048,8 @@ class BattleEngine(AbilityRuntime):
             previous_ability = context.current_ability
             previous_instance = context.current_build_instance
             previous_composition = context.current_element_composition
+            previous_window = context.current_chain_window
+            context.current_chain_window = "战丹"
             context.current_ability = raw[4]
             context.current_build_instance = raw[5]
             context.current_element_composition = dict(raw[7])
@@ -1068,6 +1070,7 @@ class BattleEngine(AbilityRuntime):
                 context.current_ability = previous_ability
                 context.current_build_instance = previous_instance
                 context.current_element_composition = previous_composition
+                context.current_chain_window = previous_window
             merged = context.end_result_batch()
         finally:
             context.restore_result_batch(saved_batch)
