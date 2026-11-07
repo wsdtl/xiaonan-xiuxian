@@ -55,6 +55,12 @@ def test_environment_contract_and_stage_progress(services) -> None:
             assert "修改事件数值" not in json.dumps(stage, ensure_ascii=False)
     assert stage_counts.count(4) == 54
     assert stage_counts.count(1) == 1
+    boundary = json.loads(
+        (ROOT / "data/战斗/规则/战斗能力边界.json").read_text(encoding="utf-8")
+    )["来源"]["战场环境"]
+    assert "修改事件数值" in boundary["禁止"]
+    assert "固定加成" in boundary["禁止"]
+    assert "监听事件" in boundary["允许"]
 
     left = CombatantSpec(
         id="env-left",
