@@ -226,9 +226,7 @@ class ShengjieFeature:
             if kind == "炼丹":
                 name = self._alchemy.recipe_name(identifier)
                 requirements = self._alchemy.requirements(identifier, quantity)
-                command = (
-                    "炼丹 黄品" + name + ("" if quantity == 1 else f" {quantity }")
-                )
+                command = "炼丹 " + name + ("" if quantity == 1 else f" {quantity }")
             elif kind == "炼器":
                 name = self._forging.law_name(identifier)
                 requirements = self._forging.requirements(identifier, quantity)
@@ -237,7 +235,7 @@ class ShengjieFeature:
                 grade, formation_name = self._formation_grade_and_name(identifier)
                 name = self._formation.formation_name(formation_name)
                 requirements = self._formation.requirements(name, grade.name, quantity)
-                command = f"炼阵 {grade .name }{name }"
+                command = "炼阵 " + name
             else:
                 raise ShengjieError(self._require_text("方案支持"))
         except (AlchemyError, ForgingError, FormationError, JsonDataError) as exc:
