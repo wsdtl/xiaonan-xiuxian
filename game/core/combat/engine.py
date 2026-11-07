@@ -39,6 +39,7 @@ from .contracts import (
     StatusResult,
 )
 from .damage import DamageEngine, DamageRequest, DamageResolution
+from .derivation import DerivationPipeline, DerivationRule
 from .mechanics import AbilityRuntime
 from .response_chain import (
     MAX_CHAIN_LINKS,
@@ -51,6 +52,20 @@ from .response_chain import (
 
 #: 递归派发用的进程递归下限：两层链的上限写在数据里，帧数要跟得上（见 `__init__`）。
 RECURSION_LIMIT = 8000
+
+def _core_derivation(attack_ratio: float, soul_ratio: float) -> DerivationPipeline:
+    """核心派生：力量是共同源，攻击和神识各读一次，不互相消费。"""
+
+    return DerivationPipeline(
+        (
+            DerivationRule(
+                "力量→攻击", "力量", "攻击", float(attack_ratio), 10
+            ),
+            DerivationRule(
+                "力量→神识", "力量", "神识", float(soul_ratio), 10
+            ),
+        )
+    )
 
 
 class BattleEngine(AbilityRuntime):
@@ -2276,18 +2291,17 @@ class BattleEngine(AbilityRuntime):
 
     def _build_fighter(self, snapshot: RuntimeCombatantSnapshot) -> Fighter:
         attributes = self._normalize_attributes(snapshot.attributes)
-        attributes["攻击"] = float(attributes.get("力量", 0.0)) * float(
-            snapshot.attack_ratio
-        )
-        attributes["神识"] = float(attributes.get("力量", 0.0)) * float(
-            snapshot.soul_ratio
-        )
+        derived = _core_derivation(
+            snapshot.attack_ratio, snapshot.soul_ratio
+        ).apply({"力量": attributes.get("力量", 0.0)})
+        attributes["攻击"] = derived.get("攻击", 0.0)
+        attributes["神识"] = derived.get("神识", 0.0)
         skills, passives = self._technique_rules(list(snapshot.techniques), attributes)
         attributes = self._normalize_attributes(attributes)
         health_max = max(1.0, attributes.get("血气上限", 1))
         spirit_max = max(0.0, attributes.get("精神上限", 0))
         soul_max = max(1.0, attributes.get("神魂上限", 0))
-        return Fighter(
+        fighter = Fighter(
             id=str(snapshot.id),
             name=str(snapshot.name or "无名参战者"),
             attributes=attributes,
@@ -2341,6 +2355,8 @@ class BattleEngine(AbilityRuntime):
             growth_amplifier=float(snapshot.growth_amplifier or 1.0),
             five_elements=self._normalize_five_elements(snapshot.five_elements),
         )
+        self._sync_derived_attack(fighter)
+        return fighter
 
     @staticmethod
     def _fighter_result(fighter: Fighter) -> CombatantResult:
@@ -2745,9 +2761,11 @@ class BattleEngine(AbilityRuntime):
 
     @staticmethod
     def _sync_derived_attack(actor: Fighter) -> None:
-        strength = float(actor.attributes.get("力量", 0.0))
-        actor.attributes["攻击"] = strength * float(actor.attack_ratio)
-        actor.attributes["神识"] = strength * float(actor.soul_ratio)
+        derived = _core_derivation(actor.attack_ratio, actor.soul_ratio).apply(
+            {"力量": actor.value("力量")}
+        )
+        actor.attributes["攻击"] = derived.get("攻击", 0.0)
+        actor.attributes["神识"] = derived.get("神识", 0.0)
 
     def _recover_at_action_start(self, context: BattleContext, actor: Fighter) -> None:
         before = {str(key): float(value) for key, value in actor.attributes.items()}
