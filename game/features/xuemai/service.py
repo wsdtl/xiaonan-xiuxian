@@ -98,25 +98,20 @@ class XuemaiFeature:
 
         return self._bloodline.breed(father, mother, gender, self._random)
 
-    def bloodline_growth(self, dna: str) -> dict[str, float]:
-        """血脉加法表（基础值）。"""
+    def bloodline_fixed(self, dna: str) -> dict[str, float]:
+        """血脉固定值。"""
 
-        return self._bloodline.bloodline_growth(dna)
+        return self._bloodline.bloodline_fixed(dna)
 
-    def awakened_growth(self, dna: str, hp_percent: object) -> dict[str, float]:
-        """血脉加法 x 觉醒倍数。"""
+    def bloodline_percentages(self, dna: str) -> dict[str, float]:
+        """血脉百分比。"""
 
-        return self._bloodline.awakened_growth(dna, hp_percent)
+        return self._bloodline.bloodline_percentages(dna)
 
-    def combat_growth(self, dna: str) -> dict[str, float]:
-        """战斗侧只出基础加法；觉醒倍率由引擎乘在等级成长那一份上。"""
+    def awaken(self, dna: str, hp_percent: object, soul_percent: object):
+        """气血与神魂同步取低后的觉醒倍率。"""
 
-        return self._bloodline.combat_growth(dna)
-
-    def awaken(self, hp_percent: object) -> object:
-        """按真实气血百分比取觉醒倍率（护盾不计入）。"""
-
-        return self._bloodline.awaken(hp_percent)
+        return self._bloodline.awaken(dna, hp_percent, soul_percent)
 
     def bloodlines(self, dna: str) -> tuple[str, ...]:
         """按 DNA 匹配出的血脉名字，按强度降序。"""

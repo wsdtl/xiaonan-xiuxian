@@ -248,54 +248,50 @@ class BloodlineService:
             raise RuntimeError("血脉规则尚未装载")
         return self._rules
 
-    def bloodline_growth(self, dna: str) -> dict[str, float]:
-        """命中血脉的固定属性加成汇总（只算基础加法）。"""
+    def bloodline_fixed(self, dna: str) -> dict[str, float]:
+        """命中血脉的固定属性加成；固定值不参与觉醒。"""
 
         out: dict[str, float] = {}
         for blood in matched(self.rules(), dna):
             for ability in blood.abilities:
-                kind = str(ability.get("能力"))
-                if kind == "固定属性加成":
-                    for key, value in dict(ability.get("属性") or {}).items():
-                        out[str(key)] = out.get(str(key), 0.0) + float(value)
-                elif kind == "百分比加成":
-                    key = str(ability.get("属性") or "")
-                    if key:
-                        out[key] = out.get(key, 0.0) + float(ability.get("百分比", 0.0))
+                if str(ability.get("能力")) != "固定属性加成":
+                    continue
+                for key, value in dict(ability.get("属性") or {}).items():
+                    out[str(key)] = out.get(str(key), 0.0) + float(value)
         return out
 
-    def awakened_growth(self, dna: str, hp_percent: object) -> dict[str, float]:
-        """基础加法 x 觉醒倍数；不能觉醒的血脉恒 x1.0。"""
+    def bloodline_percentages(
+        self, dna: str, *, awakenable: bool | None = None
+    ) -> dict[str, float]:
+        """命中血脉的百分比加成；可只取能觉醒或不能觉醒的那一份。"""
+
+        out: dict[str, float] = {}
+        for blood in matched(self.rules(), dna):
+            if awakenable is True and not blood.awake:
+                continue
+            if awakenable is False and blood.awake:
+                continue
+            for ability in blood.abilities:
+                if str(ability.get("能力")) != "百分比加成":
+                    continue
+                key = str(ability.get("属性") or "")
+                if key:
+                    out[key] = out.get(key, 0.0) + float(ability.get("百分比", 0.0))
+        return out
+
+    def awaken(
+        self,
+        dna: str,
+        hp_percent: object,
+        soul_percent: object,
+    ) -> Decimal:
+        """气血与神魂同步取低；没有能觉醒血脉时恒为 1.0。"""
 
         rules = self.rules()
-        factor = Decimal(str(awaken_multiplier(rules, Decimal(str(hp_percent)))))
-        out: dict[str, float] = {}
-        for blood in matched(rules, dna):
-            scale = factor if blood.awake else Decimal("1.0")
-            for ability in blood.abilities:
-                kind = str(ability.get("能力"))
-                if kind == "固定属性加成":
-                    for key, value in dict(ability.get("属性") or {}).items():
-                        out[str(key)] = out.get(str(key), 0.0) + float(
-                            Decimal(str(value)) * scale
-                        )
-                elif kind == "百分比加成":
-                    key = str(ability.get("属性") or "")
-                    if key:
-                        out[key] = out.get(key, 0.0) + float(
-                            Decimal(str(ability.get("百分比", 0.0))) * scale
-                        )
-        return out
-
-    def combat_growth(self, dna: str) -> dict[str, float]:
-        """战斗侧只出基础加法；觉醒倍率由引擎乘在等级成长那一份上。"""
-
-        return self.bloodline_growth(dna)
-
-    def awaken(self, hp_percent: object) -> object:
-        """按真实气血百分比取觉醒倍率（护盾不计入）。"""
-
-        return awaken_multiplier(self.rules(), Decimal(str(hp_percent)))
+        if not any(blood.awake for blood in matched(rules, dna)):
+            return Decimal("1.0")
+        ratio = min(Decimal(str(hp_percent)), Decimal(str(soul_percent)))
+        return awaken_multiplier(rules, ratio)
 
     def bloodlines(self, dna: str) -> tuple[str, ...]:
         """按 DNA 匹配出的血脉名字，按强度降序。"""

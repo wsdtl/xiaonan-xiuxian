@@ -378,10 +378,6 @@ class CharacterService:
         dna = await self._bloodline_service().stored_dna(normalized_user_id)
         if lifespan_full:
             attributes = self._without_level_growth(attributes, level)
-            if dna:
-                attributes = _subtract_numbers(
-                    attributes, self._bloodline_service().bloodline_growth(dna)
-                )
             resources = _clamp_life_resources(resources, attributes)
         return CharacterProfile(
             game_user_id=normalized_user_id,
@@ -891,11 +887,6 @@ class CharacterService:
             cultivator_advance.levels_gained
         )
         profile = await self.profile(normalized_user_id)
-        if profile.dna and not profile.lifespan_full:
-            # 这里只并入基础加法；觉醒随战内气血，归战斗的「行动开始」。
-            grown = _add_numbers(
-                grown, self._bloodline_service().bloodline_growth(profile.dna)
-            )
         character["属性"] = _add_numbers(
             _state_mapping(character.get("属性"), "人物.属性"),
             grown,

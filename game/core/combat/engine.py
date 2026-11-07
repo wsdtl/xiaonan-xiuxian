@@ -2347,6 +2347,20 @@ class BattleEngine(AbilityRuntime):
         )
         fixed_damage_rules = self._collect_fixed_damage_rules(snapshot.techniques)
         ignore_shield = self._has_fixed_break(snapshot.techniques)
+        if (
+            self._bloodline is not None
+            and snapshot.dna
+            and not snapshot.bloodline_disabled
+        ):
+            bloodline_fixed = self._bloodline.bloodline_fixed(snapshot.dna)
+            bloodline_percentages = self._bloodline.bloodline_percentages(snapshot.dna)
+            bloodline_awaken_percentages = self._bloodline.bloodline_percentages(
+                snapshot.dna, awakenable=True
+            )
+        else:
+            bloodline_fixed = {}
+            bloodline_percentages = {}
+            bloodline_awaken_percentages = {}
         target_priority = self._collect_target_priority(snapshot.techniques)
         health_max = max(1.0, attributes.get("血气上限", 1))
         spirit_max = max(0.0, attributes.get("精神上限", 0))
@@ -2407,6 +2421,9 @@ class BattleEngine(AbilityRuntime):
             derivation_base=derivation_base,
             derivation_rules=derivation_rules,
             fixed_damage_rules=fixed_damage_rules,
+            bloodline_fixed=bloodline_fixed,
+            bloodline_percentages=bloodline_percentages,
+            bloodline_awaken_percentages=bloodline_awaken_percentages,
             ignore_shield=ignore_shield,
             target_priority=target_priority,
         )
@@ -2898,26 +2915,6 @@ class BattleEngine(AbilityRuntime):
             result[str(key)] = value
         return result
 
-    def _bloodline_at_action_start(self, context, actor) -> None:
-        """铁律的中括号：行动开始时按当前气血重算血脉那一份（替换，不是叠加）。"""
-
-        del context
-        applied = actor.bloodline_applied
-        for key in tuple(applied):
-            if key in actor.attributes:
-                actor.attributes[key] = float(actor.attributes[key]) - float(
-                    applied[key]
-                )
-        applied.clear()
-        bloodline = self._bloodline
-        if bloodline is None or not actor.dna or actor.bloodline_disabled:
-            return
-        for key, value in bloodline.combat_growth(actor.dna).items():
-            name = str(key)
-            amount = float(value)
-            actor.attributes[name] = float(actor.attributes.get(name, 0.0)) + amount
-            applied[name] = amount
-
     def _growth_at_action_start(self, context, actor) -> None:
         """铁律：等级成长那一份 ×（觉醒倍数 + 兵势百分比）。
 
@@ -2936,13 +2933,7 @@ class BattleEngine(AbilityRuntime):
         if not actor.growth_base:
             self._sync_derived_attack(actor)
             return
-        factor = float(actor.growth_amplifier or 1.0)
-        # 觉醒倍数按**当前气血**取档：它跟兵势百分比一样，是「放大等级成长」的那一类。
-        if self._bloodline is not None and actor.dna and not actor.bloodline_disabled:
-            limit = float(actor.value("血气上限", 0.0)) or 1.0
-            percent = float(actor.health) / limit * 100.0
-            factor += float(self._bloodline.awaken(percent)) - 1.0
-        factor -= 1.0
+        factor = float(actor.growth_amplifier or 1.0) - 1.0
         if factor == 0.0:
             return
         for key, value in actor.growth_base.items():
@@ -2953,6 +2944,67 @@ class BattleEngine(AbilityRuntime):
         self._sync_derived_attack(actor)
 
     def _sync_derived_attack(self, actor: Fighter) -> None:
+        # 先撤掉上一轮血脉加成，再按当前气血/神魂重新取觉醒档。
+        for key, value in tuple(actor.bloodline_applied.items()):
+            if key in actor.attributes:
+                actor.attributes[key] = float(actor.attributes[key]) - float(value)
+        actor.bloodline_applied.clear()
+
+        for key, value in actor.bloodline_fixed.items():
+            amount = float(value)
+            actor.attributes[key] = float(actor.attributes.get(key, 0.0)) + amount
+            actor.bloodline_applied[key] = (
+                actor.bloodline_applied.get(key, 0.0) + amount
+            )
+
+        factor = 1.0
+        if (
+            actor.bloodline_percentages
+            and self._bloodline is not None
+            and actor.dna
+            and not actor.bloodline_disabled
+        ):
+            hp_limit = max(1.0, float(actor.value("气血上限", 0.0)))
+            soul_limit = max(1.0, float(actor.value("神魂上限", 0.0)))
+            factor = float(
+                self._bloodline.awaken(
+                    actor.dna,
+                    float(actor.health) / hp_limit * 100.0,
+                    float(actor.soul) / soul_limit * 100.0,
+                )
+            )
+
+        base_attributes = {
+            "力量",
+            "气血上限",
+            "血气上限",
+            "神魂上限",
+            "精神上限",
+            "防御",
+            "速度",
+        }
+        def add_percentages(
+            percentages: Mapping[str, float], scale: float
+        ) -> None:
+            for key, value in percentages.items():
+                if key in base_attributes:
+                    amount = (
+                        float(actor.growth_base.get(key, 0.0))
+                        * scale
+                        * (float(value) / 100.0)
+                    )
+                else:
+                    amount = scale * float(value)
+                actor.attributes[key] = float(actor.attributes.get(key, 0.0)) + amount
+                actor.bloodline_applied[key] = (
+                    actor.bloodline_applied.get(key, 0.0) + amount
+                )
+
+        # 不能觉醒的血脉百分比恒为 1 倍；能觉醒的再补 (A - 1) 倍。
+        add_percentages(actor.bloodline_percentages, 1.0)
+        if actor.bloodline_awaken_percentages:
+            add_percentages(actor.bloodline_awaken_percentages, factor - 1.0)
+
         rules = actor.derivation_rules or _core_rules(
             actor.attack_ratio, actor.soul_ratio
         )
@@ -2976,7 +3028,6 @@ class BattleEngine(AbilityRuntime):
         before = {str(key): float(value) for key, value in actor.attributes.items()}
         context.begin_result_batch(f"血脉成长:{context.action_number}:{actor.id}")
         try:
-            self._bloodline_at_action_start(context, actor)
             self._growth_at_action_start(context, actor)
         finally:
             after = {str(key): float(value) for key, value in actor.attributes.items()}
