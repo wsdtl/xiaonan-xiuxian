@@ -12,7 +12,12 @@ import asyncio
 
 import pytest
 
-from game.core.combat import CombatantSpec, CombatRequest, CombatStatusSpec
+from game.core.combat import (
+    CombatantSpec,
+    CombatBuildRef,
+    CombatRequest,
+    CombatStatusSpec,
+)
 
 COVERS = ("game/core/combat/engine.py", "game/core/combat/contracts.py")
 ALWAYS = False
@@ -74,6 +79,66 @@ def test_only_one_war_pill_can_be_prepared(services) -> None:
                 CombatRequest((actor,), (_target(),), seed=1, action_limit=1)
             )
         )
+
+
+def test_war_pill_result_opens_response_window(services) -> None:
+    listener = {
+        "能力": "监听事件",
+        "事件": "行动开始",
+        "观察角色": "来源",
+        "阵营关系": "自身",
+        "效果": [
+            {
+                "能力": "造成伤害",
+                "数值": 10,
+                "目标": {"能力": "选择目标", "范围": "敌方"},
+            }
+        ],
+    }
+    prepared = CombatStatusSpec(
+        name="反击战丹",
+        category="增益",
+        remaining_actions=1,
+        duration_unit="整场战斗",
+        listeners=(listener,),
+        source="丹药",
+        source_name="反击战丹",
+        metadata=(("战丹编号", "war-result"),),
+    )
+    actor = CombatantSpec(
+        id="war-result-actor",
+        name="反击者",
+        attributes={
+            "力量": 10,
+            "血气上限": 1000,
+            "神魂上限": 1000,
+            "精神上限": 1000,
+            "防御": 0,
+            "速度": 100,
+            "命中率": 100,
+            "闪避率": 0,
+            "暴击率": 0,
+            "抗暴率": 0,
+            "伤害加成": 0,
+            "伤害减免": 0,
+            "格挡率": 0,
+            "格挡减伤": 0,
+        },
+        health=100,
+        spirit=100,
+        soul=100,
+        build=(CombatBuildRef("真意", "410102", "0"),),
+        prepared_statuses=(prepared,),
+    )
+    result = asyncio.run(
+        services.core.combat.execute(
+            CombatRequest((actor,), (_target(),), seed=9, action_limit=1)
+        )
+    )
+    assert any(
+        event.kind == "添加状态后" and event.values.get("状态") == "眼准"
+        for event in result.events
+    )
 
 
 def test_war_pill_triggers_once_and_removes_status(services) -> None:
