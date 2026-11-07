@@ -1803,10 +1803,16 @@ class AbilityRuntime(ChainRuntime):
                     for pair in pairs
                     if len(pair[1]) >= 20 and str(pair[1][19]) == "应对"
                 ]
+                war_pairs = [
+                    pair
+                    for pair in pairs
+                    if len(pair[1]) >= 19 and str(pair[1][18]) == "战丹"
+                ]
                 internal_pairs = [
                     pair
                     for pair in pairs
-                    if len(pair[1]) >= 19 and str(pair[1][18]) not in {"功法", "真意"}
+                    if len(pair[1]) >= 19
+                    and str(pair[1][18]) not in {"功法", "真意", "战丹"}
                 ]
             else:
                 reaction_pairs = [
@@ -1820,11 +1826,20 @@ class AbilityRuntime(ChainRuntime):
                     if not (len(pair[1]) >= 20 and str(pair[1][19]) == "应对")
                     and (len(pair[1]) < 19 or str(pair[1][18]) in {"功法", "真意"})
                 ]
+                war_pairs = [
+                    pair
+                    for pair in pairs
+                    if len(pair[1]) >= 19 and str(pair[1][18]) == "战丹"
+                ]
                 internal_pairs = [
                     pair
                     for pair in pairs
-                    if len(pair[1]) >= 19 and str(pair[1][18]) not in {"功法", "真意"}
+                    if len(pair[1]) >= 19
+                    and str(pair[1][18]) not in {"功法", "真意", "战丹"}
                 ]
+            war_pairs = list(war_pairs)
+            context.rng.shuffle(war_pairs)
+            self._run_internal_listeners(context, frame, war_pairs)
             event_entries = self._event_response_entries(context, frame, response_pairs)
             if event_entries:
                 root_id = context.current_root_chain_id or self._new_chain_root(context)
