@@ -1138,6 +1138,13 @@ class FormationService:
                     raise JsonDataError(
                         f"阵法检测字段不是战斗真实字段：{formation_id }"
                     )
+                growth = require_mapping(
+                    raw.get("轮转成长"), f"阵法 {formation_id }.轮转成长"
+                )
+                if float(number(growth.get("每层增幅"), f"阵法 {formation_id }.轮转成长.每层增幅")) < 0:
+                    raise JsonDataError(f"阵法轮转成长不能为负：{formation_id }")
+                if int(number(growth.get("最高层"), f"阵法 {formation_id }.轮转成长.最高层")) < 1:
+                    raise JsonDataError(f"阵法最高层必须至少 1：{formation_id }")
                 description_rule = require_mapping(
                     self._rules.get("说明规则"), "阵法规则.说明规则"
                 )
@@ -1148,7 +1155,7 @@ class FormationService:
                 if len(paragraphs) != int(
                     number(description_rule.get("段数"), "说明规则.段数")
                 ):
-                    raise JsonDataError(f"阵法说明必须正好两段：{formation_id }")
+                    raise JsonDataError(f"阵法说明段数与规则不一致：{formation_id }")
                 for token in sequence(
                     description_rule.get("首段关键词"), "说明规则.首段关键词"
                 ):
