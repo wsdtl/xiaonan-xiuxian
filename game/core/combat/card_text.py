@@ -521,6 +521,13 @@ class CardText:
             lines.extend(self._listener(node))
         return lines
 
+    def _chain_role(self) -> str:
+        if str(self.entity.get("功法类型") or "") == "应对":
+            return "应对链：不并入当前链，条件满足时另开一条"
+        if "攻击系数" in self.entity or "神识系数" in self.entity:
+            return "应式：加入当前链尾"
+        return ""
+
     def _listener(self, node: Mapping) -> list[str]:
         """一条被动监听。写法见 `文档/规范/说明模版.md`：
 
@@ -600,6 +607,9 @@ class CardText:
             detail.append("响应：结果落地后")
         if node.get("响应ID") is not None:
             detail.append(f"响应顺序{_format_number(node['响应ID'])}")
+        role = self._chain_role()
+        if role:
+            detail.append(role)
         if str(node.get("极") or "普通") == "极":
             if str(self.entity.get("功法类型") or "") == "应对":
                 detail.append("极：条件满足后另开应对链")

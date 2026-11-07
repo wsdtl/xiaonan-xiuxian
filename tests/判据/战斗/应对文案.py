@@ -29,6 +29,7 @@ def test_reactive_and_intent_copy_terms(data_service) -> None:
     assert "此支路" not in hook, hook
     assert "响应：事件结算时" in hook, hook
     assert "响应顺序41004" in hook, hook
+    assert "应对链：不并入当前链" in hook, hook
 
     active = "\n".join(CardText(data_service.entity("功法", "400101")).body())
     assert "响应顺序10000" in active, active
@@ -37,3 +38,4 @@ def test_reactive_and_intent_copy_terms(data_service) -> None:
     assert "整场最多发动1次" in first, first
     assert "每回合" not in first, first
     assert "响应：事件结算时" in first, first
+    assert "应式：加入当前链尾" in first, first
