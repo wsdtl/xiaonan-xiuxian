@@ -2916,10 +2916,10 @@ class BattleEngine(AbilityRuntime):
         return result
 
     def _growth_at_action_start(self, context, actor) -> None:
-        """铁律：等级成长那一份 ×（觉醒倍数 + 兵势百分比）。
+        """等级成长那一份 × 成长放大器（兵势等）。
 
         属性里**本来就有**「无系数的那一份」（升级时并进去的），所以这里只补**系数带来的增量**：
-        那一份 ×（系数 − 1）。沿用「先减旧再加新」的记账法，系数随气血档变化时能换得干净。
+        那一份 ×（系数 − 1）。血线觉醒在 _sync_derived_attack 里只放大血脉百分比，不再乘这里。
         """
 
         del context
