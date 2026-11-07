@@ -19,6 +19,7 @@ STAGES = {"灵器", "法器", "法宝", "后天灵宝"}
 def test_law_is_chain_external_passive() -> None:
     paths = sorted((ROOT / "data/物品/内容/器律").rglob("*.json"))
     assert len(paths) == 64
+    signatures = set()
     for path in paths:
         data = json.loads(path.read_text(encoding="utf-8"))
         assert data.get("器阶") in STAGES, path
@@ -35,6 +36,9 @@ def test_law_is_chain_external_passive() -> None:
             "固定目标优先",
         }
         assert all(node.get("能力") in allowed for node in abilities), path
+        signature = json.dumps(abilities, ensure_ascii=False, sort_keys=True)
+        assert signature not in signatures, path
+        signatures.add(signature)
         text = json.dumps(data, ensure_ascii=False)
         assert '"监听事件"' not in text, path
         assert '"响应ID"' not in text, path
