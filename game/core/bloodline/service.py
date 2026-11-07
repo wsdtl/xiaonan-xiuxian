@@ -71,29 +71,18 @@ class BloodlineService:
         if isinstance(content, Mapping):
             if "血脉" in content and isinstance(content["血脉"], Mapping):
                 content = content["血脉"]
-            if "普通血脉" in content or "天外" in content:
-                rows.extend(content.get("普通血脉") or ())
-                rows.extend(content.get("天外") or ())
-            else:
-                for value in content.values():
-                    if isinstance(value, (list, tuple)):
-                        rows.extend(value)
-                    elif isinstance(value, Mapping):
-                        rows.append(value)
+            for value in content.values():
+                if isinstance(value, (list, tuple)):
+                    rows.extend(value)
+                elif isinstance(value, Mapping):
+                    rows.append(value)
         elif isinstance(content, (list, tuple)):
             rows.extend(content)
         else:
             raise JsonDataError("血脉内容数据集格式不正确")
         merged = dict(body)
-        merged["普通血脉"] = tuple(
-            row
-            for row in rows
-            if isinstance(row, Mapping) and str(row.get("类别") or "普通") == "普通"
-        )
-        merged["天外"] = tuple(
-            row
-            for row in rows
-            if isinstance(row, Mapping) and str(row.get("类别") or "") == "天外"
+        merged["血脉"] = tuple(
+            row for row in rows if isinstance(row, Mapping)
         )
         self._rules = load_bloodline_rules(merged)
         self._initialized = True

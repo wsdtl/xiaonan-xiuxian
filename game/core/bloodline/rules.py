@@ -1,10 +1,7 @@
-"""血脉匹配：普通血脉看区间条件，天外看数字形态。两套互不干涉。"""
+"""血脉匹配：五级各用一组 DNA 区间，同级互斥。"""
 
 from __future__ import annotations
 
-import ast
-import re
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -14,8 +11,14 @@ from game.core.data import JsonDataError, require_mapping, strict_text
 #: DNA 的组数（12 位 = 6 组，每组 0~99）。
 GROUPS = 6
 
-#: 形态判定写成 DNA 表达式（住数据）：记号 G1..G6 是 DNA 的六组，
-#: 可用 + - * // % 与比较、且/或/非、链式比较，另有 最多重复数。
+
+@dataclass(frozen=True)
+class BloodlineLevel:
+    """一级血脉：用哪一组 DNA、总概率多少。"""
+
+    name: str
+    group: int
+    probability: int
 
 
 @dataclass(frozen=True)
@@ -24,34 +27,21 @@ class Bloodline:
 
     code: str
     name: str
+    level: str
+    slot: int
     strength: str
     awake: bool
     conditions: tuple[tuple[int, int, int], ...]
-    """普通血脉的区间条件：(组序号1起, 下限含, 上限不含)。"""
-
-    shape_name: str
-    """天外的形态名（给人看的，来自数据）；普通血脉为空串。"""
-
-    judge: str
-    """天外的形态判定表达式（来自数据）；普通血脉为空串。"""
-
     abilities: tuple[Mapping[str, object], ...]
-    """战斗原子能力原样保留（固定属性加成 / 条件执行）。
-
-    血脉不解释这些能力——装配与结算交给战斗引擎，血脉只负责"这个 DNA 命中哪些血脉"。
-    """
-
-    outer: bool
-    """是否天外。"""
 
 
 @dataclass(frozen=True)
 class BloodlineRules:
     """血脉规则全表。"""
 
+    levels: tuple[BloodlineLevel, ...]
     bloodlines: tuple[Bloodline, ...]
     awaken_tiers: tuple[tuple[Decimal, Decimal, Decimal], ...]
-    """觉醒档：(下限含, 上限不含, 倍率)，按气血百分比。"""
 
 
 def parse_dna(dna: str) -> tuple[int, ...]:
@@ -71,156 +61,78 @@ def format_dna(groups: Sequence[int]) -> str:
     return "".join("%02d" % int(value) for value in groups)
 
 
-def match_shape(groups: Sequence[int], expression: str) -> bool:
-    """按数据里的 DNA 表达式匹配数字形态。
-
-    表达式住数据（例如 G1+G6=99 ／ G1<G2<G3<G4<G5<G6 ／ 最多重复数>=3），
-    这里只做解释：记号 G1..G6 是 DNA 的六组，可用 + - * // % 与比较、且/或/非、链式比较。
-    """
-
-    text = str(expression or "").strip()
-    if not text:
-        raise JsonDataError("形态判定不能为空")
-    names = _dna_names(groups)
-    source = text.replace("且", " and ").replace("或", " or ").replace("非", " not ")
-    source = re.sub(r"(?<![<>!=])=(?!=)", "==", source)
-    try:
-        tree = ast.parse(source, mode="eval")
-    except SyntaxError as exc:
-        raise JsonDataError("形态判定写错了：%s" % text) from exc
-    return bool(_eval_node(tree, names))
-
-    #: 形态表达式里允许出现的记号：
-    #:   G1..G6      —— 那一组的整组值
-    #:   G11 G12     —— 第 1 组的第 1 个 / 第 2 个数字（即十位 / 个位）
-    #:   最多重复数   —— 六组里重复出现最多的次数
-
-
-def _dna_names(groups: Sequence[int]) -> dict[str, int]:
-    names: dict[str, int] = {}
-    for index, value in enumerate(groups):
-        number = int(value)
-        names["G%d" % (index + 1)] = number
-        ten, one = divmod(number, 10)
-        names["G%d1" % (index + 1)] = ten
-        names["G%d2" % (index + 1)] = one
-    names["最多重复数"] = max(Counter(int(v) for v in groups).values())
-    return names
-
-
-def _eval_node(node: object, names: Mapping[str, int]) -> object:
-    """按白名单解释形态表达式的一个节点（不用 eval）。"""
-
-    if isinstance(node, ast.Expression):
-        return _eval_node(node.body, names)
-    if isinstance(node, ast.Constant):
-        return node.value
-    if isinstance(node, ast.Name):
-        if node.id not in names:
-            raise JsonDataError("形态判定里出现未知记号：%s" % node.id)
-        return names[node.id]
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
-        return not _eval_node(node.operand, names)
-    if isinstance(node, ast.BoolOp):
-        values = [_eval_node(value, names) for value in node.values]
-        return all(values) if isinstance(node.op, ast.And) else any(values)
-    if isinstance(node, ast.BinOp):
-        left = _eval_node(node.left, names)
-        right = _eval_node(node.right, names)
-        if isinstance(node.op, ast.Add):
-            return left + right
-        if isinstance(node.op, ast.Sub):
-            return left - right
-        if isinstance(node.op, ast.Mult):
-            return left * right
-        if isinstance(node.op, (ast.Div, ast.FloorDiv)):
-            return left // right
-        if isinstance(node.op, ast.Mod):
-            return left % right
-        raise JsonDataError("形态判定里有不允许的运算符")
-    if isinstance(node, ast.Compare):
-        left = _eval_node(node.left, names)
-        for op, comparator in zip(node.ops, node.comparators):
-            right = _eval_node(comparator, names)
-            if isinstance(op, ast.Eq):
-                ok = left == right
-            elif isinstance(op, ast.NotEq):
-                ok = left != right
-            elif isinstance(op, ast.Lt):
-                ok = left < right
-            elif isinstance(op, ast.LtE):
-                ok = left <= right
-            elif isinstance(op, ast.Gt):
-                ok = left > right
-            elif isinstance(op, ast.GtE):
-                ok = left >= right
-            else:
-                raise JsonDataError("形态判定里有不允许的比较")
-            if not ok:
-                return False
-            left = right
-        return True
-    raise JsonDataError("形态判定里有不允许的写法")
-
-
 def load_bloodline_rules(dataset: Mapping[str, object]) -> BloodlineRules:
-    """装载血脉规则：22 条普通 ＋ 10 件天外 ＋ 觉醒档。"""
+    """装载五级血脉、互斥区间与觉醒档。"""
 
+    levels_raw = dataset.get("等级")
+    if not isinstance(levels_raw, Sequence) or isinstance(levels_raw, (str, bytes)):
+        raise JsonDataError("血脉规则缺少等级列表")
+    levels: list[BloodlineLevel] = []
+    for index, raw in enumerate(levels_raw):
+        row = require_mapping(raw, "等级[%d]" % index)
+        level = BloodlineLevel(
+            name=strict_text(row.get("名称"), "等级[%d].名称" % index),
+            group=int(row.get("组") or 0),
+            probability=int(row.get("概率") or 0),
+        )
+        if not 1 <= level.group <= 5:
+            raise JsonDataError("血脉等级只能用 G1~G5：%s" % level.name)
+        if level.probability <= 0 or level.probability % 8:
+            raise JsonDataError("血脉等级概率必须能被 8 整除：%s" % level.name)
+        if any(old.name == level.name for old in levels):
+            raise JsonDataError("血脉等级重复：%s" % level.name)
+        levels.append(level)
+    if len(levels) != 5:
+        raise JsonDataError("血脉必须恰好 5 级")
+    if len({level.group for level in levels}) != 5:
+        raise JsonDataError("血脉五级必须各用一组 DNA")
+    level_order = {level.name: index for index, level in enumerate(levels)}
+
+    rows_raw = dataset.get("血脉")
+    if not isinstance(rows_raw, Sequence) or isinstance(rows_raw, (str, bytes)):
+        raise JsonDataError("血脉规则缺少血脉列表")
     rows: list[Bloodline] = []
-    for block, outer in (("普通血脉", False), ("天外", True)):
-        value = dataset.get(block)
-        if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-            raise JsonDataError("血脉规则缺少列表：%s" % block)
-        for index, raw in enumerate(value):
-            item = require_mapping(raw, "%s[%d]" % (block, index))
-            conditions: list[tuple[int, int, int]] = []
-            if not outer:
-                conds = item.get("条件")
-                if (
-                    not isinstance(conds, Sequence)
-                    or isinstance(conds, (str, bytes))
-                    or not conds
-                ):
-                    raise JsonDataError("%s[%d] 至少要有 1 条条件" % (block, index))
-                for cond in conds:
-                    row = require_mapping(cond, "%s[%d].条件" % (block, index))
-                    conditions.append(
-                        (
-                            int(row.get("组") or 0),
-                            int(row.get("下限") or 0),
-                            int(row.get("上限") or 0),
-                        )
-                    )
-            shape_name = (
-                ""
-                if not outer
-                else strict_text(item.get("形态"), "%s[%d].形态" % (block, index))
+    slots: dict[str, set[int]] = {level.name: set() for level in levels}
+    for index, raw in enumerate(rows_raw):
+        item = require_mapping(raw, "血脉[%d]" % index)
+        level_name = strict_text(item.get("等级"), "血脉[%d].等级" % index)
+        if level_name not in level_order:
+            raise JsonDataError("未知血脉等级：%s" % level_name)
+        slot = int(item.get("槽位") or 0)
+        if not 0 <= slot < 8:
+            raise JsonDataError("血脉槽位必须在 0~7：%s" % level_name)
+        if slot in slots[level_name]:
+            raise JsonDataError("同级血脉槽位重复：%s" % level_name)
+        slots[level_name].add(slot)
+        level = levels[level_order[level_name]]
+        width = level.probability // 8
+        conditions = ((level.group, slot * width, (slot + 1) * width),)
+        awake = bool(item.get("能觉醒"))
+        if awake and level_name not in {"道血", "先天祖血"}:
+            raise JsonDataError("只有道血、先天祖血能觉醒：%s" % level_name)
+        abilities: list[Mapping[str, object]] = []
+        for ability in item.get("能力") or ():
+            abilities.append(
+                require_mapping(ability, "血脉[%d].能力" % index)
             )
-            judge = ""
-            if outer:
-                judge = strict_text(item.get("判定"), "%s[%d].判定" % (block, index))
-                # 装载期就试着解释一次：判定写错了要在这里报，不能带进战斗。
-                match_shape(parse_dna("000000000000"), judge)
-            abilities: list[Mapping[str, object]] = []
-            for ability in item.get("能力") or ():
-                abilities.append(
-                    require_mapping(ability, "%s[%d].能力" % (block, index))
-                )
-            rows.append(
-                Bloodline(
-                    code=strict_text(item.get("编号"), "%s[%d].编号" % (block, index)),
-                    name=strict_text(item.get("名称"), "%s[%d].名称" % (block, index)),
-                    strength=strict_text(
-                        item.get("强度") or "极强", "%s[%d].强度" % (block, index)
-                    ),
-                    awake=bool(item.get("能觉醒")),
-                    conditions=tuple(conditions),
-                    shape_name=shape_name,
-                    judge=judge,
-                    abilities=tuple(abilities),
-                    outer=outer,
-                )
+        rows.append(
+            Bloodline(
+                code=strict_text(item.get("编号"), "血脉[%d].编号" % index),
+                name=strict_text(item.get("名称"), "血脉[%d].名称" % index),
+                level=level_name,
+                slot=slot,
+                strength=strict_text(
+                    item.get("强度") or "极强", "血脉[%d].强度" % index
+                ),
+                awake=awake,
+                conditions=conditions,
+                abilities=tuple(abilities),
             )
+        )
+    for level in levels:
+        if slots[level.name] != set(range(8)):
+            raise JsonDataError("血脉等级必须恰好 8 条：%s" % level.name)
+
     tiers: list[tuple[Decimal, Decimal, Decimal]] = []
     for index, raw in enumerate(dataset.get("觉醒档") or ()):
         row = require_mapping(raw, "觉醒档[%d]" % index)
@@ -233,24 +145,26 @@ def load_bloodline_rules(dataset: Mapping[str, object]) -> BloodlineRules:
         )
     if not tiers:
         raise JsonDataError("血脉规则缺少觉醒档")
-    return BloodlineRules(bloodlines=tuple(rows), awaken_tiers=tuple(tiers))
+    return BloodlineRules(
+        levels=tuple(levels),
+        bloodlines=tuple(rows),
+        awaken_tiers=tuple(tiers),
+    )
 
 
 def matched(rules: BloodlineRules, dna: str) -> tuple[Bloodline, ...]:
-    """一个 DNA 命中的全部血脉，按强度从高到低、再按编号排。"""
+    """一个 DNA 命中的血脉；同级区间互斥，所以每级最多一条。"""
 
     groups = parse_dna(dna)
     hit = [
-        b
-        for b in rules.bloodlines
-        if (
-            all(lo <= groups[g - 1] < hi for g, lo, hi in b.conditions)
-            if not b.outer
-            else match_shape(groups, b.judge)
-        )
+        blood
+        for blood in rules.bloodlines
+        if all(lo <= groups[group - 1] < hi for group, lo, hi in blood.conditions)
     ]
-    order = {"极强": 0, "强": 1, "中": 2, "弱": 3}
-    return tuple(sorted(hit, key=lambda b: (order.get(b.strength, 9), b.code)))
+    order = {level.name: index for index, level in enumerate(rules.levels)}
+    return tuple(
+        sorted(hit, key=lambda blood: (order[blood.level], blood.slot, blood.code))
+    )
 
 
 def awaken_multiplier(rules: BloodlineRules, hp_percent: Decimal) -> Decimal:
