@@ -1818,7 +1818,7 @@ class AbilityRuntime(ChainRuntime):
                     entry.entry_id for entry in ordered_entries
                 )
                 for entry in ordered_entries:
-                    if not chain.activate(entry):
+                    if not chain.activate(entry, state=frame.facts):
                         break
                 previous_chain = context.current_chain
                 context.current_chain = chain

@@ -781,11 +781,11 @@ class BattleEngine(AbilityRuntime):
                         context.pending_results.clear()
                 else:
                     chain = ResponseChain(context.rng)
-                    if not chain.activate(entry):
+                    if not chain.activate(entry, state=pre_facts):
                         resolve_behavior()
                     else:
                         for pre_entry in ResponseWindow(context.rng).order(pre_entries):
-                            if not chain.activate(pre_entry):
+                            if not chain.activate(pre_entry, state=pre_facts):
                                 break
                         previous_suppress_pre = context.suppress_pre_chain_kind
                         if pre_entries:
@@ -872,7 +872,7 @@ class BattleEngine(AbilityRuntime):
             entries = self._event_response_entries(context, frame, [pair])
             for entry in ResponseWindow(context.rng).order(entries):
                 chain = ResponseChain(context.rng)
-                if not chain.activate(entry):
+                if not chain.activate(entry, state=frame.facts):
                     continue
                 previous_chain = context.current_chain
                 previous_order = context.current_response_order
@@ -1397,7 +1397,7 @@ class BattleEngine(AbilityRuntime):
                     entry.entry_id for entry in ordered_entries
                 )
                 for entry in ordered_entries:
-                    if not chain.activate(entry):
+                    if not chain.activate(entry, state=merged):
                         break
                 previous_chain = context.current_chain
                 context.current_chain = chain
