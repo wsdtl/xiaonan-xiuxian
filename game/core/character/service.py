@@ -518,6 +518,18 @@ class CharacterService:
             ]
         return value
 
+    @staticmethod
+    def _has_active_skill(value: object) -> bool:
+        if isinstance(value, Mapping):
+            if value.get("能力") == "主动技能":
+                return True
+            return any(
+                CharacterService._has_active_skill(child) for child in value.values()
+            )
+        if isinstance(value, (list, tuple)):
+            return any(CharacterService._has_active_skill(child) for child in value)
+        return False
+
     def _bingshi_battle(
         self,
         body: Mapping[str, object],
@@ -749,6 +761,15 @@ class CharacterService:
         growth_base = _apply_growth_percentages(
             attributes, raw_growth, growth_percentages
         )
+        actions_per_turn = 0
+        for content in profile.equipped_content:
+            if str(content.category) != "功法":
+                continue
+            definition = self._data.entity("功法", str(content.content_id))
+            if str(definition.get("功法类型") or "轮询") == "应对":
+                continue
+            if self._has_active_skill(definition):
+                actions_per_turn += 1
         return CombatantSpec(
             id=f"player:{profile .game_user_id }",
             name=profile.name,
@@ -760,6 +781,7 @@ class CharacterService:
             attack_ratio=attack_ratio,
             soul_ratio=soul_ratio,
             build=build,
+            actions_per_turn=max(1, actions_per_turn),
             health=float(resources.get("血气", attributes.get("血气上限", 0))),
             spirit=float(resources.get("精神", attributes.get("精神上限", 0))),
             soul=float(resources.get("神魂", attributes.get("神魂上限", 0))),

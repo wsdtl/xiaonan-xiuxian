@@ -285,6 +285,18 @@ class EnemyService:
             )
         return tuple(groups)
 
+    @staticmethod
+    def _has_active_skill(value: object) -> bool:
+        if isinstance(value, Mapping):
+            if value.get("能力") == "主动技能":
+                return True
+            return any(
+                EnemyService._has_active_skill(child) for child in value.values()
+            )
+        if isinstance(value, (list, tuple)):
+            return any(EnemyService._has_active_skill(child) for child in value)
+        return False
+
     def _instance(
         self,
         name: str,
@@ -457,6 +469,15 @@ class EnemyService:
             soul_ratio = float(coefficients.get("神识", 0.0))
             attributes.setdefault("力量", attributes.get("攻击", 0.0))
             # 性别先定，DNA 的 G6 只跟随性别；不从 G6 反推性别。
+        actions_per_turn = 0
+        for reference in build_refs:
+            if reference.section != "功法":
+                continue
+            technique = self._data.entity("功法", str(reference.content_id))
+            if str(technique.get("功法类型") or "轮询") == "应对":
+                continue
+            if self._has_active_skill(technique):
+                actions_per_turn += 1
         dna = random_dna(gender, source)
         combatant = CombatantSpec(
             id=instance_id,
@@ -468,6 +489,7 @@ class EnemyService:
             attack_ratio=attack_ratio,
             soul_ratio=soul_ratio,
             build=tuple(build_refs),
+            actions_per_turn=max(1, actions_per_turn),
             health=float(attributes["血气上限"]),
             spirit=float(attributes["精神上限"]),
             soul=float(attributes["神魂上限"]),
