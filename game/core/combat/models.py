@@ -1090,6 +1090,8 @@ class BattleContext(RuntimeExtensions):
     #: 当前正在结算的响应条目；写入事件事实，供战报回放同ID随机顺序。
     current_response_id: int = 0
     current_response_entry: str = ""
+    #: 本次响应窗口排序后的条目ID顺序；同ID随机后的实际顺序。
+    current_response_order: str = ""
     response_chain_source_counts: dict[tuple[tuple[str, ...], str], int] = (
         dataclasses.field(default_factory=dict)
     )

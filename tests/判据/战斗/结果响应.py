@@ -101,3 +101,8 @@ def test_intents_run_in_result_window(services, data_service) -> None:
         for event in result.events
         if event.kind == "添加状态后"
     )
+    assert any(
+        event.values.get("响应顺序")
+        for event in result.events
+        if event.kind == "添加状态后"
+    )

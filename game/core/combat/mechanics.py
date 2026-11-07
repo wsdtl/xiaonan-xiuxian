@@ -1682,6 +1682,8 @@ class AbilityRuntime(ChainRuntime):
         if context.current_response_id:
             facts["响应ID"] = context.current_response_id
             facts["响应条目"] = context.current_response_entry
+        if context.current_response_order:
+            facts["响应顺序"] = context.current_response_order
         if over_depth:
             facts["链深度跳过"] = True
         frame = EventFrame(kind, source, target, facts, set(tags))
@@ -1791,7 +1793,12 @@ class AbilityRuntime(ChainRuntime):
             event_entries = self._event_response_entries(context, frame, response_pairs)
             if event_entries:
                 chain = ResponseChain(context.rng)
-                for entry in ResponseWindow(context.rng).order(event_entries):
+                ordered_entries = ResponseWindow(context.rng).order(event_entries)
+                previous_order = context.current_response_order
+                context.current_response_order = ",".join(
+                    entry.entry_id for entry in ordered_entries
+                )
+                for entry in ordered_entries:
                     if not chain.activate(entry):
                         break
                 previous_chain = context.current_chain
@@ -1800,6 +1807,7 @@ class AbilityRuntime(ChainRuntime):
                     chain.resolve()
                 finally:
                     context.current_chain = previous_chain
+                    context.current_response_order = previous_order
             self._run_internal_listeners(context, frame, internal_pairs)
             if context.pending_results:
                 self._drain_result_windows(context)

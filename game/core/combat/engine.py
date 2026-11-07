@@ -748,8 +748,10 @@ class BattleEngine(AbilityRuntime):
                 )
                 previous_response_id = context.current_response_id
                 previous_response_entry = context.current_response_entry
+                previous_order = context.current_response_order
                 context.current_response_id = response_id
                 context.current_response_entry = entry.entry_id
+                context.current_response_order = entry.entry_id
                 if skill is not None and skill.extreme:
                     previous_suppress = context.suppress_result_windows
                     context.suppress_result_windows = True
@@ -771,6 +773,7 @@ class BattleEngine(AbilityRuntime):
                             context.current_chain = previous_chain
                 context.current_response_id = previous_response_id
                 context.current_response_entry = previous_response_entry
+                context.current_response_order = previous_order
         finally:
             merged = context.end_result_batch()
             if merged is not None:
@@ -1233,7 +1236,12 @@ class BattleEngine(AbilityRuntime):
                 if not entries:
                     continue
                 chain = ResponseChain(context.rng)
-                for entry in ResponseWindow(context.rng).order(entries):
+                ordered_entries = ResponseWindow(context.rng).order(entries)
+                previous_order = context.current_response_order
+                context.current_response_order = ",".join(
+                    entry.entry_id for entry in ordered_entries
+                )
+                for entry in ordered_entries:
                     if not chain.activate(entry):
                         break
                 previous_chain = context.current_chain
@@ -1242,6 +1250,7 @@ class BattleEngine(AbilityRuntime):
                     chain.resolve()
                 finally:
                     context.current_chain = previous_chain
+                    context.current_response_order = previous_order
                 processed += 1
             if context.pending_results:
                 context.pending_results.clear()
