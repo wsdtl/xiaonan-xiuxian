@@ -247,6 +247,7 @@ ABILITY_RENDERERS: dict[str, str] = {
     "追加攻击": "_ability_extra_attack",
     "转移伤害": "_ability_transfer_damage",
     "属性溢出转化": "_ability_overflow_convert",
+    "属性转化": "_ability_attribute_convert",
     "抵挡致命伤害": "_ability_resist_lethal_damage",
     "复活": "_ability_revive",
     "修改事件数值": "_ability_modify_event_value",
@@ -381,8 +382,12 @@ class CardText:
         actives = [item for item in abilities if item.get("能力") == "主动技能"]
         passives = [item for item in abilities if item.get("能力") == "被动技能"]
         statics = [item for item in abilities if item.get("能力") == "固定属性加成"]
-        # 「属性溢出转化」是**装配期**的根能力（不是效果、不进监听），单独成一行。
-        converts = [item for item in abilities if item.get("能力") == "属性溢出转化"]
+        # 装配期根能力（不是效果、不进监听），单独成行。
+        converts = [
+            item
+            for item in abilities
+            if item.get("能力") in ("属性溢出转化", "属性转化")
+        ]
         others = [
             item
             for item in abilities
@@ -413,7 +418,10 @@ class CardText:
                     )
                     lines.extend(body)
         for item in converts:
-            lines.append(self._ability_overflow_convert(item))
+            if item.get("能力") == "属性转化":
+                lines.append(self._ability_attribute_convert(item))
+            else:
+                lines.append(self._ability_overflow_convert(item))
         if statics and not actives and not passives:
             # 只有固定属性加成的卡，没有主动/被动可分，所以不另起小节标题——
             # 「契合」这个词直接当句子主语用，四类方向各叫各的。
@@ -1747,6 +1755,13 @@ class CardText:
         ratio = node.get("转化比例")
         percent = _percent(ratio) if ratio is not None else "100%"
         return f"{source }超出最高有效值的部分，按{percent }折成{target }"
+
+    def _ability_attribute_convert(self, node: Mapping) -> str:
+        source = str(node.get("来源属性") or "")
+        target = str(node.get("目标属性") or "")
+        ratio = node.get("转化比例")
+        percent = _percent(ratio) if ratio is not None else "100%"
+        return f"{source }按{percent }转成{target }"
 
     def _ability_transfer_damage(self, node: Mapping) -> str:
         return f"将{self ._target (node .get ('目标'))}受到的{self ._value (node .get ('数值'))}点伤害转移出去"

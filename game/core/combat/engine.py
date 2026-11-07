@@ -2555,14 +2555,18 @@ class BattleEngine(AbilityRuntime):
                 # 改交 `raw` 后 `raw`（来自构筑的 `能力` 列表）在一场里身份不变 ⇒ 只剩首见那几次未命中。
                 # 后面 `handler(...)` 拿到的仍是那个副本 `node`，可变、可写，语义未动。
                 executor = self.catalog.parse_node(raw).executor
-                if executor == "属性溢出转化":
+                if executor in {"属性溢出转化", "属性转化"}:
                     source = str(node.get("来源属性") or "")
                     target = str(node.get("目标属性") or "")
                     definition = self.catalog.attributes.get(source) or {}
-                    ceiling = definition.get("最高值")
+                    ceiling = (
+                        definition.get("最高值")
+                        if executor == "属性溢出转化"
+                        else None
+                    )
                     overflow_rules.append(
                         DerivationRule(
-                            f"溢出:{source}→{target}",
+                            f"{executor}:{source}→{target}",
                             source,
                             target,
                             float(node.get("转化比例", 1.0)),
