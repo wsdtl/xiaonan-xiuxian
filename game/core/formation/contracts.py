@@ -207,6 +207,8 @@ class FormationBattleProfile:
     impact: float
     nodes: int
     transmission: float
+    rotation_growth: float
+    max_rotation_layers: int
     detection: FormationDetection | None = None
 
 

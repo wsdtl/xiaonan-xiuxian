@@ -66,7 +66,55 @@ def test_formation_damages_health_and_soul_together(services) -> None:
     )
     assert result.formations
     assert result.formations[0].rotations >= 1
+
     target = result.right_results[0]
     assert target.health < 100000
     assert target.soul < 100000
     assert 100000 - target.health == 100000 - target.soul
+
+
+
+def test_formation_overflow_spills_to_next_target(services) -> None:
+    left = CombatantSpec(
+        id="overflow-left",
+        name="布阵者",
+        attributes=ATTRIBUTES,
+        level=10,
+        health=100000,
+        spirit=1000,
+        soul=100000,
+    )
+    right = tuple(
+        CombatantSpec(
+            id=f"overflow-{index}",
+            name=f"受阵者{index}",
+            attributes={**ATTRIBUTES, "速度": 1},
+            level=10,
+            health=10 if index < 3 else 1000,
+            spirit=1000,
+            soul=10 if index < 3 else 1000,
+        )
+        for index in range(4)
+    )
+    result = asyncio.run(
+        services.core.combat.execute(
+            CombatRequest(
+                (left,),
+                right,
+                seed=23,
+                action_limit=20,
+                left_formations=(
+                    CombatFormationSpec(
+                        "530001",
+                        "黄品",
+                        position=0,
+                        target_policy="前排",
+                    ),
+                ),
+            )
+        )
+    )
+    results = result.right_results
+    assert all(value.health == 0 and value.soul == 0 for value in results[:3])
+    assert results[3].health < 1000
+    assert 1000 - results[3].health == 1000 - results[3].soul

@@ -737,6 +737,21 @@ class FormationService:
             * ability
             * multipliers["灵植"]
         )
+        growth = require_mapping(
+            raw.get("轮转成长"), f"阵法 {formation.formation_id }.轮转成长"
+        )
+        rotation_growth = float(
+            number(
+                growth.get("每层增幅"),
+                f"阵法 {formation.formation_id }.轮转成长.每层增幅",
+            )
+        )
+        max_rotation_layers = int(
+            number(
+                growth.get("最高层"),
+                f"阵法 {formation.formation_id }.轮转成长.最高层",
+            )
+        )
         return FormationBattleProfile(
             formation.formation_id,
             formation.name,
@@ -746,6 +761,8 @@ class FormationService:
             impact,
             nodes,
             transmission,
+            rotation_growth,
+            max_rotation_layers,
             _detection(raw, formation.formation_id),
         )
 

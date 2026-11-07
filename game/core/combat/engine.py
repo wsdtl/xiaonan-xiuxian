@@ -1951,10 +1951,17 @@ class BattleEngine(AbilityRuntime):
             )
             formation.next_rotation = context.action_number + interval
             formation.rotations += 1
+            layers = min(
+                formation.rotations,
+                max(0, formation.definition.max_rotation_layers),
+            )
+            growth = 1.0 + formation.definition.rotation_growth * layers / 100.0
             detection_multiplier, detection_values = (
                 self._formation_detection_multiplier(context, formation)
             )
-            impact = formation.definition.impact * detection_multiplier
+            impact = (
+                formation.definition.impact * growth * detection_multiplier
+            )
             targets = self._rotation_targets(context, formation, active, node_rules)
             if targets is None:
                 continue
@@ -1972,10 +1979,45 @@ class BattleEngine(AbilityRuntime):
                     "方位": formation.definition.position,
                     "主人": formation.definition.owner_group,
                     "轮转次数": formation.rotations,
+                    "轮转层数": layers,
+                    "轮转成长": round(growth, 4),
                     **detection_values,
                 },
             )
         return prepared
+
+    def _fighter_target_order(
+        self,
+        context: BattleContext,
+        formation: RuntimeFormation,
+        enemies: list[Fighter],
+    ) -> list[Fighter]:
+        """按阵法目标策略给存活修士排目标顺序。"""
+
+        policy = str(formation.definition.target_policy or "随机")
+        if policy == "随机":
+            values = list(enemies)
+            context.rng.shuffle(values)
+            return values
+        if policy == "残血":
+            return sorted(enemies, key=lambda value: min(value.health, value.soul))
+        if policy == "最高攻击":
+            return sorted(
+                enemies,
+                key=lambda value: value.value("攻击"),
+                reverse=True,
+            )
+        if policy == "最高速度":
+            return sorted(
+                enemies,
+                key=lambda value: value.value("速度"),
+                reverse=True,
+            )
+        if policy == "最低防御":
+            return sorted(enemies, key=lambda value: value.value("防御"))
+        if policy == "前排":
+            return list(enemies)
+        raise ValueError(f"未知阵法目标策略：{policy }")
 
     def _rotation_targets(
         self,
@@ -1984,34 +2026,28 @@ class BattleEngine(AbilityRuntime):
         active: list[RuntimeFormation],
         node_rules: Any,
     ) -> tuple[Fighter | RuntimeFormation, ...] | None:
-        """本轮冲击谁：按规则先打敌方阵法，否则打存活修士。`None` 表示无目标。"""
+        """本轮冲击的候选目标：敌方阵基优先，随后是策略排序的修士。"""
 
         enemy_formations = [
             value
             for value in active
             if value.side != formation.side and self._formation_active(context, value)
         ]
-        if node_rules.enemy_formation_first and enemy_formations:
-            return (
-                min(
-                    enemy_formations,
-                    key=lambda value: (
-                        value.definition.position,
-                        value.definition.instance_id or value.definition.formation_id,
-                    ),
-                ),
-            )
         enemies = context.right_team if formation.side == 0 else context.left_team
         alive = [value for value in enemies if value.alive and value.counts_for_victory]
-        if not alive:
+        fighters = self._fighter_target_order(context, formation, alive)
+        if node_rules.enemy_formation_first and enemy_formations:
+            formations = sorted(
+                enemy_formations,
+                key=lambda value: (
+                    value.definition.position,
+                    value.definition.instance_id or value.definition.formation_id,
+                ),
+            )
+            return tuple(formations) + tuple(fighters)
+        if not fighters:
             return None
-        minimum = node_rules.minimum_targets
-        count_field = node_rules.target_count_field
-        available_count = {
-            "节点": formation.definition.nodes,
-        }[count_field]
-        target_count = min(len(alive), max(minimum, available_count))
-        return tuple(alive[:target_count])
+        return tuple(fighters)
 
     def _aggregate_rotation_impacts(
         self,
@@ -2025,26 +2061,51 @@ class BattleEngine(AbilityRuntime):
         dict[str, float],
         list[tuple[Fighter, Fighter, float, Mapping[str, Any]]],
     ]:
-        """把各阵法的冲击摊到具体阵基与修士身上，并攒下待播报的冲击事件。"""
+        """把冲击按目标顺序摊开；阵基优先，溢出连续传递。"""
 
         formation_damage: dict[int, float] = {}
         fighter_damage: dict[str, float] = {}
         impact_events: list[tuple[Fighter, Fighter, float, Mapping[str, Any]]] = []
+        remaining = {
+            id(value): max(0.0, value.remaining_capacity) for value in context.formations
+        }
+        fighter_state = {
+            value.id: (value.health, value.soul) for value in context.fighters
+        }
         for formation, impact, targets in prepared:
-            split_impact = (
-                impact / len(targets)
-                if node_rules.impact_distribution == "均分"
-                else impact
+            if not targets:
+                continue
+            primary_count = (
+                1
+                if isinstance(targets[0], RuntimeFormation)
+                else min(len(targets), max(1, formation.definition.nodes))
             )
-            for target in targets:
+            share = impact / primary_count
+            carry = 0.0
+            for index, target in enumerate(targets):
+                amount = share + carry if index < primary_count else carry
+                if amount <= 0:
+                    continue
                 if isinstance(target, RuntimeFormation):
-                    formation_damage[id(target)] = (
-                        formation_damage.get(id(target), 0.0) + split_impact
-                    )
+                    capacity = remaining.get(id(target), 0.0)
+                    take = min(amount, capacity)
+                    remaining[id(target)] = max(0.0, capacity - take)
+                    if take > 0:
+                        formation_damage[id(target)] = (
+                            formation_damage.get(id(target), 0.0) + take
+                        )
                 else:
-                    fighter_damage[target.id] = (
-                        fighter_damage.get(target.id, 0.0) + split_impact
-                    )
+                    health, soul = fighter_state[target.id]
+                    capacity = min(health, soul)
+                    take = min(amount, capacity)
+                    if take > 0:
+                        fighter_damage[target.id] = (
+                            fighter_damage.get(target.id, 0.0) + take
+                        )
+                        fighter_state[target.id] = (health - take, soul - take)
+                carry = amount - take
+                if take <= 0:
+                    continue
                 source = context.left if formation.side == 0 else context.right
                 target_fighter = (
                     context.left
@@ -2059,7 +2120,7 @@ class BattleEngine(AbilityRuntime):
                     (
                         source,
                         target_fighter,
-                        split_impact,
+                        take,
                         {
                             "阵法编号": formation.definition.instance_id
                             or formation.definition.formation_id,
@@ -2076,7 +2137,7 @@ class BattleEngine(AbilityRuntime):
                                 else target.id
                             ),
                             "覆盖目标数": len(targets),
-                            "冲击数值": split_impact,
+                            "冲击数值": take,
                             "是否命中阵法": isinstance(target, RuntimeFormation),
                         },
                     )

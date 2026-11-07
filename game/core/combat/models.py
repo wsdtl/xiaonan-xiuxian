@@ -993,6 +993,9 @@ class PreparedFormation:
     impact: float
     nodes: int
     transmission: float
+    rotation_growth: float = 0.0
+    max_rotation_layers: int = 0
+    target_policy: str = "随机"
     detection: FormationDetection | None = None
     owner_group: str = ""
     #: 战场内唯一的阵法实例编号；模板编号仍是 formation_id。

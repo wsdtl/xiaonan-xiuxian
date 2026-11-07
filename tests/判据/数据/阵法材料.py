@@ -24,11 +24,22 @@ def test_formation_identity_is_materials_only(services) -> None:
     assert len(paths) == 54
     minerals = services.core.data.entities("基础物品")
     cores: list[str] = []
+    signatures: set[str] = set()
     for path in paths:
         data = json.loads(path.read_text(encoding="utf-8"))
         assert "地形" not in data, path
         assert not {"宏观监测", "阵法核心"} & set(data), path
         assert len(data["阵核"]) == 2, path
+        growth = data.get("轮转成长") or {}
+        assert float(growth.get("每层增幅", 0)) > 0, path
+        assert int(growth.get("最高层", 0)) > 0, path
+        signatures.add(
+            json.dumps(
+                [data.get("基础"), data.get("检测"), growth],
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+        )
         for core in data["阵核"]:
             assert core in minerals, (path, core)
             cores.append(core)
@@ -39,6 +50,7 @@ def test_formation_identity_is_materials_only(services) -> None:
         assert "检测" not in description, path
     assert len(cores) == 108
     assert len(set(cores)) == 108
+    assert len(signatures) == 54
 
     contract = json.loads(
         (
