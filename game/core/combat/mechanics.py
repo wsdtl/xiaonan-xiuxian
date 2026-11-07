@@ -1685,6 +1685,8 @@ class AbilityRuntime(ChainRuntime):
         facts["根链"] = context.chain_serial
         if context.current_root_chain_id:
             facts["链根"] = context.current_root_chain_id
+        if context.current_chain_window:
+            facts["链窗口"] = context.current_chain_window
         if context.current_response_id:
             facts["响应ID"] = context.current_response_id
             facts["响应条目"] = context.current_response_entry
@@ -1835,7 +1837,9 @@ class AbilityRuntime(ChainRuntime):
                         break
                 previous_chain = context.current_chain
                 previous_state = context.current_chain_state
+                previous_window = context.current_chain_window
                 context.current_chain = chain
+                context.current_chain_window = "事件"
                 try:
                     chain.resolve(
                         before_link=lambda link: self.engine._bind_chain_state(
@@ -1845,6 +1849,7 @@ class AbilityRuntime(ChainRuntime):
                 finally:
                     context.current_chain = previous_chain
                     context.current_chain_state = previous_state
+                    context.current_chain_window = previous_window
                     context.current_response_order = previous_order
             self._run_internal_listeners(context, frame, internal_pairs)
             self._run_reaction_listeners(context, frame, reaction_pairs)

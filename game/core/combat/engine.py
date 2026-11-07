@@ -797,7 +797,9 @@ class BattleEngine(AbilityRuntime):
                             context.suppress_pre_chain_kind = pre_kind
                         previous_chain = context.current_chain
                         previous_state = context.current_chain_state
+                        previous_window = context.current_chain_window
                         context.current_chain = chain
+                        context.current_chain_window = "主动"
                         try:
                             chain.resolve(
                                 before_link=lambda link: self._bind_chain_state(
@@ -807,6 +809,7 @@ class BattleEngine(AbilityRuntime):
                         finally:
                             context.current_chain = previous_chain
                             context.current_chain_state = previous_state
+                            context.current_chain_window = previous_window
                             context.suppress_pre_chain_kind = previous_suppress_pre
                 context.current_response_id = previous_response_id
                 context.current_response_entry = previous_response_entry
@@ -926,9 +929,11 @@ class BattleEngine(AbilityRuntime):
                         break
                 previous_chain = context.current_chain
                 previous_state = context.current_chain_state
+                previous_window = context.current_chain_window
                 previous_order = context.current_response_order
                 context.current_response_order = entry.entry_id
                 context.current_chain = chain
+                context.current_chain_window = "应对"
                 try:
                     chain.resolve(
                         before_link=lambda link: self._bind_chain_state(context, link)
@@ -936,6 +941,7 @@ class BattleEngine(AbilityRuntime):
                 finally:
                     context.current_chain = previous_chain
                     context.current_chain_state = previous_state
+                    context.current_chain_window = previous_window
                     context.current_response_order = previous_order
 
     def _run_internal_listeners(
@@ -1488,7 +1494,9 @@ class BattleEngine(AbilityRuntime):
                         break
                 previous_chain = context.current_chain
                 previous_state = context.current_chain_state
+                previous_window = context.current_chain_window
                 context.current_chain = chain
+                context.current_chain_window = "结果"
                 try:
                     chain.resolve(
                         before_link=lambda link: self._bind_chain_state(context, link)
@@ -1496,6 +1504,7 @@ class BattleEngine(AbilityRuntime):
                 finally:
                     context.current_chain = previous_chain
                     context.current_chain_state = previous_state
+                    context.current_chain_window = previous_window
                     context.current_response_order = previous_order
                 processed += 1
             if context.pending_results:

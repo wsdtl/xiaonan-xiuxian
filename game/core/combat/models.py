@@ -1095,6 +1095,8 @@ class BattleContext(RuntimeExtensions):
     #: 根链序号与当前根链编号；窗口链共享根编号，新根链重新分配。
     chain_root_serial: int = 0
     current_root_chain_id: int = 0
+    #: 当前正在结算的窗口名：主动/事件/结果/应对。
+    current_chain_window: str = ""
     response_chain_source_counts: dict[tuple[tuple[str, ...], str], int] = (
         dataclasses.field(default_factory=dict)
     )
