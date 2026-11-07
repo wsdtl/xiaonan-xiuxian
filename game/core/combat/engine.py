@@ -824,6 +824,27 @@ class BattleEngine(AbilityRuntime):
             context.pending_results.clear()
             context.suppress_result_windows = previous_suppress
 
+    def _run_reaction_listeners(
+        self, context: BattleContext, frame: EventFrame, pairs: Any
+    ) -> None:
+        """功法类型=应对：条件满足时各自另开一条链，不并入当前事件链。"""
+
+        for pair in pairs:
+            entries = self._event_response_entries(context, frame, [pair])
+            for entry in ResponseWindow(context.rng).order(entries):
+                chain = ResponseChain(context.rng)
+                if not chain.activate(entry):
+                    continue
+                previous_chain = context.current_chain
+                previous_order = context.current_response_order
+                context.current_response_order = entry.entry_id
+                context.current_chain = chain
+                try:
+                    chain.resolve()
+                finally:
+                    context.current_chain = previous_chain
+                    context.current_response_order = previous_order
+
     def _run_internal_listeners(
         self, context: BattleContext, frame: EventFrame, pairs: Any
     ) -> None:
@@ -2204,6 +2225,7 @@ class BattleEngine(AbilityRuntime):
                     "装配位序": born_order,
                     "物品编号": source_id,
                     "来源类别": str(instance.get("来源类别") or "功法"),
+                    "功法类型": str(instance.get("功法类型") or ""),
                     "构筑实例": str(instance.get("实例") or ""),
                     "属性构成": copy_definition(
                         dict(

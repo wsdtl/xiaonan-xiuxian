@@ -113,6 +113,7 @@ _LISTENER_ENTRY_FIELDS = (
     "结算阶段",
     "同源根链上限",
     "来源类别",
+    "功法类型",
 )
 _LISTENER_ENTRY_LEN = len(_LISTENER_ENTRY_FIELDS)
 
@@ -255,6 +256,7 @@ class _ListenerSink:
         ability_order: int = 0,
         effect_order: int = 0,
         source_category: str = "功法",
+        technique_type: str = "",
         build_instance: str = "",
         element_composition: Mapping[str, float] | None = None,
     ) -> None:
@@ -313,6 +315,7 @@ class _ListenerSink:
                 "",
                 int(node.get("同一事件来源每条根链最多触发", 0) or 0),
                 str(source_category),
+                str(technique_type),
             )
         )
 
@@ -1545,6 +1548,7 @@ class AbilityRuntime(ChainRuntime):
                     ability_order=int(passive.get("能力序号", 0)),
                     effect_order=int(passive.get("效果序号", 0)),
                     source_category=str(passive.get("来源类别") or "功法"),
+                    technique_type=str(passive.get("功法类型") or ""),
                     build_instance=str(passive.get("构筑实例") or ""),
                     element_composition=passive.get("属性构成"),
                 )
@@ -1784,11 +1788,18 @@ class AbilityRuntime(ChainRuntime):
                 context.suppress_skill_pre_chain = False
                 response_pairs = []
                 internal_pairs = []
+                reaction_pairs = []
             else:
+                reaction_pairs = [
+                    pair
+                    for pair in pairs
+                    if len(pair[1]) >= 21 and str(pair[1][20]) == "应对"
+                ]
                 response_pairs = [
                     pair
                     for pair in pairs
-                    if len(pair[1]) < 20 or str(pair[1][19]) in {"功法", "真意"}
+                    if not (len(pair[1]) >= 21 and str(pair[1][20]) == "应对")
+                    and (len(pair[1]) < 20 or str(pair[1][19]) in {"功法", "真意"})
                 ]
                 internal_pairs = [
                     pair
@@ -1814,6 +1825,7 @@ class AbilityRuntime(ChainRuntime):
                     context.current_chain = previous_chain
                     context.current_response_order = previous_order
             self._run_internal_listeners(context, frame, internal_pairs)
+            self._run_reaction_listeners(context, frame, reaction_pairs)
             if context.pending_results:
                 self._drain_result_windows(context)
             if frame.transformed_kind and frame.transformed_kind in {
