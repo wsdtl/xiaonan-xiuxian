@@ -283,7 +283,7 @@ class BloodlineService:
         return awaken_multiplier(rules, ratio)
 
     def bloodlines(self, dna: str) -> tuple[str, ...]:
-        """按 DNA 匹配出的血脉名字，按强度降序。"""
+        """按 DNA 匹配出的血脉名字，按等级顺序。"""
 
         return tuple(blood.name for blood in matched(self.rules(), dna))
 

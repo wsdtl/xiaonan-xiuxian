@@ -411,36 +411,31 @@ def _build_lines(source: SectionInput) -> tuple[str, ...]:
 
 
 def _bloodline_lines(source: SectionInput) -> tuple[str, ...]:
-    """血脉：生效判断、形态/负面、可觉醒与能力效果。"""
+    """血脉：生效区间、觉醒层级与能力效果。"""
 
     lines = []
-    judge = source.fields.get("判定")
-    if judge:
-        lines.append(f"生效判断：{judge }")
-    else:
-        conditions = source.fields.get("条件")
-        if isinstance(conditions, Sequence) and not isinstance(
-            conditions, (str, bytes)
-        ):
-            parts = []
-            for row in conditions:
-                if not isinstance(row, Mapping):
-                    continue
-                group = row.get("组")
-                low = row.get("下限")
-                high = row.get("上限")
-                if low is None and high is None:
-                    continue
-                label = f"G{group }" if group is not None else "条件"
-                parts.append(f"{label }：{low }~{high }")
-            if parts:
-                lines.append("生效判断：" + "；".join(parts))
-    for key in ("形态", "负面"):
-        value = source.fields.get(key)
-        if value:
-            lines.append(f"{key }：{value }")
-    if "能觉醒" in source.fields:
-        lines.append("可觉醒：" + ("是" if source.fields["能觉醒"] else "否"))
+    conditions = source.fields.get("条件")
+    groups: set[int] = set()
+    if isinstance(conditions, Sequence) and not isinstance(
+        conditions, (str, bytes)
+    ):
+        parts = []
+        for row in conditions:
+            if not isinstance(row, Mapping):
+                continue
+            group = row.get("组")
+            low = row.get("下限")
+            high = row.get("上限")
+            if low is None and high is None:
+                continue
+            if isinstance(group, int):
+                groups.add(group)
+            label = f"G{group }" if group is not None else "条件"
+            parts.append(f"{label }：{low }~{high }")
+        if parts:
+            lines.append("生效判断：" + "；".join(parts))
+    if groups:
+        lines.append("可觉醒：" + ("是" if groups & {4, 5} else "否"))
     for line in source.rendered:
         if line.startswith("契合："):
             line = "效果：" + line.removeprefix("契合：")

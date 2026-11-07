@@ -45,7 +45,14 @@ def test_combat_fighter_applies_awakened_percentage(services) -> None:
 
     dna = _awake_dna(services)
     bloodline = services.core.bloodline
-    percentages = bloodline.bloodline_percentages(dna, awakenable=True)
+    all_percentages = bloodline.bloodline_percentages(dna, awakenable=True)
+    base_keys = {"力量", "气血上限", "血气上限", "神魂上限", "精神上限", "防御", "速度"}
+    percentages = {
+        key: value
+        for key, value in all_percentages.items()
+        if key not in base_keys
+    }
+    assert percentages
     key = next(iter(percentages))
     base = {
         "力量": 10,
@@ -76,7 +83,7 @@ def test_combat_fighter_applies_awakened_percentage(services) -> None:
         attack_ratio=1.0,
     )
     fighter = services.core.combat._require_engine()._build_fighter(snapshot)
-    assert fighter.bloodline_awaken_percentages == percentages
+    assert fighter.bloodline_awaken_percentages == all_percentages
     assert fighter.attributes[key] >= base.get(key, 0) + percentages[key] * 2.5
 
 def _nonawake_dna(services) -> str:
