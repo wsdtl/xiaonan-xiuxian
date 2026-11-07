@@ -254,10 +254,14 @@ class BloodlineService:
         out: dict[str, float] = {}
         for blood in matched(self.rules(), dna):
             for ability in blood.abilities:
-                if str(ability.get("能力")) != "固定属性加成":
-                    continue
-                for key, value in dict(ability.get("属性") or {}).items():
-                    out[str(key)] = out.get(str(key), 0.0) + float(value)
+                kind = str(ability.get("能力"))
+                if kind == "固定属性加成":
+                    for key, value in dict(ability.get("属性") or {}).items():
+                        out[str(key)] = out.get(str(key), 0.0) + float(value)
+                elif kind == "百分比加成":
+                    key = str(ability.get("属性") or "")
+                    if key:
+                        out[key] = out.get(key, 0.0) + float(ability.get("百分比", 0.0))
         return out
 
     def awakened_growth(self, dna: str, hp_percent: object) -> dict[str, float]:
@@ -269,12 +273,18 @@ class BloodlineService:
         for blood in matched(rules, dna):
             scale = factor if blood.awake else Decimal("1.0")
             for ability in blood.abilities:
-                if str(ability.get("能力")) != "固定属性加成":
-                    continue
-                for key, value in dict(ability.get("属性") or {}).items():
-                    out[str(key)] = out.get(str(key), 0.0) + float(
-                        Decimal(str(value)) * scale
-                    )
+                kind = str(ability.get("能力"))
+                if kind == "固定属性加成":
+                    for key, value in dict(ability.get("属性") or {}).items():
+                        out[str(key)] = out.get(str(key), 0.0) + float(
+                            Decimal(str(value)) * scale
+                        )
+                elif kind == "百分比加成":
+                    key = str(ability.get("属性") or "")
+                    if key:
+                        out[key] = out.get(key, 0.0) + float(
+                            Decimal(str(ability.get("百分比", 0.0))) * scale
+                        )
         return out
 
     def combat_growth(self, dna: str) -> dict[str, float]:

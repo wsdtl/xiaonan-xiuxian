@@ -21,6 +21,11 @@ import json
 
 from .mechanics import DEFAULT_TARGET_SCOPE
 
+#: 基础属性：固定值直接加，百分比只乘成长。
+BASE_ATTRIBUTES = frozenset(
+    {"力量", "气血上限", "血气上限", "神魂上限", "精神上限", "防御", "速度"}
+)
+
 #: 事件名 -> 玩家读的时机短语。事件表里的名字是引擎口径，这里是文本口径。
 EVENT_PHRASES = {
     "战斗开始": "战斗开始时",
@@ -467,7 +472,7 @@ class CardText:
             parts.extend(
                 self._attribute_change(key, value) for key, value in attributes.items()
             )
-        return [f"永久获得：{'、'.join (parts )}"] if parts else []
+        return ["、".join(parts)] if parts else []
 
         # —— 装配层 ——————————————————————————————————————————————
 
@@ -741,12 +746,11 @@ class CardText:
             if not isinstance(attributes, Mapping):
                 lines.append("　" + self._flag("固定属性加成", "缺少属性"))
                 continue
-            changes = []
-            for key, value in attributes.items():
-                number = float(value)
-                sign = "+" if number >= 0 else "−"
-                changes.append(f"{key }{sign }{_format_number (abs (number ))}")
-            lines.append("　永久获得：" + _join(changes))
+            changes = [
+                self._attribute_change(key, value)
+                for key, value in attributes.items()
+            ]
+            lines.append("　" + _join(changes))
         return lines
 
         # —— 裁定 ——————————————————————————————————————————————
@@ -1656,9 +1660,11 @@ class CardText:
         return f"{target }获得[{name }]" + (f"（{_join (detail )}）" if detail else "")
 
     def _attribute_change(self, key: object, value: object) -> str:
+        name = str(key)
         number = float(value)
-        sign = "+" if number >= 0 else "−"
-        return f"{key }{sign }{_format_number (abs (number ))}"
+        verb = "提升" if number >= 0 else "降低"
+        suffix = "" if name in BASE_ATTRIBUTES else "%"
+        return f"{verb}{_format_number (abs (number ))}{suffix}{name}"
 
     def _dedupe(self, target: str, value: str) -> str:
         """`自身恢复自身血气上限×24%` 里那个「自身」重复了，去掉一个。"""
@@ -1785,7 +1791,7 @@ class CardText:
         return f"{source }按{percent }转成{target }"
 
     def _ability_percentage_bonus(self, node: Mapping) -> str:
-        return f"{node.get('属性')}提高{_percent(node.get('百分比'))}"
+        return f"提升{_percent(node.get('百分比'))}{node.get('属性')}"
 
     def _ability_fixed_break(self, node: Mapping) -> str:
         del node
@@ -2100,7 +2106,7 @@ class CardText:
         attributes = node.get("属性")
         if not isinstance(attributes, Mapping):
             return self._flag("固定属性加成", "缺少属性")
-        return "永久获得：" + _join(
+        return _join(
             [self._attribute_change(key, value) for key, value in attributes.items()]
         )
 
