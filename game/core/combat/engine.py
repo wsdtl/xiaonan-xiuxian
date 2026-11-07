@@ -2422,10 +2422,22 @@ class BattleEngine(AbilityRuntime):
                 if not isinstance(raw, Mapping) or raw.get("能力") != "固定增伤":
                     continue
                 threshold = float(raw.get("目标血气至多", 0) or 0)
+                minimum = float(raw.get("目标血气至少", 0) or 0)
+                shield_value = raw.get("目标有护盾")
                 condition = TargetCondition(
                     gender=str(raw.get("目标性别") or ""),
                     status=str(raw.get("目标状态") or ""),
+                    status_category=str(raw.get("目标状态类别") or ""),
+                    has_shield=(
+                        True
+                        if shield_value == "是"
+                        else False
+                        if shield_value == "否"
+                        else None
+                    ),
                     health_ratio_at_most=threshold if threshold > 0 else None,
+                    health_ratio_at_least=minimum if minimum > 0 else None,
+                    level_above_source=raw.get("目标等级高于来源") == "是",
                 )
                 rules.append(
                     FixedDamageRule(condition, float(raw.get("倍率", 1.0)))
