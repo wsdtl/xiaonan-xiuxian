@@ -188,7 +188,7 @@ def test_all_content_listeners_have_response_id() -> None:
                     walk(child)
 
         walk(value)
-    assert len(ids) == 340
+    assert len(ids) == 343
     assert all(1 <= value <= 99999 for value in ids)
 
 
