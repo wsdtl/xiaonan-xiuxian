@@ -1953,12 +1953,13 @@ class BattleEngine(AbilityRuntime):
                 formation.rotations,
                 max(1, int(rotation.get("最高层") or 1)),
             )
-            detection, _ = self._formation_detection_multiplier(
+            detection, detection_values = self._formation_detection_multiplier(
                 context, formation, rotation.get("检测") or {}
             )
             context.formation_values = {
                 "基础冲击": float(rotation.get("基础") or formation.definition.impact),
                 "轮转层": float(layers),
+                "检测单位": float(detection_values.get("检测单位", 0.0)),
                 "检测倍率": float(detection),
             }
             damage_node = next(
