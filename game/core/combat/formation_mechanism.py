@@ -11,7 +11,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from .models import BattleContext, Fighter, RuntimeFormation
+from .contracts import CombatFormationResult
+from .models import BattleContext, Fighter, PreparedFormation, RuntimeFormation
 
 FORMATION_TARGET_POLICIES = ("残血", "最高攻击", "最高速度", "最低防御", "前排")
 
@@ -310,4 +311,64 @@ class FormationMechanism:
         if policy == "前排":
             return list(enemies)
         raise ValueError(f"未知阵法目标策略：{policy }")
+
+    def build(self, definition: PreparedFormation) -> RuntimeFormation:
+        interval = max(
+            1,
+            math.ceil(
+                self._formation_base_cycle()
+                / max(1.0, definition.transmission)
+            ),
+        )
+        return RuntimeFormation(definition, definition.capacity, interval)
+
+    def deploy(self, context: BattleContext) -> None:
+        for formation in sorted(
+            context.formations,
+            key=lambda value: (
+                value.definition.side,
+                value.definition.position,
+                value.definition.formation_id,
+            ),
+        ):
+            formation.target_policy = (
+                formation.definition.target_policy
+                or context.rng.choice(FORMATION_TARGET_POLICIES)
+            )
+            context.event(
+                "阵法展开",
+                context.left if formation.side == 0 else context.right,
+                context.right if formation.side == 0 else context.left,
+                f"{formation .definition .name }以{formation .definition .grade }品展开",
+                values={
+                    "阵法编号": formation.definition.instance_id
+                    or formation.definition.formation_id,
+                    "阵法模板": formation.definition.formation_id,
+                    "阵法名称": formation.definition.name,
+                    "品级": formation.definition.grade,
+                    "方位": formation.definition.position,
+                    "主人": formation.definition.owner_group,
+                    "阵基承载": formation.definition.capacity,
+                    "阵眼冲击": formation.definition.impact,
+                    "节点数量": formation.definition.nodes,
+                },
+            )
+
+    @staticmethod
+    def result(value: RuntimeFormation) -> CombatFormationResult:
+        return CombatFormationResult(
+            formation_id=value.definition.formation_id,
+            instance_id=value.definition.instance_id or value.definition.formation_id,
+            name=value.definition.name,
+            grade=value.definition.grade,
+            side=value.definition.side,
+            position=value.definition.position,
+            capacity=round(value.definition.capacity, 3),
+            remaining_capacity=round(max(0.0, value.remaining_capacity), 3),
+            impact=round(value.definition.impact, 3),
+            nodes=value.definition.nodes,
+            rotations=value.rotations,
+            collapsed=value.collapsed,
+            owner_group=value.definition.owner_group,
+        )
 

@@ -229,6 +229,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             "装配主动技能": self._assemble_active_skill,
             "装配被动技能": self._assemble_passive_skill,
         }
+        self.formation_mechanism = self
 
     def simulate(
         self,
@@ -283,7 +284,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         self._share_inventories(right_fighters)
         runtime_field = self._build_field(field, (*left_fighters, *right_fighters))
         self.damage = self._battle_damage(pace_percent=pace_percent)
-        runtime_formations = [self._build_formation(value) for value in formations]
+        runtime_formations = [self.formation_mechanism.build(value) for value in formations]
         context = BattleContext(
             rng=random.Random(int(seed)),
             left=left_fighters[0],
@@ -309,7 +310,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         context.action_progress = {fighter.id: 0.0 for fighter in context.fighters}
         if context.field is not None:
             self._form_field(context)
-        self._form_formations(context)
+        self.formation_mechanism.deploy(context)
         context.event(
             "战斗开始",
             context.left,
@@ -368,7 +369,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             right_team=right_results,
             field=self._field_result(context),
             formations=tuple(
-                self._formation_result(value) for value in context.formations
+                self.formation_mechanism.result(value) for value in context.formations
             ),
         )
 
@@ -404,66 +405,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             shared = declared[0] if declared else {}
             for member in members:
                 member.inventory = shared
-
-    def _build_formation(self, definition: PreparedFormation) -> RuntimeFormation:
-        interval = max(
-            1,
-            math.ceil(
-                self._formation_base_cycle()
-                / max(1.0, definition.transmission)
-            ),
-        )
-        return RuntimeFormation(definition, definition.capacity, interval)
-
-    def _form_formations(self, context: BattleContext) -> None:
-        for formation in sorted(
-            context.formations,
-            key=lambda value: (
-                value.definition.side,
-                value.definition.position,
-                value.definition.formation_id,
-            ),
-        ):
-            formation.target_policy = (
-                formation.definition.target_policy
-                or context.rng.choice(FORMATION_TARGET_POLICIES)
-            )
-            context.event(
-                "阵法展开",
-                context.left if formation.side == 0 else context.right,
-                context.right if formation.side == 0 else context.left,
-                f"{formation .definition .name }以{formation .definition .grade }品展开",
-                values={
-                    "阵法编号": formation.definition.instance_id
-                    or formation.definition.formation_id,
-                    "阵法模板": formation.definition.formation_id,
-                    "阵法名称": formation.definition.name,
-                    "品级": formation.definition.grade,
-                    "方位": formation.definition.position,
-                    "主人": formation.definition.owner_group,
-                    "阵基承载": formation.definition.capacity,
-                    "阵眼冲击": formation.definition.impact,
-                    "节点数量": formation.definition.nodes,
-                },
-            )
-
-    @staticmethod
-    def _formation_result(value: RuntimeFormation) -> CombatFormationResult:
-        return CombatFormationResult(
-            formation_id=value.definition.formation_id,
-            instance_id=value.definition.instance_id or value.definition.formation_id,
-            name=value.definition.name,
-            grade=value.definition.grade,
-            side=value.definition.side,
-            position=value.definition.position,
-            capacity=round(value.definition.capacity, 3),
-            remaining_capacity=round(max(0.0, value.remaining_capacity), 3),
-            impact=round(value.definition.impact, 3),
-            nodes=value.definition.nodes,
-            rotations=value.rotations,
-            collapsed=value.collapsed,
-            owner_group=value.definition.owner_group,
-        )
 
     def _battle_damage(self, pace_percent: float | None = None) -> DamageEngine:
         """使用固定伤害规则；可选倍率仅供测试工具控制场景。"""

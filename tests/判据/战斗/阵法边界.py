@@ -52,6 +52,9 @@ def test_formation_mechanism_owns_rotation() -> None:
     assert "_formation_detection_multiplier" not in BattleEngine.__dict__
     assert "_rotate_formations" in FormationMechanism.__dict__
     assert "_formation_detection_multiplier" in FormationMechanism.__dict__
+    for name in ("build", "deploy", "result"):
+        assert name not in BattleEngine.__dict__
+        assert name in FormationMechanism.__dict__
 
 
 def test_formation_data_has_no_compound_impact_atom(data_service) -> None:
