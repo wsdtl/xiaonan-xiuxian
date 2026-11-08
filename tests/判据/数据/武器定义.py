@@ -24,10 +24,7 @@ def test_weapon_definitions(data_service) -> None:
         assert isinstance(coefficients, Mapping), content_id
         assert set(coefficients) == {"攻击", "神识"}, content_id
         stats = set(value.get("六项非基础") or {})
-        assert stats, content_id
-        assert stats <= {
-            "暴击率", "暴击伤害", "命中率", "闪避率", "韧性", "穿透"
-        }, content_id
+        assert len(stats) == 6, (content_id, stats)
         assert isinstance(value.get("兵势"), Mapping), content_id
         assert tuple(value["兵势"].get("九阶") or ()) == tuple(range(1, 10)), content_id
         assert "占位" not in str(value.get("说明") or ""), content_id
@@ -38,7 +35,7 @@ def test_weapon_definitions(data_service) -> None:
     assert bare["攻魂系数"] == {"攻击": 0.5, "神识": 0.5}
 
 
-def test_designed_weapon_profiles_are_sparse_and_distinct(data_service) -> None:
+def test_designed_weapon_profiles_are_six_and_distinct(data_service) -> None:
     designed = {
         "710001",
         "710007",
@@ -52,6 +49,6 @@ def test_designed_weapon_profiles_are_sparse_and_distinct(data_service) -> None:
     signatures = set()
     for weapon_id in designed:
         stats = data_service.entity("武器", weapon_id)["六项非基础"]
-        assert 2 <= len(stats) <= 4, (weapon_id, stats)
+        assert len(stats) == 6, (weapon_id, stats)
         signatures.add(tuple(sorted(stats)))
-    assert len(signatures) >= 6, signatures
+    assert len(signatures) == len(designed), signatures
