@@ -32,7 +32,7 @@ def test_axian_and_liya_are_prepared(services, data_service) -> None:
         instance = services.core.companion._new_instance(definition, None)
         assert instance.weapon_id == definition.weapon_id, companion_id
         assert instance.weapon_stage == definition.weapon_stage, companion_id
-        raised = replace(instance, weapon_level=20)
+        raised = replace(instance, weapon_level=9)
         stored = _instance_value(raised, services.core.forging)
         assert stored["武器"]["器阶"] == definition.weapon_stage, companion_id
         assert len(instance.cultivation["功法"]) == 6, companion_id

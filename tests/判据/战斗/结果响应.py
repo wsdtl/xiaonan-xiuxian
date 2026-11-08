@@ -1,11 +1,11 @@
-"""判据 战斗-128｜真意结果响应
+"""判据 战斗-128｜真意应式
 
 域：战斗
-规则来源：真意=应式，响应结果窗口；带响应ID的监听由链内核统一执行
-判什么：410102/410103 在伤害结果后通过结果窗口添加“眼准/拳势”，旧即时监听不再抢跑。
+规则来源：真意=应式，带响应ID的监听由链内核统一执行
+判什么：410102/410103 在命中/伤害后添加“眼准/拳势”，并记录响应顺序。
 不判什么：不判完整链顺序、应对和战报。
 覆盖：data/战斗/内容/真意/710001-方向/410102、410103；game/core/combat/engine.py。
-反例：旧监听路径继续执行，或结果窗口没有 provider 导致状态永不出现。
+反例：旧监听路径继续执行，或真意状态永不出现。
 """
 
 import asyncio
@@ -82,7 +82,7 @@ def _target() -> CombatantSpec:
     )
 
 
-def test_intents_run_in_result_window(services, data_service) -> None:
+def test_intents_run_as_responses(services, data_service) -> None:
     fighter = _fighter(_techniques(data_service))
     result = asyncio.run(
         services.core.combat.execute(

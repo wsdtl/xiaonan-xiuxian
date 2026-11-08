@@ -16,8 +16,10 @@ ALWAYS = False
 
 def test_axian_damage_text_uses_coefficient(data_service) -> None:
     straight = "\n".join(CardText(data_service.entity("功法", "400101")).body())
-    assert "0.55倍攻击的血气伤害" in straight, straight
+    assert "0.3倍攻击的血气伤害" in straight, straight
+    assert "0.25倍神识的神魂伤害" in straight, straight
     assert "造成0的伤害" not in straight, straight
     hook = "\n".join(CardText(data_service.entity("功法", "400104")).body())
-    assert "0.8倍攻击的血气伤害" in hook, hook
+    assert "0.45倍攻击的血气伤害" in hook, hook
+    assert "0.35倍神识的神魂伤害" in hook, hook
     assert "无视防御" in hook, hook

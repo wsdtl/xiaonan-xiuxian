@@ -1,11 +1,11 @@
 """判据 战斗-118｜阿咸轮转
 
 域：战斗
-规则来源：三轮询功法进游标，三应对功法只由敌方行动触发
-判什么：主动行动始终只轮询直拳/二连/换气；应对不抢主动游标。
+规则来源：两轮询功法按冷却与游标交替，四应对功法只由敌方行动触发
+判什么：主动行动只轮询左勾拳/右勾拳并交替；应对不抢主动游标。
 不判什么：不判应对触发频率、具体伤害与胜率。
 覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/功法/710001-方向。
-反例：应对功法也进主动游标，六个技能排队。
+反例：应对功法也进主动游标，或左右勾拳不能交替。
 """
 
 import asyncio
@@ -53,7 +53,7 @@ def _target(target_id: str) -> CombatantSpec:
     )
 
 
-def test_axian_only_three_polling_skills(services, data_service) -> None:
+def test_axian_only_two_polling_skills(services, data_service) -> None:
     attacker = CombatantSpec(
         id="axian-rotation",
         name="阿咸轮转",
@@ -87,7 +87,7 @@ def test_axian_only_three_polling_skills(services, data_service) -> None:
             )
         )
     )
-    polling_names = {"咸鱼直拳", "拍浪二连", "收线换气"}
+    polling_names = {"左勾拳", "右勾拳"}
     skill_events = [
         event
         for event in result.events
@@ -95,15 +95,15 @@ def test_axian_only_three_polling_skills(services, data_service) -> None:
         and str(event.values.get("技能") or event.text) in polling_names
     ]
     names = [str(event.values.get("技能") or event.text) for event in skill_events]
-    assert set(names) == {"咸鱼直拳", "拍浪二连", "收线换气"}, names
+    assert set(names) == {"左勾拳", "右勾拳"}, names
     assert names[:9] == [
-        "咸鱼直拳",
-        "拍浪二连",
-        "收线换气",
-        "咸鱼直拳",
-        "拍浪二连",
-        "收线换气",
-        "咸鱼直拳",
-        "拍浪二连",
-        "收线换气",
+        "左勾拳",
+        "右勾拳",
+        "左勾拳",
+        "右勾拳",
+        "左勾拳",
+        "右勾拳",
+        "左勾拳",
+        "右勾拳",
+        "左勾拳",
     ], names

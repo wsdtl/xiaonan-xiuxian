@@ -1,11 +1,11 @@
-"""判据 战斗-136｜主动结果窗口
+"""判据 战斗-136｜主动触发真意
 
 域：战斗
-规则来源：主动技能造成的伤害结果必须开结果窗口，可被结果应式响应
-判什么：400201 命中后，真意 410102 在结果窗口响应并添加“眼准”。
+规则来源：主动技能命中后，真意应式必须被触发
+判什么：400201 命中后，真意 410102 响应并添加“眼准”。
 不判什么：不判伤害数值与技能平衡。
 覆盖：game/core/combat/engine.py、data/战斗/内容/功法/710002-方向/400201、data/战斗/内容/真意/710001-方向/410102。
-反例：主动技能伤害结果被吞掉，结果窗口没有开。
+反例：主动技能命中后真意不触发，或状态没有添加。
 """
 import asyncio
 
@@ -75,7 +75,7 @@ def _target() -> CombatantSpec:
     )
 
 
-def test_active_damage_opens_result_window(services) -> None:
+def test_active_damage_triggers_intent(services) -> None:
     result = asyncio.run(
         services.core.combat.execute(
             CombatRequest((_actor(),), (_target(),), seed=5, action_limit=1)
@@ -84,6 +84,6 @@ def test_active_damage_opens_result_window(services) -> None:
     assert any(
         event.kind == "添加状态后"
         and event.values.get("状态") == "眼准"
-        and event.values.get("链窗口") == "结果"
+        and event.values.get("链窗口") == "事件"
         for event in result.events
     )

@@ -2,7 +2,7 @@
 
 域：战斗
 规则来源：应对功法不进主动游标，只由敌方行动触发，触发时正常付精神/落冷却
-判什么：敌方放技能、结束行动、造成伤害时，400104/400105/400106 以触发技能施放。
+判什么：敌方放技能、结束行动、造成伤害时，400104/400105/400106 以触发技能施放；400103 在敌方闪避后补拳。
 不判什么：不判触发概率、伤害与胜率。
 覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/功法/710001-方向。
 反例：应对功法也出现在主动游标里，或触发时无视精神/冷却。
@@ -79,7 +79,7 @@ def test_axian_reactive_skills_trigger(services, data_service) -> None:
             CombatRequest((attacker,), (target,), seed=17, action_limit=12)
         )
     )
-    polling_names = {"咸鱼直拳", "拍浪二连", "收线换气"}
+    polling_names = {"左勾拳", "右勾拳"}
     triggered_names = {"翻浪勾拳", "甩竿扫腿", "咸鱼翻身"}
     triggered = [
         str(event.values.get("技能"))
@@ -93,7 +93,7 @@ def test_axian_reactive_skills_trigger(services, data_service) -> None:
         if event.kind == "技能施放后" and str(event.values.get("技能")) in polling_names
     ]
     assert {"翻浪勾拳", "甩竿扫腿", "咸鱼翻身"} <= set(triggered), triggered
-    assert set(polling) == {"咸鱼直拳", "拍浪二连", "收线换气"}, polling
+    assert set(polling) == {"左勾拳", "右勾拳"}, polling
     assert result.left.spirit < 1000000, result.left.spirit
     assert result.left.cooldowns, result.left.cooldowns
     assert any(event.kind == "应对发动后" for event in result.events)
