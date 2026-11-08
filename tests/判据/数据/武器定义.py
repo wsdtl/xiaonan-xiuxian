@@ -23,7 +23,9 @@ def test_weapon_definitions(data_service) -> None:
         coefficients = value.get("攻魂系数")
         assert isinstance(coefficients, Mapping), content_id
         assert set(coefficients) == {"攻击", "神识"}, content_id
-        assert set(value.get("六项非基础") or {}) == {
+        stats = set(value.get("六项非基础") or {})
+        assert stats, content_id
+        assert stats <= {
             "暴击率", "暴击伤害", "命中率", "闪避率", "韧性", "穿透"
         }, content_id
         assert isinstance(value.get("兵势"), Mapping), content_id

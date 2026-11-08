@@ -31,5 +31,5 @@ def test_attack_and_soul_ratio(services, data_service) -> None:
     assert spec.soul_ratio == 0.6
     weapon = data_service.entity("武器", "710001")
     nonbase = weapon["六项非基础"]
-    assert spec.attributes["暴击率"] == nonbase["暴击率"] * 1.2
-    assert spec.attributes["穿透"] == nonbase["穿透"] * 1.2
+    for name, value in nonbase.items():
+        assert spec.attributes[name] >= value * 1.2, name

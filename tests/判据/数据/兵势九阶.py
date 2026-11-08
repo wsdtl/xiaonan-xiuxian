@@ -28,3 +28,22 @@ def test_weapon_bingshi(data_service) -> None:
         assert "兵势档·" not in repr(body), content_id
         assert set(body.get("质变") or {}) == {"7", "8", "9"}, content_id
         assert isinstance(body.get("质变监听"), Mapping), content_id
+
+
+def test_designed_weapon_growth_is_not_copied(data_service) -> None:
+    designed = {
+        "710001",
+        "710007",
+        "710003",
+        "710019",
+        "710023",
+        "710006",
+        "710005",
+        "710008",
+    }
+    signatures = set()
+    for weapon_id in designed:
+        weapon = data_service.entity("武器", weapon_id)
+        growth = weapon["兵势"]["载体"]["增幅"]["每阶"]
+        signatures.add(repr(sorted(growth.items())))
+    assert len(signatures) == len(designed)
