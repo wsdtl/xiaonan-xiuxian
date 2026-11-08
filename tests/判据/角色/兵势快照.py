@@ -66,7 +66,7 @@ def test_bingshi_enters_snapshot(services) -> None:
     before = profile.weapon.bingshi
     uids, mutation, _ = asyncio.run(
         services.core.character.plan_weapon_batch(
-            game_user_id, (("710002", "凡器", 1),)
+            game_user_id, (("710007", "凡器", 1),)
         )
     )
     asyncio.run(
@@ -85,11 +85,11 @@ def test_bingshi_enters_snapshot(services) -> None:
         )
     )
     swapped = asyncio.run(services.core.character.profile(game_user_id))
-    assert swapped.weapon.name == "青锋剑"
+    assert swapped.weapon.name == "落霞弓"
     assert swapped.weapon.bingshi != before
     swapped_spec = asyncio.run(services.core.character.combatant(game_user_id))
-    assert any("青锋剑" in status.name for status in swapped_spec.prepared_statuses)
-    assert "兵势档·青锋剑" in repr(swapped_spec.prepared_statuses)
+    assert any("落霞弓" in status.name for status in swapped_spec.prepared_statuses)
+    assert "兵势档·落霞弓" in repr(swapped_spec.prepared_statuses)
 
 
 def test_bingshi_tier_changes_derived_value(services) -> None:

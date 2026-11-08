@@ -8,7 +8,7 @@
 反例：占位构筑被当成正式内容，或真实构筑被误标占位。
 """
 
-COVERS = ("data/战斗/内容/构筑/",)
+COVERS = ("data/战斗/内容/构筑/", "data/物品/内容/武器/")
 ALWAYS = False
 
 
@@ -31,3 +31,17 @@ def test_placeholder_boundary(data_service) -> None:
                     assert str(card["名称"]).startswith("占位·"), (content_id, card_id)
                 else:
                     assert not str(card["名称"]).startswith("占位·"), (content_id, card_id)
+
+    weapons = data_service.entities("武器")
+    designed_weapons = {
+        "710001", "710007", "710003", "710019",
+        "710023", "710006", "710005", "710008",
+    }
+    for weapon_id, weapon in weapons.items():
+        if weapon_id in designed_weapons:
+            assert not weapon.get("占位"), weapon_id
+            assert len(weapon["六项非基础"]) == 6, weapon_id
+        else:
+            assert weapon.get("占位") is True, weapon_id
+            assert str(weapon["名称"]).startswith("占位·武器"), weapon_id
+            assert not weapon.get("六项非基础"), weapon_id

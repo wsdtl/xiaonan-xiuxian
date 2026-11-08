@@ -19,7 +19,17 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_weapon_definitions(data_service) -> None:
     weapons = data_service.entities("武器")
     assert len(weapons) == 55
+    designed = {
+        "710001", "710007", "710003", "710019",
+        "710023", "710006", "710005", "710008",
+    }
     for content_id, value in weapons.items():
+        if value.get("占位"):
+            assert content_id not in designed, content_id
+            assert str(value["名称"]).startswith("占位·武器"), content_id
+            assert not value.get("六项非基础"), content_id
+            assert isinstance(value.get("兵势"), Mapping), content_id
+            continue
         coefficients = value.get("攻魂系数")
         assert isinstance(coefficients, Mapping), content_id
         assert set(coefficients) == {"攻击", "神识"}, content_id
