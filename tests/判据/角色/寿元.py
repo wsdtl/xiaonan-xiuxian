@@ -14,7 +14,7 @@ import uuid
 from game.core.character.contracts import CharacterCreateCommand
 from game.core.database import StateAddress, StateMutation, TransactionCommand
 
-COVERS = ("game/core/character/", "data/角色/说明.md")
+COVERS = ("game/core/character/", "文档/设计/角色与成长.md")
 ALWAYS = False
 
 
