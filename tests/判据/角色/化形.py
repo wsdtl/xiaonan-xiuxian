@@ -1,7 +1,7 @@
 """判据 角色-109｜化形
 
 域：角色
-规则来源：太素坊化形可从种族登记表切换 55 个种族，消耗万化易形丹
+规则来源：太素坊化形可从种族登记表切换 5 个已设计种族，消耗万化易形丹
 判什么：人族人物在太素坊吃丹化为御蛊族，种族真实改变。
 不判什么：不判丹药价格与动画。
 覆盖：见 COVERS。
@@ -19,7 +19,7 @@ ALWAYS = False
 
 
 def test_fanben_changes_race(services, data_service) -> None:
-    assert len(services.features.fanben._candidates) == 55
+    assert len(services.features.fanben._candidates) == 5
     game_user_id = "fanben-race"
     asyncio.run(
         services.core.character.create(
