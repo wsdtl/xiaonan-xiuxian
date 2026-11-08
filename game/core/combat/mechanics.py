@@ -2425,6 +2425,42 @@ class AbilityRuntime(ChainRuntime):
         aliases = self._condition_type_aliases
         return str(event_values.get(aliases.get(kind, kind), "")) == expected
 
+    def _condition_battle_fact(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        condition: Mapping[str, Any],
+        amount: float,
+        values: Mapping[str, Any],
+        _tags: Iterable[str],
+    ) -> bool:
+        if context is None or source is None:
+            return False
+        owners = (
+            self._select_targets(
+                context, source, target, condition.get("归属")
+            )
+            if condition.get("归属") is not None
+            else [source]
+        )
+        fact = str(condition.get("事实") or "")
+        if not owners or not fact:
+            return False
+        stored: list[Any] = []
+        for owner in owners:
+            stored.extend(context.records.get((owner.id, fact), ()))
+        mode = str(condition.get("聚合") or "最近")
+        if mode == "数量":
+            actual = float(len(stored))
+        elif mode == "总和":
+            actual = sum(float(item) for item in stored if isinstance(item, (int, float)))
+        else:
+            actual = float(stored[-1]) if stored and isinstance(stored[-1], (int, float)) else 0.0
+        relation = str(condition.get("比较") or "等于")
+        expected = float(condition.get("数值") or 0)
+        return self._compare(actual, expected, relation)
+
     def _condition_combined(
         self,
         context: BattleContext | None,

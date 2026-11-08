@@ -17,6 +17,7 @@ EXECUTOR_CATEGORIES = MappingProxyType(
         "装配被动技能": frozenset({"装配"}),
         "顺序执行": frozenset({"组合"}),
         "条件执行": frozenset({"组合"}),
+        "战斗事实条件": frozenset({"条件"}),
         "随机执行": frozenset({"组合"}),
         "遍历目标": frozenset({"组合"}),
         "重复执行": frozenset({"组合"}),
