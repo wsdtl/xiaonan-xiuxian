@@ -13,6 +13,7 @@ from pathlib import Path
 COVERS = ("data/", "game/core/combat/mechanics.py")
 ALWAYS = False
 ROOT = Path(__file__).resolve().parents[3]
+BASE = {"力量", "气血上限", "血气上限", "神魂上限", "精神上限", "防御", "速度"}
 DERIVED = {"攻击", "神识"}
 
 
@@ -24,6 +25,11 @@ def test_status_attributes_do_not_write_derived_values() -> None:
             status = value.get("状态")
             if isinstance(status, dict):
                 for key in dict(status.get("属性") or {}):
+                    if key in DERIVED:
+                        failures.append((path, str(key)))
+                    elif key not in BASE:
+                        failures.append((path, str(key)))
+                for key in dict(status.get("百分比属性") or {}):
                     if key in DERIVED:
                         failures.append((path, str(key)))
             for child in value.values():

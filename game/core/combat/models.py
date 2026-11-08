@@ -530,6 +530,7 @@ class StatusState(SnapshotState):
     source_ability: str = ""
     build_instance: str = ""
     modifiers: dict[str, float] = dataclasses.field(default_factory=dict)
+    percentage_modifiers: dict[str, float] = dataclasses.field(default_factory=dict)
     stacks: int = 1
     max_stacks: int = 1
     duration_unit: str = "状态承受者行动"
@@ -552,6 +553,7 @@ class StatusState(SnapshotState):
             "来源能力",
             "构筑实例",
             "属性",
+            "百分比属性",
             "层数",
             "层数上限",
             "持续单位",
@@ -581,6 +583,10 @@ class StatusState(SnapshotState):
             modifiers={
                 str(k): float(v) for k, v in dict(value.get("属性") or {}).items()
             },
+            percentage_modifiers={
+                str(k): float(v)
+                for k, v in dict(value.get("百分比属性") or {}).items()
+            },
             stacks=max(1, int(value.get("层数") or 1)),
             max_stacks=max(1, int(value.get("层数上限") or 1)),
             duration_unit=str(value.get("持续单位") or "状态承受者行动"),
@@ -607,6 +613,7 @@ class StatusState(SnapshotState):
             "来源能力": self.source_ability,
             "构筑实例": self.build_instance,
             "属性": dict(self.modifiers),
+            "百分比属性": dict(self.percentage_modifiers),
             "层数": self.stacks,
             "层数上限": self.max_stacks,
             "持续单位": self.duration_unit,
@@ -785,6 +792,11 @@ class Fighter(RuntimeExtensions):
             if modifier:
                 stacks = status.stacks
                 result += modifier * (stacks if stacks > 1 else 1)
+        for status in self.statuses:
+            percentage = status.percentage_modifiers.get(key)
+            if percentage:
+                stacks = status.stacks
+                result += percentage * (stacks if stacks > 1 else 1)
         for injury in self.injuries:
             modifier = injury.modifiers.get(key)
             if modifier:
