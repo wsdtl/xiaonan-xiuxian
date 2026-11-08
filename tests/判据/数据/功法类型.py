@@ -20,4 +20,4 @@ def test_gongfa_type_is_explicit() -> None:
     assert len(paths) == 330
     rows = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
     assert {str(row.get("功法类型")) for row in rows} == {"轮询", "应对"}
-    assert sum(row.get("功法类型") == "应对" for row in rows) == 24
+    assert sum(row.get("功法类型") == "应对" for row in rows) == 27
