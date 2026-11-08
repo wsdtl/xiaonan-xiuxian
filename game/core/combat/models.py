@@ -759,6 +759,7 @@ class Fighter(RuntimeExtensions):
     group_role: str = "主战者"
     #: 形态剩余行动：>0 时到点自动回「本相」，0 表示不自动回。
     form_remaining: int = 0
+    form_switches: int = 0
     form: str = "本相"
     forms: dict[str, Mapping[str, Any]] = dataclasses.field(default_factory=dict)
     form_modifiers: dict[str, float] = dataclasses.field(default_factory=dict)

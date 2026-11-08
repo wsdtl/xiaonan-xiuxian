@@ -45,11 +45,9 @@ def test_form_definitions_are_bounded() -> None:
             if node.get("能力") != "切换形态":
                 continue
             assert str(node.get("形态") or "").strip(), path
-            definition = node.get("定义") or {}
-            assert isinstance(definition, dict), path
-            assert set(definition) <= FORM_KEYS, (path, definition.keys())
+            assert "定义" not in node, path
             for field in ("属性变化", "百分比变化"):
-                values = definition.get(field) or {}
+                values = node.get(field) or {}
                 assert isinstance(values, dict), (path, field)
                 for name, amount in values.items():
                     assert name in attributes, (path, field, name)
@@ -60,8 +58,10 @@ def test_form_definitions_are_bounded() -> None:
                     )
                     if field == "百分比变化":
                         assert -100 <= float(amount) <= 100, (path, name, amount)
-            duration = definition.get("持续行动", 0)
+            duration = node.get("持续行动", 0)
             assert isinstance(duration, int) and duration >= 0, (path, duration)
+            switch_limit = node.get("每场战斗最多切换", 0)
+            assert isinstance(switch_limit, int) and switch_limit >= 0, (path, switch_limit)
 
 
 def test_form_listeners_are_budgeted() -> None:

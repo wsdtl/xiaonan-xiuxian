@@ -4383,8 +4383,14 @@ class AbilityRuntime(ChainRuntime):
             context, source, target, effect.get("目标")
         ):
             name = str(effect.get("形态") or "")
-            definition = dict(effect.get("定义") or fighter.forms.get(name) or {})
+            definition = dict(fighter.forms.get(name) or {})
+            for key in ("属性变化", "百分比变化", "替换技能", "保留冷却", "持续行动"):
+                if effect.get(key) is not None:
+                    definition[key] = effect.get(key)
+            switch_limit = int(effect.get("每场战斗最多切换") or 0)
             if not name or fighter.form == name:
+                continue
+            if switch_limit and fighter.form_switches >= switch_limit:
                 continue
             before = fighter.form
             for key, value in fighter.form_modifiers.items():
@@ -4422,6 +4428,7 @@ class AbilityRuntime(ChainRuntime):
             if not definition.get("保留冷却", True):
                 fighter.cooldowns.clear()
             fighter.form = name
+            fighter.form_switches += 1
             self._dispatch_event(
                 context,
                 kind="形态切换后",
