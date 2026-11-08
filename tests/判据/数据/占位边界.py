@@ -17,7 +17,17 @@ def test_placeholder_boundary(data_service) -> None:
     assert len(builds) == 55
     real = {"600001", "600002", "600003", "600004", "600005", "600006", "600007", "600008"}
     for content_id, build in builds.items():
-        if content_id in real:
-            assert not build.get("占位"), content_id
-        else:
+        placeholder = content_id not in real
+        if placeholder:
             assert build.get("占位") is True, content_id
+        else:
+            assert not build.get("占位"), content_id
+        for category in ("功法", "真意"):
+            ids = list(build[category])
+            assert ids == sorted(ids), (content_id, category)
+            for card_id in ids:
+                card = data_service.entity(category, card_id)
+                if placeholder:
+                    assert str(card["名称"]).startswith("占位·"), (content_id, card_id)
+                else:
+                    assert not str(card["名称"]).startswith("占位·"), (content_id, card_id)
