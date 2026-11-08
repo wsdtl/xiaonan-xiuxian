@@ -584,18 +584,24 @@ class CharacterService:
                 "每次全场主行动最多触发": 1,
             }
         )
-        rise = counter.get("涨")
-        if isinstance(rise, Mapping):
+        rises = counter.get("涨")
+        if isinstance(rises, Mapping):
+            rises = (rises,)
+        for index, rise in enumerate(rises or ()):
+            if not isinstance(rise, Mapping):
+                continue
             listeners.append(
                 {
                     "能力": "监听事件",
-                    "响应ID": 50001,
+                    "响应ID": 50001 + index,
                     "响应方式": "事件窗口",
                     "事件": _state_text(
-                        rise.get("事件"), f"武器 {weapon_id }.兵势.战斗档.涨.事件"
+                        rise.get("事件"),
+                        f"武器 {weapon_id }.兵势.战斗档.涨.{index }.事件",
                     ),
                     "观察角色": _state_text(
-                        rise.get("观察"), f"武器 {weapon_id }.兵势.战斗档.涨.观察"
+                        rise.get("观察"),
+                        f"武器 {weapon_id }.兵势.战斗档.涨.{index }.观察",
                     ),
                     "阵营关系": "自身",
                     "效果": [
