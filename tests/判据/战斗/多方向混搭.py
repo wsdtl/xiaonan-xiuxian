@@ -1,8 +1,8 @@
-"""判据 战斗-104｜多方向混搭
+"""判据 战斗-104｜多卡混搭
 
 域：战斗
-规则来源：玩家可自由混搭不同方向的功法/真意，不被职业或套装锁死
-判什么：同时装 6 张不同方向功法 + 6 张不同方向真意，真实战斗仍能造成伤害。
+规则来源：玩家可自由混搭不同来源的功法/真意，不被职业或套装锁死
+判什么：同时装 6 张功法 + 6 张真意，真实战斗仍能造成伤害。
 不判什么：不判具体伤害、胜率与出手顺序。
 覆盖：见 COVERS。
 反例：装配只接受同一方向，或跨方向卡进战斗解析失败。
@@ -33,20 +33,10 @@ ATTRIBUTES = {
 
 
 def _first_six(data_service, category: str) -> tuple[str, ...]:
-    seen = set()
-    result = []
-    for content_id, value in sorted(data_service.entities(category).items()):
-        direction = str(value.get("方向") or "")
-        if direction in seen:
-            continue
-        seen.add(direction)
-        result.append(content_id)
-        if len(result) == 6:
-            break
-    return tuple(result)
+    return tuple(sorted(data_service.entities(category))[:6])
 
 
-def test_mixed_directions_fight(services, data_service) -> None:
+def test_mixed_cards_fight(services, data_service) -> None:
     build = []
     for index, content_id in enumerate(_first_six(data_service, "功法"), start=1):
         build.append(CombatBuildRef("功法", content_id, f"left:g{index}", index))

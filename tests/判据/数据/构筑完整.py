@@ -1,8 +1,8 @@
 """判据 数据-109｜构筑完整
 
 域：数据
-规则来源：55 套构筑各 6 功法 + 6 真意，并绑定同一方向武器
-判什么：每套构筑的武器、功法、真意都存在且属于同一方向。
+规则来源：55 套构筑各 6 功法 + 6 真意，构筑是唯一的装配纽带
+判什么：每套构筑的武器、功法、真意、种族都存在。
 不判什么：不判构筑强度与战斗表现。
 覆盖：见 COVERS。
 反例：构筑引用已删除卡，或卡的方向与武器不一致。
@@ -26,4 +26,4 @@ def test_builds_reference_same_direction(data_service) -> None:
             assert len(ids) == 6, content_id
             for card_id in ids:
                 card = data_service.entity(category, card_id)
-                assert str(card["方向"]) == weapon_id, (content_id, card_id)
+                assert card["编号"] == card_id, (content_id, card_id)

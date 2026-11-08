@@ -114,10 +114,7 @@ def validate_build_templates(data: JsonDataService) -> int:
                     raise BuildContractError(
                         f"{path}.{category}引用不存在：{card_id}"
                     ) from exc
-                if str(card.get("方向") or "") != weapon_id:
-                    raise BuildContractError(
-                        f"{path}.{category}.{card_id}方向不是 {weapon_id}"
-                    )
+
     return len(builds)
 
 
