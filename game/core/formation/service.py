@@ -737,21 +737,12 @@ class FormationService:
             * ability
             * multipliers["灵植"]
         )
-        growth = require_mapping(
-            raw.get("轮转成长"), f"阵法 {formation.formation_id }.轮转成长"
+        rotation = require_mapping(
+            raw.get("轮转"), f"阵法 {formation.formation_id }.轮转"
         )
-        rotation_growth = float(
-            number(
-                growth.get("每层增幅"),
-                f"阵法 {formation.formation_id }.轮转成长.每层增幅",
-            )
-        )
-        max_rotation_layers = int(
-            number(
-                growth.get("最高层"),
-                f"阵法 {formation.formation_id }.轮转成长.最高层",
-            )
-        )
+        abilities = rotation.get("能力") or ()
+        if not isinstance(abilities, (list, tuple)):
+            raise FormationError(f"阵法 {formation.formation_id }.轮转.能力必须是数组")
         return FormationBattleProfile(
             formation.formation_id,
             formation.name,
@@ -761,9 +752,7 @@ class FormationService:
             impact,
             nodes,
             transmission,
-            rotation_growth,
-            max_rotation_layers,
-            _detection(raw, formation.formation_id),
+            tuple(abilities),
         )
 
     def node_rules(self) -> FormationNodeRules:
@@ -1126,25 +1115,12 @@ class FormationService:
                 base = require_mapping(raw.get("基础"), f"阵法 {formation_id }.基础")
                 for key in ("承载", "冲击", "节点", "传导"):
                     number(base.get(key), f"阵法 {formation_id }.基础.{key }")
-                detection = require_mapping(
-                    raw.get("检测"), f"阵法 {formation_id }.检测"
+                rotation = require_mapping(
+                    raw.get("轮转"), f"阵法 {formation_id }.轮转"
                 )
-                if (
-                    strict_text(
-                        detection.get("字段"), f"阵法 {formation_id }.检测.字段"
-                    )
-                    not in _DETECTION_FIELDS
-                ):
-                    raise JsonDataError(
-                        f"阵法检测字段不是战斗真实字段：{formation_id }"
-                    )
-                growth = require_mapping(
-                    raw.get("轮转成长"), f"阵法 {formation_id }.轮转成长"
-                )
-                if float(number(growth.get("每层增幅"), f"阵法 {formation_id }.轮转成长.每层增幅")) < 0:
-                    raise JsonDataError(f"阵法轮转成长不能为负：{formation_id }")
-                if int(number(growth.get("最高层"), f"阵法 {formation_id }.轮转成长.最高层")) < 1:
-                    raise JsonDataError(f"阵法最高层必须至少 1：{formation_id }")
+                abilities = rotation.get("能力") or ()
+                if not isinstance(abilities, (list, tuple)):
+                    raise JsonDataError(f"阵法 {formation_id }.轮转.能力必须是数组")
                 description_rule = require_mapping(
                     self._rules.get("说明规则"), "阵法规则.说明规则"
                 )

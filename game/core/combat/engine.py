@@ -167,6 +167,7 @@ class BattleEngine(AbilityRuntime):
             "事务执行": self._ability_transaction,
             "监听事件": self._ability_listener,
             "造成伤害": self._ability_damage,
+            "双资源伤害": self._ability_double_damage,
             "恢复资源": self._ability_recover_resource,
             "消耗资源": self._ability_consume_resource,
             "支付代价": self._ability_pay_cost,
@@ -1802,7 +1803,7 @@ class BattleEngine(AbilityRuntime):
         return bool(members) and any(value.alive for value in members)
 
     def _rotate_formations(self, context: BattleContext) -> None:
-        """到期的阵法各轮转一次：定目标、摊算冲击、结算、播报。"""
+        """到期的阵法各轮转一次：按原子能力数组结算。"""
 
         active = [
             value
@@ -1814,136 +1815,6 @@ class BattleEngine(AbilityRuntime):
         ]
         if not due:
             return
-        node_rules = self.catalog.formation_rules
-        prepared = self._prepare_rotations(context, active, due, node_rules)
-        formation_damage, fighter_damage, impact_events = (
-            self._aggregate_rotation_impacts(context, prepared, node_rules)
-        )
-        collapsed, formation_absorbed, health_changes = self._apply_rotation_damage(
-            context, active, formation_damage, fighter_damage
-        )
-        self._announce_rotation_impacts(
-            context, active, impact_events, formation_absorbed, health_changes
-        )
-        self._announce_formation_collapses(context, collapsed)
-
-    def _formation_detection_multiplier(
-        self, context: BattleContext, formation: RuntimeFormation
-    ) -> tuple[float, dict[str, Any]]:
-        """按阵法检测字段计算本轮冲击倍率；没有检测数据就是 1。"""
-
-        detection = formation.definition.detection
-        if detection is None:
-            return 1.0, {}
-        side = formation.side
-        if formation.definition.owner_group:
-            owners = [
-                value
-                for value in context.fighters
-                if value.combat_group_id == formation.definition.owner_group
-                and value.group_role == "主战者"
-            ]
-            own_team = tuple(owners) or (
-                context.left_team if side == 0 else context.right_team
-            )
-            source = next(
-                (value for value in own_team if value.alive),
-                own_team[0] if own_team else context.left,
-            )
-        else:
-            own_team = context.left_team if side == 0 else context.right_team
-            source = context.left if side == 0 else context.right
-        enemy_team = context.right_team if side == 0 else context.left_team
-        own_alive = [value for value in own_team if value.alive]
-        enemy_alive = [value for value in enemy_team if value.alive]
-        field = detection.field
-        health_max = max(1.0, float(source.value("血气上限", source.health)))
-        spirit_max = max(1.0, float(source.value("精神上限", source.spirit)))
-        if field == "已损失血气":
-            value = max(0.0, (health_max - source.health) / health_max * 100)
-        elif field == "已损失精神":
-            value = max(0.0, (spirit_max - source.spirit) / spirit_max * 100)
-        elif field == "护盾比例":
-            shield_max = max(1.0, float(source.shield_max))
-            value = max(0.0, source.shield / shield_max * 100)
-        elif field == "行动条进度":
-            value = max(0.0, context.action_progress.get(source.id, 0.0) * 100)
-        elif field in ("负面状态层数", "正面状态层数"):
-            category = "负面" if field == "负面状态层数" else "正面"
-            value = sum(
-                max(1, int(status.stacks))
-                for status in source.statuses
-                if status.category == category
-            )
-        elif field == "冷却中技能":
-            value = sum(1 for turns in source.cooldowns.values() if turns > 0)
-        elif field == "敌我存活人数差":
-            value = max(0, len(enemy_alive) - len(own_alive))
-        elif field == "阵核剩余承载比例":
-            capacity = max(1.0, formation.definition.capacity)
-            value = max(0.0, formation.remaining_capacity / capacity * 100)
-        elif field == "本场击杀数":
-            sides = {fighter.id: fighter.side for fighter in context.fighters}
-            value = sum(
-                1
-                for event in context.events
-                if event.kind == "死亡后"
-                and sides.get(event.source_id) == side
-                and sides.get(event.target_combatant_id) not in (None, side)
-            )
-        elif field == "本场死亡数":
-            value = sum(1 for value in own_team if not value.alive)
-        elif field == "当前回合数":
-            # 一次主行动就是一个回合；这里返回全场回合/行动序号。
-            value = max(1, context.action_number)
-        elif field == "当前形态":
-            value = 1 if source.form != "本相" else 0
-        elif field == "双方等级差":
-            enemy_level = max(
-                (value.level for value in enemy_team), default=source.level
-            )
-            value = max(0, source.level - enemy_level)
-        elif field == "本场触发次数":
-            value = sum(context.battle_trigger_counts.values())
-        elif field == "目标已损失血气":
-            ratios = []
-            for target in enemy_team:
-                target_max = max(1.0, float(target.value("血气上限", target.health)))
-                ratios.append(max(0.0, (target_max - target.health) / target_max * 100))
-            value = max(ratios, default=0.0)
-        else:
-            return 1.0, {}
-        match = re.search(
-            r"每(?:损失|有|多|过|触发|剩)?\s*(\d+(?:\.\d+)?)", detection.relation
-        )
-        step = float(match.group(1)) if match else 1.0
-        units = max(0.0, float(value)) / max(1.0, step)
-        multiplier = 1.0 + float(detection.coefficient) * units
-        return multiplier, {
-            "检测字段": detection.field,
-            "检测关系": detection.relation,
-            "检测值": round(float(value), 3),
-            "检测单位": round(units, 3),
-            "检测倍率": round(multiplier, 4),
-            "检测难度": detection.difficulty,
-        }
-
-    def _prepare_rotations(
-        self,
-        context: BattleContext,
-        active: list[RuntimeFormation],
-        due: list[RuntimeFormation],
-        node_rules: Any,
-    ) -> list[tuple[RuntimeFormation, float, tuple[Fighter | RuntimeFormation, ...]]]:
-        """给每个到期阵法定下本轮的冲击强度与目标，并播报轮转。
-
-        `next_rotation` 与 `rotations` 在**选目标之前**就推进：没有目标的阵法同样
-        算轮转过一次，只是不播报、不结算。这是原有语义，别把次序调过来。
-        """
-
-        prepared: list[
-            tuple[RuntimeFormation, float, tuple[Fighter | RuntimeFormation, ...]]
-        ] = []
         for formation in sorted(
             due,
             key=lambda value: (
@@ -1961,26 +1832,24 @@ class BattleEngine(AbilityRuntime):
             )
             formation.next_rotation = context.action_number + interval
             formation.rotations += 1
-            layers = min(
-                formation.rotations,
-                max(0, formation.definition.max_rotation_layers),
+            enemies = (
+                context.right_team if formation.side == 0 else context.left_team
             )
-            growth = 1.0 + formation.definition.rotation_growth * layers / 100.0
-            detection_multiplier, detection_values = (
-                self._formation_detection_multiplier(context, formation)
-            )
-            impact = (
-                formation.definition.impact * growth * detection_multiplier
-            )
-            targets = self._rotation_targets(context, formation, active, node_rules)
-            if targets is None:
-                continue
-            prepared.append((formation, impact, targets))
+            alive = [
+                value for value in enemies if value.alive and value.counts_for_victory
+            ]
+            source = context.left if formation.side == 0 else context.right
+            abilities = formation.definition.abilities
+            if abilities:
+                for enemy in self._fighter_target_order(context, formation, alive):
+                    self._run_effects(
+                        context, source, enemy, abilities, 1.0
+                    )
             context.event(
                 "阵法轮转后",
-                context.left if formation.side == 0 else context.right,
+                source,
                 context.right if formation.side == 0 else context.left,
-                f"{formation .definition .name }完成第{formation .rotations }次轮转",
+                f"{formation.definition.name}完成第{formation.rotations}次轮转",
                 values={
                     "阵法编号": formation.definition.instance_id
                     or formation.definition.formation_id,
@@ -1989,12 +1858,8 @@ class BattleEngine(AbilityRuntime):
                     "方位": formation.definition.position,
                     "主人": formation.definition.owner_group,
                     "轮转次数": formation.rotations,
-                    "轮转层数": layers,
-                    "轮转成长": round(growth, 4),
-                    **detection_values,
                 },
             )
-        return prepared
 
     def _fighter_target_order(
         self,
@@ -2026,318 +1891,6 @@ class BattleEngine(AbilityRuntime):
         if policy == "前排":
             return list(enemies)
         raise ValueError(f"未知阵法目标策略：{policy }")
-
-    def _rotation_targets(
-        self,
-        context: BattleContext,
-        formation: RuntimeFormation,
-        active: list[RuntimeFormation],
-        node_rules: Any,
-    ) -> tuple[Fighter | RuntimeFormation, ...] | None:
-        """本轮冲击的候选目标：敌方阵基优先，随后是策略排序的修士。"""
-
-        enemy_formations = [
-            value
-            for value in active
-            if value.side != formation.side and self._formation_active(context, value)
-        ]
-        enemies = context.right_team if formation.side == 0 else context.left_team
-        alive = [value for value in enemies if value.alive and value.counts_for_victory]
-        fighters = self._fighter_target_order(context, formation, alive)
-        if node_rules.enemy_formation_first and enemy_formations:
-            formations = sorted(
-                enemy_formations,
-                key=lambda value: (
-                    value.definition.position,
-                    value.definition.instance_id or value.definition.formation_id,
-                ),
-            )
-            return tuple(formations) + tuple(fighters)
-        if not fighters:
-            return None
-        return tuple(fighters)
-
-    def _aggregate_rotation_impacts(
-        self,
-        context: BattleContext,
-        prepared: list[
-            tuple[RuntimeFormation, float, tuple[Fighter | RuntimeFormation, ...]]
-        ],
-        node_rules: Any,
-    ) -> tuple[
-        dict[int, float],
-        dict[str, float],
-        list[tuple[Fighter, Fighter, float, Mapping[str, Any]]],
-    ]:
-        """把冲击按目标顺序摊开；阵基优先，溢出连续传递。"""
-
-        formation_damage: dict[int, float] = {}
-        fighter_damage: dict[str, float] = {}
-        impact_events: list[tuple[Fighter, Fighter, float, Mapping[str, Any]]] = []
-        remaining = {
-            id(value): max(0.0, value.remaining_capacity) for value in context.formations
-        }
-        fighter_state = {
-            value.id: (value.health, value.soul) for value in context.fighters
-        }
-        for formation, impact, targets in prepared:
-            if not targets:
-                continue
-            primary_count = (
-                1
-                if isinstance(targets[0], RuntimeFormation)
-                else min(len(targets), max(1, formation.definition.nodes))
-            )
-            share = impact / primary_count
-            carry = 0.0
-            for index, target in enumerate(targets):
-                amount = share + carry if index < primary_count else carry
-                if amount <= 0:
-                    continue
-                if isinstance(target, RuntimeFormation):
-                    capacity = remaining.get(id(target), 0.0)
-                    take = min(amount, capacity)
-                    remaining[id(target)] = max(0.0, capacity - take)
-                    if take > 0:
-                        formation_damage[id(target)] = (
-                            formation_damage.get(id(target), 0.0) + take
-                        )
-                else:
-                    health, soul = fighter_state[target.id]
-                    capacity = min(health, soul)
-                    take = min(amount, capacity)
-                    if take > 0:
-                        fighter_damage[target.id] = (
-                            fighter_damage.get(target.id, 0.0) + take
-                        )
-                        fighter_state[target.id] = (health - take, soul - take)
-                carry = amount - take
-                if take <= 0:
-                    continue
-                source = context.left if formation.side == 0 else context.right
-                target_fighter = (
-                    context.left
-                    if isinstance(target, RuntimeFormation) and target.side == 0
-                    else (
-                        context.right
-                        if isinstance(target, RuntimeFormation)
-                        else target
-                    )
-                )
-                impact_events.append(
-                    (
-                        source,
-                        target_fighter,
-                        take,
-                        {
-                            "阵法编号": formation.definition.instance_id
-                            or formation.definition.formation_id,
-                            "阵法模板": formation.definition.formation_id,
-                            "阵法名称": formation.definition.name,
-                            "方位": formation.definition.position,
-                            "主人": formation.definition.owner_group,
-                            "冲击目标": (
-                                (
-                                    target.definition.instance_id
-                                    or target.definition.formation_id
-                                )
-                                if isinstance(target, RuntimeFormation)
-                                else target.id
-                            ),
-                            "覆盖目标数": len(targets),
-                            "冲击数值": take,
-                            "是否命中阵法": isinstance(target, RuntimeFormation),
-                        },
-                    )
-                )
-        return formation_damage, fighter_damage, impact_events
-
-    def _apply_rotation_damage(
-        self,
-        context: BattleContext,
-        active: list[RuntimeFormation],
-        formation_damage: dict[int, float],
-        fighter_damage: dict[str, float],
-    ) -> tuple[
-        list[RuntimeFormation],
-        dict[int, float],
-        dict[str, tuple[float, float, float, float]],
-    ]:
-        """先扣阵基承载力，再同时扣修士气血与神魂；阵基归零即崩解。
-
-        返回（崩解清单、阵基实收、各修士四值）：四值是
-        气血前/气血后/神魂前/神魂后。阵法冲击是链外触发，结果仍进结果窗口。
-        """
-
-        context.begin_result_batch(f"阵法冲击:{context.action_number}")
-        collapsed: list[RuntimeFormation] = []
-        formation_absorbed: dict[int, float] = {}
-        for formation in active:
-            damage = formation_damage.get(id(formation), 0.0)
-            if damage <= 0:
-                continue
-            formation_absorbed[id(formation)] = min(
-                formation.remaining_capacity, damage
-            )
-            formation.remaining_capacity = max(
-                0.0, formation.remaining_capacity - damage
-            )
-            if formation.remaining_capacity <= 0 and not formation.collapsed:
-                formation.collapsed = True
-                collapsed.append(formation)
-        fighter_health_changes: dict[str, tuple[float, float, float, float]] = {}
-        for fighter in context.fighters:
-            damage = fighter_damage.get(fighter.id, 0.0)
-            if damage > 0 and fighter.alive:
-                health_before = fighter.health
-                soul_before = fighter.soul
-                was_alive = fighter.alive
-                fighter.health = max(0.0, fighter.health - damage)
-                fighter.soul = max(0.0, fighter.soul - damage)
-                fighter_health_changes[fighter.id] = (
-                    health_before,
-                    fighter.health,
-                    soul_before,
-                    fighter.soul,
-                )
-                impact_source = context.left if fighter.side == 1 else context.right
-                context.record_atom_result(
-                    {
-                        "能力": "阵法冲击",
-                        "执行器": "阵法冲击",
-                        "来源": impact_source.id,
-                        "目标": fighter.id,
-                        "事件类型": ("受到伤害后",),
-                        "结果": {
-                            "实际伤害": damage,
-                            "气血前": health_before,
-                            "气血后": fighter.health,
-                            "神魂前": soul_before,
-                            "神魂后": fighter.soul,
-                            "事件来源": impact_source.id,
-                            "承受者": fighter.id,
-                            "行动者": impact_source.id,
-                        },
-                    }
-                )
-                if was_alive and not fighter.alive:
-                    fighter.spirit = 0
-                    source = context.left if fighter.side == 1 else context.right
-                    values = {
-                        "实际数值": damage,
-                        "伤害形式": "阵法冲击",
-                        "气血前": health_before,
-                        "气血后": fighter.health,
-                        "神魂前": soul_before,
-                        "神魂后": fighter.soul,
-                    }
-                    self._dispatch_event(
-                        context,
-                        kind="死亡后",
-                        source=source,
-                        target=fighter,
-                        amount=damage,
-                        values=values,
-                        tags=("阵法", "宏观冲击"),
-                    )
-                    self._dispatch_event(
-                        context,
-                        kind="击杀后",
-                        source=source,
-                        target=fighter,
-                        amount=damage,
-                        values=values,
-                        tags=("阵法", "宏观冲击"),
-                    )
-                    self._remove_source_lifetimes(context, fighter)
-        merged = context.end_result_batch()
-        if merged is not None:
-            context.pending_results.append(merged)
-        return collapsed, formation_absorbed, fighter_health_changes
-
-    def _announce_rotation_impacts(
-        self,
-        context: BattleContext,
-        active: list[RuntimeFormation],
-        impact_events: list[tuple[Fighter, Fighter, float, Mapping[str, Any]]],
-        formation_absorbed: dict[int, float],
-        fighter_health_changes: dict[str, tuple[float, float, float, float]],
-    ) -> None:
-        """播报每次冲击：数值取**实际**发生的那一份（阵基实收或血气差）。"""
-
-        for source, target, impact, values in impact_events:
-            event_values = dict(values)
-            if bool(event_values["是否命中阵法"]):
-                target_formation = next(
-                    (
-                        value
-                        for value in active
-                        if (
-                            value.definition.instance_id
-                            or value.definition.formation_id
-                        )
-                        == event_values["冲击目标"]
-                    ),
-                    None,
-                )
-                event_values["实际数值"] = (
-                    formation_absorbed.get(id(target_formation), impact)
-                    if target_formation is not None
-                    else impact
-                )
-            else:
-                health_before, health_after, soul_before, soul_after = (
-                    fighter_health_changes.get(
-                        target.id,
-                        (
-                            target.health,
-                            target.health,
-                            target.soul,
-                            target.soul,
-                        ),
-                    )
-                )
-                event_values.update(
-                    {
-                        "实际数值": health_before - health_after,
-                        "伤害前血气": health_before,
-                        "伤害后血气": health_after,
-                        "伤害前神魂": soul_before,
-                        "伤害后神魂": soul_after,
-                    }
-                )
-            context.event(
-                "阵法冲击后",
-                source,
-                target,
-                f"{event_values ['阵法名称']}完成宏观冲击",
-                impact,
-                values=event_values,
-                tags=("阵法", "宏观冲击"),
-            )
-
-    def _announce_formation_collapses(
-        self, context: BattleContext, collapsed: list[RuntimeFormation]
-    ) -> None:
-        """播报阵基崩解。"""
-
-        for formation in collapsed:
-            context.event(
-                "阵法崩解后",
-                context.left if formation.side == 0 else context.right,
-                context.right if formation.side == 0 else context.left,
-                f"{formation .definition .name }阵基崩解",
-                values={
-                    "阵法编号": formation.definition.instance_id
-                    or formation.definition.formation_id,
-                    "阵法模板": formation.definition.formation_id,
-                    "阵法名称": formation.definition.name,
-                    "方位": formation.definition.position,
-                    "主人": formation.definition.owner_group,
-                    "原因": "阵基承载归零",
-                    "累计轮转": formation.rotations,
-                },
-            )
 
     def _priority_target(
         self, context: BattleContext, actor: Fighter, default_target: Fighter

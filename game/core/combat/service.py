@@ -253,10 +253,8 @@ class CombatService:
             profile.impact,
             profile.nodes,
             profile.transmission,
-            profile.rotation_growth,
-            profile.max_rotation_layers,
+            profile.abilities,
             spec.target_policy,
-            profile.detection,
             spec.owner_group,
             instance_id=f"{side }:{spec .owner_group or 'unowned'}:{spec .formation_id }:{spec .position }:{ordinal }",
         )

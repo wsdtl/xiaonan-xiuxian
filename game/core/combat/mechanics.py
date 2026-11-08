@@ -2527,6 +2527,33 @@ class AbilityRuntime(ChainRuntime):
             return left <= right
         return False
 
+    def _ability_double_damage(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
+        destinations = self._select_targets(context, source, target, effect.get("目标"))
+        if not destinations:
+            return False
+        amount = self._resolve_value(
+            context,
+            effect.get("数值"),
+            source,
+            target,
+            kwargs.get("event_amount", 0),
+            kwargs.get("event_values") or {},
+        ) * multiplier
+        if amount <= 0:
+            return False
+        for destination in destinations:
+            destination.health = max(0.0, destination.health - amount)
+            destination.soul = max(0.0, destination.soul - amount)
+        return True
+
     def _ability_damage(
         self,
         context: BattleContext,

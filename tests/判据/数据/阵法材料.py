@@ -30,12 +30,12 @@ def test_formation_identity_is_materials_only(services) -> None:
         assert "地形" not in data, path
         assert not {"宏观监测", "阵法核心"} & set(data), path
         assert len(data["阵核"]) == 2, path
-        growth = data.get("轮转成长") or {}
-        assert float(growth.get("每层增幅", 0)) > 0, path
-        assert int(growth.get("最高层", 0)) > 0, path
+        rotation = data.get("轮转") or {}
+        abilities = rotation.get("能力")
+        assert isinstance(abilities, list) and abilities, path
         signatures.add(
             json.dumps(
-                [data.get("基础"), data.get("检测"), growth],
+                [data.get("基础"), rotation],
                 ensure_ascii=False,
                 sort_keys=True,
             )
