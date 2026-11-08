@@ -10,7 +10,7 @@ QQ 文字修仙游戏：Python 3.12 + FastAPI + SQLite。规则与内容住在 `
 | --- | --- |
 | 数据结构、组件与 schema | [data/说明.md](data/说明.md)、[data/schema编写规范.md](data/schema编写规范.md) |
 | 编号、品级、属性 | [data/基础/说明.md](data/基础/说明.md) |
-| 战斗规则与卡面文本 | [data/战斗/说明.md](data/战斗/说明.md)、[data/战斗/内容/文本规范.md](data/战斗/内容/文本规范.md) |
+| 战斗规则与卡面文本 | [文档/设计/战斗规则总纲.md](文档/设计/战斗规则总纲.md)、[data/战斗/说明.md](data/战斗/说明.md)、[data/战斗/内容/文本规范.md](data/战斗/内容/文本规范.md) |
 | 某个玩法 | `data/玩法/<域>/<组件>/说明.md` |
 | 命令、消息、按钮 | [game/cmd/说明.md](game/cmd/说明.md)、[message/消息协议说明.md](message/消息协议说明.md) |
 | 某个核心服务 | `game/core/<包>/说明.md`（只留关键服务） |
