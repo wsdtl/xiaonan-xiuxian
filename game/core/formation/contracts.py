@@ -93,15 +93,6 @@ class FormationRequirement:
 
 
 @dataclass(frozen=True)
-class FormationDetection:
-    field: str
-    relation: str
-    coefficient: float
-    difficulty: str = ""
-    monitor: str = ""
-
-
-@dataclass(frozen=True)
 class FormationAssessment:
     formation: FormationDefinition
     grade_id: str
@@ -113,7 +104,6 @@ class FormationAssessment:
     nodes: int
     transmission: float
     can_form: bool
-    detection: FormationDetection | None = None
     core_names: tuple[str, ...] = ()
     supplement_multipliers: tuple[tuple[str, float], ...] = ()
 
@@ -134,7 +124,6 @@ class FormationPreview:
     nodes: int
     transmission: float
     can_form: bool
-    detection: FormationDetection | None = None
     core_names: tuple[str, ...] = ()
     supplement_multipliers: tuple[tuple[str, float], ...] = ()
     spirit_stone_cost: int = 0
@@ -231,7 +220,6 @@ __all__ = [
     "FormationConflictError",
     "FormationChoiceError",
     "FormationDefinition",
-    "FormationDetection",
     "FormationEntry",
     "FormationError",
     "FormationMaterial",

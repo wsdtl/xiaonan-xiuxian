@@ -175,12 +175,6 @@ def _formation_view(feature: object, value: object) -> dict[str, object]:
     )
     assessment = value.assessment
     formation = assessment.formation
-    detection = assessment.detection
-    detection_text = (
-        f"{detection .field }｜{detection .relation }｜冲击 +{detection .coefficient *100 :g}%"
-        if detection is not None
-        else page_pick("无")
-    )
     multipliers = "，".join(
         f"{name } ×{value :g}" for name, value in assessment.supplement_multipliers
     ) or page_pick("无")
@@ -200,13 +194,6 @@ def _formation_view(feature: object, value: object) -> dict[str, object]:
                 "值": f"{assessment .nodes }位 · 传导 {assessment .transmission :g}",
             },
             {"键": page_pick("辅材倍数"), "值": multipliers},
-            {"键": page_pick("检测"), "值": detection_text},
-            {
-                "键": page_pick("难度"),
-                "值": (
-                    detection.difficulty if detection is not None else page_pick("未知")
-                ),
-            },
             {"键": pick("职位"), "值": str(value.role)},
         ],
         "材料": [

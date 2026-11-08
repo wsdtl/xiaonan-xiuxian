@@ -66,7 +66,6 @@ from .contracts import (
     FormationBattleProfile,
     FormationConflictError,
     FormationDefinition,
-    FormationDetection,
     FormationEntry,
     FormationCandidate,
     FormationChoiceError,
@@ -92,46 +91,6 @@ _GRADE_IDS = dict(zip(_GRADES, ("01", "02", "03", "04", "05"), strict=True))
 _GRADE_NAMES_BY_ID = {grade_id: name for name, grade_id in _GRADE_IDS.items()}
 _PREPARED_STATE = "prepared_formation"
 _PREPARED_KEY = "main"
-_DETECTION_FIELDS = frozenset(
-    {
-        "已损失血气",
-        "已损失精神",
-        "护盾比例",
-        "行动条进度",
-        "负面状态层数",
-        "正面状态层数",
-        "冷却中技能",
-        "敌我存活人数差",
-        "阵核剩余承载比例",
-        "本场击杀数",
-        "本场死亡数",
-        "当前回合数",
-        "当前形态",
-        "双方等级差",
-        "本场触发次数",
-        "目标已损失血气",
-    }
-)
-
-
-def _detection(
-    raw: Mapping[str, object], formation_id: str
-) -> FormationDetection | None:
-    value = raw.get("检测")
-    if value is None:
-        return None
-    detection = require_mapping(value, f"阵法 {formation_id }.检测")
-    return FormationDetection(
-        field=strict_text(detection.get("字段"), f"阵法 {formation_id }.检测.字段"),
-        relation=strict_text(detection.get("关系"), f"阵法 {formation_id }.检测.关系"),
-        coefficient=float(
-            number(detection.get("系数"), f"阵法 {formation_id }.检测.系数")
-        ),
-        difficulty=str(detection.get("难度") or ""),
-        monitor=str(detection.get("监测") or ""),
-    )
-
-
 class FormationService:
     """阵法定义、材料投入、阵藏转换和战斗快照的唯一入口。"""
 
@@ -387,7 +346,6 @@ class FormationService:
             value.transmission,
             value.can_form
             and (await self._asset.spirit_stone_balance(normalized)) >= cost,
-            value.detection,
             value.core_names,
             value.supplement_multipliers,
             cost,
@@ -964,7 +922,6 @@ class FormationService:
             nodes,
             transmission,
             can_form,
-            _detection(raw, formation.formation_id),
             core_names,
             tuple((key, multipliers[key]) for key in _CATEGORIES),
         )
@@ -1225,7 +1182,6 @@ class FormationService:
             profile.nodes,
             profile.transmission,
             True,
-            profile.detection,
             (),  # 事务重放只恢复结果，不从阵材反推阵核展示
             (),
             stone_cost,

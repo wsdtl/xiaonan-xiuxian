@@ -172,12 +172,7 @@ class ItemInspectionFeature:
                         f"节点：{assessment .nodes }",
                         f"传导：{_clean_number (assessment .transmission )}",
                     )
-                    detection = assessment.detection
-                    if detection is not None:
-                        extra += (
-                            f"检测：{detection .field } {detection .relation }"
-                            f"（{_clean_number (float (detection .coefficient )*multiplier )}）",
-                        )
+
             previews.append(
                 GradePreview(
                     grade.grade_id,

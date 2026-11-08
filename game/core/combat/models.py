@@ -13,7 +13,7 @@ import dataclasses
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from game.core.formation import FormationDetection, FormationNodeRules
+from game.core.formation import FormationNodeRules
 
 if TYPE_CHECKING:
     from .engine import BattleEngine

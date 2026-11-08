@@ -448,14 +448,6 @@ def build_animation_view(
                     "type": "formation_turn",
                     "formation": formation_map.get(number, f"formation:{number }"),
                     "rotation": _integer(values.get("累计轮转"), 0),
-                    "detection": {
-                        "label": _display_text(values.get("检测字段")),
-                        "relation": _display_text(values.get("检测关系")),
-                        "value": _require_number(values.get("检测值"), 0.0),
-                        "unit": _require_number(values.get("检测单位"), 0.0),
-                        "multiplier": _require_number(values.get("检测倍率"), 1.0),
-                        "difficulty": _display_text(values.get("检测难度")),
-                    },
                 }
             elif kind == "阵法冲击后":
                 number = _display_text(values.get("阵法编号"))
