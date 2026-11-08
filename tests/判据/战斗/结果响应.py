@@ -4,7 +4,7 @@
 规则来源：真意=应式，带响应ID的监听由链内核统一执行
 判什么：410102/410103 在命中/伤害后添加“眼准/拳势”，并记录响应顺序。
 不判什么：不判完整链顺序、应对和战报。
-覆盖：data/战斗/内容/真意/710001-方向/410102、410103；game/core/combat/engine.py。
+覆盖：data/战斗/内容/真意/600001-咸鱼之道/410102、410103；game/core/combat/engine.py。
 反例：旧监听路径继续执行，或真意状态永不出现。
 """
 
@@ -13,8 +13,8 @@ import asyncio
 from game.core.combat import CombatBuildRef, CombatantSpec, CombatRequest
 
 COVERS = (
-    "data/战斗/内容/真意/710001-方向/410102-眼比手快.json",
-    "data/战斗/内容/真意/710001-方向/410103-越打越顺.json",
+    "data/战斗/内容/真意/600001-咸鱼之道/410102-眼比手快.json",
+    "data/战斗/内容/真意/600001-咸鱼之道/410103-越打越顺.json",
     "game/core/combat/engine.py",
 )
 ALWAYS = False
