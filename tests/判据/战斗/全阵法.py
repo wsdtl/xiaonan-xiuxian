@@ -73,3 +73,7 @@ def test_every_formation_rotates(data_service, services) -> None:
         )
         assert result.formations, formation_id
         assert result.formations[0].rotations >= 1, formation_id
+        impacts = [event for event in result.events if event.kind == "阵法冲击后"]
+        assert impacts, formation_id
+        for event in impacts:
+            assert float(event.values.get("检测倍率") or 0) > 0, formation_id

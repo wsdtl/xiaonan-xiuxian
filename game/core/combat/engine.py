@@ -2017,6 +2017,7 @@ class BattleEngine(AbilityRuntime):
                             ),
                             "冲击数值": take,
                             "是否命中阵法": isinstance(target, RuntimeFormation),
+                            **detection_values,
                         },
                     )
             context.event(
