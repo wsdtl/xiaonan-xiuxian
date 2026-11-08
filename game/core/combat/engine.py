@@ -1803,7 +1803,7 @@ class BattleEngine(AbilityRuntime):
         return bool(members) and any(value.alive for value in members)
 
     def _rotate_formations(self, context: BattleContext) -> None:
-        """到期的阵法各轮转一次：按原子能力数组结算。"""
+        """到期的阵法各轮转一次：先打敌方阵基，承载吸收后溢出到修士。"""
 
         active = [
             value
@@ -1832,18 +1832,59 @@ class BattleEngine(AbilityRuntime):
             )
             formation.next_rotation = context.action_number + interval
             formation.rotations += 1
-            enemies = (
-                context.right_team if formation.side == 0 else context.left_team
-            )
+            enemies = context.right_team if formation.side == 0 else context.left_team
+            enemy_formations = [
+                value
+                for value in active
+                if value.side != formation.side and self._formation_active(context, value)
+            ]
             alive = [
                 value for value in enemies if value.alive and value.counts_for_victory
             ]
+            fighters = self._fighter_target_order(context, formation, alive)
+            targets = [*enemy_formations, *fighters]
+            if not targets:
+                continue
+            impact = float(formation.definition.impact)
+            primary_count = (
+                1 if enemy_formations else min(len(fighters), max(1, formation.definition.nodes))
+            )
+            share = impact / max(1, primary_count)
+            carry = 0.0
             source = context.left if formation.side == 0 else context.right
-            abilities = formation.definition.abilities
-            if abilities:
-                for enemy in self._fighter_target_order(context, formation, alive):
-                    self._run_effects(
-                        context, source, enemy, abilities, 1.0
+            for index, target in enumerate(targets):
+                amount = share + carry if index < primary_count else carry
+                if amount <= 0:
+                    continue
+                if isinstance(target, RuntimeFormation):
+                    take = min(amount, max(0.0, target.remaining_capacity))
+                    target.remaining_capacity = max(0.0, target.remaining_capacity - take)
+                    if target.remaining_capacity <= 0:
+                        target.collapsed = True
+                else:
+                    take = min(amount, max(0.0, target.health), max(0.0, target.soul))
+                    target.health = max(0.0, target.health - take)
+                    target.soul = max(0.0, target.soul - take)
+                carry = amount - take
+                if take > 0:
+                    context.event(
+                        "阵法冲击后",
+                        source,
+                        target if isinstance(target, Fighter) else context.left,
+                        f"{formation.definition.name}冲击",
+                        values={
+                            "阵法编号": formation.definition.instance_id
+                            or formation.definition.formation_id,
+                            "阵法模板": formation.definition.formation_id,
+                            "阵法名称": formation.definition.name,
+                            "冲击目标": (
+                                target.definition.formation_id
+                                if isinstance(target, RuntimeFormation)
+                                else target.id
+                            ),
+                            "冲击数值": take,
+                            "是否命中阵法": isinstance(target, RuntimeFormation),
+                        },
                     )
             context.event(
                 "阵法轮转后",
