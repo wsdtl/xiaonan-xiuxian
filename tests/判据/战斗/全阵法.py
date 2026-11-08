@@ -8,6 +8,7 @@
 反例：某座阵法数据无法装配，或轮转不触发
 """
 import asyncio
+from collections.abc import Mapping
 
 from game.core.combat import CombatantSpec, CombatFormationSpec, CombatRequest
 
@@ -48,6 +49,15 @@ def test_every_formation_rotates(data_service, services) -> None:
     formation_ids = sorted(data_service.entities("阵法"))
     assert len(formation_ids) == 54
     for formation_id in formation_ids:
+        entity = data_service.entity("阵法", formation_id)
+        rotation = entity["轮转"]
+        assert rotation["检测"], formation_id
+        assert rotation["能力"], formation_id
+        assert any(
+            ability.get("能力") == "双资源伤害"
+            and isinstance(ability.get("数值"), Mapping)
+            for ability in rotation["能力"]
+        ), formation_id
         result = asyncio.run(
             services.core.combat.execute(
                 CombatRequest(
