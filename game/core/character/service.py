@@ -571,7 +571,6 @@ class CharacterService:
             listeners=tuple(listeners),
             source=weapon_id,
             source_name=weapon_name,
-            metadata=(("内部载体", "兵势"),),
         )
         return (status,), {}, 0.0, None
 
