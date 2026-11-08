@@ -284,7 +284,7 @@ def _formation_lines(
 def _injury_lines(
     source: SectionInput,
 ) -> tuple[str, ...]:
-    """伤势：来源、影响、叠加与疗伤，接上 `战斗状态` 里的时序规则。"""
+    """伤势：来源、影响、叠加与疗伤，接上 `伤势状态` 里的时序规则。"""
 
     lines = []
     if "来源类别" in source.fields:
@@ -295,7 +295,7 @@ def _injury_lines(
         # 这里只加展示标签，不再手搓第二套状态模板。
         lines.extend(f"效果：{line }" for line in rendered)
     else:
-        state = source.fields.get("战斗状态")
+        state = source.fields.get("伤势状态")
         if isinstance(state, Mapping):
             details = [str(state.get("类别") or "")]
             remaining = state.get("剩余行动")

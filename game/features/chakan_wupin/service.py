@@ -13,7 +13,6 @@ from game.core.data import JsonDataError, JsonDataService
 from game.core.combat import (
     CombatService,
     render_body,
-    render_listeners,
     render_status,
 )
 from game.core.formation import FormationError, FormationService
@@ -670,7 +669,7 @@ def _entity_references(value: object) -> Iterator[str]:
         yield value
 
         #: 正文由能力树现算的领域。构筑四类、丹药、战场环境走 `render_body`；
-        #: 伤势的战斗状态走 `render_listeners`。其余领域没有能力树，正文在命令层成形。
+        #: 伤势的伤势状态只渲染状态正文，不带监听。其余领域没有能力树，正文在命令层成形。
 
 
 _ABILITY_TREE_SECTIONS = frozenset({"功法", "真意", "器律", "丹药", "战场环境", "血脉"})
@@ -687,7 +686,7 @@ def _rendered_lines(detail: ItemDetail) -> tuple[str, ...]:
     if section in _ABILITY_TREE_SECTIONS:
         return tuple(render_body(detail.fields)[0])
     if section == "伤势":
-        state = detail.fields.get("战斗状态")
+        state = detail.fields.get("伤势状态")
         if isinstance(state, Mapping):
             merged = dict(state)
             merged.setdefault(
@@ -696,9 +695,7 @@ def _rendered_lines(detail: ItemDetail) -> tuple[str, ...]:
             stacking = detail.fields.get("叠加")
             if isinstance(stacking, Mapping) and "层数上限" in stacking:
                 merged["层数上限"] = stacking["层数上限"]
-            lines = [render_status(merged)[0]]
-            lines.extend(render_listeners(merged)[0])
-            return tuple(lines)
+            return tuple(render_status(merged)[0])
     return ()
 
 
