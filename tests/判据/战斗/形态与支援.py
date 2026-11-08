@@ -62,6 +62,12 @@ def test_form_definitions_are_bounded() -> None:
             assert isinstance(duration, int) and duration >= 0, (path, duration)
             switch_limit = node.get("每场战斗最多切换", 0)
             assert isinstance(switch_limit, int) and switch_limit >= 0, (path, switch_limit)
+            for skill in node.get("替换技能") or ():
+                assert isinstance(skill, dict), (path, skill)
+                assert str(skill.get("名称") or "").strip(), (path, skill)
+                assert isinstance(skill.get("效果"), list), (path, skill)
+                assert int(skill.get("冷却行动", 0)) >= 0, (path, skill)
+                assert float(skill.get("精神消耗", 0)) >= 0, (path, skill)
 
 
 def test_form_listeners_are_budgeted() -> None:
