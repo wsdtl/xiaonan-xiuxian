@@ -4,7 +4,7 @@
 规则来源：主动技能命中后，真意应式必须被触发
 判什么：400201 命中后，真意 410102 响应并添加“眼准”。
 不判什么：不判伤害数值与技能平衡。
-覆盖：game/core/combat/engine.py、data/战斗/内容/功法/710007-方向/400201、data/战斗/内容/真意/600001-咸鱼之道/410102。
+覆盖：game/core/combat/engine.py、data/战斗/内容/功法/600002-雨落惊弦/400201、data/战斗/内容/真意/600001-咸鱼之道/410102。
 反例：主动技能命中后真意不触发，或状态没有添加。
 """
 import asyncio
@@ -13,7 +13,7 @@ from game.core.combat import CombatBuildRef, CombatantSpec, CombatRequest
 
 COVERS = (
     "game/core/combat/engine.py",
-    "data/战斗/内容/功法/710007-方向/400201",
+    "data/战斗/内容/功法/600002-雨落惊弦/400201",
     "data/战斗/内容/真意/600001-咸鱼之道/410102",
 )
 ALWAYS = False

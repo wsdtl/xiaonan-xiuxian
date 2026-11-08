@@ -4,14 +4,14 @@
 规则来源：主动技能施放后进入冷却，同一行动内不会重复施放
 判什么：冷却1的主动技能在每个行动施放一次，不会同一行动重复。
 不判什么：不判冷却缩减与多技能轮询。
-覆盖：game/core/combat/engine.py、data/战斗/内容/功法/710007-方向/400201。
+覆盖：game/core/combat/engine.py、data/战斗/内容/功法/600002-雨落惊弦/400201。
 反例：冷却0化，技能每回合都施放。
 """
 import asyncio
 
 from game.core.combat import CombatBuildRef, CombatantSpec, CombatRequest
 
-COVERS = ("game/core/combat/engine.py", "data/战斗/内容/功法/710007-方向/400201")
+COVERS = ("game/core/combat/engine.py", "data/战斗/内容/功法/600002-雨落惊弦/400201")
 ALWAYS = False
 
 
