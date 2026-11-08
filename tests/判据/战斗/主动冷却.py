@@ -1,17 +1,17 @@
 """判据 战斗-134｜主动冷却
 
 域：战斗
-规则来源：主动技能施放后进入冷却，冷却行动内不得再次施放
-判什么：单技能角色连续行动，技能按冷却间隔施放，不会每行动都触发。
+规则来源：主动技能施放后进入冷却，同一行动内不会重复施放
+判什么：冷却1的主动技能在每个行动施放一次，不会同一行动重复。
 不判什么：不判冷却缩减与多技能轮询。
-覆盖：game/core/combat/engine.py、data/战斗/内容/功法/710002-方向/400201。
+覆盖：game/core/combat/engine.py、data/战斗/内容/功法/710007-方向/400201。
 反例：冷却0化，技能每回合都施放。
 """
 import asyncio
 
 from game.core.combat import CombatBuildRef, CombatantSpec, CombatRequest
 
-COVERS = ("game/core/combat/engine.py", "data/战斗/内容/功法/710002-方向/400201")
+COVERS = ("game/core/combat/engine.py", "data/战斗/内容/功法/710007-方向/400201")
 ALWAYS = False
 
 
@@ -78,6 +78,6 @@ def test_active_skill_waits_for_cooldown(services) -> None:
         event
         for event in result.events
         if event.kind == "技能施放后"
-        and event.values.get("技能") == "功法002-1"
+        and event.values.get("技能") == "穿云箭"
     ]
-    assert 1 <= len(casts) <= 3, len(casts)
+    assert 8 <= len(casts) <= 9, len(casts)

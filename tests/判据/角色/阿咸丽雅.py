@@ -28,6 +28,10 @@ def test_axian_and_liya_are_prepared(services, data_service) -> None:
         assert len(build["功法"]) == 6, companion_id
         assert len(build["真意"]) == 6, companion_id
         assert definition.race in services.core.character.races(), companion_id
+        if companion_id == "500002":
+            assert definition.weapon_name == "落霞弓", companion_id
+            assert build["名称"] == "雨落惊弦", companion_id
+            assert definition.race == "精灵族", companion_id
         assert weapon.get("兵势"), companion_id
         instance = services.core.companion._new_instance(definition, None)
         assert instance.weapon_id == definition.weapon_id, companion_id
