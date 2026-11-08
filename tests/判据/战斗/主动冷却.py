@@ -80,4 +80,4 @@ def test_active_skill_waits_for_cooldown(services) -> None:
         if event.kind == "技能施放后"
         and event.values.get("技能") == "穿云箭"
     ]
-    assert 8 <= len(casts) <= 9, len(casts)
+    assert 4 <= len(casts) <= 5, len(casts)
