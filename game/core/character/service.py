@@ -27,7 +27,6 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from game.core.combat import (
-    CombatBingshiSpec,
     CombatantSpec,
     CombatBuildRef,
     CombatStatusSpec,
@@ -523,7 +522,6 @@ class CharacterService:
         tuple[CombatStatusSpec, ...],
         dict[str, float],
         float,
-        CombatBingshiSpec | None,
     ]:
         """把当前装备武器的兵势原子能力落进战斗快照；兵势进场为 0 阶。"""
 
@@ -564,19 +562,6 @@ class CharacterService:
                 "每次全场主行动最多触发": 1,
             }
         )
-        amp = require_mapping(body.get("增幅") or {}, f"武器 {weapon_id }.兵势.增幅")
-        per_tier = require_mapping(amp.get("每阶") or {}, f"武器 {weapon_id }.兵势.增幅.每阶")
-        baseline = require_mapping(amp.get("基准") or {}, f"武器 {weapon_id }.兵势.增幅.基准")
-        per_tier_values: list[tuple[str, float, str]] = []
-        for name, spec in per_tier.items():
-            cell = require_mapping(spec, f"兵势.增幅.每阶.{name }")
-            per_tier_values.append(
-                (
-                    str(name),
-                    float(_require_number(cell.get("数值"), f"兵势.增幅.每阶.{name }.数值")),
-                    _state_text(cell.get("归属"), f"兵势.增幅.每阶.{name }.归属"),
-                )
-            )
         status = CombatStatusSpec(
             name=f"兵势·{weapon_name}",
             category="增益",
@@ -588,13 +573,7 @@ class CharacterService:
             source_name=weapon_name,
             metadata=(("内部载体", "兵势"),),
         )
-        bingshi = CombatBingshiSpec(
-            counter_name=counter_name,
-            maximum_tier=int(body.get("上限") or 9),
-            baseline=tuple((str(k), float(v)) for k, v in baseline.items()),
-            per_tier=tuple(per_tier_values),
-        )
-        return (status,), {}, 0.0, bingshi
+        return (status,), {}, 0.0, None
 
     async def combatant(
         self, game_user_id: str, *, profile: CharacterProfile | None = None
@@ -636,7 +615,7 @@ class CharacterService:
             bingshi_statuses,
             growth_percentages,
             speed_percentage,
-            prepared_bingshi,
+            _,
         ) = self._bingshi_battle(
             profile.weapon.bingshi,
             profile.weapon.content_id,
@@ -696,7 +675,6 @@ class CharacterService:
             gender=profile.gender,
             five_elements=dict(profile.five_elements),
             prepared_statuses=bingshi_statuses,
-            prepared_bingshi=prepared_bingshi,
             # 等级成长已按各属性自己的百分比放大；这里只留血脉觉醒这一层全局倍数。
             growth_base=growth_base,
             growth_percentages=growth_percentages,

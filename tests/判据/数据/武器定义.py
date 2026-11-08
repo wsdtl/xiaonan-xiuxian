@@ -39,7 +39,6 @@ def test_weapon_definitions(data_service) -> None:
         body = value["兵势"]
         assert str(body.get("计量") or "") == "兵势档", content_id
         assert int(body.get("上限") or 0) == 9, content_id
-        assert isinstance(body.get("增幅"), Mapping), content_id
         abilities = body.get("能力")
         assert isinstance(abilities, Sequence) and not isinstance(
             abilities, (str, bytes)

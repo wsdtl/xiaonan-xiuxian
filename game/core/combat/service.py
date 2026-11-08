@@ -18,7 +18,6 @@ from .contracts import (
     BUILD_SECTIONS,
     CombatantSpec,
     CombatFieldSpec,
-    CombatBingshiSpec,
     CombatFormationSpec,
     CombatInjurySpec,
     CombatRequest,
@@ -337,11 +336,6 @@ class CombatService:
         prepared_injuries = tuple(
             self._prepared_injury(injury) for injury in value.prepared_injuries
         )
-        prepared_bingshi = (
-            self._prepared_bingshi(value.prepared_bingshi)
-            if value.prepared_bingshi is not None
-            else None
-        )
         return RuntimeCombatantSnapshot(
             content_id=value.content_id,
             id=value.id,
@@ -359,7 +353,6 @@ class CombatService:
             shield=value.shield,
             statuses=(*copy.deepcopy(value.statuses), *prepared_statuses),
             injuries=prepared_injuries,
-            bingshi=prepared_bingshi,
             cooldowns=copy.deepcopy(dict(value.cooldowns)),
             inventory=copy.deepcopy(dict(value.inventory)),
             inventory_owner_id=value.inventory_owner_id,
@@ -471,16 +464,6 @@ class CombatService:
                 grouped.update(current)
             if grouped != known:
                 raise ValueError(f"{side }编组必须覆盖全部参战者")
-
-    @staticmethod
-    def _prepared_bingshi(value: CombatBingshiSpec) -> dict[str, Any]:
-        return {
-            "计量": value.counter_name,
-            "阶": 0,
-            "上限": value.maximum_tier,
-            "基准": dict(value.baseline),
-            "每阶": [list(item) for item in value.per_tier],
-        }
 
     @staticmethod
     def _prepared_injury(value: CombatInjurySpec) -> dict[str, Any]:

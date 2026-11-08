@@ -21,10 +21,6 @@ def test_weapon_bingshi(data_service) -> None:
         assert isinstance(body, Mapping), content_id
         assert str(body.get("计量") or "") == "兵势档", content_id
         assert int(body.get("上限") or 0) == 9, content_id
-        amp = body.get("增幅")
-        assert isinstance(amp, Mapping), content_id
-        assert isinstance(amp.get("基准"), Mapping), content_id
-        assert isinstance(amp.get("每阶"), Mapping), content_id
         abilities = body.get("能力")
         assert isinstance(abilities, Sequence) and not isinstance(
             abilities, (str, bytes)
@@ -47,6 +43,5 @@ def test_designed_weapon_growth_is_not_copied(data_service) -> None:
     signatures = set()
     for weapon_id in designed:
         weapon = data_service.entity("武器", weapon_id)
-        growth = weapon["兵势"]["增幅"]["每阶"]
-        signatures.add(repr(sorted(growth.items())))
+        signatures.add(repr(weapon["兵势"]["能力"]))
     assert len(signatures) == len(designed)

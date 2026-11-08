@@ -12,7 +12,6 @@ import asyncio
 
 from game.core.character.contracts import CharacterCreateCommand
 from game.core.combat import CombatantSpec, CombatRequest
-from game.core.combat.models import RuntimeCombatantSnapshot
 from game.core.database import TransactionCommand
 
 COVERS = ("game/core/character/", "data/物品/内容/武器/")
@@ -90,38 +89,3 @@ def test_bingshi_enters_snapshot(services) -> None:
     swapped_spec = asyncio.run(services.core.character.combatant(game_user_id))
     assert any("落霞弓" in status.name for status in swapped_spec.prepared_statuses)
     assert "兵势档·落霞弓" in repr(swapped_spec.prepared_statuses)
-
-
-def test_bingshi_tier_changes_derived_value(services) -> None:
-    snapshot = RuntimeCombatantSnapshot(
-        id="bingshi-tier",
-        name="兵势阶测试",
-        attributes={
-            "气血上限": 1000,
-            "神魂上限": 1000,
-            "精神上限": 1000,
-            "攻击": 100,
-            "防御": 100,
-            "暴击率": 0,
-        },
-        health=1000,
-        spirit=1000,
-        soul=1000,
-        bingshi={
-            "计量": "兵势档·测试",
-            "阶": 0,
-            "上限": 9,
-            "基准": {},
-            "每阶": [
-                ["攻击", 4, "参战者属性"],
-                ["暴击率", 2, "状态修正"],
-            ],
-        },
-    )
-    engine = services.core.combat._require_engine()
-    fighter = engine._build_fighter(snapshot)
-    assert fighter.bingshi is not None
-    before = fighter.value("攻击")
-    fighter.bingshi.tier = 5
-    assert fighter.value("攻击") == before * 1.2
-    assert fighter.value("暴击率") == 10
