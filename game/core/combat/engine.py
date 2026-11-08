@@ -1802,6 +1802,108 @@ class BattleEngine(AbilityRuntime):
         ]
         return bool(members) and any(value.alive for value in members)
 
+    def _formation_detection_multiplier(
+        self,
+        context: BattleContext,
+        formation: RuntimeFormation,
+        detection: Mapping[str, Any],
+    ) -> tuple[float, dict[str, Any]]:
+        """按阵法冲击节点的检测参数计算本轮倍率。"""
+
+        if not detection:
+            return 1.0, {}
+        side = formation.side
+        if formation.definition.owner_group:
+            owners = [
+                value
+                for value in context.fighters
+                if value.combat_group_id == formation.definition.owner_group
+                and value.group_role == "主战者"
+            ]
+            own_team = tuple(owners) or (
+                context.left_team if side == 0 else context.right_team
+            )
+            source = next(
+                (value for value in own_team if value.alive),
+                own_team[0] if own_team else context.left,
+            )
+        else:
+            own_team = context.left_team if side == 0 else context.right_team
+            source = context.left if side == 0 else context.right
+        enemy_team = context.right_team if side == 0 else context.left_team
+        own_alive = [value for value in own_team if value.alive]
+        enemy_alive = [value for value in enemy_team if value.alive]
+        field = str(detection.get("字段") or "")
+        health_max = max(1.0, float(source.value("血气上限", source.health)))
+        spirit_max = max(1.0, float(source.value("精神上限", source.spirit)))
+        if field == "已损失血气":
+            value = max(0.0, (health_max - source.health) / health_max * 100)
+        elif field == "已损失精神":
+            value = max(0.0, (spirit_max - source.spirit) / spirit_max * 100)
+        elif field == "护盾比例":
+            shield_max = max(1.0, float(source.shield_max))
+            value = max(0.0, source.shield / shield_max * 100)
+        elif field == "行动条进度":
+            value = max(0.0, context.action_progress.get(source.id, 0.0) * 100)
+        elif field in ("负面状态层数", "正面状态层数"):
+            category = "负面" if field == "负面状态层数" else "正面"
+            value = sum(
+                max(1, int(status.stacks))
+                for status in source.statuses
+                if status.category == category
+            )
+        elif field == "冷却中技能":
+            value = sum(1 for turns in source.cooldowns.values() if turns > 0)
+        elif field == "敌我存活人数差":
+            value = max(0, len(enemy_alive) - len(own_alive))
+        elif field == "阵核剩余承载比例":
+            capacity = max(1.0, formation.definition.capacity)
+            value = max(0.0, formation.remaining_capacity / capacity * 100)
+        elif field == "本场击杀数":
+            sides = {fighter.id: fighter.side for fighter in context.fighters}
+            value = sum(
+                1
+                for event in context.events
+                if event.kind == "死亡后"
+                and sides.get(event.source_id) == side
+                and sides.get(event.target_combatant_id) not in (None, side)
+            )
+        elif field == "本场死亡数":
+            value = sum(1 for value in own_team if not value.alive)
+        elif field == "当前回合数":
+            value = max(1, context.action_number)
+        elif field == "当前形态":
+            value = 1 if source.form != "本相" else 0
+        elif field == "双方等级差":
+            enemy_level = max((value.level for value in enemy_team), default=source.level)
+            value = max(0, source.level - enemy_level)
+        elif field == "本场触发次数":
+            value = sum(context.battle_trigger_counts.values())
+        elif field == "目标已损失血气":
+            ratios = []
+            for target in enemy_team:
+                target_max = max(1.0, float(target.value("血气上限", target.health)))
+                ratios.append(max(0.0, (target_max - target.health) / target_max * 100))
+            value = max(ratios, default=0.0)
+        else:
+            return 1.0, {}
+        match = re.search(str(detection.get("关系") or ""), "")
+        step_match = re.search(
+            r"每(?:损失|有|多|过|触发|剩)?\s*(\d+(?:\.\d+)?)",
+            str(detection.get("关系") or ""),
+        )
+        step = float(step_match.group(1)) if step_match else 1.0
+        units = max(0.0, float(value)) / max(1.0, step)
+        multiplier = 1.0 + float(detection.get("系数") or 0) * units
+        return multiplier, {
+            "检测字段": field,
+            "检测关系": str(detection.get("关系") or ""),
+            "检测值": round(float(value), 3),
+            "检测单位": round(units, 3),
+            "检测倍率": round(multiplier, 4),
+            "检测难度": str(detection.get("难度") or ""),
+        }
+
     def _rotate_formations(self, context: BattleContext) -> None:
         """到期的阵法各轮转一次：先打敌方阵基，承载吸收后溢出到修士。"""
 
@@ -1845,7 +1947,26 @@ class BattleEngine(AbilityRuntime):
             targets = [*enemy_formations, *fighters]
             if not targets:
                 continue
-            impact = float(formation.definition.impact)
+            impact_node = next(
+                (
+                    node
+                    for node in formation.definition.abilities
+                    if str(node.get("能力") or "") == "阵法冲击"
+                ),
+                None,
+            )
+            if impact_node is not None:
+                layers = min(
+                    formation.rotations,
+                    max(1, int(impact_node.get("最高层") or 1)),
+                )
+                growth = 1.0 + float(impact_node.get("每层增幅") or 0) * layers / 100.0
+                detection, _ = self._formation_detection_multiplier(
+                    context, formation, impact_node.get("检测") or {}
+                )
+                impact = float(impact_node.get("基础") or 0) * growth * detection
+            else:
+                impact = float(formation.definition.impact)
             primary_count = (
                 1 if enemy_formations else min(len(fighters), max(1, formation.definition.nodes))
             )
