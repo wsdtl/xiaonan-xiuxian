@@ -543,11 +543,13 @@ class CompanionService:
         affinity_value = float(affinity.get(definition.weapon_id, 1.0))
         attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
         soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
+        weapon_growth = max(0, int(instance.weapon_level) - 1) * 0.30
         for name, value in require_mapping(
             weapon.get("六项非基础"), "道侣武器.六项非基础"
         ).items():
             attributes[str(name)] = (
-                float(attributes.get(str(name), 0.0)) + float(value) * affinity_value
+                float(attributes.get(str(name), 0.0))
+                + (float(value) + weapon_growth) * affinity_value
             )
         soul_maximum = float(attributes["神魂上限"])
         if soul_maximum <= 0:
