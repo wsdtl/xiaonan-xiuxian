@@ -762,6 +762,8 @@ class Fighter(RuntimeExtensions):
     growth_applied: dict[str, float] = dataclasses.field(default_factory=dict)
     derivation_base: dict[str, float] = dataclasses.field(default_factory=dict)
     derivation_rules: tuple[DerivationRule, ...] = ()
+    #: 百分比派生：先作用于基础/非基础值，再进入攻击/神识派生。
+    derived_percentages: dict[str, float] = dataclasses.field(default_factory=dict)
     fixed_damage_rules: tuple[FixedDamageRule, ...] = ()
     bloodline_fixed: Mapping[str, float] = dataclasses.field(default_factory=dict)
     bloodline_percentages: Mapping[str, float] = dataclasses.field(default_factory=dict)
@@ -788,6 +790,9 @@ class Fighter(RuntimeExtensions):
             if modifier:
                 stacks = injury.stacks
                 result += modifier * (stacks if stacks > 1 else 1)
+        percentage = self.derived_percentages.get(str(key), 0.0)
+        if percentage:
+            result *= 1.0 + float(percentage) / 100.0
         if self.limits is not None:
             limit = self.limits.limit(key)
             if limit is not None:

@@ -2527,6 +2527,27 @@ class AbilityRuntime(ChainRuntime):
             return left <= right
         return False
 
+    def _ability_derived_percentage(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **kwargs,
+    ) -> bool:
+        key = str(effect.get("属性") or "")
+        if not key:
+            return False
+        amount = float(effect.get("百分比") or 0) * multiplier
+        destinations = self._select_targets(context, source, target, effect.get("目标"))
+        for destination in destinations:
+            destination.derived_percentages[key] = (
+                destination.derived_percentages.get(key, 0.0) + amount
+            )
+            self._sync_derived_attack(destination)
+        return bool(destinations)
+
     def _ability_double_damage(
         self,
         context: BattleContext,

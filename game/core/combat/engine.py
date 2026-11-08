@@ -167,6 +167,7 @@ class BattleEngine(AbilityRuntime):
             "监听事件": self._ability_listener,
             "造成伤害": self._ability_damage,
             "双资源伤害": self._ability_double_damage,
+            "百分比派生": self._ability_derived_percentage,
             "恢复资源": self._ability_recover_resource,
             "消耗资源": self._ability_consume_resource,
             "支付代价": self._ability_pay_cost,

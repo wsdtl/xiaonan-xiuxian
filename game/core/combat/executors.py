@@ -39,6 +39,7 @@ EXECUTOR_CATEGORIES = MappingProxyType(
         "标签条件": frozenset({"条件"}),
         "造成伤害": frozenset({"效果"}),
         "双资源伤害": frozenset({"效果"}),
+        "百分比派生": frozenset({"效果"}),
         "恢复资源": frozenset({"效果"}),
         "消耗资源": frozenset({"效果"}),
         "支付代价": frozenset({"效果"}),
