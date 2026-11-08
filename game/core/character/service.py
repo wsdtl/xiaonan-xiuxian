@@ -506,7 +506,7 @@ class CharacterService:
                 )
                 for key, item in value.items()
             }
-        if isinstance(value, list):
+        if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
             return [
                 CharacterService._bind_bingshi_counter(item, base, target)
                 for item in value
@@ -525,41 +525,21 @@ class CharacterService:
         float,
         CombatBingshiSpec | None,
     ]:
-        """把当前装备武器的兵势落进战斗快照；兵势进场为 0 阶。"""
+        """把当前装备武器的兵势原子能力落进战斗快照；兵势进场为 0 阶。"""
 
         if not body:
             return (), {}, 0.0, None
-        carrier = require_mapping(body.get("载体"), f"武器 {weapon_id }.兵势.载体")
-        amp = require_mapping(carrier.get("增幅"), f"武器 {weapon_id }.兵势.增幅")
-        per_tier = require_mapping(amp.get("每阶"), f"武器 {weapon_id }.兵势.增幅.每阶")
-        baseline = require_mapping(amp.get("基准"), f"武器 {weapon_id }.兵势.增幅.基准")
-        per_tier_values: list[tuple[str, float, str]] = []
-        for name, spec in per_tier.items():
-            key = str(name)
-            cell = require_mapping(spec, f"兵势.增幅.每阶.{key }")
-            step = float(
-                _require_number(cell.get("数值"), f"兵势.增幅.每阶.{key }.数值")
-            )
-            owner = _state_text(cell.get("归属"), f"兵势.增幅.每阶.{key }.归属")
-            per_tier_values.append((key, step, owner))
-        raw_listeners = body.get("质变监听") or {}
-        listeners = (
-            [
-                dict(value)
-                for value in raw_listeners.values()
-                if isinstance(value, Mapping)
-            ]
-            if isinstance(raw_listeners, Mapping)
-            else []
-        )
-        counter = require_mapping(body.get("战斗档"), f"武器 {weapon_id }.兵势.战斗档")
-        counter_base = _state_text(
-            counter.get("计量"), f"武器 {weapon_id }.兵势.战斗档.计量"
-        )
+        counter_base = str(body.get("计量") or "兵势档")
         counter_name = f"{counter_base}·{weapon_name}"
+        raw_abilities = body.get("能力") or ()
+        if not isinstance(raw_abilities, Sequence) or isinstance(
+            raw_abilities, (str, bytes)
+        ):
+            raise JsonDataError(f"武器 {weapon_id}.兵势.能力 必须是数组")
         listeners = [
-            self._bind_bingshi_counter(value, counter_base, counter_name)
-            for value in listeners
+            self._bind_bingshi_counter(dict(value), counter_base, counter_name)
+            for value in raw_abilities
+            if isinstance(value, Mapping)
         ]
         listeners.append(
             {
@@ -577,92 +557,28 @@ class CharacterService:
                         "数值": 0,
                         "初始值": 0,
                         "最低值": 0,
-                        "最高值": 9,
+                        "最高值": int(body.get("上限") or 9),
                         "目标": {"能力": "选择目标", "范围": "自身"},
                     }
                 ],
                 "每次全场主行动最多触发": 1,
             }
         )
-        rises = counter.get("涨")
-        if isinstance(rises, Mapping):
-            rises = (rises,)
-        for index, rise in enumerate(rises or ()):
-            if not isinstance(rise, Mapping):
-                continue
-            listeners.append(
-                {
-                    "能力": "监听事件",
-                    "响应ID": 50001 + index,
-                    "响应方式": "事件窗口",
-                    "事件": _state_text(
-                        rise.get("事件"),
-                        f"武器 {weapon_id }.兵势.战斗档.涨.{index }.事件",
-                    ),
-                    "观察角色": _state_text(
-                        rise.get("观察"),
-                        f"武器 {weapon_id }.兵势.战斗档.涨.{index }.观察",
-                    ),
-                    "阵营关系": "自身",
-                    "效果": [
-                        {
-                            "能力": "修改构筑计量",
-                            "计量": counter_name,
-                            "方式": "增加",
-                            "数值": 1,
-                            "目标": {"能力": "选择目标", "范围": "自身"},
-                        }
-                    ],
-                    "每次全场主行动最多触发": 1,
-                }
-            )
-        precept = body.get("戒律")
-        if isinstance(precept, Mapping):
-            precept_tier = int(precept.get("阶", 0) or 0)
-            precept_limits = [str(value) for value in precept.get("行动限制") or ()]
-            if precept_tier and precept_limits:
-                listeners.append(
-                    {
-                        "能力": "监听事件",
-                        "响应ID": 50002,
-                        "响应方式": "事件窗口",
-                        "事件": "行动开始",
-                        "观察角色": "行动者",
-                        "阵营关系": "自身",
-                        "条件": [
-                            {
-                                "能力": "数值条件",
-                                "左值": {
-                                    "能力": "读取数值",
-                                    "目标": {"能力": "选择目标", "范围": "自身"},
-                                    "来源": "构筑计量",
-                                    "计量": counter_name,
-                                },
-                                "右值": precept_tier,
-                                "比较": "大于等于",
-                            }
-                        ],
-                        "效果": [
-                            {
-                                "能力": "添加状态",
-                                "状态": {
-                                    "名称": f"兵势戒律·{weapon_name }",
-                                    "类别": "负面",
-                                    "剩余行动": 1,
-                                    "持续单位": "状态承受者行动",
-                                    "行动限制": precept_limits,
-                                    "层数": 1,
-                                    "层数上限": 1,
-                                    "重复方式": "刷新持续",
-                                },
-                                "目标": {"能力": "选择目标", "范围": "自身"},
-                            }
-                        ],
-                        "每次全场主行动最多触发": 1,
-                    }
+        amp = require_mapping(body.get("增幅") or {}, f"武器 {weapon_id }.兵势.增幅")
+        per_tier = require_mapping(amp.get("每阶") or {}, f"武器 {weapon_id }.兵势.增幅.每阶")
+        baseline = require_mapping(amp.get("基准") or {}, f"武器 {weapon_id }.兵势.增幅.基准")
+        per_tier_values: list[tuple[str, float, str]] = []
+        for name, spec in per_tier.items():
+            cell = require_mapping(spec, f"兵势.增幅.每阶.{name }")
+            per_tier_values.append(
+                (
+                    str(name),
+                    float(_require_number(cell.get("数值"), f"兵势.增幅.每阶.{name }.数值")),
+                    _state_text(cell.get("归属"), f"兵势.增幅.每阶.{name }.归属"),
                 )
+            )
         status = CombatStatusSpec(
-            name=f"兵势·{weapon_name }",
+            name=f"兵势·{weapon_name}",
             category="增益",
             remaining_actions=999,
             duration_unit="状态承受者行动",
@@ -674,10 +590,8 @@ class CharacterService:
         )
         bingshi = CombatBingshiSpec(
             counter_name=counter_name,
-            maximum_tier=9,
-            baseline=tuple(
-                (str(key), float(value)) for key, value in baseline.items()
-            ),
+            maximum_tier=int(body.get("上限") or 9),
+            baseline=tuple((str(k), float(v)) for k, v in baseline.items()),
             per_tier=tuple(per_tier_values),
         )
         return (status,), {}, 0.0, bingshi

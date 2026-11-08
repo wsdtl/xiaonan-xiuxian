@@ -2,7 +2,7 @@
 
 域：数据
 规则来源：55 武器定义与赤手空拳基线
-判什么：每把武器有攻魂系数、六项非基础、兵势九阶；赤手空拳是 5:5。
+判什么：每把武器有攻魂系数、六项非基础、兵势计量与原子能力数组；赤手空拳是 5:5。
 不判什么：不判具体平衡值。
 覆盖：见 COVERS。
 反例：武器缺攻魂系数或兵势。
@@ -10,7 +10,7 @@
 COVERS = ("data/物品/内容/武器/", "game/core/item_catalog/")
 ALWAYS = False
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -36,7 +36,14 @@ def test_weapon_definitions(data_service) -> None:
         stats = set(value.get("六项非基础") or {})
         assert len(stats) == 6, (content_id, stats)
         assert isinstance(value.get("兵势"), Mapping), content_id
-        assert tuple(value["兵势"].get("九阶") or ()) == tuple(range(1, 10)), content_id
+        body = value["兵势"]
+        assert str(body.get("计量") or "") == "兵势档", content_id
+        assert int(body.get("上限") or 0) == 9, content_id
+        assert isinstance(body.get("增幅"), Mapping), content_id
+        abilities = body.get("能力")
+        assert isinstance(abilities, Sequence) and not isinstance(
+            abilities, (str, bytes)
+        ), content_id
         assert "占位" not in str(value.get("说明") or ""), content_id
         assert "方向" not in str(value.get("说明") or ""), content_id
         assert (ROOT / value["图片"]).is_file(), content_id
