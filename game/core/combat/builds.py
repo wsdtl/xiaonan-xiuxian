@@ -209,8 +209,8 @@ def _validate_ability_scope(
     """功法分轮询/应对；真意只许观察自身。"""
     if section == "真意":
         for node in _walk_nodes(abilities):
-            if node.get("能力") == "监听事件" and node.get("阵营关系") != "自身":
-                raise BuildContractError(f"{path }.真意只能观察自身")
+            if node.get("能力") == "监听事件" and node.get("阵营关系") not in {"自身", "任意己方"}:
+                raise BuildContractError(f"{path }.真意只能观察自身或己方")
         return
     if section != "功法":
         return
@@ -233,8 +233,8 @@ def _validate_ability_scope(
     for node in _walk_nodes(passive):
         if node.get("能力") != "监听事件":
             continue
-        if node.get("阵营关系") != "任意敌方":
-            raise BuildContractError(f"{path }.应对只能观察敌方行动")
+        if node.get("阵营关系") not in {"任意敌方", "任意己方"}:
+            raise BuildContractError(f"{path }.应对只能观察敌方或己方行动")
         triggered = [
             item for item in _walk_nodes(node) if item.get("能力") == "触发技能"
         ]
