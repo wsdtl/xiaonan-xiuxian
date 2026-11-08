@@ -213,6 +213,7 @@ class BattleEngine(AbilityRuntime):
             "组合条件": self._condition_combined,
             "标签条件": self._condition_tags,
             "战斗事实条件": self._condition_battle_fact,
+            "事件事实条件": self._condition_event_fact,
         }
         self._value_handlers = {
             "读取数值": self._value_read,

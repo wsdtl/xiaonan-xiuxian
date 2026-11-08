@@ -2461,6 +2461,23 @@ class AbilityRuntime(ChainRuntime):
         expected = float(condition.get("数值") or 0)
         return self._compare(actual, expected, relation)
 
+    def _condition_event_fact(
+        self,
+        context: BattleContext | None,
+        source: Fighter | None,
+        target: Fighter | None,
+        condition: Mapping[str, Any],
+        _amount: float,
+        event_values: Mapping[str, Any],
+        _tags: Iterable[str],
+    ) -> bool:
+        actual = event_values.get(str(condition.get("事实") or ""))
+        expected = condition.get("值")
+        if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
+            return self._compare(float(actual), float(expected), str(condition.get("比较") or "等于"))
+        same = str(actual) == str(expected)
+        return same if str(condition.get("比较") or "等于") == "等于" else not same
+
     def _condition_combined(
         self,
         context: BattleContext | None,

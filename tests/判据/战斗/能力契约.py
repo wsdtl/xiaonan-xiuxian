@@ -217,5 +217,5 @@ def test_all_item_listeners_have_response_id() -> None:
                         walk(child, war_pill, law)
 
             walk(root)
-    assert len(ids) == 96
+    assert len(ids) == 103
     assert all(1 <= value <= 99999 for value in ids)
