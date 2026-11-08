@@ -4395,6 +4395,11 @@ class AbilityRuntime(ChainRuntime):
             }
             for key, value in fighter.form_modifiers.items():
                 fighter.attributes[key] = fighter.attributes.get(key, 0.0) + value
+            for key, percentage in dict(definition.get("百分比变化") or {}).items():
+                base = fighter.attributes.get(key, 0.0)
+                delta = base * float(percentage) / 100.0
+                fighter.form_modifiers[key] = fighter.form_modifiers.get(key, 0.0) + delta
+                fighter.attributes[key] = base + delta
             self._sync_derived_attack(fighter)
                 # 形态的**时限**：能力上写了 `持续行动` 就用它，否则看定义里的同名键；
                 # 0 表示不自动回（老数据行为不变）。
