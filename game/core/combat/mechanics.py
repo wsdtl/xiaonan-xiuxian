@@ -3639,6 +3639,9 @@ class AbilityRuntime(ChainRuntime):
             )
             after = self._clamp(after, minimum, maximum)
             context.ability_counters[key] = after
+            if fighter.bingshi is not None and name == fighter.bingshi.counter_name:
+                fighter.bingshi.tier = max(0, min(fighter.bingshi.max_tier, int(after)))
+                self._sync_derived_attack(fighter)
             changed = changed or before != after
         return changed
 

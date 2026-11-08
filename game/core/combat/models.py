@@ -689,6 +689,26 @@ class RuntimeExtensions:
 
 
 @dataclass(slots=True)
+class RuntimeBingshi:
+    """武器兵势的本场运行态；层数由构筑计量驱动。"""
+
+    counter_name: str
+    tier: int = 0
+    max_tier: int = 9
+    baseline: dict[str, float] = dataclasses.field(default_factory=dict)
+    per_tier: dict[str, tuple[float, str]] = dataclasses.field(default_factory=dict)
+
+    def modifier(self, key: str, base: float) -> float:
+        cell = self.per_tier.get(key)
+        if cell is None:
+            return self.baseline.get(key, 0.0)
+        step, owner = cell
+        if owner == "参战者属性":
+            return base * step * self.tier / 100.0
+        return self.baseline.get(key, 0.0) + step * self.tier
+
+
+@dataclass(slots=True)
 class RuntimeInjury:
     """战斗内的长期伤势快照；与普通状态分层。"""
 
@@ -717,6 +737,7 @@ class Fighter(RuntimeExtensions):
     shield: float = 0.0
     statuses: list[StatusState] = dataclasses.field(default_factory=list)
     injuries: list[RuntimeInjury] = dataclasses.field(default_factory=list)
+    bingshi: RuntimeBingshi | None = None
     skills: list[Skill] = dataclasses.field(default_factory=list)
     passives: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     cooldowns: dict[str, int] = dataclasses.field(default_factory=dict)
@@ -787,6 +808,8 @@ class Fighter(RuntimeExtensions):
             if modifier:
                 stacks = injury.stacks
                 result += modifier * (stacks if stacks > 1 else 1)
+        if self.bingshi is not None:
+            result += self.bingshi.modifier(key, self.attributes.get(key, 0.0))
         if self.limits is not None:
             limit = self.limits.limit(key)
             if limit is not None:
@@ -943,6 +966,7 @@ class RuntimeCombatantSnapshot:
     shield: float = 0.0
     statuses: tuple[Mapping[str, Any], ...] = ()
     injuries: tuple[Mapping[str, Any], ...] = ()
+    bingshi: Mapping[str, Any] | None = None
     cooldowns: Mapping[str, int] = dataclasses.field(default_factory=dict)
     inventory: Mapping[str, int] = dataclasses.field(default_factory=dict)
     inventory_owner_id: str = ""

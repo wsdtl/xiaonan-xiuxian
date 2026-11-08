@@ -27,6 +27,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from game.core.combat import (
+    CombatBingshiSpec,
     CombatantSpec,
     CombatBuildRef,
     CombatStatusSpec,
@@ -518,19 +519,21 @@ class CharacterService:
         weapon_id: str,
         weapon_name: str,
         attributes: dict[str, object],
-    ) -> tuple[tuple[CombatStatusSpec, ...], dict[str, float], float]:
-        """把当前装备武器的兵势落进战斗快照；兵势进场为 0 阶。
-
-        占位实现：当前只接基准值与 7/8/9 质变监听，逐阶增幅与戒律待后续内容补齐。
-        """
+    ) -> tuple[
+        tuple[CombatStatusSpec, ...],
+        dict[str, float],
+        float,
+        CombatBingshiSpec | None,
+    ]:
+        """把当前装备武器的兵势落进战斗快照；兵势进场为 0 阶。"""
 
         if not body:
-            return (), {}, 0.0
+            return (), {}, 0.0, None
         carrier = require_mapping(body.get("载体"), f"武器 {weapon_id }.兵势.载体")
         amp = require_mapping(carrier.get("增幅"), f"武器 {weapon_id }.兵势.增幅")
         per_tier = require_mapping(amp.get("每阶"), f"武器 {weapon_id }.兵势.增幅.每阶")
         baseline = require_mapping(amp.get("基准"), f"武器 {weapon_id }.兵势.增幅.基准")
-        modifiers: list[tuple[str, float]] = []
+        per_tier_values: list[tuple[str, float, str]] = []
         for name, spec in per_tier.items():
             key = str(name)
             cell = require_mapping(spec, f"兵势.增幅.每阶.{key }")
@@ -538,11 +541,7 @@ class CharacterService:
                 _require_number(cell.get("数值"), f"兵势.增幅.每阶.{key }.数值")
             )
             owner = _state_text(cell.get("归属"), f"兵势.增幅.每阶.{key }.归属")
-            if owner == "状态修正":
-                modifiers.append((key, float(baseline.get(key, 0)) + step * 0))
-                continue
-            base = _require_number(attributes.get(key, 0), f"兵势.{key }")
-            attributes[key] = base + step * 0
+            per_tier_values.append((key, step, owner))
         raw_listeners = body.get("质变监听") or {}
         listeners = (
             [
@@ -661,13 +660,21 @@ class CharacterService:
             category="增益",
             remaining_actions=999,
             duration_unit="状态承受者行动",
-            modifiers=tuple(modifiers),
+            modifiers=(),
             listeners=tuple(listeners),
             source=weapon_id,
             source_name=weapon_name,
-            metadata=(("占位", "是"),),
+            metadata=(("内部载体", "兵势"),),
         )
-        return (status,), {}, 0.0
+        bingshi = CombatBingshiSpec(
+            counter_name=counter_name,
+            maximum_tier=9,
+            baseline=tuple(
+                (str(key), float(value)) for key, value in baseline.items()
+            ),
+            per_tier=tuple(per_tier_values),
+        )
+        return (status,), {}, 0.0, bingshi
 
     async def combatant(
         self, game_user_id: str, *, profile: CharacterProfile | None = None
@@ -703,7 +710,12 @@ class CharacterService:
             attributes[str(name)] = (
                 float(attributes.get(str(name), 0.0)) + float(value) * affinity_value
             )
-        bingshi_statuses, growth_percentages, speed_percentage = self._bingshi_battle(
+        (
+            bingshi_statuses,
+            growth_percentages,
+            speed_percentage,
+            prepared_bingshi,
+        ) = self._bingshi_battle(
             profile.weapon.bingshi,
             profile.weapon.content_id,
             profile.weapon.name,
@@ -762,6 +774,7 @@ class CharacterService:
             gender=profile.gender,
             five_elements=dict(profile.five_elements),
             prepared_statuses=bingshi_statuses,
+            prepared_bingshi=prepared_bingshi,
             # 等级成长已按各属性自己的百分比放大；这里只留血脉觉醒这一层全局倍数。
             growth_base=growth_base,
             growth_percentages=growth_percentages,

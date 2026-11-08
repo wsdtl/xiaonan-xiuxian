@@ -109,6 +109,16 @@ class CombatStatusSpec:
 
 
 @dataclass(frozen=True)
+class CombatBingshiSpec:
+    """武器兵势的本场配置；层数由战斗内的构筑计量驱动。"""
+
+    counter_name: str
+    maximum_tier: int = 9
+    baseline: tuple[tuple[str, float], ...] = ()
+    per_tier: tuple[tuple[str, float, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class CombatInjurySpec:
     """由伤势核心准备、由战斗核心解释的长期伤势快照。"""
 
@@ -142,6 +152,7 @@ class CombatantSpec:
     statuses: tuple[Mapping[str, Any], ...] = ()
     prepared_statuses: tuple[CombatStatusSpec, ...] = ()
     prepared_injuries: tuple[CombatInjurySpec, ...] = ()
+    prepared_bingshi: CombatBingshiSpec | None = None
     cooldowns: Mapping[str, int] = field(default_factory=dict)
     inventory: Mapping[str, int] = field(default_factory=dict)
     inventory_owner_id: str = ""
@@ -410,6 +421,7 @@ class CombatResult:
 __all__ = [
     "BUILD_SECTIONS",
     "BattleEvent",
+    "CombatBingshiSpec",
     "CombatBuildRef",
     "CombatFieldResult",
     "CombatFieldSpec",

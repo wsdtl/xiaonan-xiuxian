@@ -13,6 +13,9 @@ from .contracts import (
     CombatantSpec,
 )
 from .contracts import (
+    CombatBingshiSpec,
+)
+from .contracts import (
     CombatBuildRef,
 )
 from .contracts import CombatFieldResult
@@ -64,6 +67,7 @@ __all__ = [
     "BUILD_SECTIONS",
     "BattleEvent",
     "BuildContractError",
+    "CombatBingshiSpec",
     "CombatBuildRef",
     "CombatFieldResult",
     "CombatFieldSpec",

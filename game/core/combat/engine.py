@@ -14,6 +14,7 @@ from .models import (
     PreparedCombatField,
     PreparedFormation,
     RuntimeCombatantSnapshot,
+    RuntimeBingshi,
     RuntimeCombatField,
     RuntimeFormation,
     RuntimeInjury,
@@ -2508,6 +2509,25 @@ class BattleEngine(AbilityRuntime):
                 )
                 for value in snapshot.injuries
             ],
+            bingshi=(
+                RuntimeBingshi(
+                    counter_name=str(snapshot.bingshi.get("计量") or ""),
+                    tier=int(snapshot.bingshi.get("阶") or 0),
+                    max_tier=max(1, int(snapshot.bingshi.get("上限") or 9)),
+                    baseline={
+                        str(key): float(value)
+                        for key, value in dict(
+                            snapshot.bingshi.get("基准") or {}
+                        ).items()
+                    },
+                    per_tier={
+                        str(key): (float(step), str(owner))
+                        for key, step, owner in snapshot.bingshi.get("每阶") or ()
+                    },
+                )
+                if snapshot.bingshi
+                else None
+            ),
             skills=list(skills),
             passives=list(passives),
             cooldowns={str(k): max(0, int(v)) for k, v in snapshot.cooldowns.items()},

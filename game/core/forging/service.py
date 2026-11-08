@@ -656,8 +656,6 @@ class ForgingService:
 
     def _validate_static_rules(self, law_rule: Mapping[str, object]) -> None:
         maximum = positive_int(self._weapon_rule.get("等级上限"), "武器.等级上限")
-        if maximum != 100:
-            raise JsonDataError("当前武器等级上限必须为100")
         if not self._stages or self._stages[0].name != "凡器":
             raise JsonDataError("器阶第一位必须是凡器（凡器不开放器律孔）")
         expected_level = 1
