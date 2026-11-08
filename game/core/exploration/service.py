@@ -328,10 +328,8 @@ class ExplorationService:
                 player,
                 combat_group_id=f"玩家编组:{game_user_id }",
                 group_role="主战者",
-                prepared_statuses=(
-                    *player.prepared_statuses,
-                    *self._injury.prepared_statuses(player_injuries),
-                ),
+                prepared_statuses=player.prepared_statuses,
+                prepared_injuries=self._injury.prepared_injuries(player_injuries),
             )
             injury_states[player.id] = player_injuries
             combatant_realms[player.id] = profile.realm_id
@@ -369,9 +367,9 @@ class ExplorationService:
                     companion,
                     combat_group_id=f"玩家编组:{game_user_id }",
                     group_role="主战者",
-                    prepared_statuses=(
-                        *companion.prepared_statuses,
-                        *self._injury.prepared_statuses(companion_injuries),
+                    prepared_statuses=companion.prepared_statuses,
+                    prepared_injuries=self._injury.prepared_injuries(
+                        companion_injuries
                     ),
                 )
                 injury_states[companion.id] = companion_injuries
@@ -604,7 +602,8 @@ class ExplorationService:
                     soul=value.soul,
                     shield=0,
                     statuses=(),
-                    prepared_statuses=self._injury.prepared_statuses(evolution.state),
+                    prepared_statuses=(),
+                    prepared_injuries=self._injury.prepared_injuries(evolution.state),
                     cooldowns={},
                     inventory={},
                     skill_cursor=0,

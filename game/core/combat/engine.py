@@ -16,6 +16,7 @@ from .models import (
     RuntimeCombatantSnapshot,
     RuntimeCombatField,
     RuntimeFormation,
+    RuntimeInjury,
     Skill,
     StatusState,
     copy_skills,
@@ -2464,6 +2465,7 @@ class BattleEngine(AbilityRuntime):
             id=str(snapshot.id),
             name=str(snapshot.name or "无名参战者"),
             attributes=attributes,
+            limits=self._effective_limits,
             health=self._clamp(
                 health_max if snapshot.health is None else snapshot.health,
                 0,
@@ -2485,6 +2487,27 @@ class BattleEngine(AbilityRuntime):
                 max(0.0, health_max * attributes.get("护盾上限", 0) / 100.0),
             ),
             statuses=[StatusState.from_dict(value) for value in snapshot.statuses],
+            injuries=[
+                RuntimeInjury(
+                    name=str(value.get("名称") or ""),
+                    category=str(value.get("类别") or "负面"),
+                    duration_unit=str(value.get("持续单位") or "整场战斗"),
+                    remaining_actions=int(value.get("剩余行动") or 0),
+                    modifiers={
+                        str(key): float(amount)
+                        for key, amount in dict(value.get("属性") or {}).items()
+                    },
+                    action_limits=tuple(
+                        str(item) for item in value.get("行动限制") or ()
+                    ),
+                    source=str(value.get("来源") or ""),
+                    source_name=str(value.get("来源名称") or ""),
+                    metadata=tuple(value.get("记录") or ()),
+                    stacks=max(1, int(value.get("层数") or 1)),
+                    max_stacks=max(1, int(value.get("层数上限") or 1)),
+                )
+                for value in snapshot.injuries
+            ],
             skills=list(skills),
             passives=list(passives),
             cooldowns={str(k): max(0, int(v)) for k, v in snapshot.cooldowns.items()},
@@ -3549,6 +3572,13 @@ class BattleEngine(AbilityRuntime):
             ):
                 continue
             return True
+        for injury in fighter.injuries:
+            if (
+                "行动" not in injury.action_limits
+                and action not in injury.action_limits
+            ):
+                continue
+            return True
         return False
 
     def _deal_attack(
@@ -3909,6 +3939,13 @@ class BattleEngine(AbilityRuntime):
         return resolution
 
     def _advance_lifecycles(self, context: BattleContext, actor: Fighter) -> None:
+        kept_injuries = []
+        for injury in actor.injuries:
+            if injury.duration_unit == "状态承受者行动":
+                injury.remaining_actions -= 1
+            if injury.remaining_actions > 0 or injury.duration_unit == "整场战斗":
+                kept_injuries.append(injury)
+        actor.injuries = kept_injuries
         kept = []
         dropped_with_listeners = False
         for status in actor.statuses:

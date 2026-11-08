@@ -10,6 +10,8 @@
 import json
 from pathlib import Path
 
+from game.core.combat.models import RuntimeCombatantSnapshot
+
 COVERS = ("data/角色/内容/伤势/", "game/core/injury/")
 ALWAYS = False
 ROOT = Path(__file__).resolve().parents[3]
@@ -45,3 +47,39 @@ def test_long_term_injuries_are_pure_derived(services) -> None:
         assert "响应ID" not in text, path
         assert "响应方式" not in text, path
         assert data["匹配状态"], path
+
+
+def test_injury_layer_is_not_status(services) -> None:
+    snapshot = RuntimeCombatantSnapshot(
+        id="injury-layer",
+        name="伤势测试",
+        attributes={"气血上限": 100, "神魂上限": 100, "精神上限": 100},
+        health=100,
+        spirit=100,
+        soul=100,
+        injuries=(
+            {
+                "名称": "裂创",
+                "类别": "负面",
+                "剩余行动": 3,
+                "持续单位": "状态承受者行动",
+                "属性": {"受疗加成": -12},
+                "层数": 2,
+                "层数上限": 3,
+            },
+            {
+                "名称": "缄脉",
+                "类别": "负面",
+                "剩余行动": 3,
+                "持续单位": "状态承受者行动",
+                "属性": {},
+                "行动限制": ["技能"],
+            },
+        ),
+    )
+    engine = services.core.combat._require_engine()
+    fighter = engine._build_fighter(snapshot)
+    assert not fighter.statuses
+    assert len(fighter.injuries) == 2
+    assert fighter.value("受疗加成") == 100 - 24
+    assert engine._action_restricted(None, fighter, "技能")

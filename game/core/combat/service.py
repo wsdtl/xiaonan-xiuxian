@@ -19,6 +19,7 @@ from .contracts import (
     CombatantSpec,
     CombatFieldSpec,
     CombatFormationSpec,
+    CombatInjurySpec,
     CombatRequest,
     CombatResult,
     CombatStatus,
@@ -334,6 +335,9 @@ class CombatService:
         prepared_statuses = tuple(
             self._prepared_status(status) for status in value.prepared_statuses
         )
+        prepared_injuries = tuple(
+            self._prepared_injury(injury) for injury in value.prepared_injuries
+        )
         return RuntimeCombatantSnapshot(
             content_id=value.content_id,
             id=value.id,
@@ -350,6 +354,7 @@ class CombatService:
             soul=value.soul,
             shield=value.shield,
             statuses=(*copy.deepcopy(value.statuses), *prepared_statuses),
+            injuries=prepared_injuries,
             cooldowns=copy.deepcopy(dict(value.cooldowns)),
             inventory=copy.deepcopy(dict(value.inventory)),
             inventory_owner_id=value.inventory_owner_id,
@@ -461,6 +466,22 @@ class CombatService:
                 grouped.update(current)
             if grouped != known:
                 raise ValueError(f"{side }编组必须覆盖全部参战者")
+
+    @staticmethod
+    def _prepared_injury(value: CombatInjurySpec) -> dict[str, Any]:
+        return {
+            "名称": value.name,
+            "类别": value.category,
+            "剩余行动": value.remaining_actions,
+            "持续单位": value.duration_unit,
+            "属性": dict(value.modifiers),
+            "行动限制": list(value.action_limits),
+            "来源": value.source,
+            "来源名称": value.source_name,
+            "记录": dict(value.metadata),
+            "层数": value.stacks,
+            "层数上限": value.maximum_stacks,
+        }
 
     def _prepared_status(self, value: CombatStatusSpec) -> dict[str, Any]:
         listeners = []

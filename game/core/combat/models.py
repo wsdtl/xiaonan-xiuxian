@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 from .contracts import BattleEvent, CombatMedicineSpec
 from .derivation import DerivationRule
+from .effective import EffectiveLimits
 from .fixed_rules import FixedDamageRule, TargetPriority
 
 #: 不可变标量。容器里只有这些值时，重建容器与深拷贝**语义完全一致**（标量不可变，
@@ -688,6 +689,23 @@ class RuntimeExtensions:
 
 
 @dataclass(slots=True)
+class RuntimeInjury:
+    """战斗内的长期伤势快照；与普通状态分层。"""
+
+    name: str
+    category: str
+    duration_unit: str
+    remaining_actions: int
+    modifiers: dict[str, float] = dataclasses.field(default_factory=dict)
+    action_limits: tuple[str, ...] = ()
+    source: str = ""
+    source_name: str = ""
+    metadata: tuple[tuple[str, str | int | float], ...] = ()
+    stacks: int = 1
+    max_stacks: int = 1
+
+
+@dataclass(slots=True)
 class Fighter(RuntimeExtensions):
     id: str
     name: str
@@ -695,8 +713,10 @@ class Fighter(RuntimeExtensions):
     health: float
     spirit: float
     soul: float = 0.0
+    limits: EffectiveLimits | None = None
     shield: float = 0.0
     statuses: list[StatusState] = dataclasses.field(default_factory=list)
+    injuries: list[RuntimeInjury] = dataclasses.field(default_factory=list)
     skills: list[Skill] = dataclasses.field(default_factory=list)
     passives: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     cooldowns: dict[str, int] = dataclasses.field(default_factory=dict)
@@ -756,26 +776,22 @@ class Fighter(RuntimeExtensions):
         object.__setattr__(self, name, value)
 
     def value(self, key: str, default: float = 0.0) -> float:
-        # 这一条是全战斗最热的读法（每次算血气上限都走它）：循环里不放 `max()` 与
-        # `float()`，没有这个键的状态直接跳过——语义与原来逐字一致。
         result = self.attributes.get(key, default)
-        # 无状态修正时属性读取是纯字典查找；这是战斗中最常见的读取形态。
-        # 保持与下面带状态路径相同的数值类型归一化。
-        if not self.statuses:
-            return result if type(result) is float else float(result)
         for status in self.statuses.modifiers_for(key):
             modifier = status.modifiers.get(key)
             if modifier:
                 stacks = status.stacks
                 result += modifier * (stacks if stacks > 1 else 1)
-                # 已经是 `float` 就直接还，省掉一次 C 层 `float()`——**同值、同类型、同字面**：
-                # `float(x)` 对 `float` 实例返回的就是它本身；`int`（含 `default` 是整数那种）照旧
-                # 走 `float()`，`bool` 与 `float` 子类被 `type(...) is float` 挡在外面、也照旧。
-                # 实测（合成数据、96 万次/读数、3 轮中位）370.0 → 351.6 ms · **1.05×**、单次省 ~20 ns；
-                # 真实调用量 475,339 次 ⇒ 约 9.5 ms ≈ 0.7%；等价自检 20 组「同值同类型同字面 不符 0 处」。
-        if type(result) is float:
-            return result
-        return float(result)
+        for injury in self.injuries:
+            modifier = injury.modifiers.get(key)
+            if modifier:
+                stacks = injury.stacks
+                result += modifier * (stacks if stacks > 1 else 1)
+        if self.limits is not None:
+            limit = self.limits.limit(key)
+            if limit is not None:
+                result = limit.apply(result)
+        return result if type(result) is float else float(result)
 
     @property
     def alive(self) -> bool:
@@ -926,6 +942,7 @@ class RuntimeCombatantSnapshot:
     soul: float | None = None
     shield: float = 0.0
     statuses: tuple[Mapping[str, Any], ...] = ()
+    injuries: tuple[Mapping[str, Any], ...] = ()
     cooldowns: Mapping[str, int] = dataclasses.field(default_factory=dict)
     inventory: Mapping[str, int] = dataclasses.field(default_factory=dict)
     inventory_owner_id: str = ""

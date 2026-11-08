@@ -109,6 +109,23 @@ class CombatStatusSpec:
 
 
 @dataclass(frozen=True)
+class CombatInjurySpec:
+    """由伤势核心准备、由战斗核心解释的长期伤势快照。"""
+
+    name: str
+    category: str
+    remaining_actions: int
+    duration_unit: str
+    modifiers: tuple[tuple[str, float], ...] = ()
+    action_limits: tuple[str, ...] = ()
+    source: str = ""
+    source_name: str = ""
+    metadata: tuple[tuple[str, str | int | float], ...] = ()
+    stacks: int = 1
+    maximum_stacks: int = 1
+
+
+@dataclass(frozen=True)
 class CombatantSpec:
     id: str
     name: str
@@ -124,6 +141,7 @@ class CombatantSpec:
     shield: float = 0.0
     statuses: tuple[Mapping[str, Any], ...] = ()
     prepared_statuses: tuple[CombatStatusSpec, ...] = ()
+    prepared_injuries: tuple[CombatInjurySpec, ...] = ()
     cooldowns: Mapping[str, int] = field(default_factory=dict)
     inventory: Mapping[str, int] = field(default_factory=dict)
     inventory_owner_id: str = ""
@@ -397,6 +415,7 @@ __all__ = [
     "CombatFieldSpec",
     "CombatFormationResult",
     "CombatFormationSpec",
+    "CombatInjurySpec",
     "CombatMedicineSpec",
     "CombatReportSpec",
     "CombatRequest",

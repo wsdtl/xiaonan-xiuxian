@@ -3199,6 +3199,8 @@ class AbilityRuntime(ChainRuntime):
                     existing.remaining_turns, fields["remaining_turns"]
                 )
             applied_status = status if existing is None else existing
+            if existing is not None:
+                self._sync_derived_attack(destination)
             self._dispatch_event(
                 context,
                 kind="添加状态后",
@@ -3341,6 +3343,8 @@ class AbilityRuntime(ChainRuntime):
                 owner.statuses.remove(status)
                 self._sync_derived_attack(owner)
                 self._mark_listeners_dirty_for_status(context, status)
+            elif status in owner.statuses:
+                self._sync_derived_attack(owner)
             self._dispatch_event(
                 context,
                 kind="状态层数变化后",

@@ -775,10 +775,8 @@ class SectWarService:
                 character,
                 combat_group_id=f"玩家编组:{game_user_id }",
                 group_role="主战者",
-                prepared_statuses=(
-                    *character.prepared_statuses,
-                    *self._injury.prepared_statuses(character_injuries),
-                ),
+                prepared_statuses=character.prepared_statuses,
+                prepared_injuries=self._injury.prepared_injuries(character_injuries),
             )
             injuries[character.id] = (character_injuries, profile.realm_id)
             combatants.append(character)
@@ -811,9 +809,9 @@ class SectWarService:
                     companion,
                     combat_group_id=f"玩家编组:{game_user_id }",
                     group_role="主战者",
-                    prepared_statuses=(
-                        *companion.prepared_statuses,
-                        *self._injury.prepared_statuses(companion_injuries),
+                    prepared_statuses=companion.prepared_statuses,
+                    prepared_injuries=self._injury.prepared_injuries(
+                        companion_injuries
                     ),
                 )
                 injuries[companion.id] = (

@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 
-from game.core.combat import BattleEvent, CombatantResult, CombatStatusSpec
+from game.core.combat import BattleEvent, CombatantResult, CombatInjurySpec
 from game.core.data import ContractSet, JsonDataError, JsonDataService, materialize
 from game.core.database import DatabaseService, StateAddress, StateMutation
 
@@ -38,7 +38,7 @@ class _Definition:
     matcher: Mapping[str, object]
     trigger_priority: int
     trigger: Mapping[str, object]
-    battle_status: Mapping[str, object]
+    injury_state: Mapping[str, object]
     maximum_stacks: int
     treatment_rounds: int
     treatment_priority: int
@@ -220,41 +220,40 @@ class InjuryService:
             state.version,
         )
 
-    def prepared_statuses(self, state: InjuryState) -> tuple[CombatStatusSpec, ...]:
+    def prepared_injuries(self, state: InjuryState) -> tuple[CombatInjurySpec, ...]:
         self._require_initialized()
         result = []
         for entry in state.entries:
             definition = self._definitions[entry.injury_id]
-            raw = definition.battle_status
+            raw = definition.injury_state
             result.append(
-                CombatStatusSpec(
+                CombatInjurySpec(
                     name=definition.name,
                     category=_require_text(
-                        raw.get("类别"), f"伤势 {entry .injury_id }.战斗状态.类别"
+                        raw.get("类别"), f"伤势 {entry .injury_id }.伤势状态.类别"
                     ),
                     remaining_actions=_require_positive_int(
                         raw.get("剩余行动"),
-                        f"伤势 {entry .injury_id }.战斗状态.剩余行动",
+                        f"伤势 {entry .injury_id }.伤势状态.剩余行动",
                     ),
                     duration_unit=_require_text(
                         raw.get("持续单位"),
-                        f"伤势 {entry .injury_id }.战斗状态.持续单位",
+                        f"伤势 {entry .injury_id }.伤势状态.持续单位",
                     ),
                     modifiers=tuple(
                         (str(key), float(value))
                         for key, value in _require_mapping(
                             raw.get("属性", {}),
-                            f"伤势 {entry .injury_id }.战斗状态.属性",
+                            f"伤势 {entry .injury_id }.伤势状态.属性",
                         ).items()
                     ),
-                    listeners=tuple(_mappings(raw.get("监听", ()), "战斗状态.监听")),
                     source=entry.injury_id,
                     source_name=definition.name,
                     metadata=(("伤势编号", entry.injury_id),),
                     stacks=entry.stacks,
                     maximum_stacks=definition.maximum_stacks,
                     action_limits=tuple(
-                        _require_texts(raw.get("行动限制", ()), "战斗状态.行动限制")
+                        _require_texts(raw.get("行动限制", ()), "伤势状态.行动限制")
                     ),
                 )
             )
@@ -561,7 +560,7 @@ class InjuryService:
             MappingProxyType(matcher),
             int(raw.get("触发优先级") or 0),
             MappingProxyType(_require_mapping(raw.get("触发", {}), "伤势.触发")),
-            MappingProxyType(_require_mapping(raw.get("战斗状态"), "伤势.战斗状态")),
+            MappingProxyType(_require_mapping(raw.get("伤势状态"), "伤势.伤势状态")),
             _require_positive_int(
                 _require_mapping(raw.get("叠加"), "伤势.叠加").get("层数上限"),
                 "伤势.层数上限",
