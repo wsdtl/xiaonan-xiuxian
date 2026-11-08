@@ -253,6 +253,7 @@ class CombatService:
             profile.nodes,
             profile.transmission,
             profile.abilities,
+            profile.rotation or {},
             spec.target_policy,
             spec.owner_group,
             instance_id=f"{side }:{spec .owner_group or 'unowned'}:{spec .formation_id }:{spec .position }:{ordinal }",

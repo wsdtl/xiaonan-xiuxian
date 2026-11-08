@@ -711,6 +711,7 @@ class FormationService:
             nodes,
             transmission,
             tuple(abilities),
+            rotation,
         )
 
     def node_rules(self) -> FormationNodeRules:

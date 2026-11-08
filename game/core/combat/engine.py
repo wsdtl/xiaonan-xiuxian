@@ -1947,24 +1947,35 @@ class BattleEngine(AbilityRuntime):
             targets = [*enemy_formations, *fighters]
             if not targets:
                 continue
-            impact_node = next(
+            source = context.left if formation.side == 0 else context.right
+            rotation = dict(formation.definition.rotation)
+            layers = min(
+                formation.rotations,
+                max(1, int(rotation.get("最高层") or 1)),
+            )
+            detection, _ = self._formation_detection_multiplier(
+                context, formation, rotation.get("检测") or {}
+            )
+            context.formation_values = {
+                "基础冲击": float(rotation.get("基础") or formation.definition.impact),
+                "轮转层": float(layers),
+                "检测倍率": float(detection),
+            }
+            damage_node = next(
                 (
                     node
                     for node in formation.definition.abilities
-                    if str(node.get("能力") or "") == "阵法冲击"
+                    if str(node.get("能力") or "") == "双资源伤害"
                 ),
                 None,
             )
-            if impact_node is not None:
-                layers = min(
-                    formation.rotations,
-                    max(1, int(impact_node.get("最高层") or 1)),
+            if damage_node is not None:
+                impact = self._resolve_value(
+                    context,
+                    damage_node.get("数值"),
+                    source,
+                    targets[0] if isinstance(targets[0], Fighter) else source,
                 )
-                growth = 1.0 + float(impact_node.get("每层增幅") or 0) * layers / 100.0
-                detection, _ = self._formation_detection_multiplier(
-                    context, formation, impact_node.get("检测") or {}
-                )
-                impact = float(impact_node.get("基础") or 0) * growth * detection
             else:
                 impact = float(formation.definition.impact)
             primary_count = (
@@ -1972,7 +1983,6 @@ class BattleEngine(AbilityRuntime):
             )
             share = impact / max(1, primary_count)
             carry = 0.0
-            source = context.left if formation.side == 0 else context.right
             for index, target in enumerate(targets):
                 amount = share + carry if index < primary_count else carry
                 if amount <= 0:

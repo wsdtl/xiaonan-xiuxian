@@ -197,6 +197,7 @@ class FormationBattleProfile:
     nodes: int
     transmission: float
     abilities: tuple[Mapping[str, object], ...] = ()
+    rotation: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True)

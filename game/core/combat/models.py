@@ -1027,6 +1027,7 @@ class PreparedFormation:
     nodes: int
     transmission: float
     abilities: tuple[Mapping[str, Any], ...] = ()
+    rotation: Mapping[str, Any] = dataclasses.field(default_factory=dict)
     target_policy: str = "随机"
     owner_group: str = ""
     #: 战场内唯一的阵法实例编号；模板编号仍是 formation_id。
@@ -1155,6 +1156,7 @@ class BattleContext(RuntimeExtensions):
     ability_depth: int = 0
     triggered_skill_depth: int = 0
     action_progress: dict[str, float] = dataclasses.field(default_factory=dict)
+    formation_values: dict[str, float] = dataclasses.field(default_factory=dict)
     #: 行动延后量（累积器模型里「推条」没有对应状态，用它记「还要等几轮才继续推进」）。
     action_delay: dict[str, float] = dataclasses.field(default_factory=dict)
     ability_counters: dict[tuple[str, str, str], float] = dataclasses.field(

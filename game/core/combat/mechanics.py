@@ -4804,6 +4804,12 @@ class AbilityRuntime(ChainRuntime):
             self._select_targets(context, source, target, None)
         if origin == "固定值":
             value: Any = node.get("固定值", 0)
+        elif origin == "阵法":
+            value = (
+                context.formation_values.get(str(node.get("字段") or ""), 0)
+                if context is not None
+                else 0
+            )
         elif origin in {"自身属性", "效果来源属性"}:
             value = source.value(str(node.get("属性") or ""))
         elif origin == "目标属性":
