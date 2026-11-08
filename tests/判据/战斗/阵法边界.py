@@ -11,6 +11,8 @@ import asyncio
 from collections.abc import Mapping
 
 from game.core.combat import CombatantSpec, CombatFormationSpec, CombatRequest
+from game.core.combat.engine import BattleEngine
+from game.core.combat.formation_mechanism import FormationMechanism
 
 COVERS = ("data/物品/内容/阵法/", "game/core/combat/engine.py")
 ALWAYS = False
@@ -43,6 +45,13 @@ def _actor(combatant_id: str) -> CombatantSpec:
         spirit=1000,
         soul=100000,
     )
+
+
+def test_formation_mechanism_owns_rotation() -> None:
+    assert "_rotate_formations" not in BattleEngine.__dict__
+    assert "_formation_detection_multiplier" not in BattleEngine.__dict__
+    assert "_rotate_formations" in FormationMechanism.__dict__
+    assert "_formation_detection_multiplier" in FormationMechanism.__dict__
 
 
 def test_formation_data_has_no_compound_impact_atom(data_service) -> None:
