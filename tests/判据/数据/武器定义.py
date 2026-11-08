@@ -36,3 +36,22 @@ def test_weapon_definitions(data_service) -> None:
     bare = weapons["710001"]
     assert bare["名称"] == "赤手空拳"
     assert bare["攻魂系数"] == {"攻击": 0.5, "神识": 0.5}
+
+
+def test_designed_weapon_profiles_are_sparse_and_distinct(data_service) -> None:
+    designed = {
+        "710001",
+        "710007",
+        "710003",
+        "710019",
+        "710023",
+        "710006",
+        "710005",
+        "710008",
+    }
+    signatures = set()
+    for weapon_id in designed:
+        stats = data_service.entity("武器", weapon_id)["六项非基础"]
+        assert 2 <= len(stats) <= 4, (weapon_id, stats)
+        signatures.add(tuple(sorted(stats)))
+    assert len(signatures) >= 6, signatures
