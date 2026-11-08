@@ -1,11 +1,11 @@
 """判据 数据-118｜功法消耗
 
 域：数据
-规则来源：轮询主动技能当前不消耗精神；应对功法必须有精神消耗
-判什么：330 个主动技能冷却非负；轮询精神消耗为 0；3 个应对精神消耗大于 0。
+规则来源：功法精神消耗由每张卡自己决定，不按轮询/应对一刀切
+判什么：330 个功法的主动技能精神消耗与冷却都非负；消耗由卡面决定。
 不判什么：不判预支付代码时序。
 覆盖：data/战斗/内容/功法/。
-反例：轮询技能偷偷加精神消耗，却没有预支付判据。
+反例：用轮询/应对类型强制所有卡同一精神消耗。
 """
 import json
 from pathlib import Path
@@ -27,7 +27,4 @@ def test_gongfa_costs_are_explicit() -> None:
             cooldown = int(node.get("冷却行动", 0) or 0)
             assert cost >= 0, path
             assert cooldown >= 0, path
-            if data.get("功法类型") == "应对":
-                assert cost > 0, path
-            else:
-                assert cost == 0, path
+

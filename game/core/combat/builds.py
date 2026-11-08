@@ -228,8 +228,8 @@ def _validate_ability_scope(
     if len(active) != 1:
         raise BuildContractError(f"{path }.应对功法只能有一个主动技能")
     skill = active[0]
-    if float(skill.get("精神消耗") or 0) <= 0 or int(skill.get("冷却行动") or 0) <= 0:
-        raise BuildContractError(f"{path }.应对功法必须有精神消耗和冷却")
+    if int(skill.get("冷却行动") or 0) <= 0:
+        raise BuildContractError(f"{path }.应对功法必须有冷却")
     for node in _walk_nodes(passive):
         if node.get("能力") != "监听事件":
             continue
