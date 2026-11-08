@@ -7,7 +7,10 @@
 覆盖：见 COVERS。
 反例：删掉一件内容后说明还写旧件数。
 """
+import ast
 import json
+import re
+from collections import Counter
 from pathlib import Path
 
 COVERS = ("文档/设计/物品体系.md", "data/玩法/炼制/炼丹/规则/炼丹-说明.md", "data/玩法/修行/先天灵宝/说明.md", "data/世界/内容/道路/说明.md", "文档/设计/角色与成长.md")
@@ -35,3 +38,15 @@ def test_doc_counts_match_data(data_service) -> None:
     races = len(data_service.entities("种族"))
     role_doc = (ROOT / "文档/设计/角色与成长.md").read_text(encoding="utf-8")
     assert f"种族登记 {races} 条" in role_doc
+
+
+def test_criterion_ids_are_unique() -> None:
+    identifiers = []
+    for path in (ROOT / "tests/判据").rglob("*.py"):
+        document = ast.get_docstring(ast.parse(path.read_text(encoding="utf-8"))) or ""
+        first = document.splitlines()[0] if document else ""
+        match = re.match(r"判据\s+([^｜]+)｜", first)
+        if match:
+            identifiers.append(match.group(1).strip())
+    duplicates = [key for key, count in Counter(identifiers).items() if count > 1]
+    assert not duplicates, duplicates
