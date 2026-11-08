@@ -10,14 +10,14 @@
 import json
 from pathlib import Path
 
-COVERS = ("data/物品/说明.md", "data/玩法/炼制/炼丹/规则/炼丹-说明.md", "data/玩法/修行/先天灵宝/说明.md", "data/世界/内容/道路/说明.md", "文档/设计/角色与成长.md")
+COVERS = ("文档/设计/物品体系.md", "data/玩法/炼制/炼丹/规则/炼丹-说明.md", "data/玩法/修行/先天灵宝/说明.md", "data/世界/内容/道路/说明.md", "文档/设计/角色与成长.md")
 ALWAYS = False
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_doc_counts_match_data(data_service) -> None:
     pills = len(data_service.entities("丹药"))
-    item_doc = (ROOT / "data/物品/说明.md").read_text(encoding="utf-8")
+    item_doc = (ROOT / "文档/设计/物品体系.md").read_text(encoding="utf-8")
     assert f"{pills} 颗" in item_doc
     alchemy_doc = (ROOT / "data/玩法/炼制/炼丹/规则/炼丹-说明.md").read_text(encoding="utf-8")
     assert f"{pills} 颗" in alchemy_doc

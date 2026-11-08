@@ -14,7 +14,7 @@ QQ 文字修仙游戏：Python 3.12 + FastAPI + SQLite。规则与内容住在 `
 | 某个玩法 | `data/玩法/<域>/<组件>/说明.md` |
 | 命令、消息、按钮 | [game/cmd/说明.md](game/cmd/说明.md)、[message/消息协议说明.md](message/消息协议说明.md) |
 | 某个核心服务 | `game/core/<包>/说明.md`（只留关键服务） |
-| 启动与组合根 | [game/startup/说明.md](game/startup/说明.md)、[系统架构.md](文档/架构/系统架构.md) |
+| 启动与组合根 | [文档/架构/启动与组合根.md](文档/架构/启动与组合根.md)、[game/startup/说明.md](game/startup/说明.md)、[系统架构.md](文档/架构/系统架构.md) |
 | 通信适配 | [launch/adapter/说明.md](launch/adapter/说明.md) |
 | 展示页 | [static/说明.md](static/说明.md) |
 | 战报页与动画接口 | [战报动画接口.md](文档/接口/战报动画接口.md)、[static/说明.md](static/说明.md) |
