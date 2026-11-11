@@ -40,6 +40,7 @@ from .contracts import (
     StatusResult,
 )
 from .damage import DamageEngine, DamageRequest, DamageResolution
+from .attribute_pipeline import awaken_percentage
 from .derivation import DerivationPipeline, DerivationRule
 from .formation_mechanism import FORMATION_TARGET_POLICIES, FormationMechanism
 from .effective import EffectiveLimits
@@ -2490,10 +2491,13 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     actor.bloodline_applied.get(key, 0.0) + amount
                 )
 
-        # 不能觉醒的血脉百分比恒为 1 倍；能觉醒的再补 (A - 1) 倍。
-        add_percentages(actor.bloodline_percentages, 1.0)
-        if actor.bloodline_awaken_percentages:
-            add_percentages(actor.bloodline_awaken_percentages, factor - 1.0)
+        # 普通百分比恒 1 倍；可觉醒部分由统一公式补 (A - 1) 倍。
+        combined_percentages = dict(actor.bloodline_percentages)
+        for key, value in actor.bloodline_awaken_percentages.items():
+            combined_percentages[key] = awaken_percentage(
+                combined_percentages.get(key, 0.0), value, factor
+            )
+        add_percentages(combined_percentages, 1.0)
 
         rules = actor.derivation_rules or _core_rules(
             actor.attack_ratio, actor.soul_ratio
