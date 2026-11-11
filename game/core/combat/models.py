@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from game.core.formation import FormationNodeRules
+from .loadout import CombatLoadout
 
 if TYPE_CHECKING:
     from .engine import BattleEngine
@@ -997,6 +998,7 @@ class RuntimeCombatantSnapshot:
     attack_ratio: float = 1.0
     soul_ratio: float = 0.0
     techniques: tuple[Mapping[str, Any], ...] = ()
+    loadout: CombatLoadout | None = None
     health: float | None = None
     spirit: float | None = None
     soul: float | None = None

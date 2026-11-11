@@ -504,6 +504,7 @@ class EnemyService:
             attack_ratio=attack_ratio,
             soul_ratio=soul_ratio,
             build=tuple(build_refs),
+            loadout=loadout,
             health=float(attributes["血气上限"]),
             spirit=float(attributes["精神上限"]),
             soul=float(attributes["神魂上限"]),

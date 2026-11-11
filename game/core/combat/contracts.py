@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .loadout import CombatLoadout
+
 BUILD_SECTIONS = frozenset({"功法", "真意", "器律"})
 
 
@@ -135,6 +137,7 @@ class CombatantSpec:
     attack_ratio: float = 1.0
     soul_ratio: float = 0.0
     build: tuple[CombatBuildRef, ...] = ()
+    loadout: CombatLoadout | None = None
     health: float | None = None
     spirit: float | None = None
     soul: float | None = None

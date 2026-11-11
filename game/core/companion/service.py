@@ -632,6 +632,7 @@ class CompanionService:
             attack_ratio=attack_ratio,
             soul_ratio=soul_ratio,
             build=build,
+            loadout=loadout,
             health=float(resources["血气"]),
             spirit=float(resources["精神"]),
             soul=soul,

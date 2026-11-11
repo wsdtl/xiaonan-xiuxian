@@ -769,6 +769,7 @@ class CharacterService:
             attack_ratio=attack_ratio,
             soul_ratio=soul_ratio,
             build=build,
+            loadout=loadout,
             health=float(resources.get("血气", attributes.get("血气上限", 0))),
             spirit=float(resources.get("精神", attributes.get("精神上限", 0))),
             soul=float(resources.get("神魂", attributes.get("神魂上限", 0))),

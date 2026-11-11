@@ -348,6 +348,7 @@ class CombatService:
             attack_ratio=value.attack_ratio,
             soul_ratio=value.soul_ratio,
             techniques=tuple(techniques),
+            loadout=value.loadout,
             health=value.health,
             spirit=value.spirit,
             soul=value.soul,
