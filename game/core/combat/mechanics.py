@@ -2734,9 +2734,11 @@ class AbilityRuntime(ChainRuntime):
         )
         changed = False
         attempted = False
-        for destination in self._select_targets(
-            context, source, target, effect.get("目标")
-        ):
+        destinations, falloff = self._group_damage_targets(
+            effect, self._select_targets(context, source, target, effect.get("目标"))
+        )
+        for index, destination in enumerate(destinations):
+            target_multiplier = multiplier * (falloff ** index)
             amount = max(
                 0.0,
                 self._resolve_value(
@@ -2747,12 +2749,12 @@ class AbilityRuntime(ChainRuntime):
                     kwargs.get("event_amount", 0),
                     kwargs.get("event_values") or {},
                 )
-                * multiplier,
+                * target_multiplier,
             )
-            multiplier, relation = self._element_multiplier(
+            element_multiplier, relation = self._element_multiplier(
                 context, source, destination, effect
             )
-            amount *= multiplier
+            amount *= element_multiplier
             baseline_attribute = str(definition.get("加成属性") or "")
             if baseline_attribute:
                 # 基准属性（`治疗效果` / `护盾强度`）：加成口径，基准 100 即 ×1.0。
@@ -2802,7 +2804,7 @@ class AbilityRuntime(ChainRuntime):
             }
             if relation:
                 values["五行关系"] = relation
-                values["五行倍率"] = multiplier
+                values["五行倍率"] = element_multiplier
             event_tags = (*frame.tags, "恢复", requested_resource)
             self._dispatch_event(
                 context,
@@ -3163,9 +3165,11 @@ class AbilityRuntime(ChainRuntime):
         **_,
     ) -> bool:
         changed = False
-        for destination in self._select_targets(
-            context, source, target, effect.get("目标")
-        ):
+        destinations, falloff = self._group_damage_targets(
+            effect, self._select_targets(context, source, target, effect.get("目标"))
+        )
+        for index, destination in enumerate(destinations):
+            target_multiplier = falloff ** index
             original = effect.get("状态")
             cached = context.definition_copy_cache.get(id(original))
             if cached is None or cached[0] is not original:
@@ -3223,21 +3227,22 @@ class AbilityRuntime(ChainRuntime):
                 str(k): float(v) * multiplier
                 for k, v in dict(definition.get("属性") or {}).items()
             }
-            if (
-                is_control
-                and str(definition.get("持续单位") or "状态承受者行动") != "整场战斗"
-            ):
+            if str(definition.get("持续单位") or "状态承受者行动") != "整场战斗":
                 duration = max(1, int(definition.get("剩余行动", 1)))
-                duration = max(
-                    1,
-                    math.ceil(
-                        duration
-                        * (
-                            1.0
-                            - self._clamp(self._percent(destination, "韧性"), 0.0, 0.9)
-                        )
-                    ),
-                )
+                if is_control:
+                    duration = max(
+                        1,
+                        math.ceil(
+                            duration
+                            * (
+                                1.0
+                                - self._clamp(
+                                    self._percent(destination, "韧性"), 0.0, 0.9
+                                )
+                            )
+                        ),
+                    )
+                duration = max(1, math.ceil(duration * target_multiplier))
                 duration_limit = int(destination.battle_profile.get("控制持续上限", 0))
                 definition["剩余行动"] = (
                     min(duration, duration_limit) if duration_limit else duration

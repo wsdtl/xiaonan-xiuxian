@@ -43,7 +43,7 @@ def test_group_damage_fields_are_declared_on_both_damage_atoms() -> None:
     schema = json.loads(
         Path("data/战斗/定义/原子能力.json").read_text(encoding="utf-8")
     )
-    for ability in ("造成伤害", "双资源伤害"):
+    for ability in ("造成伤害", "双资源伤害", "添加状态", "恢复资源"):
         fields = schema[ability]["字段"]
         assert "最多目标" in fields, ability
         assert "群体衰减" in fields, ability
