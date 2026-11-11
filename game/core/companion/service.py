@@ -18,6 +18,7 @@ from game.core.combat import (
     CombatStatusSpec,
     generate_five_elements,
 )
+from game.core.combat.loadout import CombatLoadout, SlotRef
 from game.core.data import (
     ContractSet,
     JsonDataError,
@@ -503,6 +504,21 @@ class CompanionService:
             raise CompanionStateError("当前同行道侣缺少培养实例")
         return ActiveCompanionInstance(active, instance)
 
+    def _equipped_technique_fixed(self, loadout: CombatLoadout) -> dict[str, float]:
+        """已装备功法的固定属性加成；属于常驻成长值。"""
+
+        result: dict[str, float] = {}
+        for slot in loadout.techniques:
+            card = self._data.entity("功法", slot.content_id)
+            for ability in card.get("能力") or ():
+                if not isinstance(ability, Mapping):
+                    continue
+                if ability.get("能力") != "固定属性加成":
+                    continue
+                for name, value in dict(ability.get("属性") or {}).items():
+                    result[str(name)] = result.get(str(name), 0.0) + float(value)
+        return result
+
     async def combatant(self, game_user_id: str) -> CombatantSpec | None:
         """返回当前同行道侣的战斗快照；没有同行道侣时返回空。"""
 
@@ -551,6 +567,44 @@ class CompanionService:
                 float(attributes.get(str(name), 0.0))
                 + (float(value) + weapon_growth) * affinity_value
             )
+        dna = await self._bloodline.ensure_companion_dna(
+            instance.companion_id, definition.gender
+        )
+        loadout = CombatLoadout.from_equipped(
+            weapon=SlotRef("武器", definition.weapon_id, level=instance.weapon_level),
+            equipped=tuple(
+                (category, content_id, index, "")
+                for category, content_ids in instance.cultivation.items()
+                for index, content_id in enumerate(content_ids, start=1)
+                if content_id
+            ),
+            laws=tuple(
+                (content_id, index, "")
+                for index, content_id in enumerate(instance.weapon_laws, start=1)
+                if content_id
+            ),
+            bloodline_dna=dna,
+        )
+        bloodline_fixed = (
+            {} if expired else self._bloodline.bloodline_fixed(dna)
+        )
+        fixed_base = dict(bloodline_fixed)
+        for name, value in self._equipped_technique_fixed(loadout).items():
+            fixed_base[name] = fixed_base.get(name, 0.0) + float(value)
+        for name, value in fixed_base.items():
+            attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(value)
+        growth_base = {
+            str(key): float(value)
+            for key, value in (
+                {}
+                if expired
+                else self._growth.cultivator_attribute_growth(
+                    max(0, int(instance.level) - 1)
+                )
+            ).items()
+        }
+        for name, value in fixed_base.items():
+            growth_base[name] = growth_base.get(name, 0.0) + float(value)
         soul_maximum = float(attributes["神魂上限"])
         if soul_maximum <= 0:
             raise CompanionStateError("道侣神魂上限必须为正")
@@ -601,21 +655,11 @@ class CompanionService:
                     metadata=(("占位", "是"),),
                 ),
             ),
-            dna=await self._bloodline.ensure_companion_dna(
-                instance.companion_id, definition.gender
-            ),
+            dna=dna,
             bloodline_disabled=expired,
-            growth_base=(
-                {}
-                if expired
-                else {
-                    str(key): float(value)
-                    for key, value in self._growth.cultivator_attribute_growth(
-                        max(0, int(instance.level) - 1),
-                    ).items()
-                }
-            ),
+            growth_base=growth_base,
             growth_amplifier=1.0,
+            standing_base_applied=True,
         )
 
     async def plan_growth(
