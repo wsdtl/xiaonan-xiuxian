@@ -1805,8 +1805,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         attributes["攻击"] = derived.get("攻击", 0.0)
         attributes["神识"] = derived.get("神识", 0.0)
         skills, passives, overflow_rules = self._technique_rules(
-            list(snapshot.techniques), attributes,
-            skip_fixed=True,
+            list(snapshot.techniques), attributes
         )
         attributes = self._normalize_attributes(attributes)
         self._apply_percentage_bonuses(
@@ -2197,8 +2196,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         self,
         techniques: tuple[Mapping[str, Any], ...],
         attributes: dict[str, float],
-        *,
-        skip_fixed: bool = False,
     ) -> tuple[tuple[Skill, ...], tuple[Skill, ...], tuple[DerivationRule, ...]]:
         skills, passives = [], []
         overflow_rules: list[DerivationRule] = []
@@ -2206,7 +2203,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             techniques, key=lambda value: int(value.get("出生序号", 0))
         ):
             for index, raw in enumerate(instance.get("能力") or ()):
-                if skip_fixed and raw.get("能力") == "固定属性加成":
+                if raw.get("能力") == "固定属性加成":
                     continue
                 node = dict(raw)
                 # 这里**故意把 `raw` 而不是 `node`（刚做的副本）交给 `parse_node`**：解析只读
