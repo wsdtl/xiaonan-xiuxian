@@ -521,7 +521,12 @@ class CompanionService:
         return result
 
     async def combatant(self, game_user_id: str) -> CombatantSpec | None:
-        """返回当前同行道侣的战斗快照；没有同行道侣时返回空。"""
+        """返回当前同行道侣的战斗快照；没有同行道侣时返回空。
+
+        边界：与人物共用 StandingBaseSources 与 CombatLoadout；
+        功法/血脉固定进入常驻基础，百分比/觉醒只进战斗快照。
+        对应 文档/架构/槽与派生边界.md。
+        """
 
         active = await self.active(game_user_id)
         if active is None:

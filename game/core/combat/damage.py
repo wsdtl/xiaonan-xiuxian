@@ -400,7 +400,14 @@ class DamageEngine:
         target: Fighter,
         after_defense: float,
     ) -> tuple[float, float]:
-        """增减伤：`真实` 规则跳过这一段，其余按加成减减免并夹在上下限内。"""
+        """增减伤：`真实` 规则跳过这一段，其余按加成减减免并夹在上下限内。
+
+        双份公式：
+            总增伤 = 所有来源直接相加
+            伤害 = 防御后基础伤害 × (1 + 总增伤) - 伤害减免
+        对应 文档/设计/战斗规则总纲.md 第 19/25 条；
+        公式入口为 attribute_pipeline.total_damage_bonus / damage_after_bonus。
+        """
 
         if request.defense_rule == "真实":
             return 1.0, after_defense

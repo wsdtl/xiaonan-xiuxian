@@ -788,6 +788,8 @@ class Fighter(RuntimeExtensions):
     def value(self, key: str, default: float = 0.0) -> float:
         """最终属性：唯一公式入口 attribute_pipeline。
 
+        双份公式：本注释 + 文档/设计/角色与成长.md 第八节、
+        文档/架构/槽与派生边界.md。
         基础/速度/非基础分别调用同一个模块，禁止在 Fighter 里另写一套百分比。
         状态.属性是战斗额外基础，在百分比之后加；百分比属性按百分点。
         """

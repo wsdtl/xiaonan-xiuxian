@@ -1979,6 +1979,12 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         base_percentages: Mapping[str, float],
         bonuses: tuple[tuple[str, float], ...],
     ) -> None:
+        """装配期百分比：基础乘成长值，速度乘基础速度，非基础按百分点。
+
+        双份公式见 文档/设计/角色与成长.md 第八节。
+        运行时最终值统一由 models.Fighter.value 调 attribute_pipeline；
+        这里只处理构筑卡进入快照前的装配期百分比。
+        """
         for name, percent in bonuses:
             if not name or not percent:
                 continue
@@ -2442,6 +2448,14 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         self._sync_derived_attack(actor)
 
     def _sync_derived_attack(self, actor: Fighter) -> None:
+        """重建派生：先撤旧血脉加成，再按气血/神魂较低者取觉醒倍率。
+
+        双份公式：
+            觉醒比例 = min(气血比例, 神魂比例)
+            普通血脉百分比 × 1
+            可觉醒血脉百分比 × 觉醒倍率 A
+        对应 文档/设计/角色与成长.md 第八节和 文档/架构/槽与派生边界.md 第六节。
+        """
         # 先撤掉上一轮血脉加成，再按当前气血/神魂重新取觉醒档。
         for key, value in tuple(actor.bloodline_applied.items()):
             if key in actor.attributes:
