@@ -557,7 +557,8 @@ class CardText:
     def _chain_role(self) -> str:
         if str(self.entity.get("功法类型") or "") == "应对":
             return "应对链：不并入当前链，条件满足时另开一条"
-        if "攻击系数" in self.entity or "神识系数" in self.entity:
+        # 真意是应式：按构筑段编号判定，不再依赖根级攻击/神识系数。
+        if str(self.entity.get("编号") or "").startswith("41"):
             return "应式：加入当前链尾"
         return ""
 
