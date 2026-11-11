@@ -165,6 +165,10 @@ def _validate_build(
 
         # 能力树：只查「能不能解析、事件挂得上」，不查设计模板。
     abilities = value.get("能力")
+    if value.get("占位") is True:
+        if abilities not in (None, []):
+            raise BuildContractError(f"{path }.占位卡不能带能力")
+        return
     if not isinstance(abilities, list) or not abilities:
         raise BuildContractError(f"{path }.能力必须是非空数组")
     for index, node in enumerate(abilities):

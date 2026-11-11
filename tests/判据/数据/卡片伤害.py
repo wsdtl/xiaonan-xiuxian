@@ -42,6 +42,8 @@ def test_cards_deal_damage(data_service) -> None:
         assert len(rows) == 330
         for content_id, value in rows.items():
             if category == "真意":
+                if value.get("占位"):
+                    continue
                 assert tuple(_listener_nodes(value)), f"真意 {content_id} 没有监听"
                 continue
             nodes = tuple(_damage_nodes(value))

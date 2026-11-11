@@ -29,6 +29,9 @@ def test_placeholder_boundary(data_service) -> None:
                 card = data_service.entity(category, card_id)
                 if placeholder:
                     assert str(card["名称"]).startswith("占位·"), (content_id, card_id)
+                    if category == "真意":
+                        assert card.get("占位") is True, card_id
+                        assert not card.get("能力"), card_id
                 else:
                     assert not str(card["名称"]).startswith("占位·"), (content_id, card_id)
 
