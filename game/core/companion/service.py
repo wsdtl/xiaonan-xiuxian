@@ -19,6 +19,7 @@ from game.core.combat import (
     generate_five_elements,
 )
 from game.core.combat.loadout import CombatLoadout, SlotRef
+from game.core.combat.standing_base import StandingBaseSources
 from game.core.data import (
     ContractSet,
     JsonDataError,
@@ -581,22 +582,26 @@ class CompanionService:
             {} if expired else self._bloodline.bloodline_fixed(dna)
         )
         fixed_base = dict(bloodline_fixed)
-        for name, value in self._equipped_technique_fixed(loadout).items():
+        technique_fixed = self._equipped_technique_fixed(loadout)
+        for name, value in technique_fixed.items():
             fixed_base[name] = fixed_base.get(name, 0.0) + float(value)
         for name, value in fixed_base.items():
             attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(value)
-        growth_base = {
-            str(key): float(value)
-            for key, value in (
-                {}
-                if expired
-                else self._growth.cultivator_attribute_growth(
+        level_growth = (
+            {}
+            if expired
+            else {
+                str(key): float(value)
+                for key, value in self._growth.cultivator_attribute_growth(
                     max(0, int(instance.level) - 1)
-                )
-            ).items()
-        }
-        for name, value in fixed_base.items():
-            growth_base[name] = growth_base.get(name, 0.0) + float(value)
+                ).items()
+            }
+        )
+        growth_base = StandingBaseSources(
+            level_growth=level_growth,
+            bloodline_fixed=bloodline_fixed,
+            technique_fixed=technique_fixed,
+        ).growth_value()
         soul_maximum = float(attributes["神魂上限"])
         if soul_maximum <= 0:
             raise CompanionStateError("道侣神魂上限必须为正")
