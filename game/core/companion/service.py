@@ -529,25 +529,6 @@ class CompanionService:
         if instance is None:
             raise CompanionStateError("当前同行道侣缺少培养实例")
         definition = self.definition(instance.companion_id)
-        build = tuple(
-            CombatBuildRef(
-                section=category,
-                content_id=content_id,
-                instance_id=f"{game_user_id }:{instance .companion_id }:{category }:{index }",
-                born_order=index,
-            )
-            for category, content_ids in instance.cultivation.items()
-            for index, content_id in enumerate(content_ids, start=1)
-        ) + tuple(
-            CombatBuildRef(
-                section="器律",
-                content_id=content_id,
-                instance_id=f"{game_user_id }:{instance .companion_id }:器律:{index }",
-                born_order=index,
-            )
-            for index, content_id in enumerate(instance.weapon_laws, start=1)
-            if content_id
-        )
         expired = await self.lifespan_full(game_user_id, instance.companion_id)
         attributes = dict(instance.attributes)
         attributes.setdefault("血气上限", attributes.get("气血上限", 1))
@@ -584,6 +565,17 @@ class CompanionService:
                 if content_id
             ),
             bloodline_dna=dna,
+        )
+        build = tuple(
+            CombatBuildRef(
+                section=slot.kind,
+                content_id=slot.content_id,
+                instance_id=(
+                    f"{game_user_id}:{instance.companion_id}:{slot.kind}:{slot.slot}"
+                ),
+                born_order=slot.slot or 1,
+            )
+            for slot in (*loadout.techniques, *loadout.intents, *loadout.laws)
         )
         bloodline_fixed = (
             {} if expired else self._bloodline.bloodline_fixed(dna)
