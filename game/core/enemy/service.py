@@ -391,20 +391,6 @@ class EnemyService:
                 fixed[category] = ids
         else:
             fixed = {}
-        build_refs = [
-            CombatBuildRef(
-                section=category,
-                content_id=str(content_id),
-                instance_id=f"{instance_id }:{category }:{index }",
-                born_order=index,
-                power_multiplier=self._content_multiplier(category, str(content_id)),
-            )
-            for category in ("功法", "真意")
-            for index, content_id in enumerate(
-                sequence(fixed.get(category) or (), f"{role_name }.构筑.{category }"),
-                start=1,
-            )
-        ]
         attack_ratio = 1.0
         soul_ratio = 0.0
         weapon_id = ""
@@ -448,15 +434,7 @@ class EnemyService:
                 )
             )
             source.shuffle(laws)
-            for index, content_id in enumerate(laws[:open_slots], start=1):
-                build_refs.append(
-                    CombatBuildRef(
-                        "器律",
-                        content_id,
-                        f"{instance_id }:器律:{index }",
-                        index,
-                    )
-                )
+            laws = laws[:open_slots]
         if role_name == "灵兽":
             coefficients = require_mapping(raw.get("攻魂系数"), f"{name }.攻魂系数")
             attack_ratio = float(coefficients.get("攻击", 1.0))
