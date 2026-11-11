@@ -12,6 +12,7 @@ from game.core.asset import AssetService
 from game.core.bloodline import random_dna
 from game.core.combat import CombatantSpec, CombatBuildRef, generate_five_elements
 from game.core.combat.loadout import CombatLoadout, SlotRef
+from game.core.combat.standing_base import StandingBaseSources
 from game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -469,7 +470,7 @@ class EnemyService:
             for slot in (*loadout.techniques, *loadout.intents, *loadout.laws)
         ]
         dna = random_dna(gender, source)
-        fixed_base: dict[str, float] = {}
+        technique_fixed: dict[str, float] = {}
         for category, content_ids in fixed.items():
             if category != "功法":
                 continue
@@ -481,14 +482,18 @@ class EnemyService:
                     if ability.get("能力") != "固定属性加成":
                         continue
                     for name, value in dict(ability.get("属性") or {}).items():
-                        fixed_base[str(name)] = fixed_base.get(str(name), 0.0) + float(value)
-        for name, value in self._bloodline.bloodline_fixed(dna).items():
+                        technique_fixed[str(name)] = technique_fixed.get(str(name), 0.0) + float(value)
+        bloodline_fixed = self._bloodline.bloodline_fixed(dna)
+        fixed_base = dict(technique_fixed)
+        for name, value in bloodline_fixed.items():
             fixed_base[str(name)] = fixed_base.get(str(name), 0.0) + float(value)
         for name, value in fixed_base.items():
             attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(value)
-        growth_base = {str(key): float(value) for key, value in growth.items()}
-        for name, value in fixed_base.items():
-            growth_base[name] = growth_base.get(name, 0.0) + float(value)
+        growth_base = StandingBaseSources(
+            level_growth=growth,
+            bloodline_fixed=bloodline_fixed,
+            technique_fixed=technique_fixed,
+        ).growth_value()
         combatant = CombatantSpec(
             id=instance_id,
             content_id=str(raw.get("编号") or ""),
