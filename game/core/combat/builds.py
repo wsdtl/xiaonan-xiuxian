@@ -197,7 +197,7 @@ def _validate_build(
                 raise BuildContractError(
                     f"{path }.固定属性被禁止：" + "、".join(sorted(names & forbidden))
                 )
-    _validate_ability_scope(section, path, value, abilities)
+    _validate_ability_scope(section, path, value, abilities, contract)
 
 
 def _walk_nodes(value: Any):
@@ -211,9 +211,13 @@ def _walk_nodes(value: Any):
 
 
 def _validate_ability_scope(
-    section: str, path: str, value: Mapping[str, Any], abilities: list[Any]
+    section: str,
+    path: str,
+    value: Mapping[str, Any],
+    abilities: list[Any],
+    contract: Mapping[str, Any],
 ) -> None:
-    """功法分轮询/应对；真意只许观察自身。"""
+    """功法类型只有 主动/应对；轮询是主动的行动执行方式，不是类型值。"""
     if section == "真意":
         for node in _walk_nodes(abilities):
             if node.get("能力") == "监听事件" and node.get("阵营关系", "自身") not in {"自身", "任意己方"}:
@@ -221,14 +225,19 @@ def _validate_ability_scope(
         return
     if section != "功法":
         return
-    mode = str(value.get("功法类型") or "轮询")
-    if mode not in ("轮询", "应对"):
-        raise BuildContractError(f"{path }.功法类型必须是轮询或应对")
+    work_types = tuple(
+        str(item) for item in contract.get("功法类型选项") or ("主动", "应对")
+    )
+    mode = str(value.get("功法类型") or work_types[0])
+    if mode not in work_types:
+        raise BuildContractError(
+            f"{path }.功法类型必须是" + "或".join(work_types)
+        )
     active = [node for node in abilities if node.get("能力") == "主动技能"]
     passive = [node for node in abilities if node.get("能力") == "被动技能"]
-    if mode == "轮询":
+    if mode == "主动":
         if passive:
-            raise BuildContractError(f"{path }.轮询功法不能带被动监听")
+            raise BuildContractError(f"{path }.主动功法不能带被动监听")
         return
     if not active or not passive:
         raise BuildContractError(f"{path }.应对功法必须同时有主动技能和被动监听")
