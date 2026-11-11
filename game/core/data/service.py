@@ -1,4 +1,8 @@
-"""所有游戏微服务共享的正式 JSON 数据入口。"""
+"""所有游戏微服务共享的正式 JSON 数据入口。
+
+双份设定：本注释 + 文档/架构/数据核心.md。
+Python 只固定知道引导文件的位置和标准 JSON 语法。
+"""
 
 from __future__ import annotations
 
