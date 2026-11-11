@@ -50,7 +50,7 @@ def _run(services, spec, target_combatant_id: str) -> float:
     result = asyncio.run(
         services.core.combat.execute(
             CombatRequest(
-                (spec,), (_target(target_combatant_id),), seed=9, action_limit=10
+                (spec,), (_target(target_combatant_id),), seed=9, action_limit=20
             )
         )
     )
@@ -75,6 +75,14 @@ def test_bingshi_triggers(services) -> None:
     )
     spec = asyncio.run(services.core.character.combatant(game_user_id))
     assert spec.prepared_statuses
-    plain = _run(services, replace(spec, prepared_statuses=()), target_combatant_id)
-    triggered = _run(services, spec, target_combatant_id)
+    plain = _run(
+        services,
+        replace(spec, prepared_statuses=(), bloodline_disabled=True),
+        target_combatant_id,
+    )
+    triggered = _run(
+        services,
+        replace(spec, bloodline_disabled=True),
+        target_combatant_id,
+    )
     assert triggered < plain

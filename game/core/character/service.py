@@ -384,6 +384,28 @@ class CharacterService:
         attributes = _state_numbers(character.get("属性"), "人物.属性")
         resources = _state_numbers(character.get("资源"), "人物.资源")
         dna = await self._bloodline_service().stored_dna(normalized_user_id)
+        profile_loadout = CombatLoadout.from_equipped(
+            weapon=SlotRef(
+                "武器",
+                weapon_profile.content_id,
+                level=weapon_profile.level,
+                grade=weapon_profile.stage,
+            ),
+            equipped=tuple(
+                (value.category, value.content_id, value.slot, value.grade)
+                for value in equipped_content
+            ),
+            laws=tuple(
+                (value.content_id, value.slot, value.grade)
+                for value in weapon_profile.equipped_laws
+            ),
+            bloodline_dna=dna,
+        )
+        standing_attributes = tuple(
+            self._standing_sources(
+                dict(attributes), level, dna, lifespan_full, profile_loadout
+            ).standing_base().items()
+        )
         if lifespan_full:
             attributes = self._without_level_growth(attributes, level)
             resources = _clamp_life_resources(resources, attributes)
@@ -417,6 +439,7 @@ class CharacterService:
             race=race,
             lifespan=lifespan,
             weapons=weapons,
+            standing_attributes=standing_attributes,
         )
 
     async def find_by_name(self, name: str) -> str | None:
@@ -534,6 +557,58 @@ class CharacterService:
                 for name, value in dict(ability.get("属性") or {}).items():
                     result[str(name)] = result.get(str(name), 0.0) + float(value)
         return result
+
+    def _standing_sources(
+        self,
+        attributes: Mapping[str, object],
+        level: int,
+        dna: str,
+        lifespan_full: bool,
+        loadout: CombatLoadout,
+    ) -> StandingBaseSources:
+        """把持久事实和装载槽合成常驻基础来源。
+
+        公式：
+            创建 + 升级 + 突破 + 血脉固定 + 功法固定
+        突破由当前基础反推：当前基础 - 创建 - 升级。
+        """
+
+        creation = {
+            str(key): float(value)
+            for key, value in require_mapping(
+                self._role_rule.get("基础属性"), "人物.json.基础属性"
+            ).items()
+        }
+        level_growth = (
+            {}
+            if lifespan_full
+            else {
+                str(key): float(value)
+                for key, value in self._growth.cultivator_attribute_growth(
+                    max(0, int(level) - 1)
+                ).items()
+            }
+        )
+        breakthrough: dict[str, float] = {}
+        for name in set(creation) | set(level_growth):
+            current = float(attributes.get(name, 0.0))
+            base = creation.get(name, 0.0) + level_growth.get(name, 0.0)
+            delta = current - base
+            if delta:
+                breakthrough[name] = delta
+        bloodline_fixed = (
+            {}
+            if lifespan_full
+            else self._bloodline_service().bloodline_fixed(dna)
+        )
+        technique_fixed = self._equipped_technique_fixed(loadout)
+        return StandingBaseSources(
+            creation=creation,
+            level_growth=level_growth,
+            breakthrough=breakthrough,
+            bloodline_fixed=bloodline_fixed,
+            technique_fixed=technique_fixed,
+        )
 
     def _bingshi_battle(
         self,
@@ -682,43 +757,8 @@ class CharacterService:
             )
             for value in (*profile.equipped_content, *profile.weapon.equipped_laws)
         )
-        raw_growth: dict[str, float] = (
-            {}
-            if profile.lifespan_full
-            else {
-                str(key): float(value)
-                for key, value in self._growth.cultivator_attribute_growth(
-                    max(0, int(profile.level) - 1)
-                ).items()
-            }
-        )
-        creation = {
-            str(key): float(value)
-            for key, value in require_mapping(
-                self._role_rule.get("基础属性"), "人物.json.基础属性"
-            ).items()
-        }
-        # 突破永久属性的可重建来源：当前基础 - 创建 - 等级成长。
-        breakthrough: dict[str, float] = {}
-        for name in set(creation) | set(raw_growth):
-            value = float(attributes.get(name, 0.0))
-            base = creation.get(name, 0.0) + raw_growth.get(name, 0.0)
-            delta = value - base
-            if delta:
-                breakthrough[name] = delta
-        bloodline_fixed = (
-            {}
-            if profile.lifespan_full
-            else self._bloodline_service().bloodline_fixed(profile.dna)
-        )
-        technique_fixed = self._equipped_technique_fixed(loadout)
-        # 唯一合算入口：创建、升级、突破、血脉固定、功法固定。
-        sources = StandingBaseSources(
-            creation=creation,
-            level_growth=raw_growth,
-            breakthrough=breakthrough,
-            bloodline_fixed=bloodline_fixed,
-            technique_fixed=technique_fixed,
+        sources = self._standing_sources(
+            attributes, profile.level, dna, profile.lifespan_full, loadout
         )
         growth_base = sources.growth_value()
         for name, value in sources.standing_base().items():

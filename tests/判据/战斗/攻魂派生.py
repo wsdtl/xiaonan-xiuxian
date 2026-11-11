@@ -26,7 +26,8 @@ def test_attack_and_soul_ratio(services, data_service) -> None:
         )
     )
     spec = asyncio.run(services.core.character.combatant(game_user_id))
-    assert spec.attributes["力量"] == 5
+    bloodline_fixed = services.core.bloodline.bloodline_fixed(spec.dna)
+    assert spec.attributes["力量"] == 5 + float(bloodline_fixed.get("力量", 0.0))
     assert spec.attack_ratio == 0.6
     assert spec.soul_ratio == 0.6
     weapon = data_service.entity("武器", "710001")

@@ -142,6 +142,9 @@ class CharacterProfile:
     #: 一生修行累计是否已把寿元上限用满（＝寿元将尽）：换种族/换境界会改上限，这个标志跟着重算。
     #: 后果：玩家与道侣的**血脉失效、不得生育**；玩家的补救是传位，道侣的补救看夺元重置。
     lifespan_full: bool = False
+    #: 常驻基础：创建 + 升级 + 突破 + 血脉固定 + 功法固定。
+    #: 面板只读这一份；不包含技能额外基础、战斗百分比和战斗内 buff。
+    standing_attributes: tuple[tuple[str, int | float], ...] = ()
 
 
 @dataclass(frozen=True)

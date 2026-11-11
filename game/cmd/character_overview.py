@@ -85,7 +85,7 @@ def overview(
     bloodlines: tuple[str, ...] = (),
 ) -> DocumentMessage:
     character = result.character
-    attributes = dict(character.attributes)
+    attributes = dict(character.standing_attributes or character.attributes)
     builder = (
         M.document()
         .section("身份", icon="game.role")
