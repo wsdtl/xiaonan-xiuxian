@@ -2613,7 +2613,8 @@ class AbilityRuntime(ChainRuntime):
         limit = max(0, int(effect.get("最多目标", 0) or 0))
         if limit:
             destinations = destinations[:limit]
-        falloff = min(1.0, max(0.0, float(effect.get("群体衰减", 1.0) or 1.0)))
+        raw_falloff = effect.get("群体衰减", 1.0)
+        falloff = min(1.0, max(0.0, 1.0 if raw_falloff is None else float(raw_falloff)))
         return destinations, falloff
 
     def _ability_damage(
@@ -2629,6 +2630,7 @@ class AbilityRuntime(ChainRuntime):
         if not destinations:
             return False
         destinations, falloff = self._group_damage_targets(effect, destinations)
+        overflow_ratio = min(1.0, max(0.0, float(effect.get("溢出比例", 0) or 0) / 100.0))
         success = False
         coefficient_mode = "攻击系数" in effect or "神识系数" in effect
         for index, destination in enumerate(destinations):
@@ -2663,6 +2665,11 @@ class AbilityRuntime(ChainRuntime):
                     )
                 )
             for component, resource in components:
+                before_resource = (
+                    destination.health
+                    if resource == "血气"
+                    else destination.soul
+                )
                 amount = component * target_multiplier * element_multiplier
                 if (
                     source.current_skill
@@ -2689,6 +2696,27 @@ class AbilityRuntime(ChainRuntime):
                     ),
                 )
                 success = resolution.actual_damage > 0 or success
+                if (
+                    overflow_ratio > 0
+                    and index + 1 < len(destinations)
+                    and resolution.actual_damage >= before_resource
+                ):
+                    carry = max(0.0, amount - before_resource) * overflow_ratio
+                    if carry > 0:
+                        self._apply_damage(
+                            context,
+                            source,
+                            destinations[index + 1],
+                            carry,
+                            label=context.current_ability or "溢出",
+                            damage_form=str(effect.get("伤害形式") or "直接"),
+                            defense_rule=str(effect.get("防御规则") or "普通"),
+                            resource=resource,
+                            can_miss=False,
+                            can_critical=False,
+                            can_block=False,
+                            tags=(*tuple(str(value) for value in effect.get("事件标签") or ()), "溢出"),
+                        )
                 if resolution.actual_damage > 0:
                     self._mark_team_synergy(context, source, effect)
                     leech = float(effect.get("吸血比例", 0) or 0) / 100.0
@@ -5154,7 +5182,9 @@ class AbilityRuntime(ChainRuntime):
                 if not source.combat_group_id
                 or value.combat_group_id != source.combat_group_id
             ]
-        elif scope == "敌方":
+        elif scope in {"敌方", "链式"}:
+            # 链式不是新执行器：按敌方候选 + 数量/排序选出一列目标，
+            # 每个后续目标由伤害/状态的群体衰减处理。
             candidates = context.enemies_of(source, alive=None)
         elif scope in {"全体", "任意"}:
             candidates = list(context.fighters)

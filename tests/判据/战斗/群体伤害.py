@@ -76,6 +76,40 @@ def test_group_recovery_has_total_cap(services) -> None:
     assert attacker.shield + sum(target.shield for target in targets) == 150.0
 
 
+def test_chain_range_and_overflow_fields_are_declared() -> None:
+    schema = json.loads(
+        Path("data/战斗/定义/原子能力.json").read_text(encoding="utf-8")
+    )
+    assert "链式" in schema["选择目标"]["字段"]["范围"]["选项"]
+    assert "溢出比例" in schema["造成伤害"]["字段"]
+
+
+def test_group_damage_overflow_carries_once(services) -> None:
+    engine = services.core.combat._require_engine()
+    attributes = {
+        "力量": 100, "攻击": 100, "防御": 0, "气血上限": 1000,
+        "神魂上限": 1000, "精神上限": 1000, "伤害加成": 100,
+        "伤害减免": 0, "暴击率": 0, "抗暴率": 0, "命中率": 100,
+        "闪避率": 0, "格挡率": 0,
+    }
+    attacker = Fighter(id="overflow-a", name="溢出", side=0, attributes=dict(attributes), health=1000, spirit=1000, soul=1000)
+    targets = [
+        Fighter(id=f"overflow-{index}", name=f"靶{index}", side=1, attributes=dict(attributes), health=50 if index == 0 else 1000, spirit=1000, soul=1000)
+        for index in range(2)
+    ]
+    context = BattleContext(random.Random(1), attacker, targets[0], {}, engine=engine)
+    context.left_team = [attacker]
+    context.right_team = targets
+    context.fighter_order = {fighter.id: index for index, fighter in enumerate([attacker, *targets])}
+    effect = {
+        "能力": "造成伤害", "数值": 100, "目标": {"能力": "选择目标", "范围": "敌方", "选择全部": True},
+        "群体衰减": 0.0, "溢出比例": 50, "能否暴击": False, "能否闪避": False, "能否格挡": False,
+    }
+    assert engine._ability_damage(context, attacker, targets[0], effect, 1.0)
+    assert targets[0].health == 0.0
+    assert targets[1].health == 975.0
+
+
 def test_group_target_cost_uses_declared_target_count(services) -> None:
     engine = services.core.combat._require_engine()
     actor = _fighter("计费")

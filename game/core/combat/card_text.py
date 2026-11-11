@@ -1597,6 +1597,9 @@ class CardText:
         falloff = float(node.get("群体衰减", 1.0) or 1.0)
         if falloff < 1.0:
             tail.append(f"第2个起每目标×{_format_number(falloff)}")
+        overflow = float(node.get("溢出比例", 0) or 0)
+        if overflow > 0:
+            tail.append(f"溢出{_format_number(overflow)}%给下一个目标")
         if "攻击系数" in node or "神识系数" in node:
             parts: list[str] = []
             attack = float(node.get("攻击系数", 0) or 0)
