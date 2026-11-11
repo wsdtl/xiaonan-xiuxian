@@ -744,6 +744,8 @@ class Fighter(RuntimeExtensions):
     controller_id: str = ""
     combat_group_id: str = ""
     group_role: str = "主战者"
+    # 双份设定：本注释 + 文档/设计/战斗形态与监听边界.md。
+    # 形态是：Fighter.form / form_modifiers / form_remaining / base_form_skills。
     #: 形态剩余行动：>0 时到点自动回「本相」，0 表示不自动回。
     form_remaining: int = 0
     form_switches: int = 0
