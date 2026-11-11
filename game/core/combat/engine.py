@@ -1805,7 +1805,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         attributes["攻击"] = derived.get("攻击", 0.0)
         attributes["神识"] = derived.get("神识", 0.0)
         skills, passives, overflow_rules = self._technique_rules(
-            list(snapshot.techniques), attributes
+            list(snapshot.techniques), attributes,
+            skip_fixed=snapshot.standing_base_applied,
         )
         attributes = self._normalize_attributes(attributes)
         self._apply_percentage_bonuses(
@@ -1826,7 +1827,11 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             and snapshot.dna
             and not snapshot.bloodline_disabled
         ):
-            bloodline_fixed = self._bloodline.bloodline_fixed(snapshot.dna)
+            bloodline_fixed = (
+                {}
+                if snapshot.standing_base_applied
+                else self._bloodline.bloodline_fixed(snapshot.dna)
+            )
             bloodline_percentages = self._bloodline.bloodline_percentages(snapshot.dna)
             bloodline_awaken_percentages = self._bloodline.bloodline_percentages(
                 snapshot.dna, awakenable=True
@@ -2193,7 +2198,11 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         return profile
 
     def _technique_rules(
-        self, techniques: tuple[Mapping[str, Any], ...], attributes: dict[str, float]
+        self,
+        techniques: tuple[Mapping[str, Any], ...],
+        attributes: dict[str, float],
+        *,
+        skip_fixed: bool = False,
     ) -> tuple[tuple[Skill, ...], tuple[Skill, ...], tuple[DerivationRule, ...]]:
         skills, passives = [], []
         overflow_rules: list[DerivationRule] = []
@@ -2201,6 +2210,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             techniques, key=lambda value: int(value.get("出生序号", 0))
         ):
             for index, raw in enumerate(instance.get("能力") or ()):
+                if skip_fixed and raw.get("能力") == "固定属性加成":
+                    continue
                 node = dict(raw)
                 # 这里**故意把 `raw` 而不是 `node`（刚做的副本）交给 `parse_node`**：解析只读
                 # `value.get("能力")`（见 `CombatCatalog.parse_node`），而 `node` 是 `raw` 的

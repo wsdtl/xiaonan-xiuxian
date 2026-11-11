@@ -518,6 +518,23 @@ class CharacterService:
             ]
         return value
 
+    def _equipped_technique_fixed(self, profile: CharacterProfile) -> dict[str, float]:
+        """已装备功法的固定属性加成；属于常驻成长值，不进战斗临时效果。"""
+
+        result: dict[str, float] = {}
+        for item in profile.equipped_content:
+            if item.category != "功法":
+                continue
+            card = self._data.entity("功法", item.content_id)
+            for ability in card.get("能力") or ():
+                if not isinstance(ability, Mapping):
+                    continue
+                if ability.get("能力") != "固定属性加成":
+                    continue
+                for name, value in dict(ability.get("属性") or {}).items():
+                    result[str(name)] = result.get(str(name), 0.0) + float(value)
+        return result
+
     def _bingshi_battle(
         self,
         body: Mapping[str, object],
@@ -658,7 +675,32 @@ class CharacterService:
                 ).items()
             }
         )
-        growth_base = _apply_growth_percentages(raw_growth)
+        creation = {
+            str(key): float(value)
+            for key, value in require_mapping(
+                self._role_rule.get("基础属性"), "人物.json.基础属性"
+            ).items()
+        }
+        # 突破永久属性的可重建来源：当前基础 - 创建 - 等级成长。
+        breakthrough: dict[str, float] = {}
+        for name in set(creation) | set(raw_growth):
+            value = float(attributes.get(name, 0.0))
+            base = creation.get(name, 0.0) + raw_growth.get(name, 0.0)
+            delta = value - base
+            if delta:
+                breakthrough[name] = delta
+        bloodline_fixed = (
+            {}
+            if profile.lifespan_full
+            else self._bloodline_service().bloodline_fixed(profile.dna)
+        )
+        technique_fixed = self._equipped_technique_fixed(profile)
+        fixed_base = _add_numbers(bloodline_fixed, technique_fixed)
+        growth_base = _add_numbers(
+            _add_numbers(raw_growth, breakthrough), fixed_base
+        )
+        for name, value in fixed_base.items():
+            attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(value)
         return CombatantSpec(
             id=f"player:{profile .game_user_id }",
             name=profile.name,
@@ -684,6 +726,7 @@ class CharacterService:
             growth_base=growth_base,
             growth_percentages=growth_percentages,
             growth_amplifier=1.0,
+            standing_base_applied=True,
         )
 
     async def create(self, command: CharacterCreateCommand) -> CharacterCreationResult:

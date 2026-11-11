@@ -977,6 +977,8 @@ class RuntimeCombatantSnapshot:
     counts_for_victory: bool = True
     #: 血脉的 DNA（12 位）：随快照进战斗。
     dna: str = ""
+    #: 常驻基础是否已在角色服务里合算。
+    standing_base_applied: bool = False
     #: 血脉是否失效（寿元将尽）。
     bloodline_disabled: bool = False
     #: 等级成长那一份（属性 → 增量），与放大它的百分比之和。
