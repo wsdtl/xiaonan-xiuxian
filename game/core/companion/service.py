@@ -651,7 +651,6 @@ class CompanionService:
             bloodline_disabled=expired,
             growth_base=growth_base,
             growth_amplifier=1.0,
-            standing_base_applied=True,
         )
 
     async def plan_growth(

@@ -167,8 +167,6 @@ class CombatantSpec:
     counts_for_victory: bool = True
     #: 血脉的 DNA（12 位）：从角色存档带进战斗，供「行动开始按气血重算血脉」用。
     dna: str = ""
-    #: 常驻基础是否已在角色服务里合算；为真时引擎不再重复应用功法/血脉固定基础。
-    standing_base_applied: bool = False
 
     #: 血脉是否失效（寿元将尽）：为真则这一场不算血脉那一份。
     bloodline_disabled: bool = False

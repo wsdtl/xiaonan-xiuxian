@@ -1806,7 +1806,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         attributes["神识"] = derived.get("神识", 0.0)
         skills, passives, overflow_rules = self._technique_rules(
             list(snapshot.techniques), attributes,
-            skip_fixed=snapshot.standing_base_applied,
+            skip_fixed=True,
         )
         attributes = self._normalize_attributes(attributes)
         self._apply_percentage_bonuses(
@@ -1827,11 +1827,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             and snapshot.dna
             and not snapshot.bloodline_disabled
         ):
-            bloodline_fixed = (
-                {}
-                if snapshot.standing_base_applied
-                else self._bloodline.bloodline_fixed(snapshot.dna)
-            )
+            bloodline_fixed = {}
             bloodline_percentages = self._bloodline.bloodline_percentages(snapshot.dna)
             bloodline_awaken_percentages = self._bloodline.bloodline_percentages(
                 snapshot.dna, awakenable=True

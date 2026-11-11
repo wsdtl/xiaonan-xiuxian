@@ -497,7 +497,6 @@ class EnemyService:
             gender=gender,
             dna=dna,
             growth_base=growth_base,
-            standing_base_applied=True,
             five_elements=generate_five_elements(self._five_element_rules, source),
             race_bonus=(
                 dict(self._races.get(race, {}).get("天生属性") or {}) if race else {}

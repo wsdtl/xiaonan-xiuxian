@@ -371,7 +371,6 @@ class CombatService:
             tactic=tuple(copy.deepcopy(value.tactic)),
             battle_profile=copy.deepcopy(dict(value.battle_profile)),
             dna=value.dna,
-            standing_base_applied=value.standing_base_applied,
             bloodline_disabled=bool(value.bloodline_disabled),
             growth_base=dict(value.growth_base),
             growth_percentages=dict(value.growth_percentages),

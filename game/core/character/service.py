@@ -791,7 +791,6 @@ class CharacterService:
             growth_base=growth_base,
             growth_percentages=growth_percentages,
             growth_amplifier=1.0,
-            standing_base_applied=True,
         )
 
     async def create(self, command: CharacterCreateCommand) -> CharacterCreationResult:

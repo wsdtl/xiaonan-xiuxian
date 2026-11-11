@@ -130,7 +130,7 @@ def test_fixed_bloodline_value_is_not_scaled(services) -> None:
     fixed = services.core.bloodline.bloodline_fixed(dna)
     percentages = services.core.bloodline.bloodline_percentages(dna)
     key = next(key for key in fixed if key not in percentages)
-    base = {"气血上限": 100, "神魂上限": 100, "精神上限": 100, key: 100}
+    base = {"气血上限": 100, "神魂上限": 100, "精神上限": 100, key: 100.0 + fixed[key]}
     snapshot = RuntimeCombatantSnapshot(
         id="bloodline-fixed",
         name="固定值测试",
@@ -142,4 +142,4 @@ def test_fixed_bloodline_value_is_not_scaled(services) -> None:
         attack_ratio=1.0,
     )
     fighter = services.core.combat._require_engine()._build_fighter(snapshot)
-    assert fighter.attributes[key] == 100 + fixed[key]
+    assert fighter.attributes[key] == base[key]
