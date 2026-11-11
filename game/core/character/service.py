@@ -32,6 +32,7 @@ from game.core.combat import (
     CombatStatusSpec,
     generate_five_elements,
 )
+from game.core.combat.attribute_pipeline import final_speed
 from game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -108,10 +109,15 @@ def _apply_growth_percentages(
 def _apply_speed_percentage(
     attributes: dict[str, object], speed_base: float, percentage: float
 ) -> None:
-    """速度：百分比乘基础速度，固定值不参与百分比。"""
+    """速度：百分比乘基础速度，额外基础速度最后加。
+
+    公式见 game/core/combat/attribute_pipeline.py:final_speed。
+    """
 
     current = float(attributes.get("速度", speed_base))
-    attributes["速度"] = speed_base * (1.0 + percentage) + (current - speed_base)
+    attributes["速度"] = final_speed(
+        speed_base, percentage * 100.0, current - speed_base
+    )
 
 
 def _treatment_multiplier(attributes: Mapping[str, object]) -> float:
