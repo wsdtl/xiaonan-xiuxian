@@ -33,6 +33,7 @@ from game.core.combat import (
     generate_five_elements,
 )
 from game.core.combat.attribute_pipeline import final_speed
+from game.core.combat.loadout import CombatLoadout, SlotRef
 from game.core.combat.standing_base import StandingBaseSources
 from game.core.data import (
     JsonDataError,
@@ -519,14 +520,12 @@ class CharacterService:
             ]
         return value
 
-    def _equipped_technique_fixed(self, profile: CharacterProfile) -> dict[str, float]:
+    def _equipped_technique_fixed(self, loadout: CombatLoadout) -> dict[str, float]:
         """已装备功法的固定属性加成；属于常驻成长值，不进战斗临时效果。"""
 
         result: dict[str, float] = {}
-        for item in profile.equipped_content:
-            if item.category != "功法":
-                continue
-            card = self._data.entity("功法", item.content_id)
+        for slot in loadout.techniques:
+            card = self._data.entity("功法", slot.content_id)
             for ability in card.get("能力") or ():
                 if not isinstance(ability, Mapping):
                     continue
@@ -652,6 +651,23 @@ class CharacterService:
             speed_base = float(speed_definition.get("默认值") or 100.0)
             _apply_speed_percentage(attributes, speed_base, speed_percentage)
         dna = profile.dna
+        loadout = CombatLoadout.from_equipped(
+            weapon=SlotRef(
+                "武器",
+                profile.weapon.content_id,
+                level=profile.weapon.level,
+                grade=profile.weapon.stage,
+            ),
+            equipped=tuple(
+                (value.category, value.content_id, value.slot, value.grade)
+                for value in profile.equipped_content
+            ),
+            laws=tuple(
+                (value.content_id, value.slot, value.grade)
+                for value in profile.weapon.equipped_laws
+            ),
+            bloodline_dna=dna,
+        )
         build = tuple(
             CombatBuildRef(
                 section=value.category,
@@ -695,7 +711,7 @@ class CharacterService:
             if profile.lifespan_full
             else self._bloodline_service().bloodline_fixed(profile.dna)
         )
-        technique_fixed = self._equipped_technique_fixed(profile)
+        technique_fixed = self._equipped_technique_fixed(loadout)
         # 唯一合算入口：创建、升级、突破、血脉固定、功法固定。
         sources = StandingBaseSources(
             creation=creation,
