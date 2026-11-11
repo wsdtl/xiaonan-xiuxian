@@ -745,17 +745,19 @@ class CharacterService:
         )
         build = tuple(
             CombatBuildRef(
-                section=value.category,
-                content_id=value.content_id,
-                instance_id=f"{profile .game_user_id }:{value .category }:{value .slot }",
-                born_order=value.slot,
+                section=slot.kind,
+                content_id=slot.content_id,
+                instance_id=(
+                    f"{profile.game_user_id}:{slot.kind}:{slot.slot or slot.content_id}"
+                ),
+                born_order=slot.slot or 1,
                 power_multiplier=(
-                    float(self._asset.grade(value.grade).ability_multiplier)
-                    if value.grade
+                    float(self._asset.grade(slot.grade).ability_multiplier)
+                    if slot.grade
                     else 1.0
                 ),
             )
-            for value in (*profile.equipped_content, *profile.weapon.equipped_laws)
+            for slot in (*loadout.techniques, *loadout.intents, *loadout.laws)
         )
         sources = self._standing_sources(
             attributes, profile.level, dna, profile.lifespan_full, loadout

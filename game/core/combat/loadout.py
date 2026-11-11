@@ -22,6 +22,7 @@ class SlotRef:
     level: int = 1
     grade: str = ""
     label: str = ""
+    slot: int = 0
 
 
 @dataclass(frozen=True)
@@ -65,17 +66,17 @@ class CombatLoadout:
         """从持久事实构造装载；equipped 是 (类别, 编号, 槽位, 品级)。"""
 
         techniques = tuple(
-            SlotRef("功法", content_id, grade=grade, label=f"功法{slot}")
+            SlotRef("功法", content_id, grade=grade, label=f"功法{slot}", slot=slot)
             for category, content_id, slot, grade in equipped
             if category == "功法"
         )
         intents = tuple(
-            SlotRef("真意", content_id, grade=grade, label=f"真意{slot}")
+            SlotRef("真意", content_id, grade=grade, label=f"真意{slot}", slot=slot)
             for category, content_id, slot, grade in equipped
             if category == "真意"
         )
         law_refs = tuple(
-            SlotRef("器律", content_id, level=slot, grade=grade)
+            SlotRef("器律", content_id, level=slot, grade=grade, slot=slot)
             for content_id, slot, grade in laws
         )
         return cls(

@@ -75,14 +75,18 @@ def test_bingshi_triggers(services) -> None:
     )
     spec = asyncio.run(services.core.character.combatant(game_user_id))
     assert spec.prepared_statuses
+    bloodline_fixed = services.core.bloodline.bloodline_fixed(spec.dna)
+    attributes = {
+        name: float(value) - float(bloodline_fixed.get(name, 0.0))
+        for name, value in spec.attributes.items()
+    }
+    spec = replace(
+        spec, attributes=attributes, dna="", bloodline_disabled=True
+    )
     plain = _run(
         services,
-        replace(spec, prepared_statuses=(), bloodline_disabled=True),
+        replace(spec, prepared_statuses=()),
         target_combatant_id,
     )
-    triggered = _run(
-        services,
-        replace(spec, bloodline_disabled=True),
-        target_combatant_id,
-    )
+    triggered = _run(services, spec, target_combatant_id)
     assert triggered < plain
