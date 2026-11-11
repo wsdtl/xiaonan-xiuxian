@@ -11,6 +11,7 @@ from types import MappingProxyType
 from game.core.asset import AssetService
 from game.core.bloodline import random_dna
 from game.core.combat import CombatantSpec, CombatBuildRef, generate_five_elements
+from game.core.combat.loadout import CombatLoadout, SlotRef
 from game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -406,6 +407,8 @@ class EnemyService:
         ]
         attack_ratio = 1.0
         soul_ratio = 0.0
+        weapon_id = ""
+        laws: list[str] = []
         gender = str(raw.get("性别") or "").strip()
         if not gender and role_name in {"敌方修士", "灵兽"}:
             raise JsonDataError(f"{name } 缺少性别")
@@ -460,6 +463,33 @@ class EnemyService:
             soul_ratio = float(coefficients.get("神识", 0.0))
             attributes.setdefault("力量", attributes.get("攻击", 0.0))
             # 性别先定，DNA 的 G6 只跟随性别；不从 G6 反推性别。
+        loadout = CombatLoadout.from_equipped(
+            weapon=(
+                SlotRef("武器", weapon_id)
+                if weapon_id
+                else None
+            ),
+            equipped=tuple(
+                (category, str(content_id), index, "")
+                for category, content_ids in fixed.items()
+                for index, content_id in enumerate(content_ids, start=1)
+            ),
+            laws=tuple(
+                (str(content_id), index, "")
+                for index, content_id in enumerate(laws, start=1)
+            ),
+            bloodline_dna="",
+        )
+        build_refs = [
+            CombatBuildRef(
+                section=slot.kind,
+                content_id=slot.content_id,
+                instance_id=f"{instance_id}:{slot.kind}:{slot.slot}",
+                born_order=slot.slot or 1,
+                power_multiplier=self._content_multiplier(slot.kind, slot.content_id),
+            )
+            for slot in (*loadout.techniques, *loadout.intents, *loadout.laws)
+        ]
         dna = random_dna(gender, source)
         fixed_base: dict[str, float] = {}
         for category, content_ids in fixed.items():
