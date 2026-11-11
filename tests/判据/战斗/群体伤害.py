@@ -8,10 +8,11 @@
 反例：所有目标都吃满伤害，或最多目标不生效
 """
 import json
+import random
 from pathlib import Path
 
 from game.core.combat.mechanics import AbilityRuntime
-from game.core.combat.models import Fighter
+from game.core.combat.models import BattleContext, Fighter
 
 COVERS = ("game/core/combat/mechanics.py", "data/战斗/定义/原子能力.json")
 ALWAYS = False
@@ -53,3 +54,56 @@ def test_group_damage_defaults_to_full_damage() -> None:
     selected, falloff = AbilityRuntime._group_damage_targets({}, targets)
     assert len(selected) == 2
     assert falloff == 1.0
+
+
+def test_group_damage_really_hits_multiple_targets(services) -> None:
+    engine = services.core.combat._require_engine()
+    attributes = {
+        "力量": 100,
+        "攻击": 100,
+        "防御": 0,
+        "气血上限": 1000,
+        "神魂上限": 1000,
+        "精神上限": 1000,
+        "伤害加成": 100,
+        "伤害减免": 0,
+        "暴击率": 0,
+        "抗暴率": 0,
+        "命中率": 100,
+        "闪避率": 0,
+        "格挡率": 0,
+    }
+    attacker = Fighter(
+        id="attacker", name="群攻", side=0, attributes=dict(attributes),
+        health=1000, spirit=1000, soul=1000,
+    )
+    targets = [
+        Fighter(
+            id=f"target-{index}", name=f"靶{index}", side=1,
+            attributes=dict(attributes), health=1000, spirit=1000, soul=1000,
+        )
+        for index in range(3)
+    ]
+    context = BattleContext(random.Random(1), attacker, targets[0], {}, engine=engine)
+    context.left_team = [attacker]
+    context.right_team = targets
+    context.fighter_order = {
+        fighter.id: index for index, fighter in enumerate([attacker, *targets])
+    }
+    effect = {
+        "能力": "造成伤害",
+        "名称": "群体测试",
+        "数值": 100,
+        "目标": {
+            "能力": "选择目标",
+            "范围": "敌方",
+            "选择全部": True,
+        },
+        "最多目标": 2,
+        "群体衰减": 0.5,
+        "能否暴击": False,
+        "能否闪避": False,
+        "能否格挡": False,
+    }
+    assert engine._ability_damage(context, attacker, targets[0], effect, 1.0)
+    assert [target.health for target in targets] == [900.0, 950.0, 1000.0]
