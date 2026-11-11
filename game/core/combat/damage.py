@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from .attribute_pipeline import damage_after_bonus
+from .attribute_pipeline import damage_after_bonus, total_damage_bonus
 from .models import Fighter, attribute_ratio
 
 
@@ -404,7 +404,9 @@ class DamageEngine:
 
         if request.defense_rule == "真实":
             return 1.0, after_defense
-        bonus = self._percent(source, "伤害加成") - 1.0
+        bonus = total_damage_bonus(
+            (self._percent(source, "伤害加成") - 1.0) * 100.0
+        )
         reduction = min(
             self._percent(target, "伤害减免"),
             float(self.rules.get("最高伤害减免", 100)) / 100.0,
