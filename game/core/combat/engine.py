@@ -1826,13 +1826,11 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             and snapshot.dna
             and not snapshot.bloodline_disabled
         ):
-            bloodline_fixed = {}
             bloodline_percentages = self._bloodline.bloodline_percentages(snapshot.dna)
             bloodline_awaken_percentages = self._bloodline.bloodline_percentages(
                 snapshot.dna, awakenable=True
             )
         else:
-            bloodline_fixed = {}
             bloodline_percentages = {}
             bloodline_awaken_percentages = {}
         target_priority = self._collect_target_priority(snapshot.techniques)
@@ -1917,7 +1915,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             derivation_base=derivation_base,
             derivation_rules=derivation_rules,
             fixed_damage_rules=fixed_damage_rules,
-            bloodline_fixed=bloodline_fixed,
             bloodline_percentages=bloodline_percentages,
             bloodline_awaken_percentages=bloodline_awaken_percentages,
             ignore_shield=ignore_shield,
@@ -2449,13 +2446,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if key in actor.attributes:
                 actor.attributes[key] = float(actor.attributes[key]) - float(value)
         actor.bloodline_applied.clear()
-
-        for key, value in actor.bloodline_fixed.items():
-            amount = float(value)
-            actor.attributes[key] = float(actor.attributes.get(key, 0.0)) + amount
-            actor.bloodline_applied[key] = (
-                actor.bloodline_applied.get(key, 0.0) + amount
-            )
 
         factor = 1.0
         if (

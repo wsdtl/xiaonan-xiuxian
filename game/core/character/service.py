@@ -100,14 +100,6 @@ from .contracts import (
 )
 
 
-def _apply_growth_percentages(
-    raw_growth: Mapping[str, float],
-) -> dict[str, float]:
-    """等级成长只保留原始值；百分比在战斗快照里统一加总后乘一次。"""
-
-    return {str(key): float(raw) for key, raw in raw_growth.items()}
-
-
 def _apply_speed_percentage(
     attributes: dict[str, object], speed_base: float, percentage: float
 ) -> None:

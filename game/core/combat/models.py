@@ -772,7 +772,6 @@ class Fighter(RuntimeExtensions):
     #: 百分比派生：先作用于基础/非基础值，再进入攻击/神识派生。
     derived_percentages: dict[str, float] = dataclasses.field(default_factory=dict)
     fixed_damage_rules: tuple[FixedDamageRule, ...] = ()
-    bloodline_fixed: Mapping[str, float] = dataclasses.field(default_factory=dict)
     bloodline_percentages: Mapping[str, float] = dataclasses.field(default_factory=dict)
     bloodline_awaken_percentages: Mapping[str, float] = dataclasses.field(default_factory=dict)
     ignore_shield: bool = False
