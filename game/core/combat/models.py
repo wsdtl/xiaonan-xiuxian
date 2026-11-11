@@ -785,57 +785,68 @@ class Fighter(RuntimeExtensions):
         object.__setattr__(self, name, value)
 
     def value(self, key: str, default: float = 0.0) -> float:
-        """最终属性：固定基础 → 基础百分比 → 额外基础。
+        """最终属性：唯一公式入口 attribute_pipeline。
 
-        边界：
-        - 状态.属性是战斗内额外基础，在百分比之后加，永远不吃百分比。
-        - 状态.百分比属性是非基础百分比点，直接相加。
-        - 基础百分比只乘 growth_base；速度是唯一按基础速度乘的例外。
-        - derived_percentages 是兵势/血脉等百分比来源，按属性类型走不同口径。
+        基础/速度/非基础分别调用同一个模块，禁止在 Fighter 里另写一套百分比。
+        状态.属性是战斗额外基础，在百分比之后加；百分比属性按百分点。
         """
+        from .attribute_pipeline import (
+            AttributeParts,
+            final_base_attribute,
+            final_nonbase,
+            final_speed,
+        )
+
         base_keys = {
             "力量", "气血上限", "血气上限", "神魂上限", "精神上限", "防御"
         }
-        result = self.attributes.get(key, default)
-        extra_base = 0.0
-        status_percent = 0.0
+        fixed_extra = 0.0
+        nonbase_fixed = 0.0
+        status_percentage = 0.0
         for status in self.statuses:
             modifier = status.modifiers.get(key)
             if modifier:
                 stacks = status.stacks
                 amount = modifier * (stacks if stacks > 1 else 1)
                 if key in base_keys or key == "速度":
-                    extra_base += amount
+                    fixed_extra += amount
                 else:
-                    result += amount
+                    nonbase_fixed += amount
             percentage = status.percentage_modifiers.get(key)
             if percentage:
                 stacks = status.stacks
-                amount = percentage * (stacks if stacks > 1 else 1)
-                if key == "速度":
-                    status_percent += amount
-                elif key in base_keys:
-                    status_percent += amount
-                else:
-                    result += amount
+                status_percentage += percentage * (stacks if stacks > 1 else 1)
         for injury in self.injuries:
             modifier = injury.modifiers.get(key)
             if modifier:
                 stacks = injury.stacks
                 amount = modifier * (stacks if stacks > 1 else 1)
                 if key in base_keys or key == "速度":
-                    extra_base += amount
+                    fixed_extra += amount
                 else:
-                    result += amount
-        derived = float(self.derived_percentages.get(str(key), 0.0))
-        total_percent = derived + status_percent
+                    nonbase_fixed += amount
+        total_percentage = float(
+            self.derived_percentages.get(str(key), 0.0)
+        ) + status_percentage
         if key == "速度":
-            result = result * (1.0 + total_percent / 100.0)
+            result = final_speed(
+                float(self.attributes.get(key, default)),
+                total_percentage,
+                fixed_extra,
+            )
         elif key in base_keys:
-            result += float(self.growth_base.get(key, 0.0)) * total_percent / 100.0
+            growth = float(self.growth_base.get(key, 0.0))
+            creation = float(self.attributes.get(key, default)) - growth
+            result = final_base_attribute(
+                key,
+                AttributeParts(creation=creation, growth=growth, extra=fixed_extra),
+                total_percentage,
+            )
         else:
-            result += total_percent
-        result += extra_base
+            result = final_nonbase(
+                float(self.attributes.get(key, default)) + nonbase_fixed,
+                total_percentage,
+            )
         if self.limits is not None:
             limit = self.limits.limit(key)
             if limit is not None:
