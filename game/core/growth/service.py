@@ -106,6 +106,11 @@ class GrowthService:
         return matches[0]
 
     def experience_required(self, level: int) -> int:
+        """等级经验：幂次曲线 + 40 级后中段/高段/终段倍率。
+
+        双份设定：本注释 + 文档/设计/角色与成长.md 第 21 条；
+        从 1 到 100 累计约 4906 万经验。
+        """
         self._require_initialized()
         maximum = positive_int(self._cultivator_rule.get("等级上限"), "成长.等级上限")
         if (

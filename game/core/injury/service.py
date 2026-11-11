@@ -45,7 +45,11 @@ class _Definition:
 
 
 class InjuryService:
-    """长期伤势的唯一状态所有者。"""
+    """长期伤势的唯一状态所有者。
+
+    双份设定：本注释 + 文档/设计/长期伤势体系.md。
+    长期伤势是跨战斗保留的记录，不是行为状态、第二条血条或永久属性。
+    """
 
     def __init__(self, data: JsonDataService, database: DatabaseService) -> None:
         self._data = data

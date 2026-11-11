@@ -568,6 +568,8 @@ class ExplorationService:
                     ): int(quantity)
                     for key, quantity in allocation["掉落"].items()
                 }
+            # 双份设定：本注释 + 文档/设计/基础玩法规则.md。
+            # 探险只增加每名正式参战角色自己的武器经验，不增加人物或道侣经验。
             weapon_experience = sum(
                 value.reward.weapon_experience for value in defeated
             )

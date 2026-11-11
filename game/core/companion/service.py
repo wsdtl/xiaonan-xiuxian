@@ -96,7 +96,11 @@ def _treatment_multiplier(attributes: Mapping[str, object]) -> float:
 
 
 class CompanionService:
-    """拥有道侣静态身份和玩家个人道侣状态的核心边界。"""
+    """拥有道侣静态身份和玩家个人道侣状态的核心边界。
+
+    双份设定：本注释 + 文档/设计/角色与成长.md。
+    道侣同行上限 1、终身邀约次数 1；同行时随行路、闭关、探险同步结算。
+    """
 
     def __init__(
         self,
