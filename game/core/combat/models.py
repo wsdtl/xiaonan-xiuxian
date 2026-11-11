@@ -786,25 +786,57 @@ class Fighter(RuntimeExtensions):
         object.__setattr__(self, name, value)
 
     def value(self, key: str, default: float = 0.0) -> float:
+        """最终属性：固定基础 → 基础百分比 → 额外基础。
+
+        边界：
+        - 状态.属性是战斗内额外基础，在百分比之后加，永远不吃百分比。
+        - 状态.百分比属性是非基础百分比点，直接相加。
+        - 基础百分比只乘 growth_base；速度是唯一按基础速度乘的例外。
+        - derived_percentages 是兵势/血脉等百分比来源，按属性类型走不同口径。
+        """
+        base_keys = {
+            "力量", "气血上限", "血气上限", "神魂上限", "精神上限", "防御"
+        }
         result = self.attributes.get(key, default)
-        for status in self.statuses.modifiers_for(key):
+        extra_base = 0.0
+        status_percent = 0.0
+        for status in self.statuses:
             modifier = status.modifiers.get(key)
             if modifier:
                 stacks = status.stacks
-                result += modifier * (stacks if stacks > 1 else 1)
-        for status in self.statuses:
+                amount = modifier * (stacks if stacks > 1 else 1)
+                if key in base_keys or key == "速度":
+                    extra_base += amount
+                else:
+                    result += amount
             percentage = status.percentage_modifiers.get(key)
             if percentage:
                 stacks = status.stacks
-                result += percentage * (stacks if stacks > 1 else 1)
+                amount = percentage * (stacks if stacks > 1 else 1)
+                if key == "速度":
+                    status_percent += amount
+                elif key in base_keys:
+                    status_percent += amount
+                else:
+                    result += amount
         for injury in self.injuries:
             modifier = injury.modifiers.get(key)
             if modifier:
                 stacks = injury.stacks
-                result += modifier * (stacks if stacks > 1 else 1)
-        percentage = self.derived_percentages.get(str(key), 0.0)
-        if percentage:
-            result *= 1.0 + float(percentage) / 100.0
+                amount = modifier * (stacks if stacks > 1 else 1)
+                if key in base_keys or key == "速度":
+                    extra_base += amount
+                else:
+                    result += amount
+        derived = float(self.derived_percentages.get(str(key), 0.0))
+        total_percent = derived + status_percent
+        if key == "速度":
+            result = result * (1.0 + total_percent / 100.0)
+        elif key in base_keys:
+            result += float(self.growth_base.get(key, 0.0)) * total_percent / 100.0
+        else:
+            result += total_percent
+        result += extra_base
         if self.limits is not None:
             limit = self.limits.limit(key)
             if limit is not None:
