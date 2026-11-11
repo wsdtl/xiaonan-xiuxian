@@ -33,6 +33,7 @@ from game.core.combat import (
     generate_five_elements,
 )
 from game.core.combat.attribute_pipeline import final_speed
+from game.core.combat.standing_base import StandingBaseSources
 from game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -695,12 +696,17 @@ class CharacterService:
             else self._bloodline_service().bloodline_fixed(profile.dna)
         )
         technique_fixed = self._equipped_technique_fixed(profile)
-        fixed_base = _add_numbers(bloodline_fixed, technique_fixed)
-        growth_base = _add_numbers(
-            _add_numbers(raw_growth, breakthrough), fixed_base
+        # 唯一合算入口：创建、升级、突破、血脉固定、功法固定。
+        sources = StandingBaseSources(
+            creation=creation,
+            level_growth=raw_growth,
+            breakthrough=breakthrough,
+            bloodline_fixed=bloodline_fixed,
+            technique_fixed=technique_fixed,
         )
-        for name, value in fixed_base.items():
-            attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(value)
+        growth_base = sources.growth_value()
+        for name, value in sources.standing_base().items():
+            attributes[str(name)] = float(value)
         return CombatantSpec(
             id=f"player:{profile .game_user_id }",
             name=profile.name,
