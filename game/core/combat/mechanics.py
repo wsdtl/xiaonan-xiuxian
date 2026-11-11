@@ -2583,6 +2583,7 @@ class AbilityRuntime(ChainRuntime):
         destinations = self._select_targets(context, source, target, effect.get("目标"))
         if not destinations:
             return False
+        destinations, falloff = self._group_damage_targets(effect, destinations)
         amount = self._resolve_value(
             context,
             effect.get("数值"),
@@ -2593,10 +2594,27 @@ class AbilityRuntime(ChainRuntime):
         ) * multiplier
         if amount <= 0:
             return False
-        for destination in destinations:
-            destination.health = max(0.0, destination.health - amount)
-            destination.soul = max(0.0, destination.soul - amount)
+        for index, destination in enumerate(destinations):
+            share = amount * (falloff ** index)
+            destination.health = max(0.0, destination.health - share)
+            destination.soul = max(0.0, destination.soul - share)
         return True
+
+    @staticmethod
+    def _group_damage_targets(
+        effect: Mapping[str, Any], destinations: list[Fighter]
+    ) -> tuple[list[Fighter], float]:
+        """群体伤害边界：最多目标截断，之后每个目标乘一次群体衰减。
+
+        第 1 个目标吃满；第 i 个目标乘 falloff^(i-1)。
+        这是伤害效果字段，不放进选择目标：选择负责选谁，伤害负责每个目标吃多少。
+        """
+
+        limit = max(0, int(effect.get("最多目标", 0) or 0))
+        if limit:
+            destinations = destinations[:limit]
+        falloff = min(1.0, max(0.0, float(effect.get("群体衰减", 1.0) or 1.0)))
+        return destinations, falloff
 
     def _ability_damage(
         self,
@@ -2610,9 +2628,11 @@ class AbilityRuntime(ChainRuntime):
         destinations = self._select_targets(context, source, target, effect.get("目标"))
         if not destinations:
             return False
+        destinations, falloff = self._group_damage_targets(effect, destinations)
         success = False
         coefficient_mode = "攻击系数" in effect or "神识系数" in effect
-        for destination in destinations:
+        for index, destination in enumerate(destinations):
+            target_multiplier = multiplier * (falloff ** index)
             element_multiplier, relation = self._element_multiplier(
                 context, source, destination, effect
             )
@@ -2643,7 +2663,7 @@ class AbilityRuntime(ChainRuntime):
                     )
                 )
             for component, resource in components:
-                amount = component * multiplier * element_multiplier
+                amount = component * target_multiplier * element_multiplier
                 if (
                     source.current_skill
                     and str(effect.get("伤害形式") or "直接") == "直接"

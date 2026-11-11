@@ -1590,6 +1590,12 @@ class CardText:
             tail.append("可格挡")
         if not bool(node.get("能否闪避", False)):
             tail.append("不可闪避")
+        limit = int(node.get("最多目标", 0) or 0)
+        if limit:
+            tail.append(f"最多{limit}个目标")
+        falloff = float(node.get("群体衰减", 1.0) or 1.0)
+        if falloff < 1.0:
+            tail.append(f"第2个起每目标×{_format_number(falloff)}")
         if "攻击系数" in node or "神识系数" in node:
             parts: list[str] = []
             attack = float(node.get("攻击系数", 0) or 0)
