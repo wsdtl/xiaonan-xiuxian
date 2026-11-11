@@ -440,6 +440,7 @@ class CharacterService:
             lifespan=lifespan,
             weapons=weapons,
             standing_attributes=standing_attributes,
+            loadout=profile_loadout,
         )
 
     async def find_by_name(self, name: str) -> str | None:
@@ -726,7 +727,7 @@ class CharacterService:
             speed_base = float(speed_definition.get("默认值") or 100.0)
             _apply_speed_percentage(attributes, speed_base, speed_percentage)
         dna = profile.dna
-        loadout = CombatLoadout.from_equipped(
+        loadout = profile.loadout or CombatLoadout.from_equipped(
             weapon=SlotRef(
                 "武器",
                 profile.weapon.content_id,

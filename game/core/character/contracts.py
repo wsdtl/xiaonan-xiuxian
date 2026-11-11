@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from game.core.combat.loadout import CombatLoadout
 from game.core.database import StateMutation
 from game.core.growth.contracts import UnitResources
 from game.core.medicine import PreparedBattleMedicine
@@ -145,6 +146,8 @@ class CharacterProfile:
     #: 常驻基础：创建 + 升级 + 突破 + 血脉固定 + 功法固定。
     #: 面板只读这一份；不包含技能额外基础、战斗百分比和战斗内 buff。
     standing_attributes: tuple[tuple[str, int | float], ...] = ()
+    #: 当前战斗装载；只有来源引用，不存最终属性。
+    loadout: CombatLoadout | None = None
 
 
 @dataclass(frozen=True)
