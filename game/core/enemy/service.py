@@ -292,6 +292,7 @@ class EnemyService:
 
     # 敌人是临时战斗快照，不写玩家存档；
     # 但常驻基础、 CombatLoadout 与人物/道侣共用同一套边界。
+    # 灵兽不走经验曲线：按等级命中唯一阶梯。
     def _instance(
         self,
         name: str,

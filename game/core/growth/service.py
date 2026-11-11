@@ -148,6 +148,11 @@ class GrowthService:
         realm_id: str,
         gained: int,
     ) -> ExperienceAdvance:
+        """结算经验与突破。
+
+        双份设定：本注释 + 文档/设计/角色与成长.md。
+        突破必成功；永久属性只增不减，每个目标境界最多一条记录。
+        """
         self._require_initialized()
         current_realm = self.realm(realm_id)
         return self._advance(
