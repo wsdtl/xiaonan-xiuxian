@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from collections.abc import Mapping
 
-from .attribute_pipeline import BASE_ATTRIBUTES, final_base_attribute
+from .attribute_pipeline import BASE_ATTRIBUTES, AttributeParts, final_base_attribute
 
 
 @dataclass(frozen=True)
@@ -78,8 +78,6 @@ class StandingBaseSources:
         for name in BASE_ATTRIBUTES:
             if name not in creation and name not in growth:
                 continue
-            from .attribute_pipeline import AttributeParts
-
             result[name] = final_base_attribute(
                 name,
                 AttributeParts(
