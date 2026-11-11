@@ -638,6 +638,9 @@ class Skill(SnapshotState):
     ability_order: int = 0
     multiplier: float = 1.0
     spirit_cost: float = 0.0
+    #: 群体技能的每目标代价；由卡面声明期望群体目标数，不自动猜目标。
+    per_target_spirit_cost: float = 0.0
+    group_target_count: int = 1
     cooldown_actions: int = 0
     #: 主动行为自身作为链节时的响应ID；0 表示尚未分配（普通攻击走固定位）。
     response_id: int = 0

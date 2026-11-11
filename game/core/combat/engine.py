@@ -2589,9 +2589,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 )
 
     def _skill_spirit_cost(self, actor: Fighter, skill: Skill) -> float:
-        return max(
-            0.0, skill.spirit_cost * max(0.0, 1 - self._percent(actor, "精神消耗修正"))
+        base = skill.spirit_cost + skill.per_target_spirit_cost * max(
+            1, skill.group_target_count
         )
+        return max(0.0, base * max(0.0, 1 - self._percent(actor, "精神消耗修正")))
 
     def _cast_skill(
         self,

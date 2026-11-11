@@ -2734,6 +2734,8 @@ class AbilityRuntime(ChainRuntime):
         )
         changed = False
         attempted = False
+        total_limit = max(0.0, float(effect.get("总量上限", 0) or 0))
+        total_applied = 0.0
         destinations, falloff = self._group_damage_targets(
             effect, self._select_targets(context, source, target, effect.get("目标"))
         )
@@ -2793,6 +2795,9 @@ class AbilityRuntime(ChainRuntime):
             if healed_bonus_attribute:
                 received *= max(0.0, self._percent(destination, healed_bonus_attribute))
             applied = min(maximum - before, received)
+            if total_limit:
+                applied = min(applied, max(0.0, total_limit - total_applied))
+                total_applied += applied
             self._set_resource(destination, requested_resource, before + applied)
             after_event = str(definition.get("恢复后事件") or "资源恢复后")
             values = {
@@ -5449,6 +5454,10 @@ class AbilityRuntime(ChainRuntime):
             ability_order=index,
             multiplier=float(value.get("威力倍率", 1)),
             spirit_cost=max(0.0, float(value.get("精神消耗", 0))),
+            per_target_spirit_cost=max(
+                0.0, float(value.get("每目标精神消耗", 0))
+            ),
+            group_target_count=max(1, int(value.get("群体目标数", 1))),
             cooldown_actions=max(0, int(value.get("冷却行动", 0))),
             response_id=max(0, int(value.get("响应ID", 0) or 0)),
             extreme=str(value.get("极") or "普通") == "极",

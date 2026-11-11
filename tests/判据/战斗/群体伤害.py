@@ -10,6 +10,7 @@
 import json
 import random
 from pathlib import Path
+from types import SimpleNamespace
 
 from game.core.combat.card_text import CardText
 from game.core.combat.mechanics import AbilityRuntime
@@ -38,6 +39,52 @@ def test_group_damage_caps_targets_and_falls_off() -> None:
     assert falloff == 0.5
     assert 1.0 == falloff**0
     assert 0.5 == falloff**1
+
+
+def test_group_recovery_has_total_cap(services) -> None:
+    engine = services.core.combat._require_engine()
+    attributes = {
+        "气血上限": 1000,
+        "神魂上限": 1000,
+        "精神上限": 1000,
+        "护盾上限": 1000,
+        "伤害加成": 100,
+        "伤害减免": 0,
+    }
+    attacker = Fighter(
+        id="healer", name="群疗", side=0, attributes=dict(attributes),
+        health=1000, spirit=1000, soul=1000,
+    )
+    targets = [
+        Fighter(
+            id=f"heal-{index}", name=f"友{index}", side=0,
+            attributes=dict(attributes), health=1000, spirit=1000, soul=1000,
+        )
+        for index in range(3)
+    ]
+    context = BattleContext(random.Random(1), attacker, targets[0], {}, engine=engine)
+    context.left_team = [attacker, *targets]
+    effect = {
+        "能力": "恢复资源",
+        "资源": "护盾",
+        "数值": 100,
+        "目标": {"能力": "选择目标", "范围": "己方", "选择全部": True},
+        "总量上限": 150,
+        "群体衰减": 1.0,
+    }
+    assert engine._ability_recover_resource(context, attacker, attacker, effect, 1.0)
+    assert attacker.shield + sum(target.shield for target in targets) == 150.0
+
+
+def test_group_target_cost_uses_declared_target_count(services) -> None:
+    engine = services.core.combat._require_engine()
+    actor = _fighter("计费")
+    skill = SimpleNamespace(
+        spirit_cost=10.0,
+        per_target_spirit_cost=5.0,
+        group_target_count=4,
+    )
+    assert engine._skill_spirit_cost(actor, skill) == 30.0
 
 
 def test_double_damage_has_card_text_and_group_tail() -> None:
