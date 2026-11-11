@@ -235,6 +235,7 @@ ABILITY_RENDERERS: dict[str, str] = {
     "随机数值": "_ability_random_value",
     "聚合数值": "_ability_aggregate_value",
     "造成伤害": "_ability_deal_damage",
+    "双资源伤害": "_ability_double_damage_text",
     "恢复资源": "_ability_restore_resource",
     "消耗资源": "_ability_spend_resource",
     "设置资源": "_ability_set_resource",
@@ -1610,6 +1611,19 @@ class CardText:
         return f"对{target }造成{value }的{kind }" + (
             f"（{_join (tail )}）" if tail else ""
         )
+
+    def _ability_double_damage_text(self, node: Mapping) -> str:
+        target = self._target(node.get("目标"))
+        value = self._value(node.get("数值"))
+        tail: list[str] = []
+        limit = int(node.get("最多目标", 0) or 0)
+        if limit:
+            tail.append(f"最多{limit}个目标")
+        falloff = float(node.get("群体衰减", 1.0) or 1.0)
+        if falloff < 1.0:
+            tail.append(f"第2个起每目标×{_format_number(falloff)}")
+        suffix = f"（{_join(tail)}）" if tail else ""
+        return f"对{target}造成{value}点双资源伤害，同时削减气血与神魂{suffix}"
 
     def _ability_restore_resource(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))

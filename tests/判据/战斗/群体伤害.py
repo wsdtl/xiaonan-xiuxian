@@ -11,6 +11,7 @@ import json
 import random
 from pathlib import Path
 
+from game.core.combat.card_text import CardText
 from game.core.combat.mechanics import AbilityRuntime
 from game.core.combat.models import BattleContext, Fighter
 
@@ -37,6 +38,21 @@ def test_group_damage_caps_targets_and_falls_off() -> None:
     assert falloff == 0.5
     assert 1.0 == falloff**0
     assert 0.5 == falloff**1
+
+
+def test_double_damage_has_card_text_and_group_tail() -> None:
+    text = CardText({})._effect(
+        {
+            "能力": "双资源伤害",
+            "数值": 100,
+            "目标": {"能力": "选择目标", "范围": "敌方", "选择全部": True},
+            "最多目标": 2,
+            "群体衰减": 0.5,
+        }
+    )
+    assert "双资源伤害" in text
+    assert "最多2个目标" in text
+    assert "第2个起每目标×0.5" in text
 
 
 def test_group_damage_fields_are_declared_on_both_damage_atoms() -> None:
