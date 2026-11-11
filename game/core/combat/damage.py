@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
+from .attribute_pipeline import damage_after_bonus
 from .models import Fighter, attribute_ratio
 
 
@@ -401,22 +402,21 @@ class DamageEngine:
     ) -> tuple[float, float]:
         """增减伤：`真实` 规则跳过这一段，其余按加成减减免并夹在上下限内。"""
 
-        rate_multiplier = 1.0
-        if request.defense_rule != "真实":
-            # 减免是无上限的百分比，叠满就能把伤害压成 0；必须有天花板。
-            # `最高伤害减免=100` 表示不设限，行为与加护栏之前完全一致。
-            reduction = min(
-                self._percent(target, "伤害减免"),
-                float(self.rules.get("最高伤害减免", 100)) / 100.0,
-            )
-            rate_multiplier *= self._percent(source, "伤害加成")
-            rate_multiplier -= reduction
-            rate_multiplier = self._clamp(
-                rate_multiplier,
-                0.0,
-                float(self.rules.get("最高伤害倍率", 400)) / 100.0,
-            )
-        after_rates = after_defense * rate_multiplier
+        if request.defense_rule == "真实":
+            return 1.0, after_defense
+        bonus = self._percent(source, "伤害加成") - 1.0
+        reduction = min(
+            self._percent(target, "伤害减免"),
+            float(self.rules.get("最高伤害减免", 100)) / 100.0,
+        )
+        after_rates = damage_after_bonus(after_defense, bonus, reduction)
+        maximum = float(self.rules.get("最高伤害倍率", 400)) / 100.0
+        if after_defense > 0:
+            rate_multiplier = self._clamp(after_rates / after_defense, 0.0, maximum)
+            after_rates = after_defense * rate_multiplier
+        else:
+            rate_multiplier = 0.0
+            after_rates = 0.0
         return rate_multiplier, after_rates
 
     def _block_stage(
