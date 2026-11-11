@@ -22,7 +22,11 @@ from .contracts import (
 
 
 class CultivationTransferService:
-    """只负责正式规则和纯数值，不持有角色状态。"""
+    """只负责正式规则和纯数值，不持有角色状态。
+
+    双份设定：本注释 + 文档/设计/基础玩法规则.md。
+    可抽取修为等于该道侣从一级升至当前等级已经消耗的全部修士经验。
+    """
 
     def __init__(
         self, data: JsonDataService, growth: GrowthService, world: WorldService
