@@ -17,6 +17,7 @@ from game.core.data import (
     require_mapping,
     positive_int,
 )
+from game.core.bloodline import BloodlineService
 from game.core.forging import ForgingService
 from game.core.growth import GrowthService
 from game.core.pool import PoolService
@@ -35,12 +36,14 @@ class EnemyService:
         growth: GrowthService,
         asset: AssetService,
         forging: ForgingService,
+        bloodline: BloodlineService,
     ) -> None:
         self._data = data
         self._pool = pool
         self._growth = growth
         self._asset = asset
         self._forging = forging
+        self._bloodline = bloodline
         self._initialized = False
         self._definitions: Mapping[str, Mapping[str, object]] = MappingProxyType({})
         self._definitions_by_section: dict[str, Mapping[str, Mapping[str, object]]] = {}
@@ -458,6 +461,26 @@ class EnemyService:
             attributes.setdefault("力量", attributes.get("攻击", 0.0))
             # 性别先定，DNA 的 G6 只跟随性别；不从 G6 反推性别。
         dna = random_dna(gender, source)
+        fixed_base: dict[str, float] = {}
+        for category, content_ids in fixed.items():
+            if category != "功法":
+                continue
+            for content_id in content_ids:
+                card = self._data.entity("功法", str(content_id))
+                for ability in card.get("能力") or ():
+                    if not isinstance(ability, Mapping):
+                        continue
+                    if ability.get("能力") != "固定属性加成":
+                        continue
+                    for name, value in dict(ability.get("属性") or {}).items():
+                        fixed_base[str(name)] = fixed_base.get(str(name), 0.0) + float(value)
+        for name, value in self._bloodline.bloodline_fixed(dna).items():
+            fixed_base[str(name)] = fixed_base.get(str(name), 0.0) + float(value)
+        for name, value in fixed_base.items():
+            attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(value)
+        growth_base = {str(key): float(value) for key, value in growth.items()}
+        for name, value in fixed_base.items():
+            growth_base[name] = growth_base.get(name, 0.0) + float(value)
         combatant = CombatantSpec(
             id=instance_id,
             content_id=str(raw.get("编号") or ""),
@@ -473,6 +496,8 @@ class EnemyService:
             soul=float(attributes["神魂上限"]),
             gender=gender,
             dna=dna,
+            growth_base=growth_base,
+            standing_base_applied=True,
             five_elements=generate_five_elements(self._five_element_rules, source),
             race_bonus=(
                 dict(self._races.get(race, {}).get("天生属性") or {}) if race else {}

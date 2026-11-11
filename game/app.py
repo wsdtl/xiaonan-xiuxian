@@ -538,7 +538,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
             C.kv("shops", trade_status.shop_count),
         )
     )
-    enemy = EnemyService(data, pool, growth, asset, forging)
+    enemy = EnemyService(data, pool, growth, asset, forging, bloodline)
     enemy_status = enemy.initialize()
     logger.opt(colors=True).success(
         C.join(
