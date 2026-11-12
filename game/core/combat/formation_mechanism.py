@@ -238,6 +238,10 @@ class FormationMechanism:
                 amount = share + carry if index < primary_count else carry
                 if amount <= 0:
                     continue
+                fighter_target = target if isinstance(target, Fighter) else None
+                was_alive = (
+                    bool(fighter_target.alive) if fighter_target is not None else False
+                )
                 if isinstance(target, RuntimeFormation):
                     take = min(amount, max(0.0, target.remaining_capacity))
                     target.remaining_capacity = max(0.0, target.remaining_capacity - take)
@@ -269,6 +273,16 @@ class FormationMechanism:
                             **detection_values,
                         },
                     )
+                    if fighter_target is not None:
+                        self._report_defeat(
+                            context,
+                            source=source,
+                            target=fighter_target,
+                            amount=take,
+                            values={"伤害形式": "直接"},
+                            tags=("阵法冲击",),
+                            was_alive=was_alive,
+                        )
             context.event(
                 "阵法轮转后",
                 source,

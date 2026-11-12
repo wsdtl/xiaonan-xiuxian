@@ -3053,6 +3053,49 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             )
         return resolution.actual_damage
 
+    def _report_defeat(
+        self,
+        context: BattleContext,
+        *,
+        source: Fighter,
+        target: Fighter,
+        amount: float,
+        values: Mapping[str, Any],
+        tags: tuple[str, ...],
+        was_alive: bool,
+    ) -> bool:
+        """单位由生转死时的唯一结算口：播报、清自己留下的时长、记击杀。
+
+        普通伤害与阵法冲击都走这一份；否则「被阵法打死」既不算死也不算击杀，
+        死亡监听与阵法检测都会漏。
+        """
+
+        if not was_alive or target.alive or target.id in context.dead_reported:
+            return False
+        context.dead_reported.add(target.id)
+        target.spirit = 0
+        self._dispatch_event(
+            context,
+            kind="死亡后",
+            source=source,
+            target=target,
+            amount=amount,
+            values=values,
+            tags=tags,
+        )
+        self._remove_source_lifetimes(context, target)
+        if not target.alive:
+            self._dispatch_event(
+                context,
+                kind="击杀后",
+                source=source,
+                target=target,
+                amount=amount,
+                values=values,
+                tags=tags,
+            )
+        return True
+
     def _apply_damage(
         self,
         context: BattleContext,
@@ -3262,33 +3305,15 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 values=values,
                 tags=tags,
             )
-        if (
-            target_was_alive
-            and not target.alive
-            and target.id not in context.dead_reported
-        ):
-            context.dead_reported.add(target.id)
-            target.spirit = 0
-            self._dispatch_event(
-                context,
-                kind="死亡后",
-                source=source,
-                target=target,
-                amount=resolution.actual_damage,
-                values=values,
-                tags=tags,
-            )
-            self._remove_source_lifetimes(context, target)
-            if not target.alive:
-                self._dispatch_event(
-                    context,
-                    kind="击杀后",
-                    source=source,
-                    target=target,
-                    amount=resolution.actual_damage,
-                    values=values,
-                    tags=tags,
-                )
+        self._report_defeat(
+            context,
+            source=source,
+            target=target,
+            amount=resolution.actual_damage,
+            values=values,
+            tags=tags,
+            was_alive=target_was_alive,
+        )
         if (
             allow_reactions
             and resolution.actual_damage > 0
