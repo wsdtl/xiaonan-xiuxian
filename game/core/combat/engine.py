@@ -45,7 +45,7 @@ from .derivation import DerivationPipeline, DerivationRule
 from .formation_mechanism import FORMATION_TARGET_POLICIES, FormationMechanism
 from .effective import EffectiveLimits
 from .fixed_rules import FixedDamageRule, TargetCondition, TargetPriority
-from .mechanics import AbilityRuntime
+from .mechanics import CHAIN_SOURCE_CATEGORIES, AbilityRuntime
 from .response_chain import (
     MAX_CHAIN_LINKS,
     ResponseChain,
@@ -1053,7 +1053,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if len(raw) < 20:
                 continue
             source_category = str(raw[18])
-            if source_category in {"功法", "真意"}:
+            if source_category in CHAIN_SOURCE_CATEGORIES:
                 continue
             node = raw[6]
             owner = raw[1]
@@ -1255,7 +1255,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             (index, raw)
             for index, raw in enumerate(self._compiled_listeners(context).get(kind, ()))
             if len(raw) >= 19
-            and str(raw[18]) in {"功法", "真意"}
+            and str(raw[18]) in CHAIN_SOURCE_CATEGORIES
             and not (len(raw) >= 20 and str(raw[19]) == "应对")
         ]
         if not pairs:
@@ -1511,6 +1511,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         response_id is None
                         or str(node.get("响应方式") or "结果窗口") != "结果窗口"
                     ):
+                        continue
+                    # 链外来源只在事件当刻执行；它们若也声明结果窗口，会与内部触发
+                    # 各跑一次。结果窗口只收进链的功法/真意。
+                    if len(raw) < 20 or str(raw[18]) not in CHAIN_SOURCE_CATEGORIES:
                         continue
                     if not self._listener_relation_matches(owner, node, parties):
                         continue

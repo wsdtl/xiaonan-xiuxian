@@ -35,6 +35,10 @@ from .chains import ChainRuntime
 from .foundation import EVENT_LISTENER_SORT_ORDER
 from .response_chain import ResponseChain, ResponseWindow
 
+#: 只有这两类来源的监听进响应链；状态、伤势、战丹、器律、战场环境与战场规则都是
+#: 链外内部触发，在事件当刻直接执行，不参与结果窗口。
+CHAIN_SOURCE_CATEGORIES = frozenset({"功法", "真意"})
+
 #: 目标范围名 -> `_target_select` 里的分支名。
 #: 这张表是**唯一出处**：`TARGET_SCOPES` 与作用域校验都从它派生，不许另抄一份。
 TARGET_SCOPES: Mapping[str, str] = {
@@ -1830,7 +1834,10 @@ class AbilityRuntime(ChainRuntime):
                     pair
                     for pair in pairs
                     if not (len(pair[1]) >= 20 and str(pair[1][19]) == "应对")
-                    and (len(pair[1]) < 19 or str(pair[1][18]) in {"功法", "真意"})
+                    and (
+                        len(pair[1]) < 19
+                        or str(pair[1][18]) in CHAIN_SOURCE_CATEGORIES
+                    )
                 ]
                 war_pairs = [
                     pair
