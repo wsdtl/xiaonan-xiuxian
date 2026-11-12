@@ -234,6 +234,7 @@ class FormationMechanism:
             )
             share = impact / max(1, primary_count)
             carry = 0.0
+            impact_results: list[dict[str, Any]] = []
             for index, target in enumerate(targets):
                 amount = share + carry if index < primary_count else carry
                 if amount <= 0:
@@ -241,6 +242,9 @@ class FormationMechanism:
                 fighter_target = target if isinstance(target, Fighter) else None
                 was_alive = (
                     bool(fighter_target.alive) if fighter_target is not None else False
+                )
+                before_health = (
+                    float(fighter_target.health) if fighter_target is not None else 0.0
                 )
                 if isinstance(target, RuntimeFormation):
                     take = min(amount, max(0.0, target.remaining_capacity))
@@ -253,25 +257,26 @@ class FormationMechanism:
                     target.soul = max(0.0, target.soul - take)
                 carry = amount - take
                 if take > 0:
+                    impact_facts = {
+                        "阵法编号": formation.definition.instance_id
+                        or formation.definition.formation_id,
+                        "阵法模板": formation.definition.formation_id,
+                        "阵法名称": formation.definition.name,
+                        "冲击目标": (
+                            target.definition.formation_id
+                            if isinstance(target, RuntimeFormation)
+                            else target.id
+                        ),
+                        "冲击数值": take,
+                        "是否命中阵法": isinstance(target, RuntimeFormation),
+                        **detection_values,
+                    }
                     context.event(
                         "阵法冲击后",
                         source,
                         target if isinstance(target, Fighter) else context.left,
                         f"{formation.definition.name}冲击",
-                        values={
-                            "阵法编号": formation.definition.instance_id
-                            or formation.definition.formation_id,
-                            "阵法模板": formation.definition.formation_id,
-                            "阵法名称": formation.definition.name,
-                            "冲击目标": (
-                                target.definition.formation_id
-                                if isinstance(target, RuntimeFormation)
-                                else target.id
-                            ),
-                            "冲击数值": take,
-                            "是否命中阵法": isinstance(target, RuntimeFormation),
-                            **detection_values,
-                        },
+                        values=impact_facts,
                     )
                     if fighter_target is not None:
                         self._report_defeat(
@@ -283,6 +288,37 @@ class FormationMechanism:
                             tags=("阵法冲击",),
                             was_alive=was_alive,
                         )
+                        impact_results.append(
+                            {
+                                "能力": "阵法冲击",
+                                "执行器": "阵法",
+                                "来源": source.id,
+                                "目标": fighter_target.id,
+                                "事件类型": ("阵法冲击后",),
+                                "结果": {
+                                    **impact_facts,
+                                    "实际数值": take,
+                                    "伤害前血气": before_health,
+                                    "伤害后血气": float(fighter_target.health),
+                                },
+                            }
+                        )
+            if impact_results:
+                context.pending_results.append(
+                    {
+                        "事件": (
+                            "阵法冲击:"
+                            + (
+                                formation.definition.instance_id
+                                or formation.definition.formation_id
+                            )
+                            + f":{context.action_number}"
+                            f"{context.action_number}"
+                        ),
+                        "事件类型": ("阵法冲击后",),
+                        "结果": impact_results,
+                    }
+                )
             context.event(
                 "阵法轮转后",
                 source,
