@@ -120,6 +120,14 @@ RANGE_PHRASES = {
 #: 可以数人头的范围；只有这些范围才写「一名 / N名」。
 COUNTABLE = frozenset({"己方", "敌方", "全体", "任意", "关联对象", "本编组主战者"})
 
+#: 行动限制的玩家说法；引擎按这些键拦行动（见战斗核心的 _action_restricted）。
+ACTION_LIMIT_PHRASES = {
+    "行动": "行动",
+    "技能": "使用技能",
+    "普通攻击": "普通攻击",
+    "使用丹药": "使用丹药",
+}
+
 SORT_PHRASES = {
     "默认": "",
     "随机": "随机",
@@ -1659,6 +1667,9 @@ class CardText:
         holder = node.get("状态") if isinstance(node.get("状态"), Mapping) else {}
         name = holder.get("名称")
         detail: list[str] = []
+        limit = int(node.get("最多目标", 0) or 0)
+        if limit:
+            detail.append(f"最多{limit}个目标")
         unit = str(holder.get("持续单位") or "")
         remaining = holder.get("剩余行动")
         if unit == "状态承受者行动":
@@ -1671,6 +1682,17 @@ class CardText:
                 detail.append(unit)
             if remaining is not None:
                 detail.append(f"持续{_format_number(remaining)}次行动")
+        falloff = float(node.get("群体衰减", 1.0) or 1.0)
+        if falloff < 1.0:
+            detail.append(f"第2个起持续×{_format_number(falloff)}")
+        if holder.get("是否控制"):
+            detail.append("控制")
+        limits = tuple(str(item) for item in holder.get("行动限制") or ())
+        if limits:
+            detail.append(
+                "无法"
+                + "、".join(ACTION_LIMIT_PHRASES.get(item, item) for item in limits)
+            )
         if holder.get("层数上限") is not None:
             detail.append(f"最多{_format_number (holder ['层数上限'])}层")
         attributes = holder.get("属性")
