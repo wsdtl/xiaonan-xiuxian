@@ -491,11 +491,20 @@ class CardText:
         """
 
         name = self._short_name(skill.get("名称"))
-        title = (
-            [f"耗神{_format_number (skill ['精神消耗'])}"]
-            if "精神消耗" in skill
-            else []
-        )
+        title = []
+        if "精神消耗" in skill:
+            base_cost = float(skill["精神消耗"])
+            per_target = float(skill.get("每目标精神消耗", 0) or 0)
+            target_count = int(skill.get("群体目标数", 0) or 0)
+            if per_target > 0 and target_count > 0:
+                total_cost = base_cost + per_target * target_count
+                title.append(
+                    f"耗神{_format_number(total_cost)}"
+                    f"（{_format_number(base_cost)}＋每目标"
+                    f"{_format_number(per_target)}×{target_count}）"
+                )
+            else:
+                title.append(f"耗神{_format_number(base_cost)}")
         if "冷却行动" in skill:
             title.append(f"冷却{_format_number (skill ['冷却行动'])}回合")
         lines = [
@@ -1643,7 +1652,18 @@ class CardText:
         target = self._target(node.get("目标"))
         resource = str(node.get("资源"))
         value = self._dedupe(target, self._value(node.get("数值")))
-        return f"{target }恢复{value }点{resource }"
+        tail: list[str] = []
+        limit = int(node.get("最多目标", 0) or 0)
+        if limit:
+            tail.append(f"最多{limit}个目标")
+        falloff = float(node.get("群体衰减", 1.0) or 1.0)
+        if falloff < 1.0:
+            tail.append(f"第2个起每目标×{_format_number(falloff)}")
+        total_limit = float(node.get("总量上限", 0) or 0)
+        if total_limit > 0:
+            tail.append(f"总量上限{_format_number(total_limit)}")
+        suffix = f"（{_join(tail)}）" if tail else ""
+        return f"{target }恢复{value }点{resource }" + suffix
 
     def _ability_spend_resource(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
