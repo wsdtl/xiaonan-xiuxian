@@ -48,8 +48,9 @@ def _walk(
         if "极" in value and str(value.get("极")) not in ("普通", "极"):
             raise ResponseContractError(f"{path}：极标记非法")
         if ability == "监听事件":
-            # 战丹、器律、战场环境都是链外来源：不要求响应ID/响应方式。
-            if not war_pill and source_section not in {"器律", "战场环境"}:
+            # 战丹、器律、战场环境与武器兵势都是链外来源：不读响应ID/响应方式，
+            # 正式数据也不写（判据 战斗-174）。
+            if not war_pill and source_section not in {"器律", "战场环境", "武器"}:
                 response_id = value.get("响应ID")
                 if (
                     not isinstance(response_id, int)

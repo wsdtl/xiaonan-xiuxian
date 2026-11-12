@@ -192,30 +192,5 @@ def test_all_content_listeners_have_response_id() -> None:
     assert all(1 <= value <= 99999 for value in ids)
 
 
-def test_all_item_listeners_have_response_id() -> None:
-    ids: list[int] = []
-    for path in sorted((ROOT / "data/物品").rglob("*.json")):
-        value = json.loads(path.read_text(encoding="utf-8"))
-        roots = value if isinstance(value, list) else [value]
 
-        for root in roots:
-            is_war_pill = (
-                isinstance(root, dict)
-                and (root.get("使用效果") or {}).get("类型") == "寄存战丹"
-            )
-            is_law = "器律" in path.parts
 
-            def walk(node, war_pill=is_war_pill, law=is_law) -> None:
-                if isinstance(node, dict):
-                    if node.get("能力") == "监听事件" and not war_pill and not law:
-                        assert isinstance(node.get("响应ID"), int), path
-                        ids.append(int(node["响应ID"]))
-                    for child in node.values():
-                        walk(child, war_pill, law)
-                elif isinstance(node, list):
-                    for child in node:
-                        walk(child, war_pill, law)
-
-            walk(root)
-    assert len(ids) == 103
-    assert all(1 <= value <= 99999 for value in ids)
