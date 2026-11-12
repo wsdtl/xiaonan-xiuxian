@@ -2580,6 +2580,12 @@ class AbilityRuntime(ChainRuntime):
         multiplier: float,
         **kwargs,
     ) -> bool:
+        """双资源伤害：同一份数值同时削血气与神魂。
+
+        群体衰减与溢出跟「造成伤害」同口径：第 1 个目标吃满，之后每个乘一次衰减；
+        溢出按资源各自结算，只按选择顺序给下一个目标承接一次。
+        """
+
         destinations = self._select_targets(context, source, target, effect.get("目标"))
         if not destinations:
             return False
@@ -2594,10 +2600,21 @@ class AbilityRuntime(ChainRuntime):
         ) * multiplier
         if amount <= 0:
             return False
+        overflow_ratio = min(1.0, max(0.0, float(effect.get("溢出比例", 0) or 0) / 100.0))
         for index, destination in enumerate(destinations):
             share = amount * (falloff ** index)
-            destination.health = max(0.0, destination.health - share)
-            destination.soul = max(0.0, destination.soul - share)
+            following = destinations[index + 1] if index + 1 < len(destinations) else None
+            for attribute in ("health", "soul"):
+                before = float(getattr(destination, attribute))
+                setattr(destination, attribute, max(0.0, before - share))
+                if overflow_ratio <= 0 or following is None or share <= before:
+                    continue
+                carry = (share - before) * overflow_ratio
+                setattr(
+                    following,
+                    attribute,
+                    max(0.0, float(getattr(following, attribute)) - carry),
+                )
         return True
 
     @staticmethod

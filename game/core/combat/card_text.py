@@ -1625,6 +1625,9 @@ class CardText:
         falloff = float(node.get("群体衰减", 1.0) or 1.0)
         if falloff < 1.0:
             tail.append(f"第2个起每目标×{_format_number(falloff)}")
+        overflow = float(node.get("溢出比例", 0) or 0)
+        if overflow > 0:
+            tail.append(f"溢出{_format_number(overflow)}%给下一个目标")
         suffix = f"（{_join(tail)}）" if tail else ""
         return f"对{target}造成{value}点双资源伤害，同时削减气血与神魂{suffix}"
 
