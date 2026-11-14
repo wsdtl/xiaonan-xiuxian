@@ -8,9 +8,15 @@
 反例：武器卡面只剩名称，玩家不知道兵势怎么涨、各阶给什么。
 """
 
+import asyncio
+
 from game.core.item_catalog.weapon_text import weapon_card
 
-COVERS = ("game/core/item_catalog/weapon_text.py", "data/物品/内容/武器/")
+COVERS = (
+    "game/core/item_catalog/weapon_text.py",
+    "game/features/chakan_wupin/",
+    "data/物品/内容/武器/",
+)
 ALWAYS = False
 
 
@@ -29,3 +35,16 @@ def test_all_weapons_render(data_service) -> None:
         assert "六项：" in body, content_id
         assert "兵势（" in body, content_id
         assert "阶：" in body, content_id
+
+
+def test_weapon_names_resolve_in_view(services, data_service) -> None:
+    """查看 武器名称 要能查到武器，并把兵势正文带出来；不能只认编号。"""
+
+    feature = services.features.chakan_wupin
+    for content_id, entity in data_service.entities("武器").items():
+        if entity.get("占位"):
+            continue
+        result = asyncio.run(feature.inspect(str(entity["名称"])))
+        assert result.detail is not None, (content_id, entity["名称"])
+        assert (result.detail.section, result.detail.item_id) == ("武器", content_id)
+        assert any("兵势" in line for line in result.rendered), content_id

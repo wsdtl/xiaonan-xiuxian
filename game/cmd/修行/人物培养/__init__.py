@@ -101,7 +101,9 @@ async def equip_weapon(
                 builder.line(
                     f"{name }（{content_id }） {row .get ('器阶')} "
                     f"等级{row .get ('等级')}{mark } ",
-                    M.command("查看", f"查看武器 {uid }"),
+                    M.command("查看", f"查看 {name }"),
+                    " ",
+                    M.command("装备", f"装备武器 {uid }") if uid != equipped else "",
                 )
             if not instances:
                 builder.line("没有武器实例。")
@@ -141,58 +143,6 @@ async def equip_weapon(
         builder = M.document().section("武器", icon="game.dagger")
         builder.line(M.status("无法装备", tone="negative"), str(exc))
         await send_game_reply(builder, title="装备武器")
-
-
-async def view_weapon(
-    game_user_id: str,
-    message: str,
-    message_context: MessageContext,
-    manager: Any,
-) -> None:
-    services = current_game_services()
-    character = services.core.character
-    instances = await character.weapon_instances(game_user_id)
-    token = message.strip()
-    if token:
-        matches = [
-            row
-            for row in instances
-            if token
-            in {
-                str(row.get("唯一编号") or ""),
-                str(row.get("编号") or ""),
-                str(row.get("名称") or ""),
-            }
-        ]
-    else:
-        snapshot = await services.core.database.get(
-            StateAddress(game_user_id, "weapon", "main")
-        )
-        equipped = "" if snapshot is None else str(snapshot.value.get("装备") or "")
-        matches = [
-            row
-            for row in instances
-            if str(row.get("唯一编号") or "") == equipped
-        ]
-        if not matches and instances:
-            matches = [instances[0]]
-    builder = M.document().section("武器", icon="game.dagger")
-    if len(matches) != 1:
-        builder.line(
-            M.status("无法查看", tone="negative"),
-            "没有唯一匹配的武器。" if token else "还没有武器。",
-        )
-        await send_game_reply(builder, title="武器")
-        return
-    chosen = matches[0]
-    entity = services.core.data.entity("武器", str(chosen.get("编号") or ""))
-    from game.core.item_catalog.weapon_text import weapon_card
-
-    for value in weapon_card(entity):
-        builder.line(value)
-    uid = str(chosen.get("唯一编号") or "")
-    builder.line(M.command("装备这把武器", f"装备武器 {uid}"))
-    await send_game_reply(builder, title="武器")
 
 
 @GameCommand.command(

@@ -22,6 +22,7 @@ from game.core.item_catalog import (
     ItemNameAmbiguousError,
     ItemNotFoundError,
 )
+from game.core.item_catalog.weapon_text import weapon_card
 
 from .contracts import (
     BaikeCatalog,
@@ -110,6 +111,12 @@ class ItemInspectionFeature:
             *self._breakthrough_realm_lines(detail),
             *_rendered_lines(detail),
         )
+        if detail.section == "武器":
+            # 武器在展示数据里只有攻魂/六项/兵势三个字段，正文要靠卡面渲染补。
+            rendered = (
+                *rendered,
+                *weapon_card(self._data.entity("武器", detail.item_id))[1:],
+            )
         if detail.section == "血脉" and detail.fields.get("能觉醒"):
             rendered = (*rendered, *self._awakening_lines())
         use_location, use_purposes = self._use_profile(detail)
