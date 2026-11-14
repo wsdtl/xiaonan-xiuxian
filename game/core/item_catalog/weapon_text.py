@@ -136,12 +136,25 @@ def weapon_card(entity: Mapping) -> tuple[str, ...]:
         comparison, value = threshold if threshold else ("", 0.0)
         effects = _flatten(node.get("效果") or ())
         if any(effect.get("能力") == "修改构筑计量" for effect in effects):
+            fact = ""
+            for condition in node.get("条件") or ():
+                if (
+                    isinstance(condition, Mapping)
+                    and condition.get("能力") == "战斗事实条件"
+                ):
+                    fact = str(condition.get("事实") or "")
             for effect in effects:
                 if effect.get("能力") != "修改构筑计量":
                     continue
                 amount = float(effect.get("数值") or 0)
                 if str(effect.get("方式") or "增加") == "减少":
-                    decays.append(f"{_phrase(node)} −{_number(amount)}{_cap(node)}")
+                    prefix = f"未{fact} " if fact else ""
+                    decays.append(
+                        (
+                            f"{_phrase(node)} {prefix}−{_number(amount)}{_cap(node)}",
+                            bool(fact),
+                        )
+                    )
                 else:
                     gains.append(f"{_phrase(node)} +{_number(amount)}{_cap(node)}")
             continue
@@ -184,8 +197,12 @@ def weapon_card(entity: Mapping) -> tuple[str, ...]:
     decays = list(dict.fromkeys(decays))
     if gains:
         lines.append("涨层：" + "；".join(gains))
-    if decays:
-        lines.append("掉层：" + "；".join(decays))
+    precepts = [text for text, is_precept in decays if is_precept]
+    drops = [text for text, is_precept in decays if not is_precept]
+    if precepts:
+        lines.append("戒律：" + "；".join(precepts))
+    if drops:
+        lines.append("掉层：" + "；".join(drops))
     # 同效果的连续档位并成区间，避免 1–6 阶写六行。
     entries = [(value, text) for value, _comparison, text in tiers]
     entries.extend((value, text) for value, _comparison, text in bursts)
@@ -217,12 +234,25 @@ def weapon_card(entity: Mapping) -> tuple[str, ...]:
         comparison, value = threshold if threshold else ("", 0.0)
         effects = _flatten(node.get("效果") or ())
         if any(effect.get("能力") == "修改构筑计量" for effect in effects):
+            fact = ""
+            for condition in node.get("条件") or ():
+                if (
+                    isinstance(condition, Mapping)
+                    and condition.get("能力") == "战斗事实条件"
+                ):
+                    fact = str(condition.get("事实") or "")
             for effect in effects:
                 if effect.get("能力") != "修改构筑计量":
                     continue
                 amount = float(effect.get("数值") or 0)
                 if str(effect.get("方式") or "增加") == "减少":
-                    decays.append(f"{_phrase(node)} −{_number(amount)}{_cap(node)}")
+                    prefix = f"未{fact} " if fact else ""
+                    decays.append(
+                        (
+                            f"{_phrase(node)} {prefix}−{_number(amount)}{_cap(node)}",
+                            bool(fact),
+                        )
+                    )
                 else:
                     gains.append(f"{_phrase(node)} +{_number(amount)}{_cap(node)}")
             continue
@@ -265,8 +295,12 @@ def weapon_card(entity: Mapping) -> tuple[str, ...]:
     decays = list(dict.fromkeys(decays))
     if gains:
         lines.append("涨层：" + "；".join(gains))
-    if decays:
-        lines.append("掉层：" + "；".join(decays))
+    precepts = [text for text, is_precept in decays if is_precept]
+    drops = [text for text, is_precept in decays if not is_precept]
+    if precepts:
+        lines.append("戒律：" + "；".join(precepts))
+    if drops:
+        lines.append("掉层：" + "；".join(drops))
     # 同效果的连续档位并成区间，避免 1–6 阶写六行。
     tiers.sort()
     grouped: list[tuple[float, float, str]] = []
