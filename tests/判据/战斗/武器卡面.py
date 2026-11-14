@@ -27,7 +27,7 @@ def test_all_weapons_render(data_service) -> None:
         lines = weapon_card(entity)
         body = "\n".join(lines)
         assert lines and str(entity.get("名称")) == lines[0], content_id
-        assert "兵势档·" not in body, content_id
+        assert "兵势档" not in body, content_id
         assert "未支持" not in body, content_id
         if entity.get("占位"):
             continue

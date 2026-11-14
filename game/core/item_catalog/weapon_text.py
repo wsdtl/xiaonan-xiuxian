@@ -112,9 +112,8 @@ def weapon_card(entity: Mapping) -> tuple[str, ...]:
     momentum = entity.get("兵势")
     if not isinstance(momentum, Mapping) or not momentum:
         return tuple(lines)
-    counter = str(momentum.get("计量") or "兵势档")
     limit = momentum.get("上限")
-    lines.append(f"兵势（计量 {counter}，上限 {_number(limit or 0)}）")
+    lines.append(f"兵势（最高 {_number(limit or 0)} 阶）")
     gains: list[str] = []
     decays: list[str] = []
     tiers: list[tuple[float, str, str]] = []
