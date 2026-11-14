@@ -194,7 +194,7 @@ def overview(
     weapon = character.weapon
     builder.section("武器", icon="game.dagger")
     builder.row(
-        ("名称", weapon.name),
+        ("名称", M.command(weapon.name, f"查看武器 {weapon.uid}")),
         ("器阶", weapon.stage),
     )
     builder.row(
