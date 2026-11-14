@@ -1725,6 +1725,16 @@ class CardText:
                     ]
                 )
             )
+        percent = holder.get("百分比属性")
+        if isinstance(percent, Mapping) and percent:
+            detail.append(
+                _join(
+                    [
+                        self._percent_attribute_change(key, value)
+                        for key, value in percent.items()
+                    ]
+                )
+            )
         return f"{target }获得[{name }]" + (f"（{_join (detail )}）" if detail else "")
 
     def _attribute_change(self, key: object, value: object) -> str:
@@ -1733,6 +1743,14 @@ class CardText:
         verb = "提升" if number >= 0 else "降低"
         suffix = "" if name in BASE_ATTRIBUTES else "%"
         return f"{verb}{_format_number (abs (number ))}{suffix}{name}"
+
+    def _percent_attribute_change(self, key: object, value: object) -> str:
+        """百分比属性一律带 %，基础属性也一样。"""
+
+        name = str(key)
+        number = float(value)
+        verb = "提升" if number >= 0 else "降低"
+        return f"{verb}{_format_number (abs (number ))}%{name}"
 
     def _dedupe(self, target: str, value: str) -> str:
         """`自身恢复自身血气上限×24%` 里那个「自身」重复了，去掉一个。"""
@@ -2086,17 +2104,34 @@ class CardText:
 
     def _ability_switch_form(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
-        definition = node.get("定义")
-        detail = ""
-        if isinstance(definition, Mapping):
-            attributes = definition.get("属性变化")
-            if isinstance(attributes, Mapping) and attributes:
-                detail = _join(
-                    [
-                        self._attribute_change(key, value)
-                        for key, value in attributes.items()
-                    ]
+        definition = node.get("定义") if isinstance(node.get("定义"), Mapping) else {}
+        attributes = node.get("属性变化") or definition.get("属性变化")
+        percent = node.get("百分比变化") or definition.get("百分比变化")
+        clauses: list[str] = []
+        if isinstance(attributes, Mapping):
+            clauses.extend(
+                self._attribute_change(key, value)
+                for key, value in attributes.items()
+            )
+        if isinstance(percent, Mapping):
+            clauses.extend(
+                self._percent_attribute_change(key, value)
+                for key, value in percent.items()
+            )
+        detail = _join(clauses)
+        replacements = node.get("替换技能") or ()
+        if isinstance(replacements, Sequence) and not isinstance(
+            replacements, (str, bytes)
+        ):
+            for skill in replacements:
+                if not isinstance(skill, Mapping):
+                    continue
+                name = self._short_name(skill.get("名称"))
+                effects = "；".join(
+                    str(item).lstrip("•").rstrip("；")
+                    for item in self._require_sequence(skill.get("效果"))
                 )
+                self._defer(f"替换技能‹{name }›：{effects }")
         return f"{target }进入[{node .get ('形态')}]" + (
             f"（{detail }）" if detail else ""
         )
