@@ -21,7 +21,7 @@ def test_weapon_definitions(data_service) -> None:
     assert len(weapons) == 55
     designed = {
         "710001", "710002", "710003", "710004", "710005", "710006",
-        "710007", "710008", "710009", "710010", "710011", "710012", "710013", "710014",
+        "710007", "710008", "710009", "710010", "710011", "710012", "710013", "710014", "710015",
     }
     for content_id, value in weapons.items():
         if value.get("占位"):
@@ -69,6 +69,7 @@ def test_designed_weapons_have_six_stats(data_service) -> None:
         "710012",
         "710013",
         "710014",
+        "710015",
     }
     for weapon_id in designed:
         stats = data_service.entity("武器", weapon_id)["六项非基础"]
