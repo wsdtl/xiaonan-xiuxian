@@ -17,7 +17,7 @@ ROOT = Path("data/战斗/内容")
 
 def _group_cards():
     result = {}
-    for bid in [f"6000{i:02d}" for i in range(1, 11)]:
+    for bid in [f"6000{i:02d}" for i in range(1, 12)]:
         build_path = next((ROOT / "构筑").glob(bid + "-*.json"))
         build = json.loads(build_path.read_text(encoding="utf-8"))
         for cid in build["功法"]:
@@ -47,4 +47,4 @@ def _group_cards():
 
 def test_eight_real_builds_have_group_content() -> None:
     cards = _group_cards()
-    assert set(cards) == {f"6000{i:02d}" for i in range(1, 11)}, cards
+    assert set(cards) == {f"6000{i:02d}" for i in range(1, 12)}, cards
