@@ -706,6 +706,24 @@ class CompanionService:
                 "每次全场主行动最多触发": 1,
             }
         )
+        decay = int(body.get("掉层") or 2)
+        listeners.append(
+            {
+                "能力": "监听事件",
+                "事件": "行动开始",
+                "观察角色": "行动者",
+                "效果": [
+                    {
+                        "能力": "修改构筑计量",
+                        "计量": counter_name,
+                        "方式": "减少",
+                        "数值": decay,
+                        "目标": {"能力": "选择目标", "范围": "自身"},
+                    }
+                ],
+                "每次全场主行动最多触发": 1,
+            }
+        )
         return (
             CombatStatusSpec(
                 name=f"兵势·{weapon_name}",

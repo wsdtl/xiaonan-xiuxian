@@ -64,6 +64,7 @@ def test_designed_weapons_have_distinct_momentum(data_service) -> None:
     weapons = data_service.entities("武器")
     triggers: dict[str, tuple] = {}
     tiers: dict[str, tuple] = {}
+    decay_values: set[int] = set()
     for content_id, weapon in weapons.items():
         if weapon.get("占位"):
             continue
@@ -97,9 +98,22 @@ def test_designed_weapons_have_distinct_momentum(data_service) -> None:
                 if item[0] == "追加":
                     assert item[1] >= 1, (content_id, threshold, item)
                     assert item[2] > 0, (content_id, threshold, item)
+        momentum = weapon.get("兵势") or {}
+        decay = momentum.get("掉层")
+        assert isinstance(decay, int) and 1 <= decay <= 3, (content_id, decay)
+        decay_values.add(int(decay))
+        for node in abilities:
+            if not isinstance(node, Mapping):
+                continue
+            assert not any(
+                effect.get("能力") == "修改构筑计量"
+                and effect.get("方式") == "减少"
+                for effect in _flatten(node.get("效果") or ())
+            ), content_id
         triggers[content_id] = tuple(sorted(gains))
         tiers[content_id] = tuple(sorted(tier_map.items()))
 
+    assert len(decay_values) >= 2, decay_values
     for content_id, signature in triggers.items():
         for other, other_signature in triggers.items():
             if other <= content_id:
