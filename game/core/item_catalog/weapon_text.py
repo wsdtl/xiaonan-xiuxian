@@ -74,6 +74,17 @@ def _threshold(node: Mapping) -> tuple[str, float] | None:
 
 def _phrase(node: Mapping) -> str:
     event = str(node.get("事件") or "")
+    for condition in node.get("条件") or ():
+        if (
+            isinstance(condition, Mapping)
+            and condition.get("能力") == "事件事实条件"
+            and condition.get("事实") == "状态"
+        ):
+            name = condition.get("值")
+            if event == "添加状态后":
+                return f"获得[{name}]后"
+            if event == "移除状态后":
+                return f"失去[{name}]后"
     return EVENT_PHRASES.get(event, event)
 
 
