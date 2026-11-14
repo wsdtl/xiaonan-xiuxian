@@ -153,6 +153,108 @@ def weapon_card(entity: Mapping) -> tuple[str, ...]:
             )
             tiers.append((value, comparison, f"{_phrase(node)} {text}"))
             continue
+        granted = [
+            effect
+            for effect in effects
+            if effect.get("能力") in ("添加状态", "恢复资源")
+        ]
+        if granted:
+            parts = []
+            for effect in granted:
+                if effect.get("能力") == "恢复资源":
+                    parts.append(
+                        f"恢复 {_number(effect.get('数值'))} 点{effect.get('资源')}"
+                    )
+                    continue
+                holder = effect.get("状态") or {}
+                attrs = holder.get("百分比属性") or holder.get("属性") or {}
+                detail = "、".join(
+                    _attribute(key, value, percent=True) for key, value in attrs.items()
+                )
+                parts.append(f"获得[{holder.get('名称')}]（{detail}）")
+            tiers.append((value, comparison, f"{_phrase(node)} " + "；".join(parts)))
+            continue
+        for effect in effects:
+            if effect.get("能力") != "追加攻击":
+                continue
+            ratio = _number(effect.get("威力倍率") or 0)
+            count = _number(effect.get("每次主行动最多追加攻击") or 3)
+            bursts.append((value, comparison, f"{_phrase(node)} 追加 {count} 击 ×{ratio}"))
+    gains = list(dict.fromkeys(gains))
+    decays = list(dict.fromkeys(decays))
+    if gains:
+        lines.append("涨层：" + "；".join(gains))
+    if decays:
+        lines.append("掉层：" + "；".join(decays))
+    # 同效果的连续档位并成区间，避免 1–6 阶写六行。
+    entries = [(value, text) for value, _comparison, text in tiers]
+    entries.extend((value, text) for value, _comparison, text in bursts)
+    entries.sort(key=lambda item: item[0])
+    grouped: list[tuple[float, float, str]] = []
+    for value, text in entries:
+        if grouped and grouped[-1][2] == text and value == grouped[-1][1] + 1:
+            grouped[-1] = (grouped[-1][0], value, text)
+        else:
+            grouped.append((value, value, text))
+    for start, end, text in grouped:
+        label = (
+            f"{_number(start)} 阶"
+            if start == end
+            else f"{_number(start)}–{_number(end)} 阶"
+        )
+        lines.append(f"{label}：{text}")
+    return tuple(lines)
+    limit = momentum.get("上限")
+    lines.append(f"兵势（最高 {_number(limit or 0)} 阶）")
+    gains: list[str] = []
+    decays: list[str] = []
+    tiers: list[tuple[float, str, str]] = []
+    bursts: list[tuple[float, str, str]] = []
+    for node in momentum.get("能力") or ():
+        if not isinstance(node, Mapping):
+            continue
+        threshold = _threshold(node)
+        comparison, value = threshold if threshold else ("", 0.0)
+        effects = _flatten(node.get("效果") or ())
+        if any(effect.get("能力") == "修改构筑计量" for effect in effects):
+            for effect in effects:
+                if effect.get("能力") != "修改构筑计量":
+                    continue
+                amount = float(effect.get("数值") or 0)
+                if str(effect.get("方式") or "增加") == "减少":
+                    decays.append(f"{_phrase(node)} −{_number(amount)}{_cap(node)}")
+                else:
+                    gains.append(f"{_phrase(node)} +{_number(amount)}{_cap(node)}")
+            continue
+        derived = [effect for effect in effects if effect.get("能力") == "百分比派生"]
+        if derived:
+            text = "、".join(
+                _attribute(effect.get("属性"), effect.get("百分比"), percent=True)
+                for effect in derived
+            )
+            tiers.append((value, comparison, f"{_phrase(node)} {text}"))
+            continue
+        granted = [
+            effect
+            for effect in effects
+            if effect.get("能力") in ("添加状态", "恢复资源")
+        ]
+        if granted:
+            parts = []
+            for effect in granted:
+                if effect.get("能力") == "恢复资源":
+                    parts.append(
+                        f"恢复 {_number(effect.get('数值'))} 点{effect.get('资源')}"
+                    )
+                    continue
+                holder = effect.get("状态") or {}
+                attrs = holder.get("百分比属性") or holder.get("属性") or {}
+                detail = "、".join(
+                    _attribute(key, value, percent=True) for key, value in attrs.items()
+                )
+                parts.append(f"获得[{holder.get('名称')}]（{detail}）")
+            tiers.append((value, comparison, f"{_phrase(node)} " + "；".join(parts)))
+            continue
         for effect in effects:
             if effect.get("能力") != "追加攻击":
                 continue
