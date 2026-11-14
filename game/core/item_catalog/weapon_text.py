@@ -171,6 +171,9 @@ def weapon_card(entity: Mapping) -> tuple[str, ...]:
                 detail = "、".join(
                     _attribute(key, value, percent=True) for key, value in attrs.items()
                 )
+                limit = int(holder.get("层数上限") or 1)
+                if limit > 1:
+                    detail += f"，最多{limit}层"
                 parts.append(f"获得[{holder.get('名称')}]（{detail}）")
             tiers.append((value, comparison, f"{_phrase(node)} " + "；".join(parts)))
             continue

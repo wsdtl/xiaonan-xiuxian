@@ -2,7 +2,7 @@
 
 域：数据 / 武器
 规则来源：兵势 7/8/9 是每把武器自己的收尾，要按角色与武器写；不能所有武器共用一套追击，也不能两把武器触发完全一样。
-判什么：已设计武器都有 7/8/9；涨层事件组合两两不同；7/8/9 效果组合两两不同；追击次数≥1、倍率>0。
+判什么：已设计武器都有 7/8/9；涨层事件组合两两不同；7/8/9 效果组合两两不同；追击次数≥1、倍率>0；武器自己加的状态不与功法/真意的状态重名。
 不判什么：不判具体数值强弱与文案。
 覆盖：data/物品/内容/武器/
 反例：十一把武器都是「追加 4 击 ×0.9」，或两把武器的兵势涨层完全一样。
@@ -124,3 +124,34 @@ def test_designed_weapons_have_distinct_momentum(data_service) -> None:
             if other <= content_id:
                 continue
             assert signature != other_signature, (content_id, other, signature)
+
+
+def _status_names(values) -> set[str]:
+    names: set[str] = set()
+
+    def walk(node) -> None:
+        if isinstance(node, Mapping):
+            if node.get("能力") == "添加状态":
+                holder = node.get("状态")
+                if isinstance(holder, Mapping) and holder.get("名称"):
+                    names.add(str(holder["名称"]))
+            for child in node.values():
+                walk(child)
+        elif isinstance(node, (list, tuple)):
+            for child in node:
+                walk(child)
+
+    for value in values:
+        walk(value)
+    return names
+
+
+def test_weapon_passives_are_self_contained(data_service) -> None:
+    """武器只能给自己加状态；沿用功法/真意的角色资源就不算专武，算外挂。"""
+
+    cards: set[str] = set()
+    for kind in ("功法", "真意"):
+        cards |= _status_names(data_service.entities(kind).values())
+    weapons = _status_names(data_service.entities("武器").values())
+    assert weapons, "武器没有自己的状态"
+    assert not (cards & weapons), sorted(cards & weapons)
