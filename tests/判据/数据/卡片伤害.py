@@ -1,42 +1,45 @@
 """判据 数据-107｜卡片效果
 
 域：数据
-规则来源：功法主动技能必须有伤害；真意可以是不直接造成伤害的法则
-判什么：330 功法每张树里都有造成伤害节点且系数不全为零；330 真意每张都有监听。
-不判什么：不判真意是否直接伤害、不判单次伤害数值与战斗胜率。
-覆盖：见 COVERS。
-反例：功法只有记录战斗事实，或真意没有监听。
+规则来源：功法与真意都要有可结算的效果；伤害不是必需（治疗、护盾、控制、资源都算）
+判什么：330 功法每张树里至少一个效果节点（原子能力类别=效果）；330 真意每张都有监听。
+不判什么：不判是否造成伤害、不判单次数值与战斗胜率。
+覆盖：data/战斗/内容/功法/、data/战斗/内容/真意/、data/战斗/定义/原子能力.json
+反例：功法只有固定属性加成，或真意没有监听。
 """
-
+import json
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
-COVERS = ("data/战斗/内容/功法/", "data/战斗/内容/真意/")
+COVERS = (
+    "data/战斗/内容/功法/",
+    "data/战斗/内容/真意/",
+    "data/战斗/定义/原子能力.json",
+)
 ALWAYS = False
+SCHEMA = Path("data/战斗/定义/原子能力.json")
 
 
-def _damage_nodes(value):
+def _walk(value):
     if isinstance(value, Mapping):
-        if value.get("能力") == "造成伤害":
-            yield value
+        yield value
         for child in value.values():
-            yield from _damage_nodes(child)
+            yield from _walk(child)
     elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
         for child in value:
-            yield from _damage_nodes(child)
+            yield from _walk(child)
 
 
 def _listener_nodes(value):
-    if isinstance(value, Mapping):
-        if value.get("能力") == "监听事件":
-            yield value
-        for child in value.values():
-            yield from _listener_nodes(child)
-    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-        for child in value:
-            yield from _listener_nodes(child)
+    return (node for node in _walk(value) if node.get("能力") == "监听事件")
 
 
-def test_cards_deal_damage(data_service) -> None:
+def test_cards_have_resolvable_effects(data_service) -> None:
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    effect_abilities = {
+        name for name, body in schema.items() if body.get("类别") == "效果"
+    }
+    assert effect_abilities
     for category in ("功法", "真意"):
         rows = data_service.entities(category)
         assert len(rows) == 330
@@ -46,9 +49,7 @@ def test_cards_deal_damage(data_service) -> None:
                     continue
                 assert tuple(_listener_nodes(value)), f"真意 {content_id} 没有监听"
                 continue
-            nodes = tuple(_damage_nodes(value))
-            assert nodes, f"功法 {content_id} 没有伤害节点"
             assert any(
-                float(node.get("攻击系数") or 0) + float(node.get("神识系数") or 0) > 0
-                for node in nodes
-            ), content_id
+                str(node.get("能力") or "") in effect_abilities
+                for node in _walk(value)
+            ), f"功法 {content_id} 没有可结算的效果"

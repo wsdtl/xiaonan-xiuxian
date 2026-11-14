@@ -2,7 +2,7 @@
 
 域：战斗
 规则来源：种族只保留寿元系数与稀疏武器适配，适配作用于武器
-判什么：御蛊族拿 710019 时适配 1.2，攻魂系数从 0.5 升到 0.6。
+判什么：人族拿 710019 时适配 1.2，攻魂系数从 0.5 升到 0.6。
 不判什么：不判寿元与其它种族。
 覆盖：见 COVERS。
 反例：种族适配没有进入战斗快照，所有种族拿同一把武器数值相同。
@@ -22,7 +22,7 @@ def test_race_weapon_affinity(services, data_service) -> None:
     asyncio.run(
         services.core.character.create(
             CharacterCreateCommand(
-                game_user_id, "create-race", "御蛊族甲", "男", (15, 17), "御蛊族"
+                game_user_id, "create-race", "人族甲", "男", (15, 17), "人族"
             )
         )
     )
