@@ -51,7 +51,9 @@ def test_weapon_definitions(data_service) -> None:
     assert bare["攻魂系数"] == {"攻击": 0.5, "神识": 0.5}
 
 
-def test_designed_weapon_profiles_are_six_and_distinct(data_service) -> None:
+def test_designed_weapons_have_six_stats(data_service) -> None:
+    """六项按角色定位挑；不要求不同武器的六项类别互不相同。"""
+
     designed = {
         "710001",
         "710002",
@@ -65,9 +67,7 @@ def test_designed_weapon_profiles_are_six_and_distinct(data_service) -> None:
         "710010",
         "710011",
     }
-    signatures = set()
     for weapon_id in designed:
         stats = data_service.entity("武器", weapon_id)["六项非基础"]
         assert len(stats) == 6, (weapon_id, stats)
-        signatures.add(tuple(sorted(stats)))
-    assert len(signatures) == len(designed), signatures
+
