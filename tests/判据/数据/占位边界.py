@@ -15,7 +15,7 @@ ALWAYS = False
 def test_placeholder_boundary(data_service) -> None:
     builds = data_service.entities("构筑")
     assert len(builds) == 55
-    real = {"600001", "600002", "600003", "600004", "600005", "600006", "600007", "600008", "600009", "600010", "600011", "600012", "600013", "600014", "600015", "600016", "600017"}
+    real = {"600001", "600002", "600003", "600004", "600005", "600006", "600007", "600008", "600009", "600010", "600011", "600012", "600013", "600014", "600015", "600016", "600017", "600018"}
     for content_id, build in builds.items():
         placeholder = content_id not in real
         if placeholder:
@@ -38,7 +38,7 @@ def test_placeholder_boundary(data_service) -> None:
     weapons = data_service.entities("武器")
     designed_weapons = {
         "710001", "710002", "710003", "710004", "710005", "710006",
-        "710007", "710008", "710009", "710010", "710011", "710012", "710013", "710014", "710015", "710016", "710017",
+        "710007", "710008", "710009", "710010", "710011", "710012", "710013", "710014", "710015", "710016", "710017", "710018",
     }
     for weapon_id, weapon in weapons.items():
         if weapon_id in designed_weapons:
