@@ -3832,6 +3832,17 @@ class AbilityRuntime(ChainRuntime):
             after = self._clamp(after, minimum, maximum)
             context.ability_counters[key] = after
             changed = changed or before != after
+            if after >= maximum and before < maximum:
+                self._dispatch_event(
+                    context,
+                    kind="构筑计量满阶",
+                    source=fighter,
+                    target=fighter,
+                    amount=after,
+                    values={"计量": name, "值": after, "上限": maximum},
+                    tags=("计量",),
+                    record=False,
+                )
         return changed
 
     @staticmethod

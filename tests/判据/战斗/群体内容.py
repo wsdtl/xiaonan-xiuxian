@@ -1,7 +1,7 @@
 """判据 战斗-167｜群体内容
 
 域：战斗 / 内容
-规则来源：八套真实构筑每套至少一张群体功法，占位构筑不填
+规则来源：已设计的真实构筑每套至少一张群体功法，占位构筑不填
 判什么：600001–600008 各有一张功法带选择全部/最多目标/群体衰减
 不判什么：不判具体平衡与命中数
 覆盖：data/战斗/内容/构筑/、data/战斗/内容/功法/
@@ -17,7 +17,7 @@ ROOT = Path("data/战斗/内容")
 
 def _group_cards():
     result = {}
-    for bid in [f"60000{i}" for i in range(1, 9)]:
+    for bid in [f"6000{i:02d}" for i in range(1, 11)]:
         build_path = next((ROOT / "构筑").glob(bid + "-*.json"))
         build = json.loads(build_path.read_text(encoding="utf-8"))
         for cid in build["功法"]:
@@ -47,4 +47,4 @@ def _group_cards():
 
 def test_eight_real_builds_have_group_content() -> None:
     cards = _group_cards()
-    assert set(cards) == {f"60000{i}" for i in range(1, 9)}, cards
+    assert set(cards) == {f"6000{i:02d}" for i in range(1, 11)}, cards

@@ -518,20 +518,31 @@ class CharacterService:
         )
 
     @staticmethod
-    def _bind_bingshi_counter(value: object, base: str, target: str) -> object:
-        """把数据里的基础计量名绑定到当前武器：兵势档 → 兵势档·武器名。"""
+    def _bind_bingshi_counter(
+        value: object, base: str, target: str, cap: int = 9
+    ) -> object:
+        """把数据里的基础计量名绑定到当前武器：兵势档 → 兵势档·武器名。
+
+        同时把武器的上限落到每一条「修改构筑计量」：计量的最高值以武器声明的
+        上限为准，满阶事件才能在正确的档位派发。
+        """
+
         if isinstance(value, Mapping):
-            return {
+            bound = {
                 key: (
                     target
                     if str(key) == "计量" and str(item) == base
-                    else CharacterService._bind_bingshi_counter(item, base, target)
+                    else CharacterService._bind_bingshi_counter(item, base, target, cap)
                 )
                 for key, item in value.items()
             }
+            if str(value.get("能力")) == "修改构筑计量":
+                bound.setdefault("最低值", 0)
+                bound.setdefault("最高值", cap)
+            return bound
         if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
             return [
-                CharacterService._bind_bingshi_counter(item, base, target)
+                CharacterService._bind_bingshi_counter(item, base, target, cap)
                 for item in value
             ]
         return value
@@ -633,8 +644,9 @@ class CharacterService:
             raw_abilities, (str, bytes)
         ):
             raise JsonDataError(f"武器 {weapon_id}.兵势.能力 必须是数组")
+        cap = int(body.get("上限") or 9)
         listeners = [
-            self._bind_bingshi_counter(dict(value), counter_base, counter_name)
+            self._bind_bingshi_counter(dict(value), counter_base, counter_name, cap)
             for value in raw_abilities
             if isinstance(value, Mapping)
         ]
