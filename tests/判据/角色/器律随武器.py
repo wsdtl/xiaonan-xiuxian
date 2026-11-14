@@ -34,7 +34,7 @@ def test_law_travels_with_weapon(services, data_service) -> None:
     law_id = str(law["编号"])
     stage = str(law["器阶"])
     uids, mutation, _ = asyncio.run(
-        services.core.character.plan_weapon_batch("law-a", (("710002", stage, 1),))
+        services.core.character.plan_weapon_batch("law-a", (("710001", stage, 1),))
     )
     uid = uids[0]
     asyncio.run(

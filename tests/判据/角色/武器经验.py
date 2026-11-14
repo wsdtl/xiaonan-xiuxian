@@ -28,7 +28,7 @@ def test_only_equipped_weapon_gains(services) -> None:
     )
     uids, mutation, _ = asyncio.run(
         services.core.character.plan_weapon_batch(
-            game_user_id, (("710002", "凡器", 1),)
+            game_user_id, (("710001", "凡器", 1),)
         )
     )
     uid = uids[0]

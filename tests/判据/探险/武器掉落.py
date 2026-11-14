@@ -23,11 +23,11 @@ def test_enemy_weapon_enters_loot() -> None:
             spirit_stones=10,
             weapon_experience=0,
             drops=(),
-            weapon_drops=(EnemyDrop("", "", 1, "710002", "凡器", 1),),
+            weapon_drops=(EnemyDrop("", "", 1, "710001", "凡器", 1),),
         ),
     )
     allocation = _allocate_rewards((enemy,), {"u1"})
     assert allocation["u1"]["武器"] == [
-        {"编号": "710002", "器阶": "凡器", "等级": 1}
+        {"编号": "710001", "器阶": "凡器", "等级": 1}
     ]
     assert allocation["u1"]["掉落"] == {}

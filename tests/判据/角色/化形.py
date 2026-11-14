@@ -34,7 +34,7 @@ def test_fanben_changes_race(services, data_service) -> None:
     )
     uids, weapon_mutation, _ = asyncio.run(
         services.core.character.plan_weapon_batch(
-            game_user_id, (("710007", "凡器", 1),)
+            game_user_id, (("710002", "凡器", 1),)
         )
     )
     asyncio.run(
@@ -52,7 +52,7 @@ def test_fanben_changes_race(services, data_service) -> None:
             TransactionCommand(game_user_id, "equip-weapon", "测试装备", (equip,), {})
         )
     )
-    coefficients = data_service.entity("武器", "710007")["攻魂系数"]
+    coefficients = data_service.entity("武器", "710002")["攻魂系数"]
     before = asyncio.run(services.core.character.combatant(game_user_id))
     assert before.attack_ratio == coefficients["攻击"]
     grant = asyncio.run(

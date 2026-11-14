@@ -32,13 +32,16 @@ def test_weapon_bingshi(data_service) -> None:
 def test_designed_weapon_growth_is_not_copied(data_service) -> None:
     designed = {
         "710001",
-        "710007",
+        "710002",
         "710003",
-        "710019",
-        "710023",
-        "710006",
+        "710004",
         "710005",
+        "710006",
+        "710007",
         "710008",
+        "710009",
+        "710010",
+        "710011",
     }
     signatures = set()
     for weapon_id in designed:

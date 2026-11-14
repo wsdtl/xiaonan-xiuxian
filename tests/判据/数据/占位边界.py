@@ -37,8 +37,8 @@ def test_placeholder_boundary(data_service) -> None:
 
     weapons = data_service.entities("武器")
     designed_weapons = {
-        "710001", "710007", "710003", "710019",
-        "710023", "710006", "710005", "710008", "710009", "710010", "710011",
+        "710001", "710002", "710003", "710004", "710005", "710006",
+        "710007", "710008", "710009", "710010", "710011",
     }
     for weapon_id, weapon in weapons.items():
         if weapon_id in designed_weapons:

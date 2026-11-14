@@ -65,7 +65,7 @@ def test_bingshi_enters_snapshot(services) -> None:
     before = profile.weapon.bingshi
     uids, mutation, _ = asyncio.run(
         services.core.character.plan_weapon_batch(
-            game_user_id, (("710007", "凡器", 1),)
+            game_user_id, (("710002", "凡器", 1),)
         )
     )
     asyncio.run(

@@ -34,7 +34,7 @@ def test_weapon_commands_change_state(services, monkeypatch) -> None:
     _create(services, "cmd-weapon-b", "命令乙")
     uids, mutation, _ = asyncio.run(
         services.core.character.plan_weapon_batch(
-            "cmd-weapon-a", (("710002", "凡器", 1),)
+            "cmd-weapon-a", (("710001", "凡器", 1),)
         )
     )
     asyncio.run(

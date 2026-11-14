@@ -20,8 +20,8 @@ def test_weapon_definitions(data_service) -> None:
     weapons = data_service.entities("武器")
     assert len(weapons) == 55
     designed = {
-        "710001", "710007", "710003", "710019",
-        "710023", "710006", "710005", "710008", "710009", "710010", "710011",
+        "710001", "710002", "710003", "710004", "710005", "710006",
+        "710007", "710008", "710009", "710010", "710011",
     }
     for content_id, value in weapons.items():
         if value.get("占位"):
@@ -54,13 +54,16 @@ def test_weapon_definitions(data_service) -> None:
 def test_designed_weapon_profiles_are_six_and_distinct(data_service) -> None:
     designed = {
         "710001",
-        "710007",
+        "710002",
         "710003",
-        "710019",
-        "710023",
-        "710006",
+        "710004",
         "710005",
+        "710006",
+        "710007",
         "710008",
+        "710009",
+        "710010",
+        "710011",
     }
     signatures = set()
     for weapon_id in designed:

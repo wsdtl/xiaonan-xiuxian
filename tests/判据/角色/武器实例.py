@@ -50,7 +50,7 @@ def test_weapon_instances(services) -> None:
     assert len(profile.weapons) == 1
 
     new_uid, mutation, count = asyncio.run(
-        services.core.character.plan_weapon_purchase("weapon-a", content_id="710002")
+        services.core.character.plan_weapon_purchase("weapon-a", content_id="710001")
     )
     asyncio.run(
         services.core.database.commit(
