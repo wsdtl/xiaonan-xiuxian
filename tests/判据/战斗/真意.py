@@ -2,7 +2,7 @@
 
 域：战斗
 规则来源：阿咸六条真意是条件/状态/反击法则，不是六张同模板伤害
-判什么：真实战斗里能触发先手、眼准、拳势、愿者上钩。
+判什么：真实战斗里能触发先手、眼准、顺、愿者上钩。
 不判什么：不判具体数值与触发概率。
 覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/真意/600001-咸鱼之道。
 反例：六张真意都只在行动开始打一次神识伤害。
@@ -85,7 +85,7 @@ def test_axian_intents_trigger(services, data_service) -> None:
         for event in result.events
         if event.kind == "添加状态后"
     }
-    assert {"先手", "眼准", "拳势"} <= added, added
+    assert {"先手", "眼准", "顺"} <= added, added
     assert any(event.kind == "追加攻击后" for event in result.events)
     assert any(event.kind == "行动条变化后" for event in result.events)
 

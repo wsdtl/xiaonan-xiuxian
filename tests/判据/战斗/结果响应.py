@@ -2,7 +2,7 @@
 
 域：战斗
 规则来源：真意=应式，带响应ID的监听由链内核统一执行
-判什么：410102/410103 在命中/伤害后添加“眼准/拳势”，并记录响应顺序。
+判什么：410102/410103 在命中/伤害后添加“眼准/顺”，并记录响应顺序。
 不判什么：不判完整链顺序、应对和战报。
 覆盖：data/战斗/内容/真意/600001-咸鱼之道/410102、410103；game/core/combat/engine.py。
 反例：旧监听路径继续执行，或真意状态永不出现。
@@ -95,7 +95,7 @@ def test_intents_run_as_responses(services, data_service) -> None:
         if event.kind == "添加状态后"
     ]
     assert "眼准" in statuses, statuses
-    assert "拳势" in statuses, statuses
+    assert "顺" in statuses, statuses
     assert any(
         event.values.get("响应ID")
         for event in result.events
