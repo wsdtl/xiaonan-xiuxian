@@ -123,6 +123,9 @@ def prepare_weapon_momentum(
                     "计量": counter_name,
                     "方式": "减少",
                     "数值": decay,
+                    "不足时是否失败": False,
+                    "最低值": 0,
+                    "最高值": cap,
                     "目标": {"能力": "选择目标", "范围": "自身"},
                 }
             ],

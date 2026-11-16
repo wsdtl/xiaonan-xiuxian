@@ -124,6 +124,7 @@ _LISTENER_ENTRY_FIELDS = (
     "同源根链上限",
     "来源类别",
     "功法类型",
+    "威力倍率",
 )
 _LISTENER_ENTRY_LEN = len(_LISTENER_ENTRY_FIELDS)
 
@@ -269,6 +270,7 @@ class _ListenerSink:
         technique_type: str = "",
         build_instance: str = "",
         element_composition: Mapping[str, float] | None = None,
+        power_multiplier: float = 1.0,
     ) -> None:
         """收一条监听；没有 `事件` 的节点不是监听，直接丢。"""
 
@@ -326,6 +328,7 @@ class _ListenerSink:
                 int(node.get("同一事件来源每条根链最多触发", 0) or 0),
                 str(source_category),
                 str(technique_type),
+                float(power_multiplier),
             )
         )
 
@@ -1627,6 +1630,7 @@ class AbilityRuntime(ChainRuntime):
                     technique_type=str(passive.get("功法类型") or ""),
                     build_instance=str(passive.get("构筑实例") or ""),
                     element_composition=passive.get("属性构成"),
+                    power_multiplier=float(passive.get("威力倍率", 1.0)),
                 )
         entries = {
             event_name: tuple(values) for event_name, values in sink.grouped.items()
@@ -4231,7 +4235,8 @@ class AbilityRuntime(ChainRuntime):
                 triggered=True,
                 ignore_cost=bool(effect.get("忽略代价", False)),
                 ignore_cooldown=bool(effect.get("忽略冷却", False)),
-                multiplier=multiplier,
+                # 触发动作没有数值字段；技能效果只读取被触发实例自身倍率。
+                multiplier=1.0,
             )
         finally:
             context.triggered_skill_depth -= 1

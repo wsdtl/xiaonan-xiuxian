@@ -1156,7 +1156,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     owner,
                     frame.target,
                     raw[11],
-                    1.0,
+                    float(raw[20]) if len(raw) > 20 else 1.0,
                     event_amount=frame.amount,
                     event_values=frame.facts,
                     tags=tuple(frame.tags),
@@ -1464,6 +1464,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 source_ability=source_ability,
                 build_instance=build_instance,
                 composition=composition,
+                power_multiplier=float(raw[20]) if len(raw) > 20 else 1.0,
             ) -> None:
                 previous_ability = context.current_ability
                 previous_instance = context.current_build_instance
@@ -1485,7 +1486,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         owner,
                         self._state_target(context, state, frame.target),
                         effects,
-                        1.0,
+                        power_multiplier,
                         event_amount=frame.amount,
                         event_values=state,
                         tags=tuple(frame.tags),
@@ -1641,6 +1642,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         source_ability=source_ability,
                         build_instance=build_instance,
                         composition=composition,
+                        power_multiplier=float(raw[20]) if len(raw) > 20 else 1.0,
                     ) -> None:
                         previous_ability = context.current_ability
                         previous_instance = context.current_build_instance
@@ -1662,7 +1664,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                                 owner,
                                 self._state_target(context, state, target),
                                 effects,
-                                1.0,
+                                power_multiplier,
                                 event_amount=amount,
                                 event_values=state,
                                 tags=tags,
@@ -2396,6 +2398,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 ability_order=index,
                 multiplier=float(instance.get("威力倍率", 1)),
                 spirit_cost=max(0.0, float(node.get("精神消耗", 0))),
+                per_target_spirit_cost=max(
+                    0.0, float(node.get("每目标精神消耗", 0))
+                ),
+                group_target_count=max(1, int(node.get("群体目标数", 1))),
                 cooldown_actions=max(0, int(node.get("冷却行动", 0))),
                 response_id=max(0, int(node.get("响应ID", 0) or 0)),
                 extreme=str(node.get("极") or "普通") == "极",
@@ -2435,6 +2441,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             passives.append(
                 {
                     "监听键": f"{source_name }:{index }:{effect_index }",
+                    "威力倍率": float(instance.get("威力倍率", 1.0)),
                     "来源能力": str(node.get("名称") or source_name),
                     "结算顺序": int(node.get("结算顺序", 1)),
                     "装配位序": born_order,

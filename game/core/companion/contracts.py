@@ -155,6 +155,7 @@ class CompanionInstance:
     prepared_battle_medicine: PreparedBattleMedicine | None
     five_elements: Mapping[str, float] = MappingProxyType({"木": 20, "火": 20, "土": 20, "金": 20, "水": 20})
     weapon_id: str = ""
+    cultivation_grades: Mapping[str, tuple[str, ...]] = MappingProxyType({})
 
 
 @dataclass(frozen=True)

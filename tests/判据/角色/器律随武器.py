@@ -9,12 +9,31 @@
 """
 
 import asyncio
+import pytest
 
 from game.core.character.contracts import CharacterCreateCommand
+from game.core.character.contracts import CharacterStateError
 from game.core.database import StateAddress, TransactionCommand
 
-COVERS = ("game/core/character/", "game/core/forging/", "data/战斗/内容/器律/")
+COVERS = ("game/core/character/", "game/core/forging/", "data/物品/内容/器律/")
 ALWAYS = False
+
+
+def test_loaded_law_cannot_exceed_weapon_stage(services, data_service):
+    core = services.core
+    uid = "law-read-boundary"
+    _create(services, uid, "器律读取边界")
+    state = asyncio.run(core.database.get(StateAddress(uid, "weapon", "main")))
+    # 同时保留一个开放孔，确保拒绝原因是器阶而非孔数。
+    value = {"装备": state.value["装备"], "实例": {
+        key: dict(raw) for key, raw in state.value["实例"].items()}}
+    weapon = value["实例"][value["装备"]]
+    stage = next(stage for stage in core.forging.stages() if stage.open_law_slots)
+    weapon["器阶"] = stage.name
+    weapon["器律"] = [next(cid for cid, row in data_service.entities("器律").items()
+        if not core.forging.law_allowed_stage(stage.name, row["器阶"]))]
+    with pytest.raises(CharacterStateError, match="高于当前器阶"):
+        core.character._weapon_profile(value)
 
 
 def _create(services, game_user_id: str, name: str) -> None:

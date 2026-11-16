@@ -9,6 +9,9 @@
 """
 
 import asyncio
+from dataclasses import replace
+
+import pytest
 
 from game.core.asset import CultivationAcquisition
 from game.core.character.contracts import CharacterCreateCommand
@@ -66,3 +69,25 @@ def test_full_build_assembly(services, data_service) -> None:
         if entry.category == "道藏" and entry.subcategory == "真意"
     )
     assert len(intents) == 6
+
+
+def test_fixed_bonus_uses_owned_grade_once(services):
+    core = services.core
+    for grade, multiplier in (("01", 1), ("05", 2)):
+        uid = "fixed-grade-" + grade
+        asyncio.run(core.character.create(CharacterCreateCommand(
+            uid, "create-" + uid, "品级常驻核对" + grade, "男", (15, 17), "")))
+        before = asyncio.run(core.character.combatant(uid))
+        acquisition = asyncio.run(core.asset.plan_cultivation_acquisitions(uid, (
+            CultivationAcquisition("功法", "400103", grade),)))
+        asyncio.run(core.database.commit(TransactionCommand(uid, "own-" + uid, "测试取得", acquisition.operations, {})))
+        assembly = asyncio.run(core.character.plan_assembly(uid, {
+            "功法": [{"编号": "400103", "品级": grade}], "真意": [], "器律": [],
+        }))
+        asyncio.run(core.database.commit(TransactionCommand(uid, "equip-" + uid, "测试装配", assembly.operations, {})))
+        after = asyncio.run(core.character.combatant(uid))
+        assert after.attributes["精神上限"] - before.attributes["精神上限"] == pytest.approx(10 * multiplier)
+        assert after.growth_base["精神上限"] - before.growth_base.get("精神上限", 0) == pytest.approx(10 * multiplier)
+        assert next(ref for ref in after.build if ref.content_id == "400103").power_multiplier == multiplier
+        fighter = core.combat._require_engine()._build_fighter(core.combat._runtime_snapshot(replace(after, dna="", momentum=None)))
+        assert fighter.attributes["精神上限"] == after.attributes["精神上限"]

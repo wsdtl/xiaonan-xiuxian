@@ -171,6 +171,16 @@ class CompanionService:
                 self._data.dataset("基础定义").get("品级"), "基础/定义/品级.json"
             )
         )
+        self._grade_multipliers = {
+            str(row["编号"]): float(row["能力倍率"])
+            for row in self._data.dataset("基础定义")["品级"]
+        }
+        grade_policy = require_mapping(
+            self._data.dataset("角色规则")["道侣"].get("修行品级"), "道侣.修行品级"
+        )
+        self._initial_cultivation_grade = strict_text(grade_policy.get("初始品级"), "道侣.修行品级.初始品级")
+        if self._initial_cultivation_grade not in grade_ids or grade_policy.get("允许升阶") is not False:
+            raise JsonDataError("道侣修行品级必须有效且暂不开放升阶")
         races = load_races(self._data)
         self._races = MappingProxyType({str(k): v for k, v in races.items()})
         definitions: dict[str, CompanionDefinition] = {}
@@ -433,19 +443,27 @@ class CompanionService:
             for name in ("血气", "精神", "神魂")
         }
         cultivation_value = _state_mapping(value.get("修行槽"), "道侣实例.修行槽")
-        cultivation = {
-            category: tuple(
-                _state_text(raw, f"道侣实例.修行槽.{category }[]")
-                for raw in _state_sequence(
-                    cultivation_value.get(category),
-                    f"道侣实例.修行槽.{category }",
-                )
-            )
-            for category in ("功法", "真意")
-        }
-        for category, content_ids in cultivation.items():
-            for content_id in content_ids:
+        cultivation = {}
+        cultivation_grades = {}
+        for category in ("功法", "真意"):
+            ids, grades = [], []
+            for raw in _state_sequence(cultivation_value.get(category), f"道侣实例.修行槽.{category}"):
+                # 旧存档只有编号；按明确的初始品级规则读入，正常写回时补齐事实。
+                if isinstance(raw, str):
+                    content_id, grade = _state_text(raw, "道侣修行编号"), self._initial_cultivation_grade
+                else:
+                    row = _state_mapping(raw, "道侣修行实例")
+                    if set(row) != {"编号", "品级"}:
+                        raise CompanionStateError("道侣修行实例只允许编号与品级")
+                    content_id = _state_text(row.get("编号"), "道侣修行编号")
+                    grade = _state_text(row.get("品级"), "道侣修行品级")
+                if grade != self._initial_cultivation_grade:
+                    raise CompanionStateError("道侣功法与真意暂不开放升阶")
                 self._data.entity(category, content_id)
+                ids.append(content_id)
+                grades.append(grade)
+            cultivation[category] = tuple(ids)
+            cultivation_grades[category] = tuple(grades)
         weapon = _state_mapping(value.get("武器"), "道侣实例.武器")
         weapon_laws = tuple(
             None if raw is None else _state_text(raw, "道侣实例.武器.器律[]")
@@ -463,6 +481,13 @@ class CompanionService:
         stage_name, open_slots = stage.name, stage.open_law_slots
         if len(weapon_laws) > open_slots:
             raise CompanionStateError("道侣武器器律超过已开放孔位")
+        for law_id in weapon_laws:
+            if law_id and not self._forging.law_allowed_stage(
+                stage_name, str(self._data.entity("器律", law_id)["器阶"])
+            ):
+                raise CompanionStateError("道侣武器已装器律高于当前器阶")
+        if weapon.get("编号") != definition.weapon_id:
+            raise CompanionStateError("道侣实例武器必须与自身定义绑定")
         gender = (
             _state_text(value.get("性别"), "道侣实例.性别")
             if "性别" in value
@@ -497,6 +522,7 @@ class CompanionService:
             _prepared_battle_medicine(value.get("待战战丹"), "道侣实例.待战战丹"),
             MappingProxyType(five_elements),
             weapon_id=_state_text(weapon.get("编号"), "道侣实例.武器.编号"),
+            cultivation_grades=MappingProxyType(cultivation_grades),
         )
 
     async def active_instance(self, game_user_id: str) -> ActiveCompanionInstance:
@@ -522,7 +548,7 @@ class CompanionService:
                 if ability.get("能力") != "固定属性加成":
                     continue
                 for name, value in dict(ability.get("属性") or {}).items():
-                    result[str(name)] = result.get(str(name), 0.0) + float(value)
+                    result[str(name)] = result.get(str(name), 0.0) + float(value) * (self._grade_multipliers[slot.grade] if slot.grade else 1.0)
         return result
 
     async def combatant(self, game_user_id: str) -> CombatantSpec | None:
@@ -566,7 +592,7 @@ class CompanionService:
             weapon=SlotRef("武器", definition.weapon_id, level=instance.weapon_level,
                            grade=instance.weapon_stage),
             equipped=tuple(
-                (category, content_id, index, "")
+                (category, content_id, index, instance.cultivation_grades[category][index - 1])
                 for category, content_ids in instance.cultivation.items()
                 for index, content_id in enumerate(content_ids, start=1)
                 if content_id
@@ -586,6 +612,7 @@ class CompanionService:
                     f"{game_user_id}:{instance.companion_id}:{slot.kind}:{slot.slot}"
                 ),
                 born_order=slot.slot or 1,
+                power_multiplier=self._grade_multipliers[slot.grade] if slot.grade else 1.0,
             )
             for slot in (*loadout.techniques, *loadout.intents, *loadout.laws)
         )
@@ -727,6 +754,8 @@ class CompanionService:
             before.automatic_medicine,
             before.prepared_battle_medicine,
             before.five_elements,
+            weapon_id=before.weapon_id,
+            cultivation_grades=before.cultivation_grades,
         )
         return CompanionGrowthPlan(
             before.companion_id,
@@ -861,6 +890,8 @@ class CompanionService:
             before.automatic_medicine,
             before.prepared_battle_medicine,
             before.five_elements,
+            weapon_id=before.weapon_id,
+            cultivation_grades=before.cultivation_grades,
         )
         return CompanionBreakthroughPlan(
             before.companion_id,
@@ -912,6 +943,8 @@ class CompanionService:
             before.automatic_medicine,
             before.prepared_battle_medicine,
             before.five_elements,
+            weapon_id=before.weapon_id,
+            cultivation_grades=before.cultivation_grades,
         )
         return CompanionLawPlan(
             before.companion_id,
@@ -1629,6 +1662,10 @@ class CompanionService:
             None,
             MappingProxyType(generate_five_elements(self._five_element_rules, source)),
             weapon_id=definition.weapon_id,
+            cultivation_grades=MappingProxyType({
+                category: tuple(self._initial_cultivation_grade for _ in fixed.get(category) or ())
+                for category in ("功法", "真意")
+            }),
         )
 
     def _initial_attributes(
@@ -1939,7 +1976,10 @@ def _instance_value(
         "属性": dict(instance.attributes),
         "五行根性": dict(instance.five_elements),
         "修行槽": {
-            category: list(content_ids)
+            category: [
+                {"编号": content_id, "品级": grade}
+                for content_id, grade in zip(content_ids, instance.cultivation_grades[category], strict=True)
+            ]
             for category, content_ids in instance.cultivation.items()
         },
         "武器": {

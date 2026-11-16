@@ -505,7 +505,7 @@ class EnemyService:
                     if ability.get("能力") != "固定属性加成":
                         continue
                     for name, value in dict(ability.get("属性") or {}).items():
-                        technique_fixed[str(name)] = technique_fixed.get(str(name), 0.0) + float(value)
+                        technique_fixed[str(name)] = technique_fixed.get(str(name), 0.0) + float(value) * self._content_multiplier(category, content_id)
         bloodline_fixed = self._bloodline.bloodline_fixed(dna)
         fixed_base = dict(technique_fixed)
         for name, value in bloodline_fixed.items():

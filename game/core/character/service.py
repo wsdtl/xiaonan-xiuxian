@@ -530,7 +530,7 @@ class CharacterService:
                 if ability.get("能力") != "固定属性加成":
                     continue
                 for name, value in dict(ability.get("属性") or {}).items():
-                    result[str(name)] = result.get(str(name), 0.0) + float(value)
+                    result[str(name)] = result.get(str(name), 0.0) + float(value) * (float(self._asset.grade(slot.grade).ability_multiplier) if slot.grade else 1.0)
         return result
 
     def _standing_sources(
@@ -2296,8 +2296,11 @@ class CharacterService:
             if raw is None:
                 continue
             content_id = _state_text(raw, f"武器.器律[{slot }]")
+            law = self._data.entity("器律", content_id)
+            if not self._forging.law_allowed_stage(stage.name, str(law["器阶"])):
+                raise CharacterStateError("武器已装器律高于当前器阶")
             name = _state_text(
-                self._data.entity("器律", content_id).get("名称"),
+                law.get("名称"),
                 f"器律 {content_id }.名称",
             )
             equipped_laws.append(EquippedContent("器律", slot, content_id, name))
