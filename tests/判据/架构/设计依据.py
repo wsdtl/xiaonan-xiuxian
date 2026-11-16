@@ -21,7 +21,7 @@ DOCS = Path("文档/设计/道侣")
 
 
 def test_designed_companions_have_basis_table() -> None:
-    for index in range(1, 32):
+    for index in range(1, 34):
         person_id = f"5000{index:02d}"
         person = json.loads(
             next((DATA / "世界/内容/人物").rglob(person_id + "-*.json")).read_text(
