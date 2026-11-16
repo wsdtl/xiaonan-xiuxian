@@ -66,8 +66,6 @@ def test_designed_weapons_have_distinct_momentum(data_service) -> None:
     tiers: dict[str, tuple] = {}
     decay_values: set[int] = set()
     for content_id, weapon in weapons.items():
-        if weapon.get("占位"):
-            continue
         abilities = (weapon.get("兵势") or {}).get("能力") or ()
         gains: set[tuple[str, str]] = set()
         tier_map: dict[float, tuple] = {}

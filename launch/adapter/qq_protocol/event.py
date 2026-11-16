@@ -339,7 +339,7 @@ def _replace_mentions_with_ids(text: str, mentions: Any) -> str:
 
 
 def _mention_id_map(mentions: Any) -> dict[str, str]:
-    """建立 QQ mention 占位 ID 到入口 ID 的映射。
+    """建立 QQ mention 临时 ID 到入口 ID 的映射。
 
     QQ payload 里正文 `<@...>` 使用的 ID 和 mentions 详情字段可能不完全
     同名。协议字段只在这里归一，后续一律使用 user_id。

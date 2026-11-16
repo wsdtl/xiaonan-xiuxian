@@ -435,7 +435,7 @@ def _button_templates(
         )
         if label_fields | command_fields != expected_fields:
             raise JsonDataError(
-                f"{label }[{index }]模板占位符必须是："
+                f"{label }[{index }]模板模板字段必须是："
                 f"{'、'.join (sorted (expected_fields ))or '无'}"
             )
         behavior = strict_text(row.get("行为"), f"{label }[{index }].行为")
@@ -466,7 +466,7 @@ def _template(value: object, label: str, fields: set[str]) -> str:
     template, found = _partial_template(value, label, fields)
     if found != fields:
         raise JsonDataError(
-            f"{label }占位符必须是：{'、'.join (sorted (fields ))or '无'}"
+            f"{label }模板字段必须是：{'、'.join (sorted (fields ))or '无'}"
         )
     return template
 
@@ -487,7 +487,7 @@ def _partial_template(
         raise JsonDataError(f"{label }包含无效模板") from exc
     if not found <= allowed_fields:
         raise JsonDataError(
-            f"{label }只能使用占位符：{'、'.join (sorted (allowed_fields ))or '无'}"
+            f"{label }只能使用模板字段：{'、'.join (sorted (allowed_fields ))or '无'}"
         )
     return template, found
 

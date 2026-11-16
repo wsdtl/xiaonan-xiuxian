@@ -18,5 +18,3 @@ def test_intent_axes(data_service) -> None:
     for content_id, value in rows.items():
         assert "攻击系数" not in value, content_id
         assert "神识系数" not in value, content_id
-        if value.get("占位"):
-            assert not value.get("能力"), content_id

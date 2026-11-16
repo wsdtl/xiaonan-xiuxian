@@ -68,7 +68,7 @@ async def lingbao_data(scope: str = "", page: int = 1, view: str = "") -> JSONRe
         "没有自备": feature.copy("页面没有自备"),
         "命令": feature.copy("页面命令"),
         # 全谱那一页的词数据里早有（谱标题／谱行权柄／谱行加成）：照印，不自己造。
-        # 带占位符的两句（谱说明的 {总数}、页码的 {当前页}/{总页数}）要等取到数再排版，见下面。
+        # 带模板字段的两句（谱说明的 {总数}、页码的 {当前页}/{总页数}）要等取到数再排版，见下面。
         "谱标题": feature.copy("谱标题"),
         "谱行权柄": feature.copy("谱行权柄"),
         "谱行加成": feature.copy("谱行加成"),
@@ -97,7 +97,7 @@ async def lingbao_data(scope: str = "", page: int = 1, view: str = "") -> JSONRe
             },
             headers=PAGE_HEADERS,
         )
-        # 两句带占位符的文案都用数据里的模板填（与聊天侧同一套写法），页面不自己拼。
+        # 两句带模板字段的文案都用数据里的模板填（与聊天侧同一套写法），页面不自己拼。
     page_text = feature.copy("页码", {"当前页": got.page, "总页数": got.page_count})
     catalog_text = feature.copy("谱说明", {"总数": got.total_count})
     return JSONResponse(

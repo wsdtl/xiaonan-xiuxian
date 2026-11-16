@@ -162,7 +162,7 @@ def _template(value: object, label: str, fields: set[str]) -> str:
         raise JsonDataError(f"{label }包含无效模板") from exc
     if found != fields:
         raise JsonDataError(
-            f"{label }占位符必须是：{'、'.join (sorted (fields ))or '无'}"
+            f"{label }模板字段必须是：{'、'.join (sorted (fields ))or '无'}"
         )
     return template
 

@@ -663,7 +663,7 @@ class CompanionService:
     def _bingshi_statuses(
         self, weapon_id: str, weapon: Mapping
     ) -> tuple[CombatStatusSpec, ...]:
-        """道侣与人物同构：兵势带监听与初始计量，不能只挂一个占位状态。
+        """道侣与人物同构：兵势带监听与初始计量，不能只挂一个空壳状态。
 
         监听逐条绑定到「兵势档·武器名」；再补一条行动开始的 0 值初始化，
         让计量从 0 阶起算。规则本身仍在武器的兵势数据里。

@@ -107,7 +107,7 @@ class AlchemyFeature:
         catalog: bool = False,
     ) -> AlchemyEntry:
         item = str(getattr(ref, "item"))
-        # 最终品级由定向材料水桶决定；这里的黄品只是核心 API 的占位。
+        # 最终品级由定向材料水桶决定；这里的黄品只是核心 API 的临时值。
         preview = await self.preview(game_user_id, item, "黄品", quantity)
         if not allow_refine or not preview.can_refine:
             return AlchemyEntry("preview", preview=preview, catalog=catalog)

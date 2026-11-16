@@ -519,7 +519,7 @@ class QqReplyManager:
 
         payload: dict[str, Any] = {
             # 这个顶层 content 就是客户端显示的**卡片正文**（写成零宽会把正文整段弄没）。
-            # 原先是一个空格占位：正文实际走 markdown.content，这里只求非空。
+            # 原先是一个空格临时位：正文实际走 markdown.content，这里只求非空。
             "content": " ",
             "msg_type": 2,
             "markdown": markdown,
@@ -640,7 +640,7 @@ class QqReplyManager:
                 str(markdown.get("content") or ""),
             )
             result["markdown"] = markdown
-            # 顶层 content 保持 `_markdown_payload` 给的那个占位空格（QQ 会吃掉它），
+            # 顶层 content 保持 `_markdown_payload` 给的那个临时空格（QQ 会吃掉它），
             # **不要**改写成 @ 本身：那会在卡片外多渲染出一行孤零零的 @。
             # @ 已经写在 markdown 正文开头，QQ 按 `<@id>` 认。
             return result

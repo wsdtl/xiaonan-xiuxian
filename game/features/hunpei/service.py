@@ -368,7 +368,7 @@ class HunpeiFeature:
         if row.status != PENDING:
             raise HunpeiError("这份求子请求已经处理过")
         if not agree:
-            # 先占位再改状态：并发两次回应只有一次能成功。
+            # 先登记再改状态：并发两次回应只有一次能成功。
             if not self._requests.mark(row.request_id, REFUSED):
                 raise HunpeiError("这份求子请求已经处理过")
             return BirthRespond(

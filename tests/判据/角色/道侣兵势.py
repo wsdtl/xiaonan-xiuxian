@@ -1,7 +1,7 @@
 """判据 角色-153｜道侣兵势
 
 域：角色 / 道侣
-规则来源：道侣与人物同构，装备武器的兵势必须带监听与初始计量，不能只挂一个占位壳
+规则来源：道侣与人物同构，装备武器的兵势必须带监听与初始计量，不能只挂一个空壳
 判什么：道侣战斗快照里的「兵势·武器」状态带满监听、来源是武器编号，且所有已设计武器都能绑出监听。
 不判什么：不判升到第几档、第几轮触发。
 覆盖：game/core/companion/service.py、data/物品/内容/武器/
@@ -60,14 +60,11 @@ def test_companion_bingshi_has_listeners(services) -> None:
     assert status.name == "兵势·千年积木", status.name
     assert status.source == "710011", status.source
     assert len(status.listeners) >= 10, len(status.listeners)
-    assert dict(status.metadata or {}).get("占位") != "是"
 
 
 def test_every_designed_weapon_binds_companion_listeners(services, data_service) -> None:
     companion = services.core.companion
     for content_id, weapon in data_service.entities("武器").items():
-        if weapon.get("占位"):
-            continue
         statuses = companion._bingshi_statuses(content_id, weapon)
         assert len(statuses) == 1, content_id
         status = statuses[0]

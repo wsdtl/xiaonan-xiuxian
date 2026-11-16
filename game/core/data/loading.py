@@ -77,7 +77,7 @@ class LoadedGameData:
         for file_id in file_ids:
             result.extend(self._resolve_pool_file(str(file_id), section_name, ()))
         if not result:
-            # 7 个高阶梯敌人池是有意留的占位：内容还没写，但池名先登记。
+            # 7 个高阶梯敌人池是有意留的空池：内容还没写，但池名先登记。
             # 只放行这组名字，未登记的空池仍然报错。
             if section_name == "敌人" and all(
                 str(value)

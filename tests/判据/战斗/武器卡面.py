@@ -29,8 +29,6 @@ def test_all_weapons_render(data_service) -> None:
         assert lines and str(entity.get("名称")) == lines[0], content_id
         assert "兵势档" not in body, content_id
         assert "未支持" not in body, content_id
-        if entity.get("占位"):
-            continue
         assert "攻魂：" in body, content_id
         assert "六项：" in body, content_id
         assert "兵势（" in body, content_id
@@ -42,8 +40,6 @@ def test_weapon_names_resolve_in_view(services, data_service) -> None:
 
     feature = services.features.chakan_wupin
     for content_id, entity in data_service.entities("武器").items():
-        if entity.get("占位"):
-            continue
         result = asyncio.run(feature.inspect(str(entity["名称"])))
         assert result.detail is not None, (content_id, entity["名称"])
         assert (result.detail.section, result.detail.item_id) == ("武器", content_id)

@@ -487,7 +487,7 @@ def _parse_read_rule(
         if shape != NUMBERED_ENTITY:
             raise JsonDataError(f"{path}.目录池只用于编号实体")
         if "{目录}" not in directory_pool:
-            raise JsonDataError(f"{path}.目录池必须包含 {{目录}} 占位符")
+            raise JsonDataError(f"{path}.目录池必须包含 {{目录}} 模板字段")
     if directory_owner_depth and shape not in ENTITY_SHAPES:
         raise JsonDataError(f"{path}的结构不能声明归属目录层级")
     if directory_owner_depth >= len(pattern_path.parts):

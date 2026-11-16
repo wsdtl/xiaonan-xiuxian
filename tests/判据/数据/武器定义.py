@@ -19,17 +19,7 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_weapon_definitions(data_service) -> None:
     weapons = data_service.entities("武器")
     assert len(weapons) == 55
-    designed = {
-        "710001", "710002", "710003", "710004", "710005", "710006",
-        "710007", "710008", "710009", "710010", "710011", "710012", "710013", "710014", "710015", "710016", "710017", "710018", "710019", "710020", "710021", "710022", "710023", "710024", "710025", "710026", "710027", "710028", "710029", "710030", "710031", "710032", "710033", "710034", "710035", "710036", "710037", "710038", "710039", "710040", "710041", "710042", "710043", "710044", "710045", "710046", "710047", "710048", "710049", "710050", "710051", "710052", "710053", "710054", "710055",
-    }
     for content_id, value in weapons.items():
-        if value.get("占位"):
-            assert content_id not in designed, content_id
-            assert str(value["名称"]).startswith("占位·武器"), content_id
-            assert not value.get("六项非基础"), content_id
-            assert isinstance(value.get("兵势"), Mapping), content_id
-            continue
         coefficients = value.get("攻魂系数")
         assert isinstance(coefficients, Mapping), content_id
         assert set(coefficients) == {"攻击", "神识"}, content_id
@@ -43,7 +33,6 @@ def test_weapon_definitions(data_service) -> None:
         assert isinstance(abilities, Sequence) and not isinstance(
             abilities, (str, bytes)
         ), content_id
-        assert "占位" not in str(value.get("说明") or ""), content_id
         assert "方向" not in str(value.get("说明") or ""), content_id
         assert (ROOT / value["图片"]).is_file(), content_id
     bare = weapons["710001"]

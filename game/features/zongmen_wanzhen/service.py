@@ -142,7 +142,7 @@ class WanzhenFeature:
         fallback: str,
         values: Mapping[str, object] | None = None,
     ) -> str:
-        """从展示数据取一句话并填占位符；键缺了就用兜底句。
+        """从展示数据取一句话并填模板字段；键缺了就用兜底句。
 
         **不许把 KeyError 或 TypeError 抛给玩家**：文案是数据，代码只负责把事实填进去。
         """
