@@ -139,7 +139,7 @@ def test_listener_and_active_support_extreme_field() -> None:
 
 def test_response_contract_covers_all_data(data_service) -> None:
     counts = audit_response_contract(data_service.numbered_entities())
-    assert counts == {"监听事件": 842, "主动技能": 330}
+    assert counts == {"监听事件": 882, "主动技能": 330}
 
 
 def test_true_intent_cannot_carry_active_skill() -> None:
@@ -157,8 +157,8 @@ def test_true_intent_cannot_carry_active_skill() -> None:
 def test_capability_declaration_audit_counts(data_service) -> None:
     counts = audit_capability_declarations(data_service.numbered_entities())
     assert counts["主动"] == 330
-    assert counts["应对"] == 111
-    assert counts["应式"] == 216
+    assert counts["应对"] == 117
+    assert counts["应式"] == 228
 
 
 def test_internal_source_cannot_use_result_window() -> None:
