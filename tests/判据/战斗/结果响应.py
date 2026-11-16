@@ -95,7 +95,7 @@ def test_intents_run_as_responses(services, data_service) -> None:
         if event.kind == "添加状态后"
     ]
     assert "眼准" in statuses, statuses
-    assert "顺" in statuses, statuses
+    assert "顺流" in statuses, statuses
     assert any(
         event.values.get("响应ID")
         for event in result.events

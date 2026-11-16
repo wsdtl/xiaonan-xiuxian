@@ -85,7 +85,7 @@ def test_axian_intents_trigger(services, data_service) -> None:
         for event in result.events
         if event.kind == "添加状态后"
     }
-    assert {"先手", "眼准", "顺"} <= added, added
+    assert {"先手", "眼准", "顺流"} <= added, added
     assert any(event.kind == "追加攻击后" for event in result.events)
     assert any(event.kind == "行动条变化后" for event in result.events)
 
