@@ -2047,6 +2047,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 attributes[name] = float(attributes.get(name, 0.0)) + float(
                     growth_base.get(name, 0.0)
                 ) * total_percent
+                if name in {"气血上限", "血气上限"}:
+                    attributes["气血上限"] = attributes["血气上限"] = attributes[name]
             elif name == "速度":
                 attributes[name] = float(attributes.get(name, 100.0)) * (
                     1.0 + percent / 100.0

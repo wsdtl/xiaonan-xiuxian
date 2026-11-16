@@ -25,6 +25,9 @@ def test_weapon_definitions(data_service) -> None:
         assert set(coefficients) == {"攻击", "神识"}, content_id
         stats = set(value.get("六项非基础") or {})
         assert len(stats) == 6, (content_id, stats)
+        assert stats <= set(data_service.dataset("战斗字段定义")["属性"]), (content_id, stats)
+        assert not stats & {"力量", "气血上限", "血气上限", "神魂上限", "精神上限",
+                            "防御", "速度", "攻击", "神识"}, (content_id, stats)
         assert isinstance(value.get("兵势"), Mapping), content_id
         body = value["兵势"]
         assert str(body.get("计量") or "") == "兵势档", content_id

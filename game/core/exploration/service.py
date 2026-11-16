@@ -1104,6 +1104,7 @@ class ExplorationService:
                 zero = await self._character.plan_battle_settlement(
                     participant,
                     health=float(resources.get("血气", 0)),
+                    soul=float(resources.get("神魂", 0)),
                     spirit=float(resources.get("精神", 0)),
                     spirit_stones_delta=0,
                     weapon_experience=0,
@@ -1194,6 +1195,8 @@ class ExplorationService:
                 participant,
                 health_delta=_require_number(player.get("血气"), "人物.血气")
                 - _require_number(player.get("初始血气"), "人物.初始血气"),
+                soul_delta=_require_number(player.get("神魂"), "人物.神魂")
+                - _require_number(player.get("初始神魂"), "人物.初始神魂"),
                 spirit_delta=_require_number(player.get("精神"), "人物.精神")
                 - _require_number(player.get("初始精神"), "人物.初始精神"),
                 spirit_stones_delta=_nonnegative_int(value.get("灵石"), "用户.灵石"),
@@ -1226,6 +1229,8 @@ class ExplorationService:
                     participant,
                     health_delta=_require_number(companion.get("血气"), "道侣.血气")
                     - _require_number(companion.get("初始血气"), "道侣.初始血气"),
+                    soul_delta=_require_number(companion.get("神魂"), "道侣.神魂")
+                    - _require_number(companion.get("初始神魂"), "道侣.初始神魂"),
                     spirit_delta=_require_number(companion.get("精神"), "道侣.精神")
                     - _require_number(companion.get("初始精神"), "道侣.初始精神"),
                     weapon_experience=_nonnegative_int(

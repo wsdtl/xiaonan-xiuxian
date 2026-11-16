@@ -750,6 +750,7 @@ class RetreatService:
                 experience=companion_experience,
                 health_recovery_ratio=draft.recovery_rounds,
                 spirit_recovery_ratio=draft.spirit_rounds,
+                soul_recovery_ratio=draft.soul_rounds,
             )
             draft.result_operations.append(companion_plan.operation)
             companion_treatment = await self._injury.plan_treatment(

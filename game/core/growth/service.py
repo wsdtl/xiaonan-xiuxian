@@ -315,7 +315,7 @@ class GrowthService:
             )
             if mechanism not in {"每级", "另计"}:
                 raise JsonDataError(f"基础属性 {name } 的机制不合法：{mechanism }")
-            if percent_base not in {"等级成长", "基础数值"}:
+            if percent_base not in {"成长值", "基础数值"}:
                 raise JsonDataError(
                     f"基础属性 {name } 的百分比基数不合法：{percent_base }"
                 )
@@ -343,12 +343,12 @@ class GrowthService:
         if percent_bases.get("速度") != "基础数值":
             raise JsonDataError("速度百分比基数必须是基础数值")
         for name in expected[:5]:
-            if percent_bases.get(name) != "等级成长":
-                raise JsonDataError(f"{name }百分比基数必须是等级成长")
+            if percent_bases.get(name) != "成长值":
+                raise JsonDataError(f"{name }百分比基数必须是成长值")
         self._base_attribute_percentage_bases = MappingProxyType(dict(percent_bases))
 
     def base_attribute_percentage_bases(self) -> Mapping[str, str]:
-        """六项基础属性的百分比基数：等级成长或基础数值。"""
+        """六项基础属性的百分比基数：成长值（升级、突破、血脉固定、功法固定）或基础数值。"""
 
         self._require_initialized()
         return self._base_attribute_percentage_bases

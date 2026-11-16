@@ -367,6 +367,10 @@ class EnemyService:
         )
         # 种族由实体在设计时选定，不再从档次里随机抽。
         race = str(raw.get("种族") or "").strip()
+        creation = {key: float(attributes[key]) for key in (
+            "力量", "气血上限", "神魂上限", "精神上限", "防御")}
+        if "血气上限" in overrides:
+            creation["气血上限"] = float(attributes["血气上限"])
         if role_name == "灵兽":
             per_level = require_mapping(raw.get("每级成长"), f"{name }.每级成长")
             growth = {
@@ -508,11 +512,14 @@ class EnemyService:
             fixed_base[str(name)] = fixed_base.get(str(name), 0.0) + float(value)
         for name, value in fixed_base.items():
             attributes[str(name)] = float(attributes.get(str(name), 0.0)) + float(value)
-        growth_base = StandingBaseSources(
+        sources = StandingBaseSources(
+            creation=creation,
             level_growth=growth,
             bloodline_fixed=bloodline_fixed,
             technique_fixed=technique_fixed,
-        ).growth_value()
+        )
+        growth_base = sources.growth_value()
+        attributes.update(sources.standing_base())
         combatant = CombatantSpec(
             id=instance_id,
             content_id=str(raw.get("编号") or ""),

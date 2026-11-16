@@ -563,7 +563,8 @@ class CompanionService:
             instance.companion_id, definition.gender
         )
         loadout = CombatLoadout.from_equipped(
-            weapon=SlotRef("武器", definition.weapon_id, level=instance.weapon_level),
+            weapon=SlotRef("武器", definition.weapon_id, level=instance.weapon_level,
+                           grade=instance.weapon_stage),
             equipped=tuple(
                 (category, content_id, index, "")
                 for category, content_ids in instance.cultivation.items()
@@ -607,23 +608,30 @@ class CompanionService:
                 ).items()
             }
         )
-        growth_base = StandingBaseSources(
+        # 持久属性含创建、升级与突破；反推突破，避免百分比漏乘永久属性。
+        creation = self._initial_attributes(definition)
+        stored_growth = self._growth.cultivator_attribute_growth(max(0, instance.level - 1))
+        breakthrough = {
+            name: float(instance.attributes.get(name, 0))
+            - float(creation.get(name, 0)) - float(stored_growth.get(name, 0))
+            for name in set(creation) | set(stored_growth)
+            if float(instance.attributes.get(name, 0))
+            != float(creation.get(name, 0)) + float(stored_growth.get(name, 0))
+        }
+        sources = StandingBaseSources(
+            creation={name: creation[name] for name in (
+                "力量", "气血上限", "神魂上限", "精神上限", "防御", "速度")},
             level_growth=level_growth,
+            breakthrough=breakthrough,
             bloodline_fixed=bloodline_fixed,
             technique_fixed=technique_fixed,
-        ).growth_value()
+        )
+        growth_base = sources.growth_value()
+        attributes.update(sources.standing_base())
         soul_maximum = float(attributes["神魂上限"])
         if soul_maximum <= 0:
             raise CompanionStateError("道侣神魂上限必须为正")
-        soul = float(resources["神魂"])
         if expired:
-            growth = self._growth.cultivator_attribute_growth(
-                max(0, int(instance.level) - 1)
-            )
-            for key, value in growth.items():
-                attributes[str(key)] = max(
-                    0.0, float(attributes.get(str(key), 0.0)) - float(value)
-                )
             for resource, cap in (
                 ("血气", "血气上限"),
                 ("神魂", "神魂上限"),
@@ -645,7 +653,7 @@ class CompanionService:
             loadout=loadout,
             health=float(resources["血气"]),
             spirit=float(resources["精神"]),
-            soul=soul,
+            soul=float(resources["神魂"]),
             auto_medicine=instance.automatic_medicine,
             owner_id=game_user_id,
             controller_id=game_user_id,
@@ -1032,12 +1040,16 @@ class CompanionService:
         *,
         health: float,
         spirit: float,
+        soul: float | None = None,
         weapon_experience: int = 0,
     ) -> CompanionBattlePlan:
         """只结算当前同行道侣的战后资源与武器经验。"""
 
         current = await self.active_instance(game_user_id)
         before = current.instance
+        spec = await self.combatant(game_user_id)
+        assert spec is not None
+        caps = spec.attributes
         gained = _request_nonnegative_int(weapon_experience, "道侣武器经验")
         advance = self._forging.advance_weapon(
             level=before.weapon_level,
@@ -1045,10 +1057,14 @@ class CompanionService:
             gained=gained,
         )
         health_after = bounded_number(
-            health, before.attributes.get("血气上限"), "道侣战后血气"
+            health, caps.get("血气上限"), "道侣战后血气"
         )
         spirit_after = bounded_number(
-            spirit, before.attributes.get("精神上限"), "道侣战后精神"
+            spirit, caps.get("精神上限"), "道侣战后精神"
+        )
+        soul_after = bounded_number(
+            _state_number(before.resources.get("神魂"), "道侣.神魂") if soul is None else soul,
+            caps.get("神魂上限"), "道侣战后神魂",
         )
         after = replace(
             before,
@@ -1058,7 +1074,7 @@ class CompanionService:
                 {
                     "血气": health_after,
                     "精神": spirit_after,
-                    "神魂": _state_number(before.resources.get("神魂"), "道侣.神魂"),
+                    "神魂": soul_after,
                 }
             ),
             version=before.version + 1,
@@ -1075,6 +1091,7 @@ class CompanionService:
                 _instance_value(after, self._forging),
                 before.version,
             ),
+            soul=soul_after,
         )
 
     async def plan_battle_delta(
@@ -1083,12 +1100,16 @@ class CompanionService:
         *,
         health_delta: float,
         spirit_delta: float,
+        soul_delta: float = 0.0,
         weapon_experience: int = 0,
     ) -> CompanionBattlePlan:
         """按当前道侣实例合并战后资源增量；探险预演终值不整块覆盖。"""
 
         current = await self.active_instance(game_user_id)
         before = current.instance
+        spec = await self.combatant(game_user_id)
+        assert spec is not None
+        caps = spec.attributes
         gained = _request_nonnegative_int(weapon_experience, "道侣武器经验")
         advance = self._forging.advance_weapon(
             level=before.weapon_level,
@@ -1097,18 +1118,25 @@ class CompanionService:
         )
         resources = dict(before.resources)
         health_after = bounded_number(
-            _state_number(resources.get("血气"), "道侣.血气")
+            min(_state_number(resources.get("血气"), "道侣.血气"),
+                float(caps["血气上限"]))
             + float(_state_number(health_delta, "道侣战后血气变化")),
-            before.attributes.get("血气上限"),
+            caps.get("血气上限"),
             "道侣战后血气",
         )
         spirit_after = bounded_number(
-            _state_number(resources.get("精神"), "道侣.精神")
+            min(_state_number(resources.get("精神"), "道侣.精神"),
+                float(caps["精神上限"]))
             + float(_state_number(spirit_delta, "道侣战后精神变化")),
-            before.attributes.get("精神上限"),
+            caps.get("精神上限"),
             "道侣战后精神",
         )
-        resources.update({"血气": health_after, "精神": spirit_after})
+        soul_after = bounded_number(
+            min(_state_number(resources.get("神魂"), "道侣.神魂"), float(caps["神魂上限"]))
+            + float(_state_number(soul_delta, "道侣战后神魂变化")),
+            caps.get("神魂上限"), "道侣战后神魂",
+        )
+        resources.update({"血气": health_after, "精神": spirit_after, "神魂": soul_after})
         after = replace(
             before,
             weapon_level=advance.level_after,
@@ -1128,6 +1156,7 @@ class CompanionService:
                 _instance_value(after, self._forging),
                 before.version,
             ),
+            soul=soul_after,
         )
 
     async def plan_retreat_settlement(
@@ -1138,6 +1167,7 @@ class CompanionService:
         experience: int,
         health_recovery_ratio: float,
         spirit_recovery_ratio: float,
+        soul_recovery_ratio: float = 0.0,
     ) -> CompanionRetreatPlan:
         """为开始时锁定的同行道侣合并闭关经验与恢复。"""
 
@@ -1162,8 +1192,12 @@ class CompanionService:
             before.attributes,
             self._growth.cultivator_attribute_growth(advance.levels_gained),
         )
-        health_maximum = _state_number(attributes.get("血气上限"), "道侣.血气上限")
-        spirit_maximum = _state_number(attributes.get("精神上限"), "道侣.精神上限")
+        spec = await self.combatant(game_user_id)
+        assert spec is not None
+        caps = _add_numbers(spec.attributes,
+            {} if spec.bloodline_disabled else self._growth.cultivator_attribute_growth(advance.levels_gained))
+        health_maximum = _state_number(caps.get("血气上限"), "道侣.血气上限")
+        spirit_maximum = _state_number(caps.get("精神上限"), "道侣.精神上限")
         health = bounded_number(
             _state_number(before.resources.get("血气"), "道侣.血气")
             + health_maximum * health_ratio,
@@ -1176,8 +1210,12 @@ class CompanionService:
             spirit_maximum,
             "闭关后道侣精神",
         )
-        soul = _state_number(before.resources.get("神魂"), "道侣.神魂")
-        soul_maximum = _state_number(attributes.get("神魂上限"), "道侣.神魂上限")
+        soul_maximum = _state_number(caps.get("神魂上限"), "道侣.神魂上限")
+        soul_ratio = _request_ratio(soul_recovery_ratio, "闭关神魂恢复比例")
+        soul = bounded_number(
+            _state_number(before.resources.get("神魂"), "道侣.神魂") + soul_maximum * soul_ratio,
+            soul_maximum, "闭关后道侣神魂",
+        )
         after = replace(
             before,
             level=advance.level_after,
@@ -1187,7 +1225,7 @@ class CompanionService:
                 {
                     "血气": health,
                     "精神": spirit,
-                    "神魂": _state_number(before.resources.get("神魂"), "道侣.神魂"),
+                    "神魂": soul,
                 }
             ),
             version=before.version + 1,
@@ -1966,6 +2004,10 @@ def _add_numbers(
         before = result.get(str(name), 0)
         value = float(before) + float(raw)
         result[str(name)] = int(value) if value.is_integer() else round(value, 4)
+    if "气血上限" in additions or ("气血上限" in result and "血气上限" not in additions):
+        result["血气上限"] = result["气血上限"]
+    elif "血气上限" in additions:
+        result["气血上限"] = result["血气上限"]
     return result
 
 

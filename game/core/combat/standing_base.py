@@ -51,17 +51,27 @@ class StandingBaseSources:
             self.bloodline_fixed,
             self.technique_fixed,
         ):
+            source = dict(source)
+            if "气血上限" in source:
+                source["血气上限"] = source.pop("气血上限")
             for name, value in source.items():
                 result[str(name)] = result.get(str(name), 0.0) + float(value)
+        if "血气上限" in result:
+            result["气血上限"] = result["血气上限"]
         return result
 
     def standing_base(self) -> dict[str, float]:
         """常驻基础 = 创建初始值 + 成长值。"""
 
         growth = self.growth_value()
-        result = {str(name): float(value) for name, value in self.creation.items()}
+        creation = dict(self.creation)
+        if "气血上限" in creation:
+            creation["血气上限"] = creation["气血上限"]
+        result = {str(name): float(value) for name, value in creation.items()}
         for name, value in growth.items():
             result[name] = result.get(name, 0.0) + float(value)
+        if "血气上限" in result:
+            result["气血上限"] = result["血气上限"]
         return result
 
     def growth_base_for_percentage(self) -> dict[str, float]:
@@ -75,7 +85,11 @@ class StandingBaseSources:
         """返回常驻基础经过基础百分比后的值，不包含技能额外基础。"""
 
         percentages = percentages or {}
-        creation = self.creation
+        creation = dict(self.creation)
+        if "气血上限" in creation:
+            creation["血气上限"] = creation["气血上限"]
+        elif "血气上限" in creation:
+            creation["气血上限"] = creation["血气上限"]
         growth = self.growth_value()
         result: dict[str, float] = {}
         for name in BASE_ATTRIBUTES:

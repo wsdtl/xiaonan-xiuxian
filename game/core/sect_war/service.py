@@ -418,6 +418,7 @@ class SectWarService:
                 "用户编号": item.owner_id,
                 "道侣": item.id.startswith("companion:"),
                 "血气": item.health,
+                "神魂": item.soul,
                 "精神": item.spirit,
                 "伤势主体": injury_results[item.id].state.subject_key,
                 "伤势": self._injury.serialize(injury_results[item.id].state),
@@ -573,6 +574,7 @@ class SectWarService:
                             owner,
                             health=float(item.get("血气") or 0),
                             spirit=float(item.get("精神") or 0),
+                            soul=float(item["神魂"]) if "神魂" in item else None,
                         )
                     ).operation
                 )
@@ -583,6 +585,7 @@ class SectWarService:
                             owner,
                             health=float(item.get("血气") or 0),
                             spirit=float(item.get("精神") or 0),
+                            soul=float(item["神魂"]) if "神魂" in item else None,
                         )
                     ).operations
                 )

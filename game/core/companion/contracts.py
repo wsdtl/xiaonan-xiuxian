@@ -231,6 +231,7 @@ class CompanionBattlePlan:
     spirit: float
     weapon_experience_gained: int
     operation: StateMutation
+    soul: float = 0.0
 
 
 @dataclass(frozen=True)

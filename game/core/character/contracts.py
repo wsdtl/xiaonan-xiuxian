@@ -321,6 +321,7 @@ class CharacterBattlePlan:
     spirit_stones_delta: int
     weapon_experience_gained: int
     operations: tuple[StateMutation, ...]
+    soul: float = 0.0
 
 
 @dataclass(frozen=True)

@@ -394,14 +394,14 @@ class CharacterService:
             ),
             bloodline_dna=dna,
         )
+        if lifespan_full:
+            attributes = self._without_level_growth(attributes, level)
         standing_attributes = tuple(
             self._standing_sources(
                 dict(attributes), level, dna, lifespan_full, profile_loadout
             ).standing_base().items()
         )
-        if lifespan_full:
-            attributes = self._without_level_growth(attributes, level)
-            resources = _clamp_life_resources(resources, attributes)
+        resources = _clamp_life_resources(resources, dict(standing_attributes))
         return CharacterProfile(
             game_user_id=normalized_user_id,
             name=_state_text(character.get("姓名"), "人物.姓名"),
@@ -1123,6 +1123,7 @@ class CharacterService:
         *,
         health: float,
         spirit: float,
+        soul: float | None = None,
         spirit_stones_delta: int = 0,
         weapon_experience: int = 0,
     ) -> CharacterBattlePlan:
@@ -1136,10 +1137,14 @@ class CharacterService:
         character = dict(_state_mapping(character_snapshot.value, "character/main"))
         weapon_state = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
         weapon = _mutable_equipped_weapon(weapon_state)
-        attributes = _state_mapping(character.get("属性"), "人物.属性")
+        attributes = dict((await self.profile(normalized_user_id)).standing_attributes)
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
         health_after = bounded_number(health, attributes.get("血气上限"), "战后血气")
         spirit_after = bounded_number(spirit, attributes.get("精神上限"), "战后精神")
+        soul_after = bounded_number(
+            _require_number(resources.get("神魂"), "人物.神魂") if soul is None else soul,
+            attributes.get("神魂上限"), "战后神魂",
+        )
         stone_delta = _request_int(spirit_stones_delta, "灵石变化")
         stone_plan = await self._asset.plan_spirit_stone_change(
             normalized_user_id, stone_delta
@@ -1153,7 +1158,7 @@ class CharacterService:
             )
         except ForgingError as exc:
             raise CharacterCultivationError(str(exc)) from exc
-        resources.update({"血气": health_after, "精神": spirit_after, "护盾": 0})
+        resources.update({"血气": health_after, "精神": spirit_after, "神魂": soul_after, "护盾": 0})
         character["资源"] = resources
         weapon["等级"] = advance.level_after
         weapon["经验"] = advance.experience_after
@@ -1179,6 +1184,7 @@ class CharacterService:
                 ),
             )
             + stone_plan.operations,
+            soul=soul_after,
         )
 
     async def plan_battle_delta(
@@ -1187,6 +1193,7 @@ class CharacterService:
         *,
         health_delta: float,
         spirit_delta: float,
+        soul_delta: float = 0.0,
         spirit_stones_delta: int = 0,
         weapon_experience: int = 0,
         weapon_drops: Sequence[tuple[str, str, int]] = (),
@@ -1205,19 +1212,27 @@ class CharacterService:
         character = dict(_state_mapping(character_snapshot.value, "character/main"))
         weapon_state = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
         weapon = _mutable_equipped_weapon(weapon_state)
-        attributes = _state_mapping(character.get("属性"), "人物.属性")
+        attributes = dict((await self.profile(normalized_user_id)).standing_attributes)
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
         health_change = _require_number(health_delta, "战后血气变化")
         spirit_change = _require_number(spirit_delta, "战后精神变化")
         health_after = bounded_number(
-            _require_number(resources.get("血气"), "人物.血气") + float(health_change),
+            min(_require_number(resources.get("血气"), "人物.血气"),
+                float(attributes["血气上限"])) + float(health_change),
             attributes.get("血气上限"),
             "战后血气",
         )
         spirit_after = bounded_number(
-            _require_number(resources.get("精神"), "人物.精神") + float(spirit_change),
+            min(_require_number(resources.get("精神"), "人物.精神"),
+                float(attributes["精神上限"])) + float(spirit_change),
             attributes.get("精神上限"),
             "战后精神",
+        )
+        soul_after = bounded_number(
+            min(_require_number(resources.get("神魂"), "人物.神魂"),
+                float(attributes["神魂上限"]))
+            + float(_require_number(soul_delta, "战后神魂变化")),
+            attributes.get("神魂上限"), "战后神魂",
         )
         stone_delta = _request_int(spirit_stones_delta, "灵石变化")
         stone_plan = await self._asset.plan_spirit_stone_change(
@@ -1232,7 +1247,7 @@ class CharacterService:
             )
         except ForgingError as exc:
             raise CharacterCultivationError(str(exc)) from exc
-        resources.update({"血气": health_after, "精神": spirit_after, "护盾": 0})
+        resources.update({"血气": health_after, "精神": spirit_after, "神魂": soul_after, "护盾": 0})
         character["资源"] = resources
         weapon["等级"] = advance.level_after
         weapon["经验"] = advance.experience_after
@@ -1260,6 +1275,7 @@ class CharacterService:
                 ),
             )
             + stone_plan.operations,
+            soul=soul_after,
         )
 
     async def plan_retreat_settlement(
@@ -1299,9 +1315,12 @@ class CharacterService:
             self._growth.cultivator_attribute_growth(advance.levels_gained),
         )
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
-        health_maximum = _require_number(attributes.get("血气上限"), "血气上限")
-        spirit_maximum = _require_number(attributes.get("精神上限"), "精神上限")
-        soul_maximum = _require_number(attributes.get("神魂上限"), "神魂上限")
+        profile = await self.profile(normalized_user_id)
+        caps = _add_numbers(dict(profile.standing_attributes),
+            {} if profile.lifespan_full else self._growth.cultivator_attribute_growth(advance.levels_gained))
+        health_maximum = _require_number(caps.get("血气上限"), "血气上限")
+        spirit_maximum = _require_number(caps.get("精神上限"), "精神上限")
+        soul_maximum = _require_number(caps.get("神魂上限"), "神魂上限")
         health = bounded_number(
             _require_number(resources.get("血气"), "人物.血气")
             + health_maximum * health_ratio,
@@ -2553,6 +2572,10 @@ def _add_numbers(
         before = result.get(str(name), 0)
         value = float(before) + float(raw)
         result[str(name)] = int(value) if value.is_integer() else round(value, 4)
+    if "气血上限" in additions or ("气血上限" in result and "血气上限" not in additions):
+        result["血气上限"] = result["气血上限"]
+    elif "血气上限" in additions:
+        result["气血上限"] = result["血气上限"]
     return result
 
 
