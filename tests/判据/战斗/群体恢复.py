@@ -115,5 +115,5 @@ def test_group_recovery_total_cap_across_targets(services, data_service) -> None
     }
     assert engine._ability_recover_resource(context, actor, actor, effect, 1.0)
     gained = [fighter.health - 500.0 for fighter in [actor, *allies]]
-    assert gained == [15.0, 10.5, 4.5], gained
+    assert gained == [18.0, 12.0, 0.0], gained
     assert sum(gained) == 30.0
