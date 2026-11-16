@@ -4,7 +4,7 @@
 规则来源：每个设计/架构文档必须在覆盖声明出现一次
 判什么：没有漏登文档；covered 文档在核心设定索引有同路径条目；excluded 有理由
 不判什么：不判关键词质量、不判数值正确
-覆盖：文档/核对/文档覆盖.json、核心设定索引.json
+覆盖：tests/判据/架构/文档覆盖.json、核心设定索引.json 与本判据。
 反例：新增设计文档但没进入双份索引
 """
 from __future__ import annotations
@@ -12,12 +12,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-COVERS = ("文档/核对/文档覆盖.json", "tests/判据/架构/文档覆盖门禁.py")
+COVERS = ("tests/判据/架构/文档覆盖.json", "tests/判据/架构/核心设定索引.json", "tests/判据/架构/文档覆盖门禁.py")
 ALWAYS = False
 
 ROOT = Path("文档")
-COVERAGE = Path("文档/核对/文档覆盖.json")
-INDEX = Path("文档/核对/核心设定索引.json")
+COVERAGE = Path(__file__).with_name("文档覆盖.json")
+INDEX = Path(__file__).with_name("核心设定索引.json")
 
 
 def _load(path: Path):

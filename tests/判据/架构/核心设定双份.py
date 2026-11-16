@@ -4,7 +4,7 @@
 规则来源：核心设定同时保存在设计文档和对应代码注释，方便交叉核对
 判什么：索引中的文档关键词能在文档找到，代码关键词能在代码找到
 不判什么：不判注释文风、不判运行时行为
-覆盖：文档/核对/核心设定索引.json、核心设定双份模板.md
+覆盖：tests/判据/架构/核心设定索引.json 与本判据。维护约定见 tests/说明.md。
 反例：只改文档不改注释，或只改注释不改文档
 """
 from __future__ import annotations
@@ -13,10 +13,10 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 
-COVERS = ("文档/核对/", "tests/判据/架构/核心设定双份.py")
+COVERS = ("tests/判据/架构/核心设定索引.json", "tests/判据/架构/核心设定双份.py")
 ALWAYS = False
 
-INDEX = Path("文档/核对/核心设定索引.json")
+INDEX = Path(__file__).with_name("核心设定索引.json")
 
 
 def _text(path: str) -> str:
