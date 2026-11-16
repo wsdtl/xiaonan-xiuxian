@@ -24,7 +24,7 @@ COVERS = (
 ALWAYS = False
 
 
-def _gu() -> CombatantSpec:
+def _gu(stacks: int = 6) -> CombatantSpec:
     return CombatantSpec(
         id="cancel-gu",
         name="古月方",
@@ -54,7 +54,7 @@ def _gu() -> CombatantSpec:
                 category="正面",
                 remaining_actions=999,
                 duration_unit="整场战斗",
-                stacks=6,
+                stacks=stacks,
                 maximum_stacks=6,
             ),
         ),
@@ -99,6 +99,16 @@ def test_cancel_action_restores_and_does_not_replay(services) -> None:
     assert result.left.health == 5
     assert result.left.alive is True
     assert [event.kind for event in result.events].count("行动撤销") == 1
+
+
+def test_cancel_requires_full_stacks(services) -> None:
+    result = asyncio.run(
+        services.core.combat.execute(
+            CombatRequest((_gu(5),), (_killer(),), seed=7, action_limit=1)
+        )
+    )
+    assert [event.kind for event in result.events].count("行动撤销") == 0
+    assert result.left.alive is False
 
 
 def test_cancel_action_only_once_per_battle(services) -> None:
