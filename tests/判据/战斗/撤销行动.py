@@ -54,7 +54,7 @@ def _gu() -> CombatantSpec:
                 category="正面",
                 remaining_actions=999,
                 duration_unit="整场战斗",
-                stacks=3,
+                stacks=6,
                 maximum_stacks=6,
             ),
         ),
