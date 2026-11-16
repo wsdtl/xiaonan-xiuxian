@@ -30,6 +30,7 @@ from game.core.combat import (
     CombatantSpec,
     CombatBuildRef,
     CombatMomentumSpec,
+    prepare_weapon_momentum,
     generate_five_elements,
 )
 from game.core.combat.attribute_pipeline import final_speed
@@ -517,36 +518,6 @@ class CharacterService:
             for game_user_id in normalized
         )
 
-    @staticmethod
-    def _bind_bingshi_counter(
-        value: object, base: str, target: str, cap: int = 9
-    ) -> object:
-        """把数据里的基础计量名绑定到当前武器：兵势档 → 兵势档·武器名。
-
-        同时把武器的上限落到每一条「修改构筑计量」：计量的最高值以武器声明的
-        上限为准，满阶事件才能在正确的档位派发。
-        """
-
-        if isinstance(value, Mapping):
-            bound = {
-                key: (
-                    target
-                    if str(key) == "计量" and str(item) == base
-                    else CharacterService._bind_bingshi_counter(item, base, target, cap)
-                )
-                for key, item in value.items()
-            }
-            if str(value.get("能力")) == "修改构筑计量":
-                bound.setdefault("最低值", 0)
-                bound.setdefault("最高值", cap)
-            return bound
-        if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-            return [
-                CharacterService._bind_bingshi_counter(item, base, target, cap)
-                for item in value
-            ]
-        return value
-
     def _equipped_technique_fixed(self, loadout: CombatLoadout) -> dict[str, float]:
         """已装备功法的固定属性加成；属于常驻成长值，不进战斗临时效果。"""
 
@@ -619,84 +590,11 @@ class CharacterService:
 
     @staticmethod
     def _bingshi_battle(
-        body: Mapping[str, object],
-        weapon_id: str,
-        weapon_name: str,
+        body: Mapping[str, object], weapon_id: str, weapon_name: str,
         attributes: dict[str, object],
-    ) -> tuple[
-        CombatMomentumSpec | None,
-        dict[str, float],
-        float,
-        None,
-    ]:
-        """把当前装备武器的兵势原子能力落进战斗快照；兵势进场为 0 阶。
-
-        边界：兵势只提供独立计量/监听，不进普通状态，不写常驻基础；
-        7/8/9 阶和涨落全部是原子能力，武器不绑定角色核心机制。
-        对应 文档/设计/战斗构筑与兵势边界.md。
-        """
-
-        if not body:
-            return None, {}, 0.0, None
-        counter_base = str(body.get("计量") or "兵势档")
-        counter_name = f"{counter_base}·{weapon_name}"
-        raw_abilities = body.get("能力") or ()
-        if not isinstance(raw_abilities, Sequence) or isinstance(
-            raw_abilities, (str, bytes)
-        ):
-            raise JsonDataError(f"武器 {weapon_id}.兵势.能力 必须是数组")
-        cap = int(body.get("上限") or 9)
-        listeners = [
-            CharacterService._bind_bingshi_counter(dict(value), counter_base, counter_name, cap)
-            for value in raw_abilities
-            if isinstance(value, Mapping)
-        ]
-        listeners.append(
-            {
-                "能力": "监听事件",
-                "事件": "行动开始",
-                "观察角色": "行动者",
-                "阵营关系": "自身",
-                "效果": [
-                    {
-                        "能力": "修改构筑计量",
-                        "计量": counter_name,
-                        "方式": "增加",
-                        "数值": 0,
-                        "初始值": 0,
-                        "最低值": 0,
-                        "最高值": int(body.get("上限") or 9),
-                        "目标": {"能力": "选择目标", "范围": "自身"},
-                    }
-                ],
-                "每次全场主行动最多触发": 1,
-            }
-        )
-        decay = int(body.get("掉层") or 2)
-        listeners.append(
-            {
-                "能力": "监听事件",
-                "事件": "行动开始",
-                "观察角色": "行动者",
-                "效果": [
-                    {
-                        "能力": "修改构筑计量",
-                        "计量": counter_name,
-                        "方式": "减少",
-                        "数值": decay,
-                        "目标": {"能力": "选择目标", "范围": "自身"},
-                    }
-                ],
-                "每次全场主行动最多触发": 1,
-            }
-        )
-        momentum = CombatMomentumSpec(
-            name=f"兵势·{weapon_name}",
-            listeners=tuple(listeners),
-            source=weapon_id,
-            source_name=weapon_name,
-        )
-        return momentum, {}, 0.0, None
+    ) -> tuple[CombatMomentumSpec | None, dict[str, float], float, None]:
+        """兵势不写常驻属性；绑定与解释统一走战斗包公共入口。"""
+        return prepare_weapon_momentum(body, weapon_id, weapon_name), {}, 0.0, None
 
     async def combatant(
         self, game_user_id: str, *, profile: CharacterProfile | None = None
@@ -1291,8 +1189,9 @@ class CharacterService:
         spirit_delta: float,
         spirit_stones_delta: int = 0,
         weapon_experience: int = 0,
+        weapon_drops: Sequence[tuple[str, str, int]] = (),
     ) -> CharacterBattlePlan:
-        """只结算战后资源增量、灵石和武器经验。
+        """结算战后资源增量、灵石、武器经验和新掉落实例。
 
         探险在开局预演战斗，结算时不能把预演终值整块盖回当前人物；
         这里读当前资源，加上「本场终值 − 开局快照」的变化量，再夹上限。
@@ -1337,6 +1236,8 @@ class CharacterService:
         character["资源"] = resources
         weapon["等级"] = advance.level_after
         weapon["经验"] = advance.experience_after
+        # 成长与掉落同属 weapon/main，必须在同一份快照上生成唯一变更。
+        self._append_weapon_rows(weapon_state, weapon_drops)
         return CharacterBattlePlan(
             health_after,
             spirit_after,
@@ -2012,6 +1913,23 @@ class CharacterService:
         if snapshot is None:
             raise CharacterStateError("人物缺少武器状态")
         state = dict(_state_mapping(snapshot.value, "weapon/main"))
+        uids = self._append_weapon_rows(state, rows)
+        return (
+            tuple(uids),
+            StateMutation(
+                normalized_user_id,
+                "weapon",
+                "main",
+                state,
+                snapshot.version,
+            ),
+            len(state["实例"]),
+        )
+
+    def _append_weapon_rows(
+        self, state: dict[str, object], rows: Sequence[tuple[str, str, int]]
+    ) -> tuple[str, ...]:
+        """往调用方的武器快照添加新实例；不读写数据库，不覆盖已有成长。"""
         instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
         uids: list[str] = []
         for content_id, stage, level in rows:
@@ -2033,17 +1951,7 @@ class CharacterService:
         state["实例"] = instances
         if not state.get("装备") and uids:
             state["装备"] = uids[0]
-        return (
-            tuple(uids),
-            StateMutation(
-                normalized_user_id,
-                "weapon",
-                "main",
-                state,
-                snapshot.version,
-            ),
-            len(instances),
-        )
+        return tuple(uids)
 
     async def plan_weapon_purchase(
         self, game_user_id: str, *, content_id: str, stage: str = "凡器"

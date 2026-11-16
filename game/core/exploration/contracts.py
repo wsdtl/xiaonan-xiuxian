@@ -124,7 +124,7 @@ class ExplorationSettlement:
     replayed: bool
     #: 这一轮本来有几场（提前结束时用来报「已结算 N/M 场」）。
     total_battles: int = 0
-    #: 提前结束（没跑满就停）：战果与奖励一概不计，只把人放出来。
+    #: 提前结束按已解封场次结算；零场只释放行为状态，不发奖励。
     early: bool = False
     #: 本轮已结算战斗对应的非资产战报编号，按场次顺序。
     battle_report_ids: tuple[str, ...] = ()

@@ -64,6 +64,7 @@ from .response_chain import (
 )
 from .service import CombatService
 from .service import expand_build_section
+from .service import prepare_weapon_momentum
 
 __all__ = [
     "BUILD_SECTIONS",
@@ -96,6 +97,7 @@ __all__ = [
     "StatusResult",
     "VIEW_PARTS",
     "expand_build_section",
+    "prepare_weapon_momentum",
     "generate_five_elements",
     "load_build_contracts",
     "render_body",

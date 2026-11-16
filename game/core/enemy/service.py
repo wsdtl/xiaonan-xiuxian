@@ -10,7 +10,9 @@ from types import MappingProxyType
 
 from game.core.asset import AssetService
 from game.core.bloodline import random_dna
-from game.core.combat import CombatantSpec, CombatBuildRef, generate_five_elements
+from game.core.combat import (
+    CombatantSpec, CombatBuildRef, generate_five_elements, prepare_weapon_momentum,
+)
 from game.core.combat.loadout import CombatLoadout, SlotRef
 from game.core.combat.standing_base import StandingBaseSources
 from game.core.data import (
@@ -93,6 +95,28 @@ class EnemyService:
         )
         if not self._forging.status().initialized:
             raise RuntimeError("炼器核心必须先于敌人核心启动")
+        weapon_rule = require_mapping(self._role_rules["敌方修士"].get("武器"), "敌方修士.武器")
+        self._weapon_level = positive_int(weapon_rule.get("等级"), "敌方修士.武器.等级")
+        if self._weapon_level > self._forging.status().weapon_maximum_level:
+            raise JsonDataError("敌方修士武器等级超过武器上限")
+        self._weapon_stage = self._forging.weapon_stage(self._weapon_level)
+        self._laws_per_stage = positive_int(
+            weapon_rule.get("每器阶器律数"), "敌方修士.武器.每器阶器律数"
+        )
+        law_ids = self._data.pool_members(
+            _require_texts(weapon_rule.get("器律池"), "敌方修士.武器.器律池"), "器律"
+        )
+        self._law_candidates = {}
+        for stage in self._forging.stages():
+            if not stage.open_law_slots or not self._forging.law_allowed_stage(self._weapon_stage.name, stage.name):
+                continue
+            candidates = tuple(content_id for content_id in law_ids
+                               if self._data.entity("器律", content_id).get("器阶") == stage.name)
+            if len(candidates) < self._laws_per_stage:
+                raise JsonDataError(f"敌方修士器律池缺少足量的{stage.name}器律")
+            self._law_candidates[stage.name] = candidates
+        if len(self._law_candidates) * self._laws_per_stage > self._weapon_stage.open_law_slots:
+            raise JsonDataError("敌方修士器律数量超过武器孔位")
         gender = require_mapping(self._data.dataset("角色定义").get("性别"), "性别")
         self._genders = _require_texts(gender.get("取值"), "性别.取值")
         self._builds = self._load_builds()
@@ -398,6 +422,7 @@ class EnemyService:
         attack_ratio = 1.0
         soul_ratio = 0.0
         weapon_id = ""
+        momentum = None
         laws: list[str] = []
         gender = str(raw.get("性别") or "").strip()
         if not gender and role_name in {"敌方修士", "灵兽"}:
@@ -420,25 +445,16 @@ class EnemyService:
             ).items():
                 attributes[str(stat_name)] = (
                     float(attributes.get(str(stat_name), 0.0))
-                    + float(stat_value) * affinity_value
+                    + (float(stat_value) + (self._weapon_level - 1) * 0.30) * affinity_value
                 )
             attributes.setdefault("力量", attributes.get("攻击", 0.0))
-            open_slots = self._forging.weapon_stage(level).open_law_slots
-            laws = list(
-                self._data.pool_members(
-                    tuple(
-                        _require_texts(
-                            require_mapping(role.get("武器"), "敌方修士.武器").get(
-                                "器律池"
-                            ),
-                            "敌方修士.器律池",
-                        )
-                    ),
-                    "器律",
-                )
+            # 兵势、等级、固定器阶、器律都属于实际参战武器；掉落另行生成。
+            momentum = prepare_weapon_momentum(
+                require_mapping(weapon_entity.get("兵势"), f"武器 {weapon_id}.兵势"),
+                weapon_id, str(weapon_entity["名称"]),
             )
-            source.shuffle(laws)
-            laws = laws[:open_slots]
+            for candidates in self._law_candidates.values():
+                laws.extend(source.sample(candidates, self._laws_per_stage))
         if role_name == "灵兽":
             coefficients = require_mapping(raw.get("攻魂系数"), f"{name }.攻魂系数")
             attack_ratio = float(coefficients.get("攻击", 1.0))
@@ -447,7 +463,7 @@ class EnemyService:
             # 性别先定，DNA 的 G6 只跟随性别；不从 G6 反推性别。
         loadout = CombatLoadout.from_equipped(
             weapon=(
-                SlotRef("武器", weapon_id)
+                SlotRef("武器", weapon_id, level=self._weapon_level, grade=self._weapon_stage.name)
                 if weapon_id
                 else None
             ),
@@ -508,6 +524,7 @@ class EnemyService:
             soul_ratio=soul_ratio,
             build=tuple(build_refs),
             loadout=loadout,
+            momentum=momentum,
             health=float(attributes["血气上限"]),
             spirit=float(attributes["精神上限"]),
             soul=float(attributes["神魂上限"]),

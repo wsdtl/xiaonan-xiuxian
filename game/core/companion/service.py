@@ -16,6 +16,7 @@ from game.core.combat import (
     CombatantSpec,
     CombatBuildRef,
     CombatMomentumSpec,
+    prepare_weapon_momentum,
     generate_five_elements,
 )
 from game.core.combat.loadout import CombatLoadout, SlotRef
@@ -664,14 +665,11 @@ class CompanionService:
         self, weapon_id: str, weapon: Mapping
     ) -> CombatMomentumSpec | None:
         """与人物共用兵势装配；独立载体，每场重新建立零阶计量。"""
-        from game.core.character.service import CharacterService
 
         body = weapon.get("兵势")
         if not isinstance(body, Mapping) or not body:
             return None
-        return CharacterService._bingshi_battle(
-            body, weapon_id, str(weapon["名称"]), {}
-        )[0]
+        return prepare_weapon_momentum(body, weapon_id, str(weapon["名称"]))
 
     async def plan_growth(
         self,

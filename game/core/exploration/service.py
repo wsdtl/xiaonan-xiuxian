@@ -389,6 +389,7 @@ class ExplorationService:
             for game_user_id in participants
         )
         source = random.Random(seed)
+        reward_source = random.Random(seed)
         virtual_inventory = {
             game_user_id: {
                 _owner_stack_key(game_user_id, stack.stack_key): stack.quantity
@@ -450,6 +451,7 @@ class ExplorationService:
             ]
             if not living:
                 break
+            party = living
             cultivator = bool(location.cultivator_tiers)
             beast = bool(location.beast_tiers)
             if not cultivator and not beast:
@@ -540,7 +542,10 @@ class ExplorationService:
                 for value in formal_left_results
                 if value.alive and value.owner_id
             }
-            allocations = _allocate_rewards(defeated, living_users, tuple(user_results))
+            allocations = _allocate_rewards(
+                defeated, living_users, tuple(user_results),
+                seed=reward_source.getrandbits(64),
+            )
             # 本场每人的明细：提前结束要按「已跑完的场次」发奖，而聚合结果只有终局值、拆不出来，
             # 所以逐场把每人这一场的所得与**该场结束时的状态快照**记下来。
             detail: dict[str, dict[str, object]] = {
@@ -1172,6 +1177,19 @@ class ExplorationService:
                 for raw in characters
                 if not bool(_require_mapping(raw, "角色").get("道侣"))
             )
+            weapon_rows = tuple(
+                (
+                    _require_text(row.get("编号"), "武器.编号"),
+                    _require_text(row.get("器阶"), "武器.器阶"),
+                    _require_positive_int(row.get("等级"), "武器.等级"),
+                )
+                for row in (
+                    _require_mapping(item, "用户.武器[]")
+                    for item in _require_sequence(
+                        value.get("武器"), "用户.武器", allow_empty=True
+                    )
+                )
+            )
             player_plan = await self._character.plan_battle_delta(
                 participant,
                 health_delta=_require_number(player.get("血气"), "人物.血气")
@@ -1182,6 +1200,7 @@ class ExplorationService:
                 weapon_experience=_nonnegative_int(
                     player.get("武器经验"), "人物.武器经验"
                 ),
+                weapon_drops=weapon_rows,
             )
             result_operations.extend(player_plan.operations)
             player_injury = self._injury.restore(
@@ -1245,24 +1264,6 @@ class ExplorationService:
                         await self._asset.plan_inventory_changes(participant, drops)
                     ).operations
                 )
-            weapon_rows = tuple(
-                (
-                    _require_text(row.get("编号"), "武器.编号"),
-                    _require_text(row.get("器阶"), "武器.器阶"),
-                    _require_positive_int(row.get("等级"), "武器.等级"),
-                )
-                for row in (
-                    _require_mapping(item, "用户.武器[]")
-                    for item in _require_sequence(
-                        value.get("武器"), "用户.武器", allow_empty=True
-                    )
-                )
-            )
-            if weapon_rows:
-                _, weapon_mutation, _ = await self._character.plan_weapon_batch(
-                    participant, weapon_rows
-                )
-                reward_operations.append(weapon_mutation)
             release_operations.append(
                 (await self._player_state.plan_finish_behavior(participant)).mutation
             )
@@ -1479,6 +1480,8 @@ def _allocate_rewards(
     defeated: Sequence[EnemyInstance],
     living_users: set[str],
     participants: Sequence[str] = (),
+    *,
+    seed: int = 0,
 ) -> dict[str, dict[str, object]]:
     """按存活者分配战果；**全员阵亡但确有战果时按参与者保底分配**。
 
@@ -1497,6 +1500,7 @@ def _allocate_rewards(
         return result
     count = len(receivers)
     ordered = sorted(receivers)
+    source = random.Random(seed)
     for enemy in defeated:
         stone_share = enemy.reward.spirit_stones // count
         for game_user_id in receivers:
@@ -1508,13 +1512,15 @@ def _allocate_rewards(
             for game_user_id in receivers:
                 result[game_user_id]["掉落"][(drop.item_id, drop.grade_id)] += share
         for drop in enemy.reward.weapon_drops:
-            result[ordered[0]]["武器"].append(
-                {
-                    "编号": drop.weapon_id,
-                    "器阶": drop.weapon_stage,
-                    "等级": drop.weapon_level,
-                }
-            )
+            for _ in range(drop.quantity):
+                receiver = source.choice(ordered)
+                result[receiver]["武器"].append(
+                    {
+                        "编号": drop.weapon_id,
+                        "器阶": drop.weapon_stage,
+                        "等级": drop.weapon_level,
+                    }
+                )
     return result
 
 

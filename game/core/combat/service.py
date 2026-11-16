@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import copy
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
 from game.core.bloodline import BloodlineService
-from game.core.data import JsonDataService, materialize
+from game.core.data import JsonDataError, JsonDataService, materialize
 from game.core.formation import FormationService
 
 from .catalog import BattleReportCatalog
@@ -40,6 +40,102 @@ from .response_contract import (
     audit_capability_declarations,
     audit_response_contract,
 )
+
+
+def _bind_bingshi_counter(
+    value: object, base: str, target: str, cap: int = 9
+) -> object:
+    """把数据里的基础计量名绑定到当前武器：兵势档 → 兵势档·武器名。
+
+    同时把武器的上限落到每一条「修改构筑计量」：计量的最高值以武器声明的
+    上限为准，满阶事件才能在正确的档位派发。
+    """
+
+    if isinstance(value, Mapping):
+        bound = {
+            key: (
+                target
+                if str(key) == "计量" and str(item) == base
+                else _bind_bingshi_counter(item, base, target, cap)
+            )
+            for key, item in value.items()
+        }
+        if str(value.get("能力")) == "修改构筑计量":
+            bound.setdefault("最低值", 0)
+            bound.setdefault("最高值", cap)
+        return bound
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        return [
+            _bind_bingshi_counter(item, base, target, cap)
+            for item in value
+        ]
+    return value
+
+def prepare_weapon_momentum(
+    body: Mapping[str, object], weapon_id: str, weapon_name: str
+) -> CombatMomentumSpec | None:
+    """把调用方提供的武器兵势规则绑定为独立载体；不读取资产或存档。"""
+    if not body:
+        return None
+    counter_base = str(body.get("计量") or "兵势档")
+    counter_name = f"{counter_base}·{weapon_name}"
+    raw_abilities = body.get("能力") or ()
+    if not isinstance(raw_abilities, Sequence) or isinstance(
+        raw_abilities, (str, bytes)
+    ):
+        raise JsonDataError(f"武器 {weapon_id}.兵势.能力 必须是数组")
+    cap = int(body.get("上限") or 9)
+    listeners = [
+        _bind_bingshi_counter(dict(value), counter_base, counter_name, cap)
+        for value in raw_abilities
+        if isinstance(value, Mapping)
+    ]
+    listeners.append(
+        {
+            "能力": "监听事件",
+            "事件": "行动开始",
+            "观察角色": "行动者",
+            "阵营关系": "自身",
+            "效果": [
+                {
+                    "能力": "修改构筑计量",
+                    "计量": counter_name,
+                    "方式": "增加",
+                    "数值": 0,
+                    "初始值": 0,
+                    "最低值": 0,
+                    "最高值": int(body.get("上限") or 9),
+                    "目标": {"能力": "选择目标", "范围": "自身"},
+                }
+            ],
+            "每次全场主行动最多触发": 1,
+        }
+    )
+    decay = int(body.get("掉层") or 2)
+    listeners.append(
+        {
+            "能力": "监听事件",
+            "事件": "行动开始",
+            "观察角色": "行动者",
+            "效果": [
+                {
+                    "能力": "修改构筑计量",
+                    "计量": counter_name,
+                    "方式": "减少",
+                    "数值": decay,
+                    "目标": {"能力": "选择目标", "范围": "自身"},
+                }
+            ],
+            "每次全场主行动最多触发": 1,
+        }
+    )
+    momentum = CombatMomentumSpec(
+        name=f"兵势·{weapon_name}",
+        listeners=tuple(listeners),
+        source=weapon_id,
+        source_name=weapon_name,
+    )
+    return momentum
 
 
 def expand_build_section(section: str, values: Any) -> Any:
