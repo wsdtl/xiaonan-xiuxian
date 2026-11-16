@@ -19,7 +19,7 @@ from .loadout import CombatLoadout
 if TYPE_CHECKING:
     from .engine import BattleEngine
 
-from .contracts import BattleEvent, CombatMedicineSpec
+from .contracts import BattleEvent, CombatMedicineSpec, CombatMomentumSpec
 from .derivation import DerivationRule
 from .effective import EffectiveLimits
 from .fixed_rules import FixedDamageRule, TargetPriority
@@ -727,6 +727,7 @@ class Fighter(RuntimeExtensions):
     limits: EffectiveLimits | None = None
     shield: float = 0.0
     statuses: list[StatusState] = dataclasses.field(default_factory=list)
+    momentum: CombatMomentumSpec | None = None
     injuries: list[RuntimeInjury] = dataclasses.field(default_factory=list)
     skills: list[Skill] = dataclasses.field(default_factory=list)
     passives: list[dict[str, Any]] = dataclasses.field(default_factory=list)
@@ -1011,6 +1012,7 @@ class RuntimeCombatantSnapshot:
     soul: float | None = None
     shield: float = 0.0
     statuses: tuple[Mapping[str, Any], ...] = ()
+    momentum: CombatMomentumSpec | None = None
     injuries: tuple[Mapping[str, Any], ...] = ()
     cooldowns: Mapping[str, int] = dataclasses.field(default_factory=dict)
     inventory: Mapping[str, int] = dataclasses.field(default_factory=dict)

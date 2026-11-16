@@ -20,6 +20,7 @@ from .contracts import (
     CombatFieldSpec,
     CombatFormationSpec,
     CombatInjurySpec,
+    CombatMomentumSpec,
     CombatRequest,
     CombatResult,
     CombatStatus,
@@ -354,6 +355,7 @@ class CombatService:
             soul=value.soul,
             shield=value.shield,
             statuses=(*copy.deepcopy(value.statuses), *prepared_statuses),
+            momentum=self._prepared_momentum(value.momentum),
             injuries=prepared_injuries,
             cooldowns=copy.deepcopy(dict(value.cooldowns)),
             inventory=copy.deepcopy(dict(value.inventory)),
@@ -482,6 +484,17 @@ class CombatService:
             "层数": value.stacks,
             "层数上限": value.maximum_stacks,
         }
+
+    @staticmethod
+    def _prepared_momentum(value: CombatMomentumSpec | None) -> CombatMomentumSpec | None:
+        if value is None:
+            return None
+        listeners = []
+        for index, node in enumerate(value.listeners):
+            if not isinstance(node, Mapping) or node.get("能力") != "监听事件":
+                raise ValueError(f"兵势第{index}个监听不是监听事件节点")
+            listeners.append(materialize(node))
+        return replace(value, listeners=tuple(listeners))
 
     def _prepared_status(self, value: CombatStatusSpec) -> dict[str, Any]:
         listeners = []

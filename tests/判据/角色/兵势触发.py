@@ -2,7 +2,7 @@
 
 域：角色
 规则来源：兵势进场从 0 起，在战斗中升档并触发质变
-判什么：同一武器、同一靶子，带兵势状态打出的伤害高于剥离兵势状态。
+判什么：同一武器、同一靶子，带独立兵势载体打出的伤害高于剥离载体。
 不判什么：不判具体升到第几档、第几轮触发。
 覆盖：见 COVERS。
 反例：兵势只改面板，不参与战斗行动。
@@ -74,7 +74,7 @@ def test_bingshi_triggers(services) -> None:
         )
     )
     spec = asyncio.run(services.core.character.combatant(game_user_id))
-    assert spec.prepared_statuses
+    assert spec.momentum is not None
     bloodline_fixed = services.core.bloodline.bloodline_fixed(spec.dna)
     attributes = {
         name: float(value) - float(bloodline_fixed.get(name, 0.0))
@@ -85,7 +85,7 @@ def test_bingshi_triggers(services) -> None:
     )
     plain = _run(
         services,
-        replace(spec, prepared_statuses=()),
+        replace(spec, momentum=None),
         target_combatant_id,
     )
     triggered = _run(services, spec, target_combatant_id)

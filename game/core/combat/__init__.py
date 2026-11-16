@@ -26,6 +26,7 @@ from .contracts import CombatFormationSpec
 from .contracts import CombatGroupSpec
 from .contracts import CombatInjurySpec
 from .contracts import CombatMedicineSpec
+from .contracts import CombatMomentumSpec
 from .contracts import (
     CombatReportSpec,
 )
@@ -76,6 +77,7 @@ __all__ = [
     "CombatGroupSpec",
     "CombatInjurySpec",
     "CombatMedicineSpec",
+    "CombatMomentumSpec",
     "CombatReportSpec",
     "CombatRequest",
     "CombatResult",

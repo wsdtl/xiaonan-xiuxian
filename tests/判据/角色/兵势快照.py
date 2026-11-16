@@ -1,7 +1,7 @@
 """判据 角色-111｜兵势快照
 
 域：角色
-规则来源：当前装备武器的兵势进入战斗准备状态
+规则来源：当前装备武器的兵势进入独立战斗载体，结束时不作为状态带出
 判什么：人物不需要额外状态，武器自带兵势就能进入 combatant 与真实战斗。
 不判什么：不判具体阶数增长。
 覆盖：见 COVERS。
@@ -30,8 +30,10 @@ def test_bingshi_enters_snapshot(services) -> None:
     profile = asyncio.run(services.core.character.profile(game_user_id))
     assert profile.weapon.bingshi
     spec = asyncio.run(services.core.character.combatant(game_user_id))
-    assert any(status.name.startswith("兵势") for status in spec.prepared_statuses)
-    assert "兵势档·赤手空拳" in repr(spec.prepared_statuses)
+    assert spec.momentum is not None
+    assert spec.momentum.name == "兵势·赤手空拳"
+    assert not spec.prepared_statuses
+    assert "兵势档·赤手空拳" in repr(spec.momentum)
     target = CombatantSpec(
         id="bingshi-snapshot-target",
         name="兵势快照靶",
@@ -59,7 +61,7 @@ def test_bingshi_enters_snapshot(services) -> None:
             CombatRequest((spec,), (target,), seed=5, action_limit=20)
         )
     )
-    assert any(
+    assert not any(
         status.name.startswith("兵势") for status in result.left_results[0].statuses
     )
     before = profile.weapon.bingshi
@@ -87,5 +89,6 @@ def test_bingshi_enters_snapshot(services) -> None:
     assert swapped.weapon.name == "落霞弓"
     assert swapped.weapon.bingshi != before
     swapped_spec = asyncio.run(services.core.character.combatant(game_user_id))
-    assert any("落霞弓" in status.name for status in swapped_spec.prepared_statuses)
-    assert "兵势档·落霞弓" in repr(swapped_spec.prepared_statuses)
+    assert swapped_spec.momentum is not None
+    assert swapped_spec.momentum.name == "兵势·落霞弓"
+    assert "兵势档·落霞弓" in repr(swapped_spec.momentum)

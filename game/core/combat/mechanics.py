@@ -35,7 +35,7 @@ from .chains import ChainRuntime
 from .foundation import EVENT_LISTENER_SORT_ORDER
 from .response_chain import ResponseChain, ResponseWindow
 
-#: 只有这两类来源的监听进响应链；状态、伤势、战丹、器律、战场环境与战场规则都是
+#: 只有这两类来源的监听进响应链；兵势、状态、伤势、战丹、器律、战场环境与战场规则都是
 #: 链外内部触发，在事件当刻直接执行，不参与结果窗口。
 CHAIN_SOURCE_CATEGORIES = frozenset({"功法", "真意"})
 
@@ -226,7 +226,7 @@ class _CandidateList(list):
 class _ListenerSink:
     """监听汇总口：把各处声明的监听收成「事件 → 监听列表」，并算好排序键与名额键。
 
-    单独成一个对象是因为五路来源（被动、状态、战场环境、战斗对象、战场规则）都要往
+    单独成一个对象是因为各路来源（被动、兵势、状态、战场环境、战斗对象、战场规则）都要往
     同一张表里写，而键的构造规则只该有一份。
     """
 
@@ -1460,7 +1460,7 @@ class AbilityRuntime(ChainRuntime):
     def _collect_fighter_listeners(
         self, context: BattleContext, sink: _ListenerSink
     ) -> None:
-        """修士自带的监听：被动槽位在前，状态（战丹、长期伤势）在后。
+        """修士自带的监听：被动、独立兵势、普通状态；兵势不走状态索引。
 
         两者留在同一个循环里是有意的：键值完全相同的那两条，最终靠稳定排序保持这个
         先后；拆成两遍遍历修士就会把次序换掉。
@@ -1508,6 +1508,20 @@ class AbilityRuntime(ChainRuntime):
             owner = context.fighter_by_id(owner_id)
             for event_name, values in passive_entries.items():
                 sink.grouped.setdefault(event_name, []).extend(values)
+            # 兵势是独立能力来源，不经过状态索引、状态寿命或状态选择器。
+            momentum = owner.momentum
+            if momentum is not None:
+                for index, node in enumerate(momentum.listeners):
+                    sink.add(
+                        owner,
+                        f"{momentum.name}:{index}",
+                        node,
+                        source_ability=momentum.name,
+                        item_id=momentum.source,
+                        ability_order=index,
+                        source_category="兵势",
+                        build_instance="",
+                    )
             for status in owner.statuses:
                 if not status.listeners:
                     continue
@@ -3640,12 +3654,12 @@ class AbilityRuntime(ChainRuntime):
                     source=source,
                     target=receiver,
                     values={"状态": copied.name, "状态定义": copied.to_dict()},
-                    tags=(*copied.tags, "复制"),
+                    tags=("复制",),
                 )
                 if frame.cancelled:
                     continue
                 receiver = frame.target
-                copied.tags = tuple(frame.tags - {"复制"})
+                copied_tags = tuple(frame.tags - {"复制"})
                 receiver.statuses.append(copied)
                 self._sync_derived_attack(receiver)
                 self._mark_listeners_dirty_for_status(context, copied)
@@ -3662,7 +3676,7 @@ class AbilityRuntime(ChainRuntime):
                         "持续单位": copied.duration_unit,
                         "来源名称": copied.source_name,
                     },
-                    tags=copied.tags,
+                    tags=copied_tags,
                 )
         return True
 

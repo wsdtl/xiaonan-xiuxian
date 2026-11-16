@@ -70,6 +70,5 @@ def test_companion_combat_snapshot(services) -> None:
         assert len(spec.build) == 12, companion_id
         assert spec.attack_ratio > 0, companion_id
         assert spec.soul_ratio >= 0, companion_id
-        assert any(
-            status.name.startswith("兵势") for status in spec.prepared_statuses
-        ), companion_id
+        assert spec.momentum is not None, companion_id
+        assert spec.momentum.name.startswith("兵势·"), companion_id

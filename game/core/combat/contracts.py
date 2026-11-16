@@ -92,6 +92,16 @@ class CombatGroupSpec:
 
 
 @dataclass(frozen=True)
+class CombatMomentumSpec:
+    """武器的战斗内兵势载体；监听只读，计量由本场上下文持有。"""
+
+    name: str
+    source: str
+    source_name: str
+    listeners: tuple[Mapping[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
 class CombatStatusSpec:
     """由其他核心服务准备、由战斗核心解析监听节点的战前状态。"""
 
@@ -144,6 +154,7 @@ class CombatantSpec:
     shield: float = 0.0
     statuses: tuple[Mapping[str, Any], ...] = ()
     prepared_statuses: tuple[CombatStatusSpec, ...] = ()
+    momentum: CombatMomentumSpec | None = None
     prepared_injuries: tuple[CombatInjurySpec, ...] = ()
     cooldowns: Mapping[str, int] = field(default_factory=dict)
     inventory: Mapping[str, int] = field(default_factory=dict)

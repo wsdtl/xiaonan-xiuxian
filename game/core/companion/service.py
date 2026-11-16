@@ -15,7 +15,7 @@ from game.core.character import load_races
 from game.core.combat import (
     CombatantSpec,
     CombatBuildRef,
-    CombatStatusSpec,
+    CombatMomentumSpec,
     generate_five_elements,
 )
 from game.core.combat.loadout import CombatLoadout, SlotRef
@@ -651,7 +651,7 @@ class CompanionService:
             inventory_owner_id=game_user_id,
             gender=instance.gender,
             five_elements=dict(instance.five_elements),
-            prepared_statuses=self._bingshi_statuses(
+            momentum=self._bingshi_momentum(
                 definition.weapon_id, weapon
             ),
             dna=dna,
@@ -660,82 +660,18 @@ class CompanionService:
             growth_amplifier=1.0,
         )
 
-    def _bingshi_statuses(
+    def _bingshi_momentum(
         self, weapon_id: str, weapon: Mapping
-    ) -> tuple[CombatStatusSpec, ...]:
-        """道侣与人物同构：兵势带监听与初始计量，不能只挂一个空壳状态。
-
-        监听逐条绑定到「兵势档·武器名」；再补一条行动开始的 0 值初始化，
-        让计量从 0 阶起算。规则本身仍在武器的兵势数据里。
-        """
-
+    ) -> CombatMomentumSpec | None:
+        """与人物共用兵势装配；独立载体，每场重新建立零阶计量。"""
         from game.core.character.service import CharacterService
 
         body = weapon.get("兵势")
         if not isinstance(body, Mapping) or not body:
-            return ()
-        counter_base = str(body.get("计量") or "兵势档")
-        weapon_name = str(weapon["名称"])
-        counter_name = f"{counter_base}·{weapon_name}"
-        cap = int(body.get("上限") or 9)
-        listeners = [
-            CharacterService._bind_bingshi_counter(
-                dict(node), counter_base, counter_name, cap
-            )
-            for node in body.get("能力") or ()
-            if isinstance(node, Mapping)
-        ]
-        listeners.append(
-            {
-                "能力": "监听事件",
-                "事件": "行动开始",
-                "观察角色": "行动者",
-                "阵营关系": "自身",
-                "效果": [
-                    {
-                        "能力": "修改构筑计量",
-                        "计量": counter_name,
-                        "方式": "增加",
-                        "数值": 0,
-                        "初始值": 0,
-                        "最低值": 0,
-                        "最高值": cap,
-                        "目标": {"能力": "选择目标", "范围": "自身"},
-                    }
-                ],
-                "每次全场主行动最多触发": 1,
-            }
-        )
-        decay = int(body.get("掉层") or 2)
-        listeners.append(
-            {
-                "能力": "监听事件",
-                "事件": "行动开始",
-                "观察角色": "行动者",
-                "效果": [
-                    {
-                        "能力": "修改构筑计量",
-                        "计量": counter_name,
-                        "方式": "减少",
-                        "数值": decay,
-                        "目标": {"能力": "选择目标", "范围": "自身"},
-                    }
-                ],
-                "每次全场主行动最多触发": 1,
-            }
-        )
-        return (
-            CombatStatusSpec(
-                name=f"兵势·{weapon_name}",
-                category="增益",
-                remaining_actions=999,
-                duration_unit="状态承受者行动",
-                modifiers=(),
-                listeners=tuple(listeners),
-                source=weapon_id,
-                source_name=weapon_name,
-            ),
-        )
+            return None
+        return CharacterService._bingshi_battle(
+            body, weapon_id, str(weapon["名称"]), {}
+        )[0]
 
     async def plan_growth(
         self,

@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 from game.core.combat import (
     CombatantSpec,
     CombatBuildRef,
-    CombatStatusSpec,
+    CombatMomentumSpec,
     generate_five_elements,
 )
 from game.core.combat.attribute_pipeline import final_speed
@@ -617,26 +617,27 @@ class CharacterService:
             technique_fixed=technique_fixed,
         )
 
+    @staticmethod
     def _bingshi_battle(
-        self,
         body: Mapping[str, object],
         weapon_id: str,
         weapon_name: str,
         attributes: dict[str, object],
     ) -> tuple[
-        tuple[CombatStatusSpec, ...],
+        CombatMomentumSpec | None,
         dict[str, float],
         float,
+        None,
     ]:
         """把当前装备武器的兵势原子能力落进战斗快照；兵势进场为 0 阶。
 
-        边界：兵势只提供计量/监听/状态，不写常驻基础；
+        边界：兵势只提供独立计量/监听，不进普通状态，不写常驻基础；
         7/8/9 阶和涨落全部是原子能力，武器不绑定角色核心机制。
         对应 文档/设计/战斗构筑与兵势边界.md。
         """
 
         if not body:
-            return (), {}, 0.0, None
+            return None, {}, 0.0, None
         counter_base = str(body.get("计量") or "兵势档")
         counter_name = f"{counter_base}·{weapon_name}"
         raw_abilities = body.get("能力") or ()
@@ -646,7 +647,7 @@ class CharacterService:
             raise JsonDataError(f"武器 {weapon_id}.兵势.能力 必须是数组")
         cap = int(body.get("上限") or 9)
         listeners = [
-            self._bind_bingshi_counter(dict(value), counter_base, counter_name, cap)
+            CharacterService._bind_bingshi_counter(dict(value), counter_base, counter_name, cap)
             for value in raw_abilities
             if isinstance(value, Mapping)
         ]
@@ -689,17 +690,13 @@ class CharacterService:
                 "每次全场主行动最多触发": 1,
             }
         )
-        status = CombatStatusSpec(
+        momentum = CombatMomentumSpec(
             name=f"兵势·{weapon_name}",
-            category="增益",
-            remaining_actions=999,
-            duration_unit="状态承受者行动",
-            modifiers=(),
             listeners=tuple(listeners),
             source=weapon_id,
             source_name=weapon_name,
         )
-        return (status,), {}, 0.0, None
+        return momentum, {}, 0.0, None
 
     async def combatant(
         self, game_user_id: str, *, profile: CharacterProfile | None = None
@@ -738,7 +735,7 @@ class CharacterService:
                 + (float(value) + weapon_growth) * affinity_value
             )
         (
-            bingshi_statuses,
+            bingshi_momentum,
             growth_percentages,
             speed_percentage,
             _,
@@ -815,7 +812,7 @@ class CharacterService:
             inventory_owner_id=profile.game_user_id,
             gender=profile.gender,
             five_elements=dict(profile.five_elements),
-            prepared_statuses=bingshi_statuses,
+            momentum=bingshi_momentum,
             # 等级成长已按各属性自己的百分比放大；这里只留血脉觉醒这一层全局倍数。
             growth_base=growth_base,
             growth_percentages=growth_percentages,

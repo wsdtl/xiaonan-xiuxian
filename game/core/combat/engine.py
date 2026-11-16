@@ -1913,6 +1913,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 max(0.0, health_max * attributes.get("护盾上限", 0) / 100.0),
             ),
             statuses=[StatusState.from_dict(value) for value in snapshot.statuses],
+            momentum=snapshot.momentum,
             injuries=[
                 RuntimeInjury(
                     name=str(value.get("名称") or ""),
