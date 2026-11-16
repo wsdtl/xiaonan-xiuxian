@@ -25,4 +25,4 @@ def test_gongfa_type_is_explicit() -> None:
         (ROOT / "data/战斗/规则/构筑契约.json").read_text(encoding="utf-8")
     )
     assert contract["功法"]["功法类型选项"] == ["主动", "应对"]
-    assert sum(row.get("功法类型") == "应对" for row in rows) == 165
+    assert sum(row.get("功法类型") == "应对" for row in rows) == 168
