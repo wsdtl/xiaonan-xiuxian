@@ -185,6 +185,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             "追加攻击": self._ability_additional_attack,
             "转移伤害": self._ability_transfer_damage,
             "抵挡致命伤害": self._ability_fatal_guard,
+            "撤销行动": self._ability_cancel_action,
             "复活": self._ability_revive,
             "修改事件数值": self._ability_modify_event_value,
             "修改事件目标": self._ability_modify_event_target,
@@ -374,6 +375,38 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             ),
         )
 
+    @staticmethod
+    def _contains_ability(nodes: Any, name: str) -> bool:
+        if isinstance(nodes, Mapping):
+            if nodes.get("能力") == name:
+                return True
+            return any(BattleEngine._contains_ability(value, name) for value in nodes.values())
+        if isinstance(nodes, (list, tuple, set)):
+            return any(BattleEngine._contains_ability(value, name) for value in nodes)
+        return False
+
+    def _has_cancel_action(self, context: BattleContext) -> bool:
+        return any(
+            fighter.alive and self._contains_ability(fighter.passives, "撤销行动")
+            for fighter in context.fighters
+        )
+
+    def _commit_action_cancel(self, context: BattleContext) -> None:
+        snapshot = context.action_checkpoint
+        if snapshot is None:
+            context.cancel_action_pending = False
+            return
+        self._restore_action_checkpoint(context, snapshot)
+        context.cancel_action_pending = False
+        context.action_checkpoint = None
+        context.event(
+            "行动撤销",
+            context.left,
+            context.right,
+            "春秋蝉撤销了本次行动",
+            values={"行动": context.action_number, "回溯": True},
+        )
+
     def _run_action_loop(self, context: BattleContext, action_limit: int) -> None:
         """按行动序轮转出手，直到一方全灭或达到行动上限。"""
 
@@ -388,8 +421,20 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             context.action_number += 1
             context.trigger_counts.clear()
             context.saved_results.clear()
+            context.cancel_action_pending = False
+            context.action_checkpoint = (
+                self._transaction_snapshot(context)
+                if (
+                    not context.cancel_action_used
+                    and self._has_cancel_action(context)
+                )
+                else None
+            )
             with self.root_chain(context):
                 self._take_action(context, actor)
+            if context.cancel_action_pending:
+                self._commit_action_cancel(context)
+            context.action_checkpoint = None
 
     @staticmethod
     def _share_inventories(fighters: list[Fighter]) -> None:

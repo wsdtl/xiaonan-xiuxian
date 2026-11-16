@@ -266,6 +266,7 @@ ABILITY_RENDERERS: dict[str, str] = {
     "固定破盾": "_ability_fixed_break",
     "百分比加成": "_ability_percentage_bonus",
     "抵挡致命伤害": "_ability_resist_lethal_damage",
+    "撤销行动": "_ability_cancel_action",
     "复活": "_ability_revive",
     "修改事件数值": "_ability_modify_event_value",
     "修改事件目标": "_ability_modify_event_target",
@@ -1906,6 +1907,9 @@ class CardText:
             parts.append(f"神魂{_format_number (node ['保留神魂'])}")
         suffix = f"，并至少保留{'、'.join (parts )}点" if parts else ""
         return f"抵挡一次致命伤害{suffix }"
+
+    def _ability_cancel_action(self, node: Mapping) -> str:
+        return "撤销本次行动"
 
     def _ability_revive(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))

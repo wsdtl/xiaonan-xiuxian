@@ -58,6 +58,7 @@ EXECUTOR_CATEGORIES = MappingProxyType(
         "追加攻击": frozenset({"效果"}),
         "转移伤害": frozenset({"效果"}),
         "抵挡致命伤害": frozenset({"效果"}),
+        "撤销行动": frozenset({"效果"}),
         "复活": frozenset({"效果"}),
         "修改事件数值": frozenset({"效果"}),
         "修改事件目标": frozenset({"效果"}),

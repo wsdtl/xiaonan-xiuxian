@@ -1070,6 +1070,54 @@ class AbilityRuntime(ChainRuntime):
             frame.tags = set(saved["tags"])
 
     @staticmethod
+    def _restore_action_checkpoint(
+        context: BattleContext, snapshot: Mapping[str, Any]
+    ) -> None:
+        """恢复行动开始时的战斗状态，但不回退行动序、行动号与随机数。"""
+
+        current = {fighter.id: fighter for fighter in context.fighters}
+        for fighter_id, values in snapshot["fighters"].items():
+            fighter = current.get(fighter_id)
+            if fighter is not None:
+                AbilityRuntime._restore_fighter(fighter, values)
+        context.left_team[:] = [
+            current[value] for value in snapshot["left_ids"] if value in current
+        ]
+        context.right_team[:] = [
+            current[value] for value in snapshot["right_ids"] if value in current
+        ]
+        context.rebuild_indexes()
+        context.records = copy.deepcopy(snapshot["records"])
+        context.relations = copy.deepcopy(snapshot["relations"])
+        context.battle_rules = copy.deepcopy(snapshot["rules"])
+        context.mark_listener_index_dirty()
+        context.ability_counters = dict(snapshot["counters"])
+        context.saved_results = copy.deepcopy(snapshot["saved"])
+        context.event_count = snapshot["event_count"]
+        del context.events[snapshot["captured_event_count"] :]
+        context.effect_history[:] = snapshot["effect_history"]
+        context.trigger_counts = dict(snapshot["trigger_counts"])
+        context.support_window = dict(snapshot["support_window"])
+        context.battle_trigger_counts = dict(snapshot["battle_trigger_counts"])
+        context.battle_rule_serial = snapshot["battle_rule_serial"]
+        context.judgement_overrides = copy.deepcopy(snapshot["judgement_overrides"])
+        context.dead_reported = set(snapshot["dead_reported"])
+        context.triggered_skill_depth = snapshot["triggered_skill_depth"]
+        for saved in snapshot["frames"]:
+            frame = saved["frame"]
+            for key in (
+                "kind",
+                "source",
+                "target",
+                "cancelled",
+                "transformed_kind",
+                "original_kind",
+            ):
+                setattr(frame, key, saved[key])
+            frame.facts = dict(saved["facts"])
+            frame.tags = set(saved["tags"])
+
+    @staticmethod
     def _ability_listener(*_args, **_kwargs) -> bool:
         return True
 
@@ -3956,6 +4004,21 @@ class AbilityRuntime(ChainRuntime):
             can_block=False,
             tags=("转移",),
         )
+        return True
+
+    def _ability_cancel_action(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        multiplier: float,
+        **_,
+    ) -> bool:
+        if context.cancel_action_used or context.action_checkpoint is None:
+            return False
+        context.cancel_action_used = True
+        context.cancel_action_pending = True
         return True
 
     def _ability_fatal_guard(

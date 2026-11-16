@@ -1210,6 +1210,11 @@ class BattleContext(RuntimeExtensions):
     formation_values: dict[str, float] = dataclasses.field(default_factory=dict)
     #: 行动延后量（累积器模型里「推条」没有对应状态，用它记「还要等几轮才继续推进」）。
     action_delay: dict[str, float] = dataclasses.field(default_factory=dict)
+    #: 行动开始时的检查点；只有带「撤销行动」的单位存活时才存。
+    action_checkpoint: dict[str, Any] | None = None
+    cancel_action_pending: bool = False
+    #: 本场是否已经用过撤销行动；不随检查点回滚。
+    cancel_action_used: bool = False
     ability_counters: dict[tuple[str, str, str], float] = dataclasses.field(
         default_factory=dict
     )
