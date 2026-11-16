@@ -165,7 +165,7 @@ def test_all_true_intent_listeners_have_response_id() -> None:
                     walk(child)
 
         walk(value)
-    assert len(ids) == 252
+    assert len(ids) == 258
     assert all(1 <= value <= 99999 for value in ids)
 
 
@@ -188,7 +188,7 @@ def test_all_content_listeners_have_response_id() -> None:
                     walk(child)
 
         walk(value)
-    assert len(ids) == 381
+    assert len(ids) == 390
     assert all(1 <= value <= 99999 for value in ids)
 
 
