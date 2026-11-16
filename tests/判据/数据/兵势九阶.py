@@ -52,6 +52,8 @@ def test_designed_weapon_growth_is_not_copied(data_service) -> None:
         "710019",
         "710020",
         "710021",
+        "710022",
+        "710023",
     }
     signatures = set()
     for weapon_id in designed:
