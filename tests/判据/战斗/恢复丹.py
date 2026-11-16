@@ -226,6 +226,7 @@ def test_forbidden_healing_skips_medicine(services) -> None:
         statuses=(
             {
                 "名称": "禁疗",
+                "控制类型": "禁疗",
                 "类别": "负面",
                 "剩余行动": 1,
                 "持续单位": "状态承受者行动",

@@ -312,8 +312,9 @@ CONDITION_RENDERERS: dict[str, str] = {
 class CardText:
     """一张卡（或一枚战丹、一条伤势）的规则正文渲染器。"""
 
-    def __init__(self, entity: Mapping[str, object]) -> None:
+    def __init__(self, entity: Mapping[str, object], controls: Mapping | None = None) -> None:
         self.entity = entity
+        self.controls = controls or {}
         self.unknown: list[str] = []
         self.counters: dict[str, Mapping] = {}
         self.statuses: dict[str, Mapping] = {}
@@ -1707,8 +1708,11 @@ class CardText:
         falloff = float(node.get("群体衰减", 1.0) or 1.0)
         if falloff < 1.0:
             detail.append(f"第2个起持续×{_format_number(falloff)}")
-        if holder.get("是否控制"):
+        if holder.get("是否控制") or holder.get("控制类型"):
             detail.append("控制")
+        rule = self.controls.get(str(holder.get("控制类型") or ""), {})
+        if rule.get("说明"):
+            detail.append(str(rule["说明"]))
         limits = tuple(str(item) for item in holder.get("行动限制") or ())
         if limits:
             detail.append(
@@ -1817,9 +1821,9 @@ class CardText:
         value = self._value(node.get("数值"))
         way = str(node.get("方式") or "")
         if way == "增加":
-            return f"{target }行动提前{value }点"
+            return f"{target }行动延后{value }点" + ("（控制）" if node.get("控制类型") else "")
         if way == "减少":
-            return f"{target }行动延后{value }点"
+            return f"{target }行动提前{value }点"
         return f"将{target }的行动条设为{value }"
 
     def _ability_change_skill_cooldown(self, node: Mapping) -> str:
@@ -2046,7 +2050,7 @@ class CardText:
 
         field = str(node.get("字段") or "")
         if field == "取消":
-            return "取消该次行动"
+            return "打断该次行动（控制）" if node.get("控制类型") else "取消该次行动"
         if field == "行动":
             return f"将该次行动改为{node .get ('值')or '指定行动'}"
         if field == "目标":
@@ -2283,10 +2287,11 @@ class CardText:
 
 def render_body(
     entity: Mapping[str, object],
+    controls: Mapping | None = None,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """渲染一份实体的规则正文，返回 (行, 未支持项)。"""
 
-    renderer = CardText(entity)
+    renderer = CardText(entity, controls)
     return renderer.body(), tuple(renderer.unknown)
 
 

@@ -2886,6 +2886,8 @@ class AbilityRuntime(ChainRuntime):
                 # 卡面词条给的——但两者**读法完全相同**，都走 `_percent`。
                 amount *= max(0.0, self._percent(source, builtin_bonus))
             before, maximum = self._resource_values(destination, requested_resource)
+            if self._healing_blocked(destination, requested_resource):
+                continue
             kind = str(definition.get("恢复前事件") or "资源恢复前")
             frame = self._dispatch_event(
                 context,
@@ -2905,6 +2907,8 @@ class AbilityRuntime(ChainRuntime):
                 # 事件可以被监听者改写，资源身份**不跟着事件名走**：`资源变化` 类监听可能
                 # 把事件转成别的名字，但这次恢复的仍然是 `requested_resource`。
             destination = frame.target
+            if self._healing_blocked(destination, requested_resource):
+                continue
             # 恢复已满不是执行失败；后续顺序效果仍必须继续执行。
             attempted = True
             before, maximum = self._resource_values(destination, requested_resource)
@@ -3278,6 +3282,70 @@ class AbilityRuntime(ChainRuntime):
         self._set_resource(receiver, target_resource, receiver_before + applied)
         return applied > 0
 
+    @staticmethod
+    def _stackable_status(destination, definition, source_id, instance):
+        """添加、复制、转移与控制容量检查共用同一叠加作用域。"""
+        return next((
+            item for item in destination.statuses.named(str(definition.get("名称") or ""))
+            if (definition.get("允许跨构筑", False) or not instance
+                or not item.build_instance or instance == item.build_instance)
+            and (definition.get("叠加范围", "同名共享") == "同名共享"
+                 or item.source == source_id)
+        ), None)
+
+    def _normalize_control_status(self, definition: dict[str, Any]) -> None:
+        kind = str(definition.get("控制类型") or "")
+        if not kind:
+            return
+        rule = self.catalog.action_rules.get("公共控制", {}).get(kind)
+        if rule is None or rule.get("即时"):
+            raise ValueError(f"未知持续控制类型：{kind}")
+        allowed_attributes = set(rule.get("属性", ()))
+        for field in ("属性", "百分比属性"):
+            values = definition.get(field, {})
+            if set(values) - allowed_attributes or any(float(v) >= 0 for v in values.values()):
+                raise ValueError(f"公共控制{kind}只能携带自身的负面属性参数")
+        definition.update({
+            "名称": rule["名称"], "类别": "负面", "是否控制": True,
+            "行动限制": list(rule.get("行动限制", ())),
+            "允许跨构筑": True, "叠加范围": "同名共享",
+            "层数": 1, "层数上限": 1, "重复方式": "刷新持续",
+        })
+
+    def _control_failure(self, context, source, destination, definition, *,
+                         persistent=False, existing=None):
+        if persistent and existing is None:
+            limit = int(destination.battle_profile.get("同时承受控制上限", 0))
+            if limit and sum(s.is_control for s in destination.statuses) >= limit:
+                return "控制承载已满"
+        chance = self._clamp(
+            float(definition.get("控制基础命中率", 100)) / 100.0
+            + self._percent(source, "控制命中率")
+            - self._percent(destination, "控制抵抗率"), 0.0, 1.0,
+        )
+        return "" if self._judgement(context, "控制", chance) else "控制抵抗"
+
+    def _instant_control_target(self, context, source, target, kind):
+        rule = self.catalog.action_rules.get("公共控制", {}).get(kind)
+        if rule is None or not rule.get("即时"):
+            raise ValueError(f"未知即时控制类型：{kind}")
+        definition = {"名称": kind, "控制类型": kind, "是否控制": True}
+        frame = self._dispatch_event(
+            context, kind="添加状态前", source=source, target=target,
+            values={"状态": kind, "状态定义": definition}, tags=("控制",),
+        )
+        destination = frame.target
+        failure = "被取消" if frame.cancelled else self._control_failure(
+            context, source, destination, definition,
+        )
+        if failure:
+            self._dispatch_event(
+                context, kind="添加状态失败后", source=source, target=destination,
+                values={"状态": kind, "原因": failure}, tags=("控制",),
+            )
+            return None
+        return destination
+
     def _ability_add_status(
         self,
         context: BattleContext,
@@ -3285,6 +3353,8 @@ class AbilityRuntime(ChainRuntime):
         target: Fighter,
         effect: Mapping[str, Any],
         multiplier: float,
+        preserve_source: bool = False,
+        event_tags: tuple[str, ...] = (),
         **_,
     ) -> bool:
         changed = False
@@ -3299,39 +3369,32 @@ class AbilityRuntime(ChainRuntime):
                 cached = (original, compile_definition_copy(dict(original or {})))
                 context.definition_copy_cache[id(original)] = cached
             definition = cached[1]()
+            self._normalize_control_status(definition)
             frame = self._dispatch_event(
                 context,
                 kind="添加状态前",
                 source=source,
                 target=destination,
                 values={"状态": definition.get("名称", ""), "状态定义": definition},
+                tags=event_tags,
             )
             destination = frame.target
             failure = "被取消" if frame.cancelled else ""
-            is_control = bool(definition.get("是否控制", False)) or "控制" in frame.tags
+            is_control = (bool(definition.get("是否控制", False))
+                          or bool(definition.get("行动限制")) or "控制" in frame.tags)
+            definition["是否控制"] = is_control
             if not failure and is_control:
-                control_limit = int(
-                    destination.battle_profile.get("同时承受控制上限", 0)
+                instance = (str(definition.get("构筑实例") or "") if preserve_source
+                            else self._build_instance(context, definition))
+                existing_control = self._stackable_status(
+                    destination, definition,
+                    str(definition.get("来源") or "") if preserve_source else source.id,
+                    instance,
                 )
-                if control_limit:
-                    active_controls = sum(
-                        1
-                        for status in destination.statuses
-                        if bool(status.action_limits)
-                    )
-                    if active_controls >= control_limit:
-                        failure = "控制承载已满"
-            if not failure and is_control:
-                base = float(definition.get("控制基础命中率", 100)) / 100.0
-                chance = self._clamp(
-                    base
-                    + self._percent(source, "控制命中率")
-                    - self._percent(destination, "控制抵抗率"),
-                    0.0,
-                    1.0,
+                failure = self._control_failure(
+                    context, source, destination, definition,
+                    persistent=True, existing=existing_control,
                 )
-                if not self._judgement(context, "控制", chance):
-                    failure = "控制抵抗"
             if failure:
                 self._dispatch_event(
                     context,
@@ -3342,10 +3405,11 @@ class AbilityRuntime(ChainRuntime):
                     tags=tuple(frame.tags),
                 )
                 continue
-            definition["来源"] = source.id
-            definition["来源名称"] = source.name
-            definition["来源能力"] = context.current_ability
-            definition["构筑实例"] = self._build_instance(context, definition)
+            if not preserve_source:
+                definition["来源"] = source.id
+                definition["来源名称"] = source.name
+                definition["来源能力"] = context.current_ability
+                definition["构筑实例"] = self._build_instance(context, definition)
             definition["属性"] = {
                 str(k): float(v) * multiplier
                 for k, v in dict(definition.get("属性") or {}).items()
@@ -3366,7 +3430,9 @@ class AbilityRuntime(ChainRuntime):
                         ),
                     )
                 duration = max(1, math.ceil(duration * target_multiplier))
-                duration_limit = int(destination.battle_profile.get("控制持续上限", 0))
+                duration_limit = (
+                    int(destination.battle_profile.get("控制持续上限", 0)) if is_control else 0
+                )
                 definition["剩余行动"] = (
                     min(duration, duration_limit) if duration_limit else duration
                 )
@@ -3400,23 +3466,8 @@ class AbilityRuntime(ChainRuntime):
                         copy.deepcopy(definition),
                         copy.deepcopy(status.__dict__),
                     )
-            allow_cross_build = bool(definition.get("允许跨构筑", False))
-            existing = next(
-                (
-                    item
-                    for item in destination.statuses.named(fields["name"])
-                    if (
-                        allow_cross_build
-                        or not fields["build_instance"]
-                        or not item.build_instance
-                        or fields["build_instance"] == item.build_instance
-                    )
-                    and (
-                        definition.get("叠加范围", "同名共享") == "同名共享"
-                        or item.source == source.id
-                    )
-                ),
-                None,
+            existing = self._stackable_status(
+                destination, definition, str(definition["来源"]), fields["build_instance"]
             )
             mode = str(definition.get("重复方式") or "刷新持续")
             previous_status = (
@@ -3456,6 +3507,14 @@ class AbilityRuntime(ChainRuntime):
                 existing.remaining_turns = max(
                     existing.remaining_turns, fields["remaining_turns"]
                 )
+            if existing is not None and existing.control_type:
+                # 公共控制同类只留一份；数值取较强削弱，持续取较长，避免弱效果覆盖强效果。
+                for key, amount in definition.get("属性", {}).items():
+                    existing.modifiers[key] = min(existing.modifiers.get(key, 0), amount)
+                for key, amount in definition.get("百分比属性", {}).items():
+                    existing.percentage_modifiers[key] = min(
+                        existing.percentage_modifiers.get(key, 0), amount
+                    )
             applied_status = status if existing is None else existing
             if existing is not None:
                 self._sync_derived_attack(destination)
@@ -3502,6 +3561,7 @@ class AbilityRuntime(ChainRuntime):
             and (not category or status.category == category)
             and (
                 allow_cross_build
+                or bool(status.control_type)
                 or not current_instance
                 or not status.build_instance
                 or status.build_instance == current_instance
@@ -3614,6 +3674,9 @@ class AbilityRuntime(ChainRuntime):
                     "变化后数值": status.stacks,
                 },
             )
+            if status.stacks <= 0:
+                self._dispatch_event(context, kind="移除状态后", source=source, target=owner,
+                    values={"状态": status.name, "状态层数": 0, "原因": "层数耗尽"})
         return True
 
     def _ability_modify_status_duration(
@@ -3628,86 +3691,65 @@ class AbilityRuntime(ChainRuntime):
         pairs = self._select_statuses(context, source, target, effect.get("状态"))
         amount = max(0, int(float(effect.get("持续数值", 1)) * multiplier))
         mode = str(effect.get("方式") or "增加")
-        for _, status in pairs:
+        changed = False
+        for owner, status in pairs:
+            if status.duration_unit == "整场战斗":
+                continue
+            before = status.remaining_turns
             status.remaining_turns = max(
-                0, status.remaining_turns + (amount if mode == "增加" else -amount)
+                0, before + (amount if mode == "增加" else -amount)
             )
-        return bool(pairs)
+            changed = changed or status.remaining_turns != before
+            if status.remaining_turns == 0 and status in owner.statuses:
+                owner.statuses.remove(status)
+                self._sync_derived_attack(owner)
+                self._mark_listeners_dirty_for_status(context, status)
+                self._dispatch_event(context, kind="移除状态后", source=source, target=owner,
+                    values={"状态": status.name, "状态层数": status.stacks, "原因": "到期"})
+        return changed
 
     def _ability_copy_status(
-        self,
-        context: BattleContext,
-        source: Fighter,
-        target: Fighter,
-        effect: Mapping[str, Any],
-        multiplier: float,
-        **_,
-    ) -> bool:
-        sources = self._select_statuses(context, source, target, effect.get("状态"))
-        receivers = self._select_targets(
-            context, source, target, effect.get("接收目标")
-        )
-        if not sources or not receivers:
-            return False
-        for _, status in sources:
-            for receiver in receivers:
-                copied = copy.deepcopy(status)
-                frame = self._dispatch_event(
-                    context,
-                    kind="添加状态前",
-                    source=source,
-                    target=receiver,
-                    values={"状态": copied.name, "状态定义": copied.to_dict()},
-                    tags=("复制",),
-                )
-                if frame.cancelled:
-                    continue
-                receiver = frame.target
-                copied_tags = tuple(frame.tags - {"复制"})
-                receiver.statuses.append(copied)
-                self._sync_derived_attack(receiver)
-                self._mark_listeners_dirty_for_status(context, copied)
-                self._dispatch_event(
-                    context,
-                    kind="添加状态后",
-                    source=source,
-                    target=receiver,
-                    values={
-                        "状态": copied.name,
-                        "状态类别": copied.category,
-                        "状态层数": copied.stacks,
-                        "剩余行动": copied.remaining_turns,
-                        "持续单位": copied.duration_unit,
-                        "来源名称": copied.source_name,
-                    },
-                    tags=copied_tags,
-                )
-        return True
-
-    def _ability_transfer_status(
-        self,
-        context: BattleContext,
-        source: Fighter,
-        target: Fighter,
-        effect: Mapping[str, Any],
-        multiplier: float,
-        **kwargs,
+        self, context: BattleContext, source: Fighter, target: Fighter,
+        effect: Mapping[str, Any], multiplier: float, **_,
     ) -> bool:
         pairs = self._select_statuses(context, source, target, effect.get("状态"))
-        receivers = self._select_targets(
-            context, source, target, effect.get("接收目标")
-        )
-        if not pairs or not receivers:
+        receivers = self._select_targets(context, source, target, effect.get("接收目标"))
+        changed = False
+        for _, status in pairs:
+            for receiver in receivers:
+                changed = self._ability_add_status(
+                    context, source, receiver,
+                    {"状态": status.to_dict(), "目标": {"能力": "选择目标", "范围": "当前目标"}},
+                    1.0, preserve_source=True, event_tags=("复制",),
+                ) or changed
+        return changed
+
+    def _ability_transfer_status(
+        self, context: BattleContext, source: Fighter, target: Fighter,
+        effect: Mapping[str, Any], multiplier: float, **_,
+    ) -> bool:
+        pairs = self._select_statuses(context, source, target, effect.get("状态"))
+        receivers = self._select_targets(context, source, target, effect.get("接收目标"))
+        if not receivers:
             return False
         moved = False
         for owner, status in pairs:
-            if status not in owner.statuses:
+            if status not in owner.statuses or receivers[0] is owner:
                 continue
-            owner.statuses.remove(status)
-            self._sync_derived_attack(owner)
-            receivers[0].statuses.append(status)
-            self._sync_derived_attack(receivers[0])
-            self._mark_listeners_dirty_for_status(context, status)
+            # 接收失败时，来源状态完整保留；成功后才发来源的移除事件。
+            received = self._ability_add_status(
+                context, source, receivers[0],
+                {"状态": status.to_dict(), "目标": {"能力": "选择目标", "范围": "当前目标"}},
+                1.0, preserve_source=True, event_tags=("转移",),
+            )
+            if not received:
+                continue
+            if status in owner.statuses:
+                owner.statuses.remove(status)
+                self._sync_derived_attack(owner)
+                self._mark_listeners_dirty_for_status(context, status)
+                self._dispatch_event(context, kind="移除状态后", source=source, target=owner,
+                    values={"状态": status.name, "状态层数": status.stacks, "原因": "转移"})
             moved = True
         return moved
 
@@ -3721,12 +3763,23 @@ class AbilityRuntime(ChainRuntime):
         cost: bool = False,
         **_,
     ) -> bool:
-        amount = max(0.0, float(effect.get("数值", 0)) * multiplier) / 100.0
+        base_amount = max(0.0, float(effect.get("数值", 0)) * multiplier) / 100.0
         mode = str(effect.get("方式") or "增加")
+        control = str(effect.get("控制类型") or "")
+        if control and mode != "增加":
+            raise ValueError("推条控制必须使用延后方式")
         changed = False
         for destination in self._select_targets(
             context, source, target, effect.get("目标")
         ):
+            amount = base_amount
+            if control:
+                destination = self._instant_control_target(context, source, destination, control)
+                if destination is None:
+                    continue
+                rule = self.catalog.action_rules["公共控制"][control]
+                if rule.get("韧性削减强度"):
+                    amount *= 1.0 - self._clamp(self._percent(destination, "韧性"), 0.0, 0.9)
             # 星铁式语义：`减少` 是**拉条**（提前，行动条往前推）；`增加` 是**推条**
             # （延后，累积器模型里没有「负数」，所以记到 `action_delay` 上）。
             if mode == "增加":
@@ -4433,6 +4486,16 @@ class AbilityRuntime(ChainRuntime):
         intent = context.action_intent
         if intent is None:
             return False
+        control = str(effect.get("控制类型") or "")
+        if control and str(effect.get("字段")) != "取消":
+            raise ValueError("打断控制只能取消当前行动")
+        if control:
+            actor = context.fighter_by_id(intent.actor_id)
+            if actor is None:
+                return False
+            admitted = self._instant_control_target(context, source, actor, control)
+            if admitted is not actor:
+                return False
         field = str(effect.get("字段") or "目标")
         if field == "取消":
             intent.cancelled = True

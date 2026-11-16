@@ -49,11 +49,11 @@ def _control_nodes():
     return nodes
 
 
-def test_control_content_declares_group_limits() -> None:
+def test_control_content_declares_group_limits(data_service) -> None:
     nodes = _control_nodes()
     assert nodes, "没有带控制的添加状态内容"
     for path, node, holder in nodes:
-        assert holder.get("行动限制"), (path.name, holder.get("名称"))
+        assert holder.get("控制类型") in data_service.dataset("战斗规则")["行动"]["公共控制"], (path.name, holder.get("名称"))
         target = node.get("目标")
         if isinstance(target, Mapping) and target.get("选择全部"):
             assert int(node.get("最多目标", 0) or 0) > 0, (path.name, holder.get("名称"))
@@ -65,12 +65,12 @@ def test_control_content_declares_group_limits() -> None:
 
 def test_control_card_text_states_limits(data_service) -> None:
     card = data_service.entity("功法", "400401")
-    body = "\n".join(CardText(card).body())
-    line = next(row for row in body.splitlines() if "蛊蚀" in row)
+    body = "\n".join(CardText(card, data_service.dataset("战斗规则")["行动"]["公共控制"]).body())
+    line = next(row for row in body.splitlines() if "沉默" in row)
     assert "最多2个目标" in line, line
     assert "第2个起持续×0.5" in line, line
     assert "控制" in line, line
-    assert "无法使用技能" in line, line
+    assert "禁止技能" in line, line
 
 
 def test_control_duration_falls_off(services, data_service) -> None:
@@ -115,7 +115,7 @@ def test_control_duration_falls_off(services, data_service) -> None:
         next(
             status.remaining_turns
             for status in target.statuses
-            if status.name == "蛊蚀"
+            if status.name == "沉默"
         )
         for target in targets
     ]

@@ -283,6 +283,13 @@ class StatusResult:
     listeners: tuple[Mapping[str, Any], ...]
     values: Mapping[str, Any]
     expire_with_source: bool
+    percentage_modifiers: Mapping[str, float] = field(default_factory=dict)
+    is_control: bool = False
+    control_base_hit: float = 100.0
+    control_type: str = ""
+    repeat_mode: str = "刷新持续"
+    stack_scope: str = "同名共享"
+    allow_cross_build: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -301,6 +308,13 @@ class StatusResult:
             "监听": [dict(value) for value in self.listeners],
             "记录": dict(self.values),
             "来源退场时移除": self.expire_with_source,
+            "百分比属性": dict(self.percentage_modifiers),
+            "是否控制": self.is_control,
+            "控制基础命中率": self.control_base_hit,
+            "控制类型": self.control_type,
+            "重复方式": self.repeat_mode,
+            "叠加范围": self.stack_scope,
+            "允许跨构筑": self.allow_cross_build,
         }
 
 

@@ -643,14 +643,14 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         if actor.base_form_skills is not None:
             actor.skills = copy_skills(actor.base_form_skills)
             actor.base_form_skills = None
+        self._sync_derived_attack(actor)
         context.event(
-            "行动开始",
+            "形态切换后",
             actor,
             actor,
             f"{actor .name }的[{before }]到点散去",
             values={
-                "行动": context.action_number,
-                "行动者": actor.id,
+                "原形态": before,
                 "形态": actor.form,
             },
         )
@@ -693,10 +693,11 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         if decision is not None:
             intent.cancelled = intent.cancelled or decision.cancelled
             intent.target_combatant_id = decision.target.id
+        self._apply_control_intent(context, actor, intent)
         context.event(
             "行动决策后",
             actor,
-            decision.target if decision is not None else planned_target,
+            context.fighter_by_id(intent.target_combatant_id) or planned_target,
             f"{actor .name }确定行动",
             values={
                 "行动者": actor.id,
@@ -1914,7 +1915,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 0,
                 max(0.0, health_max * attributes.get("护盾上限", 0) / 100.0),
             ),
-            statuses=[StatusState.from_dict(value) for value in snapshot.statuses],
+            statuses=[self._status_from_snapshot(value) for value in snapshot.statuses],
             momentum=snapshot.momentum,
             injuries=[
                 RuntimeInjury(
@@ -2148,6 +2149,13 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             listeners=tuple(copy.deepcopy(status.listeners)),
             values=copy.deepcopy(status.values),
             expire_with_source=status.expire_with_source,
+            percentage_modifiers=dict(status.percentage_modifiers),
+            is_control=status.is_control,
+            control_base_hit=status.control_base_hit,
+            control_type=status.control_type,
+            repeat_mode=status.repeat_mode,
+            stack_scope=status.stack_scope,
+            allow_cross_build=status.allow_cross_build,
         )
 
     def _consume_negative_action_delay(self, context: BattleContext) -> None:
@@ -3010,6 +3018,48 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if merged is not None:
                 context.pending_results.append(merged)
 
+    def _status_from_snapshot(self, value: Mapping[str, Any]) -> StatusState:
+        definition = copy_definition(dict(value))
+        self._normalize_control_status(definition)
+        return StatusState.from_dict(definition)
+
+    def _control_definition(self, status: StatusState) -> Mapping[str, Any]:
+        return self.catalog.action_rules.get("公共控制", {}).get(
+            status.control_type, {}
+        )
+
+    def _apply_control_intent(self, context: BattleContext, actor: Fighter, intent: ActionIntent) -> None:
+        definitions = [self._control_definition(s) for s in actor.statuses]
+        forced = [d for d in definitions if d.get("强制行动")]
+        if not forced:
+            return
+        definition = max(forced, key=lambda d: int(d.get("优先级", 0)))
+        candidates = self._select_targets(context, actor, actor, {
+            "能力": "选择目标", "范围": definition["目标范围"],
+            "排除自身": True, "选择全部": True,
+        })
+        intent.action = str(definition["强制行动"])
+        intent.skill_key = ""
+        if not candidates:
+            intent.cancelled = True
+            return
+        intent.target_combatant_id = context.rng.choice(candidates).id
+
+    def _remove_damage_woken_controls(
+        self, context: BattleContext, source: Fighter, target: Fighter, amount: float
+    ) -> None:
+        if amount <= 0:
+            return
+        for status in tuple(target.statuses):
+            if not self._control_definition(status).get("受伤解除"):
+                continue
+            target.statuses.remove(status)
+            self._sync_derived_attack(target)
+            self._mark_listeners_dirty_for_status(context, status)
+            self._dispatch_event(context, kind="移除状态后", source=source, target=target,
+                                 values={"状态": status.name, "状态层数": status.stacks,
+                                         "原因": "受伤解除"})
+
     def _action_restricted(
         self, context: BattleContext, fighter: Fighter, action: str
     ) -> bool:
@@ -3335,6 +3385,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 values=values,
                 tags=tags,
             )
+        self._remove_damage_woken_controls(context, source, target, resolution.actual_damage)
         self._dispatch_event(
             context,
             kind="造成伤害后",
@@ -3421,38 +3472,32 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if injury.remaining_actions > 0 or injury.duration_unit == "整场战斗":
                 kept_injuries.append(injury)
         actor.injuries = kept_injuries
-        kept = []
-        dropped_with_listeners = False
-        for status in actor.statuses:
+        # 只推进进入本轮扣时前已有的状态；回调中新加的状态从下一轮开始计时。
+        for status in tuple(actor.statuses):
+            if not any(item is status for item in actor.statuses):
+                continue
             if status.duration_unit == "状态承受者行动":
                 status.remaining_turns -= 1
             if status.remaining_turns > 0 or status.duration_unit == "整场战斗":
-                kept.append(status)
                 continue
-                # 监听表只装监听节点：掉的是没挂监听的状态，表不用重编（见
-                # `AbilityRuntime._mark_listeners_dirty_for_status`）。
-            dropped_with_listeners = dropped_with_listeners or bool(status.listeners)
+            actor.statuses.remove(status)
+            self._sync_derived_attack(actor)
+            self._mark_listeners_dirty_for_status(context, status)
             context.event(
                 "移除状态后",
                 actor,
                 actor,
                 f"{status .name }消散",
-                values={"状态": status.name, "原因": "到期"},
+                values={"状态": status.name, "状态层数": status.stacks, "原因": "到期"},
             )
-        if dropped_with_listeners:
-            context.mark_listener_index_dirty()
-        actor.statuses = kept
         self._sync_derived_attack(actor)
 
-    @staticmethod
-    def _healing_blocked(fighter: Fighter) -> bool:
-        for status in fighter.statuses:
-            if status.name == "禁疗" or bool(status.values.get("禁疗")):
-                return True
-        return False
+    def _healing_blocked(self, fighter: Fighter, resource: str = "血气") -> bool:
+        return any(resource in self._control_definition(status).get("禁止恢复资源", ())
+                   for status in fighter.statuses)
 
     def _use_medicine(self, context: BattleContext, fighter: Fighter) -> None:
-        if not fighter.auto_medicine or self._healing_blocked(fighter):
+        if not fighter.auto_medicine:
             return
         resources = ("血气", "精神", "神魂")
         while True:
@@ -3473,6 +3518,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         quantity > 0
                         and medicine is not None
                         and medicine.resource == resource
+                        and not self._healing_blocked(fighter, resource)
                     ):
                         found.append((medicine.grade_order, item_id, maximum))
                 if found:

@@ -109,7 +109,7 @@ class ItemInspectionFeature:
         previews = await self._grade_previews(detail, requested, held, game_user_id)
         rendered = (
             *self._breakthrough_realm_lines(detail),
-            *_rendered_lines(detail),
+            *_rendered_lines(detail, self._data.dataset("战斗规则")["行动"]["公共控制"]),
         )
         if detail.section == "武器":
             # 武器在展示数据里只有攻魂/六项/兵势三个字段，正文要靠卡面渲染补。
@@ -164,7 +164,7 @@ class ItemInspectionFeature:
             scaled = replace(detail, fields=MappingProxyType(fields))
             rendered = (
                 *self._breakthrough_realm_lines(scaled),
-                *_rendered_lines(scaled),
+                *_rendered_lines(scaled, self._data.dataset("战斗规则")["行动"]["公共控制"]),
             )
             extra: tuple[str, ...] = ()
             if detail.section == "阵法":
@@ -677,7 +677,7 @@ def _entity_references(value: object) -> Iterator[str]:
 _ABILITY_TREE_SECTIONS = frozenset({"功法", "真意", "器律", "丹药", "战场环境", "血脉"})
 
 
-def _rendered_lines(detail: ItemDetail) -> tuple[str, ...]:
+def _rendered_lines(detail: ItemDetail, controls: Mapping | None = None) -> tuple[str, ...]:
     """按领域把能力树渲染成规则正文。
 
     放在玩法层而不是命令层：渲染器是战斗核心的公共能力，而命令层不得导入核心服务。
@@ -686,7 +686,7 @@ def _rendered_lines(detail: ItemDetail) -> tuple[str, ...]:
 
     section = detail.section
     if section in _ABILITY_TREE_SECTIONS:
-        return tuple(render_body(detail.fields)[0])
+        return tuple(render_body(detail.fields, controls)[0])
     if section == "伤势":
         state = detail.fields.get("伤势状态")
         if isinstance(state, Mapping):

@@ -539,6 +539,12 @@ class StatusState(SnapshotState):
     listeners: tuple[Mapping[str, Any], ...] = ()
     values: dict[str, Any] = dataclasses.field(default_factory=dict)
     expire_with_source: bool = False
+    is_control: bool = False
+    control_base_hit: float = 100.0
+    control_type: str = ""
+    repeat_mode: str = "刷新持续"
+    stack_scope: str = "同名共享"
+    allow_cross_build: bool = False
 
     #: 浅拷走快路径（见 `_shallow_clone`）：回滚时逐个状态要拷，通用路太贵。
     __copy__ = _shallow_clone
@@ -567,6 +573,7 @@ class StatusState(SnapshotState):
             "允许跨构筑",
             "是否控制",
             "控制基础命中率",
+            "控制类型",
         }
         unknown = set(value) - allowed
         if unknown:
@@ -595,6 +602,12 @@ class StatusState(SnapshotState):
             listeners=tuple(copy_value(item) for item in value.get("监听") or ()),
             values=copy_value(dict(value.get("记录") or {})),
             expire_with_source=bool(value.get("来源退场时移除", False)),
+            is_control=bool(value.get("是否控制", False)) or bool(value.get("行动限制")) or bool(value.get("控制类型")),
+            control_base_hit=float(value.get("控制基础命中率", 100)),
+            control_type=str(value.get("控制类型") or ""),
+            repeat_mode=str(value.get("重复方式") or "刷新持续"),
+            stack_scope=str(value.get("叠加范围") or "同名共享"),
+            allow_cross_build=bool(value.get("允许跨构筑", False)),
         )
 
         if cls is not StatusState:
@@ -622,6 +635,12 @@ class StatusState(SnapshotState):
             "监听": copy_value(list(self.listeners)),
             "记录": copy_value(self.values),
             "来源退场时移除": self.expire_with_source,
+            "是否控制": self.is_control,
+            "控制基础命中率": self.control_base_hit,
+            "控制类型": self.control_type,
+            "重复方式": self.repeat_mode,
+            "叠加范围": self.stack_scope,
+            "允许跨构筑": self.allow_cross_build,
         }
         return result
 

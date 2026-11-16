@@ -582,6 +582,7 @@ def _validate_action_rules(
         "触发技能嵌套上限",
         "主动技能轮转",
         "被动技能结算",
+        "公共控制",
     }
     unknown = set(value) - expected
     missing = expected - set(value)
@@ -592,6 +593,26 @@ def _validate_action_rules(
         if missing:
             details.append("缺少字段 " + "、".join(sorted(missing)))
         raise ValueError("行动规则" + "；".join(details))
+    controls = _require_mapping(value["公共控制"], "行动规则.公共控制")
+    if not controls:
+        raise ValueError("公共控制不能为空")
+    for kind, raw in controls.items():
+        definition = _require_mapping(raw, f"公共控制.{kind}")
+        allowed = {"名称", "说明", "行动限制", "受伤解除", "强制行动", "目标范围",
+                   "优先级", "属性", "禁止恢复资源", "即时", "韧性削减强度"}
+        if set(definition) - allowed or definition.get("名称") != kind or not definition.get("说明"):
+            raise ValueError(f"公共控制.{kind}字段或名称非法")
+        if set(definition.get("行动限制", ())) - {"技能", "普通攻击", "使用丹药", "行动"}:
+            raise ValueError(f"公共控制.{kind}行动限制非法")
+        if definition.get("强制行动") and (
+            definition["强制行动"] != "普通攻击"
+            or definition.get("目标范围") not in {"己方", "全体"}
+        ):
+            raise ValueError(f"公共控制.{kind}意图规则非法")
+        if set(definition.get("属性", ())) - set(attributes):
+            raise ValueError(f"公共控制.{kind}引用未知属性")
+        if set(definition.get("禁止恢复资源", ())) - set(resources):
+            raise ValueError(f"公共控制.{kind}引用未知资源")
     for name in ("标准速度", "最低有效速度"):
         _positive_number(value[name], f"行动规则.{name }")
     for name in (
