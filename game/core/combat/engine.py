@@ -25,6 +25,7 @@ from .models import (
 
 import copy
 from dataclasses import replace
+from functools import partial
 import math
 import random
 import re
@@ -1466,6 +1467,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 source_ability=source_ability,
                 build_instance=build_instance,
                 composition=composition,
+                response_id=response_id,
                 power_multiplier=float(raw[20]) if len(raw) > 20 else 1.0,
             ) -> None:
                 previous_ability = context.current_ability
@@ -1512,8 +1514,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     and len(raw) > 18
                     and str(raw[18]) == "真意"
                 ),
-                available=lambda: self._event_entry_available(
-                    context, owner, frame, node, conditions
+                available=partial(
+                    self._event_entry_available, context, owner, frame, node, conditions
                 ),
                 resolve=resolve,
             )
@@ -1644,6 +1646,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         source_ability=source_ability,
                         build_instance=build_instance,
                         composition=composition,
+                        response_id=response_id,
+                        kind=kind,
                         power_multiplier=float(raw[20]) if len(raw) > 20 else 1.0,
                     ) -> None:
                         previous_ability = context.current_ability
@@ -1690,7 +1694,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                             and len(raw) > 18
                             and str(raw[18]) == "真意"
                         ),
-                        available=lambda: self._result_entry_available(
+                        available=partial(
+                            self._result_entry_available,
                             context,
                             owner,
                             source,

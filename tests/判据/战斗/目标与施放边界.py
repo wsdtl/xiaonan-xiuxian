@@ -139,3 +139,62 @@ def test_nested_cast_restores_outer_skill_and_damage_power(services):
         losses.append(1000 - target.health)
         assert actor.current_skill == "previous"
     assert losses[0] > 0 and losses[0] == losses[1]
+
+
+@pytest.mark.parametrize("mode", ["事件窗口", "结果窗口"])
+@pytest.mark.parametrize("last_owner_dead", [False, True])
+def test_response_entries_keep_their_own_owner_and_response_id(services, mode, last_owner_dead):
+    from game.core.combat.models import EventFrame
+    from game.core.combat.response_chain import ResponseChain
+    engine, context, actor, target, ally = _scene(services)
+    for owner, rid in ((actor, 701), (ally, 702)):
+        owner.passives = [{"节点": {
+            "能力": "监听事件", "事件": "技能施放前", "观察角色": "来源",
+            "阵营关系": "任意己方", "响应ID": rid, "响应方式": mode,
+            "效果": [{"能力": "添加状态", "状态": {"名称": "独立响应"},
+                "目标": "自身"}],
+        }, "监听键": owner.id, "来源类别": "真意", "结算顺序": 1}]
+    facts = {"来源": actor.id, "目标": target.id}
+    if mode == "事件窗口":
+        frame = EventFrame("技能施放前", actor, target, facts, set())
+        pairs = list(enumerate(engine._compiled_listeners(context)[frame.kind]))
+        entries = engine._event_response_entries(context, frame, pairs)
+    else:
+        entries = engine.entries_for(context, {"结果": [{"来源": actor.id,
+            "目标": target.id, "事件类型": ["技能施放前"], "结果": facts}]})
+    assert len(entries) == 2
+    if last_owner_dead:
+        ally.health = 0
+    chain = ResponseChain(context.rng)
+    for entry in entries:
+        assert chain.activate(entry, state=facts)
+    chain.resolve(before_link=lambda link: engine._bind_chain_state(context, link))
+    assert any(status.name == "独立响应" for status in actor.statuses)
+    assert any(status.name == "独立响应" for status in ally.statuses) is (not last_owner_dead)
+    emitted = [event for event in context.events if event.kind == "添加状态后"
+        and event.values.get("状态") == "独立响应"]
+    assert {event.source_id: event.values["响应ID"] for event in emitted} == (
+        {actor.id: 701} if last_owner_dead else {actor.id: 701, ally.id: 702})
+
+
+def test_result_responses_recheck_each_result_target(services):
+    from game.core.combat.response_chain import ResponseChain
+    engine, context, actor, target, ally = _scene(services)
+    for owner, rid in ((actor, 711), (ally, 712)):
+        owner.passives = [{"节点": {
+            "能力": "监听事件", "事件": "造成伤害后", "观察角色": "来源",
+            "响应ID": rid, "响应方式": "结果窗口",
+            "效果": [{"能力": "添加状态", "状态": {"名称": "各自目标"},
+                "目标": "自身"}],
+        }, "监听键": owner.id, "来源类别": "真意", "结算顺序": 1}]
+    results = [{"来源": source.id, "目标": dest.id, "事件类型": ["造成伤害后"],
+        "结果": {"实际伤害": 10}} for source, dest in ((actor, target), (ally, actor))]
+    entries = engine.entries_for(context, {"结果": results})
+    assert len(entries) == 2
+    target.health = 0
+    chain = ResponseChain(context.rng)
+    for entry in entries:
+        assert chain.activate(entry)
+    chain.resolve(before_link=lambda link: engine._bind_chain_state(context, link))
+    assert not actor.statuses
+    assert [status.name for status in ally.statuses] == ["各自目标"]
