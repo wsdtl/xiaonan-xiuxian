@@ -2916,11 +2916,12 @@ class AbilityRuntime(ChainRuntime):
             healed_bonus_attribute = str(definition.get("受疗加成属性") or "")
             if healed_bonus_attribute:
                 received *= max(0.0, self._percent(destination, healed_bonus_attribute))
-            applied = min(maximum - before, received)
+            applied = min(max(0.0, maximum - before), received)
             if total_limit:
                 applied = min(applied, max(0.0, total_limit - total_applied))
                 total_applied += applied
-            self._set_resource(destination, requested_resource, before + applied)
+            if applied > 0:
+                self._set_resource(destination, requested_resource, before + applied)
             after_event = str(definition.get("恢复后事件") or "资源恢复后")
             values = {
                 "资源": requested_resource,
@@ -4071,6 +4072,7 @@ class AbilityRuntime(ChainRuntime):
             label=str(effect.get("名称") or "转移伤害"),
             damage_form="转移",
             defense_rule="真实",
+            resource=str(frame.facts.get("资源") or "血气"),
             can_critical=False,
             can_block=False,
             tags=("转移",),

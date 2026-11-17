@@ -107,6 +107,7 @@ class DamageResolution:
             "伤害后血气": self.health_after,
             "伤害前神魂": self.soul_before,
             "伤害后神魂": self.soul_after,
+            "资源": self.request.resource,
             "伤害形式": self.request.damage_form,
             "防御规则": self.request.defense_rule,
         }
@@ -451,6 +452,7 @@ class DamageEngine:
         )
         blocked = bool(
             request.can_block
+            and request.defense_rule != "真实"
             and (
                 judge("格挡", block_chance, block_roll)
                 if judge is not None
