@@ -166,15 +166,9 @@ def _definition_lines(
     section: str,
     source: SectionInput,
 ) -> tuple[str, ...]:
-    """把 JSON 结构压成玩家能读懂的定义摘要，禁止泄露 mappingproxy。
+    """按领域派发条目展示，构造函数登记在 `_SECTION_LINES`。
 
-    `rendered` 是玩法层按能力树现算好的规则正文（丹药、战场环境、伤势会用到）；
-    命令层不自己渲染，也不导入核心服务。
-
-    每个领域一个构造函数（见 `_SECTION_LINES`），本函数只做派发。此前这里是一条
-    130 行、68 个分支的 if 链：分支数看着高，但它们全是各领域的字段解析，彼此
-    独立——加一个领域就要在这条链中间插一段。派发表让「一个领域一段」和
-    「哪些领域已接管」都直接看得出来。
+    命令层只展示领域结果，不解析核心字段、不导入核心服务。
     """
 
     handler = _SECTION_LINES.get(section)

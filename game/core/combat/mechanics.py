@@ -1276,8 +1276,7 @@ class AbilityRuntime(ChainRuntime):
             return ()
         sides = tuple(dict.fromkeys(fighter.side for fighter in context.fighters))
         grouped: dict[tuple[str, str], dict[Any, list[tuple[int, Any]]]] = {}
-        # 「自身」那一组的取法键是持有者编号，编号要到条目上才知道，所以它那份
-        # 「全给」先寄在这儿，收完再挂到最后一位（与原先 `{**by_owner, None: …}` 同序）。
+        # 自身取法以持有者编号分组；全给监听在分组完成后按原始顺序追加。
         self_full: dict[tuple[str, str], list[tuple[int, Any]]] = {}
         for position, entry in enumerate(entries):
             node = entry[6]
@@ -1331,11 +1330,7 @@ class AbilityRuntime(ChainRuntime):
     def _event_parties(
         self, context: BattleContext, frame: EventFrame
     ) -> dict[str, Any]:
-        """事件里的「当事人」：观察角色 → 那个人。
-
-        收窄候选与动态判定问的是同三个角色，所以**一次算好、两处共用**：动态判定
-        原先每次自己造一份（百万次量级），而造它还要按行动者编号查一次人。
-        """
+        """提取事件行动者、来源与目标，供候选收窄和动态判定共用。"""
 
         actor_id = str(frame.facts.get("行动者") or "")
         actor = (
@@ -1463,15 +1458,8 @@ class AbilityRuntime(ChainRuntime):
             # （`heapq.merge` 那条「键相等时按迭代器先后」的稳定规则在这里根本用不上）。
             # 实测同一批真实候选（2,125 批 / 26,618 条，2~6 个桶）：单条 381.4 ns → 88.3 ns · 4.32×。
             pairs = sorted(chain.from_iterable(groups), key=_POSITION)
-            # 判定要读 `owner.side`，而 `owner.side` 只有换阵营才会变、换阵营必然重排位次换表，
-            # 所以拿当前版本号封一次「已筛」戳是成立的（见 `_CandidateList`）。
-            #
-            # **判不出来就一条不筛**：`_listener_relation_matches` 对认不出的角色 / 关系是抛错，
-            # 而抛错在原先发生在**派发循环轮到它那一条时**（前面几条的效果已经跑过了）。筛在这里
-            # 会把抛错提到循环之前，那就不是「等价改慢」而是改了行为——所以这里一旦抛错，整表退回
-            # 未筛（普通 `list`），让循环照原样逐条问、照原样在原来的位置抛。
-            # 阵营关系已经由桶选择完成；只需在桶内处理身份排除。未知关系仍交还
-            # 派发循环，在原来的监听位置报错，不能提前执行或漏执行前面的监听。
+            # 候选关系不能静态确定时整表退回逐条派发，保证前序效果与报错顺序。
+            # 阵营由分桶选择，桶内处理身份排除，未知关系由动态判定处理。
         if not relations_known:
             fallback = list(pairs)
             cache[key] = (source_ref, target_ref, actor_ref, fallback)
@@ -1523,14 +1511,9 @@ class AbilityRuntime(ChainRuntime):
     def _collect_fighter_listeners(
         self, context: BattleContext, sink: _ListenerSink
     ) -> None:
-        """修士自带的监听：被动、独立兵势、普通状态；兵势不走状态索引。
+        """按持有者缓存被动监听的静态部分，状态监听动态收集。
 
-        两者留在同一个循环里是有意的：键值完全相同的那两条，最终靠稳定排序保持这个
-        先后；拆成两遍遍历修士就会把次序换掉。
-
-        **被动那一段是按持有者缓存的纯静态段**（见 `_passive_listener_entries`）：回放
-        仍发生在「这一位修士的被动位置」上——即同一循环里状态之前，所以「被动在前、
-        状态在后」的先后、连同键值相同的那些的先后，都与原先逐条现收一致。
+        被动在持有者的状态之前回放；相同排序键保持原始收集顺序。
         """
 
         passive_signature = tuple(
@@ -1741,15 +1724,9 @@ class AbilityRuntime(ChainRuntime):
                 )
 
     def _source_layer(self, source: str) -> int:
-        """来源类别 → 层级序位。
+        """读取监听来源的时序序位。
 
-        `时序.来源层级` 是**装配期的静态内容**（启动期校验过：来源非空且不重复、序位是
-        非负且不重复的整数），一场战斗里一个字都不会变；而这里一场要被问 10 万次
-        （`_ListenerSink.add` 每收一条监听问一次、`_skill_order_key` 每次排技能问一次）。
-        所以 `BattleEngine.__init__` 已在装配期把整张表摊成「来源 → 序位」
-        （`_source_layers`），这里只查一次字典；取值与原先逐条扫描**逐字相同**：
-        同样是拿 `str(source)` 去比、同样只认**第一条**命中的来源（见 `_source_layers`），
-        未登记时同样报 `ValueError`。
+        来源层级在装配期生成 `_source_layers`；以 str(source) 查表，未登记来源报 ValueError。
         """
 
         layer_order = self._source_layers.get(str(source))
@@ -2949,16 +2926,9 @@ class AbilityRuntime(ChainRuntime):
         multiplier: float,
         **kwargs,
     ) -> bool:
-        """恢复资源。**资源语义全部来自 `资源.json` 的表**，执行器不认资源名。
+        """恢复资源。资源语义来自 `资源.json` 的声明。
 
-        曾经这里有五处 `if 资源 == "血气"` / `"护盾"`：加成属性、事件名、承受方加成
-        各查一遍，其中「事件名」那张映射表建完又立刻反解回来
-        （`if frame.kind == "获得护盾前": resource = "护盾"`）。加第四个资源必须改代码，
-        这正是这个项目其他部分都在避免的事。
-
-        现在每个资源在 `资源.json` 里声明 `恢复前事件` / `恢复后事件` / `加成属性` /
-        `受疗加成属性`；两个治愈量属性 `治疗效果`（气血）与 `护盾强度`（护盾）默认
-        100，即不缩放卡面数值。精神不设属性，恢复量由卡面数值自己决定。
+        每个资源声明恢复前后事件、加成属性与受疗加成属性；基准属性默认 100 表示不缩放，留空表示不使用基准缩放。
         """
 
         requested_resource = str(effect.get("资源") or "血气")
@@ -3087,11 +3057,9 @@ class AbilityRuntime(ChainRuntime):
     def _percent(
         self, fighter: Fighter, attribute: str, default: float | None = None
     ) -> float:
-        """读一个百分比属性的比值；基准与口径见 `models.attribute_ratio`。
+        """读百分比属性的比值；基准取属性默认值，口径见 `models.attribute_ratio`。
 
-        与旧实现的两点不同：基准从**属性自己的 `默认值`** 来（不再由调用点写 `1 + …`
-        去补），以及 `治疗效果` / `护盾强度` 的专用读法 `_attribute_ratio` 被并入这里——
-        它们本来就是「加成口径、基准 100」，不该有两套读法。
+        `治疗效果` 与 `护盾强度` 使用同一读取入口，默认基准为 100。
         """
 
         baseline = (
@@ -3169,11 +3137,8 @@ class AbilityRuntime(ChainRuntime):
                 ),
             )
             multipliers = rules.get("倍率", {})
-            # 双份设定：本注释 + 文档/设计/战斗规则总纲.md 第 18 条。
-            # 五行关系倍率：同属性 1.00、相生 1.03、相克 1.15、被克 0.85、无关 1.00；
-            # 全无相直接取 0.92；团队相生再乘 1.08。
-            # 关系按「主元素 对 对方主属性」判一次：原先的全配对加权平均会把相生相克摊平
-            # （实测 48% 挤在 ±5% 里），等于没关系。
+            # 五行关系按主元素与对方主属性判定；同属性 1.00、相生 1.03、相克 1.15、被克 0.85、无关 1.00。
+            # 全无相取 0.92，团队相生再乘 1.08。
             relation_factor = 1.0
             relation_text = ""
             source_main = (
@@ -3781,12 +3746,7 @@ class AbilityRuntime(ChainRuntime):
         multiplier: float,
         **_,
     ) -> bool:
-        """改状态层数。方向由 `方式` 决定（`增加` / `减少`），没有第二个开关。
-
-        曾经这里还认一个 `consume=True` 位置参数和 `数值` 字段名兜底——那是
-        `增加状态层数` / `消耗状态层数` 两个能力名共用一个执行器时留下的：方向既能
-        由能力名决定、又能由 `方式` 决定，还能由 `consume` 决定。现在只有 `方式`。
-        """
+        """改状态层数。方向由 `方式`（`增加` / `减少`）决定，数量取 `层数`。"""
 
         pairs = self._select_statuses(context, source, target, effect.get("状态"))
         amount = max(0, int(float(effect.get("层数", 1)) * multiplier))
@@ -5623,8 +5583,7 @@ class AbilityRuntime(ChainRuntime):
         raise ValueError(f"未知目标排序：{order }")
 
         #: 资源 -> `Fighter` 上承载它的属性名。资源身份与字段名的对应关系在这里写一次，
-        #: 不再散成 `if 资源 == "血气": return target.health` 这样的三分支（加第四个资源
-        #: 就要在每处补一条）。
+
 
     _RESOURCE_FIELDS = {
         "血气": "health",
@@ -5730,8 +5689,7 @@ class AbilityRuntime(ChainRuntime):
             mode = value["方式"]
             value["次数"] -= 1
             if value["次数"] <= 0:
-                # 必须从原始队列移除。此前的 `pop` 只摘了 who 过滤后的临时列表，
-                # 零次覆盖会永久留在 context 里，下一击继续“必定失败”。
+                # 覆盖次数耗尽时从原始队列移除，避免过滤后的临时列表残留覆盖。
                 source.remove(value)
             if mode == "必定成功":
                 return True

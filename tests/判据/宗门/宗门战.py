@@ -2,13 +2,14 @@
 
 域：宗门 / 宗门战
 规则来源：双方宗主召集同行后才能开战；应战即锁定名单，到点按战果结算并留下可分享战报（data/玩法/宗门/宗门战）
-判什么：没同行不能下战书；挑战→应战的状态与人数；到点结算出胜方与战报；战报按编号可读且只结算一次。
+判什么：没同行不能下战书；挑战→应战的状态与人数；到点结算出胜方与战报；战报按编号可读且只结算一次；人物与道侣战果的任一三资源字段缺失时拒绝结算。
 不判什么：不判战斗数值、配阵与胜率。
 覆盖：game/core/sect_war/、data/玩法/宗门/宗门战/
 反例：没召集同行也能开战；到点了还停在战斗中。
 """
 import asyncio
 import uuid
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -92,3 +93,32 @@ async def _no_follow(services) -> None:
 
 def test_war_requires_follow_group(services) -> None:
     asyncio.run(_no_follow(services))
+
+
+@pytest.mark.parametrize("resource", ("血气", "神魂", "精神"))
+@pytest.mark.parametrize("companion", (False, True))
+def test_war_requires_complete_resource_facts(services, monkeypatch, resource, companion):
+    """人物与道侣战果的任一资源缺失时拒绝结算，不修改资产或共享战书。"""
+    async def run():
+        attacker, _ = await _sect(services, "完整")
+        defender, defender_sect = await _sect(services, "事实")
+        core = services.core
+        await core.sect.assemble(attacker, "follow")
+        await core.sect.assemble(defender, "follow")
+        war = core.sect_war
+        challenge = await war.challenge(attacker, defender_sect.name, "challenge")
+        started = await war.accept_and_start(defender, "accept")
+        monkeypatch.setattr(war_module, "_now", lambda: started.ends_at + timedelta(seconds=1))
+        record = await core.database.get_shared_entity("宗门战", challenge.war_id)
+        value = dict(record.value)
+        row = dict(next(iter(value["战果"].values())))
+        row["道侣"] = companion
+        row.pop(resource)
+        value["战果"] = {"缺失资源": row}
+        before = await core.database.list_for_user(attacker)
+        with pytest.raises(KeyError, match=resource):
+            await war._settle(attacker, "incomplete", replace(record, value=value))
+        assert await core.database.list_for_user(attacker) == before
+        assert await core.database.get_shared_entity("宗门战", challenge.war_id) == record
+        assert await core.database.committed_transaction(attacker, "incomplete") is None
+    asyncio.run(run())

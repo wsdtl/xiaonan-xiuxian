@@ -1,7 +1,7 @@
 """判据 战斗-190｜响应预算边界
 
 域：战斗 / 响应与预算
-规则来源：联锁链及本批用户裁定；主行动共享根，应对独立根并恢复父根；按合法发动累计，内部触发与服丹本身不占响应预算。
+规则来源：联锁链规则；主行动共享根，应对独立根并恢复父根；按合法发动累计，内部触发与服丹本身不占响应预算。
 判什么：各入口与根归属；合法准入、各层次数及回滚；形态/复活/嵌套重入；深度、队列和预算耗尽留痕；服丹及派生响应；异常退出恢复上下文。
 不判什么：不以合成监听替代正式构筑的全库验收。
 覆盖：见 COVERS。
@@ -72,7 +72,7 @@ def test_own_action_interval_limits_count_at_start_and_reset_only_for_owner(serv
         if mode != "结果窗口":
             engine._dispatch_event(context, kind="技能施放后", source=owner, target=other)
         else:
-            # 每个结果窗口独立收集，排除现有根次数尚待裁定的影响。
+            # 每个结果窗口独立收集，分别验证响应预算。
             context.response_chain_counts.clear()
             entries = engine.entries_for(context, {"结果": [{"来源": owner.id,
                 "目标": other.id, "事件类型": ["技能施放后"], "结果": {}}]})

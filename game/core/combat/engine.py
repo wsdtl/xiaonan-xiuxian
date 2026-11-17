@@ -149,10 +149,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             str(item["来源"]): str(item["目标"])
             for item in five_elements.get("相克", ())
         }
-        # `时序.来源层级` 只由装配期的静态内容决定（启动期已校验：来源非空不重复、序位非负
-        # 不重复），而派发监听与排主动技能一场要问它 10 万次（见 `_source_layer`），所以
-        # 在装配期一次摊成「来源 → 序位」。`setdefault` 保留**第一条**命中的来源，与原先
-        # 「逐条扫描、命中即返回」同口径（校验已保证来源不重复，这里只是把口径写死）。
+        # 时序来源层级在装配期生成来源到序位的映射；来源非空、序位非负且各自唯一。
+        # setdefault 保留首条来源记录。
         source_layers: dict[str, int] = {}
         for entry in self.catalog.timing.get("来源层级") or ():
             source_layers.setdefault(str(entry.get("来源") or ""), int(entry["序位"]))
@@ -461,9 +459,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
 
         rules = dict(self.catalog.damage_rules)
         # **输出倍率 = `伤害.json` 里那一个数，直接、固定，不乘任何东西。**
-        # 原实现是 `基准 × 地形节奏`（有名地势按特色倍率、无名之地按等级递增），现已按负责人
-        # 口径拆掉：那是个「开关」，只会掩饰数值本身没调好的问题（同一场仗因为站在哪就快慢不同，
-        # 调平衡时看不见真因）。地形的战斗语义从此为空，`地形.json` 里那张倍率表一并移除。
         # `pace_percent` 只留给**判据/工具**钉死节奏用（正式战斗永不传，见 `simulate_teams`）。
         base = float(rules.get("输出倍率", 100))
         rules["输出倍率"] = (

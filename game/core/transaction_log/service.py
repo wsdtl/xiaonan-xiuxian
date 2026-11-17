@@ -1,8 +1,4 @@
-"""事务流水的落库与回读：表结构、SQL 原语与保留策略。
-
-搬家说明：这些函数原来住在 `game/core/database/storage.py` 里（同名私有函数），2026-10-14 归位到这里，
-成为独立核心微服务；`storage.py` 改为调用本模块，行为一字未改。
-"""
+"""事务流水的落库与回读：表结构、SQL 原语与保留策略。"""
 
 from __future__ import annotations
 
@@ -244,7 +240,6 @@ def prune_receipts(scope: str, keep_per_user: int) -> int:
 def prune_expired(*, now: float | None = None, batch_size: int = 5000) -> int:
     """全库删过期回执，按批提交；返回删掉的条数。
 
-    旧实现只清当前 scope，测试/临时库留下的 scope 再也没人访问，TTL 形同虚设。
     这里不按 scope 过滤，任何来源的过期行都删；有效行（expires_at > now）不动。
     """
 

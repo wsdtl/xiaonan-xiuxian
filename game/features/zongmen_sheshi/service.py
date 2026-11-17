@@ -106,8 +106,7 @@ class SectFacilityFeature:
     def grades(self, facility: str = "炼阵") -> tuple[str, ...]:
         """这一设施支持哪些品级（黄品/玄品/…）：核心自己声明的，页面照印不自己造。
 
-        演阵台的品级下拉原先发号段编号 `01`–`05`，而阵法核心只认品级名——选哪个都被拒。
-        触发层不许碰核心，所以由这里把核心的公开结果转出来。
+        品级选项来自核心公开结果，页面使用完整品级名，由玩法层提供给触发层。
         """
 
         return tuple(self._facilities.facility(facility).supported_grades)

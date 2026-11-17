@@ -268,7 +268,7 @@ class CharacterService:
     def race_lifespan_factor(self, race: str) -> float:
         """种族的**寿元系数**：没写就是 1.0（人族基准）。
 
-        寿元上限 = 当前境界的 `寿元` × 这个系数；这一轮只算上限，衰老与寿终还没做。
+        寿元上限 = 当前境界的 `寿元` × 种族寿元系数。
         """
 
         self._require_initialized()

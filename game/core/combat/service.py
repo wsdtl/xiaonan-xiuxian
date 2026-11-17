@@ -142,14 +142,9 @@ def prepare_weapon_momentum(
 
 
 def expand_build_section(section: str, values: Any) -> Any:
-    """装载期后处理钩子：由 `JsonDataService.initialize(expand=...)` 在快照冻结前逐段调用。
+    """装载期后处理钩子；组合根在快照冻结前按段调用。
 
-    **构筑模板机制已于 2026-10-16 拆除**：数据里所有引用都展开成了原子能力节点，装载期
-    不再需要改写任何段落，所以本函数是**直通**。保留签名与段名白名单，是因为它由组合根
-    注入、是数据层与战斗层之间唯一的装载期口子；哪天真要再做装载期改写，改这里就行。
-
-    「一个时点只算一次」仍必须由**数据自己**满足（见 `game.core.combat.fold`），
-    装载期不替数据兜底——解释层折叠会把数据的问题藏起来，下一个人再抄一遍照样出。
+    只接受白名单段名并直接返回完整能力树。一个时点只计算一次由数据自身保证，见 `game.core.combat.fold`。
     """
 
     if section not in (
@@ -231,10 +226,9 @@ class CombatService:
         )
 
     def report_catalog(self) -> BattleReportCatalog:
-        """战报展示目录（`战斗/展示/战报.json` 的**公共读口**）。
+        """战报展示目录的公共读口，读取 `战斗/展示/战报.json`。
 
-        战报页面按编号取到存档战报之后，要用它把展示包现算出来（第 118 轮起宗门战只存
-        战报、不存展示包）。查看页、渲染工具、判据也走这里，免得各自去掏内部字段。
+        战报页、查看页、渲染工具和判据通过此目录将存档战报投影为展示包。
         """
 
         return self._require_report_catalog()

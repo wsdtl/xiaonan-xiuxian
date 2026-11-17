@@ -19,7 +19,7 @@ ROUTING_RULES_PATH = Path("基础") / "读取规则.json"
 #: 装载期并行读盘的工人数。
 #:
 #: 每个文件的「读文本 → 解析 → 冻结」互相独立，也不共享任何可变状态；文件读是系统调用、
-#: 会释放 GIL，实测把 1783 个文件的纯读从 245 ms 压到 135 ms（4 工人后不再变好）。
+#: 文件读取释放 GIL，适合使用有限线程并行 I/O。
 #: 解析与冻结仍受 GIL 约束，所以并行只吃掉读盘那一半。工人数取 8：读取时间已见底，
 #: 再多的工人只是空闲。**结果顺序由 `map` 保序**，与串行逐份读完全一致。
 _READ_WORKERS = 8
@@ -181,11 +181,9 @@ class JsonDataCatalog:
 
 
 def _relative_scope(relative_path: str, scan_scope: str) -> str:
-    """一份文档在它所属组件里的「语义分类」段（`定义` / `规则` / `内容` / `展示`）。
+    """计算实体所在的目录分组。
 
-    扫描目录可以是 `大类/组件`，所以不能直接取相对路径的第二段，必须先把**扫描目录
-    本身**那几段剥掉。原先用 `path.relative_to(directory).parts[0]` 现算，那是一次
-    纯字符串的活，不值得再走一趟 `PurePath`（实测 1753 次共 21 ms）。
+    扫描起点可以是大类或组件目录，先剥去扫描目录对应的路径段，再读取分组。
     """
 
     inner = relative_path[len(scan_scope) + 1 :] if relative_path.startswith(scan_scope + "/") else relative_path

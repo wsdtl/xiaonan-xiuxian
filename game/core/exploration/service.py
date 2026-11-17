@@ -1381,7 +1381,7 @@ class ExplorationService:
         total_battles = _nonnegative_int(
             value.get("总场数"), "结算.总场数"
         )
-        # 一律按关键字传：字段一多，位置参数错位是静默的（我这一版就把 early 与总场数传反了）。
+        # 按关键字传递结算字段，明确提前结束标记与总场数的对应关系。
         return ExplorationSettlement(
             session_id=session_id,
             location_name=_require_text(value.get("地点"), "结算.地点"),

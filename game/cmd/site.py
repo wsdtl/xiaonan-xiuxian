@@ -1,15 +1,6 @@
-"""命令层共用的只读看板 HTTP 契约。
+"""只读页面公共协议：统一 HTML/JSON 响应头与失败回执。
 
-只读看板（灵宝谱 / 货架 / 铜雀台 / 灵田 / 演阵台 / 补天 / 装配台 / 舆图 /
-百科 / 战报）由各自的 site.py 下发 HTML 与 JSON，响应头与失败回执原先每个文件
-各写一份、内容逐字相同。收在这里，与 presentation.py（消息展示格式）分开：
-
-- presentation.py 只管**消息**（builder / M 那套），任何 reply.py 都会导入它；
-- 本模块只管**HTTP**（响应头、JSON 失败回执），只有那些 site.py 会导入。
-
-分开的好处是 fastapi 不会被拖进消息回复的导入链。各页**自己的**内容安全策略仍写在
-自己的 site.py 里（下发 HTML 的模块自己声明策略，检查静态资源.py 按这一条判）。
-"""
+页面由各自 site.py 提供内容；消息格式由 presentation.py 管理。"""
 
 from __future__ import annotations
 
@@ -49,11 +40,9 @@ def failure(message: str, status: int = 400) -> object:
 
 
 def to_jsonable(value: object) -> object:
-    """把核心返回的结构（含 dataclass）转成可 JSON 序列化的普通对象。
+    """把核心结构转为可 JSON 序列化的普通对象。
 
-    四个只读看板（灵宝谱 / 货架 / 铜雀台）原先各抄一份逐字相同的实现，
-    收在这里；行为不变——标量原样、映射转字典、序列转列表、dataclass 按字段展开，
-    认不出的落成字符串。
+    标量原样返回、映射转字典、序列转列表，dataclass 按字段展开，其他对象转字符串。
     """
 
     if isinstance(value, (str, int, float, bool)) or value is None:

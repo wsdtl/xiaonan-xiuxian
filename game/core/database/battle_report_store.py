@@ -155,7 +155,7 @@ class BattleReportStore:
             ).fetchone()
         if row is None:
             raise RuntimeError("战报写入后无法读取")
-        # 清理搬到战报自己身上（原来挂在天道后台的定时任务里；后台已不再碰战报）。
+        # 战报存储按自身的有效期与条数策略回收记录。
         # 顺手做：删掉过期的，再按条数上限裁掉最旧的——不依赖谁来起定时。
         self.cleanup(now_timestamp=time.time(), max_rows=BATTLE_MAX_ROWS)
         return _row(row)

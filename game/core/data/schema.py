@@ -1,8 +1,7 @@
 """字段契约（schema）的通用校验引擎。
 
 项目用 JSON 里的字段契约描述正式数据允许的形状，再由各领域服务在启动时校验。
-`data/战斗/定义/原子能力.json` 是现有规模最大的一份契约，本模块把它依赖的
-**语法层**抽出来，使契约不再只能由单个服务私有实现：
+`data/战斗/定义/原子能力.json` 使用本模块提供的公共语法层：
 
 - **通用**：原始类型、容器、数值与数组约束、选项、未知字段、字段规格自校验、
   引用表驱动、对象递归；
@@ -10,7 +9,7 @@
   `validate_domain_field_links`、`domain_field_keys` 和 `ability_types` 注入自己的
   类型名、规格键与引用表，基类不出现任何领域字面量。
 
-字段契约的书写约定见 `data/schema编写规范.md`。
+字段契约的书写约定见 `文档/规范/Schema编写规范.md`。
 
 错误信息保留完整配置路径（例如 `战斗定义.原子能力.主动技能.字段.释放顺序.类型`），
 数据作者据此可直接定位到具体文件与键。
@@ -405,10 +404,9 @@ class SchemaValidator:
         return value if isinstance(value, dict) else dict(value)
 
     def _string(self, value: Any, path: str, *, allow_empty: bool) -> str:
-        """要求字符串并返回去掉首尾空白的那份。
+        """校验非空文本。
 
-        先按 `type(value) is str` 短路（正式数据里的字符串一律是真 `str`），
-        `strip()` 只算一次——原先判空与返回各算一次，实测一次启动要过 37 万次。
+        字符串先按具体类型判断，strip 只计算一次；空白文本按契约拒绝。
         """
 
         if type(value) is not str and not isinstance(value, str):

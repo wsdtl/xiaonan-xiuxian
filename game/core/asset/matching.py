@@ -1,8 +1,6 @@
-"""材料最省匹配：把「哪份材料进哪个槽位」解成一次最小费用最大流。
+"""材料最省匹配：将材料与槽位对应关系解为最小费用最大流。
 
-炼丹与炼器的这份实现原先逐字节相同，靠一句「两处必须同步修改」的注释维持。
-收在这里之后，改一次就是两边一起改。身份类型只用到 identity.item_id，所以用 Any 收口。
-"""
+炼丹与炼器共用此实现；身份对象通过 item_id 参与匹配。"""
 from __future__ import annotations
 
 from collections.abc import Sequence

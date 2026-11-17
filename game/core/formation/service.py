@@ -1018,7 +1018,7 @@ class FormationService:
         """待战阵法带先天灵宝时的一句人话：「名字 · 能力摘要」。
 
         形状来自定义类型的包（`core.innate_treasure.treasure_line`）；没有灵宝就给空串——
-        回复那边整段不显示，也不写「无灵宝」三个字。查不到实体就退回编号（与整改前一致）。
+        回复那边整段不显示，也不写「无灵宝」三个字。查不到实体就退回编号。
         """
 
         identifier = str(treasure_id or "").strip()

@@ -41,7 +41,7 @@ class GameRuntimeLogConfig:
 class GameConsoleConfig:
     """天道后台（一个二级组件）自己的配置：密码、非资产库路径、媒体目录。
 
-    后台是普通二级组件，配置**同样走这一处游戏配置面**；密码不再散在 env 里各自解释。
+    后台是普通二级组件，配置**同样走这一处游戏配置面**；密码由统一配置入口解释。
     """
 
     password: str
@@ -74,7 +74,7 @@ def load_game_config(source: CustomConfigSource = config) -> GameConfig:
     )
     console = GameConsoleConfig(
         password=(source.get("WEB_CONSOLE_PASSWORD", "") or "").strip(),
-        # 与游戏侧同源，不再各写默认值。
+        # 与游戏侧同源，使用统一默认值。
         runtime_log_path=runtime_log.path,
         runtime_log_busy_timeout_ms=runtime_log.busy_timeout_ms,
         media_dir=_custom_path(

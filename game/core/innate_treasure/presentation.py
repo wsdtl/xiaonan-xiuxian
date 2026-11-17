@@ -1,10 +1,6 @@
-"""先天灵宝激活结果的结算投影。
+"""先天灵宝激活结果的公共结算投影。
 
-激活结果由本服务产生，而把它转成结算载荷的动作原先在六个服务里各抄一份
-（炼丹、炼器、阵法、采集、闭关、服丹），六份逐字节相同、各自只有一个调用点。
-载荷字段由**定义这个类型的包**给出：`InnateTreasureActivation` 的字段一变，
-六处不会各自漂移。
-"""
+载荷字段由 InnateTreasureActivation 所属包提供，调用方共用序列化与展示规则。"""
 
 from __future__ import annotations
 
@@ -19,7 +15,7 @@ def activation_from_payload(
     require_mapping: Callable[[object, str], Mapping[str, object]],
     text: Callable[[object, str], str],
 ) -> InnateTreasureActivation | None:
-    """从结算载荷还原激活结果；字段契约归先天灵宝自己，六个服务不再各抄一份。"""
+    """从结算载荷还原激活结果；字段契约与公共投影由先天灵宝管理。"""
 
     if value is None:
         return None
@@ -48,10 +44,9 @@ def activation_payload(
 
 
 def effect_text(effect: InnateTreasureEffect) -> str:
-    """能力的可读摘要：「提高通用采集 20%」。
+    """展示灵宝效果数值。
 
-    数值取 `比例`/`数量`/`次数`/`进度` 里**第一个声明过**的字段：比例印成百分数，其余印原值。
-    这一段原先在万珍殿页与布阵命令里各写一份（逐字同形），归到定义这个类型的包里。
+    按比例、数量、次数、进度的顺序取首个声明字段；比例展示百分数，其余展示原值。
     """
 
     for field, suffix in (("比例", "%"), ("数量", ""), ("次数", ""), ("进度", "")):

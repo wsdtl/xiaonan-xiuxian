@@ -410,12 +410,9 @@ class MedicineService:
         return tuple(sorted(found, key=lambda one: one.medicine_id))
 
     def _index_medicines(self) -> None:
-        """按物品契约索引丹药，并校验每个实体真的符合契约。
+        """按物品契约索引丹药；启动时严格校验每个实体。
 
-        契约来自 `data/物品/基础物品` 的 `分类.json` 与 `使用效果.json`：
-        `分类.json` 声明丹药必须有 `使用效果`、可选 `强度`；`使用效果.json` 按效果
-        类型声明各自的必填与可选字段。此前这两份契约没有任何消费者，改动它们不影响
-        游戏；现在启动即按契约校验，不再静默跳过缺字段的实体。
+        `分类.json` 声明丹药必填与可选字段，`使用效果.json` 按效果类型声明字段要求。
         """
 
         self._medicines.clear()

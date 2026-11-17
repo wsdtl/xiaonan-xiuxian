@@ -170,8 +170,8 @@ _RECEIPT_LIMIT_PER_USER = 100
 _RECEIPT_TTL_SECONDS = 7 * 24 * 3600
 
 
-# 事务流水已归位为独立核心微服务（game/core/transaction_log，2026-10-14）。
-# 这里只做**名字转接**：表结构、SQL 原语与保留策略都在那边；别处不要再往这个文件里加日志代码。
+# 事务流水由 game/core/transaction_log 管理表结构、SQL 原语与保留策略。
+# 存储事务通过以下绑定访问流水服务。
 _log_db_path = transaction_log.log_db_path
 _log_connection = transaction_log.log_connection
 _read_log_receipt = transaction_log.read_receipt
@@ -217,7 +217,7 @@ _PLAYER_STATE_COLUMNS: tuple[tuple[str, str], ...] = (
 
 
 def _rename_legacy_column(connection, table: str, old: str, new: str) -> None:
-    """一次性旧列迁移；新库无旧列时无动作。"""
+    """按声明演进列名；来源列存在且目标列缺失时执行改名。"""
     actual = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
     if old in actual and new not in actual:
         connection.execute(f"ALTER TABLE {table} RENAME COLUMN {old} TO {new}")
@@ -340,7 +340,7 @@ class SQLiteStateStore:
                 CREATE INDEX IF NOT EXISTS ix_shared_member_entity
                 ON shared_member(entity_type, entity_id, join_order, game_user_id);
                 """)
-            # 旧列迁移必须先于补列；否则带 PRIMARY KEY 的新列无法 ADD。
+            # 列名演进必须先于补列；否则带 PRIMARY KEY 的目标列无法 ADD。
             for table in (
                 "player_state",
                 "player_location",
@@ -950,12 +950,9 @@ class SQLiteStateStore:
 
     @contextmanager
     def _connect(self, *, reusable: bool = False) -> Iterator[sqlite3.Connection]:
-        """取一条连接。
+        """获取数据库连接。
 
-        `reusable=True` 的读取优先用**本次请求**的连接缓存：同一条命令里同一线程的多次
-        读取共用一条连接（省掉每次重开文件、重读分页器的固定开销，见
-        `open_request_connections`），请求一结束就关闭。写入与建表恒走新建连接，
-        事务语义与原先一致。
+        请求范围内按库路径与线程复用只读连接，范围结束即关闭；写入与建表使用独立新连接。
         """
 
         cache = _REQUEST_CONNECTIONS.get() if reusable else None

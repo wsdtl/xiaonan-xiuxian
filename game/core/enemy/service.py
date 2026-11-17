@@ -574,9 +574,7 @@ class EnemyService:
         drops: list[EnemyDrop] = []
         weapon_drops: list[EnemyDrop] = []
         for group in pool_groups:
-            # 每个池子按**它自己声明的集合**抽：兽宝是基础物品、丹药池是丹药。
-            # 这里原先一律当基础物品抽（`section="基础物品"`），于是带丹药池的敌人
-            # 一生成就报「资源池集合不匹配」——83 个敌方池里有 21 个整条进不去。
+            # 按池声明的集合抽取；兽宝归基础物品，丹药归丹药数据集。
             item_id = self._pool.draw_pools(
                 group, count=1, seed=source.getrandbits(64)
             )[0]

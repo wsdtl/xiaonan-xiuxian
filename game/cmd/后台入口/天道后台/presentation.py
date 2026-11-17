@@ -117,7 +117,7 @@ def _inline(value: str, flow_id: int) -> str:
 
 
 def _format_text(value: str) -> str:
-    """正文一律按纯文本转义——消息通道已不再产生公式（2026-10）。"""
+    """消息正文一律按纯文本转义。"""
 
     return _format_plain_text(value)
 

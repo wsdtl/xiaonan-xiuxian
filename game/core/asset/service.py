@@ -1370,8 +1370,7 @@ def _entity_name(data: JsonDataService, section: str, content_id: str) -> str:
         raise AssetStateError(f"资产引用不存在：{section } {content_id }") from exc
     return _required_entity_text(value, "名称", f"{section } {content_id }")
 
-    #: 能进纳戒的数据集。解析只此一处——原先 5 处各写死「基础物品」，于是任何非基础物品的
-    #: 库存条目（丹药）一读栈就抛「实体不存在」。数据里每个物品只属于一个数据集，依次试即可。
+    # 能进纳戒的数据集在此统一解析；每个物品只属于一个数据集。
 
 
 INVENTORY_SECTIONS = ("基础物品", "丹药")

@@ -1,7 +1,7 @@
 """由宗门 JSON 驱动的万珍殿成品账本与炼制贡献。
 
 双份设定：本注释 + 文档/设计/基础玩法规则.md。
-宗门公共资产、藏经阁、炼制设施、资源生产、贡献等级和宗门战均已形成闭环。
+宗门公共资产、藏经阁、炼制设施、资源生产、贡献等级和宗门战由各自领域规则管理。
 """
 
 from __future__ import annotations
@@ -735,8 +735,7 @@ def _material_value(
 
 
 def _entity_name(data: JsonDataService, category: str, content_id: str) -> str:
-    # 灵植/灵矿/兽宝住在「基础物品」实体表里；**丹药有自己的表**（见 `_product_take` 的
-    # `entity_record("丹药", …)`），原先把它一起并进基础物品，导致丹药查不到实体。
+    # 灵植、灵矿和兽宝查基础物品表；丹药查独立丹药表。
     section = "基础物品" if category in {"灵植", "灵矿", "兽宝"} else category
     value = data.entity(section, content_id)
     name = str(value.get("名称") or "").strip()

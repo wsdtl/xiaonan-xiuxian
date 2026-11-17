@@ -25,11 +25,9 @@ class FormationMechanism:
     """固定阵法机制；实例是 BattleEngine 的一部分，方法直接操作战场上下文。"""
 
     def _formation_base_cycle(self) -> int:
-        """阵法轮转的**基准周期**，来自 `时序.json -> 阵法轮转.基准周期`。
+        """阵法轮转基准周期，读取 `时序.json -> 阵法轮转.基准周期`。
 
-        这个数原先写死在这里（`math.ceil(12 * …)`）。它是负载节奏的数——各品级靠
-        `传导` 缩放它，黄/玄/地/天分别是 1.0/1.45/2.1/3.05，于是首轮落在
-        第 12/9/6/4 行动——所以它和 `伤害.json` 的那几个闸是同一类东西，放数据里。
+        各品级按传导缩放周期，阶段倍率参与实际轮转计算。
         """
 
         section = self.catalog.timing.get("阵法轮转") or {}
@@ -437,4 +435,3 @@ class FormationMechanism:
             collapsed=value.collapsed,
             owner_group=value.definition.owner_group,
         )
-

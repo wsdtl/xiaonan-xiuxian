@@ -189,8 +189,7 @@ class GameDataLoader:
             # 一个段落有**两份索引**：`entities`（按类别取实体）与 `records`
             # （`JsonEntity`，带来源与编号类别）。两者的 `value` 原本指向同一个对象，
             # 所以改写必须**同时改写两份**——只改前者会让 `numbered_entities()` 这条
-            # 读取路径继续看到旧正文（历史上：查看页把未展开的引用渲染成 `〈未支持：〉`，
-            # 而战斗语料一条都测不出来，因为战斗走的是 `entities`）。
+            # 读取路径取得与 `entities` 一致的正文。
             for section in tuple(entities):
                 expanded = expand(section, entities[section])
                 if expanded is entities[section]:
@@ -289,10 +288,7 @@ def _index_content(
                     number_category=descriptor.number_category,
                     source_file=document.file_id,
                     directory_owner=descriptor.directory_owner,
-                    # 快照承诺只读，而 `entity_records[..].value` 是**另一条**读取路径
-                    # （`numbered_entities()`、`实体查询`）。原先这里放普通字典，
-                    # 于是同一个实体从 `entities` 拿是只读、从 `records` 拿是可写——
-                    # 功能测试的读取路径必须与当前数据布局一致。
+                    # entities 与 records 是同一实体的两条读取路径，均提供只读快照。
                     value=MappingProxyType(dict(value)),
                 )
                 continue

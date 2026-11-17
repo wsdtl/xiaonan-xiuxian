@@ -72,7 +72,7 @@ class PlayerStateService:
             raise RuntimeError("核心数据库必须先于玩家状态服务启动")
 
         documents = self._data.dataset("人物状态规则")
-        # 状态按编号实体加载；文件不再按行为/队伍/控制分组，分组键写在实体里。
+        # 状态按编号实体加载，分组键由实体字段声明。
         state_entities = self._data.entities("人物状态")
         states = {
             state_type: {
@@ -541,12 +541,9 @@ class PlayerStateService:
         *,
         snapshot: PlayerStateSnapshot | None = None,
     ) -> StateTransitionPlan:
-        """校验状态转换并只返回可并入跨领域事务的变更。
+        """规划状态转换。
 
-        `snapshot` 可由调用方传入——同一次命令里**刚读过**的同一个人的三槽快照
-        （`current` 或 `current_many` 的结果）。同一处 `plan_transition` 原先要自己再读
-        一遍；一场 15 对 15 的宗门战结算要按 30 个人各规划一次结束行为，能省一趟是一趟。
-        不传时的行为与从前完全一致；传进来的快照对不上号时也退回自己读，绝不拿错人。
+        调用方可传入本次读取的 current/current_many 三槽快照；仅在人物匹配时复用，否则重新读取。
         """
 
         self._require_initialized()

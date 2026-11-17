@@ -1,9 +1,9 @@
-"""判据 数据-131｜旧词残留
+"""判据 数据-131｜数据术语契约
 
 域：数据
-规则来源：旧字段不能靠“没人读”继续留在 data 里
+规则来源：正式数据使用统一字段与术语
 判什么：全量 data 文本不出现药引、方向NNN、器阶材料、weapon_attack、TODO、FIXME、待补
-不判什么：不判剧情里的正常“旧”字
+不判什么：不判剧情文案
 覆盖：见 COVERS。
 反例：丹药又出现药引，或普通武器说明里又出现方向NNN。
 """
@@ -18,7 +18,7 @@ BANNED = ("药引", "器阶材料", "weapon_attack", "TODO", "FIXME", "待补")
 DIRECTION = re.compile(r"方向\d{3}")
 
 
-def test_data_has_no_legacy_words() -> None:
+def test_data_terms_follow_contract() -> None:
     failures = []
     for path in (ROOT / "data").rglob("*"):
         if not path.is_file() or path.suffix not in {".json", ".md"}:

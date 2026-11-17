@@ -162,8 +162,7 @@ class SectWarService:
         target = await self._db.get_shared_entity_by_name("宗门", target_name.strip())
         if target is None or target.entity_id == member.sect_id:
             raise SectWarError("target_invalid")
-            # 战书列表整份读一次（每次三十几毫秒，见 `_current_record`）：先用它结过期战书，
-            # 再用同一份挑「有没有在打的」——原先这三步各读一遍。
+            # 复用同一战书列表处理过期记录与进行中的战争。
         records = await self._db.list_shared_entities(ENTITY_TYPE)
         if await self._expire_for_sects(
             (member.sect_id, target.entity_id), game_user_id, records
@@ -568,9 +567,9 @@ class SectWarService:
                     (
                         await self._companion.plan_battle_settlement(
                             owner,
-                            health=float(item.get("血气") or 0),
-                            spirit=float(item.get("精神") or 0),
-                            soul=float(item["神魂"]) if "神魂" in item else None,
+                            health=float(item["血气"]),
+                            spirit=float(item["精神"]),
+                            soul=float(item["神魂"]),
                         )
                     ).operation
                 )
@@ -579,9 +578,9 @@ class SectWarService:
                     (
                         await self._character.plan_battle_settlement(
                             owner,
-                            health=float(item.get("血气") or 0),
-                            spirit=float(item.get("精神") or 0),
-                            soul=float(item["神魂"]) if "神魂" in item else None,
+                            health=float(item["血气"]),
+                            spirit=float(item["精神"]),
+                            soul=float(item["神魂"]),
                         )
                     ).operations
                 )
@@ -680,9 +679,7 @@ class SectWarService:
     async def _current_record(
         self, sect_id: str, game_user_id: str
     ) -> SharedEntityRecord:
-        # 战书列表是**共享实体**，一条记录里带着整份战报（15 对 15 实测 600 KB 上下）：
-        # 读一次要三十几毫秒。原先「先结算过期战书、再挑当前战书」各读一遍，同一次命令里
-        # 把同一份列表整份读了两遍——这里读一次，两边共用。
+        # 共享战书列表只读取一次，供过期结算与当前记录筛选共用。
         records = await self._db.list_shared_entities(ENTITY_TYPE)
         if await self._expire_for_sects((sect_id,), game_user_id, records):
             # 刚结掉一条过期战书：手里那份已经旧了，重读一次（与从前一样准）。
@@ -824,9 +821,7 @@ class SectWarService:
     async def _release_operations(
         self, participants: Sequence[str]
     ) -> list[StateMutation]:
-        # 一次读齐（`current_many` 一条连接读完），再把刚读到的那份交给规划口——
-        # 原先按人读一次、`plan_finish_behavior` 与 `plan_transition` 各自又读一次，
-        # 一场 15 对 15 的结算要为 30 个人读 90 次状态行。
+        # current_many 批量读取参与者状态，再将快照传给状态转换规划。
         unique = tuple(dict.fromkeys(participants))
         snapshots = {
             value.game_user_id: value
@@ -869,7 +864,7 @@ class SectWarService:
 
         宗门战记录是共享实体，按编号就能取，不需要问「谁发起的」——所以战报页面的分享
         地址可以只用编号。版本是记录自己的修订号：页面那边**按版本决定要不要重算画面**，
-        这样永远不会拿到比存档旧的画面（第 119 轮）。
+        展示使用当前存档版本。
 
         没打过、还没结算或编号不存在时返回 `None`，由调用方决定怎么对外说（页面回 404）。
         """

@@ -7,7 +7,7 @@
 - **领域引用表**：属性、资源、事件；
 - **数组执行器数量**：限制同一字段里某一执行器可以出现几次。
 
-构筑不再按编号回查中间层：功法、真意、器律各自携带完整能力树，
+能力树归属：功法、真意、器律各自携带完整能力树，
 它们的形状契约在 `game.core.combat.builds`。
 
 错误信息保留完整配置路径，数据作者可据此定位到具体文件与键。
@@ -92,12 +92,9 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
         self.attributes = attributes
         self.resources = resources
         self.events = frozenset(str(value) for value in events)
-        #: `原子能力名 -> 校验用的字段规格表`。字段规格只由原子能力定义决定，与具体节点无关，
-        #: 而同一个原子能力在一次启动里要被校验上万次（实测 69672 个节点）。原先每次现拼
-        #: 一份「定义的字段 + 能力」新字典，纯重复构造。
+        # 原子能力名到字段规格的缓存；定义与能力字段在首次使用时构造。
         self._node_fields: dict[str, dict[str, Any]] = {}
-        #: `原子能力名 -> (类别, 执行器)`。同上：这两个值只由原子能力定义决定，
-        #: 与节点无关，原先每个节点都要现取现校验一遍。
+        # 原子能力名到类别与执行器的缓存，内容只取决于定义。
         self._node_axes: dict[str, tuple[str, str]] = {}
 
         # ------------------------------------------------------------------ 领域扩展
@@ -281,8 +278,7 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
         cached = self._node_fields.get(ability_name)
         if cached is not None:
             return cached
-            # 路径只用于「字段规则不是对象」这条坏数据的报错：首次用这个能力校验时抛，
-            # 与原先「每次现算、首次即抛」的报错内容一致。
+            # 路径用于字段规则对象校验的错误定位，首次使用能力时完成检查。
         fields = dict(self._object(definition.get("字段", {}), f"{path } 的字段规则"))
         fields["能力"] = {"类型": "字符串", "必填": True}
         self._node_fields[ability_name] = fields

@@ -650,8 +650,7 @@ class AlchemyService:
     def _load_recipes(self) -> dict[str, AlchemyRecipe]:
         """丹药**自己就是处方**：材料清单与使用效果写在同一份实体里。
 
-        丹方并进丹药之后，`recipe_id` 与 `medicine_id` 是同一个编号；
-        过去那张「丹方 → 成丹」的跳转表不再存在。
+        丹方由丹药实体声明，`recipe_id` 与 `medicine_id` 使用同一编号。
         """
 
         result: dict[str, AlchemyRecipe] = {}
