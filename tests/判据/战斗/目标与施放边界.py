@@ -3,7 +3,7 @@
 域：战斗 / 目标与施放
 规则来源：战斗核心目标边界要求效果无目标跳过、不隐式回退；其他己方排除本编组。
 判什么：目标身份、生存、阵营、排序与分支；其他己方排除自身；空目标触发不回退；链式简写一致；嵌套施放恢复外层技能上下文。
-不判什么：发动计费、目标锁定与无目标轮询的新边界待裁定。
+不判什么：不判内容数值平衡；发动计费、目标锁定及无目标轮询按用户裁定验证。
 覆盖：见 COVERS。
 反例：空目标触发技能打向传入对象，或其他己方指向自己。
 """
@@ -273,3 +273,177 @@ def test_retired_actor_cannot_start_free_triggered_skill(services, retirement):
     cast = engine._cast_skill(context, actor, target, skill, triggered=True, ignore_cost=True)
     assert (allowed, cast, target.health) == (False, False, 1000)
     assert target.health == 1000 and skill.uses == 0 and not actor.cooldowns
+
+
+def _pre_card(actor, effects):
+    actor.passives = [{"节点": {"能力": "监听事件", "事件": "技能施放前",
+        "观察角色": "来源", "阵营关系": "自身", "响应ID": 701,
+        "响应方式": "事件窗口", "每场战斗最多触发": 1, "效果": effects},
+        "监听键": "pre-card", "来源类别": "真意", "结算顺序": 1}]
+
+
+def _two_skills(actor):
+    first = Skill("first", "首次发动", spirit_cost=10, cooldown_actions=3, use_limit=1,
+        effects=({"能力": "造成伤害", "数值": 100, "能否暴击": False, "能否格挡": False},))
+    second = Skill("second", "备用", effects=({"能力": "添加状态",
+        "状态": {"名称": "备用生效", "剩余行动": 3}, "目标": "自身"},))
+    actor.skills = [first, second]
+    return first, second
+
+
+@pytest.mark.parametrize("control", ["取消事件", "打断", "沉默", "眩晕", "睡眠"])
+def test_started_active_keeps_cost_count_cooldown_cursor_without_basic_fallback(services, control):
+    engine, context, actor, target, ally = _scene(services)
+    first, second = _two_skills(actor)
+    effect = {"能力": "取消事件"}
+    # Public control uses the existing dispatcher; no custom status behavior.
+    if control != "取消事件":
+        effect = {"能力": "修改行动意图", "字段": "取消", "控制类型": "打断"} if control == "打断" else {
+            "能力": "添加状态", "状态": {"名称": control, "控制类型": control,
+                "剩余行动": 2}, "目标": "自身"}
+    _pre_card(actor, [effect])
+    engine._take_action(context, actor)
+    assert actor.spirit == 990 and first.uses == 1 and second.uses == 0
+    assert actor.cooldowns[first.key] == 3 and actor.skill_cursor == 1
+    assert target.health == 1000
+    assert not any(e.kind == "普通攻击后" for e in context.events)
+    assert sum(e.kind == "技能施放失败后" for e in context.events) == 1
+
+
+def test_triggered_cancel_counts_start_without_advancing_active_cursor(services):
+    engine, context, actor, target, ally = _scene(services)
+    first, second = _two_skills(actor)
+    _pre_card(actor, [{"能力": "取消事件"}])
+    assert not engine._cast_skill(context, actor, target, first, triggered=True)
+    assert actor.spirit == 990 and first.uses == 1
+    assert actor.cooldowns[first.key] == 3 and actor.skill_cursor == 0
+    assert target.health == 1000
+
+
+def test_pre_card_can_rewrite_real_active_target(services):
+    engine, context, actor, target, ally = _scene(services)
+    first, second = _two_skills(actor)
+    _pre_card(actor, [{"能力": "修改事件目标", "目标": "自身"}])
+    engine._take_action(context, actor)
+    assert actor.health == 908 and target.health == 1000
+    assert actor.spirit == 990 and first.uses == 1
+
+
+@pytest.mark.parametrize("change", ["死亡", "换阵营"])
+def test_invalid_anchor_does_not_block_self_effects_or_explicit_reselection(services, change):
+    from dataclasses import replace
+    from game.core.combat.fixed_rules import TargetPriority
+    engine, context, actor, target, ally = _scene(services)
+    second_target = replace(target, id="other-enemy", name="other-enemy")
+    target.health = 100
+    context.right_team.append(second_target)
+    context.rebuild_indexes()
+    actor.target_priority = TargetPriority("血气比例")
+    first, second = _two_skills(actor)
+    first.effects = (*first.effects, {"能力": "添加状态", "目标": "自身",
+        "状态": {"名称": "自益仍执行", "剩余行动": 3}}, {"能力": "造成伤害", "数值": 50,
+        "目标": "敌方", "能否暴击": False, "能否格挡": False})
+    effect = ({"能力": "设置资源", "资源": "血气", "数值": 0, "目标": "当前目标"}
+        if change == "死亡" else {"能力": "修改归属", "字段": "阵营", "阵营": "己方",
+            "目标": "当前目标"})
+    _pre_card(actor, [effect])
+    engine._take_action(context, actor)
+    assert target.health == (0 if change == "死亡" else 100)
+    assert second_target.health == 954
+    assert any(status.name == "自益仍执行" for status in actor.statuses)
+    assert first.uses == 1 and actor.spirit == 990 and actor.cooldowns[first.key] == 3
+
+
+def test_all_empty_targets_skip_before_start_and_continue_polling(services):
+    engine, context, actor, target, ally = _scene(services)
+    first, second = _two_skills(actor)
+    first.effects = ({"能力": "恢复资源", "资源": "血气", "数值": 10,
+        "目标": {"能力": "选择目标", "范围": "己方", "生存状态": "死亡"}},)
+    state = context.rng.getstate()
+    assert not engine._skill_has_targets(context, actor, target, first)
+    assert context.rng.getstate() == state
+    engine._take_action(context, actor)
+    assert actor.spirit == 1000 and first.uses == 0 and first.key not in actor.cooldowns
+    assert second.uses == 1 and any(s.name == "备用生效" for s in actor.statuses)
+    assert target.health == 1000
+
+
+def test_full_resource_target_is_still_a_legal_started_cast(services):
+    engine, context, actor, target, ally = _scene(services)
+    first, second = _two_skills(actor)
+    first.effects = ({"能力": "恢复资源", "资源": "血气", "数值": 10, "目标": "自身"},)
+    engine._take_action(context, actor)
+    assert actor.health == 1000 and actor.spirit == 990 and first.uses == 1
+    assert actor.cooldowns[first.key] == 3 and actor.skill_cursor == 1
+    assert target.health == 1000
+
+
+def test_started_failure_keeps_already_resolved_card_response(services):
+    engine, context, actor, target, ally = _scene(services)
+    first, second = _two_skills(actor)
+    _pre_card(actor, [{"能力": "添加状态", "状态": {"名称": "响应保留", "剩余行动": 3}, "目标": "自身"},
+        {"能力": "取消事件"}])
+    engine._take_action(context, actor)
+    assert any(s.name == "响应保留" for s in actor.statuses)
+    assert actor.spirit == 990 and first.uses == 1 and actor.skill_cursor == 1
+
+
+def test_started_source_death_keeps_start_and_records_precise_skip(services):
+    engine, context, actor, target, ally = _scene(services)
+    first, second = _two_skills(actor)
+    _pre_card(actor, [{"能力": "设置资源", "资源": "血气", "数值": 0, "目标": "自身"}])
+    engine._take_action(context, actor)
+    assert not actor.alive and first.uses == 1 and actor.skill_cursor == 1
+    assert actor.cooldowns[first.key] == 3 and target.health == 1000
+    skipped = [event for event in context.events if event.kind == "响应跳过"]
+    assert len(skipped) == 1 and skipped[0].values["原因"] == "来源已死亡或退场"
+    assert not any(e.kind == "普通攻击后" for e in context.events)
+
+
+@pytest.mark.parametrize("change", ["死亡", "换阵营"])
+def test_lost_only_anchor_keeps_started_cost_and_never_retargets(services, change):
+    from dataclasses import replace
+    from game.core.combat.fixed_rules import TargetPriority
+    engine, context, actor, target, ally = _scene(services)
+    other = replace(target, id="unlocked", name="unlocked")
+    target.health = 100
+    context.right_team.append(other)
+    context.rebuild_indexes()
+    actor.target_priority = TargetPriority("血气比例")
+    first, second = _two_skills(actor)
+    effect = ({"能力": "设置资源", "资源": "血气", "数值": 0, "目标": "当前目标"}
+        if change == "死亡" else {"能力": "修改归属", "字段": "阵营", "目标": "当前目标"})
+    _pre_card(actor, [effect])
+    engine._take_action(context, actor)
+    assert actor.spirit == 990 and first.uses == 1 and actor.skill_cursor == 1
+    assert actor.cooldowns[first.key] == 3 and other.health == 1000
+    failures = [event for event in context.events if event.kind == "技能施放失败后"]
+    assert len(failures) == 1 and failures[0].values["原因"] == "无合法目标"
+
+
+def test_random_target_preflight_is_read_only_and_keeps_rng(services):
+    engine, context, actor, target, ally = _scene(services)
+    first, second = _two_skills(actor)
+    first.effects = ({"能力": "造成伤害", "数值": 100, "目标": {
+        "能力": "选择目标", "范围": "全体", "排序": "随机"}},)
+    before = context.rng.getstate()
+    assert engine._skill_has_targets(context, actor, target, first)
+    assert context.rng.getstate() == before
+    assert not context.events and first.uses == 0 and actor.current_skill == ""
+    assert not actor.cooldowns and actor.spirit == 1000
+
+
+def test_formal_morph_condition_is_checked_before_charging(services):
+    from game.core.combat import CombatBuildRef, CombatantSpec
+    engine, context, actor, target, ally = _scene(services)
+    snapshot = services.core.combat._runtime_snapshot(CombatantSpec(
+        id="formal-morph", name="海问香", attributes=actor.attributes,
+        health=1000, soul=1000, spirit=1000,
+        build=(CombatBuildRef("功法", "400703", "morph"),)))
+    built = engine._build_fighter(snapshot)
+    context.left_team = [built]
+    context.left = built
+    context.rebuild_indexes()
+    skill = built.skills[0]
+    assert not engine._cast_skill(context, built, target, skill)
+    assert built.spirit == 1000 and skill.uses == 0 and not built.cooldowns

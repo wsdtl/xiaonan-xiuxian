@@ -728,144 +728,94 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     else None
                 )
 
-                pre_paid = False
-                pre_snapshot: object | None = None
-                paid_spirit_cost: float | None = None
-
-                def resolve_behavior() -> None:
-                    if intent.action == "技能":
-                        uses_before = skill.uses if skill is not None else 0
-                        succeeded = self._cast_skill(
-                            context,
-                            actor,
-                            actual_target,
-                            skill,
-                            pre_paid=pre_paid,
-                            pre_snapshot=pre_snapshot,
-                            paid_spirit_cost=paid_spirit_cost,
-                        )
-                        if skill is not None and skill.uses > uses_before:
-                            self._advance_skill_cursor(actor, skill)
-                        if not succeeded:
-                            self._basic_attack(context, actor, actual_target)
-                    else:
-                        self._basic_attack(context, actor, actual_target)
-
-                response_id = (
-                    skill.response_id
-                    if skill is not None and skill.response_id
-                    else 99999
+                spirit_cost = self._skill_spirit_cost(actor, skill) if skill else 0
+                started = skill is not None and self._begin_skill(
+                    context, actor, actual_target, skill, triggered=False
                 )
-                entry = ResponseEntry(
-                    entry_id=(
-                        f"主动:{context.action_number}:{actor.id}:"
-                        f"{intent.skill_key or intent.action}"
-                    ),
-                    owner_id=actor.id,
-                    response_id=response_id,
-                    name=skill.name if skill is not None else "普通攻击",
-                    available=lambda: actual_target.alive,
-                    resolve=resolve_behavior,
-                )
-                previous_response_id = context.current_response_id
-                previous_response_entry = context.current_response_entry
-                previous_order = context.current_response_order
-                context.current_response_id = response_id
-                context.current_response_entry = entry.entry_id
-                context.current_response_order = entry.entry_id
-                pre_kind = ""
-                pre_facts: dict[str, Any] = {}
-                if (
-                    skill is not None
-                    and not skill.extreme
-                    and self._skill_cast_allowed(context, actor, skill)
-                ):
-                    pre_kind = "技能施放前"
-                    pre_facts = {
-                        "技能": skill.name,
-                        "技能键": skill.key,
-                        "行动者": actor.id,
-                        "目标ID": actual_target.id,
-                    }
-                elif skill is None:
-                    pre_kind = "普通攻击前"
-                    pre_facts = {
-                        "行动类型": "普通攻击",
-                        "行动者": actor.id,
-                        "目标ID": actual_target.id,
-                    }
-                if (
-                    pre_kind
-                    and skill is not None
-                    and not skill.extreme
-                    and self._skill_cast_allowed(context, actor, skill)
-                ):
-                    paid_spirit_cost = self._skill_spirit_cost(actor, skill)
-                    pre_snapshot = (
-                        self._transaction_snapshot(context)
-                        if skill.rollback_on_failure
-                        or (paid_spirit_cost > 0 or skill.costs)
-                        else None
-                    )
-                    pre_paid = self._pay_skill_costs(
-                        context,
-                        actor,
-                        actual_target,
-                        skill,
-                        paid_spirit_cost,
-                        pre_snapshot,
-                        ignore_cost=False,
-                    )
-                pre_entries = (
-                    self._active_pre_entries(
-                        context, actor, actual_target, pre_kind, pre_facts
-                    )
-                    if pre_kind and (skill is None or pre_paid)
-                    else ()
-                )
-                if skill is not None and skill.extreme:
-                    previous_suppress = context.suppress_result_windows
-                    context.suppress_result_windows = True
-                    try:
-                        resolve_behavior()
-                    finally:
-                        context.suppress_result_windows = previous_suppress
-                        context.pending_results.clear()
+                if skill is not None and not started:
+                    self._basic_attack(context, actor, actual_target)
                 else:
-                    root_id = self._new_chain_root(context)
-                    chain = ResponseChain(context.rng, root_id=root_id, window="主动")
-                    self._register_chain(context, chain)
-                    if not chain.activate(entry, state=pre_facts):
-                        resolve_behavior()
-                    else:
-                        for pre_entry in ResponseWindow(context.rng).order(pre_entries):
-                            if not chain.activate(pre_entry, state=pre_facts):
-                                break
-                        previous_suppress_pre = context.suppress_pre_chain_kind
-                        if pre_entries:
-                            context.suppress_pre_chain_kind = pre_kind
-                        previous_chain = context.current_chain
-                        previous_state = context.current_chain_state
-                        previous_window = context.current_chain_window
-                        context.current_chain = chain
-                        context.current_chain_window = "主动"
-                        try:
-                            chain.resolve(
-                                before_link=lambda link: self._bind_chain_state(
-                                    context, link
-                                ),
+                    pre_kind = "技能施放前" if skill is not None else "普通攻击前"
+                    frame = EventFrame(pre_kind, actor, actual_target, {
+                        "事件": pre_kind, "来源": actor.id, "承受者": actual_target.id,
+                        "原始数值": 0.0, "当前数值": 0.0,
+                        "行动者": actor.id, "目标ID": actual_target.id,
+                        "行动类型": "技能" if skill else "普通攻击",
+                        **({"技能": skill.name, "技能键": skill.key,
+                            "精神消耗": spirit_cost} if skill else {}),
+                    }, set(skill.tags if skill else ("普通攻击",)))
+                    anchor = (actual_target.id, actual_target.side)
+
+                    def resolve_behavior() -> None:
+                        if skill is not None:
+                            self._cast_skill(context, actor, frame.target, skill,
+                                pre_paid=True, paid_spirit_cost=spirit_cost,
+                                pre_frame=frame, target_anchor=anchor)
+                        else:
+                            self._basic_attack(context, actor, frame.target, pre_frame=frame,
+                                target_anchor=anchor)
+
+                    def active_available() -> bool:
+                        if not actor.alive:
+                            context.skip_reason = "来源已死亡或退场"
+                            return False
+                        return True
+
+                    response_id = skill.response_id if skill and skill.response_id else 99999
+                    entry = ResponseEntry(
+                        entry_id=f"主动:{context.action_number}:{actor.id}:{intent.skill_key or intent.action}",
+                        owner_id=actor.id, response_id=response_id,
+                        name=skill.name if skill else "普通攻击",
+                        available=active_available, resolve=resolve_behavior,
+                    )
+                    previous_response = (context.current_response_id,
+                        context.current_response_entry, context.current_response_order)
+                    previous_chain = (context.current_chain, context.current_chain_state,
+                        context.current_chain_window, context.suppress_pre_chain_kind)
+                    context.current_response_id = response_id
+                    context.current_response_entry = entry.entry_id
+                    context.current_response_order = entry.entry_id
+                    context.event_stack.append(frame)
+                    context.event_depth += 1
+                    try:
+                        pre_entries = (() if skill and skill.extreme else
+                            self._active_pre_entries(context, frame))
+                        context.suppress_pre_chain_kind = pre_kind
+                        if skill and skill.extreme:
+                            previous_suppress = context.suppress_result_windows
+                            context.suppress_result_windows = True
+                            try:
+                                resolve_behavior()
+                            finally:
+                                context.suppress_result_windows = previous_suppress
+                                context.pending_results.clear()
+                        else:
+                            root_id = self._new_chain_root(context)
+                            chain = ResponseChain(context.rng, root_id=root_id, window="主动")
+                            self._register_chain(context, chain)
+                            chain.activate(entry, state=frame.facts)
+                            for response in ResponseWindow(context.rng).order(pre_entries):
+                                if not chain.activate(response, state=frame.facts):
+                                    break
+                            context.current_chain = chain
+                            context.current_chain_window = "主动"
+
+                            def bind_active_state(link):
+                                self._bind_chain_state(context, link)
+                                context.current_chain_state.update(frame.facts)
+                                context.current_chain_state["目标ID"] = frame.target.id
+                                context.current_chain_state["承受者"] = frame.target.id
+
+                            chain.resolve(before_link=bind_active_state,
                                 on_skip=lambda link: self._record_response_skip(
-                                    context, link
-                                ),
-                            )
-                        finally:
-                            context.current_chain = previous_chain
-                            context.current_chain_state = previous_state
-                            context.current_chain_window = previous_window
-                            context.suppress_pre_chain_kind = previous_suppress_pre
-                context.current_response_id = previous_response_id
-                context.current_response_entry = previous_response_entry
-                context.current_response_order = previous_order
+                                    context, link, context.current_chain_state))
+                    finally:
+                        context.event_stack.pop()
+                        context.event_depth -= 1
+                        (context.current_chain, context.current_chain_state,
+                            context.current_chain_window, context.suppress_pre_chain_kind) = previous_chain
+                        (context.current_response_id, context.current_response_entry,
+                            context.current_response_order) = previous_response
         finally:
             merged = context.end_result_batch()
             if merged is not None:
@@ -1241,14 +1191,15 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         )
 
     @staticmethod
-    def _record_response_skip(context: BattleContext, link: object) -> None:
+    def _record_response_skip(context: BattleContext, link: object,
+                              state_override: Mapping[str, Any] | None = None) -> None:
         """把“这一节为什么没执行”写进战报，不触发新事件链。"""
 
         entry = getattr(link, "entry", None)
         if entry is None:
             return
         owner = context.fighter_by_id(str(entry.owner_id))
-        state = getattr(link, "input_state", {}) or {}
+        state = state_override if state_override is not None else (getattr(link, "input_state", {}) or {})
         skip_target_combatant_id = ""
         for key in ("目标", "目标ID", "承受者"):
             if state.get(key):
@@ -1291,14 +1242,11 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
     def _active_pre_entries(
         self,
         context: BattleContext,
-        actor: Fighter,
-        target: Fighter,
-        kind: str,
-        facts: Mapping[str, Any],
+        frame: EventFrame,
     ) -> tuple[ResponseEntry, ...]:
-        """收集主动行为前置事件的卡牌响应，准备加入主动链。"""
+        """收集主动前置响应；与最终结算共享同一可改写事件帧。"""
 
-        frame = EventFrame(kind, actor, target, dict(facts), set())
+        kind = frame.kind
         pairs = [
             (index, raw)
             for index, raw in enumerate(self._compiled_listeners(context).get(kind, ()))
@@ -1809,13 +1757,21 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 actor,
                 preferred if rule.get("目标") is None else default_target,
                 rule.get("目标"),
-            ) or [preferred]
+            )
+            if not targets:
+                continue
             skills = self._select_skills(context, actor, rule.get("技能"))
             action = str(rule.get("行动") or ("技能" if skills else "普通攻击"))
+            if action == "技能":
+                skills = [key for key in skills if (candidate := self._skill_by_key(actor, key))
+                    and self._skill_cast_allowed(context, actor, candidate)
+                    and self._skill_has_targets(context, actor, targets[0], candidate)]
+                if not skills:
+                    continue
             return ActionIntent(
                 actor.id, action, targets[0].id, skills[0] if skills else ""
             )
-        skill = self._next_skill_from_cursor(actor)
+        skill = self._next_skill_from_cursor(actor, context, preferred)
         fallback = str(self.catalog.action_rules["主动技能轮转"]["游标"]["无可用行动"])
         return ActionIntent(
             actor.id,
@@ -1824,7 +1780,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             skill.key if skill else "",
         )
 
-    def _next_skill_from_cursor(self, actor: Fighter) -> Skill | None:
+    def _next_skill_from_cursor(self, actor: Fighter, context: BattleContext | None = None,
+                                target: Fighter | None = None) -> Skill | None:
         if not actor.skills:
             return None
         start = actor.skill_cursor % len(actor.skills)
@@ -1835,6 +1792,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if self._skill_available(
                 actor, skill
             ) and actor.spirit >= self._skill_spirit_cost(actor, skill):
+                if context is not None and target is not None and not self._skill_has_targets(
+                    context, actor, target, skill
+                ):
+                    continue
                 return skill
         return None
 
@@ -1852,7 +1813,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         )
         if index is not None:
             offset = int(
-                self.catalog.action_rules["主动技能轮转"]["游标"]["成功后偏移"]
+                self.catalog.action_rules["主动技能轮转"]["游标"]["发动后偏移"]
             )
             actor.skill_cursor = (index + offset) % len(actor.skills)
 
@@ -2424,7 +2385,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 costs=tuple(copy_definition(node.get("额外代价") or ())),
                 use_limit=max(0, int(node.get("使用次数", 0))),
                 cooldown_group=str(node.get("共享冷却") or ""),
-                rollback_on_failure=bool(node.get("失败时回滚", False)),
                 polling=str(instance.get("功法类型") or "") != "应对",
                 element_composition=copy_definition(
                     dict(
@@ -2667,103 +2627,123 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         )
         return max(0.0, base * max(0.0, 1 - self._percent(actor, "精神消耗修正")))
 
-    def _cast_skill(
-        self,
-        context: BattleContext,
-        actor: Fighter,
-        target: Fighter,
-        skill: Skill,
-        *,
-        triggered: bool = False,
-        ignore_cost: bool = False,
-        ignore_cooldown: bool = False,
-        multiplier: float = 1.0,
-        pre_paid: bool = False,
-        pre_snapshot: object | None = None,
-        paid_spirit_cost: float | None = None,
+    def _begin_skill(
+        self, context: BattleContext, actor: Fighter, target: Fighter, skill: Skill, *,
+        triggered: bool, ignore_cost: bool = False, ignore_cooldown: bool = False,
     ) -> bool:
-        """施放一门技能：过闸、付代价、跑效果、落冷却；任一步失败都按原因播报。"""
-
-        if (
-            skill is None
-            or (not pre_paid and not actor.alive)
-            or skill.disabled
-            or (skill.use_limit and skill.uses >= skill.use_limit)
-        ):
+        """合法发动：检查目标、支付代价，然后一次性提交计数/冷却/主动游标。"""
+        if not self._skill_cast_allowed(context, actor, skill,
+            ignore_cost=ignore_cost, ignore_cooldown=ignore_cooldown):
             return False
-        spirit_cost = (
-            float(paid_spirit_cost)
-            if paid_spirit_cost is not None
-            else self._skill_spirit_cost(actor, skill)
-        )
-        if self._skill_cast_refused(
-            context,
-            actor,
-            target,
-            skill,
-            spirit_cost,
-            ignore_cost=ignore_cost or pre_paid,
-            ignore_cooldown=ignore_cooldown,
-        ):
+        if not self._skill_has_targets(context, actor, target, skill):
             return False
-        frame = self._announce_skill_cast(
-            context,
-            actor,
-            target,
-            skill,
-            spirit_cost,
-            triggered=triggered,
-            kind="技能施放前",
-        )
-        if frame.cancelled:
-            self._skill_cast_failed(
-                context, actor, target, skill, "被取消", tags=skill.tags
-            )
+        cost = self._skill_spirit_cost(actor, skill)
+        snapshot = self._transaction_snapshot(context) if not ignore_cost and (cost > 0 or skill.costs) else None
+        if not self._pay_skill_costs(context, actor, target, skill, cost, snapshot, ignore_cost=ignore_cost):
             return False
-        target = frame.target
-        # 没有代价且失败不回滚时，没有任何分支会读取事务快照。
-        # 触发技忽略代价的情况也相同；其余情况仍在付代价前保存全场。
-        snapshot = (
-            pre_snapshot
-            if pre_paid
-            else (
-                self._transaction_snapshot(context)
-                if skill.rollback_on_failure
-                or (not ignore_cost and (spirit_cost > 0 or skill.costs))
-                else None
-            )
-        )
-        if not pre_paid and not self._pay_skill_costs(
-            context,
-            actor,
-            target,
-            skill,
-            spirit_cost,
-            snapshot,
-            ignore_cost=ignore_cost,
-        ):
-            return False
-        success = self._run_skill_effects(context, actor, target, skill, multiplier)
-        if not success and skill.rollback_on_failure:
-            self._restore_transaction(context, snapshot)
-            self._skill_cast_failed(
-                context, actor, target, skill, "技能前置条件未满足", tags=skill.tags
-            )
-            return False
-        cooldown = self._skill_cooldown(actor, skill)
-        if not ignore_cooldown:
-            self._apply_skill_cooldown(actor, skill, cooldown)
         skill.uses += 1
-        self._announce_skill_cast(
-            context,
-            actor,
-            target,
-            skill,
-            spirit_cost,
-            triggered=triggered,
-            kind="技能施放后",
-        )
+        if not ignore_cooldown:
+            self._apply_skill_cooldown(actor, skill, self._skill_cooldown(actor, skill))
+        if not triggered:
+            self._advance_skill_cursor(actor, skill)
+        return True
+
+    def _cast_skill(
+        self, context: BattleContext, actor: Fighter, target: Fighter, skill: Skill, *,
+        triggered: bool = False, ignore_cost: bool = False, ignore_cooldown: bool = False,
+        multiplier: float = 1.0, pre_paid: bool = False,
+        paid_spirit_cost: float | None = None, pre_frame: EventFrame | None = None,
+        target_anchor: tuple[str, int] | None = None,
+    ) -> bool:
+        """发动与结算分离；合法发动之后取消或失效均不退款、不撤计数、不补普攻。"""
+        if skill is None:
+            return False
+        cost = self._skill_spirit_cost(actor, skill) if paid_spirit_cost is None else paid_spirit_cost
+        anchor = target_anchor or (target.id, target.side)
+        if not pre_paid:
+            if not actor.alive or skill.disabled or (skill.use_limit and skill.uses >= skill.use_limit):
+                return False
+            if self._skill_cast_refused(context, actor, target, skill, cost,
+                ignore_cost=ignore_cost, ignore_cooldown=ignore_cooldown):
+                return False
+            if not self._begin_skill(context, actor, target, skill, triggered=triggered,
+                ignore_cost=ignore_cost, ignore_cooldown=ignore_cooldown):
+                return False
+        frame = self._announce_skill_cast(context, actor, target, skill, cost,
+            triggered=triggered, kind="技能施放前", frame_override=pre_frame)
+        target = frame.target
+        if target.id != anchor[0]:
+            anchor = (target.id, target.side)
+        interrupted = bool(pre_paid and context.action_intent and context.action_intent.cancelled)
+        reason = ("被取消" if frame.cancelled else "被打断" if interrupted else
+            "来源已死亡或退场" if not actor.alive else
+            "行动限制" if self._action_restricted(context, actor, "技能") else
+            "技能已禁用" if skill.disabled else "")
+        previous_anchor = context.current_target_anchor
+        context.current_target_anchor = anchor
+        try:
+            if not reason and not self._skill_has_targets(context, actor, target, skill):
+                reason = "无合法目标"
+            if reason:
+                self._skill_cast_failed(context, actor, target, skill, reason, tags=skill.tags)
+                return False
+            success = self._run_skill_effects(context, actor, target, skill, multiplier)
+        finally:
+            context.current_target_anchor = previous_anchor
+        self._announce_skill_cast(context, actor, target, skill, cost,
+            triggered=triggered, kind="技能施放后")
         return success
+
+    def _skill_has_targets(self, context: BattleContext, actor: Fighter,
+                           target: Fighter, skill: Skill) -> bool:
+        """只读目标预检；不预判命中/抵抗/满值效果，不消费随机序列。"""
+        rng_state = context.rng.getstate()
+        previous = (actor.current_skill, context.current_ability,
+            context.current_build_instance, context.current_element_composition)
+        actor.current_skill, context.current_ability = skill.key, skill.name
+        context.current_build_instance = skill.build_instance
+        context.current_element_composition = skill.element_composition
+
+        def conditions_allow(conditions, destination):
+            return not conditions or not self._listener_conditions_deterministic(conditions) or self._conditions_allow(
+                context, actor, destination, conditions, 0, {}, ())
+
+        def visit(node, destination):
+            if not isinstance(node, Mapping):
+                return False
+            executor = self.catalog.parse_node(node).executor
+            if executor == "条件执行":
+                conditions = node.get("条件") or ()
+                if not self._listener_conditions_deterministic(conditions):
+                    return any(visit(child, destination) for key in ("成立效果", "不成立效果") for child in node.get(key) or ())
+                key = "成立效果" if conditions_allow(conditions, destination) else "不成立效果"
+                return any(visit(child, destination) for child in node.get(key) or ())
+            if executor == "随机执行":
+                return int(node.get("抽取数量", 1)) > 0 and any(visit(child, destination) for child in node.get("选项") or ())
+            if executor in {"顺序执行", "重复执行", "事务执行", "尝试执行", "遍历目标"}:
+                if executor == "重复执行" and self._resolve_value(context, node.get("次数", 1), actor, destination) <= 0:
+                    return False
+                if executor == "遍历目标":
+                    return any(visit(child, chosen) for chosen in self._select_targets(context, actor, destination, node.get("目标"))
+                        for child in node.get("效果") or ())
+                keys = ("尝试效果", "失败效果") if executor == "尝试执行" else ("效果",)
+                return any(visit(child, destination) for key in keys for child in node.get(key) or ())
+            branches = node.get("目标分支")
+            if branches is not None:
+                entries = branches.get("分支", ()) if isinstance(branches, Mapping) else branches
+                return any(conditions_allow(branch.get("条件") or (), destination)
+                    and self._select_targets(context, actor, destination, branch.get("目标")) for branch in entries)
+            fields = self.catalog.abilities[node["能力"]].get("字段") or {}
+            if "目标" in fields or "目标" in node:
+                return bool(self._select_targets(context, actor, destination, node.get("目标")))
+            return True
+
+        try:
+            return any(visit(node, target) for node in skill.effects)
+        finally:
+            context.rng.setstate(rng_state)
+            (actor.current_skill, context.current_ability,
+                context.current_build_instance, context.current_element_composition) = previous
 
     def _skill_cast_allowed(
         self,
@@ -2845,6 +2825,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         *,
         triggered: bool,
         kind: str,
+        frame_override: EventFrame | None = None,
     ) -> EventFrame:
         """播报一次施放事件，返回事件帧。「施放前」与「施放后」同构，只有 kind 不同，
         所以载荷只写一份——两处各写一份时，改了一个必忘另一个。
@@ -2853,6 +2834,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         return self._dispatch_event(
             context,
             kind=kind,
+            frame_override=frame_override,
             source=actor,
             target=target,
             values={
@@ -2973,9 +2955,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     )
 
     def _basic_attack(
-        self, context: BattleContext, source: Fighter, target: Fighter
+        self, context: BattleContext, source: Fighter, target: Fighter, *,
+        pre_frame: EventFrame | None = None, target_anchor: tuple[str, int] | None = None,
     ) -> bool:
-        if self._action_restricted(context, source, "普通攻击"):
+        if not source.alive or not target.alive or self._action_restricted(context, source, "普通攻击"):
             return False
         context.begin_result_batch(
             f"普攻:{context.action_number}:{source.id}:{target.id}"
@@ -2984,14 +2967,20 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             frame = self._dispatch_event(
                 context,
                 kind="普通攻击前",
+                frame_override=pre_frame,
                 source=source,
                 target=target,
                 values={"行动类型": "普通攻击"},
                 tags=("普通攻击",),
             )
-            if frame.cancelled:
+            if frame.cancelled or (pre_frame is not None and context.action_intent
+                and context.action_intent.cancelled):
                 return False
             target = frame.target
+            if not source.alive or not target.alive or self._action_restricted(context, source, "普通攻击"):
+                return False
+            if target_anchor and target.id == target_anchor[0] and target.side != target_anchor[1]:
+                return False
             power = max(0.0, self._percent(source, "普通攻击威力"))
             applied = self._deal_attack(
                 context, source, target, power, "普通攻击", tags=("普通攻击",)

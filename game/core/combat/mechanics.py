@@ -1711,6 +1711,7 @@ class AbilityRuntime(ChainRuntime):
         record: bool = True,
         capture: bool = True,
         record_index: int | None = None,
+        frame_override: EventFrame | None = None,
     ) -> EventFrame:
         if context.chain_active:
             return self._dispatch_event_body(
@@ -1724,6 +1725,7 @@ class AbilityRuntime(ChainRuntime):
                 record=record,
                 capture=capture,
                 record_index=record_index,
+                frame_override=frame_override,
             )
         with self.root_chain(context):
             return self._dispatch_event_body(
@@ -1737,6 +1739,7 @@ class AbilityRuntime(ChainRuntime):
                 record=record,
                 capture=capture,
                 record_index=record_index,
+                frame_override=frame_override,
             )
 
     def _dispatch_event_body(
@@ -1752,6 +1755,7 @@ class AbilityRuntime(ChainRuntime):
         record: bool = True,
         capture: bool = True,
         record_index: int | None = None,
+        frame_override: EventFrame | None = None,
     ) -> EventFrame:
         # 已落地的事实排在其响应产生的子事件之前；前置窗口仍在响应后记录。
         if record_index is None and kind.endswith("后"):
@@ -1781,7 +1785,9 @@ class AbilityRuntime(ChainRuntime):
             facts["响应顺序"] = context.current_response_order
         if over_depth:
             facts["链深度跳过"] = True
-        frame = EventFrame(kind, source, target, facts, set(tags))
+        frame = frame_override or EventFrame(kind, source, target, facts, set(tags))
+        if frame_override is not None:
+            frame.facts = {**facts, **frame.facts}
         context.record_event_kind(kind)
         if context.listener_index_dirty:
             self._compiled_listeners(context)
@@ -5301,6 +5307,8 @@ class AbilityRuntime(ChainRuntime):
             )
             cached = (value, selector, simple)
             context.target_selector_cache[id(value)] = cached
+        if self._target_anchor_invalid(context, target, str(cached[1].get("范围") or "当前目标")):
+            return []
         if cached[2] is not None:
             chosen = source if cached[2] == "自身" else target
             return self._single_target(context, source, chosen)
@@ -5343,6 +5351,12 @@ class AbilityRuntime(ChainRuntime):
             return []
         return [chosen]
 
+    @staticmethod
+    def _target_anchor_invalid(context: BattleContext | None, target: Fighter | None, scope: str) -> bool:
+        anchor = context.current_target_anchor if context is not None else None
+        return bool(scope == "当前目标" and anchor and target is not None
+            and target.id == anchor[0] and target.side != anchor[1])
+
     def _target_select(
         self,
         context: BattleContext | None,
@@ -5351,6 +5365,8 @@ class AbilityRuntime(ChainRuntime):
         selector: Mapping[str, Any],
         *_,
     ) -> list[Fighter]:
+        if self._target_anchor_invalid(context, target, str(selector.get("范围") or "当前目标")):
+            return []
         if selector.keys() <= _TARGET_SELECTOR_BARE_KEYS:
             scope = str(selector.get("范围") or "当前目标")
             if scope in {"自身", "当前目标"}:

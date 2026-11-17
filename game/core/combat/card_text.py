@@ -552,8 +552,6 @@ class CardText:
             detail.append("极：直接结算，不进入主动链")
         if skill.get("共享冷却"):
             detail.append("与其他技能共享冷却")
-        if skill.get("失败时回滚"):
-            detail.append("任一环节不成立则整段回滚")
             # 技能标签（单体/群体/连击…）不再写进卡面：卡片归哪一类由目录说清楚了
             # （`功法-丹诀.json` 就是分类），标签只在引擎内部当条件用（`标签条件`）。
         return detail

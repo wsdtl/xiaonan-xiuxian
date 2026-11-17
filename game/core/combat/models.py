@@ -672,7 +672,6 @@ class Skill(SnapshotState):
     uses: int = 0
     use_limit: int = 0
     cooldown_group: str = ""
-    rollback_on_failure: bool = False
     source_skill: str = ""
     temporary_changes: dict[str, Any] = dataclasses.field(default_factory=dict)
     element_composition: Mapping[str, float] = dataclasses.field(
@@ -1184,7 +1183,7 @@ class BattleContext(RuntimeExtensions):
     _atom_batch_events: list[str] = dataclasses.field(default_factory=list)
     #: 已闭合、等待链运行时消费的合并结果事件。
     pending_results: list[dict[str, Any]] = dataclasses.field(default_factory=list)
-    #: 当前正在结算的链；控制生效时取消该链里尚未结算的链节。
+    #: 当前正在结算的链；各链节按最新状态重判，控制不取消整链。
     current_chain: Any = None
     #: 极版直接结算期间关闭结果窗口。
     suppress_result_windows: bool = False
@@ -1195,6 +1194,8 @@ class BattleContext(RuntimeExtensions):
         default_factory=dict
     )
     #: 当前正在结算的响应条目；写入事件事实，供战报回放同ID随机顺序。
+    #: 当前技能初始目标的身份/阵营；显式结算时选敌我不依赖此锚点。
+    current_target_anchor: tuple[str, int] | None = None
     current_response_id: int = 0
     current_response_entry: str = ""
     #: 本次响应窗口排序后的条目ID顺序；同ID随机后的实际顺序。

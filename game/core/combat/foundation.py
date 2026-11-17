@@ -647,7 +647,7 @@ def _validate_action_rules(
     ):
         raise ValueError("行动规则.主动技能轮转.排序必须完整且不可重复")
     cursor = _require_mapping(rotation["游标"], "行动规则.主动技能轮转.游标")
-    if cursor != {"查找方式": "循环正序", "成功后偏移": 1, "无可用行动": "普通攻击"}:
+    if cursor != {"查找方式": "循环正序", "发动后偏移": 1, "无可用行动": "普通攻击"}:
         raise ValueError("行动规则.主动技能轮转包含核心无法执行的方式")
     passive_order = _require_mapping(value["被动技能结算"], "行动规则.被动技能结算")
     if set(passive_order) != {"排序"}:
