@@ -178,6 +178,10 @@ class ResponseChain:
         if len(self._links) >= self._max_links:
             self._sealed = True
             return False
+        if self._links and self._links[-1].cancelled:
+            # 已取消的链尾不能承接新响应；保留既有链节供正常结算。
+            self._sealed = True
+            return False
         if self._links and not self._links[-1].entry.can_be_responded:
             # 链尾声明不可被响应：后续链节不能接上来，链尾封死。
             self._sealed = True

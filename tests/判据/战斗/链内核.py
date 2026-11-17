@@ -156,3 +156,27 @@ def test_unavailable_entry_is_skipped_before_resolve() -> None:
     assert chain.activate(live)
     chain.resolve()
     assert order == ["仍存活"]
+
+
+def test_cancelled_tail_seals_admission_but_preserves_prior_links() -> None:
+    order: list[str] = []
+    chain = ResponseChain(random.Random(7))
+    assert chain.activate(_entry("先前", order))
+    assert chain.activate(_entry("取消的链尾", order))
+    chain.tail.cancelled = True
+    assert not chain.activate(_entry("不能接入", order))
+    assert chain.sealed and len(chain.links) == 2
+    assert chain.tail.parent == 1
+    chain.resolve()
+    assert order == ["先前"]
+
+
+def test_cancelled_non_tail_does_not_block_live_tail_admission() -> None:
+    order: list[str] = []
+    chain = ResponseChain(random.Random(7))
+    assert chain.activate(_entry("先前", order))
+    assert chain.activate(_entry("有效链尾", order))
+    chain.links[0].cancelled = True
+    assert chain.activate(_entry("仍可接入", order))
+    chain.resolve()
+    assert order == ["仍可接入", "有效链尾"]
