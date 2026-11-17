@@ -1360,6 +1360,10 @@ class AbilityRuntime(ChainRuntime):
                     executor = str(definition.get("执行器") or "")
                     if executor in {"概率条件", "随机数值"}:
                         return False
+                    if executor in {"选择目标", "选择技能"}:
+                        order = value.get("排序")
+                        if order == "随机" or isinstance(order, (list, tuple)) and "随机" in order:
+                            return False
                 return all(visit(item) for item in value.values())
             if isinstance(value, (list, tuple)):
                 return all(visit(item) for item in value)
@@ -2171,6 +2175,50 @@ class AbilityRuntime(ChainRuntime):
             context, source, target, plan, event_amount, event_values, tags
         )
 
+    def _sample_response_conditions(
+        self, context: BattleContext, source: Fighter, target: Fighter,
+        conditions: Sequence[Mapping[str, Any]], amount: float,
+        values: Mapping[str, Any], tags: Iterable[str],
+    ) -> tuple[bool, tuple[Mapping[str, Any], ...]]:
+        """随机叶子仅在候选收集时取样；组合结构与确定性叶子留待各阶段重查。"""
+        if not conditions:
+            return True, ()
+        if self._listener_conditions_deterministic(conditions):
+            return (not conditions or self._conditions_allow(
+                context, source, target, conditions, amount, values, tags
+            )), tuple(conditions)
+
+        def sample(raw: Mapping[str, Any]) -> tuple[bool, Mapping[str, Any]]:
+            if self.catalog.parse_node(raw).executor == "组合条件":
+                # 组合条件与原解释器一样，按声明顺序求完全部子条件。
+                children = [sample(child) for child in raw.get("条件") or ()]
+                frozen = dict(raw)
+                frozen["条件"] = tuple(child for _, child in children)
+                relation = str(raw.get("关系") or "全部成立")
+                outcomes = [allowed for allowed, _ in children]
+                if relation == "全部成立":
+                    return all(outcomes), frozen
+                if relation == "任一成立":
+                    return any(outcomes), frozen
+                if relation == "全部不成立":
+                    return not any(outcomes), frozen
+                raise ValueError(f"未知组合条件关系：{relation}")
+            allowed = self._conditions_allow(
+                context, source, target, (raw,), amount, values, tags
+            )
+            if self._listener_conditions_deterministic((raw,)):
+                return allowed, raw
+            # 只保存在本候选的条件副本中，不写回正式节点或全场执行器缓存。
+            return allowed, {"能力": "数值条件", "左值": int(allowed), "右值": 1, "比较": "等于"}
+
+        frozen = []
+        for raw in conditions:
+            allowed, condition = sample(raw)
+            frozen.append(condition)
+            if not allowed:
+                return False, tuple(frozen)
+        return True, tuple(frozen)
+
     def _compile_condition_sequence(
         self, conditions: Sequence[Mapping[str, Any]]
     ) -> tuple:
@@ -2488,15 +2536,17 @@ class AbilityRuntime(ChainRuntime):
         source: Fighter,
         target: Fighter,
         condition: Mapping[str, Any],
-        *_,
+        event_amount: float,
+        event_values: Mapping[str, Any],
+        _tags: Iterable[str],
     ) -> bool:
         chance = (
             self._resolve_value(
-                context, condition.get("概率", 0), source, target, 0, {}
+                context, condition.get("概率", 0), source, target, event_amount, event_values
             )
             / 100.0
         )
-        return self._judgement(context, "概率", chance)
+        return self._judgement(context, "概率", chance, who=source)
 
     def _condition_numeric(
         self,

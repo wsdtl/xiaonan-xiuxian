@@ -1366,7 +1366,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         conditions: object,
         *, use_chain_state: bool = True,
     ) -> bool:
-        """结算前重检；准入/接尾只传确定性条件，不重复掷概率。"""
+        """各阶段重检确定性条件；随机叶子沿用本候选的采样结果。"""
 
         state = (context.current_chain_state if use_chain_state else {}) or frame.facts
         target = self._state_target(context, state, frame.target)
@@ -1427,16 +1427,11 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 continue
             if not self._listener_interval_available(context, node, activation):
                 continue
-            conditions = raw[8]
-            if conditions and not self._conditions_allow(
-                context,
-                owner,
-                frame.target,
-                conditions,
-                frame.amount,
-                frame.facts,
-                tuple(frame.tags),
-            ):
+            allowed, conditions = self._sample_response_conditions(
+                context, owner, frame.target, raw[8], frame.amount,
+                frame.facts, tuple(frame.tags),
+            )
+            if not allowed:
                 self._note_trigger_miss(context, node, activation, "条件不满足")
                 continue
             chain_limit = int(raw[15] if len(raw) > 15 else 1)
@@ -1519,7 +1514,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     context.current_response_id = previous_response_id
                     context.current_response_entry = previous_response_entry
 
-            stable_conditions = tuple(c for c in conditions if self._listener_conditions_deterministic((c,)))
+            stable_conditions = conditions
             eligible = partial(self._event_entry_available, context, owner, frame, node,
                                stable_conditions, use_chain_state=False)
             entry = ResponseEntry(
@@ -1594,16 +1589,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         continue
                     if not self._listener_interval_available(context, node, activation):
                         continue
-                    conditions = raw[8]
-                    if conditions and not self._conditions_allow(
-                        context,
-                        owner,
-                        target,
-                        conditions,
-                        amount,
-                        facts,
-                        tags,
-                    ):
+                    allowed, conditions = self._sample_response_conditions(
+                        context, owner, target, raw[8], amount, facts, tags
+                    )
+                    if not allowed:
                         continue
                     chain_limit = int(raw[15] if len(raw) > 15 else 1)
                     if (
@@ -1691,7 +1680,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                             context.current_response_id = previous_response_id
                             context.current_response_entry = previous_response_entry
 
-                    stable_conditions = tuple(c for c in conditions if self._listener_conditions_deterministic((c,)))
+                    stable_conditions = conditions
                     eligible = partial(self._result_entry_available, context, owner, source,
                         target, node, stable_conditions, facts, amount, tags, use_chain_state=False)
                     entry = ResponseEntry(
