@@ -1,10 +1,10 @@
-"""判据 战斗-120｜阿咸真意
+"""判据 战斗-120｜李洛克真意
 
 域：战斗
-规则来源：阿咸六条真意是条件/状态/反击法则，不是六张同模板伤害
-判什么：真实战斗里能触发先手、眼准、顺、愿者上钩。
+规则来源：李洛克六条真意是条件/状态/反击法则，不是六张同模板伤害
+判什么：真实战斗里能触发先手、眼准、顺、正面迎击。
 不判什么：不判具体数值与触发概率。
-覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/真意/600001-咸鱼之道。
+覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/真意/600001-体术之道。
 反例：六张真意都只在行动开始打一次神识伤害。
 """
 
@@ -12,7 +12,7 @@ import asyncio
 
 from game.core.combat import CombatBuildRef, CombatantSpec, CombatRequest
 
-COVERS = ("data/战斗/内容/构筑/600001", "data/战斗/内容/真意/600001-咸鱼之道/")
+COVERS = ("data/战斗/内容/构筑/600001", "data/战斗/内容/真意/600001-体术之道/")
 ALWAYS = False
 
 
@@ -30,7 +30,7 @@ def _techniques(data_service):
 def test_axian_intents_trigger(services, data_service) -> None:
     attacker = CombatantSpec(
         id="axian-intents",
-        name="阿咸真意",
+        name="李洛克真意",
         attributes={
             "力量": 100,
             "血气上限": 10000,
@@ -93,7 +93,7 @@ def test_axian_intents_trigger(services, data_service) -> None:
 def test_axian_survives_first_fatal_damage(services, data_service) -> None:
     attacker = CombatantSpec(
         id="axian-fatal",
-        name="阿咸保命",
+        name="李洛克保命",
         attributes={
             "力量": 100,
             "血气上限": 10000,

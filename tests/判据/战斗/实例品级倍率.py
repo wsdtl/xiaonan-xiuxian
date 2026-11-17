@@ -85,5 +85,5 @@ def test_triggered_skill_uses_own_grade_once(services, monkeypatch):
     target = replace(_target(), attributes={**_target().attributes, "闪避率": 100})
     result = asyncio.run(combat.execute(CombatRequest((source,), (target,), seed=9, action_limit=12)))
     assert casts and all(own * incoming == 2 for own, incoming in casts)
-    events = [e for e in result.events if e.kind == "技能施放后" and e.values.get("技能") == "拍浪二连"]
+    events = [e for e in result.events if e.kind == "技能施放后" and e.values.get("技能") == "连环踢"]
     assert events and all(e.values["精神消耗"] == 1 for e in events)

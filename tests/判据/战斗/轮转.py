@@ -1,18 +1,18 @@
-"""判据 战斗-118｜阿咸轮转
+"""判据 战斗-118｜李洛克轮转
 
 域：战斗
 规则来源：两轮询功法按冷却与游标交替，四应对功法只由敌方行动触发
-判什么：主动行动只轮询左勾拳/右勾拳并交替；应对不抢主动游标。
+判什么：主动行动只轮询直拳/摆拳并交替；应对不抢主动游标。
 不判什么：不判应对触发频率、具体伤害与胜率。
-覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/功法/600001-咸鱼之道。
-反例：应对功法也进主动游标，或左右勾拳不能交替。
+覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/功法/600001-体术之道。
+反例：应对功法也进主动游标，或左摆拳不能交替。
 """
 
 import asyncio
 
 from game.core.combat import CombatBuildRef, CombatantSpec, CombatRequest
 
-COVERS = ("data/战斗/内容/构筑/600001", "data/战斗/内容/功法/600001-咸鱼之道/")
+COVERS = ("data/战斗/内容/构筑/600001", "data/战斗/内容/功法/600001-体术之道/")
 ALWAYS = False
 
 
@@ -56,7 +56,7 @@ def _target(target_id: str) -> CombatantSpec:
 def test_axian_only_two_polling_skills(services, data_service) -> None:
     attacker = CombatantSpec(
         id="axian-rotation",
-        name="阿咸轮转",
+        name="李洛克轮转",
         attributes={
             "力量": 100,
             "气血上限": 10000,
@@ -87,7 +87,7 @@ def test_axian_only_two_polling_skills(services, data_service) -> None:
             )
         )
     )
-    polling_names = {"左勾拳", "右勾拳"}
+    polling_names = {"直拳", "摆拳"}
     skill_events = [
         event
         for event in result.events
@@ -95,15 +95,15 @@ def test_axian_only_two_polling_skills(services, data_service) -> None:
         and str(event.values.get("技能") or event.text) in polling_names
     ]
     names = [str(event.values.get("技能") or event.text) for event in skill_events]
-    assert set(names) == {"左勾拳", "右勾拳"}, names
+    assert set(names) == {"直拳", "摆拳"}, names
     assert names[:9] == [
-        "左勾拳",
-        "右勾拳",
-        "左勾拳",
-        "右勾拳",
-        "左勾拳",
-        "右勾拳",
-        "左勾拳",
-        "右勾拳",
-        "左勾拳",
+        "直拳",
+        "摆拳",
+        "直拳",
+        "摆拳",
+        "直拳",
+        "摆拳",
+        "直拳",
+        "摆拳",
+        "直拳",
     ], names

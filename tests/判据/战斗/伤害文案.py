@@ -4,13 +4,13 @@
 规则来源：攻击系数/神识系数必须渲染成玩家能读的倍率，不能写成0伤害
 判什么：直拳显示0.55倍攻击；勾拳显示0.8倍攻击并写明无视防御。
 不判什么：不判实际伤害与战斗结果。
-覆盖：game/core/combat/card_text.py、data/战斗/内容/功法/600001-咸鱼之道/。
+覆盖：game/core/combat/card_text.py、data/战斗/内容/功法/600001-体术之道/。
 反例：卡面写成「造成0的伤害」。
 """
 
 from game.core.combat.card_text import CardText
 
-COVERS = ("game/core/combat/card_text.py", "data/战斗/内容/功法/600001-咸鱼之道/")
+COVERS = ("game/core/combat/card_text.py", "data/战斗/内容/功法/600001-体术之道/")
 ALWAYS = False
 
 

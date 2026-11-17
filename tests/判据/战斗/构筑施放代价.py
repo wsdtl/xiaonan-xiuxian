@@ -70,7 +70,7 @@ def test_multiple_active_skills_advance_cursor(services):
         CombatRequest((source,), (_target(),), seed=9, action_limit=6)))
     casts = [e.values["技能"] for e in result.events
              if e.kind == "技能施放后" and e.source_id == source.id]
-    assert casts[:4] == ["左勾拳", "右勾拳", "左勾拳", "右勾拳"], casts
+    assert casts[:4] == ["直拳", "摆拳", "直拳", "摆拳"], casts
 
 
 def test_reactive_skill_uses_cost_cooldown_and_never_polls(services):
@@ -85,7 +85,7 @@ def test_reactive_skill_uses_cost_cooldown_and_never_polls(services):
     target = replace(_target(), attributes={**_target().attributes, "闪避率": 100})
     result = asyncio.run(combat.execute(CombatRequest((source,), (target,), seed=9, action_limit=12)))
     casts = [e for e in result.events if e.kind == "技能施放后"
-             and e.values.get("技能") == "拍浪二连"]
+             and e.values.get("技能") == "连环踢"]
     assert casts
     # 战报记录白名单不含行动类型；应对身份由上面的真实轮询检查保证。
     assert all(e.values.get("精神消耗") == 1 for e in casts)

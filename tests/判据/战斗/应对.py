@@ -4,7 +4,7 @@
 规则来源：应对功法不进主动游标，只由敌方行动触发，触发时正常付精神/落冷却
 判什么：敌方放技能、结束行动、造成伤害时，400104/400105/400106 以触发技能施放；400103 在敌方闪避后补拳。
 不判什么：不判触发概率、伤害与胜率。
-覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/功法/600001-咸鱼之道。
+覆盖：data/战斗/内容/构筑/600001、data/战斗/内容/功法/600001-体术之道。
 反例：应对功法也出现在主动游标里，或触发时无视精神/冷却。
 """
 
@@ -12,7 +12,7 @@ import asyncio
 
 from game.core.combat import CombatBuildRef, CombatantSpec, CombatRequest
 
-COVERS = ("data/战斗/内容/构筑/600001", "data/战斗/内容/功法/600001-咸鱼之道/")
+COVERS = ("data/战斗/内容/构筑/600001", "data/战斗/内容/功法/600001-体术之道/")
 ALWAYS = False
 
 
@@ -60,7 +60,7 @@ def _combatant(
 def test_axian_reactive_skills_trigger(services, data_service) -> None:
     attacker = _combatant(
         "axian-reactive",
-        "应对阿咸",
+        "应对李洛克",
         _build(data_service),
         health=100000,
         speed=100,
@@ -79,8 +79,8 @@ def test_axian_reactive_skills_trigger(services, data_service) -> None:
             CombatRequest((attacker,), (target,), seed=17, action_limit=12)
         )
     )
-    polling_names = {"左勾拳", "右勾拳"}
-    triggered_names = {"翻浪勾拳", "甩竿扫腿", "咸鱼翻身"}
+    polling_names = {"直拳", "摆拳"}
+    triggered_names = {"上勾拳", "扫堂腿", "木叶旋风"}
     triggered = [
         str(event.values.get("技能"))
         for event in result.events
@@ -92,14 +92,14 @@ def test_axian_reactive_skills_trigger(services, data_service) -> None:
         for event in result.events
         if event.kind == "技能施放后" and str(event.values.get("技能")) in polling_names
     ]
-    assert {"翻浪勾拳", "甩竿扫腿", "咸鱼翻身"} <= set(triggered), triggered
-    assert set(polling) == {"左勾拳", "右勾拳"}, polling
+    assert {"上勾拳", "扫堂腿", "木叶旋风"} <= set(triggered), triggered
+    assert set(polling) == {"直拳", "摆拳"}, polling
     assert result.left.spirit < 1000000, result.left.spirit
     assert result.left.cooldowns, result.left.cooldowns
     assert any(event.kind == "应对发动后" for event in result.events)
     assert any(
         event.kind == "技能施放后"
-        and str(event.values.get("技能")) == "翻浪勾拳"
+        and str(event.values.get("技能")) == "上勾拳"
         and str(event.values.get("链窗口")) == "应对"
         for event in result.events
     )

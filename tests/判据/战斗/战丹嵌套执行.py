@@ -4,7 +4,7 @@
 规则来源：战丹满足条件立即嵌在当前事件体内执行，然后回到普通事件应式
 判什么：受到伤害后，战丹标记先嵌套结算，事件应式 410104 后结算；两者窗口不同。
 不判什么：不判战丹具体效果与伤害数值。
-覆盖：game/core/combat/engine.py、game/core/combat/mechanics.py、data/战斗/内容/真意/600001-咸鱼之道/410104。
+覆盖：game/core/combat/engine.py、game/core/combat/mechanics.py、data/战斗/内容/真意/600001-体术之道/410104。
 反例：把战丹当成普通响应条目插到事件链里，或事件应式先跑。
 """
 import asyncio
@@ -19,7 +19,7 @@ from game.core.combat import (
 COVERS = (
     "game/core/combat/engine.py",
     "game/core/combat/mechanics.py",
-    "data/战斗/内容/真意/600001-咸鱼之道/410104",
+    "data/战斗/内容/真意/600001-体术之道/410104",
 )
 ALWAYS = False
 
