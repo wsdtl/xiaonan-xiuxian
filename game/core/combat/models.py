@@ -1522,6 +1522,9 @@ class BattleContext(RuntimeExtensions):
     ) -> EventFrame | None:
         record_index = len(self.events) if kind.endswith("后") else None
         event_values = dict(values or {})
+        if self.current_root_chain_id:
+            event_values.setdefault("根链", self.current_root_chain_id)
+            event_values.setdefault("链根", self.current_root_chain_id)
         event_values.setdefault("当前数值", float(amount))
         frame = None
         if dispatch and self.engine is not None:

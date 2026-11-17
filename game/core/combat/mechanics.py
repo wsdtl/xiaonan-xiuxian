@@ -896,6 +896,19 @@ class AbilityRuntime(ChainRuntime):
             "action_intent": copy.deepcopy(context.action_intent),
             "last_result": copy.deepcopy(context.last_result),
             "triggered_skill_depth": context.triggered_skill_depth,
+            "response_runtime": {
+                "root_id": context.current_root_chain_id,
+                "roots": {key: (root, dict(root.trigger_counts), dict(root.source_counts), len(root.windows))
+                          for key, root in context.root_chains.items()},
+                "counts": dict(context.response_chain_counts),
+                "source_counts": dict(context.response_chain_source_counts),
+                "budget": (context.response_turn, context.response_count),
+                "pending": list(context.pending_results),
+                "extreme": list(context.pending_extreme_responses),
+                "misses": list(context.trigger_misses),
+                "batch": (context._atom_batch_depth, context._atom_batch_key,
+                          list(context._atom_batch_results), list(context._atom_batch_events)),
+            },
             "frames": [
                 {
                     "frame": frame,
@@ -1067,6 +1080,7 @@ class AbilityRuntime(ChainRuntime):
         context.action_intent = copy.deepcopy(snapshot["action_intent"])
         context.last_result = copy.deepcopy(snapshot["last_result"])
         context.triggered_skill_depth = snapshot["triggered_skill_depth"]
+        AbilityRuntime._restore_response_runtime(context, snapshot["response_runtime"])
         for saved in snapshot["frames"]:
             frame = saved["frame"]
             for key in (
@@ -1080,6 +1094,35 @@ class AbilityRuntime(ChainRuntime):
                 setattr(frame, key, saved[key])
             frame.facts = dict(saved["facts"])
             frame.tags = set(saved["tags"])
+
+    @staticmethod
+    def _restore_response_runtime(context: BattleContext, saved: Mapping[str, Any]) -> None:
+        # 根对象与次数字典原地恢复，让仍在栈上的父根上下文继续引用同一份账。
+        context.root_chains = {key: values[0] for key, values in saved["roots"].items()}
+        for root, counts, sources, window_count in saved["roots"].values():
+            root.trigger_counts.clear()
+            root.trigger_counts.update(counts)
+            root.source_counts.clear()
+            root.source_counts.update(sources)
+            del root.windows[window_count:]
+        context.current_root_chain_id = saved["root_id"]
+        root = context.root_chains.get(context.current_root_chain_id)
+        if root is not None:
+            context.response_chain_counts = root.trigger_counts
+            context.response_chain_source_counts = root.source_counts
+        else:
+            context.response_chain_counts.clear()
+            context.response_chain_counts.update(saved["counts"])
+            context.response_chain_source_counts.clear()
+            context.response_chain_source_counts.update(saved["source_counts"])
+        context.response_turn, context.response_count = saved["budget"]
+        context.pending_results[:] = saved["pending"]
+        context.pending_extreme_responses[:] = saved["extreme"]
+        context.trigger_misses[:] = saved["misses"]
+        depth, key, results, events = saved["batch"]
+        context._atom_batch_depth, context._atom_batch_key = depth, key
+        context._atom_batch_results, context._atom_batch_events = list(results), list(events)
+        context.listener_budget_version += 1
 
     @staticmethod
     def _restore_action_checkpoint(
@@ -1115,6 +1158,7 @@ class AbilityRuntime(ChainRuntime):
         context.judgement_overrides = copy.deepcopy(snapshot["judgement_overrides"])
         context.dead_reported = set(snapshot["dead_reported"])
         context.triggered_skill_depth = snapshot["triggered_skill_depth"]
+        AbilityRuntime._restore_response_runtime(context, snapshot["response_runtime"])
         for saved in snapshot["frames"]:
             frame = saved["frame"]
             for key in (
@@ -1782,7 +1826,7 @@ class AbilityRuntime(ChainRuntime):
         facts.setdefault("行动者", source.id)
         facts.setdefault("原始数值", float(amount))
         facts.setdefault("当前数值", float(amount))
-        facts["根链"] = context.chain_serial
+        facts["根链"] = context.current_root_chain_id or context.chain_serial
         if context.current_root_chain_id:
             facts["链根"] = context.current_root_chain_id
         if context.current_chain_window:
@@ -4314,6 +4358,8 @@ class AbilityRuntime(ChainRuntime):
             self.catalog.action_rules.get("触发技能嵌套上限", self.MAX_TRIGGERED_SKILLS)
         )
         if context.triggered_skill_depth >= limit:
+            context.event("响应跳过", source, target, "触发技能嵌套达到上限，跳过本次效果",
+                values={"原因": "触发技能嵌套达到上限"}, dispatch=False)
             return False
         selected = self._select_skills(context, source, effect.get("技能"))
         if not selected:

@@ -847,17 +847,23 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         context.suppress_result_windows = True
         try:
             processed = 0
+            dropped = 0
             while context.pending_extreme_responses and processed < MAX_CHAIN_LINKS:
                 callbacks = tuple(context.pending_extreme_responses)
                 context.pending_extreme_responses.clear()
-                for owner_id, callback in callbacks:
+                for callback_index, (owner_id, callback) in enumerate(callbacks):
                     owner = context.fighter_by_id(owner_id)
                     if owner is None or not owner.alive:
                         continue
                     callback()
                     processed += 1
                     if processed >= MAX_CHAIN_LINKS:
+                        dropped += len(callbacks) - callback_index - 1
                         break
+            dropped += len(context.pending_extreme_responses)
+            if dropped:
+                context.event("响应跳过", context.left, context.right, "极应对队列达到上限，跳过剩余响应",
+                    amount=dropped, values={"原因": "极应对队列达到上限", "实际数值": dropped}, dispatch=False)
         finally:
             context.pending_extreme_responses.clear()
             context.pending_results.clear()
@@ -878,6 +884,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             target,
             {
                 "应对": reaction.name,
+                "根链": context.current_root_chain_id,
+                "链根": context.current_root_chain_id,
                 "响应ID": reaction.response_id,
                 "来源": owner.id,
                 "目标": target.id,
@@ -948,6 +956,9 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                             amount=0,
                             values={
                                 "应对": entry.name,
+                                "根链": root_id,
+                                "链根": root_id,
+                                "链窗口": "应对",
                                 "响应ID": entry.response_id,
                                 "来源": response_owner.id,
                                 "目标": frame.target.id,
@@ -1290,6 +1301,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 amount=0,
                 values={
                     "响应条目": entry.entry_id,
+                    "根链": context.current_root_chain_id,
+                    "链根": context.current_root_chain_id,
                     "响应ID": entry.response_id,
                     "原因": context.skip_reason or "条件或目标不再满足",
                 },
@@ -1767,6 +1780,9 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         context.current_response_order = previous_order
                 processed += 1
             if context.pending_results:
+                dropped = len(context.pending_results)
+                context.event("响应跳过", context.left, context.right, "结果窗口达到上限，跳过剩余派生窗口",
+                    amount=dropped, values={"原因": "结果窗口达到上限", "实际数值": dropped}, dispatch=False)
                 context.pending_results.clear()
         finally:
             context.result_drain_depth = 0
@@ -2705,6 +2721,12 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         target_anchor: tuple[str, int] | None = None,
     ) -> bool:
         """发动与结算分离；合法发动之后取消或失效均不退款、不撤计数、不补普攻。"""
+        if not context.chain_active:
+            with self.root_chain(context):
+                return self._cast_skill(context, actor, target, skill, triggered=triggered,
+                    ignore_cost=ignore_cost, ignore_cooldown=ignore_cooldown, multiplier=multiplier,
+                    pre_paid=pre_paid, paid_spirit_cost=paid_spirit_cost,
+                    pre_frame=pre_frame, target_anchor=target_anchor)
         if skill is None:
             return False
         cost = self._skill_spirit_cost(actor, skill) if paid_spirit_cost is None else paid_spirit_cost
@@ -2949,6 +2971,9 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         读到正确的来源；无论成败都在 `finally` 里还原。
         """
 
+        if not context.chain_active:
+            with self.root_chain(context):
+                return self._run_skill_effects(context, actor, target, skill, multiplier)
         previous_skill = actor.current_skill
         actor.current_skill = skill.key
         previous_composition = context.current_element_composition
@@ -3007,6 +3032,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         self, context: BattleContext, source: Fighter, target: Fighter, *,
         pre_frame: EventFrame | None = None, target_anchor: tuple[str, int] | None = None,
     ) -> bool:
+        if not context.chain_active:
+            with self.root_chain(context):
+                return self._basic_attack(context, source, target,
+                    pre_frame=pre_frame, target_anchor=target_anchor)
         if not source.alive or not target.alive or self._action_restricted(context, source, "普通攻击"):
             return False
         context.begin_result_batch(
@@ -3533,6 +3562,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                    for status in fighter.statuses)
 
     def _use_medicine(self, context: BattleContext, fighter: Fighter) -> None:
+        if not context.chain_active:
+            with self.root_chain(context):
+                self._use_medicine(context, fighter)
+            return
         if not fighter.auto_medicine:
             return
         resources = ("血气", "精神", "神魂")
@@ -3561,7 +3594,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     selected = (ratio, resource, current, maximum)
                     candidates = found
                     break
-            if selected is None or not context.consume_response_budget():
+            if selected is None:
                 break
             _ratio, resource, before, maximum = selected
             # 同资源多颗：先高品级；品级相同按堆叠键稳定。
@@ -3591,11 +3624,14 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 response_id=90000,
                 name="服用丹药",
                 available=lambda: fighter.alive,
-                resolve=lambda: self._ability_recover_resource(
+                resolve=lambda: self._execute_mechanism(
                     context,
                     fighter,
                     fighter,
                     {
+                        "能力": "恢复资源",
+                        # 丹药没有五行构成，不继承上一个技能/监听的属性倍率。
+                        "属性构成": {},
                         "目标": {"能力": "选择目标", "范围": "自身"},
                         "资源": resource,
                         "数值": amount,
