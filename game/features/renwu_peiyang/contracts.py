@@ -98,6 +98,16 @@ class CharacterLawResult:
 
 
 @dataclass(frozen=True)
+class WeaponGiftResult:
+    target_user_id: str
+    target_name: str
+    weapon_uid: str
+    content_id: str
+    weapon_name: str
+    replayed: bool
+
+
+@dataclass(frozen=True)
 class PeiyangAction:
     """培养回执上的动作，字段名与 CommandAction 契约一致。"""
 
@@ -119,5 +129,6 @@ __all__ = [
     "CharacterEquipResult",
     "CharacterLawRequest",
     "CharacterLawResult",
+    "WeaponGiftResult",
     "CharacterUseTarget",
 ]

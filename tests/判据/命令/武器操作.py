@@ -70,3 +70,10 @@ def test_weapon_commands_change_state(services, monkeypatch) -> None:
     assert uid in {value.uid for value in target.weapons}
     assert len(calls) == 1
     assert "赠送武器" in {row[0] for row in registered_commands()}
+
+    # 相同平台请求重发：武器已转出，仍应回放成功而非查源武器库报不存在。
+    before = asyncio.run(services.core.database.list_for_user("cmd-weapon-b"))
+    asyncio.run(character_commands.gift_weapon("cmd-weapon-a", f"命令乙 {uid}", context, None))
+    from message.renderers.plain_text import render_plain_text
+    assert "已转赠" in render_plain_text(calls[-1][0].build().document)
+    assert asyncio.run(services.core.database.list_for_user("cmd-weapon-b")) == before

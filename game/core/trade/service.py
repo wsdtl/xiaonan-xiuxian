@@ -241,19 +241,15 @@ class TradeService:
                 currency = await self._character.plan_spirit_stone_change(
                     game_user_id, delta=-total_price
                 )
-                weapon_plans = [
-                    await self._character.plan_weapon_purchase(
-                        game_user_id, content_id=product.content_id
-                    )
-                    for _ in range(command.quantity)
-                ]
-                after = weapon_plans[-1][2]
+                _, weapon_mutation, after = await self._character.plan_weapon_batch(
+                    game_user_id, ((product.content_id, "凡器", 1),) * command.quantity
+                )
                 receipt = await self._database.commit(
                     TransactionCommand(
                         game_user_id,
                         request_id,
                         "购买商品",
-                        currency.operations + tuple(plan[1] for plan in weapon_plans),
+                        currency.operations + (weapon_mutation,),
                         {
                             "地点": store.location_name,
                             "请求标识": identifier,
@@ -600,6 +596,8 @@ class _DeliveryPlan:
 def _delivery_for(category: str) -> str:
     """商品类别决定存入位置，不再由货架重复声明。"""
 
+    if category == "武器":
+        return "武器库"
     if category == "器律":
         return "器藏"
     if category == "阵法":

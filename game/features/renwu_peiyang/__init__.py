@@ -11,6 +11,7 @@ from .contracts import (
     CharacterEquipResult,
     CharacterLawRequest,
     CharacterLawResult,
+    WeaponGiftResult,
 )
 from .service import CharacterCultivationFeature
 
@@ -26,4 +27,5 @@ __all__ = [
     "CharacterEquipResult",
     "CharacterLawRequest",
     "CharacterLawResult",
+    "WeaponGiftResult",
 ]

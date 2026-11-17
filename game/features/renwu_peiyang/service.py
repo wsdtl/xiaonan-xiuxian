@@ -46,6 +46,7 @@ from .contracts import (
     CharacterEquipResult,
     CharacterLawRequest,
     CharacterLawResult,
+    WeaponGiftResult,
     CharacterUseTarget,
 )
 
@@ -457,6 +458,65 @@ class CharacterCultivationFeature:
         value = self._data.entity("丹药", medicine_id)
         name = value.get("名称")
         return str(name).strip() if name else medicine_id
+
+    async def gift_weapon(
+        self, game_user_id: str, request_id: str, target_name: str, token: str
+    ) -> WeaponGiftResult:
+        """按原请求回放或原子转赠；命令层只负责输入与回执。"""
+        self._require_initialized()
+        user, request = str(game_user_id or "").strip(), str(request_id or "").strip()
+        target_name, token = str(target_name or "").strip(), str(token or "").strip()
+        if not all((user, request, target_name, token)):
+            raise CharacterCultivationFeatureError("赠送者、请求编号、目标及武器不能为空")
+        committed = await self._database.committed_transaction(user, request)
+        if committed is not None:
+            if committed.receipt.business_type != "赠送武器":
+                raise CharacterCultivationConflictError("请求编号已经用于其他操作")
+            payload = committed.payload
+            if "请求目标" in payload:
+                matches = payload["请求目标"] == target_name and payload.get("请求武器") == token
+            else:
+                # 兼容旧命令的回执：转出后不再从发送者武器库查找。
+                target_game_user_id = await self._character.find_by_name(target_name)
+                matches = target_game_user_id == payload.get("目标") and token in {
+                    str(payload.get("武器") or ""), str(payload.get("编号") or ""),
+                    self._entity_name("武器", str(payload.get("编号") or "")),
+                }
+            if not matches:
+                raise CharacterCultivationConflictError("赠送请求与已提交事务不一致")
+            return WeaponGiftResult(
+                str(payload["目标"]), str(payload.get("目标名称") or target_name),
+                str(payload["武器"]), str(payload["编号"]),
+                str(payload.get("名称") or self._entity_name("武器", str(payload["编号"]))), True,
+            )
+        target_game_user_id = await self._character.find_by_name(target_name)
+        if target_game_user_id is None:
+            raise CharacterCultivationFeatureError(f"找不到玩家：{target_name}")
+        try:
+            instances = await self._character.weapon_instances(user)
+            matches = [row for row in instances if token in {
+                str(row.get("唯一编号") or ""), str(row.get("编号") or ""), str(row.get("名称") or ""),
+            }]
+            if len(matches) != 1:
+                raise CharacterCultivationFeatureError(f"没有唯一匹配的武器：{token}")
+            chosen = matches[0]
+            uid = str(chosen["唯一编号"])
+            left, right = await self._character.plan_weapon_transfer(user, target_game_user_id, weapon_uid=uid)
+            receipt = await self._database.commit(TransactionCommand(
+                user, request, "赠送武器", (left, right), {
+                    "目标": target_game_user_id, "武器": uid, "编号": chosen["编号"],
+                    "名称": chosen["名称"], "目标名称": target_name,
+                    "请求目标": target_name, "请求武器": token,
+                },
+            ))
+        except CharacterStateError as exc:
+            raise CharacterCultivationFeatureError(str(exc)) from exc
+        except StateConflictError as exc:
+            raise CharacterCultivationConflictError("双方武器库已经变化，请重试") from exc
+        except IdempotencyConflictError as exc:
+            raise CharacterCultivationConflictError("请求编号已经用于其他操作") from exc
+        return WeaponGiftResult(target_game_user_id, target_name, uid, str(chosen["编号"]),
+                                str(chosen["名称"]), receipt.replayed)
 
     def _entity_name(self, section: str, entity_id: str) -> str:
         try:

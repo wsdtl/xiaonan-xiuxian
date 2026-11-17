@@ -6,12 +6,12 @@ from game.core.asset import (
     AssetService,
     AssetStateError,
     InventoryAdjustment,
-    InventoryChangeError,
 )
-from game.core.character import CharacterCultivationError, CharacterService
+from game.core.character import CharacterStateError, CharacterService
 from game.core.data import JsonDataError, JsonDataService, nonempty_text, positive_int
 from game.core.database import (
     DatabaseService,
+    IdempotencyConflictError,
     StateAddress,
     StateConflictError,
     StateMutation,
@@ -91,11 +91,25 @@ class GiftService:
         request_id = _require_text(command.request_id, "请求编号")
         if sender == target:
             raise GiftError("不能赠送给自己")
+        if isinstance(command.spirit_stones, bool) or not isinstance(command.spirit_stones, int):
+            raise GiftError("灵石数量必须是整数")
+        committed = await self._database.committed_transaction(sender, request_id)
+        if committed is not None and committed.receipt.business_type != "玩家赠送":
+            raise GiftError("请求编号已经用于其他操作")
         cached = await self._database.get(
             StateAddress(sender, RESULT_STATE, request_id)
         )
         if cached is not None:
+            self._check_replay(command, cached.value)
             return self._result(cached.value, replayed=True)
+        if committed is not None:
+            raise GiftError("已提交赠送结果缺失，无法回放")
+        try:
+            profiles = await self._character.public_profiles((sender, target))
+        except CharacterStateError as exc:
+            raise GiftError(str(exc)) from exc
+        if {profile.game_user_id for profile in profiles} != {sender, target}:
+            raise GiftError("赠送双方都必须已创建人物")
         if self._same_location_required:
             first = await self._location.current(sender)
             second = await self._location.current(target)
@@ -116,12 +130,15 @@ class GiftService:
                 receive = await self._character.plan_spirit_stone_change(
                     target, delta=quantity
                 )
-            except CharacterCultivationError as exc:
+            except CharacterStateError as exc:
                 raise GiftError(str(exc)) from exc
             kind, item_id, grade_id = "灵石", "", ""
             operations = (*plan.operations, *receive.operations)
         else:
-            item = self._item_catalog.inspect(command.item_id)
+            try:
+                item = self._item_catalog.inspect(command.item_id)
+            except ItemCatalogError as exc:
+                raise GiftError(str(exc)) from exc
             if not (
                 item.category in self._allowed
                 or "基础物品" in self._allowed
@@ -143,7 +160,7 @@ class GiftService:
                     target,
                     (InventoryAdjustment(item.item_id, grade.grade_id, quantity),),
                 )
-            except InventoryChangeError as exc:
+            except AssetStateError as exc:
                 raise GiftError(str(exc)) from exc
             kind, item_id, grade_id = item.category, item.item_id, grade.grade_id
             operations = (*outgoing.operations, *incoming.operations)
@@ -172,7 +189,34 @@ class GiftService:
             )
         except StateConflictError as exc:
             raise GiftError("资产已经变化，请重试") from exc
+        except IdempotencyConflictError as exc:
+            raise GiftError("请求编号已经用于其他操作") from exc
         return self._result(value, replayed=receipt.replayed)
+
+    def _check_replay(self, command: GiftSendCommand, value: Mapping[str, object]) -> None:
+        """只回放同一赠送意图；换接收者或内容不能冒用旧成功结果。"""
+        if command.spirit_stones > 0:
+            matches = (
+                value.get("类别") == "灵石"
+                and command.spirit_stones == value.get("数量")
+                and not (command.item_id or command.grade_id or command.quantity)
+            )
+        else:
+            try:
+                item = self._item_catalog.inspect(command.item_id)
+                grade = self._asset.grade(command.grade_id)
+            except (ItemCatalogError, AssetStateError) as exc:
+                raise GiftError("赠送请求与已提交结果不一致") from exc
+            matches = (
+                command.spirit_stones == 0
+                and not isinstance(command.quantity, bool)
+                and isinstance(command.quantity, int)
+                and command.quantity == value.get("数量")
+                and item.item_id == value.get("物品编号")
+                and grade.grade_id == value.get("品级")
+            )
+        if command.target_user_id.strip() != value.get("接收者") or not matches:
+            raise GiftError("赠送请求与已提交结果不一致")
 
     def _require_initialized(self) -> None:
         if not self._initialized:

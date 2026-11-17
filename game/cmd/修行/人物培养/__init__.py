@@ -165,50 +165,21 @@ async def gift_weapon(
     message_context: MessageContext,
     manager: Any,
 ) -> None:
-    services = current_game_services()
-    character = services.core.character
+    feature = current_game_services().features.renwu_peiyang
     parts = message.strip().split(None, 1)
     try:
         if len(parts) != 2:
-            raise CharacterStateError("写法：赠送武器 目标姓名 武器uid或编号")
-        target_name, token = parts
-        target_game_user_id = await character.find_by_name(target_name)
-        if target_game_user_id is None:
-            raise CharacterStateError(f"找不到玩家：{target_name }")
-        instances = await character.weapon_instances(game_user_id)
-        matches = [
-            row
-            for row in instances
-            if token
-            in {
-                str(row.get("唯一编号") or ""),
-                str(row.get("编号") or ""),
-                str(row.get("名称") or ""),
-            }
-        ]
-        if len(matches) != 1:
-            raise CharacterStateError(f"没有唯一匹配的武器：{token }")
-        chosen = matches[0]
-        uid = str(chosen.get("唯一编号") or "")
-        left, right = await character.plan_weapon_transfer(
-            game_user_id, target_game_user_id, weapon_uid=uid
-        )
-        await services.core.database.commit(
-            TransactionCommand(
-                game_user_id,
-                message_context.request_id,
-                "赠送武器",
-                (left, right),
-                {"目标": target_game_user_id, "武器": uid, "编号": chosen.get("编号")},
-            )
+            raise CharacterCultivationFeatureError("写法：赠送武器 目标姓名 武器uid或编号")
+        result = await feature.gift_weapon(
+            game_user_id, message_context.request_id, parts[0], parts[1]
         )
         builder = M.document().section("武器", icon="game.dagger")
         builder.line(
             M.status("已转赠", tone="positive"),
-            f"{chosen .get ('名称')}（{chosen .get ('编号')}） → {target_name }",
+            f"{result.weapon_name}（{result.content_id}） → {result.target_name}",
         )
         await send_game_reply(builder, title="赠送武器")
-    except (CharacterStateError, StateConflictError) as exc:
+    except (CharacterCultivationFeatureError, CharacterCultivationConflictError) as exc:
         builder = M.document().section("武器", icon="game.dagger")
         builder.line(M.status("无法转赠", tone="negative"), str(exc))
         await send_game_reply(builder, title="赠送武器")

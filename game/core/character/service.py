@@ -207,6 +207,10 @@ class CharacterService:
         )
         medicine_auto = require_mapping(medicine_rules.get("自动用药"), "服丹.自动用药")
         self._role_rule = role_rule
+        transfer = require_mapping(role_rule.get("武器转赠"), "人物.json.武器转赠")
+        self._minimum_retained_weapons = positive_int(
+            transfer.get("最少保留数量"), "人物.json.武器转赠.最少保留数量"
+        )
         self._coverable = frozenset(
             {"力量", "气血上限", "神魂上限", "精神上限", "防御", "速度"}
         )
@@ -2047,6 +2051,8 @@ class CharacterService:
             raise CharacterStateError(f"武器实例不存在：{uid }")
         if uid in target_instances:
             raise CharacterStateError(f"目标已有同一武器实例：{uid }")
+        if len(source_instances) - 1 < self._minimum_retained_weapons:
+            raise CharacterStateError(f"转赠后至少须保留{self._minimum_retained_weapons}把武器")
         target_instances[uid] = source_instances.pop(uid)
         source["实例"] = source_instances
         target["实例"] = target_instances
