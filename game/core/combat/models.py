@@ -1189,7 +1189,7 @@ class BattleContext(RuntimeExtensions):
     suppress_result_windows: bool = False
     #: 极应对排队到当前行动链结束后链外执行。
     pending_extreme_responses: list = dataclasses.field(default_factory=list)
-    #: 当前响应窗口内“每条根链最多触发”的计数；窗口开始清空。
+    #: 当前根链跨窗口共享的发动计数；随根上下文绑定与恢复。
     response_chain_counts: dict[tuple[str, ...], int] = dataclasses.field(
         default_factory=dict
     )
@@ -1218,7 +1218,7 @@ class BattleContext(RuntimeExtensions):
     response_chain_source_counts: dict[tuple[tuple[str, ...], str], int] = (
         dataclasses.field(default_factory=dict)
     )
-    #: 每回合响应预算；按行动号重置，兵势九阶可把上限抬到99。
+    #: 每次全场主行动的响应预算；按行动号重置。
     response_count: int = 0
     response_turn: int = -1
     response_limit: int = 99
@@ -1495,7 +1495,8 @@ class BattleContext(RuntimeExtensions):
         self._atom_batch_events = []
         if not results:
             return None
-        return {"事件": key, "事件类型": events, "结果": results}
+        return {"事件": key, "事件类型": events, "结果": results,
+                **({"链根": self.current_root_chain_id} if self.current_root_chain_id else {})}
 
     def opponent_of(self, fighter: Fighter) -> Fighter:
         candidates = self.enemies_of(fighter)

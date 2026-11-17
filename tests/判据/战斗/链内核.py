@@ -151,9 +151,9 @@ def test_unavailable_entry_is_skipped_before_resolve() -> None:
         available=lambda: state["alive"],
     )
     live = _entry("仍存活", order, response_id=2)
-    state["alive"] = False
     assert chain.activate(dead)
     assert chain.activate(live)
+    state["alive"] = False
     chain.resolve()
     assert order == ["仍存活"]
 
@@ -180,3 +180,28 @@ def test_cancelled_non_tail_does_not_block_live_tail_admission() -> None:
     assert chain.activate(_entry("仍可接入", order))
     chain.resolve()
     assert order == ["仍可接入", "有效链尾"]
+
+
+def test_unavailable_tail_rejects_without_spending_next_activation() -> None:
+    chain = ResponseChain(random.Random(1))
+    first = _entry("失效尾", [])
+    first.available = lambda: False
+    assert chain.activate(first)
+    spent = []
+    second = _entry("后继", [])
+    second.on_activate = lambda: spent.append(True) or True
+    assert not chain.activate(second)
+    assert chain.sealed and not spent and len(chain.links) == 1
+
+
+def test_refused_activation_keeps_window_open_and_cap_does_not_charge() -> None:
+    chain = ResponseChain(random.Random(1), max_links=1)
+    refused = _entry("名额不足", [])
+    refused.on_activate = lambda: False
+    assert not chain.activate(refused) and not chain.sealed
+    assert chain.activate(_entry("合法", []))
+    spent = []
+    overflow = _entry("超限", [])
+    overflow.on_activate = lambda: spent.append(True) or True
+    assert not chain.activate(overflow)
+    assert chain.sealed and not spent

@@ -454,6 +454,10 @@ class AbilityRuntime(ChainRuntime):
         event_values: Mapping[str, Any] | None = None,
         tags: tuple[str, ...] = (),
     ) -> bool:
+        if not context.chain_active:
+            with self.root_chain(context):
+                return self._execute_mechanism(context, source, target, effect, multiplier,
+                    event_amount=event_amount, event_values=event_values, tags=tags)
         depth_limit = self._ability_depth_limit
         if context.ability_depth >= depth_limit:
             # 到顶不是报错，是**这一层不再往下执行**：一条合法但很深的连锁（返照家族的
@@ -1950,7 +1954,7 @@ class AbilityRuntime(ChainRuntime):
                     entry.entry_id for entry in ordered_entries
                 )
                 for entry in ordered_entries:
-                    if not chain.activate(entry, state=frame.facts):
+                    if not chain.activate(entry, state=frame.facts) and chain.sealed:
                         break
                 previous_chain = context.current_chain
                 previous_state = context.current_chain_state

@@ -658,6 +658,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         )
 
     def _take_action(self, context: BattleContext, actor: Fighter) -> None:
+        with self.root_chain(context):
+            self._take_action_body(context, actor)
+
+    def _take_action_body(self, context: BattleContext, actor: Fighter) -> None:
         # 仅持有者自己的主行动刷新其预算；其他人的行动、追加攻击不刷新。
         context.support_window = {
             key: value
@@ -790,12 +794,12 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                                 context.suppress_result_windows = previous_suppress
                                 context.pending_results.clear()
                         else:
-                            root_id = self._new_chain_root(context)
+                            root_id = context.current_root_chain_id
                             chain = ResponseChain(context.rng, root_id=root_id, window="主动")
                             self._register_chain(context, chain)
                             chain.activate(entry, state=frame.facts)
                             for response in ResponseWindow(context.rng).order(pre_entries):
-                                if not chain.activate(response, state=frame.facts):
+                                if not chain.activate(response, state=frame.facts) and chain.sealed:
                                     break
                             context.current_chain = chain
                             context.current_chain_window = "主动"
@@ -917,66 +921,67 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 ordered[start:end] = [(ordered[start][0], pair) for pair in group]
             start = end
         for _response_id, pair in ordered:
-            entries = self._event_response_entries(context, frame, [pair])
-            for entry in ResponseWindow(context.rng).order(entries):
-                root_id = self._new_chain_root(context)
-                chain = ResponseChain(context.rng, root_id=root_id, window="应对")
-                self._register_chain(context, chain)
-                if not chain.activate(entry, state=frame.facts):
-                    continue
-                response_owner = context.fighter_by_id(entry.owner_id) or frame.source
-                response_frame, responders = self._reaction_response_entries(
-                    context, response_owner, frame.target, entry
-                )
-                for responder in responders:
-                    if not chain.activate(responder, state=response_frame.facts):
-                        break
-                context.event_count += 1
-                context.record_event_kind("应对发动后")
-                context.events.append(
-                    BattleEvent(
-                        turn=context.action_number,
-                        kind="应对发动后",
-                        source=response_owner.name,
-                        target=frame.target.name,
-                        text=f"{entry.name}发动后",
-                        amount=0,
-                        values={
-                            "应对": entry.name,
-                            "响应ID": entry.response_id,
-                            "来源": response_owner.id,
-                            "目标": frame.target.id,
-                            "原事件": frame.kind,
-                        },
-                        tags=("应对",),
-                        ability=context.current_ability,
-                        source_id=response_owner.id,
-                        target_combatant_id=frame.target.id,
+            with self.response_root(context, independent=True):
+                entries = self._event_response_entries(context, frame, [pair])
+                for entry in ResponseWindow(context.rng).order(entries):
+                    root_id = context.current_root_chain_id
+                    chain = ResponseChain(context.rng, root_id=root_id, window="应对")
+                    self._register_chain(context, chain)
+                    if not chain.activate(entry, state=frame.facts):
+                        continue
+                    response_owner = context.fighter_by_id(entry.owner_id) or frame.source
+                    response_frame, responders = self._reaction_response_entries(
+                        context, response_owner, frame.target, entry
                     )
-                )
-                if responders:
-                    context.event_stack.append(response_frame)
-                    context.event_depth += 1
-                previous_chain = context.current_chain
-                previous_state = context.current_chain_state
-                previous_window = context.current_chain_window
-                previous_order = context.current_response_order
-                context.current_response_order = entry.entry_id
-                context.current_chain = chain
-                context.current_chain_window = "应对"
-                try:
-                    chain.resolve(
-                        before_link=lambda link: self._bind_chain_state(context, link),
-                        on_skip=lambda link: self._record_response_skip(context, link),
+                    for responder in responders:
+                        if not chain.activate(responder, state=response_frame.facts) and chain.sealed:
+                            break
+                    context.event_count += 1
+                    context.record_event_kind("应对发动后")
+                    context.events.append(
+                        BattleEvent(
+                            turn=context.action_number,
+                            kind="应对发动后",
+                            source=response_owner.name,
+                            target=frame.target.name,
+                            text=f"{entry.name}发动后",
+                            amount=0,
+                            values={
+                                "应对": entry.name,
+                                "响应ID": entry.response_id,
+                                "来源": response_owner.id,
+                                "目标": frame.target.id,
+                                "原事件": frame.kind,
+                            },
+                            tags=("应对",),
+                            ability=context.current_ability,
+                            source_id=response_owner.id,
+                            target_combatant_id=frame.target.id,
+                        )
                     )
-                finally:
-                    context.current_chain = previous_chain
-                    context.current_chain_state = previous_state
-                    context.current_chain_window = previous_window
-                    context.current_response_order = previous_order
                     if responders:
-                        context.event_stack.pop()
-                        context.event_depth -= 1
+                        context.event_stack.append(response_frame)
+                        context.event_depth += 1
+                    previous_chain = context.current_chain
+                    previous_state = context.current_chain_state
+                    previous_window = context.current_chain_window
+                    previous_order = context.current_response_order
+                    context.current_response_order = entry.entry_id
+                    context.current_chain = chain
+                    context.current_chain_window = "应对"
+                    try:
+                        chain.resolve(
+                            before_link=lambda link: self._bind_chain_state(context, link),
+                            on_skip=lambda link: self._record_response_skip(context, link),
+                        )
+                    finally:
+                        context.current_chain = previous_chain
+                        context.current_chain_state = previous_state
+                        context.current_chain_window = previous_window
+                        context.current_response_order = previous_order
+                        if responders:
+                            context.event_stack.pop()
+                            context.event_depth -= 1
 
     def _run_war_pill_effect(
         self,
@@ -1139,6 +1144,47 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 context.current_build_instance = previous_instance
                 context.current_element_composition = previous_composition
 
+    def _admit_listener(self, context: BattleContext, raw: tuple,
+                        source_id: str, eligible: Callable[[], bool]) -> bool:
+        """候选合法入链后才占发动名额；后续取消/失效不返还。"""
+        node, activation = raw[6], raw[13]
+        if not eligible():
+            self._note_trigger_miss(context, node, activation, context.skip_reason or "准入条件失效")
+            context.skip_reason = ""
+            return False
+        if not self._listener_interval_available(context, node, activation):
+            return False
+        source_key = (activation, source_id)
+        checks = (
+            (raw[9], context.trigger_counts.get(activation, 0), "每回合次数已满"),
+            (raw[10], context.battle_trigger_counts.get(activation, 0), "每场次数已满"),
+            (raw[15] if len(raw) > 15 else 1, context.response_chain_counts.get(activation, 0), "同一根链次数已满"),
+            (raw[17] if len(raw) > 17 else 0, context.response_chain_source_counts.get(source_key, 0), "同源根链次数已满"),
+        )
+        for limit, used, reason in checks:
+            if limit and used >= limit:
+                self._note_trigger_miss(context, node, activation, reason)
+                return False
+        if not context.consume_response_budget():
+            self._note_trigger_miss(context, node, activation, "响应预算已满")
+            return False
+        for counts in (context.trigger_counts, context.battle_trigger_counts, context.response_chain_counts):
+            counts[activation] = counts.get(activation, 0) + 1
+        if checks[-1][0]:
+            context.response_chain_source_counts[source_key] = context.response_chain_source_counts.get(source_key, 0) + 1
+        self._count_listener_interval(context, node, activation)
+        return True
+
+    def _defer_extreme_response(self, context: BattleContext, entry: ResponseEntry) -> None:
+        if entry.on_activate is not None and not entry.on_activate():
+            return
+        root_id = context.current_root_chain_id
+        def resolve() -> None:
+            with self.response_root(context, root_id=root_id):
+                if entry.available is None or entry.available():
+                    entry.resolve()
+        context.pending_extreme_responses.append((entry.owner_id, resolve))
+
     def _result_entry_available(
         self,
         context: BattleContext,
@@ -1150,8 +1196,9 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         facts: Mapping[str, Any],
         amount: float,
         tags: tuple[str, ...],
+        *, use_chain_state: bool = True,
     ) -> bool:
-        state = context.current_chain_state or facts
+        state = (context.current_chain_state if use_chain_state else {}) or facts
         target = self._state_target(context, state, target)
         if not owner.alive:
             context.skip_reason = "持有者已死亡"
@@ -1300,10 +1347,11 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         frame: EventFrame,
         node: Mapping[str, Any],
         conditions: object,
+        *, use_chain_state: bool = True,
     ) -> bool:
-        """结算前重检：持有者/目标/关系/条件，任一不满足只跳过该链节。"""
+        """结算前重检；准入/接尾只传确定性条件，不重复掷概率。"""
 
-        state = context.current_chain_state or frame.facts
+        state = (context.current_chain_state if use_chain_state else {}) or frame.facts
         target = self._state_target(context, state, frame.target)
         if not owner.alive:
             context.skip_reason = "持有者已死亡"
@@ -1339,8 +1387,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
 
         entries: list[ResponseEntry] = []
         seen: set[str] = set()
-        context.response_chain_counts.clear()
-        context.response_chain_source_counts.clear()
         parties = {"来源": frame.source, "承受者": frame.target, "行动者": frame.source}
         for _position, raw in pairs:
             if len(raw) < 15:
@@ -1406,24 +1452,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             response_id = int(response_id)
             if not 1 <= response_id <= 99999:
                 continue
-            if not context.consume_response_budget():
-                self._note_trigger_miss(context, node, activation, "响应预算已满")
-                continue
             seen.add(activation)
-            context.response_chain_counts[activation] = (
-                context.response_chain_counts.get(activation, 0) + 1
-            )
-            if source_limit:
-                context.response_chain_source_counts[source_key] = (
-                    context.response_chain_source_counts.get(source_key, 0) + 1
-                )
-            context.trigger_counts[activation] = (
-                context.trigger_counts.get(activation, 0) + 1
-            )
-            context.battle_trigger_counts[activation] = (
-                context.battle_trigger_counts.get(activation, 0) + 1
-            )
-            self._count_listener_interval(context, node, activation)
             effects = raw[11]
             source_ability = raw[4]
             build_instance = raw[5]
@@ -1473,8 +1502,13 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     context.current_response_id = previous_response_id
                     context.current_response_entry = previous_response_entry
 
+            stable_conditions = tuple(c for c in conditions if self._listener_conditions_deterministic((c,)))
+            eligible = partial(self._event_entry_available, context, owner, frame, node,
+                               stable_conditions, use_chain_state=False)
             entry = ResponseEntry(
                 entry_id=f"事件:{frame.kind}:{activation}:{response_id}",
+                on_activate=partial(self._admit_listener, context, raw, frame.source.id, eligible),
+                tail_available=eligible,
                 owner_id=owner.id,
                 response_id=response_id,
                 name=str(node.get("名称") or frame.kind),
@@ -1494,7 +1528,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 and len(raw) > 18
                 and str(raw[18]) == "功法"
             ):
-                context.pending_extreme_responses.append((owner.id, entry.resolve))
+                self._defer_extreme_response(context, entry)
             else:
                 entries.append(entry)
         return tuple(entries)
@@ -1585,23 +1619,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     response_id = int(response_id)
                     if not 1 <= response_id <= 99999:
                         continue
-                    if not context.consume_response_budget():
-                        continue
                     seen.add(activation)
-                    context.response_chain_counts[activation] = (
-                        context.response_chain_counts.get(activation, 0) + 1
-                    )
-                    if source_limit:
-                        context.response_chain_source_counts[source_key] = (
-                            context.response_chain_source_counts.get(source_key, 0) + 1
-                        )
-                    context.trigger_counts[activation] = (
-                        context.trigger_counts.get(activation, 0) + 1
-                    )
-                    context.battle_trigger_counts[activation] = (
-                        context.battle_trigger_counts.get(activation, 0) + 1
-                    )
-                    self._count_listener_interval(context, node, activation)
                     effects = raw[11]
                     source_ability = raw[4]
                     build_instance = raw[5]
@@ -1656,8 +1674,13 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                             context.current_response_id = previous_response_id
                             context.current_response_entry = previous_response_entry
 
+                    stable_conditions = tuple(c for c in conditions if self._listener_conditions_deterministic((c,)))
+                    eligible = partial(self._result_entry_available, context, owner, source,
+                        target, node, stable_conditions, facts, amount, tags, use_chain_state=False)
                     entry = ResponseEntry(
                         entry_id=f"{activation}:{kind}:{response_id}",
+                        on_activate=partial(self._admit_listener, context, raw, source.id, eligible),
+                        tail_available=eligible,
                         owner_id=owner.id,
                         response_id=response_id,
                         name=str(node.get("名称") or kind),
@@ -1686,9 +1709,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         and len(raw) > 18
                         and str(raw[18]) == "功法"
                     ):
-                        context.pending_extreme_responses.append(
-                            (owner.id, entry.resolve)
-                        )
+                        self._defer_extreme_response(context, entry)
                     else:
                         entries.append(entry)
         return tuple(entries)
@@ -1696,6 +1717,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
     def _drain_result_windows(self, context: BattleContext) -> None:
         """消费合并结果事件；未接线时丢弃，避免结果堆积。"""
 
+        if not context.chain_active:
+            with self.root_chain(context):
+                self._drain_result_windows(context)
+            return
         if context.suppress_result_windows:
             context.pending_results.clear()
             return
@@ -1710,37 +1735,36 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             processed = 0
             while context.pending_results and processed < MAX_CHAIN_LINKS:
                 merged = context.pending_results.pop(0)
-                context.response_chain_counts.clear()
-                context.response_chain_source_counts.clear()
-                entries = tuple(provider.entries_for(context, merged))
-                if not entries:
-                    continue
-                root_id = self._new_chain_root(context)
-                chain = ResponseChain(context.rng, root_id=root_id, window="结果")
-                self._register_chain(context, chain)
-                ordered_entries = ResponseWindow(context.rng).order(entries)
-                previous_order = context.current_response_order
-                context.current_response_order = ",".join(
-                    entry.entry_id for entry in ordered_entries
-                )
-                for entry in ordered_entries:
-                    if not chain.activate(entry, state=merged):
-                        break
-                previous_chain = context.current_chain
-                previous_state = context.current_chain_state
-                previous_window = context.current_chain_window
-                context.current_chain = chain
-                context.current_chain_window = "结果"
-                try:
-                    chain.resolve(
-                        before_link=lambda link: self._bind_chain_state(context, link),
-                        on_skip=lambda link: self._record_response_skip(context, link),
+                with self.response_root(context, root_id=int(merged.get("链根") or 0)):
+                    entries = tuple(provider.entries_for(context, merged))
+                    if not entries:
+                        continue
+                    root_id = context.current_root_chain_id
+                    chain = ResponseChain(context.rng, root_id=root_id, window="结果")
+                    self._register_chain(context, chain)
+                    ordered_entries = ResponseWindow(context.rng).order(entries)
+                    previous_order = context.current_response_order
+                    context.current_response_order = ",".join(
+                        entry.entry_id for entry in ordered_entries
                     )
-                finally:
-                    context.current_chain = previous_chain
-                    context.current_chain_state = previous_state
-                    context.current_chain_window = previous_window
-                    context.current_response_order = previous_order
+                    for entry in ordered_entries:
+                        if not chain.activate(entry, state=merged) and chain.sealed:
+                            break
+                    previous_chain = context.current_chain
+                    previous_state = context.current_chain_state
+                    previous_window = context.current_chain_window
+                    context.current_chain = chain
+                    context.current_chain_window = "结果"
+                    try:
+                        chain.resolve(
+                            before_link=lambda link: self._bind_chain_state(context, link),
+                            on_skip=lambda link: self._record_response_skip(context, link),
+                        )
+                    finally:
+                        context.current_chain = previous_chain
+                        context.current_chain_state = previous_state
+                        context.current_chain_window = previous_window
+                        context.current_response_order = previous_order
                 processed += 1
             if context.pending_results:
                 context.pending_results.clear()
@@ -3559,7 +3583,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             context.begin_result_batch(
                 f"服丹:{context.action_number}:{fighter.id}:{resource}"
             )
-            chain = ResponseChain(context.rng, window="主动")
+            chain = ResponseChain(context.rng, root_id=context.current_root_chain_id, window="主动")
+            self._register_chain(context, chain)
             use_entry = ResponseEntry(
                 entry_id=f"服丹:{context.action_number}:{fighter.id}:{resource}",
                 owner_id=fighter.id,

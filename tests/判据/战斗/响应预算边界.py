@@ -3,7 +3,7 @@
 域：战斗 / 响应与预算
 规则来源：链深度到顶只跳过当前效果并留痕，不抛错、不阻止后续合法事件。
 判什么：能力与事件深度上限安全跳过并留痕；三类监听自身行动间隔按发动累计与持有者行动刷新；预算耗尽不阻止内部触发；异常退出恢复上下文与触发栈。
-不判什么：根链归属与跨窗口次数范围等待用户裁定，不在本阶段擅自确定。
+不判什么：不以合成监听替代正式构筑的全库验收。
 覆盖：见 COVERS。
 反例：无事件帧达到能力链上限时抛出当前没有可以修改的战斗事件。
 """
@@ -109,7 +109,11 @@ def test_interval_is_spent_when_started_even_if_owner_dies_before_resolution(ser
     frame = EventFrame("技能施放后", actor, target, {}, set())
     pairs = list(enumerate(engine._compiled_listeners(context)[frame.kind]))
     entries = engine._event_response_entries(context, frame, pairs)
-    assert len(entries) == 1 and list(context.support_window.values()) == [1]
+    from game.core.combat.response_chain import ResponseChain
+    assert len(entries) == 1 and not context.support_window
+    chain = ResponseChain(context.rng)
+    assert chain.activate(entries[0])
+    assert list(context.support_window.values()) == [1]
     actor.health = 0
     assert not entries[0].available()
     actor.health = 500
@@ -188,3 +192,118 @@ def test_listener_exception_restores_execution_context_and_releases_trigger_stac
     assert context.current_ability == "outer" and context.current_build_instance == "outer-instance"
     assert context.current_element_composition == {"火": 100}
     assert context.current_response_id == 55 and context.current_response_entry == "outer-entry"
+
+
+def test_same_root_counts_across_event_windows_and_next_root_is_fresh(services):
+    engine, context, actor, target = _scene(services)
+    _budget_listener(actor, "真意", [{"能力": "恢复资源", "资源": "精神", "数值": 10, "目标": "自身"}])
+    with engine.root_chain(context):
+        parent = context.current_root_chain_id
+        engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+        first = actor.spirit
+        engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+        assert actor.spirit == first and sum(context.response_chain_counts.values()) == 1
+        assert context.current_root_chain_id == parent
+    assert context.current_root_chain_id == 0
+    engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+    assert actor.spirit > first
+
+
+def test_child_root_restores_parent_counts_and_batches_even_after_error(services):
+    engine, context, actor, target = _scene(services)
+    key = (actor.id, "same")
+    with engine.root_chain(context):
+        parent = context.current_root_chain_id
+        context.response_chain_counts[key] = 1
+        context.begin_result_batch("parent-batch")
+        context.record_atom_result({"来源": actor.id})
+        with pytest.raises(RuntimeError):
+            with engine.response_root(context, independent=True):
+                assert context.current_root_chain_id != parent
+                assert not context.response_chain_counts and context._atom_batch_depth == 0
+                context.response_chain_counts[key] = 3
+                raise RuntimeError("child-failure")
+        assert context.current_root_chain_id == parent
+        assert context.response_chain_counts == {key: 1}
+        result = context.end_result_batch()
+        assert result["链根"] == parent and len(result["结果"]) == 1
+    assert context.current_root_chain_id == 0 and not context.chain_active
+
+
+def test_internal_trigger_ignores_response_root_default_limit(services):
+    engine, context, actor, target = _scene(services)
+    _budget_listener(actor, "器律", [{"能力": "恢复资源", "资源": "精神", "数值": 10, "目标": "自身"}])
+    with engine.root_chain(context):
+        for _ in range(2):
+            engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+        assert sum(context.trigger_counts.values()) == 2
+        assert not context.response_chain_counts and context.response_count == 0
+
+
+@pytest.mark.parametrize("mode", ["事件窗口", "结果窗口"])
+def test_sealed_window_only_charges_admitted_candidate(services, mode):
+    from game.core.combat.response_chain import ResponseChain, ResponseWindow
+    engine, context, actor, target = _scene(services)
+    for owner, rid in ((actor, 1), (target, 2)):
+        _budget_listener(owner, "真意", [{"能力": "恢复资源", "资源": "精神", "数值": 10, "目标": "自身"}])
+        node = owner.passives[0]["节点"]
+        node.update({"响应ID": rid, "响应方式": mode, "阵营关系": "任意", "每场战斗最多触发": 1})
+        if rid == 1:
+            node["封链"] = True
+    with engine.root_chain(context):
+        frame = EventFrame("技能施放后", actor, target, {}, set())
+        if mode == "事件窗口":
+            entries = engine._event_response_entries(context, frame,
+                list(enumerate(engine._compiled_listeners(context)[frame.kind])))
+        else:
+            entries = engine.entries_for(context, {"结果": [{"来源": actor.id,
+                "目标": target.id, "事件类型": ["技能施放后"], "结果": {}}]})
+        assert len(entries) == 2 and not context.battle_trigger_counts
+        chain = ResponseChain(context.rng, root_id=context.current_root_chain_id)
+        for entry in ResponseWindow(context.rng).order(entries):
+            if not chain.activate(entry) and chain.sealed:
+                break
+        assert len(chain.links) == 1 and context.response_count == 1
+        assert {key[0] for key in context.battle_trigger_counts} == {actor.id}
+        assert sum(context.response_chain_counts.values()) == 1
+
+
+def test_reaction_opens_child_root_and_subsequent_parent_event_keeps_parent(services):
+    engine, context, actor, target = _scene(services)
+    _budget_listener(actor, "功法", [{"能力": "恢复资源", "资源": "精神", "数值": 10, "目标": "自身"}])
+    actor.passives[0]["功法类型"] = "应对"
+    actor.passives[0]["节点"]["每次全场主行动最多触发"] = 1
+    with engine.root_chain(context):
+        parent = context.current_root_chain_id
+        engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+        assert context.current_root_chain_id == parent
+        child = next(root for root in context.root_chains.values() if root.root_id != parent)
+        assert len(child.windows) == 1 and child.windows[0].window == "应对"
+        assert sum(child.trigger_counts.values()) == 1 and not context.response_chain_counts
+        frame = engine._dispatch_event(context, kind="普通攻击后", source=actor, target=target)
+        assert frame.facts["链根"] == parent
+
+
+def test_delayed_child_result_reenters_original_root_and_restores_parent(services):
+    engine, context, actor, target = _scene(services)
+    seen = []
+    class Provider:
+        def entries_for(self, current, merged):
+            from game.core.combat.response_chain import ResponseEntry
+            seen.append(current.current_root_chain_id)
+            return (ResponseEntry("delayed", actor.id, 1, "delayed", lambda: seen.append(current.current_root_chain_id)),)
+    engine_provider = engine._response_provider
+    engine._response_provider = Provider()
+    try:
+        with engine.root_chain(context):
+            parent = context.current_root_chain_id
+            with engine.response_root(context, independent=True):
+                child = context.current_root_chain_id
+                context.begin_result_batch("child-result")
+                context.record_atom_result({"来源": actor.id, "目标": target.id})
+                context.pending_results.append(context.end_result_batch())
+            engine._drain_result_windows(context)
+            assert seen == [child, child] and context.current_root_chain_id == parent
+            assert context.root_chains[child].windows[0].window == "结果"
+    finally:
+        engine._response_provider = engine_provider

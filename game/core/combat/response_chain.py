@@ -45,6 +45,10 @@ class ResponseEntry:
     #: 结算前的目标合法性检查；目标死亡/离场时返回 False，链节跳过效果。
     available: Callable[[], bool] | None = None
     metadata: Mapping[str, object] = field(default_factory=dict)
+    #: 通过链结构检查之后才正式占用发动名额；拒绝不封链。
+    on_activate: Callable[[], bool] | None = None
+    #: 链尾的只读确定性检查；与结算时可能含概率的 available 分离。
+    tail_available: Callable[[], bool] | None = None
 
     def __post_init__(self) -> None:
         if not str(self.entry_id).strip():
@@ -57,6 +61,9 @@ class ResponseEntry:
             raise ResponseChainError(f"{self.entry_id}.resolve 必须可调用")
         if self.available is not None and not callable(self.available):
             raise ResponseChainError(f"{self.entry_id}.available 必须可调用")
+        for label, callback in (("on_activate", self.on_activate), ("tail_available", self.tail_available)):
+            if callback is not None and not callable(callback):
+                raise ResponseChainError(f"{self.entry_id}.{label} 必须可调用")
         if not MIN_RESPONSE_ID <= int(self.response_id) <= MAX_RESPONSE_ID:
             raise ResponseChainError(f"{self.entry_id} 响应ID越界：{self.response_id}")
 
@@ -82,6 +89,8 @@ class RootChain:
 
     root_id: int
     windows: list[ResponseChain] = field(default_factory=list)
+    trigger_counts: dict = field(default_factory=dict)
+    source_counts: dict = field(default_factory=dict)
 
     def add_window(self, chain: ResponseChain) -> None:
         if chain.root_id != self.root_id:
@@ -185,6 +194,14 @@ class ResponseChain:
         if self._links and not self._links[-1].entry.can_be_responded:
             # 链尾声明不可被响应：后续链节不能接上来，链尾封死。
             self._sealed = True
+            return False
+        if self._links:
+            tail = self._links[-1].entry
+            check_tail = tail.tail_available or tail.available
+            if check_tail is not None and not check_tail():
+                self._sealed = True
+                return False
+        if entry.on_activate is not None and not entry.on_activate():
             return False
         parent = self._links[-1].number if self._links else 0
         self._links.append(

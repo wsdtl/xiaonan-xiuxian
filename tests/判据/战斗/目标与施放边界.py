@@ -163,11 +163,11 @@ def test_response_entries_keep_their_own_owner_and_response_id(services, mode, l
         entries = engine.entries_for(context, {"结果": [{"来源": actor.id,
             "目标": target.id, "事件类型": ["技能施放前"], "结果": facts}]})
     assert len(entries) == 2
-    if last_owner_dead:
-        ally.health = 0
     chain = ResponseChain(context.rng)
     for entry in entries:
         assert chain.activate(entry, state=facts)
+    if last_owner_dead:
+        ally.health = 0
     chain.resolve(before_link=lambda link: engine._bind_chain_state(context, link))
     assert any(status.name == "独立响应" for status in actor.statuses)
     assert any(status.name == "独立响应" for status in ally.statuses) is (not last_owner_dead)
@@ -191,10 +191,10 @@ def test_result_responses_recheck_each_result_target(services):
         "结果": {"实际伤害": 10}} for source, dest in ((actor, target), (ally, actor))]
     entries = engine.entries_for(context, {"结果": results})
     assert len(entries) == 2
-    target.health = 0
     chain = ResponseChain(context.rng)
     for entry in entries:
         assert chain.activate(entry)
+    target.health = 0
     chain.resolve(before_link=lambda link: engine._bind_chain_state(context, link))
     assert not actor.statuses
     assert [status.name for status in ally.statuses] == ["各自目标"]
