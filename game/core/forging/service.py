@@ -388,6 +388,7 @@ class ForgingService:
             if (
                 committed.receipt.business_type != "炼器"
                 or committed.payload.get("器律编号") != law.law_id
+                or committed.payload.get("炼器数量") != quantity
             ):
                 raise ForgingConflictError("请求编号已经用于其他操作")
             return self._replayed_result(normalized, law, committed.payload)
@@ -421,17 +422,17 @@ class ForgingService:
                         item.item_id,
                     ),
                 ):
-                    quantity = min(material.quantity, remaining)
-                    if quantity:
+                    returned_quantity = min(material.quantity, remaining)
+                    if returned_quantity:
                         adjustments.append(
                             InventoryAdjustment(
-                                material.item_id, material.grade_id, quantity
+                                material.item_id, material.grade_id, returned_quantity
                             )
                         )
                         returned.append(
-                            f"{material .grade_name }{material .name } × {quantity }"
+                            f"{material .grade_name }{material .name } × {returned_quantity }"
                         )
-                        remaining -= quantity
+                        remaining -= returned_quantity
                     if not remaining:
                         break
                 activation = InnateTreasureActivation(

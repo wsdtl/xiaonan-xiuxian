@@ -363,12 +363,20 @@ class FormationService:
         request = _request_text(request_id, "request_id")
         formation = self._resolve_formation(identifier)
         grade_name = _grade_name(grade)
+        request_spec = {"品级": grade_name, "追加投入": dict(investments) if investments else None}
         committed = await self._database.committed_transaction(normalized, request)
         if committed is not None:
             if (
                 committed.receipt.business_type != "炼阵"
                 or committed.payload.get("阵法编号") != formation.formation_id
-                or committed.payload.get("品级") != grade_name
+                or (
+                    committed.payload.get("请求") != request_spec
+                    if "请求" in committed.payload
+                    else bool(investments) and (
+                        committed.payload.get("品级") != "圣品"
+                        or dict(investments) != committed.payload.get("投入")
+                    )
+                )
             ):
                 raise FormationConflictError("请求编号已经用于其他操作")
             return self._replayed_result(normalized, formation, committed.payload)
@@ -431,7 +439,16 @@ class FormationService:
                 "设施": facility_payload(preview.facility),
                 "灵石消耗": preview.spirit_stone_cost,
                 "阵法编号": formation.formation_id,
+                "请求": request_spec,
                 "品级": preview.grade_name,
+                "审材面板": {
+                    "承载": preview.capacity,
+                    "冲击": preview.impact,
+                    "节点": preview.nodes,
+                    "传导": preview.transmission,
+                    "阵核": list(preview.core_names),
+                    "材料倍率": dict(preview.supplement_multipliers),
+                },
                 "阵藏条目": reserve.stack.state_key,
                 "阵藏原数量": reserve.quantity_before,
                 "阵藏现数量": reserve.quantity_after,
@@ -1164,6 +1181,26 @@ class FormationService:
         profile = self.battle_profile(
             formation.formation_id, grade_name, actual, modifiers=modifiers
         )
+        # 新回执恢复当时的审材展示；旧回执仍沿用既有重建路径。
+        panel = payload.get("审材面板")
+        capacity, impact, nodes, transmission = profile.capacity, profile.impact, profile.nodes, profile.transmission
+        core_names: tuple[str, ...] = ()
+        supplement_multipliers: tuple[tuple[str, float], ...] = ()
+        if panel is not None:
+            try:
+                panel = require_mapping(panel, "炼阵事务.审材面板")
+                capacity = float(number(panel.get("承载"), "炼阵事务.承载"))
+                impact = float(number(panel.get("冲击"), "炼阵事务.冲击"))
+                nodes = _payload_positive_int(panel.get("节点"), "炼阵事务.节点")
+                transmission = float(number(panel.get("传导"), "炼阵事务.传导"))
+                core_names = tuple(_payload_text(value, "炼阵事务.阵核") for value in sequence(panel.get("阵核"), "炼阵事务.阵核"))
+                multipliers = require_mapping(panel.get("材料倍率"), "炼阵事务.材料倍率")
+                supplement_multipliers = tuple(
+                    (key, float(number(multipliers[key], "炼阵事务.材料倍率")))
+                    for key in _CATEGORIES
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise FormationConflictError("已提交炼阵事务无法还原") from exc
         grade = self._asset.grade(_GRADE_IDS[grade_name])
         preview = FormationPreview(
             game_user_id,
@@ -1178,13 +1215,13 @@ class FormationService:
                 FormationRequirement(key, actual[key], actual[key])
                 for key in _CATEGORIES
             ),
-            profile.capacity,
-            profile.impact,
-            profile.nodes,
-            profile.transmission,
+            capacity,
+            impact,
+            nodes,
+            transmission,
             True,
-            (),  # 事务重放只恢复结果，不从阵材反推阵核展示
-            (),
+            core_names,
+            supplement_multipliers,
             stone_cost,
         )
         return FormationResult(preview, reserve_key, before, after, True, activation)

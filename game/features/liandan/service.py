@@ -11,6 +11,7 @@ from game.core.alchemy import (
     AlchemyPreview,
     AlchemyResult,
     AlchemyError,
+    AlchemyMaterialError,
     AlchemyService,
 )
 
@@ -108,15 +109,17 @@ class AlchemyFeature:
     ) -> AlchemyEntry:
         item = str(getattr(ref, "item"))
         # 最终品级由定向材料水桶决定；这里的黄品只是核心 API 的临时值。
+        if allow_refine:
+            try:
+                result = await self._alchemy.refine(game_user_id, request_id, item, "黄品", quantity)
+            except AlchemyMaterialError:
+                pass
+            except AlchemyError as exc:
+                raise AlchemyFeatureError(str(exc)) from exc
+            else:
+                return AlchemyEntry("completed", result=result)
         preview = await self.preview(game_user_id, item, "黄品", quantity)
-        if not allow_refine or not preview.can_refine:
-            return AlchemyEntry("preview", preview=preview, catalog=catalog)
-        return AlchemyEntry(
-            "completed",
-            result=await self.refine(
-                game_user_id, request_id, item, "黄品", quantity
-            ),
-        )
+        return AlchemyEntry("preview", preview=preview, catalog=catalog)
 
     async def overview(self, game_user_id: str) -> AlchemyOverview:
         return await self._call(self._alchemy.overview(game_user_id))

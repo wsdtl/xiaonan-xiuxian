@@ -325,6 +325,7 @@ class AlchemyService:
             if (
                 committed.receipt.business_type != "炼丹"
                 or committed.payload.get("丹药编号") != recipe.recipe_id
+                or committed.payload.get("炼丹数量") != quantity
             ):
                 raise AlchemyConflictError("请求编号已经用于其他操作")
             return self._replayed_result(normalized, recipe, committed.payload)
@@ -551,6 +552,7 @@ class AlchemyService:
         factor = 1.0 if recipe.no_grade else float(grade.craft_multiplier)
         matched: list[AlchemyMaterial] = []
         missing: list[AlchemyMissingMaterial] = []
+        remaining = {id(entry): entry.quantity for entry in entries}
         for raw in recipe.materials:
             category = strict_text(raw.get("类别"), f"{recipe .name }.材料.类别")
             item_id = str(raw.get("编号") or "")
@@ -583,7 +585,10 @@ class AlchemyService:
             for entry in candidates:
                 if need <= 0:
                     break
-                take = min(need, entry.quantity)
+                take = min(need, remaining[id(entry)])
+                if not take:
+                    continue
+                remaining[id(entry)] -= take
                 matched.append(
                     AlchemyMaterial(
                         entry.content_id,

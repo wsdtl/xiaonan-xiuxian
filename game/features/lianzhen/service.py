@@ -11,6 +11,7 @@ from game.core.formation import (
     FormationPreview,
     FormationResult,
     FormationError,
+    FormationMaterialError,
     FormationService,
 )
 from .contracts import FormationCopy, FormationCraftFeatureError, FormationEntry
@@ -70,15 +71,13 @@ class FormationCraftFeature:
                 "overview", overview=await self.overview(game_user_id)
             )
         identifier, grade, investments, _explicit = self._request(query)
-        preview = await self.preview(game_user_id, identifier, grade, investments)
-        if not preview.can_form:
-            return FormationEntry("preview", preview=preview)
-        return FormationEntry(
-            "completed",
-            result=await self.form(
-                game_user_id, request_id, identifier, grade, investments
-            ),
-        )
+        try:
+            result = await self._formation.form(game_user_id, request_id, identifier, grade, investments)
+        except FormationMaterialError:
+            return FormationEntry("preview", preview=await self.preview(game_user_id, identifier, grade, investments))
+        except FormationError as exc:
+            raise FormationCraftFeatureError(str(exc)) from exc
+        return FormationEntry("completed", result=result)
 
     async def enter_catalog(
         self, game_user_id: str, raw_message: str

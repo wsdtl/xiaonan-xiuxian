@@ -9,6 +9,7 @@ from typing import TypeVar
 from game.core.data import JsonDataService
 from game.core.forging import (
     ForgingError,
+    ForgingMaterialError,
     ForgingLawList,
     ForgingOverview,
     ForgingPreview,
@@ -57,13 +58,13 @@ class ForgingFeature:
         if not query:
             return ForgingEntry("overview", overview=await self.overview(game_user_id))
         identifier, quantity = self._direct(query)
-        preview = await self.preview(game_user_id, identifier, quantity)
-        if not preview.can_forge:
-            return ForgingEntry("preview", preview=preview)
-        return ForgingEntry(
-            "completed",
-            result=await self.forge(game_user_id, request_id, identifier, quantity),
-        )
+        try:
+            result = await self._forging.forge(game_user_id, request_id, identifier, quantity)
+        except ForgingMaterialError:
+            return ForgingEntry("preview", preview=await self.preview(game_user_id, identifier, quantity))
+        except ForgingError as exc:
+            raise ForgingFeatureError(str(exc)) from exc
+        return ForgingEntry("completed", result=result)
 
     async def enter_catalog(self, game_user_id: str, raw_message: str) -> ForgingEntry:
         """解析炼器目录；阶段/页码与单条预览由本玩法判定。"""
