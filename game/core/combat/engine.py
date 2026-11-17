@@ -350,6 +350,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 "结果": "未分胜负" if draw else "分出胜负",
                 "行动数": context.action_number,
             },
+            # 终局纯通知：所有战斗效果已在上一主行动完整收尾，不再派生监听。
+            dispatch=False,
         )
         left_results = tuple(self._fighter_result(value) for value in context.left_team)
         right_results = tuple(

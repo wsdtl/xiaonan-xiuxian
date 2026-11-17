@@ -57,7 +57,8 @@ def test_companion_bingshi_has_listeners(services) -> None:
     status = spec.momentum
     assert status is not None
     assert not spec.prepared_statuses
-    assert status.name == "兵势·千年积木", status.name
+    weapon_name = services.core.data.entity("武器", "710011")["名称"]
+    assert status.name == f"兵势·{weapon_name}", status.name
     assert status.source == "710011", status.source
     assert len(status.listeners) >= 10, len(status.listeners)
 

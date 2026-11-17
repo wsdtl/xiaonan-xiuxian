@@ -241,62 +241,69 @@ class DuelService:
             raise DuelError("只有目标队伍的队长或宗主可以接受切磋")
         replayed = self._battle_reports.load(challenge_id)
         if replayed is not None:
-            return _result(
-                json.loads(str(getattr(replayed, "report_json", "") or "{}")),
-                replayed=True,
+            stored = json.loads(str(getattr(replayed, "report_json", "") or "{}"))
+        else:
+            current_left = await self._action_participants(owner)
+            current_right = await self._target_participants(acceptor)
+            if target not in current_right:
+                raise DuelError("目标已经不在接受者的队伍中，请重新发起切磋")
+            users = (*current_left, *current_right)
+            if len(set(users)) != len(users):
+                raise DuelError("切磋双方不能包含同一玩家")
+            await self._validate_participants(users)
+            combatants, groups = await self._combat_side(current_left, challenge_id, "甲方")
+            right_combatants, right_groups = await self._combat_side(
+                current_right, challenge_id, "乙方"
             )
-
-        current_left = await self._action_participants(owner)
-        current_right = await self._target_participants(acceptor)
-        if target not in current_right:
-            raise DuelError("目标已经不在接受者的队伍中，请重新发起切磋")
-        users = (*current_left, *current_right)
-        if len(set(users)) != len(users):
-            raise DuelError("切磋双方不能包含同一玩家")
-        await self._validate_participants(users)
-        combatants, groups = await self._combat_side(current_left, challenge_id, "甲方")
-        right_combatants, right_groups = await self._combat_side(
-            current_right, challenge_id, "乙方"
-        )
-        left_formations = await self._formation_specs(
-            current_left, challenge_id, "甲方"
-        )
-        right_formations = await self._formation_specs(
-            current_right, challenge_id, "乙方"
-        )
-        result = await self._combat.execute(
-            CombatRequest(
-                left_team=tuple(combatants),
-                right_team=tuple(right_combatants),
-                seed=_seed(challenge_id),
-                action_limit=_require_positive_int(
-                    self._rules["战斗行动上限"], "切磋.战斗行动上限"
-                ),
-                report=CombatReportSpec(scene="无相境"),
-                field=CombatFieldSpec(
-                    environment_id="610001",
-                    scene="无相境",
-                    origin="秘境",
-                ),
-                left_formations=left_formations,
-                right_formations=right_formations,
-                left_groups=groups,
-                right_groups=right_groups,
+            left_formations = await self._formation_specs(
+                current_left, challenge_id, "甲方"
             )
-        )
-        stored = {
-            "切磋编号": challenge_id,
-            "发起者": owner,
-            "目标": target,
-            "目标领队": target_leader,
-            "发起方": list(current_left),
-            "目标方": list(current_right),
-            "胜方": result.winner_side or "平局",
-            "行动数": result.actions,
-            "事件数": len(result.events),
-            "战报": materialize(result.report or {}),
-            "完成时间": datetime.now(UTC).isoformat(),
-        }
+            right_formations = await self._formation_specs(
+                current_right, challenge_id, "乙方"
+            )
+            result = await self._combat.execute(
+                CombatRequest(
+                    left_team=tuple(combatants),
+                    right_team=tuple(right_combatants),
+                    seed=_seed(challenge_id),
+                    action_limit=_require_positive_int(
+                        self._rules["战斗行动上限"], "切磋.战斗行动上限"
+                    ),
+                    report=CombatReportSpec(scene="无相境"),
+                    field=CombatFieldSpec(
+                        environment_id="610001",
+                        scene="无相境",
+                        origin="秘境",
+                    ),
+                    left_formations=left_formations,
+                    right_formations=right_formations,
+                    left_groups=groups,
+                    right_groups=right_groups,
+                )
+            )
+            stored = {
+                "切磋编号": challenge_id,
+                "发起者": owner,
+                "目标": target,
+                "目标领队": target_leader,
+                "发起方": list(current_left),
+                "目标方": list(current_right),
+                "胜方": result.winner_side or "平局",
+                "行动数": result.actions,
+                "事件数": len(result.events),
+                "战报": materialize(result.report or {}),
+                "完成时间": datetime.now(UTC).isoformat(),
+            }
+            # 先落非资产战报，再提交接受事务；写报失败保留邀约，提交失败可复用本次模拟。
+            # 战报是**非资产数据**：只登记进非资产库（按编号分享、到期即清理），不进玩家状态。
+            self._battle_reports.save(
+                report_id=challenge_id,
+                kind="切磋",
+                participants=users,
+                finished_at=_require_text(stored["完成时间"], "完成时间"),
+                finished_timestamp=time.time(),
+                report_json=json.dumps(stored, ensure_ascii=False),
+            )
         outgoing = await self._database.get(StateAddress(owner, OUTGOING_STATE, "main"))
         await self._commit(
             acceptor,
@@ -313,15 +320,6 @@ class DuelService:
                 ),
             ),
             payload={"切磋编号": challenge_id},
-        )
-        # 战报是**非资产数据**：只登记进非资产库（按编号分享、到期即清理），不进玩家状态。
-        self._battle_reports.save(
-            report_id=challenge_id,
-            kind="切磋",
-            participants=users,
-            finished_at=_require_text(stored["完成时间"], "完成时间"),
-            finished_timestamp=time.time(),
-            report_json=json.dumps(stored, ensure_ascii=False),
         )
         return _result(stored, replayed=False)
 
