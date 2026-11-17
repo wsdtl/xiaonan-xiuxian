@@ -18,7 +18,7 @@ from game.core.character.contracts import CharacterCreateCommand
 from game.core.database import StateAddress
 from game.core.exploration import ExplorationStartCommand, ExplorationStateError
 
-COVERS = ("game/core/exploration/", "game/core/character/", "game/core/enemy/")
+COVERS = ("game/core/exploration/", "game/core/character/", "game/core/enemy/", "game/features/tanxian/", "game/cmd/行动/探险/", "data/玩法/行动/探险/展示/")
 ALWAYS = False
 
 
@@ -77,6 +77,17 @@ def test_winning_rewards_and_replay(services, monkeypatch, completed):
         received = [w for w in after.weapons if w.uid != before.weapon.uid]
         assert sorted((w.content_id, w.stage, w.level) for w in received) == sorted(rows)
         assert all(w.level == 1 and w.experience == 0 and not w.equipped_laws for w in received)
+    from game.cmd.行动.探险.reply import settlement_summary
+    from message.renderers.plain_text import render_plain_text
+    feature=services.features.tanxian
+    shown=render_plain_text(settlement_summary(feature.copy(),feature,settled).document)
+    assert ("所得武器" in shown) is bool(completed)
+    if completed:
+        from collections import Counter
+        expected=Counter(f"{settled.users[0].character_name} · {services.core.data.entity('武器', number)['名称']} · {stage} · {level}级"
+            for number,stage,level in settled.users[0].weapons)
+        for label,count in expected.items():
+            assert shown.count(label)==count
     address = StateAddress(uid, "weapon", "main")
     snapshot = asyncio.run(services.core.database.get(address))
     item_ids = {services.core.asset.SPIRIT_STONE_ID}

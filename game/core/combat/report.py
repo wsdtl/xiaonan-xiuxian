@@ -728,7 +728,7 @@ def _status_report(value: StatusResult | Mapping[str, Any]) -> dict[str, Any]:
     status = value.to_dict() if isinstance(value, StatusResult) else dict(value)
     return {
         "name": str(status.get("名称") or "未知状态"),
-        "category": str(status.get("类别") or "中性"),
+        "category": "控制" if status.get("是否控制") or status.get("控制类型") else str(status.get("类别") or "中性"),
         "turns": max(0, int(status.get("剩余行动") or 0)),
         "stacks": max(1, int(status.get("层数") or 1)),
         "source": str(status.get("来源名称") or status.get("来源") or ""),

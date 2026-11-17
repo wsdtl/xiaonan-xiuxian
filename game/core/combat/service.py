@@ -295,7 +295,7 @@ class CombatService:
             formations=left_formations + right_formations,
             event_capture_filter=(
                 self._require_report_catalog().compact_hidden_kinds
-                - {"行动开始", "行动结束", "资源变化后"}
+                - {"行动开始", "行动结束", "资源变化后", "技能施放前", "普通攻击前", "追加攻击前"}
                 if request.report is not None
                 else None
             ),

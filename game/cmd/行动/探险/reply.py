@@ -397,6 +397,15 @@ def settlement_summary(
                 M.command(label, f"查看 {label}"),
                 f" × {quantity}",
             )
+    if any(user.weapons for user in value.users):
+        builder.section(text(copy, "总结", "所得武器"), icon="game.swords")
+        for user in value.users:
+            for weapon_id, stage, level in user.weapons:
+                label = text(copy, "用户", "所得武器", {
+                    "人物": user.character_name, "武器": feature.weapon_name(weapon_id),
+                    "器阶": stage, "等级": level,
+                })
+                builder.line(M.command(label, f"查看 {weapon_id}"))
     if drops or value.total_spirit_stones:
         builder.section(text(copy, "总结", "队伍所得"), icon="game.bag")
         if value.total_spirit_stones:

@@ -160,6 +160,10 @@ class ExplorationFeature:
             }
         return self._enemy_numbers.get(wanted, "")
 
+    def weapon_name(self, weapon_id: str) -> str:
+        """只按结算里的武器编号取展示名，不重算等级或归属。"""
+        return str(self._data.entity("武器", weapon_id)["名称"])
+
     def item_label(self, item_id: str, grade_id: str) -> str:
         """结算页的"消耗/所得"里既有丹药也有基础物品，所以要分开取名字。
 

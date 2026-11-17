@@ -1509,6 +1509,15 @@ class BattleContext(RuntimeExtensions):
     def fighter_by_id(self, fighter_id: str) -> Fighter | None:
         return self.fighters_by_id.get(str(fighter_id))
 
+    @staticmethod
+    def report_statuses(fighter: Fighter) -> list[dict[str, Any]]:
+        """记录当刻可展示的状态列表；同名不同来源的实例保持独立。"""
+        return [{"名称": status.name, "类别": status.category,
+                 "层数": status.stacks, "剩余行动": status.remaining_turns,
+                 "持续单位": status.duration_unit, "是否控制": status.is_control,
+                 "控制类型": status.control_type}
+                for status in fighter.statuses]
+
     def event(
         self,
         kind: str,
@@ -1524,6 +1533,8 @@ class BattleContext(RuntimeExtensions):
     ) -> EventFrame | None:
         record_index = len(self.events) if kind.endswith("后") else None
         event_values = dict(values or {})
+        if kind in {"添加状态后", "移除状态后", "状态层数变化后", "行动结束"}:
+            event_values["战报状态"] = self.report_statuses(target if kind != "行动结束" else source)
         if self.current_root_chain_id:
             event_values.setdefault("根链", self.current_root_chain_id)
             event_values.setdefault("链根", self.current_root_chain_id)
@@ -1545,6 +1556,8 @@ class BattleContext(RuntimeExtensions):
             kind = frame.transformed_kind or frame.kind
             # 第二处记录口（战场形成 / 阵法 / 地势这些由引擎直接派发的事件）：与
             # `mechanics._dispatch_event` 走同一份筛选，不然这些事件会带着整本账进日志。
+        if kind == "行动结束":
+            event_values["战报状态"] = self.report_statuses(source)
         recorded = self.engine.recorded_facts if self.engine is not None else None
         self.event_count += 1
         if self.event_capture_filter is None or kind not in self.event_capture_filter:

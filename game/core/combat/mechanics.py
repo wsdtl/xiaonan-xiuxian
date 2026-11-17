@@ -1822,6 +1822,8 @@ class AbilityRuntime(ChainRuntime):
         if str(kind) not in self._event_names:
             raise ValueError(f"战斗核心未登记事件：{kind }")
         facts = dict(values or {})
+        if kind in {"添加状态后", "移除状态后", "状态层数变化后"}:
+            facts["战报状态"] = context.report_statuses(target)
         facts.setdefault("事件", kind)
         facts.setdefault("来源", source.id)
         facts.setdefault("承受者", target.id)

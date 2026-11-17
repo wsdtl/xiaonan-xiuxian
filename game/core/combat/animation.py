@@ -86,9 +86,9 @@ def _status_snapshot(raw: Any) -> dict[str, Any] | None:
         return None
     return {
         "name": name,
-        "category": _status_category(raw.get("类别") or raw.get("category")),
+        "category": "控制" if raw.get("是否控制") or raw.get("控制类型") else _status_category(raw.get("类别") or raw.get("category")),
         "stacks": max(1, _integer(raw.get("层数") or raw.get("stacks"), 1)),
-        "duration": max(0, _integer(raw.get("剩余行动") or raw.get("duration"), 0)),
+        "duration": max(0, _integer(raw.get("剩余行动") or raw.get("duration") or raw.get("turns"), 0)),
     }
 
 
@@ -289,58 +289,39 @@ def _environment(report: Mapping[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def _action_for_turn(
-    events: Sequence[Mapping[str, Any]],
-) -> tuple[str, str, list[str], str]:
-    actor = ""
-    skill = ""
-    targets: list[str] = []
-    for event in events:
-        kind = _display_text(event.get("kind"))
-        source = _display_text((event.get("source") or {}).get("id"))
-        target = _display_text((event.get("target") or {}).get("id"))
-        if kind == "行动开始" and source:
-            actor = source
-        if kind in {"技能施放后", "普通攻击后", "追加攻击后"}:
-            skill = _display_text(_details(event).get("技能"))
-            if not skill:
-                skill = {
-                    "普通攻击后": "普通攻击",
-                    "追加攻击后": "追加攻击",
-                }.get(kind, "")
-        if (
-            kind
-            in {
-                "造成伤害后",
-                "闪避后",
-                "恢复后",
-                "资源恢复后",
-                "获得护盾后",
-                "添加状态后",
-                "死亡后",
-            }
-            and target
-        ):
-            targets.append(target)
-        if not skill:
-            skill = _display_text(_details(event).get("伤害名称")) or _display_text(
-                event.get("ability")
-            )
-    if not actor:
-        for event in events:
-            source = _display_text((event.get("source") or {}).get("id"))
-            if source and not source.startswith(("阵法:", "战场环境:", "system")):
-                actor = source
-                break
-    unique: list[str] = []
-    skill = skill or "普通攻击"
-    basic = skill in {"普通攻击", "追加攻击"}
-    for value in targets:
-        if value == actor and basic:
-            continue
-        if value not in unique and not value.startswith("战场环境:"):
-            unique.append(value)
-    return actor, skill, unique, ""
+def _event_text(event: Mapping[str, Any]) -> str:
+    """上下文与可读事实均来自后台，不让页面补施放或成功结论。"""
+    kind = _display_text(event.get("kind"))
+    text = _display_text(event.get("text"))
+    if not text or text == kind:
+        names = [_display_text((event.get("source") or {}).get("name")),
+                 _display_text(event.get("kind_label"), kind),
+                 _display_text((event.get("target") or {}).get("name"))]
+        text = " · ".join(value for value in names if value)
+    details = [f"{item['label']}：{item.get('display', item.get('value', ''))}"
+               for item in event.get("details") or ()
+               if isinstance(item, Mapping) and item.get("label")
+               and item["label"] not in {"战报状态", "根链", "链根", "链窗口",
+                                        "响应条目", "响应顺序"}]
+    return text + ("（" + "；".join(details) + "）" if details else "")
+
+
+def _event_metadata(item: dict[str, Any], event: Mapping[str, Any]) -> None:
+    values = _details(event)
+    item.update(source_seq=_integer(event.get("sequence")),
+                kind=_display_text(event.get("kind")), text=_event_text(event))
+    for key, field in (("根链", "root_chain"), ("响应ID", "response_id"),
+                       ("响应条目", "response_entry")):
+        if key in values:
+            item[field] = values[key]
+    if "战报状态" in values:
+        item["statuses_after"] = [status for raw in values["战报状态"]
+                                  if (status := _status_snapshot(raw)) is not None]
+        if item.get("type") == "status_add":
+            current = next((status for status in item["statuses_after"]
+                            if status["name"] == item.get("name")), None)
+            if current is not None:
+                item["category"] = current["category"]
 
 
 def _animation_kind(events: Sequence[dict[str, Any]], actor: str) -> str:
@@ -421,7 +402,6 @@ def build_animation_view(
 
     for turn in sorted(grouped):
         turn_events = grouped[turn]
-        actor, skill, targets, _ = _action_for_turn(turn_events)
         action_t = 200 if turn == 0 else max(last_t + paced["行动"], 200)
         mapped: list[dict[str, Any]] = []
 
@@ -522,21 +502,14 @@ def build_animation_view(
                     "damage_ratio": _require_number(values.get("承伤比例"), 0.0),
                 }
             if item is not None:
+                _event_metadata(item, event)
                 item["_order"] = event_index
                 item["t"] = max(last_t + 1, 100 if turn == 0 else action_t)
                 mapped.append(item)
 
-        if actor and not actor.startswith(("阵法:", "战场环境:", "system")):
-            action = {
-                "t": action_t,
-                "turn": turn,
-                "type": "action",
-                "actor": _unit_ref(actor),
-                "skill": skill,
-                "targets": [_event_ref(value, formation_map) for value in targets],
-                "animation": "",
-            }
-            mapped.insert(0, action)
+        starts = {(str((event.get("source") or {}).get("id")),
+                   str(event.get("kind", "")).removesuffix("前"))
+                  for event in turn_events if str(event.get("kind", "")).endswith("前")}
 
         for event_index, event in enumerate(turn_events):
             kind = _display_text(event.get("kind"))
@@ -544,7 +517,19 @@ def build_animation_view(
             source = _event_ref((event.get("source") or {}).get("id"), formation_map)
             target = _event_ref((event.get("target") or {}).get("id"), formation_map)
             item = None
-            if kind == "造成伤害后":
+            action_kinds = {"技能施放前", "普通攻击前", "追加攻击前"}
+            old_action = kind in {"技能施放后", "普通攻击后", "追加攻击后"} and (
+                _display_text((event.get("source") or {}).get("id")), kind.removesuffix("后")) not in starts
+            if kind in action_kinds or old_action or kind == "使用丹药后":
+                skill = _display_text(values.get("技能")) or {
+                    "普通攻击前": "普通攻击", "普通攻击后": "普通攻击",
+                    "追加攻击前": "追加攻击", "追加攻击后": "追加攻击",
+                    "使用丹药后": "服用丹药"}.get(kind, _display_text(event.get("ability")))
+                item = {"t": action_t, "turn": turn, "type": "action",
+                        "actor": source, "skill": skill,
+                        "targets": [target] if target != "system" else [],
+                        "animation": "item" if kind == "使用丹药后" else ""}
+            elif kind == "造成伤害后":
                 soul = _require_number(values.get("神魂伤害"), 0.0)
                 health = _require_number(values.get("血气伤害"), 0.0)
                 resource = (
@@ -595,6 +580,7 @@ def build_animation_view(
                         "t": 0,
                         "turn": turn,
                         "type": "revive",
+                        "source": source,
                         "target": target,
                         "resource": "health",
                         "value": value,
@@ -691,34 +677,32 @@ def build_animation_view(
                     "type": "battle_end",
                     "winner": _result_side(report),
                 }
+            if item is None and kind == "行动结束" and "战报状态" in values:
+                item = {"t": 0, "turn": turn, "type": "status_sync", "target": source}
+            if item is None and event.get("compact_visible", True) and kind != "战斗开始" and kind not in {
+                "阵法展开", "阵法轮转后", "阵法冲击后", "阵法崩解后", "地势承伤后", "地势变化后"}:
+                item = {"t": 0, "turn": turn, "type": "notice", "source": source,
+                        "target": target, "category": _display_text(event.get("category"))}
             if item is not None:
+                _event_metadata(item, event)
+                if kind == "行动结束":
+                    item["text"] = ""
                 item["_order"] = event_index
                 item["t"] = max(last_t + paced["事件"], action_t + paced["事件"])
                 mapped.append(item)
 
-                # 同 turn 的事件按 action → 状态/伤害/环境 顺序排；t 仍可能相同，seq 保序。
+                # 两条投影分支按原事件序号合并；保留响应与主行为的实际顺序。
         mapped.sort(key=lambda item: item.pop("_order", -1))
         for item in mapped:
             if item["type"] == "action":
-                item["animation"] = _animation_kind(mapped, item["actor"])
-                # 同一主行动的事件不能全挤在同一毫秒：给非行动事件一个短时间窗，
-                # 让画面逐条推进；窗口不超过一次行动间隔，避免压到下一次行动。
-        non_action = [item for item in mapped if item["type"] != "action"]
-        if non_action:
-            span = min(
-                max(0, paced["行动"] - paced["事件"] - 50),
-                paced["事件"] * max(0, len(non_action) - 1),
-            )
-            for index, item in enumerate(non_action):
-                item["t"] = max(
-                    item["t"],
-                    action_t
-                    + paced["事件"]
-                    + (int(span * index / max(1, len(non_action) - 1))),
-                )
-        for item in mapped:
-            if "t" not in item or item["t"] <= 0:
-                item["t"] = max(last_t + paced["事件"], action_t)
+                if not item["animation"]:
+                    position = mapped.index(item)
+                    following = mapped[position + 1:]
+                    stop = next((i for i, value in enumerate(following) if value["type"] == "action"), len(following))
+                    item["animation"] = _animation_kind(following[:stop], item["actor"])
+        for index, item in enumerate(mapped):
+            item["t"] = max(last_t + (1 if not index else paced["多段"]),
+                            action_t + paced["事件"] if turn == 0 else action_t)
             push(item)
 
     duration = max(last_t + paced["收尾"], 1000)

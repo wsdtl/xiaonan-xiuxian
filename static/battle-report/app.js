@@ -163,7 +163,7 @@ function renderText() {
     wrap.appendChild(el("p", "text-empty", "这场战斗没有留下可读事件。"));
     return wrap;
   }
-  const events = state.payload.events;
+  const events = state.payload.events.filter(function (event) { return event.type !== "status_sync"; });
   const pageSize = 250;
   let cursor = 0;
   let lastTurn = null;
@@ -216,6 +216,7 @@ function formatText(event) {
     frag.appendChild(span);
   }
   function bold(text) { add(text, "gold"); }
+  if (event.text) { add(event.text); return frag; }
   if (event.type === "battle_start") { bold("战斗开始"); return frag; }
   if (event.type === "battle_end") { bold("战斗结束 · " + (RESULT[event.winner] || "未分胜负")); return frag; }
   if (event.type === "action") {
@@ -762,6 +763,17 @@ function showBanner(text, kind) {
 
 function applyEvent(event, silent) {
   if (!state.ui) return;
+  if (Array.isArray(event.statuses_after)) {
+    const owner = state.units.get(event.target);
+    if (owner) {
+      owner.statuses = event.statuses_after.map(function (s) { return Object.assign({}, s); });
+      paintUnit(event.target);
+    }
+  }
+  if (event.type === "resource") {
+    setResource(event.target, event.resource, event.after);
+    return;
+  }
   if (event.type === "action") {
     const card = state.ui.stage.querySelector('[data-unit="' + event.actor + '"]');
     state.ui.stage.querySelectorAll(".unit-card").forEach(function (n) { n.classList.remove("active"); });
@@ -836,15 +848,17 @@ function applyEvent(event, silent) {
     }
     const unit = state.units.get(event.target);
     if (!unit) return;
+    if (Array.isArray(event.statuses_after)) return;
     if (event.type === "status_add") {
       const existing = unit.statuses.find(function (s) { return s.name === event.name; });
-      if (existing) existing.stacks = event.stacks;
+      if (existing) Object.assign(existing, { stacks: event.stacks, duration: event.duration, category: event.category });
       else unit.statuses.push({ name: event.name, category: event.category, stacks: event.stacks, duration: event.duration });
     } else if (event.type === "status_remove") {
       unit.statuses = unit.statuses.filter(function (s) { return s.name !== event.name; });
     } else {
       const existing = unit.statuses.find(function (s) { return s.name === event.name; });
       if (existing) existing.stacks = event.stacks;
+      if (event.stacks <= 0) unit.statuses = unit.statuses.filter(function (s) { return s.name !== event.name; });
     }
     paintUnit(event.target);
     if (!silent) {

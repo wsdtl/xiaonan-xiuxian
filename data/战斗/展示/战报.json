@@ -37,7 +37,14 @@
       "t",
       "seq",
       "turn",
-      "type"
+      "type",
+      "source_seq",
+      "kind",
+      "text",
+      "root_chain",
+      "response_id",
+      "response_entry",
+      "statuses_after"
     ],
     "动画单位字段": [
       "id",
@@ -675,7 +682,8 @@
         "伤害前神魂",
         "伤害后神魂",
         "精神实际数值",
-        "神魂实际数值"
+        "神魂实际数值",
+        "战报状态"
       ]
     },
     "默认分类": "action"
