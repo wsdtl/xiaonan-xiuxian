@@ -2686,6 +2686,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
 
         if (
             skill is None
+            or (not pre_paid and not actor.alive)
             or skill.disabled
             or (skill.use_limit and skill.uses >= skill.use_limit)
         ):
@@ -2777,6 +2778,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
 
         if (
             skill is None
+            or not actor.alive
             or skill.disabled
             or (skill.use_limit and skill.uses >= skill.use_limit)
         ):

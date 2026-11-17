@@ -198,3 +198,78 @@ def test_result_responses_recheck_each_result_target(services):
     chain.resolve(before_link=lambda link: engine._bind_chain_state(context, link))
     assert not actor.statuses
     assert [status.name for status in ally.statuses] == ["各自目标"]
+
+
+@pytest.mark.parametrize("triggered", [False, True])
+@pytest.mark.parametrize("dead", [False, True])
+def test_refused_cast_has_no_cost_cooldown_cursor_or_damage(services, triggered, dead):
+    engine, context, actor, target, ally = _scene(services)
+    skill = Skill("refused", "不合法施放", spirit_cost=10, cooldown_actions=3,
+        effects=({"能力": "造成伤害", "数值": 100},))
+    actor.skills = [skill]
+    actor.skill_cursor = 3
+    actor.spirit = 9
+    if dead:
+        actor.health = 0
+        actor.spirit = 1000
+    before = actor.spirit
+    assert not engine._cast_skill(context, actor, target, skill, triggered=triggered)
+    assert actor.spirit == before and actor.skill_cursor == 3
+    assert not actor.cooldowns and skill.uses == 0 and target.health == 1000
+    failed = [e for e in context.events if e.kind == "技能施放失败后"]
+    if not dead:
+        assert len(failed) == 1 and failed[0].values["原因"] == "精神不足"
+    assert not any(e.kind == "技能施放后" for e in context.events)
+
+
+def test_priority_changes_real_action_target_and_excludes_allies_and_dead(services):
+    from dataclasses import replace
+    from game.core.combat.fixed_rules import TargetPriority
+    engine, context, actor, target, ally = _scene(services)
+    weak = replace(target, id="weak", name="weak", health=500)
+    dead = replace(target, id="dead", name="dead", health=0)
+    context.right_team.extend([weak, dead])
+    context.rebuild_indexes()
+    ally.health = 1
+    actor.target_priority = TargetPriority("血气比例")
+    actor.attributes.update({"命中率": 10000, "普通攻击威力": 100})
+    engine._take_action(context, actor)
+    assert weak.health < 500 and target.health == 1000
+    assert ally.health == 1 and dead.health == 0
+
+
+@pytest.mark.parametrize("ability", ["造成伤害", "双资源伤害"])
+def test_group_cap_and_decay_reach_real_damage_results(services, ability):
+    from dataclasses import replace
+    engine, context, actor, target, ally = _scene(services)
+    second = replace(target, id="second", name="second")
+    third = replace(target, id="third", name="third")
+    context.right_team.extend([second, third])
+    context.rebuild_indexes()
+    assert engine._execute_mechanism(context, actor, target, {
+        "能力": ability, "数值": 100, "最多目标": 2, "群体衰减": .5,
+        "能否暴击": False, "能否格挡": False,
+        "目标": {"能力": "选择目标", "范围": "敌方", "选择全部": True},
+    }, 1)
+    first = 100 if ability == "双资源伤害" else 92
+    assert [f.health for f in (target, second, third)] == [1000 - first, 1000 - first / 2, 1000]
+    if ability == "双资源伤害":
+        assert [f.soul for f in (target, second, third)] == [900, 950, 1000]
+
+
+@pytest.mark.parametrize("retirement", ["血气归零", "神魂归零", "退场"])
+def test_retired_actor_cannot_start_free_triggered_skill(services, retirement):
+    engine, context, actor, target, ally = _scene(services)
+    if retirement == "血气归零":
+        actor.health = 0
+    elif retirement == "神魂归零":
+        actor.soul = 0
+    else:
+        actor.active = False
+    skill = Skill("free-trigger", "免费触发", effects=({
+        "能力": "造成伤害", "数值": 100, "能否暴击": False, "能否格挡": False},))
+    actor.skills = [skill]
+    allowed = engine._skill_cast_allowed(context, actor, skill, ignore_cost=True)
+    cast = engine._cast_skill(context, actor, target, skill, triggered=True, ignore_cost=True)
+    assert (allowed, cast, target.health) == (False, False, 1000)
+    assert target.health == 1000 and skill.uses == 0 and not actor.cooldowns
