@@ -54,6 +54,7 @@ TARGET_SCOPES: Mapping[str, str] = {
     "友方单位": "other_allies",
     "其他己方": "other_allies",
     "敌方": "enemies",
+    "链式": "enemies",
     "全体": "everyone",
     "任意": "anyone",
     "关联对象": "related",
@@ -4304,7 +4305,9 @@ class AbilityRuntime(ChainRuntime):
             return False
         destinations = self._select_targets(
             context, source, target, effect.get("目标")
-        ) or [target]
+        )
+        if not destinations:
+            return False
         context.triggered_skill_depth += 1
         try:
             return self._cast_skill(
@@ -5386,8 +5389,8 @@ class AbilityRuntime(ChainRuntime):
             candidates = [
                 value
                 for value in context.allies_of(source, alive=None)
-                if not source.combat_group_id
-                or value.combat_group_id != source.combat_group_id
+                if value is not source and (not source.combat_group_id
+                    or value.combat_group_id != source.combat_group_id)
             ]
         elif scope in {"敌方", "链式"}:
             # 链式不是新执行器：按敌方候选 + 数量/排序选出一列目标，

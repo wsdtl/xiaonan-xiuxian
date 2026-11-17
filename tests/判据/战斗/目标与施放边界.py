@@ -1,0 +1,141 @@
+"""判据 战斗-189｜目标与施放边界
+
+域：战斗 / 目标与施放
+规则来源：战斗核心目标边界要求效果无目标跳过、不隐式回退；其他己方排除本编组。
+判什么：目标身份、生存、阵营、排序与分支；其他己方排除自身；空目标触发不回退；链式简写一致；嵌套施放恢复外层技能上下文。
+不判什么：发动计费、目标锁定与无目标轮询的新边界待裁定。
+覆盖：见 COVERS。
+反例：空目标触发技能打向传入对象，或其他己方指向自己。
+"""
+import random
+
+import pytest
+
+from game.core.combat.models import BattleContext, Fighter, Skill
+
+COVERS = ("game/core/combat/",)
+ALWAYS = False
+
+
+def _scene(services):
+    engine = services.core.combat._require_engine()
+    attrs = {"攻击": 100, "力量": 100, "血气上限": 1000, "气血上限": 1000,
+             "神魂上限": 1000, "精神上限": 1000, "伤害加成": 100, "速度": 100}
+    def unit(uid, side):
+        return Fighter(id=uid, name=uid, side=side, attributes=dict(attrs),
+                       health=1000, spirit=1000, soul=1000)
+    actor, target, ally = unit("actor", 0), unit("enemy", 1), unit("ally", 0)
+    context = BattleContext(random.Random(9), actor, target, {}, engine=engine)
+    context.left_team, context.right_team = [actor, ally], [target]
+    context.rebuild_indexes()
+    return engine, context, actor, target, ally
+
+
+@pytest.mark.parametrize("scope", ["其他己方", "友方单位"])
+@pytest.mark.parametrize("grouped", [False, True])
+def test_other_allies_exclude_self_and_same_group(services, scope, grouped):
+    engine, context, actor, target, ally = _scene(services)
+    if grouped:
+        actor.combat_group_id = "own"
+        ally.combat_group_id = "other"
+    selector = {"能力": "选择目标", "范围": scope, "选择全部": True}
+    assert engine._select_targets(context, actor, target, selector) == [ally]
+    if grouped:
+        ally.combat_group_id = actor.combat_group_id
+        assert engine._select_targets(context, actor, target, selector) == []
+
+
+def test_trigger_skill_does_not_fallback_from_empty_selector(services):
+    engine, context, actor, target, ally = _scene(services)
+    skill = Skill("test-skill", "目标实验", spirit_cost=10, cooldown_actions=3,
+        effects=({"能力": "造成伤害", "数值": 100, "能否暴击": False, "能否格挡": False},))
+    actor.skills = [skill]
+    effect = {"技能": {"能力": "选择技能", "范围": "指定技能", "名称": skill.key},
+        "目标": {"能力": "选择目标", "范围": "己方", "生存状态": "死亡"}}
+    assert not engine._ability_trigger_skill(context, actor, target, effect, 1)
+    assert actor.spirit == 1000 and target.health == 1000
+    assert skill.uses == 0 and not actor.cooldowns
+    ally.health = 0
+    effect["目标"]["生存状态"] = "存活"
+    assert engine._ability_trigger_skill(context, actor, target, effect, 1)
+    assert actor.spirit == 990 and actor.health < 1000
+
+
+@pytest.mark.parametrize("scope,expected", [("自身", "actor"), ("当前目标", "enemy"),
+    ("己方", "actor"), ("敌方", "enemy"), ("链式", "enemy")])
+def test_target_scope_identity_and_life_are_rechecked(services, scope, expected):
+    engine, context, actor, target, ally = _scene(services)
+    selector = {"能力": "选择目标", "范围": scope}
+    assert engine._select_targets(context, actor, target, selector)[0].id == expected
+    chosen = actor if expected == "actor" else target
+    chosen.health = 0
+    assert chosen not in engine._select_targets(context, actor, target, selector)
+    selector = {**selector, "生存状态": "死亡"}
+    assert chosen in engine._select_targets(context, actor, target, selector)
+    chosen.health = 1000
+    assert engine._ability_modify_ownership(context, actor, target,
+        {"字段": "阵营", "阵营": "己方", "目标": "当前目标"}, 1)
+    assert target not in engine._select_targets(context, actor, target,
+        {"能力": "选择目标", "范围": "敌方", "选择全部": True})
+
+
+def test_random_selection_is_seeded_without_repeated_targets(services):
+    engine, context, actor, target, ally = _scene(services)
+    selector = {"能力": "选择目标", "范围": "全体", "排序": "随机", "数量": 3}
+    context.rng.seed(34)
+    first = engine._select_targets(context, actor, target, selector)
+    context.rng.seed(34)
+    assert engine._select_targets(context, actor, target, selector) == first
+    assert len({f.id for f in first}) == 3
+    assert {f.id for f in first} == {actor.id, target.id, ally.id}
+
+
+def test_group_filters_sorting_and_count_use_current_resources(services):
+    engine, context, actor, target, ally = _scene(services)
+    actor.health, ally.health = 800, 200
+    selector = {"能力": "选择目标", "范围": "己方", "排序": ["血气比例从低到高"],
+                "排除满值": ["血气"], "数量": 1}
+    assert engine._select_targets(context, actor, target, selector) == [ally]
+    ally.health = 1000
+    assert engine._select_targets(context, actor, target, selector) == [actor]
+    actor.health = 1000
+    assert engine._select_targets(context, actor, target, selector) == []
+
+
+def test_target_branch_skips_empty_first_branch(services):
+    engine, context, actor, target, ally = _scene(services)
+    effect = {"能力": "恢复资源", "资源": "血气", "数值": 10, "目标分支": {
+        "方式": "顺序", "分支": [
+            {"目标": {"能力": "选择目标", "范围": "己方", "生存状态": "死亡"}},
+            {"目标": {"能力": "选择目标", "范围": "自身"}}]}}
+    actor.health = 500
+    assert engine._execute_mechanism(context, actor, target, effect, 1)
+    assert actor.health > 500 and ally.health == 1000
+
+
+def test_chain_scope_shorthand_matches_full_selector(services):
+    engine, context, actor, target, ally = _scene(services)
+    assert engine._select_targets(context, actor, target, "链式") == [target]
+    assert engine._select_targets(context, actor, target,
+        {"能力": "选择目标", "范围": "链式"}) == [target]
+
+
+def test_nested_cast_restores_outer_skill_and_damage_power(services):
+    losses = []
+    for nested in (False, True):
+        engine, context, actor, target, ally = _scene(services)
+        actor.attributes["技能威力"] = 200
+        actor.health = 500
+        child = Skill("child", "内层", effects=({"能力": "恢复资源",
+            "资源": "血气", "数值": 1, "目标": "自身"},))
+        damage = {"能力": "造成伤害", "数值": 100,
+            "能否暴击": False, "能否格挡": False}
+        trigger = {"能力": "触发技能", "技能": {"能力": "选择技能",
+            "范围": "指定技能", "名称": "child"}, "目标": "自身"}
+        outer = Skill("outer", "外层", effects=((trigger, damage) if nested else (damage,)))
+        actor.skills = [outer, child]
+        actor.current_skill = "previous"
+        assert engine._run_skill_effects(context, actor, target, outer, 1)
+        losses.append(1000 - target.health)
+        assert actor.current_skill == "previous"
+    assert losses[0] > 0 and losses[0] == losses[1]

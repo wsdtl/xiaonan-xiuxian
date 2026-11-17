@@ -2911,6 +2911,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         读到正确的来源；无论成败都在 `finally` 里还原。
         """
 
+        previous_skill = actor.current_skill
         actor.current_skill = skill.key
         previous_composition = context.current_element_composition
         previous_ability = context.current_ability
@@ -2932,7 +2933,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     and success
                 )
         finally:
-            actor.current_skill = ""
+            actor.current_skill = previous_skill
             context.current_ability = previous_ability
             context.current_build_instance = previous_instance
             context.current_element_composition = previous_composition
