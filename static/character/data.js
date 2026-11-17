@@ -228,7 +228,7 @@ window.CHARACTER_DATA = {
       "roleRule": null,
       "weapon": "雨弦",
       "build": "拾光余烬",
-      "avatar": "../avatars/companion/500002.png",
+      "avatar": "../美术/头像/道侣/500002.png",
       "avatarMode": "asset",
       "preview": false,
       "stats": [
@@ -360,7 +360,7 @@ window.CHARACTER_DATA = {
       "roleRule": null,
       "weapon": "雨弦",
       "build": "拾光余烬",
-      "avatar": "../avatars/companion/500002.png",
+      "avatar": "../美术/头像/道侣/500002.png",
       "avatarMode": "asset",
       "preview": false,
       "stats": [
@@ -501,7 +501,7 @@ window.CHARACTER_DATA = {
       "roleRule": "敌方修士",
       "weapon": "雨弦",
       "build": "拾光余烬",
-      "avatar": "../avatars/enemy/300194.png",
+      "avatar": "../美术/头像/敌人/300194.png",
       "avatarMode": "asset",
       "preview": false,
       "stats": [
