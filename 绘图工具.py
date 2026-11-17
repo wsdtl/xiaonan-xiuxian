@@ -1,29 +1,38 @@
 #!/usr/bin/env python3
-"""独立绘图工具：调用火山方舟「豆包 Seedream 5.5」生成图片。
+"""独立绘图工具：默认走茶蘼绘图站（GPT Image），失败回退火山方舟豆包。
 
 这个文件不 import game/launch，不参与项目包结构。
 用法：
-    python 绘图工具.py "国风仙侠，银发女修，冰蓝灵晶装饰"
-    python 绘图工具.py "..." --style weapon
-    python 绘图工具.py "..." --size 1024x1536 --output 立绘/xxx.png
-    python 绘图工具.py "..." --token ark-xxx
+    python 绘图工具.py "国风仙侠，银发女修"
+    python 绘图工具.py "..." --style weapon --output 立绘/x.png   # 默认 1536x1024
+    python 绘图工具.py "..." --provider doubao
+    python 绘图工具.py "..." --ref 参考图.png          # 图生图
+    python 绘图工具.py "..." --chami-token xxx --token ark-xxx
 
-密钥默认从环境变量 DOUBAO_ARK_API_KEY 读取（兼容 ARK_API_KEY），不要写进代码。
-默认追加统一风格；要完全自己控制提示词时加 --style none。
+密钥从环境变量读取，不要写进代码：
+    CHAMI_API_KEY       茶蘼站 key
+    DOUBAO_ARK_API_KEY  火山方舟 key（兼容 ARK_API_KEY）
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as _dt
+import io
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-DEFAULT_API = "https://ark.cn-beijing.volces.com/api/v3/images/generations"
-DEFAULT_MODEL = "doubao-seedream-5-5-261028"
+CHAMI_API = "http://chami.yyqzx.com/GPTimage/chami/v1/chat/completions"
+CHAMI_MODEL = "gpt-image-2"
+CHAMI_I2I_MODEL = "gpt-image-2(支持图生图)"
+DOUBAO_API = "https://ark.cn-beijing.volces.com/api/v3/images/generations"
+DOUBAO_MODEL = "doubao-seedream-5-5-261028"
+
 STYLE_SUFFIXES = {
     "character": (
         "国风仙侠人物立绘，半写实游戏CG，华丽层叠的服饰与轻甲，"
@@ -36,112 +45,133 @@ STYLE_SUFFIXES = {
         "纯净背景，电影级光影，精致细节"
     ),
 }
-SIZES = {"1024x1024", "1024x1536", "1536x1024", "2048x2048", "2048x3072", "3072x2048", "512x512"}
 
 
-def _token(cli: str | None) -> str:
-    value = (
-        cli
-        or os.environ.get("DOUBAO_ARK_API_KEY", "")
-        or os.environ.get("ARK_API_KEY", "")
-    ).strip()
-    if not value:
-        raise SystemExit(
-            "缺少 token：设置环境变量 DOUBAO_ARK_API_KEY，或传 --token。"
-        )
+def _chami_token(cli: str | None) -> str:
+    value = (cli or os.environ.get("CHAMI_API_KEY", "")).strip()
     return value
 
 
-def _payload(prompt: str, model: str, size: str) -> dict:
-    return {
-        "model": model,
+def _doubao_token(cli: str | None) -> str:
+    return (cli or os.environ.get("DOUBAO_ARK_API_KEY", "") or os.environ.get("ARK_API_KEY", "")).strip()
+
+
+def _chami_generate(prompt: str, size: str, token: str, ref: bytes | None = None) -> bytes:
+    payload = {
+        "model": CHAMI_I2I_MODEL if ref else CHAMI_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "stream": True,
+        "size": size,
+    }
+    if ref:
+        payload["prompt"] = prompt
+        payload["image_url"] = "data:image/png;base64," + base64.b64encode(ref).decode()
+    request = urllib.request.Request(
+        CHAMI_API,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=300) as response:
+        body = response.read().decode("utf-8", "replace")
+    match = re.search(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", body)
+    if not match:
+        message = "茶蘼站没有返回图片"
+        err = re.search(r'"message":\s*"([^"]+)"', body)
+        if err:
+            message += f"：{err.group(1)}"
+        raise RuntimeError(message)
+    return base64.b64decode(match.group(2))
+
+
+def _doubao_generate(prompt: str, size: str, token: str, ref: bytes | None = None) -> bytes:
+    payload = {
+        "model": DOUBAO_MODEL,
         "prompt": prompt,
         "size": size,
         "response_format": "url",
         "watermark": False,
     }
-
-
-def _request(payload: dict, token: str, api: str) -> dict:
+    if ref:
+        payload["image"] = "data:image/png;base64," + base64.b64encode(ref).decode()
     request = urllib.request.Request(
-        api,
+        DOUBAO_API,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}",
-        },
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=300) as response:
-        return json.loads(response.read().decode("utf-8", "replace"))
-
-
-def _download(url: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(request, timeout=180) as response:
+        data = json.loads(response.read().decode("utf-8", "replace"))
+    url = data["data"][0]["url"]
+    with urllib.request.urlopen(
+        urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=180
+    ) as response:
         return response.read()
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="火山方舟 豆包 Seedream 绘图工具")
-    parser.add_argument("prompt", help="绘图提示词")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="模型名")
-    parser.add_argument("--size", default="1024x1024", help="尺寸，如 1024x1536")
-    parser.add_argument(
-        "--style",
-        choices=("character", "weapon", "none"),
-        default="character",
-        help="追加统一美术风格；none 表示只用自己的提示词",
-    )
-    parser.add_argument("--output", type=Path, help="输出图片路径")
-    parser.add_argument("--api", default=DEFAULT_API, help="接口地址")
-    parser.add_argument("--token", help="Bearer token；默认读 DOUBAO_ARK_API_KEY")
-    args = parser.parse_args()
+def _write(path: Path, blob: bytes) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(blob)
+    return path
 
-    token = _token(args.token)
-    if args.size not in SIZES:
-        print(f"警告：{args.size} 不在已知尺寸列表里，仍然提交", file=sys.stderr)
-    prompt = args.prompt.strip()
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="绘图工具（茶蘼 GPT Image 优先，豆包回退）")
+    parser.add_argument("prompt")
+    parser.add_argument("--style", choices=("character", "weapon", "none"), default="none")
+    parser.add_argument("--size", default="1536x1024")
+    parser.add_argument("--output", default="")
+    parser.add_argument("--provider", choices=("auto", "chami", "doubao"), default="auto")
+    parser.add_argument("--ref", default="", help="参考图路径（图生图）")
+    parser.add_argument("--token", default="", help="豆包 token")
+    parser.add_argument("--chami-token", default="", help="茶蘼 token")
+    args = parser.parse_args(argv)
+
+    prompt = args.prompt
     if args.style != "none":
         prompt = f"{prompt}。{STYLE_SUFFIXES[args.style]}"
 
-    try:
-        data = _request(_payload(prompt, args.model, args.size), token, args.api)
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", "replace")
-        print(f"HTTP {exc.code}: {body[:800]}", file=sys.stderr)
-        return 1
-    except Exception as exc:
-        print(f"请求失败：{exc}", file=sys.stderr)
-        return 1
+    ref_bytes = None
+    if args.ref:
+        ref_path = Path(args.ref)
+        if not ref_path.exists():
+            raise SystemExit(f"参考图不存在：{ref_path}")
+        data = ref_path.read_bytes()
+        if ref_path.suffix.lower() == ".webp":
+            from PIL import Image
 
-    items = data.get("data") or []
-    if not items:
-        print("接口没有返回图片。", file=sys.stderr)
-        print(json.dumps(data, ensure_ascii=False)[:1000], file=sys.stderr)
-        return 1
+            buffer = io.BytesIO()
+            Image.open(io.BytesIO(data)).convert("RGB").save(buffer, "PNG")
+            data = buffer.getvalue()
+        ref_bytes = data
 
-    output = args.output
-    if output is None:
-        output_dir = Path("绘图输出")
-        output_dir.mkdir(parents=True, exist_ok=True)
-        output = output_dir / (
-            "image-" + _dt.datetime.now().strftime("%Y%m%d-%H%M%S") + ".png"
-        )
-    output.parent.mkdir(parents=True, exist_ok=True)
-    for index, item in enumerate(items, start=1):
-        url = item.get("url")
-        if not url:
-            continue
-        target = output if index == 1 else output.with_name(
-            f"{output.stem}-{index}{output.suffix}"
-        )
-        target.write_bytes(_download(url))
-        print(f"已保存：{target}")
-    usage = data.get("usage")
-    if usage:
-        print(f"用量：{json.dumps(usage, ensure_ascii=False)}")
-    return 0
+    output = Path(args.output) if args.output else (
+        Path("绘图输出") / f"{_dt.datetime.now():%Y%m%d-%H%M%S}.png"
+    )
+
+    providers = [args.provider] if args.provider != "auto" else ["chami", "doubao"]
+    errors: list[str] = []
+    for provider in providers:
+        try:
+            if provider == "chami":
+                token = _chami_token(args.chami_token)
+                if not token:
+                    raise RuntimeError("缺少 CHAMI_API_KEY")
+                blob = _chami_generate(prompt, args.size, token, ref_bytes)
+            else:
+                token = _doubao_token(args.token)
+                if not token:
+                    raise RuntimeError("缺少 DOUBAO_ARK_API_KEY")
+                blob = _doubao_generate(prompt, args.size, token, ref_bytes)
+            saved = _write(output, blob)
+            print(f"已保存：{saved}（{provider}）")
+            return 0
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{provider}: {type(exc).__name__} {exc}")
+            if args.provider != "auto":
+                continue
+    print("生成失败：\n" + "\n".join(errors), file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":
