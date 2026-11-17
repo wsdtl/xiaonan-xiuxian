@@ -175,6 +175,9 @@ class FormationMechanism:
                 value.definition.formation_id,
             ),
         ):
+            # 逐座提交：前座冲击或响应可能使本座崩解，或使主人全灭。
+            if not self._formation_active(context, formation):
+                continue
             interval = max(
                 1,
                 math.ceil(
@@ -321,10 +324,11 @@ class FormationMechanism:
                                 or formation.definition.formation_id
                             )
                             + f":{context.action_number}"
-                            f"{context.action_number}"
                         ),
                         "事件类型": ("阵法冲击后",),
                         "结果": impact_results,
+                        **({"链根": context.current_root_chain_id}
+                           if context.current_root_chain_id else {}),
                     }
                 )
             context.event(

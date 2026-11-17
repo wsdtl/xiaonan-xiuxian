@@ -735,15 +735,18 @@ def _validate_timing(value: Mapping[str, Any]) -> None:
     _require_positive_int(formation["基准周期"], "时序.阵法轮转.基准周期")
     if formation["执行时点"] != {"事件": "行动结束", "阶段": "事件完成后"}:
         raise ValueError("阵法必须在行动结束事件完成后轮转")
-    if formation["双方结算"] != {"读取快照": "同一战场", "提交方式": "同时"}:
-        raise ValueError("双方阵法必须读取同一战场快照后同时提交")
+    if formation["双方结算"] != {
+        "读取快照": "每座结算时的当前战场", "提交方式": "稳定顺序逐座",
+        "发动前复核": "阵基未崩解且主人编组至少一名主战者存活",
+    }:
+        raise ValueError("阵法必须逐座读取当前战场，复核阵基和主人后按稳定顺序提交")
     if formation["冲击判定"] != {
         "跳过": ["暴击", "命中", "闪避", "格挡", "防御", "环境承伤"]
     }:
         raise ValueError("阵法冲击判定规则不受战斗核心支持")
     formation_order = _strings(formation["排序"], "时序.阵法轮转.排序")
-    if formation_order != ("方位序位", "阵法编号"):
-        raise ValueError("时序.阵法轮转.排序必须使用方位序位、阵法编号")
+    if formation_order != ("阵营序位", "方位序位", "阵法编号"):
+        raise ValueError("时序.阵法轮转.排序必须使用阵营序位、方位序位、阵法编号")
 
 
 def _validate_damage_rules(value: Mapping[str, Any]) -> None:

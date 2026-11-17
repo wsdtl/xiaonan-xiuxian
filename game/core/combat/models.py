@@ -750,6 +750,8 @@ class Fighter(RuntimeExtensions):
     skills: list[Skill] = dataclasses.field(default_factory=list)
     passives: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     cooldowns: dict[str, int] = dataclasses.field(default_factory=dict)
+    #: 每次落下或改写冷却推进版本；同值改写也不能被本行动重复扣时。
+    cooldown_versions: dict[str, int] = dataclasses.field(default_factory=dict)
     inventory: dict[str, int] = dataclasses.field(default_factory=dict)
     inventory_owner_id: str = ""
     auto_medicine: bool = False

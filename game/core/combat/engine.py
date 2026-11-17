@@ -662,6 +662,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             self._take_action_body(context, actor)
 
     def _take_action_body(self, context: BattleContext, actor: Fighter) -> None:
+        cooldowns_at_start = {key: (value, actor.cooldown_versions.get(key, 0))
+                              for key, value in actor.cooldowns.items() if value > 0}
         # 仅持有者自己的主行动刷新其预算；其他人的行动、追加攻击不刷新。
         context.support_window = {
             key: value
@@ -678,7 +680,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             values={"行动": context.action_number, "行动者": actor.id},
         )
         self._recover_at_action_start(context, actor)
-        self._tick_cooldowns(context, actor)
+        self._tick_cooldowns(context, actor, cooldowns_at_start)
         if not self._action_restricted(context, actor, "使用丹药"):
             self._use_medicine(context, actor)
         intent = self._decide_action(context, actor, target)
@@ -2190,20 +2192,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             allow_cross_build=status.allow_cross_build,
         )
 
-    def _consume_negative_action_delay(self, context: BattleContext) -> None:
-        """把负延后（拉条攒出的提前量）先折成行动条进度。"""
-
-        for fighter in context.fighters:
-            if not fighter.alive or not fighter.can_act:
-                continue
-            delay = context.action_delay.get(fighter.id, 0.0)
-            if delay >= 0:
-                continue
-            bonus = min(-delay, 1.0)
-            context.action_delay[fighter.id] = delay + bonus
-            progress = context.action_progress.get(fighter.id, 0.0) + bonus
-            context.action_progress[fighter.id] = min(progress, 1.0)
-
     def _advance_timeline(self, context: BattleContext, elapsed: float) -> None:
         """所有人按同一段时间推进；正延后先吃掉时间，再推进行动条。"""
 
@@ -2224,25 +2212,19 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
     def _next_actor(self, context: BattleContext) -> Fighter | None:
         """单步调度：只选下一位行动者，行动结束后重新按当前速度算。"""
 
-        self._consume_negative_action_delay(context)
-        candidates: list[tuple[float, float, float, int, int, Fighter]] = []
+        candidates: list[tuple[float, float, int, int, Fighter]] = []
         for fighter in context.fighters:
             if not fighter.alive or not fighter.can_act:
                 continue
             rate = self._action_efficiency(context, fighter)
             progress = context.action_progress.get(fighter.id, 0.0)
             delay = context.action_delay.get(fighter.id, 0.0)
-            if progress >= 1.0:
-                wait = 0.0
-            elif delay > 0:
-                wait = delay / rate + (1.0 - progress) / rate
-            else:
-                wait = (1.0 - progress) / rate
+            # 就绪后仍需偿还推条债；拉条只改变进度，不额外攒行动。
+            wait = (max(0.0, delay) + max(0.0, 1.0 - progress)) / rate
             candidates.append(
                 (
                     max(0.0, wait),
                     -float(fighter.value("速度", 100)),
-                    context.rng.random(),
                     fighter.side,
                     context.fighter_order.get(fighter.id, 0),
                     fighter,
@@ -2657,34 +2639,36 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if merged is not None:
                 context.pending_results.append(merged)
 
-    def _tick_cooldowns(self, context: BattleContext, fighter: Fighter) -> None:
+    @staticmethod
+    def _set_skill_cooldown(fighter: Fighter, key: str, value: int) -> None:
+        fighter.cooldowns[key] = max(0, int(value))
+        fighter.cooldown_versions[key] = fighter.cooldown_versions.get(key, 0) + 1
+
+    def _tick_cooldowns(self, context: BattleContext, fighter: Fighter,
+                        eligible: Mapping[str, tuple[int, int]] | None = None) -> None:
         decrement = int(self.catalog.action_rules["技能冷却"]["推进"]["每次减少"])
-        for key in tuple(fighter.cooldowns):
-            before = fighter.cooldowns[key]
+        if eligible is None:
+            eligible = {key: (value, fighter.cooldown_versions.get(key, 0))
+                        for key, value in fighter.cooldowns.items() if value > 0}
+        for key, (before, version) in eligible.items():
+            if (fighter.cooldowns.get(key, 0) != before
+                    or fighter.cooldown_versions.get(key, 0) != version):
+                continue
             after = max(0, before - decrement)
-            fighter.cooldowns[key] = after
+            self._set_skill_cooldown(fighter, key, after)
+            tick_version = fighter.cooldown_versions[key]
             skill = self._skill_by_key(fighter, key)
             context.event(
-                "技能冷却变化后",
-                fighter,
-                fighter,
-                f"{skill .name if skill else key }冷却推进",
-                after - before,
-                values={
-                    "技能": skill.name if skill else key,
-                    "技能键": key,
-                    "变化前数值": before,
-                    "变化后数值": after,
-                },
+                "技能冷却变化后", fighter, fighter,
+                f"{skill.name if skill else key}冷却推进", after - before,
+                values={"技能": skill.name if skill else key, "技能键": key,
+                        "变化前数值": before, "变化后数值": after},
             )
-            if before > 0 and after == 0:
-                context.event(
-                    "技能冷却完成后",
-                    fighter,
-                    fighter,
-                    f"{skill .name if skill else key }冷却完成",
-                    values={"技能": skill.name if skill else key, "技能键": key},
-                )
+            if (before > 0 and after == 0 and fighter.cooldowns.get(key, 0) == 0
+                    and fighter.cooldown_versions.get(key, 0) == tick_version):
+                context.event("技能冷却完成后", fighter, fighter,
+                    f"{skill.name if skill else key}冷却完成",
+                    values={"技能": skill.name if skill else key, "技能键": key})
 
     def _skill_spirit_cost(self, actor: Fighter, skill: Skill) -> float:
         base = skill.spirit_cost + skill.per_target_spirit_cost * max(
@@ -3020,13 +3004,12 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
 
         if not cooldown:
             return
-        actor.cooldowns[skill.key] = cooldown
+        self._set_skill_cooldown(actor, skill.key, cooldown)
         if skill.cooldown_group:
             for other in actor.skills:
                 if other.cooldown_group == skill.cooldown_group:
-                    actor.cooldowns[other.key] = max(
-                        actor.cooldowns.get(other.key, 0), cooldown
-                    )
+                    self._set_skill_cooldown(actor, other.key, max(
+                        actor.cooldowns.get(other.key, 0), cooldown))
 
     def _basic_attack(
         self, context: BattleContext, source: Fighter, target: Fighter, *,

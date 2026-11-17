@@ -879,6 +879,7 @@ class AbilityRuntime(ChainRuntime):
             "relations": copy.deepcopy(context.relations),
             "rules": copy.deepcopy(context.battle_rules),
             "progress": dict(context.action_progress),
+            "action_delay": dict(context.action_delay),
             "counters": dict(context.ability_counters),
             "saved": copy.deepcopy(context.saved_results),
             "event_count": context.event_count,
@@ -933,6 +934,7 @@ class AbilityRuntime(ChainRuntime):
     _SNAPSHOT_DICTS = (
         "attributes",
         "cooldowns",
+        "cooldown_versions",
         "inventory",
         "consumed_items",
         "forms",
@@ -1065,6 +1067,7 @@ class AbilityRuntime(ChainRuntime):
         context.battle_rules = copy.deepcopy(snapshot["rules"])
         context.mark_listener_index_dirty()
         context.action_progress = dict(snapshot["progress"])
+        context.action_delay = dict(snapshot["action_delay"])
         context.ability_counters = dict(snapshot["counters"])
         context.saved_results = copy.deepcopy(snapshot["saved"])
         context.event_count = snapshot["event_count"]
@@ -3859,9 +3862,7 @@ class AbilityRuntime(ChainRuntime):
         if control and mode != "增加":
             raise ValueError("推条控制必须使用延后方式")
         changed = False
-        for destination in self._select_targets(
-            context, source, target, effect.get("目标")
-        ):
+        for destination in self._select_targets(context, source, target, effect.get("目标")):
             amount = base_amount
             if control:
                 destination = self._instant_control_target(context, source, destination, control)
@@ -3870,68 +3871,30 @@ class AbilityRuntime(ChainRuntime):
                 rule = self.catalog.action_rules["公共控制"][control]
                 if rule.get("韧性削减强度"):
                     amount *= 1.0 - self._clamp(self._percent(destination, "韧性"), 0.0, 0.9)
-            # 星铁式语义：`减少` 是**拉条**（提前，行动条往前推）；`增加` 是**推条**
-            # （延后，累积器模型里没有「负数」，所以记到 `action_delay` 上）。
-            if mode == "增加":
-                context.action_delay[destination.id] = (
-                    context.action_delay.get(destination.id, 0.0) + amount
-                )
-                changed = True
-                self._dispatch_event(
-                    context,
-                    kind="行动条变化后",
-                    source=source,
-                    target=destination,
-                    amount=amount * 100,
-                    values={
-                        "方式": mode,
-                        "数值": amount * 100,
-                        "延后": context.action_delay[destination.id] * 100,
-                    },
-                )
-                continue
             before = context.action_progress.get(destination.id, 0.0)
-            if cost and before < amount:
-                return False
-            if mode == "设置":
-                after = self._clamp(amount, 0.0, 0.999999)
-                delta = after - before
-                context.action_progress[destination.id] = after
+            owed = max(0.0, context.action_delay.get(destination.id, 0.0))
+            after, delay = before, owed
+            if cost:
+                # 行动条代价是支出，不是拉条增益。
+                if before < amount:
+                    return False
+                after = before - amount
+            elif mode == "增加":
+                delay = owed + amount
+            elif mode == "设置":
+                after = self._clamp(amount, 0.0, 1.0)
             else:
-                # 拉条：先抵掉这个人身上还欠的延后量，抵不动的部分才记成「提前量」（负数延后）。
-                owed = context.action_delay.get(destination.id, 0.0)
                 take = min(owed, amount)
-                if take > 0:
-                    context.action_delay[destination.id] = owed - take
-                remain = amount - take
-                if remain > 0:
-                    after = self._clamp(before - remain, 0.0, 0.999999)
-                    delta = after - before
-                    context.action_progress[destination.id] = after
-                    shortfall = remain - (before - after)
-                    if shortfall > 0:
-                        context.action_delay[destination.id] = (
-                            context.action_delay.get(destination.id, 0.0) - shortfall
-                        )
-                else:
-                    delta = -take
-                    # 上报的改写量：`delta` 是行动条本身的位移，`shortfall` 那截转成了「提前量」，
-                    # 两者都算这次改写实际发生的量——只报 delta 会在余数为 0 时永远报 0。
-            reported = (
-                abs(delta) + locals().get("shortfall", 0.0) + locals().get("take", 0.0)
-            )
-            self._dispatch_event(
-                context,
-                kind="行动条变化后",
-                source=source,
-                target=destination,
+                delay = owed - take
+                after = self._clamp(before + amount - take, 0.0, 1.0)
+            reported = abs(after - before) + abs(delay - owed)
+            context.action_progress[destination.id] = after
+            context.action_delay[destination.id] = delay
+            self._dispatch_event(context, kind="行动条变化后", source=source, target=destination,
                 amount=reported * 100,
-                values={
-                    "变化前数值": before * 100,
-                    "变化后数值": context.action_progress.get(destination.id, 0.0)
-                    * 100,
-                },
-            )
+                values={"方式": mode, "数值": reported * 100,
+                        "变化前数值": before * 100, "变化后数值": after * 100,
+                        "延后": delay * 100})
             changed = changed or reported > 0
         return changed
 
@@ -3961,7 +3924,7 @@ class AbilityRuntime(ChainRuntime):
                         else 0 if mode == "清空" else max(0, before - amount)
                     )
                 )
-                fighter.cooldowns[key] = after
+                self._set_skill_cooldown(fighter, key, after)
                 skill = self._skill_by_key(fighter, key)
                 self._dispatch_event(
                     context,
@@ -4209,6 +4172,9 @@ class AbilityRuntime(ChainRuntime):
             if fighter.alive:
                 continue
             fighter.active = True
+            # 复活是重新排队；旧行动进度与推条债在复活后监听之前清空。
+            context.action_progress[fighter.id] = 0.0
+            context.action_delay[fighter.id] = 0.0
             context.dead_reported.discard(fighter.id)
             fighter.health = min(fighter.health_max, max(
                 1.0,
@@ -4862,6 +4828,8 @@ class AbilityRuntime(ChainRuntime):
             else:
                 fighter.skills = copy_skills(fighter.base_form_skills)
             if not definition.get("保留冷却", True):
+                for key in tuple(fighter.cooldowns):
+                    self._set_skill_cooldown(fighter, key, 0)
                 fighter.cooldowns.clear()
             fighter.form = name
             fighter.form_switches += 1

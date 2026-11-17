@@ -106,7 +106,10 @@ def test_real_revival_pill_revives_dead_ally_once(services):
     support = replace(plain, id="revive-support", name="护命者", health=1000, prepared_statuses=(pill,))
     killer = replace(plain, id="revive-killer", name="致命攻击者", health=1000,
         attributes={**plain.attributes, "力量": 10000, "速度": 1000,
-            "命中率": 10000, "普通攻击威力": 100}, attack_ratio=1)
+            "命中率": 10000, "普通攻击威力": 100}, attack_ratio=1,
+        # 显式选定复活目标，不能依赖行动调度恰好消耗多少随机数。
+        tactic=({"行动": "普通攻击", "目标": {"能力": "选择目标", "范围": "敌方",
+            "排序": ["血气比例从低到高"], "数量": 1}},))
     result = asyncio.run(core.combat.execute(CombatRequest((plain, support), (killer,), seed=9, action_limit=1, report=CombatReportSpec())))
     revived = next(f for f in result.left_results if f.id == plain.id)
     assert revived.alive and revived.health == 350 and revived.soul == 350
