@@ -15,6 +15,8 @@ from game.core.database import (
     DatabaseService,
     LocationMutation,
     StateConflictError,
+    IdempotencyConflictError,
+    StateMutation,
     TransactionCommand,
 )
 from game.core.world import JourneyQuery, LocationQuery, WorldService
@@ -222,78 +224,63 @@ class LocationService:
             )
         return tuple(getattr(first, "xy", ())) == tuple(getattr(second, "xy", ()))
 
-    async def change_space(self, command: SpaceChangeCommand) -> SpaceChangeResult:
+    async def plan_space_change(self, command: SpaceChangeCommand) -> tuple[LocationMutation, ...]:
         self._require_initialized()
         owner = _require_text(command.owner_user_id, "owner_user_id")
-        request_id = _require_text(command.request_id, "request_id")
-        participants = tuple(
-            _require_text(value, "participant_user_id")
-            for value in command.participant_user_ids
-        )
-        if (
-            not participants
-            or participants[0] != owner
-            or len(participants) != len(set(participants))
-        ):
+        participants = tuple(_require_text(v, "participant_user_id") for v in command.participant_user_ids)
+        if not participants or participants[0] != owner or len(set(participants)) != len(participants):
             raise ValueError("空间变更参与者顺序无效")
         space_type = _require_text(command.space_type, "space_type")
         space_id = str(command.space_id or "").strip()
-        if space_type == "地表":
-            if space_id:
-                raise ValueError("地表空间不能包含空间编号")
-        elif not space_id:
-            raise ValueError("非地表空间必须包含空间编号")
-        currents = await asyncio.gather(
-            *(self.current(game_user_id) for game_user_id in participants)
-        )
-        if any(
-            (current.space_type, current.space_id) == (space_type, space_id)
-            for current in currents
-        ):
-            if all(
-                (current.space_type, current.space_id) == (space_type, space_id)
-                for current in currents
-            ):
-                return SpaceChangeResult(
-                    owner, participants, space_type, space_id, False
-                )
-            raise LocationConflictError("同行空间状态不一致")
-        if any(
-            current.space_type != currents[0].space_type
-            or current.space_id != currents[0].space_id
-            for current in currents
-        ):
-            raise LocationConflictError("参与用户不在同一空间")
+        if (space_type == "地表") != (not space_id):
+            raise ValueError("空间类型与空间编号不一致")
+        currents = await self.current_many(participants)
+        if any(not self.same_place(currents[0], value) for value in currents):
+            raise LocationConflictError("参与用户不在同一地点或空间")
+        return tuple(LocationMutation(v.game_user_id, v.xy, v.version, space_type, space_id) for v in currents)
+
+    async def plan_space_entry(self, command: SpaceChangeCommand, excluded: tuple[str, ...], anchor: tuple[int, int]) -> tuple[LocationMutation, ...]:
+        destination = self._world.locate(LocationQuery(xy=anchor)).xy
+        operations = await self.plan_space_change(command)
+        return tuple(LocationMutation(v.game_user_id, destination, v.expected_version)
+                     if v.game_user_id in excluded else v for v in operations)
+
+    async def plan_evict_space(self, space_id: str, participants: tuple[str, ...] | None = None) -> tuple[LocationMutation, ...]:
+        self._require_initialized()
+        if participants is None:
+            records = await self._database.space_locations(
+                space_type="芥子空间", space_id=space_id, limit=10_000, exclude_game_user_id="__none__")
+            currents = await self.current_many(tuple(v.game_user_id for v in records))
+        else:
+            currents = await self.current_many(participants)
+        return tuple(LocationMutation(v.game_user_id, v.xy, v.version) for v in currents
+                     if v.space_type == "芥子空间" and v.space_id == space_id)
+
+    async def change_space(self, command: SpaceChangeCommand) -> SpaceChangeResult:
+        self._require_initialized()
+        owner = _require_text(command.owner_user_id, "owner_user_id")
+        request = _require_text(command.request_id, "request_id")
+        participants = command.participant_user_ids
+        business = "进入芥子空间" if command.space_type != "地表" else "离开芥子空间"
+        payload = {"空间类型": command.space_type, "空间编号": command.space_id, "参与者": list(participants)}
+        committed = await self._database.committed_transaction(owner, request)
+        if committed is not None:
+            if committed.receipt.business_type != business or (committed.payload["空间类型"] != command.space_type
+                    or committed.payload["空间编号"] != command.space_id
+                    or tuple(committed.payload["参与者"]) != participants):
+                raise LocationConflictError("请求编号已经用于其他空间变更")
+            return SpaceChangeResult(owner, participants, command.space_type, command.space_id, True)
+        operations = await self.plan_space_change(command)
         try:
-            receipt = await self._database.commit(
-                TransactionCommand(
-                    game_user_id=owner,
-                    request_id=request_id,
-                    business_type=(
-                        "进入芥子空间" if space_type != "地表" else "离开芥子空间"
-                    ),
-                    operations=tuple(
-                        LocationMutation(
-                            current.game_user_id,
-                            current.xy,
-                            current.version,
-                            space_type,
-                            space_id,
-                        )
-                        for current in currents
-                    ),
-                    payload={
-                        "空间类型": space_type,
-                        "空间编号": space_id,
-                        "参与者": list(participants),
-                    },
-                )
-            )
-        except StateConflictError as exc:
-            raise LocationConflictError("空间变更前位置已经改变") from exc
-        return SpaceChangeResult(
-            owner, participants, space_type, space_id, receipt.replayed
-        )
+            receipt = await self._database.commit(TransactionCommand(owner, request, business, operations, payload))
+        except (StateConflictError, IdempotencyConflictError) as exc:
+            committed = await self._database.committed_transaction(owner, request)
+            if committed is None or committed.receipt.business_type != business or (committed.payload["空间类型"] != command.space_type
+                    or committed.payload["空间编号"] != command.space_id
+                    or tuple(committed.payload["参与者"]) != participants):
+                raise LocationConflictError("空间变更前位置已经改变") from exc
+            return SpaceChangeResult(owner, participants, command.space_type, command.space_id, True)
+        return SpaceChangeResult(owner, participants, command.space_type, command.space_id, receipt.replayed)
 
     async def plan_rendezvous(
         self, game_user_id: str, leader_user_id: str, realm_id: str
@@ -376,7 +363,7 @@ class LocationService:
         )
 
     async def move_many(
-        self, command: GroupLocationMoveCommand
+        self, command: GroupLocationMoveCommand, *, guard_operations: tuple[StateMutation, ...]
     ) -> GroupLocationMoveResult:
         """校验所有同行者仍在起点，并在一次事务中移动全部位置。"""
 
@@ -442,7 +429,7 @@ class LocationService:
                         for game_user_id, current in zip(
                             participants, currents, strict=True
                         )
-                    ),
+                    ) + guard_operations,
                     payload={
                         "起点": list(expected),
                         "终点": list(destination),
@@ -450,8 +437,11 @@ class LocationService:
                     },
                 )
             )
-        except StateConflictError as exc:
-            raise LocationConflictError("同行位置在行路结算前已经改变") from exc
+        except (StateConflictError, IdempotencyConflictError) as exc:
+            replay = await self.committed_move_many(owner, request_id, participants)
+            if replay is not None and replay.origin_xy == expected and replay.destination_xy == destination:
+                return replay
+            raise LocationConflictError("同行位置或准入在行路结算前已经改变") from exc
         return GroupLocationMoveResult(
             owner,
             participants,
@@ -465,26 +455,24 @@ class LocationService:
         self,
         owner_user_id: str,
         request_id: str,
-        participant_user_ids: tuple[str, ...],
+        participant_user_ids: tuple[str, ...] | None = None,
     ) -> GroupLocationMoveResult | None:
         """只读已提交的同行行路回执；供行路玩法在重新规划前回放。"""
 
         owner = _require_text(owner_user_id, "owner_user_id")
         request = _require_text(request_id, "request_id")
-        participants = tuple(
-            _require_text(value, "participant_user_id")
-            for value in participant_user_ids
-        )
         committed = await self._database.committed_transaction(owner, request)
         if committed is None:
             return None
-        expected_type = "集体行路" if len(participants) > 1 else "人物行路"
-        if committed.receipt.business_type != expected_type:
+        if committed.receipt.business_type not in {"集体行路", "人物行路"}:
             raise LocationConflictError("请求编号已经用于其他操作")
         payload = require_mapping(committed.payload, "同行行路回执")
+        participants = tuple(_require_text(value, "participant_user_id") for value in payload["同行玩家"])
+        if not participants or participants[0] != owner or len(participants) != len(set(participants)):
+            raise LocationConflictError("同行行路回执参与者无效")
         origin = _payload_xy(payload.get("起点"), "同行行路回执.起点")
         destination = _payload_xy(payload.get("终点"), "同行行路回执.终点")
-        if tuple(payload.get("同行玩家") or ()) != participants:
+        if participant_user_ids is not None and participants != participant_user_ids:
             raise LocationConflictError("请求编号已经用于其他行路")
         return GroupLocationMoveResult(
             owner, participants, origin, destination, origin != destination, True

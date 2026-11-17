@@ -24,6 +24,7 @@ from game.core.database import (
     TransactionCommand,
 )
 from game.core.player_state import PlayerStateService, PlayerStateConflictError
+from game.core.location import LocationService
 
 from .contracts import (
     PublicSectFollowState,
@@ -50,10 +51,12 @@ class SectService:
         data: JsonDataService,
         database: DatabaseService,
         player_state: PlayerStateService,
+        location: LocationService,
     ) -> None:
         self._data = data
         self._database = database
         self._player_state = player_state
+        self._location = location
         self._initialized = False
         self._maximum_followers = 0
         self._invitation_seconds = 0
@@ -107,6 +110,8 @@ class SectService:
         if len({self._leader_role, self._elder_role, self._disciple_role}) != 3:
             raise JsonDataError("宗主、长老和弟子身份必须互不相同")
         self._officer_roles = frozenset({self._leader_role, self._elder_role})
+        if not self._location.status().initialized:
+            raise RuntimeError("位置核心必须先于宗门核心启动")
         self._initialized = True
         return self.status()
 
@@ -475,6 +480,23 @@ class SectService:
         ) as exc:
             raise SectConflictError("sect_changed") from exc
 
+    async def plan_space_access(self, leader: str, participants: tuple[str, ...]):
+        member = await self._require_member(leader)
+        sect = await self.sect(member.sect_id)
+        if sect is None:
+            raise SectConflictError("sect_changed")
+        record = await self._database.get_shared_entity(ENTITY_TYPE, sect.sect_id)
+        if record is None or record.version != sect.version:
+            raise SectConflictError("sect_changed")
+        operations = [SharedEntityMutation(ENTITY_TYPE, sect.sect_id, record.value, record.version)]
+        admitted, rejected = [], []
+        for game_user_id in participants:
+            record = await self._database.get_shared_member(ENTITY_TYPE, game_user_id)
+            if record is not None:
+                operations.append(SharedMemberMutation(ENTITY_TYPE, game_user_id, record.entity_id, record.role, record.join_order, record.version))
+            (admitted if record is not None and record.entity_id == sect.sect_id else rejected).append(game_user_id)
+        return sect, tuple(admitted), tuple(rejected), tuple(operations)
+
     async def _commit(self, command: TransactionCommand):
         """同行名单变更与全体成员的自主空闲准入在同一事务中核验。"""
         users = []
@@ -486,6 +508,19 @@ class SectService:
                 if operation.value is not None:
                     users.extend(_require_text(item) for item in operation.value["成员"])
         guarded = list(command.operations)
+        deleted_spaces = set()
+        for operation in command.operations:
+            if isinstance(operation, SharedEntityMutation) and operation.entity_type == ENTITY_TYPE and operation.value is None:
+                sect = await self.sect(operation.entity_id)
+                if sect is not None:
+                    deleted_spaces.add(sect.space_id)
+                    guarded.extend(await self._location.plan_evict_space(sect.space_id))
+        for operation in command.operations:
+            if isinstance(operation, SharedMemberMutation) and operation.entity_type == ENTITY_TYPE and operation.entity_id is None:
+                member = await self.membership(operation.game_user_id)
+                sect = await self.sect(member.sect_id) if member is not None else None
+                if sect is not None and sect.space_id not in deleted_spaces:
+                    guarded.extend(await self._location.plan_evict_space(sect.space_id, (operation.game_user_id,)))
         for user in dict.fromkeys(users):
             try:
                 checks = await self._player_state.plan_guard(user, self._follow_guard_rule)

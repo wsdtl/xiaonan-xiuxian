@@ -21,7 +21,7 @@ from game.core.character import (
     CharacterService,
     CharacterStateError,
 )
-from game.core.location import LocationService, SpaceChangeCommand
+from game.core.location import LocationService
 from game.core.player_state import PlayerStateService
 from game.core.sect import SectConflictError, SectService
 from game.core.sect_progress import SectProgressService
@@ -213,31 +213,18 @@ class SectFeature:
             await self._sect.leave(game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        finally:
-            await self._clear_borrowed(game_user_id, request_id)
+        await self._clear_borrowed(game_user_id, request_id)
         return SectOperationResult("退出", "", await self.page(game_user_id))
 
     async def kick(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
         member = await self._resolve_member(game_user_id, target)
-        current = await self._location.current(member.game_user_id)
-        if current.space_type != "地表":
-            await self._location.change_space(
-                SpaceChangeCommand(
-                    member.game_user_id,
-                    f"{request_id }:space",
-                    (member.game_user_id,),
-                    "地表",
-                    "",
-                )
-            )
         try:
             await self._sect.kick(game_user_id, member.game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        finally:
-            await self._clear_borrowed(member.game_user_id, request_id)
+        await self._clear_borrowed(member.game_user_id, request_id)
         return SectOperationResult("逐出", member.name, await self.page(game_user_id))
 
     async def transfer(
@@ -285,16 +272,15 @@ class SectFeature:
             await self._sect.disband(game_user_id, request_id)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        finally:
-            for value in members:
-                await self._clear_borrowed(value.game_user_id, request_id)
+        for value in members:
+            await self._clear_borrowed(value.game_user_id, request_id)
         return SectOperationResult("解散", "", await self.page(game_user_id))
 
     async def _clear_borrowed(self, game_user_id: str, request_id: str) -> None:
         """成员关系终止后清掉藏经阁借阅并还原原功法（规则的三条失效条件）。
 
         三条失效条件都走成员删除：退出与逐出删一个人的成员记录，解散清空全部成员记录。
-        清理排在核心事务之后（`finally`，失败也要清），清完借阅记录就不在了，重复调用
+        清理仅在成员关系变更成功后执行，清完借阅记录就不在了，重复调用
         自然变成空操作；读取构筑那一侧的还原仍留着兜底，所以中途出错也不会让借阅复活。
         """
 

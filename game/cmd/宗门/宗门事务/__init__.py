@@ -44,10 +44,6 @@ async def sect_command(
 ) -> None:
     services = current_game_services()
     feature = services.features.zongmen
-    if str(message or "").strip().split()[:1] == ["解散"]:
-        await services.features.jiezhi.evict_own_sect(
-            game_user_id, f"{message_context .request_id }:evict"
-        )
     try:
         entry = await feature.enter(game_user_id, message_context.request_id, message)
     except SectFeatureError as exc:

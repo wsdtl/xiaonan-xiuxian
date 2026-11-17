@@ -88,6 +88,12 @@ def test_hosting_replay_and_concurrent_start_bind_original_sequence(services,mon
                 await barrier.wait()
             return result
         monkeypatch.setattr(core.database,'committed_transaction',synchronized)
+        transition=core.player_state.plan_transition
+        async def checked_transition(command, *, snapshot=None):
+            if command.state_type=='控制' and command.target_state_id=='520009':
+                assert snapshot is not None, '启动必须复用本轮已核验的状态快照'
+            return await transition(command,snapshot=snapshot)
+        monkeypatch.setattr(core.player_state,'plan_transition',checked_transition)
         first,second=await asyncio.gather(*[core.hosting.start(user,'host',('闭关',),now=NOW) for _ in range(2)])
         assert first==second
         before=await _snapshot(core,(user,),first.session_id)

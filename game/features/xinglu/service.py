@@ -59,54 +59,27 @@ class TravelFeature:
         if not self._initialized:
             raise RuntimeError("行路玩法微服务尚未初始化")
         destination = _destination_query(request.destination)
-        try:
-            participants = await self._action_group.participants(request.game_user_id)
-        except ActionGroupError as exc:
-            if exc.code == "member_cannot_start":
-                raise TravelQueryError(
-                    "当前正在跟随领队，只有领队可以发起行路（跟着走即可，无需自己发起）"
-                ) from exc
-            raise TravelConflictError("同行状态刚刚发生变化") from exc
         public_profiles = await self._character.public_profiles((request.game_user_id,))
         if not public_profiles:
             raise TravelQueryError("尚未创建人物")
         character = public_profiles[0]
-        participant_profiles = {
-            value.game_user_id: value
-            for value in await self._character.public_profiles(participants)
-        }
         try:
-            replayed = await self._location.committed_move_many(
-                request.game_user_id, request.request_id, participants
-            )
+            replayed = await self._location.committed_move_many(request.game_user_id, request.request_id)
+            if replayed is not None:
+                if self._world.locate(destination).xy != replayed.destination_xy:
+                    raise LocationConflictError("请求编号已经用于其他目的地")
+                plan = self._world.plan_journey(JourneyQuery(
+                    replayed.origin_xy, LocationQuery(xy=replayed.destination_xy), character.realm_id))
+                return TravelResult(plan, replayed.participant_user_ids, True, self._world.altitude_unit)
+            group = await self._action_group.resolve(request.game_user_id)
+            participants = group.participant_user_ids
+            checks = await self._action_group.plan_guard(group, "自主空闲或休息且可行动")
+        except ActionGroupError as exc:
+            raise TravelConflictError("同行身份或行动准入不允许本次行路") from exc
         except LocationConflictError as exc:
             raise TravelConflictError(str(exc)) from exc
-        if replayed is not None:
-            try:
-                plan = self._world.plan_journey(
-                    JourneyQuery(
-                        origin_xy=replayed.origin_xy,
-                        destination=LocationQuery(xy=replayed.destination_xy),
-                        realm_id=character.realm_id,
-                    )
-                )
-            except (JsonDataError, ValueError) as exc:
-                raise TravelQueryError(str(exc)) from exc
-            return TravelResult(
-                plan=plan,
-                participant_user_ids=participants,
-                replayed=True,
-                altitude_unit=self._world.altitude_unit,
-            )
-        for game_user_id in participants:
-            guard = await self._player_state.authorize(
-                game_user_id, "自主空闲或休息且可行动"
-            )
-            if not guard.allowed:
-                profile = participant_profiles.get(game_user_id)
-                raise TravelQueryError(
-                    f"{profile .name if profile else '有参与用户'}当前不能行路：{guard .reason }"
-                )
+        except (JsonDataError, ValueError) as exc:
+            raise TravelQueryError(str(exc)) from exc
         current = await self._location.current(request.game_user_id)
         if current.space_type != "地表":
             raise TravelQueryError("当前身处特殊空间，不能直接行路")
@@ -131,7 +104,8 @@ class TravelFeature:
                     participant_user_ids=participants,
                     expected_origin_xy=current.xy,
                     destination_xy=plan.destination.xy,
-                )
+                ),
+                guard_operations=checks,
             )
         except LocationConflictError as exc:
             raise TravelConflictError(str(exc)) from exc

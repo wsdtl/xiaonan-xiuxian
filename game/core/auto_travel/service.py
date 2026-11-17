@@ -46,14 +46,24 @@ class AutoTravelService:
     ) -> str:
         """当前位置有该功能就返回空串；否则整队移到最近可用地点并返回地点名。"""
 
+        replay = await self._location.committed_move_many(game_user_id, f"{request_id}:travel")
         current = await self._location.current(game_user_id)
+        if replay is not None:
+            if current.space_type != "地表" or current.xy != replay.destination_xy:
+                raise AutoTravelError("本请求已完成寻路，当前位置已变化，请用新请求开始活动")
+            target = self._world.locate(LocationQuery(xy=replay.destination_xy))
+            if function not in target.available_functions:
+                raise AutoTravelError("请求编号已经用于其他活动的寻路")
+            return target.location_name
         here = self._world.locate(LocationQuery(xy=current.xy))
         if function in here.available_functions:
             return ""
         if current.space_type != "地表":
             raise AutoTravelError("当前身处特殊空间，不能自动寻路")
 
-        participants = await self._action_group.participants(game_user_id)
+        group = await self._action_group.resolve(game_user_id)
+        participants = group.participant_user_ids
+        checks = await self._action_group.plan_guard(group, guard)
         locations = [await self._location.current(value) for value in participants]
         origin = (current.space_type, current.space_id, current.xy)
         if any(
@@ -103,7 +113,8 @@ class AutoTravelService:
                     participant_user_ids=participants,
                     expected_origin_xy=current.xy,
                     destination_xy=target.xy,
-                )
+                ),
+                guard_operations=checks,
             )
         except LocationConflictError as exc:
             raise AutoTravelError("同行位置刚刚发生变化，请重试") from exc

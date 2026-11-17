@@ -369,7 +369,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
             C.kv("facilities", forging_status.facility_count),
         )
     )
-    sect = SectService(data, database, player_state)
+    sect = SectService(data, database, player_state, location)
     sect_status = sect.initialize()
     logger.opt(colors=True).success(
         C.join(
@@ -386,7 +386,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
             C.kv("initialized", sect_library_status.initialized),
         )
     )
-    action_group = ActionGroupService(data, team, sect)
+    action_group = ActionGroupService(data, team, sect, player_state)
     action_group.initialize()
     logger.opt(colors=True).success(C.ok("行动组核心微服务已启动"))
     hosting = HostingService(data, database, player_state, action_group)
@@ -840,7 +840,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         data, sect, character, location, player_state, team
     )
     zongmen_tongxing.initialize()
-    jiezhi = JiezhiFeature(data, database, location, world, sect, team)
+    jiezhi = JiezhiFeature(data, database, location, world, sect, team, action_group)
     jiezhi.initialize()
     zongmen_wanzhen = WanzhenFeature(
         data,

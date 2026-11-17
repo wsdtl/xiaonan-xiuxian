@@ -1278,21 +1278,22 @@ class ExplorationService:
 
         return result_operations, reward_operations, release_operations, summaries
 
+    async def committed_start(self, game_user_id: str, request_id: str) -> ExplorationStarted | None:
+        self._require_initialized()
+        return await self._start_replay(_user_id(game_user_id), request_id)
+
     async def _start_replay(
         self, owner: str, request_id: str
     ) -> ExplorationStarted | None:
-        latest = await self._database.get(StateAddress(owner, LATEST_STATE, LATEST_KEY))
-        if latest is None:
+        committed = await self._database.committed_transaction(owner, request_id)
+        if committed is None:
             return None
-        value = _require_mapping(latest.value, "最近探险")
-        if _require_text(value.get("发起者"), "最近探险.发起者") != owner:
-            return None
-        session_id = _require_text(value.get("探险编号"), "最近探险.探险编号")
-        session = await self._database.get(
-            StateAddress(owner, SESSION_STATE, session_id)
-        )
-        if session is None or session.value.get("开始请求") != request_id:
-            return None
+        if committed.receipt.business_type != "普通探险开始":
+            raise ExplorationConflictError("请求编号已经用于其他操作")
+        session_id = _require_text(committed.payload["探险编号"], "探险编号")
+        session = await self._database.get(StateAddress(owner, SESSION_STATE, session_id))
+        if session is None or session.value["开始请求"] != request_id or session.value["发起者"] != owner:
+            raise ExplorationConflictError("探险开始回执与会话不一致")
         raw = session.value
         participants = _require_texts(raw.get("参与用户"), "探险.参与用户")
         units = _require_positive_int(raw.get("初始正式单位数"), "初始正式单位数")

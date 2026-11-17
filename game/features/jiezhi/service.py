@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict, replace
 
 from game.core.data import JsonDataError, JsonDataService, require_mapping
-from game.core.database import DatabaseService
+from game.core.database import DatabaseService, StateMutation, StateConflictError, IdempotencyConflictError, TransactionCommand
 from game.core.location import (
     LocationConflictError,
-    LocationMoveCommand,
     LocationService,
     SpaceChangeCommand,
 )
-from game.core.sect import SectService
+from game.core.sect import SectService, SectError
+from game.core.action_group import ActionGroupService, ActionGroupError
 from game.core.team import TeamConflictError, TeamService
 from game.core.world import LocationQuery, WorldService
 
@@ -37,6 +38,7 @@ class JiezhiFeature:
         world: WorldService,
         sect: SectService,
         team: TeamService,
+        action_group: ActionGroupService,
     ) -> None:
         self._data = data
         self._database = database
@@ -44,6 +46,7 @@ class JiezhiFeature:
         self._world = world
         self._sect = sect
         self._team = team
+        self._action_group = action_group
         self._definition: SpaceDefinition | None = None
         self._require_text: Mapping[str, object] | None = None
         self._actions: tuple[SpaceAction, ...] = ()
@@ -149,188 +152,79 @@ class JiezhiFeature:
         )
 
     async def enter(self, game_user_id: str, request_id: str) -> SpaceEntryResult:
-        current = await self._location.current(game_user_id)
-        member = await self._sect.membership(game_user_id)
-        if member is None:
-            raise JiezhiError("未入宗门")
-        if current.space_type != "地表":
-            sect = await self._sect.sect(member.sect_id)
-            if (
-                sect is not None
-                and current.space_type == SPACE_TYPE
-                and current.space_id == sect.space_id
-            ):
-                view = await self.view(game_user_id)
-                return SpaceEntryResult(
-                    "进入", view.sect_name, view.space_name, self._place_name(current)
-                )
-            raise JiezhiError("他宗空间")
-
-        leader, participants, team = await self._group(game_user_id)
-        leader_member = await self._sect.membership(leader)
-        if leader_member is None:
-            raise JiezhiError("队长无宗门")
-        sect = await self._sect.sect(leader_member.sect_id)
-        if sect is None:
-            raise JiezhiError("空间不存在")
-        admitted: list[str] = []
-        rejected: list[str] = []
-        for participant in participants:
-            other = await self._sect.membership(participant)
-            if other is not None and other.sect_id == sect.sect_id:
-                admitted.append(participant)
-            else:
-                rejected.append(participant)
-        if not admitted:
-            raise JiezhiError("无空间")
-        if team:
-            for target in rejected:
-                try:
-                    await self._team.kick(
-                        leader, target, f"{request_id }:kick:{target }"
-                    )
-                except TeamConflictError as exc:
-                    raise JiezhiError(str(exc)) from exc
-                await self._drop_at_anchor(
-                    target, sect.anchor_xy, f"{request_id }:drop:{target }"
-                )
-        elif rejected:
-            raise JiezhiError("队员无权限")
-        try:
-            changed = await self._location.change_space(
-                SpaceChangeCommand(
-                    game_user_id,
-                    request_id,
-                    tuple(admitted),
-                    SPACE_TYPE,
-                    sect.space_id,
-                )
-            )
-        except LocationConflictError as exc:
-            raise JiezhiError(str(exc)) from exc
-        return SpaceEntryResult(
-            "进入",
-            sect.name,
-            sect.space_name,
-            self._place_name(current),
-            tuple(admitted),
-            (),
-            tuple(rejected),
-            changed.replayed,
-        )
+        return await self._change_space(game_user_id, request_id, entering=True)
 
     async def leave(self, game_user_id: str, request_id: str) -> SpaceEntryResult:
-        current = await self._location.current(game_user_id)
-        member = await self._sect.membership(game_user_id)
-        if member is None:
-            raise JiezhiError("未入宗门")
-        sect = await self._sect.sect(member.sect_id)
-        if (
-            sect is None
-            or current.space_type != SPACE_TYPE
-            or current.space_id != sect.space_id
-        ):
-            raise JiezhiError("离开失败")
-        leader, participants, _ = await self._group(game_user_id)
+        return await self._change_space(game_user_id, request_id, entering=False)
+
+    async def _space_replay(self, game_user_id: str, request_id: str, business: str) -> SpaceEntryResult | None:
+        committed = await self._database.committed_transaction(game_user_id, request_id)
+        if committed is None:
+            return None
+        if committed.receipt.business_type != business:
+            raise JiezhiError("请求编号已经用于其他操作")
+        value = committed.payload["结果"]
+        return SpaceEntryResult(value["action"], value["sect_name"], value["space_name"], value["place_name"],
+                                tuple(value["entered"]), tuple(value["left"]), tuple(value["kicked"]), True)
+
+    async def _change_space(self, game_user_id: str, request_id: str, *, entering: bool) -> SpaceEntryResult:
+        business = "宗门空间:进入" if entering else "宗门空间:离开"
+        replay = await self._space_replay(game_user_id, request_id, business)
+        if replay is not None:
+            return replay
         try:
-            changed = await self._location.change_space(
-                SpaceChangeCommand(
-                    game_user_id,
-                    request_id,
-                    tuple(participants),
-                    "地表",
-                    "",
-                )
-            )
-        except LocationConflictError as exc:
-            raise JiezhiError(str(exc)) from exc
-        return SpaceEntryResult(
-            "离开",
-            sect.name,
-            sect.space_name,
-            self._place_name(current),
-            (),
-            tuple(participants),
-            (),
-            changed.replayed,
-        )
+            group = await self._action_group.resolve(game_user_id)
+            checks = await self._action_group.plan_guard(group, "自主空闲或休息且可行动")
+            participants = group.participant_user_ids
+            sect, admitted, rejected, access = await self._sect.plan_space_access(game_user_id, participants)
+            current = await self._location.current(game_user_id)
+            if entering:
+                if current.space_type != "地表" and (current.space_type != SPACE_TYPE or current.space_id != sect.space_id):
+                    raise JiezhiError("他宗空间")
+                if rejected and group.mode != "team":
+                    raise JiezhiError("队员无权限")
+                changes = await self._location.plan_space_entry(
+                    SpaceChangeCommand(game_user_id, request_id, participants, SPACE_TYPE, sect.space_id),
+                    rejected, sect.anchor_xy)
+                members = await self._team.plan_exclude_members(game_user_id, rejected, request_id) if rejected else ()
+                result = SpaceEntryResult("进入", sect.name, sect.space_name, self._place_name(current), admitted, (), rejected)
+            else:
+                if current.space_type != SPACE_TYPE or current.space_id != sect.space_id or rejected:
+                    raise JiezhiError("离开失败")
+                changes = await self._location.plan_space_change(
+                    SpaceChangeCommand(game_user_id, request_id, participants, "地表", ""))
+                members = ()
+                result = SpaceEntryResult("离开", sect.name, sect.space_name, self._place_name(current), (), participants)
+            operations = list(members) + list(changes) + list(access)
+            for check in checks:
+                matched = next((v for v in operations if isinstance(v, StateMutation)
+                                and (v.game_user_id, v.state_type, v.state_key) == (check.game_user_id, check.state_type, check.state_key)), None)
+                if matched is None:
+                    operations.append(check)
+                elif matched.expected_version != check.expected_version:
+                    raise StateConflictError("同行成员状态已经变化")
+            receipt = await self._database.commit(TransactionCommand(game_user_id, request_id, business, tuple(operations), {"结果": asdict(result)}))
+            if receipt.replayed:
+                return replace(result, replayed=True)
+        except (StateConflictError, IdempotencyConflictError) as exc:
+            replay = await self._space_replay(game_user_id, request_id, business)
+            if replay is not None:
+                return replay
+            raise JiezhiError("同行变化") from exc
+        except ActionGroupError as exc:
+            code = "同行忙碌" if exc.code == "member_busy" else "队员无权限" if exc.code == "member_cannot_start" else "同行变化"
+            raise JiezhiError(code) from exc
+        except SectError as exc:
+            raise JiezhiError("未入宗门" if exc.code == "not_member" else "同行变化") from exc
+        except (TeamConflictError, LocationConflictError) as exc:
+            raise JiezhiError("同行变化") from exc
+        return result
 
     async def can_join_sect_alone(self, game_user_id: str) -> bool:
         return (
             await self._team.membership(game_user_id) is None
             and await self._sect.follow_membership(game_user_id) is None
         )
-
-    async def evict_own_sect(self, game_user_id: str, request_id: str) -> None:
-        member = await self._sect.membership(game_user_id)
-        if member is None:
-            return
-        sect = await self._sect.sect(member.sect_id)
-        if sect is not None:
-            await self.evict_sect(sect.space_id, request_id)
-
-    async def evict_user(self, game_user_id: str, request_id: str) -> None:
-        current = await self._location.current(game_user_id)
-        if current.space_type == "地表":
-            return
-        await self._location.change_space(
-            SpaceChangeCommand(game_user_id, request_id, (game_user_id,), "地表", "")
-        )
-
-    async def evict_sect(self, space_id: str, request_id: str) -> None:
-        records = await self._database.space_locations(
-            space_type=SPACE_TYPE,
-            space_id=space_id,
-            limit=10_000,
-            exclude_user_id="__none__",
-        )
-        for record in records:
-            await self._location.change_space(
-                SpaceChangeCommand(
-                    record.game_user_id,
-                    f"{request_id }:{record .game_user_id }",
-                    (record.game_user_id,),
-                    "地表",
-                    "",
-                )
-            )
-
-    async def _group(self, game_user_id: str) -> tuple[str, tuple[str, ...], bool]:
-        membership = await self._team.membership(game_user_id)
-        if membership is not None:
-            if membership.game_user_id != membership.team.leader_user_id:
-                raise JiezhiError("队员无权限")
-            return (
-                membership.team.leader_user_id,
-                tuple(membership.team.member_user_ids),
-                True,
-            )
-        follow = await self._sect.follow_membership(game_user_id)
-        if follow is not None:
-            if follow.leader_user_id != game_user_id:
-                raise JiezhiError("不是宗主")
-            return follow.leader_user_id, tuple(follow.member_user_ids), False
-        return game_user_id, (game_user_id,), False
-
-    async def _drop_at_anchor(
-        self, game_user_id: str, anchor: tuple[int, int], request_id: str
-    ) -> None:
-        current = await self._location.current(game_user_id)
-        if current.space_type != "地表":
-            await self._location.change_space(
-                SpaceChangeCommand(
-                    game_user_id, request_id, (game_user_id,), "地表", ""
-                )
-            )
-            current = await self._location.current(game_user_id)
-        if current.xy == anchor:
-            return
-        try:
-            await self._location.move(
-                LocationMoveCommand(game_user_id, request_id, current.xy, anchor)
-            )
-        except Exception as exc:
-            raise JiezhiError(str(exc)) from exc
 
     def _place_name(self, current) -> str:
         if current.space_type == "地表":

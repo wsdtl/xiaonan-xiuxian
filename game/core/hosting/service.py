@@ -278,7 +278,8 @@ class HostingService:
                                 group, snapshot.game_user_id, session_id
                             ),
                             expected_version=snapshot.version,
-                        )
+                        ),
+                        snapshot=snapshot,
                     )
                 ).mutation
             )

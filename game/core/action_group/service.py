@@ -6,6 +6,8 @@ from collections.abc import Sequence
 
 from game.core.data import JsonDataError, JsonDataService, require_mapping
 from game.core.sect import SectService
+from game.core.database import StateMutation
+from game.core.player_state import PlayerStateService, PlayerStateConflictError
 from game.core.team import TeamConflictError, TeamService
 
 from .contracts import ActionGroup, ActionGroupError, ActionGroupServiceStatus
@@ -13,11 +15,12 @@ from .contracts import ActionGroup, ActionGroupError, ActionGroupServiceStatus
 
 class ActionGroupService:
     def __init__(
-        self, data: JsonDataService, team: TeamService, sect: SectService
+        self, data: JsonDataService, team: TeamService, sect: SectService, player_state: PlayerStateService
     ) -> None:
         self._data = data
         self._team = team
         self._sect = sect
+        self._player_state = player_state
         self._initialized = False
         self._common_actions: tuple[str, ...] = ()
         self._common_action_set: frozenset[str] = frozenset()
@@ -31,6 +34,8 @@ class ActionGroupService:
             raise RuntimeError("队伍核心必须先于行动编排核心启动")
         if not self._sect.status().initialized:
             raise RuntimeError("宗门核心必须先于行动编排核心启动")
+        if not self._player_state.status().initialized:
+            raise RuntimeError("人物状态核心必须先于行动编排核心启动")
         follow = require_mapping(
             self._data.dataset("宗门同行规则").get("同行"), "同行.json"
         )
@@ -120,6 +125,19 @@ class ActionGroupService:
         if not normalized:
             raise ValueError("user_id不能为空")
         return ActionGroup("personal", normalized, (normalized,))
+
+    async def plan_guard(self, group: ActionGroup, rule: str) -> tuple[StateMutation, ...]:
+        """准入与名单版本一起绑定，供位置事务原子核验。"""
+        self._require_initialized()
+        checks = []
+        try:
+            for game_user_id in group.participant_user_ids:
+                checks.extend(await self._player_state.plan_guard(game_user_id, rule))
+        except PlayerStateConflictError as exc:
+            raise ActionGroupError("member_busy") from exc
+        if await self.resolve(group.leader_user_id) != group:
+            raise ActionGroupError("group_changed")
+        return tuple(checks)
 
     async def participants(self, game_user_id: str) -> tuple[str, ...]:
         return (await self.resolve(game_user_id)).participant_user_ids

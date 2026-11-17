@@ -411,6 +411,23 @@ class TeamService:
             "请离队伍成员",
         )
 
+    async def plan_exclude_members(self, game_user_id: str, targets: tuple[str, ...], request_id: str) -> tuple[StateMutation, ...]:
+        membership = await self._require_leader(game_user_id)
+        team = membership.team
+        if not targets or len(set(targets)) != len(targets) or any(v == team.leader_user_id or v not in team.member_user_ids for v in targets):
+            raise TeamConflictError("target_not_member")
+        remaining = tuple(v for v in team.member_user_ids if v not in targets)
+        if len(remaining) == 1 and self._disband_single:
+            operations = [StateMutation(team.team_id, TEAM_STATE, MAIN_KEY, None, team.version)]
+            removed = team.member_user_ids
+        else:
+            updated = TeamSnapshot(team.team_id, team.leader_user_id, remaining, team.version + 1, team.updated_at)
+            operations = [StateMutation(team.team_id, TEAM_STATE, MAIN_KEY, _team_value(updated), team.version)]
+            removed = targets
+        for member in removed:
+            operations.append((await self._ungroup_plan(member, request_id)).mutation)
+        return tuple(operations)
+
     async def transfer(
         self, game_user_id: str, target_user_id: str, request_id: str
     ) -> TeamSnapshot:
