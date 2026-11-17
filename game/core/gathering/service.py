@@ -35,6 +35,7 @@ from game.core.data import (
 )
 from game.core.database import (
     DatabaseService,
+    IdempotencyConflictError,
     StateAddress,
     StateConflictError,
     StateMutation,
@@ -179,7 +180,15 @@ class GatheringService:
         participants = _participants(
             owner, command.participant_user_ids, mode.maximum_participants
         )
-        replay = await self._start_replay(mode, owner, request_id)
+        if command.seed is not None and (
+            isinstance(command.seed, bool) or not isinstance(command.seed, int)
+        ):
+            raise TypeError("采集种子必须是整数")
+        if command.started_at is not None:
+            _utc(command.started_at)
+        replay = await self._start_replay(
+            mode, owner, request_id, participants, command.seed, command.started_at
+        )
         if replay is not None:
             return replay
         seed = (
@@ -187,8 +196,6 @@ class GatheringService:
             if command.seed is not None
             else _stable_seed(mode.kind, owner, request_id)
         )
-        if isinstance(seed, bool) or not isinstance(seed, int):
-            raise TypeError("采集种子必须是整数")
         started_at = _utc(command.started_at)
         maximum_ends_at = started_at + timedelta(seconds=mode.maximum_seconds)
         session_id = hashlib.sha256(
@@ -285,7 +292,7 @@ class GatheringService:
                     payload={"采集编号": session_id, "参与用户": list(participants)},
                 )
             )
-        except StateConflictError as exc:
+        except (StateConflictError, IdempotencyConflictError) as exc:
             raise GatheringConflictError(str(exc)) from exc
         return GatheringStarted(
             mode.kind,
@@ -449,17 +456,25 @@ class GatheringService:
     ) -> GatheringSettlement:
         mode = self._mode(kind)
         normalized_user_id = _user_id(game_user_id)
+        request_id = _require_text(request_id, "request_id")
+        committed = await self._database.committed_transaction(normalized_user_id, request_id)
+        if committed is not None:
+            if committed.receipt.business_type != f"{mode.kind}结束":
+                raise GatheringConflictError("请求编号已经用于其他操作")
+            original_session = _require_text(committed.payload.get("采集编号"), "采集回执.采集编号")
+            record = await self._database.get(StateAddress(normalized_user_id, SETTLEMENT_STATE, original_session))
+            if record is None:
+                raise GatheringStateError("原采集结算记录不存在")
+            return self._settlement(original_session, record.value, replayed=True)
         owner, session_id, session = await self._session_for(
             mode, normalized_user_id, require_active=False
         )
+        if normalized_user_id != owner:
+            raise GatheringLeaderRequiredError(f"本次{mode.kind}由领队统一结束")
         existing = await self._database.get(
             StateAddress(owner, SETTLEMENT_STATE, session_id)
         )
         if existing is not None:
-            if await self._same_settlement_request(
-                mode.kind, owner, session_id, request_id
-            ):
-                return self._settlement(session_id, existing.value, replayed=True)
             raise GatheringStateError(
                 f"本次{mode .kind }已经结算，当前没有进行中的{mode .kind }"
             )
@@ -470,8 +485,6 @@ class GatheringService:
             session_id=session_id,
         ):
             raise GatheringStateError(f"当前没有进行中的{mode .kind }")
-        if normalized_user_id != owner:
-            raise GatheringLeaderRequiredError(f"本次{mode .kind }由领队统一结束")
         settled_at = _utc(now)
         started_at = _parse_time(session.get("开始时间"), "采集.开始时间")
         completed = self._completed_rounds(mode, started_at, settled_at)
@@ -480,6 +493,11 @@ class GatheringService:
         operations: list[StateMutation] = []
         summaries: list[dict[str, object]] = []
         for participant in participants:
+            state_snapshot = await self._player_state.current(participant)
+            behavior = state_snapshot.states["行为"] if state_snapshot else None
+            if (behavior is None or behavior.state_id != mode.state_id
+                    or str(behavior.context.get("采集编号") or "") != session_id):
+                raise GatheringConflictError("参与者采集会话已经变化")
             raw = _require_mapping(
                 raw_results.get(participant), f"采集.用户结果.{participant }"
             )
@@ -500,7 +518,7 @@ class GatheringService:
             )
             operations.extend(inventory.operations)
             operations.append(
-                (await self._player_state.plan_finish_behavior(participant)).mutation
+                (await self._player_state.plan_finish_behavior(participant, snapshot=state_snapshot)).mutation
             )
             summaries.append(
                 {
@@ -541,7 +559,7 @@ class GatheringService:
                     payload={"采集编号": session_id, "完成轮数": completed},
                 )
             )
-        except StateConflictError as exc:
+        except (StateConflictError, IdempotencyConflictError) as exc:
             raise GatheringConflictError(str(exc)) from exc
         return self._settlement(session_id, settlement_value, replayed=receipt.replayed)
 
@@ -632,23 +650,35 @@ class GatheringService:
         elapsed = max(0, int((current - started_at).total_seconds()))
         return min(mode.maximum_rounds, elapsed // mode.seconds_per_round)
 
+    async def committed_start(self, kind: str, game_user_id: str, request_id: str) -> GatheringStarted | None:
+        """玩法重新解析当前同行之前，先只读回放原开始事实。"""
+        self._require_initialized()
+        return await self._start_replay(self._mode(kind), _user_id(game_user_id), _require_text(request_id, "request_id"))
+
     async def _start_replay(
-        self, mode: _Mode, owner: str, request_id: str
+        self, mode: _Mode, owner: str, request_id: str,
+        requested_participants: tuple[str, ...] | None = None,
+        seed: int | None = None, started_at: datetime | None = None,
     ) -> GatheringStarted | None:
-        latest = await self._database.get(StateAddress(owner, LATEST_STATE, mode.kind))
-        if latest is None:
-            return None
-        value = _require_mapping(latest.value, f"最近{mode .kind }")
-        if _require_text(value.get("发起者"), f"最近{mode .kind }.发起者") != owner:
-            return None
-        session_id = _require_text(value.get("采集编号"), f"最近{mode .kind }.采集编号")
-        session = await self._database.get(
-            StateAddress(owner, SESSION_STATE, session_id)
-        )
-        if session is None or session.value.get("开始请求") != request_id:
+        committed = await self._database.committed_transaction(owner, request_id)
+        if committed is not None and committed.receipt.business_type != f"{mode.kind}开始":
+            raise GatheringConflictError("请求编号已经用于其他操作")
+        session_id = (str(committed.payload.get("采集编号") or "") if committed is not None
+                      else hashlib.sha256(f"{mode.kind}\0{owner}\0{request_id}".encode()).hexdigest()[:24])
+        session = await self._database.get(StateAddress(owner, SESSION_STATE, session_id))
+        if session is None:
+            if committed is not None:
+                raise GatheringStateError("原采集会话不存在")
             return None
         raw = session.value
+        if (raw.get("开始请求") != request_id or raw.get("发起者") != owner
+                or raw.get("玩法") != mode.kind):
+            raise GatheringConflictError("请求编号与原采集会话不一致")
         participants = _require_texts(raw.get("参与用户"), "采集.参与用户")
+        if ((requested_participants is not None and requested_participants != participants)
+                or (seed is not None and seed != raw.get("种子"))
+                or (started_at is not None and _utc(started_at) != _parse_time(raw.get("开始时间"), "采集.开始时间"))):
+            raise GatheringConflictError("请求编号已经用于其他采集参数")
         units = _require_positive_int(raw.get("采集单位"), "采集.采集单位")
         return GatheringStarted(
             mode.kind,
@@ -657,7 +687,7 @@ class GatheringService:
             _require_text(raw.get("地形"), "采集.地形"),
             len(participants),
             units,
-            mode.maximum_rounds,
+            _require_positive_int(raw.get("最多轮数"), "采集.最多轮数"),
             _parse_time(raw.get("开始时间"), "采集.开始时间"),
             _parse_time(raw.get("最晚结束时间"), "采集.最晚结束时间"),
             True,
@@ -668,17 +698,6 @@ class GatheringService:
                 else _companion_count_from_results(raw)
             ),
             character_count=len(participants),
-        )
-
-    async def _same_settlement_request(
-        self, kind: str, owner: str, session_id: str, request_id: str
-    ) -> bool:
-        committed = await self._database.committed_transaction(owner, request_id)
-        if committed is None:
-            return False
-        return (
-            committed.receipt.business_type == f"{kind }结束"
-            and str(committed.payload.get("采集编号") or "") == session_id
         )
 
     async def _session_for(

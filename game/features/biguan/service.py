@@ -61,6 +61,9 @@ class RetreatFeature:
     async def start(self, game_user_id: str, request_id: str) -> RetreatStarted:
         moved_to = ""
         try:
+            replay = await self._retreat.committed_start(game_user_id, request_id)
+            if replay is not None:
+                return replay
             moved_to = await self._auto_travel.ensure_at_function(
                 game_user_id, "闭关", request_id, "空闲或托管"
             )

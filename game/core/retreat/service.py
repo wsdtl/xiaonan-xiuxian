@@ -35,6 +35,7 @@ from game.core.data import (
 )
 from game.core.database import (
     DatabaseService,
+    IdempotencyConflictError,
     SettlementTransactionPlan,
     StateAddress,
     StateConflictError,
@@ -245,23 +246,30 @@ class RetreatService:
     async def start(self, command: RetreatStartCommand) -> RetreatStarted:
         self._require_initialized()
         owner = _user_id(command.owner_user_id)
+        request_id = _require_text(command.request_id, "request_id")
         participants = _participants(
             owner, command.participant_user_ids, self._maximum_participants
         )
-        replay = await self._start_replay(owner, command.request_id)
+        if command.seed is not None and (
+            isinstance(command.seed, bool) or not isinstance(command.seed, int)
+        ):
+            raise TypeError("闭关种子必须是整数")
+        if command.started_at is not None:
+            _utc(command.started_at)
+        replay = await self._start_replay(
+            owner, request_id, participants, command.seed, command.started_at
+        )
         if replay is not None:
             return replay
         seed = (
             command.seed
             if command.seed is not None
-            else _stable_seed(owner, command.request_id)
+            else _stable_seed(owner, request_id)
         )
-        if isinstance(seed, bool) or not isinstance(seed, int):
-            raise TypeError("闭关种子必须是整数")
         started_at = _utc(command.started_at)
         maximum_ends_at = started_at + timedelta(seconds=self.status().maximum_seconds)
         session_id = hashlib.sha256(
-            f"{owner }\0{command .request_id }".encode()
+            f"{owner }\0{request_id }".encode()
         ).hexdigest()[:24]
 
         locations = [
@@ -288,7 +296,7 @@ class RetreatService:
         companion_count = sum(1 for result in user_results.values() if "道侣" in result)
 
         session_value = {
-            "开始请求": command.request_id,
+            "开始请求": request_id,
             "发起者": owner,
             "参与用户": list(participants),
             "地点": location.location_name,
@@ -323,13 +331,13 @@ class RetreatService:
             receipt = await self._database.commit(
                 TransactionCommand(
                     game_user_id=owner,
-                    request_id=command.request_id,
+                    request_id=request_id,
                     business_type="闭关开始",
                     operations=tuple(operations),
                     payload={"闭关编号": session_id, "参与用户": list(participants)},
                 )
             )
-        except StateConflictError as exc:
+        except (StateConflictError, IdempotencyConflictError) as exc:
             raise RetreatConflictError(str(exc)) from exc
         return RetreatStarted(
             session_id,
@@ -544,15 +552,25 @@ class RetreatService:
         now: datetime | None = None,
     ) -> RetreatSettlement:
         normalized_user_id = _user_id(game_user_id)
+        request_id = _require_text(request_id, "request_id")
+        committed = await self._database.committed_transaction(normalized_user_id, request_id)
+        if committed is not None:
+            if committed.receipt.business_type != "闭关出关":
+                raise RetreatConflictError("请求编号已经用于其他操作")
+            original_session = _require_text(committed.payload.get("闭关编号"), "闭关回执.闭关编号")
+            record = await self._database.get(StateAddress(normalized_user_id, SETTLEMENT_STATE, original_session))
+            if record is None:
+                raise RetreatStateError("原闭关结算记录不存在")
+            return self._settlement(original_session, record.value, replayed=True)
         owner, session_id, session = await self._session_for(
             normalized_user_id, require_active=False
         )
+        if normalized_user_id != owner:
+            raise RetreatLeaderRequiredError("本次闭关由领队统一带领出关")
         existing = await self._database.get(
             StateAddress(owner, SETTLEMENT_STATE, session_id)
         )
         if existing is not None:
-            if await self._same_settlement_request(owner, session_id, request_id):
-                return self._settlement(session_id, existing.value, replayed=True)
             raise RetreatStateError("本次闭关已经结算，当前没有进行中的闭关")
         if not await self._player_state.session_active(
             normalized_user_id,
@@ -561,8 +579,6 @@ class RetreatService:
             session_id=session_id,
         ):
             raise RetreatStateError("当前没有进行中的闭关")
-        if normalized_user_id != owner:
-            raise RetreatLeaderRequiredError("本次闭关由领队统一带领出关")
         settled_at = _utc(now)
         started_at = _parse_time(session.get("开始时间"), "闭关.开始时间")
         completed = self._completed_rounds(started_at, settled_at)
@@ -600,26 +616,20 @@ class RetreatService:
                     payload={"闭关编号": session_id, "完成轮数": completed},
                 )
             )
-        except StateConflictError as exc:
+        except (StateConflictError, IdempotencyConflictError) as exc:
             raise RetreatConflictError(str(exc)) from exc
         return self._settlement(session_id, settlement_value, replayed=receipt.replayed)
-
-    async def _same_settlement_request(
-        self, owner: str, session_id: str, request_id: str
-    ) -> bool:
-        committed = await self._database.committed_transaction(owner, request_id)
-        if committed is None:
-            return False
-        return (
-            committed.receipt.business_type == "闭关出关"
-            and str(committed.payload.get("闭关编号") or "") == session_id
-        )
 
     async def _plan_retreat_settlements(
         self, draft: _SettlementDraft, session_id: str
     ) -> None:
         """逐位参与者算闭关结算，写进四张表；不动别处。"""
         for participant in draft.participants:
+            state_snapshot = await self._player_state.current(participant)
+            behavior = state_snapshot.states["行为"] if state_snapshot else None
+            if (behavior is None or behavior.state_id != self._state_id
+                    or str(behavior.context.get("闭关编号") or "") != session_id):
+                raise RetreatConflictError("参与者闭关会话已经变化")
             raw = _require_mapping(
                 draft.raw_results.get(participant), f"闭关.用户结果.{participant }"
             )
@@ -711,7 +721,7 @@ class RetreatService:
                 )
             ]
             draft.release_operations.append(
-                (await self._player_state.plan_finish_behavior(participant)).mutation
+                (await self._player_state.plan_finish_behavior(participant, snapshot=state_snapshot)).mutation
             )
             draft.summaries.append(
                 {
@@ -826,21 +836,33 @@ class RetreatService:
             self.status().maximum_rounds, elapsed // self.status().seconds_per_round
         )
 
-    async def _start_replay(self, owner: str, request_id: str) -> RetreatStarted | None:
-        latest = await self._database.get(StateAddress(owner, LATEST_STATE, LATEST_KEY))
-        if latest is None:
-            return None
-        value = _require_mapping(latest.value, "最近闭关")
-        if _require_text(value.get("发起者"), "最近闭关.发起者") != owner:
-            return None
-        session_id = _require_text(value.get("闭关编号"), "最近闭关.闭关编号")
-        session = await self._database.get(
-            StateAddress(owner, SESSION_STATE, session_id)
-        )
-        if session is None or session.value.get("开始请求") != request_id:
+    async def committed_start(self, game_user_id: str, request_id: str) -> RetreatStarted | None:
+        """玩法重新寻路、解析当前同行之前，先只读回放原开始事实。"""
+        self._require_initialized()
+        return await self._start_replay(_user_id(game_user_id), _require_text(request_id, "request_id"))
+
+    async def _start_replay(
+        self, owner: str, request_id: str, requested_participants: tuple[str, ...] | None = None,
+        seed: int | None = None, started_at: datetime | None = None,
+    ) -> RetreatStarted | None:
+        committed = await self._database.committed_transaction(owner, request_id)
+        if committed is not None and committed.receipt.business_type != "闭关开始":
+            raise RetreatConflictError("请求编号已经用于其他操作")
+        session_id = (str(committed.payload.get("闭关编号") or "") if committed is not None
+                      else hashlib.sha256(f"{owner}\0{request_id}".encode()).hexdigest()[:24])
+        session = await self._database.get(StateAddress(owner, SESSION_STATE, session_id))
+        if session is None:
+            if committed is not None:
+                raise RetreatStateError("原闭关会话不存在")
             return None
         raw = session.value
+        if raw.get("开始请求") != request_id or raw.get("发起者") != owner:
+            raise RetreatConflictError("请求编号与原闭关会话不一致")
         participants = _require_texts(raw.get("参与用户"), "闭关.参与用户")
+        if ((requested_participants is not None and requested_participants != participants)
+                or (seed is not None and seed != raw.get("种子"))
+                or (started_at is not None and _utc(started_at) != _parse_time(raw.get("开始时间"), "闭关.开始时间"))):
+            raise RetreatConflictError("请求编号已经用于其他闭关参数")
         roles = _require_positive_int(raw.get("正式角色数"), "闭关.正式角色数")
         return RetreatStarted(
             session_id,

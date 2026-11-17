@@ -58,6 +58,9 @@ class HerbGatheringFeature:
 
     async def start(self, game_user_id: str, request_id: str) -> GatheringStarted:
         try:
+            replay = await self._gathering.committed_start(KIND, game_user_id, request_id)
+            if replay is not None:
+                return replay
             participants = await self._action_group.participants(game_user_id)
             return await self._gathering.start(
                 GatheringStartCommand(KIND, game_user_id, request_id, participants)
