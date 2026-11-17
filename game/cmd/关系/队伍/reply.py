@@ -15,7 +15,7 @@ _ERROR_KEYS = {
     "target_not_found": "目标不存在",
     "target_ambiguous": "目标不唯一",
     "cannot_invite_self": "不能邀请自己",
-    "not_same_location": "不在同处",
+    "cannot_reach_leader": "无法抵达队长",
     "target_busy": "目标忙碌",
     "actor_busy": "当前忙碌",
     "not_grouped": "未组队",

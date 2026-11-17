@@ -38,6 +38,7 @@ class HostingSession:
     mode: str
     leader_user_id: str
     participant_user_ids: tuple[str, ...]
+    action_group_id: str
     activities: tuple[str, ...] = ()
     current_index: int = 0
     phase: str = "待开始"

@@ -8,12 +8,14 @@ from game.core.database import (
     SharedEntityMutation,
     StateAddress,
     StateConflictError,
+    IdempotencyConflictError,
     StateMutation,
     TransactionCommand,
 )
 
 import asyncio
 import hashlib
+from dataclasses import replace
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
@@ -28,7 +30,7 @@ from game.core.data import (
     nonnegative_int,
     positive_int,
 )
-from game.core.player_state import PlayerStateService, StateTransitionCommand
+from game.core.player_state import PlayerStateService, PlayerStateConflictError, StateTransitionCommand
 
 from .contracts import (
     HostingActivity,
@@ -171,6 +173,31 @@ class HostingService:
         now: datetime | None = None,
     ) -> HostingSession:
         self._require_initialized()
+        user = nonempty_text(game_user_id, "game_user_id")
+        request = nonempty_text(request_id, "request_id")
+        sequence = self.normalize_activities(activities)
+        try:
+            return await self._start_plan(user, request, sequence, now=now)
+        except (HostingError, PlayerStateConflictError, StateConflictError, IdempotencyConflictError):
+            committed = await self._database.committed_transaction(user, request)
+            if committed is not None:
+                if committed.receipt.business_type != "托管:启动":
+                    raise HostingError("request_conflict") from None
+                replay = _session_from_payload(committed.payload)
+                if replay.activities != sequence:
+                    raise HostingError("request_conflict") from None
+                return replay
+            raise
+
+    async def _start_plan(
+        self,
+        game_user_id: str,
+        request_id: str,
+        activities: Sequence[object],
+        *,
+        now: datetime | None = None,
+    ) -> HostingSession:
+        self._require_initialized()
         normalized_user = nonempty_text(game_user_id, "game_user_id")
         normalized_request = nonempty_text(request_id, "request_id")
         sequence = self.normalize_activities(activities)
@@ -180,7 +207,10 @@ class HostingService:
         if committed is not None:
             if committed.receipt.business_type != "托管:启动":
                 raise HostingError("request_conflict")
-            return _session_from_payload(committed.payload)
+            replay = _session_from_payload(committed.payload)
+            if replay.activities != sequence:
+                raise HostingError("request_conflict")
+            return replay
 
         try:
             group = await self._action_group.resolve(normalized_user)
@@ -215,7 +245,7 @@ class HostingService:
             "托管领队": group.leader_user_id,
             "参与用户": list(group.participant_user_ids),
             "同行类型": group.mode,
-            "同行编号": group.combat_group_id,
+            "同行编号": group.action_group_id,
             "活动顺序": list(sequence),
             "当前序号": 0,
             "当前阶段": WAIT_START,
@@ -252,16 +282,27 @@ class HostingService:
                     )
                 ).mutation
             )
-        await self._database.commit(
-            TransactionCommand(
+        try:
+            await self._database.commit(TransactionCommand(
                 game_user_id=normalized_user,
                 request_id=normalized_request,
                 business_type="托管:启动",
                 operations=tuple(operations),
                 payload={"计划": value},
-            )
-        )
-        return _session_from_value(value)
+            ))
+        except (StateConflictError, IdempotencyConflictError):
+            committed = await self._database.committed_transaction(normalized_user, normalized_request)
+            if committed is None:
+                raise HostingError("group_changed") from None
+            if committed.receipt.business_type != "托管:启动":
+                raise HostingError("request_conflict") from None
+        committed = await self._database.committed_transaction(normalized_user, normalized_request)
+        if committed is None:
+            raise HostingError("transaction_invalid")
+        replay = _session_from_payload(committed.payload)
+        if replay.activities != sequence:
+            raise HostingError("request_conflict")
+        return replay
 
     async def current(self, game_user_id: str) -> HostingSession | None:
         self._require_initialized()
@@ -295,6 +336,20 @@ class HostingService:
         return _session_from_value(snapshot.value) if snapshot is not None else None
 
     async def cancel(self, game_user_id: str, request_id: str) -> HostingSession:
+        self._require_initialized()
+        user = nonempty_text(game_user_id, "game_user_id")
+        request = nonempty_text(request_id, "request_id")
+        try:
+            return await self._cancel_plan(user, request)
+        except (HostingError, StateConflictError, IdempotencyConflictError):
+            committed = await self._database.committed_transaction(user, request)
+            if committed is None:
+                raise
+            if committed.receipt.business_type != "托管:取消":
+                raise HostingError("request_conflict") from None
+            return _session_from_payload(committed.payload)
+
+    async def _cancel_plan(self, game_user_id: str, request_id: str) -> HostingSession:
         self._require_initialized()
         normalized_user = nonempty_text(game_user_id, "game_user_id")
         normalized_request = nonempty_text(request_id, "request_id")
@@ -358,6 +413,22 @@ class HostingService:
         self, game_user_id: str, request_id: str, *, now: datetime | None = None
     ) -> HostingSession:
         self._require_initialized()
+        user = nonempty_text(game_user_id, "game_user_id")
+        request = nonempty_text(request_id, "request_id")
+        try:
+            return await self._resume_plan(user, request, now=now)
+        except (HostingError, StateConflictError, IdempotencyConflictError):
+            committed = await self._database.committed_transaction(user, request)
+            if committed is None:
+                raise
+            if committed.receipt.business_type != "托管:恢复":
+                raise HostingError("request_conflict") from None
+            return _session_from_payload(committed.payload)
+
+    async def _resume_plan(
+        self, game_user_id: str, request_id: str, *, now: datetime | None = None
+    ) -> HostingSession:
+        self._require_initialized()
         normalized_user = nonempty_text(game_user_id, "game_user_id")
         normalized_request = nonempty_text(request_id, "request_id")
         committed = await self._database.committed_transaction(
@@ -402,7 +473,10 @@ class HostingService:
                 {"计划": value},
             )
         )
-        return _session_from_value(value)
+        committed = await self._database.committed_transaction(normalized_user, normalized_request)
+        if committed is None:
+            raise HostingError("transaction_invalid")
+        return _session_from_payload(committed.payload)
 
     async def active_plans(self) -> tuple[HostingSession, ...]:
         self._require_initialized()
@@ -425,14 +499,14 @@ class HostingService:
         if session.status != RUNNING:
             return None
         current = _utc(now)
-        if session.phase in {EXECUTE_START, EXECUTE_END}:
-            return self._execution_from_value(record.value, current)
-        if session.next_trigger_at is None or session.next_trigger_at > current:
-            return None
         try:
             await self._validate_action_group(session)
         except HostingError as exc:
             await self._pause_record(record, session, exc.code)
+            return None
+        if session.phase in {EXECUTE_START, EXECUTE_END}:
+            return self._execution_from_value(record.value, current)
+        if session.next_trigger_at is None or session.next_trigger_at > current:
             return None
         if (
             session.phase == WAIT_START
@@ -480,7 +554,7 @@ class HostingService:
                     {"托管编号": session.session_id, "当前请求": request_id},
                 )
             )
-        except StateConflictError:
+        except (StateConflictError, IdempotencyConflictError):
             return None
         return HostingExecution(
             session.session_id,
@@ -516,6 +590,10 @@ class HostingService:
         if record is None:
             return False
         session = _session_from_value(record.value)
+        try:
+            await self._validate_action_group(session)
+        except HostingError:
+            return False
         expected_phase = EXECUTE_START if phase == "start" else EXECUTE_END
         return bool(
             session.status == RUNNING
@@ -526,6 +604,13 @@ class HostingService:
         )
 
     async def verify_execution(self, execution: HostingExecution) -> bool:
+        record = await self._database.get_shared_entity(PLAN_ENTITY_TYPE, execution.session_id)
+        if record is None or not self._matches_execution(record, execution):
+            return False
+        try:
+            await self._validate_action_group(_session_from_value(record.value))
+        except HostingError:
+            return False
         activity = self._activities.get(execution.activity)
         if activity is None:
             return False
@@ -558,8 +643,12 @@ class HostingService:
         if record is None:
             return None
         session = _session_from_value(record.value)
-        if str(record.value.get("当前请求") or "") != execution.request_id:
+        if not self._matches_execution(record, execution):
             return session
+        try:
+            await self._validate_action_group(session)
+        except HostingError as exc:
+            return await self._pause_record(record, session, exc.code)
         if not success:
             return await self._pause_record(
                 record,
@@ -590,7 +679,7 @@ class HostingService:
             cycle_count = session.cycle_count + int(next_index == 0)
             if session.expires_at is not None and current >= session.expires_at:
                 return await self._finish_plan(
-                    record,
+                    replace(record, value={**record.value, "当前序号": next_index, "完成循环": cycle_count}),
                     session,
                     f"{execution .activity }已经完成，本次托管达到24小时上限。",
                     request_id=f"complete-{execution .request_id }",
@@ -624,7 +713,7 @@ class HostingService:
                     {"计划": value},
                 )
             )
-        except StateConflictError:
+        except (StateConflictError, IdempotencyConflictError):
             latest = await self._database.get_shared_entity(
                 PLAN_ENTITY_TYPE, session.session_id
             )
@@ -678,7 +767,7 @@ class HostingService:
             "托管身份": role,
             "托管领队": group.leader_user_id if group.mode != "personal" else None,
             "同行类型": self._mode_names[group.mode],
-            "同行编号": group.combat_group_id or None,
+            "同行编号": group.action_group_id or None,
         }
 
     async def _validate_action_group(self, session: HostingSession) -> None:
@@ -690,8 +779,29 @@ class HostingService:
             group.mode != session.mode
             or group.leader_user_id != session.leader_user_id
             or group.participant_user_ids != session.participant_user_ids
+            or group.action_group_id != session.action_group_id
         ):
             raise HostingError("group_changed")
+        snapshots = await self._player_state.current_many(session.participant_user_ids)
+        if len(snapshots) != len(session.participant_user_ids):
+            raise HostingError("state_incomplete")
+        for snapshot in snapshots:
+            control = snapshot.states[CONTROL_TYPE]
+            if (control.state_id != self._control_states["托管中"]
+                    or dict(control.context) != self._control_context(group, snapshot.game_user_id, session.session_id)):
+                raise HostingError("session_invalid")
+
+    def _matches_execution(self, record: SharedEntityRecord, execution: HostingExecution) -> bool:
+        session = _session_from_value(record.value)
+        return bool(session.status == RUNNING
+                    and session.phase in {EXECUTE_START, EXECUTE_END}
+                    and execution.session_id == session.session_id
+                    and execution.leader_user_id == session.leader_user_id
+                    and execution.participant_user_ids == session.participant_user_ids
+                    and execution.activity == session.current_activity
+                    and execution.phase == session.phase
+                    and execution.request_id == record.value.get("当前请求")
+                    and execution.command == record.value.get("当前命令"))
 
     async def _release_operations(self, session: HostingSession) -> list:
         snapshots = await self._player_state.current_many(session.participant_user_ids)
@@ -768,7 +878,7 @@ class HostingService:
             await self._database.commit(
                 TransactionCommand(
                     session.leader_user_id,
-                    f"pause-{session .session_id }-{session .execution_count :06d}",
+                    f"pause-{session.session_id}-{record.version}",
                     "托管:暂停",
                     (
                         SharedEntityMutation(
@@ -781,7 +891,7 @@ class HostingService:
                     {"计划": value},
                 )
             )
-        except StateConflictError:
+        except (StateConflictError, IdempotencyConflictError):
             latest = await self._database.get_shared_entity(
                 PLAN_ENTITY_TYPE, session.session_id
             )
@@ -849,7 +959,7 @@ class HostingService:
 
 
 def _session_from_payload(payload: Mapping[str, object]) -> HostingSession:
-    raw = payload.get("计划", payload)
+    raw = payload["计划"]
     return _session_from_value(require_mapping(raw, "托管事务.计划"))
 
 
@@ -873,6 +983,7 @@ def _session_from_value(value: Mapping[str, object]) -> HostingSession:
         _mode(value.get("同行类型")),
         nonempty_text(value.get("托管领队"), "托管计划.托管领队"),
         _strings(value.get("参与用户"), "托管计划.参与用户"),
+        _group_id(value),
         activities,
         current_index,
         phase,
@@ -908,6 +1019,13 @@ def _mode(value: object) -> str:
     if result not in {"personal", "team", "sect"}:
         raise HostingError("transaction_invalid")
     return result
+
+
+def _group_id(value: Mapping[str, object]) -> str:
+    action_group_id = value["同行编号"]
+    if not isinstance(action_group_id, str) or (value["同行类型"] != "personal" and not action_group_id):
+        raise HostingError("transaction_invalid")
+    return action_group_id
 
 
 def _utc(value: datetime | None) -> datetime:

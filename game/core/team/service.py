@@ -24,6 +24,7 @@ from game.core.data import (
 )
 from game.core.database import (
     DatabaseService,
+    LocationMutation,
     StateAddress,
     StateConflictError,
     StateMutation,
@@ -70,6 +71,7 @@ class TeamService:
         self._member_role = ""
         self._public_grouped = False
         self._public_count = False
+        self._guard_rule = ""
 
     def initialize(self) -> TeamServiceStatus:
         if self._initialized:
@@ -81,6 +83,8 @@ class TeamService:
         if not self._player_state.status().initialized:
             raise RuntimeError("人物状态核心必须先于队伍核心启动")
         root = require_mapping(self._data.dataset("队伍规则").get("队伍"), "队伍.json")
+        self._guard_rule = _require_text(root.get("状态守卫"))
+        self._player_state.validate_guard_rule(self._guard_rule)
         capacity = require_mapping(root.get("人数"), "队伍.人数")
         invitation = require_mapping(root.get("邀请"), "队伍.邀请")
         states = require_mapping(root.get("玩家状态"), "队伍.玩家状态")
@@ -121,6 +125,10 @@ class TeamService:
             self._maximum_players,
             self._invitation_seconds,
         )
+
+    def state_guard_rule(self) -> str:
+        self._require_initialized()
+        return self._guard_rule
 
     async def membership(self, game_user_id: str) -> TeamMembership | None:
         self._require_initialized()
@@ -272,7 +280,8 @@ class TeamService:
                 previous.version if previous else 0,
             )
         )
-        await self._commit(inviter, request, "队伍邀请", operations, {"目标": target})
+        await self._commit(inviter, request, "队伍邀请", operations, {"目标": target},
+                           guard_users=(*team.member_user_ids, target))
         return TeamInvitation(
             inviter,
             target,
@@ -283,7 +292,8 @@ class TeamService:
         )
 
     async def accept(
-        self, game_user_id: str, request_id: str, *, now: datetime | None = None
+        self, game_user_id: str, request_id: str, *, now: datetime | None = None,
+        arrival_operations: Sequence[LocationMutation] = (),
     ) -> TeamSnapshot:
         self._require_initialized()
         target = _require_text(game_user_id)
@@ -347,8 +357,10 @@ class TeamService:
                 StateMutation(
                     target, INVITATION_STATE, MAIN_KEY, None, snapshot.version
                 ),
+                *arrival_operations,
             ),
             {"队伍编号": team.team_id, "邀请者": invitation.inviter_user_id},
+            guard_users=members,
         )
         return updated
 
@@ -450,6 +462,7 @@ class TeamService:
                 new_plan.mutation,
             ),
             {"新队长": target},
+            guard_users=membership.team.member_user_ids,
         )
         return updated
 
@@ -472,6 +485,7 @@ class TeamService:
             "解散队伍",
             operations,
             {"队伍编号": membership.team.team_id},
+            guard_users=membership.team.member_user_ids,
         )
 
     async def _remove_member(
@@ -534,6 +548,7 @@ class TeamService:
             business_type,
             operations,
             {"队伍编号": team.team_id, "目标": target},
+            guard_users=team.member_user_ids,
         )
 
     async def _ungroup_plan(
@@ -584,20 +599,35 @@ class TeamService:
         game_user_id: str,
         request_id: str,
         business_type: str,
-        operations: Sequence[StateMutation],
+        operations: Sequence[StateMutation | LocationMutation],
         payload: Mapping[str, object],
+        *,
+        guard_users: Sequence[str] = (),
     ) -> None:
         try:
+            guarded = list(operations)
+            for user in dict.fromkeys(guard_users):
+                for check in await self._player_state.plan_guard(user, self._guard_rule):
+                    matching = next((item for item in guarded
+                                     if isinstance(item, StateMutation)
+                                     and (item.game_user_id, item.state_type, item.state_key)
+                                     == (check.game_user_id, check.state_type, check.state_key)), None)
+                    if matching is None:
+                        guarded.append(check)
+                    elif matching.expected_version != check.expected_version:
+                        raise StateConflictError("队伍成员状态版本已变化")
             await self._database.commit(
                 TransactionCommand(
                     game_user_id=game_user_id,
                     request_id=request_id,
                     business_type=business_type,
-                    operations=tuple(operations),
+                    operations=tuple(guarded),
                     payload=MappingProxyType(dict(payload)),
                 )
             )
-        except (StateConflictError, PlayerStateConflictError) as exc:
+        except PlayerStateConflictError as exc:
+            raise TeamConflictError("actor_busy") from exc
+        except StateConflictError as exc:
             raise TeamConflictError("team_changed") from exc
 
     def _context(self, team_id: str, role: str) -> dict[str, str]:

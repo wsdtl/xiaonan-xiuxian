@@ -1,4 +1,4 @@
-"""角色名解析、同处校验与队伍核心编排。"""
+"""全局角色解析、会合校验与队伍核心编排。"""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from game.core.character import CharacterPublicProfile, CharacterService
 from game.core.data import JsonDataService
-from game.core.location import LocationError, LocationMoveCommand, LocationService
+from game.core.location import LocationError, LocationService
 from game.core.player_state import PlayerStateService
 from game.core.team import TeamError, TeamInvitation, TeamService
 
@@ -144,7 +144,7 @@ class TeamFeature:
         self, game_user_id: str, target: str, request_id: str
     ) -> TeamOperationResult:
         await self._require_mutable(game_user_id)
-        profile = await self._resolve_nearby(game_user_id, target)
+        profile = await self._resolve_invitee(game_user_id, target)
         await self._require_mutable(profile.game_user_id, target=True)
         try:
             await self._team.invite(game_user_id, profile.game_user_id, request_id)
@@ -156,12 +156,14 @@ class TeamFeature:
         await self._require_mutable(game_user_id)
         invitation = await self._active_invitation(game_user_id)
         inviter = await self._profile(invitation.inviter_user_id)
-        origin = await self._location.current(game_user_id)
-        leader = await self._location.current(invitation.inviter_user_id)
-        if not self._location.same_place(origin, leader):
-            raise TeamFeatureError("not_same_location")
+        profile = await self._profile(game_user_id)
         try:
-            await self._team.accept(game_user_id, request_id)
+            arrival = await self._location.plan_rendezvous(
+                game_user_id, invitation.inviter_user_id, profile.realm_id)
+        except LocationError as exc:
+            raise TeamFeatureError("cannot_reach_leader") from exc
+        try:
+            await self._team.accept(game_user_id, request_id, arrival_operations=arrival)
         except TeamError as exc:
             raise TeamFeatureError(exc.code) from exc
         return TeamOperationResult("接受", inviter.name, await self.page(game_user_id))
@@ -226,13 +228,13 @@ class TeamFeature:
             raise TeamFeatureError("invitation_expired")
         return invitation
 
-    async def _resolve_nearby(
+    async def _resolve_invitee(
         self, game_user_id: str, query: str
     ) -> CharacterPublicProfile:
         normalized = str(query or "").strip()
         if not normalized:
             raise TeamFeatureError("target_missing")
-            # 邀请不限制距离：先按全局姓名找，也支持用户编号。
+        # 邀请不限制距离：先按全局姓名找，也支持用户编号。
         found = await self._character.find_by_name(normalized)
         if found:
             profiles = await self._profiles((found,))
@@ -272,7 +274,7 @@ class TeamFeature:
     async def _require_mutable(
         self, game_user_id: str, *, target: bool = False
     ) -> None:
-        guard = await self._player_state.authorize(game_user_id, "空闲或活动中")
+        guard = await self._player_state.authorize(game_user_id, self._team.state_guard_rule())
         if not guard.allowed:
             raise TeamFeatureError("target_busy" if target else "actor_busy")
 

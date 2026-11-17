@@ -23,7 +23,7 @@ from game.core.database import (
     StateMutation,
     TransactionCommand,
 )
-from game.core.player_state import PlayerStateService
+from game.core.player_state import PlayerStateService, PlayerStateConflictError
 
 from .contracts import (
     PublicSectFollowState,
@@ -88,6 +88,8 @@ class SectService:
         self._name_min = positive_int(name.get("最短长度"), "宗门.名称.最短长度")
         self._name_max = positive_int(name.get("最长长度"), "宗门.名称.最长长度")
         self._name_pattern = _require_text(name.get("匹配"))
+        self._follow_guard_rule = _require_text(follow.get("状态守卫"))
+        self._player_state.validate_guard_rule(self._follow_guard_rule)
         self._maximum_followers = positive_int(
             follow.get("成员上限"), "宗门.同行.成员上限"
         )
@@ -288,7 +290,7 @@ class SectService:
             "成员数量": 1,
         }
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     member.game_user_id,
                     _require_text(request_id),
@@ -339,7 +341,7 @@ class SectService:
         members = group.member_user_ids + (game_user_id,)
         value = _follow_value(group, members)
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     game_user_id,
                     _require_text(request_id),
@@ -416,7 +418,7 @@ class SectService:
                     )
                 )
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     game_user_id,
                     _require_text(request_id),
@@ -457,7 +459,7 @@ class SectService:
             ),
         ]
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     actor_user_id,
                     _require_text(request_id),
@@ -472,6 +474,34 @@ class SectService:
             IdempotencyConflictError,
         ) as exc:
             raise SectConflictError("sect_changed") from exc
+
+    async def _commit(self, command: TransactionCommand):
+        """同行名单变更与全体成员的自主空闲准入在同一事务中核验。"""
+        users = []
+        for operation in command.operations:
+            if isinstance(operation, SharedEntityMutation) and operation.entity_type == FOLLOW_ENTITY_TYPE:
+                current = await self.follow(operation.entity_id)
+                if current is not None:
+                    users.extend(current.member_user_ids)
+                if operation.value is not None:
+                    users.extend(_require_text(item) for item in operation.value["成员"])
+        guarded = list(command.operations)
+        for user in dict.fromkeys(users):
+            try:
+                checks = await self._player_state.plan_guard(user, self._follow_guard_rule)
+            except PlayerStateConflictError as exc:
+                raise SectConflictError("actor_busy") from exc
+            for check in checks:
+                matching = next((item for item in guarded if isinstance(item, StateMutation)
+                                 and (item.game_user_id, item.state_type, item.state_key)
+                                 == (check.game_user_id, check.state_type, check.state_key)), None)
+                if matching is None:
+                    guarded.append(check)
+                elif matching.expected_version != check.expected_version:
+                    raise StateConflictError("同行成员状态版本已变化")
+        return await self._database.commit(TransactionCommand(
+            command.game_user_id, command.request_id, command.business_type,
+            tuple(guarded), command.payload))
 
     async def pending_invitation(
         self, game_user_id: str, *, now: datetime | None = None
@@ -524,7 +554,7 @@ class SectService:
             "成员数量": 1,
         }
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     user,
                     request,
@@ -581,7 +611,7 @@ class SectService:
             "到期时间": expires.isoformat(),
         }
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     inviter,
                     _require_text(request_id),
@@ -627,7 +657,7 @@ class SectService:
         members = await self.members(sect.sect_id)
         value = _sect_value(sect, member_count=len(members) + 1)
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     target,
                     _require_text(request_id),
@@ -665,7 +695,7 @@ class SectService:
         if invitation is None:
             raise SectConflictError("invitation_missing")
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     target,
                     _require_text(request_id),
@@ -769,7 +799,7 @@ class SectService:
         ]
         operations.extend(await self._follow_delete_operations(actor.sect_id))
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     actor.game_user_id,
                     _require_text(request_id),
@@ -806,7 +836,7 @@ class SectService:
         business_type: str,
     ) -> SectMember:
         try:
-            receipt = await self._database.commit(
+            receipt = await self._commit(
                 TransactionCommand(
                     actor.game_user_id,
                     _require_text(request_id),
@@ -883,7 +913,7 @@ class SectService:
                 )
         operations.extend(await self._follow_delete_operations(member.sect_id))
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     member.game_user_id,
                     _require_text(request_id),
@@ -948,7 +978,7 @@ class SectService:
                 )
             )
         try:
-            await self._database.commit(
+            await self._commit(
                 TransactionCommand(
                     member.game_user_id,
                     _require_text(request_id),

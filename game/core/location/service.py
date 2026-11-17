@@ -17,7 +17,7 @@ from game.core.database import (
     StateConflictError,
     TransactionCommand,
 )
-from game.core.world import LocationQuery, WorldService
+from game.core.world import JourneyQuery, LocationQuery, WorldService
 
 from .contracts import (
     GroupLocationMoveCommand,
@@ -293,6 +293,27 @@ class LocationService:
             raise LocationConflictError("空间变更前位置已经改变") from exc
         return SpaceChangeResult(
             owner, participants, space_type, space_id, receipt.replayed
+        )
+
+    async def plan_rendezvous(
+        self, game_user_id: str, leader_user_id: str, realm_id: str
+    ) -> tuple[LocationMutation, ...]:
+        """先验证正式行路可达性，返回接收者移动与领队位置的同事务版本核验。"""
+        self._require_initialized()
+        origin, leader = await self.current_many((game_user_id, leader_user_id))
+        if not self.same_place(origin, leader):
+            if origin.space_type != "地表" or leader.space_type != "地表":
+                raise LocationConflictError("不同空间不能直接会合")
+            try:
+                self._world.plan_journey(JourneyQuery(
+                    origin.xy, LocationQuery(xy=leader.xy), realm_id))
+            except (JsonDataError, ValueError) as exc:
+                raise LocationConflictError("无法沿正式行路抵达领队") from exc
+        return (
+            LocationMutation(origin.game_user_id, leader.xy, origin.version,
+                             leader.space_type, leader.space_id),
+            LocationMutation(leader.game_user_id, leader.xy, leader.version,
+                             leader.space_type, leader.space_id),
         )
 
     async def move(self, command: LocationMoveCommand) -> LocationMoveResult:
