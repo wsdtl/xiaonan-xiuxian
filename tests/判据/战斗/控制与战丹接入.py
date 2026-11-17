@@ -54,7 +54,7 @@ def test_all_formal_control_states_use_common_resistance(services):
                 if node.get("能力") == "添加状态" and (node["状态"].get("行动限制") or node["状态"].get("控制类型")):
                     assert node["状态"].get("是否控制") is True, path
                     effects.append((path, node))
-    assert len(effects) == 215
+    assert len(effects) == 216  # 500033 普智的[眩晕]新增一条
     for path, raw in effects:
         engine, context, source, target = _pair(services)
         effect = {"状态": raw["状态"]}
