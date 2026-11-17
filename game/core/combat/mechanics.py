@@ -1767,7 +1767,7 @@ class AbilityRuntime(ChainRuntime):
             record_index = len(context.events)
         depth_limit = self._event_depth_limit
         # 到顶之后**这次事件照旧发生、照旧进战报，只是不再往下触发监听**——见
-        # `data/战斗/规则/说明.md` 的「两条链的上限」。留痕：事实里记 `链深度跳过`。
+        # `文档/架构/战斗核心.md` 的深度预算边界。留痕：事实里记 `链深度跳过`。
         over_depth = context.event_depth >= depth_limit
         if str(kind) not in self._event_names:
             raise ValueError(f"战斗核心未登记事件：{kind }")

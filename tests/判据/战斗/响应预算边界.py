@@ -2,7 +2,7 @@
 
 域：战斗 / 响应与预算
 规则来源：链深度到顶只跳过当前效果并留痕，不抛错、不阻止后续合法事件。
-判什么：能力深度上限可安全跳过；三类监听自身行动间隔名额在发动时累计，持有者行动刷新，发动后失效不返还名额。
+判什么：能力与事件深度上限安全跳过并留痕；三类监听自身行动间隔按发动累计与持有者行动刷新；预算耗尽不阻止内部触发；异常退出恢复上下文与触发栈。
 不判什么：根链归属与跨窗口次数范围等待用户裁定，不在本阶段擅自确定。
 覆盖：见 COVERS。
 反例：无事件帧达到能力链上限时抛出当前没有可以修改的战斗事件。
@@ -115,3 +115,76 @@ def test_interval_is_spent_when_started_even_if_owner_dies_before_resolution(ser
     actor.health = 500
     assert not engine._event_response_entries(context, frame, pairs)
     assert actor.spirit == 500 and list(context.support_window.values()) == [1]
+
+
+def _budget_listener(owner, category, effects):
+    owner.passives = [{"节点": {"能力": "监听事件", "事件": "技能施放后",
+        "响应方式": "事件窗口", "响应ID": 700,
+        "效果": effects}, "监听键": "budget-entry", "来源类别": category,
+        "结算顺序": 1}]
+
+
+def test_event_depth_cap_records_fact_and_keeps_event_without_running_listener(services):
+    engine, context, actor, target = _scene(services)
+    _budget_listener(actor, "器律", [{"能力": "恢复资源", "资源": "精神",
+        "数值": 10, "目标": "自身"}])
+    context.event_depth = engine._event_depth_limit
+    frame = engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+    assert frame.facts["链深度跳过"] and actor.spirit == 500
+    assert context.event_depth == engine._event_depth_limit and not context.event_stack
+    recorded = [e for e in context.events if e.kind == "技能施放后"]
+    assert len(recorded) == 1 and recorded[0].values["链深度跳过"]
+    context.event_depth = 0
+    engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+    assert actor.spirit > 500 and not context.event_stack and context.event_depth == 0
+
+
+def test_response_budget_exhaustion_does_not_block_internal_effects_and_resets_next_action(services):
+    engine, context, actor, target = _scene(services)
+    effects = [{"能力": "恢复资源", "资源": "精神", "数值": 10, "目标": "自身"}]
+    _budget_listener(actor, "真意", effects)
+    context.response_turn = context.turn_number
+    context.response_count = context.response_limit
+    engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+    assert actor.spirit == 500 and context.response_count == context.response_limit
+    assert not context.trigger_counts and not context.battle_trigger_counts
+    assert any(miss["原因"] == "响应预算已满" for miss in context.trigger_misses)
+    _budget_listener(actor, "器律", effects)
+    context.mark_listener_index_dirty()
+    engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+    assert actor.spirit > 500 and context.response_count == context.response_limit
+    before = actor.spirit
+    _budget_listener(actor, "真意", effects)
+    context.mark_listener_index_dirty()
+    context.turn_number += 1
+    context.action_number += 1
+    engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+    assert actor.spirit > before and context.response_count == 1
+
+
+@pytest.mark.parametrize("mode", ["事件窗口", "结果窗口", "内部触发"])
+def test_listener_exception_restores_execution_context_and_releases_trigger_stack(services, mode):
+    engine, context, actor, target = _scene(services)
+    _budget_listener(actor, "器律" if mode == "内部触发" else "真意",
+        [{"能力": "不存在的执行器"}])
+    if mode == "结果窗口":
+        actor.passives[0]["节点"]["响应方式"] = mode
+    context.current_ability = "outer"
+    context.current_build_instance = "outer-instance"
+    context.current_element_composition = {"火": 100}
+    context.current_response_id = 55
+    context.current_response_entry = "outer-entry"
+    if mode == "结果窗口":
+        entries = engine.entries_for(context, {"结果": [{"来源": actor.id,
+            "目标": target.id, "事件类型": ["技能施放后"], "结果": {}}]})
+        assert len(entries) == 1
+        with pytest.raises(ValueError, match="未登记原子能力"):
+            entries[0].resolve()
+    else:
+        with pytest.raises(ValueError, match="未登记原子能力"):
+            engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+    assert not context.trigger_stack and not context.event_stack
+    assert context.event_depth == 0 and context.ability_depth == 0
+    assert context.current_ability == "outer" and context.current_build_instance == "outer-instance"
+    assert context.current_element_composition == {"火": 100}
+    assert context.current_response_id == 55 and context.current_response_entry == "outer-entry"
