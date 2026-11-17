@@ -380,6 +380,8 @@ class CharacterService:
         level = _state_positive_int(character.get("等级"), "人物.等级")
         attributes = _state_numbers(character.get("属性"), "人物.属性")
         resources = _state_numbers(character.get("资源"), "人物.资源")
+        if set(dict(resources)) != {"血气", "精神", "神魂", "护盾"}:
+            raise CharacterStateError("人物资源字段不完整")
         dna = await self._bloodline_service().stored_dna(normalized_user_id)
         profile_loadout = CombatLoadout.from_equipped(
             weapon=SlotRef(
@@ -705,9 +707,9 @@ class CharacterService:
             soul_ratio=soul_ratio,
             build=build,
             loadout=loadout,
-            health=float(resources.get("血气", attributes.get("血气上限", 0))),
-            spirit=float(resources.get("精神", attributes.get("精神上限", 0))),
-            soul=float(resources.get("神魂", attributes.get("神魂上限", 0))),
+            health=float(resources["血气"]),
+            spirit=float(resources["精神"]),
+            soul=float(resources["神魂"]),
             auto_medicine=profile.automatic_medicine,
             owner_id=profile.game_user_id,
             controller_id=profile.game_user_id,

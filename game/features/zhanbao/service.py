@@ -28,9 +28,6 @@ COPY_DATASET = "我的战报页面文案"
 #: 一次调用要哪一份画面。与页面 `loadEndpoint` 的 `view` 参数一一对应（核心定的名单）。
 VIEWS = VIEW_PARTS
 
-#: 数据未接时的兜底上限；正常从「我的战报页面文案.每类上限」读。
-SECTION_LIMIT = 5
-
 #: 每类查询最多拉多少条：先拉够再切前 5，避免被另一类挤掉。
 FETCH_LIMIT = 200
 
@@ -63,7 +60,7 @@ class MyReport:
 
 @dataclass(frozen=True)
 class MyReportSections:
-    """`战报` 一张卡的三栏；每栏最多 `SECTION_LIMIT` 条。"""
+    """`战报` 一张卡的三栏；每栏上限来自正式展示数据。"""
 
     personal: tuple[MyReport, ...] = ()
     team: tuple[MyReport, ...] = ()
@@ -78,34 +75,24 @@ class BattleReportFeature:
         combat: CombatService,
         sect_war: SectWarService,
         duel: DuelService,
-        battle_log: BattleReportLog | None = None,
-        data: JsonDataService | None = None,
+        battle_log: BattleReportLog,
+        data: JsonDataService,
     ) -> None:
         self._combat = combat
         self._sect_war = sect_war
         self._duel = duel
         self._battle_log = battle_log
         self._data = data
-        self._copy: Mapping[str, str] | None = None
-        self._section_limit = SECTION_LIMIT
+        raw_copy = dict(data.dataset(COPY_DATASET)["文本"])
+        self._copy = {str(key): str(value) for key, value in raw_copy.items()}
+        self._section_limit = int(raw_copy["每类上限"])
+        if self._section_limit < 1:
+            raise ValueError("我的战报每类上限必须是正整数")
         self._initialized = False
-        if data is not None:
-            raw_copy = dict(data.dataset(COPY_DATASET))
-            values = raw_copy.get("文本", raw_copy)
-            self._copy = {
-                str(key): str(value)
-                for key, value in dict(values).items()
-            }
-            raw_limit = self._copy.get("每类上限", "")
-            if raw_limit:
-                self._section_limit = int(raw_limit)
-                if self._section_limit < 1:
-                    raise ValueError("我的战报每类上限必须是正整数")
 
     def copy(self) -> Mapping[str, str]:
-        """命令文案；没接数据集的旧装配会拿到空表（命令侧会自行回退）。"""
-
-        return self._copy or {}
+        """正式展示数据中的命令文案。"""
+        return self._copy
 
     def initialize(self) -> None:
         if self._initialized:
@@ -117,11 +104,11 @@ class BattleReportFeature:
         self._initialized = True
 
     async def my_report_sections(self, participant: str) -> MyReportSections:
-        """按 `战报` 的三栏取最近未过期记录，每栏最多 `SECTION_LIMIT` 条。"""
+        """按 `战报` 的三栏取最近未过期记录，每栏上限来自正式展示数据。"""
 
         self._require_initialized()
         name = str(participant or "").strip()
-        if not name or self._battle_log is None:
+        if not name:
             return MyReportSections()
         personal: list[MyReport] = []
         team: list[MyReport] = []
@@ -175,8 +162,6 @@ class BattleReportFeature:
         都无关。过期与不存在分别说话——过期直接报错，不存在回 None（页面说 404）。
         """
 
-        if self._battle_log is None:
-            raise RuntimeError("战报页面玩法微服务缺少非资产战报库")
         identifier = str(key or "").strip()
         if not identifier:
             return None

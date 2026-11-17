@@ -321,7 +321,7 @@ def test_alchemy_treasure_receipt_matches_net_assets(services, treasure, output,
     asyncio.run(run())
 
 
-def test_legacy_formation_receipt_replays_without_current_materials(services, monkeypatch):
+def test_incomplete_formation_receipt_is_rejected(services, monkeypatch):
     async def run():
         core = services.core
         user = await _prepare(core, "炼阵", grade="02")
@@ -335,9 +335,8 @@ def test_legacy_formation_receipt_replays_without_current_materials(services, mo
             return committed
         monkeypatch.setattr(core.database, "committed_transaction", legacy)
         saved = await core.database.list_for_user(user)
-        replay = await _craft(core, user, "炼阵")
-        assert replay.replayed and replay.reserve_key == result.reserve_key
-        assert replay.preview.grade_name == "玄品"
+        with pytest.raises(FormationConflictError):
+            await _craft(core, user, "炼阵")
         with pytest.raises(FormationConflictError):
             await core.formation.form(user, "craft", "530001", "黄品", {"兽宝": 4, "灵矿": 8, "灵植": 6})
         assert await core.database.list_for_user(user) == saved

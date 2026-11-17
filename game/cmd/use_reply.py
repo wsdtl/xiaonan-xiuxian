@@ -64,7 +64,7 @@ def law(feature: object, result: object) -> DocumentMessage:
         view = result.view
         text = feature.copy("覆炼", "道侣成功").format_map(
             {
-                "名称": result.companion_name or view.definition.name,
+                "名称": result.companion_name,
                 "器律": result.law_name,
                 "孔位": result.slot,
             }

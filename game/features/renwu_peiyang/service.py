@@ -301,6 +301,8 @@ class CharacterCultivationFeature:
             if committed.receipt.business_type != "人物突破":
                 raise CharacterCultivationConflictError("请求编号已经用于其他操作")
             payload = require_mapping(committed.payload, "人物突破回执")
+            if not ("丹药名称" in payload and "丹药品级" in payload and "突破后境界" in payload and "灵宝" in payload):
+                raise CharacterCultivationConflictError("人物突破回执字段不完整")
             if str(payload.get("丹药编号") or "") != medicine_id:
                 raise CharacterCultivationConflictError("请求编号已经用于其他突破")
             try:
@@ -309,9 +311,9 @@ class CharacterCultivationFeature:
                 raise CharacterCultivationFeatureError(str(exc)) from exc
             return CharacterBreakthroughResult(
                 profile,
-                str(payload.get("丹药名称") or self._medicine_name(medicine_id)),
-                str(payload.get("丹药品级") or ""),
-                str(payload.get("突破后境界") or profile.realm_name),
+                str(payload["丹药名称"]),
+                str(payload["丹药品级"]),
+                str(payload["突破后境界"]),
                 True,
                 _activation_from(payload.get("灵宝")),
             )
@@ -394,6 +396,8 @@ class CharacterCultivationFeature:
             if committed.receipt.business_type != "人物覆炼":
                 raise CharacterCultivationConflictError("请求编号已经用于其他操作")
             payload = require_mapping(committed.payload, "人物覆炼回执")
+            if not ("器律名称" in payload and "武器实例" in payload):
+                raise CharacterCultivationConflictError("人物覆炼回执字段不完整")
             if (
                 str(payload.get("器律编号") or "") != law_id
                 or int(payload.get("孔位") or 0) != request.slot
@@ -403,12 +407,10 @@ class CharacterCultivationFeature:
                 profile = await self._character.profile(request.game_user_id)
             except CharacterStateError as exc:
                 raise CharacterCultivationFeatureError(str(exc)) from exc
-            law_name = str(payload.get("器律名称") or "").strip()
-            if not law_name:
-                law_name = self._entity_name("器律", law_id)
+            law_name = str(payload["器律名称"])
             return CharacterLawResult(
                 profile, law_name, request.slot, True,
-                str(payload["武器实例"]) if payload.get("武器实例") else None,
+                str(payload["武器实例"]),
             )
         try:
             character_plan = await self._character.plan_weapon_law(
@@ -480,21 +482,16 @@ class CharacterCultivationFeature:
             if committed.receipt.business_type != "赠送武器":
                 raise CharacterCultivationConflictError("请求编号已经用于其他操作")
             payload = committed.payload
-            if "请求目标" in payload:
-                matches = payload["请求目标"] == target_name and payload.get("请求武器") == token
-            else:
-                # 兼容旧命令的回执：转出后不再从发送者武器库查找。
-                target_game_user_id = await self._character.find_by_name(target_name)
-                matches = target_game_user_id == payload.get("目标") and token in {
-                    str(payload.get("武器") or ""), str(payload.get("编号") or ""),
-                    self._entity_name("武器", str(payload.get("编号") or "")),
-                }
+            required = {"请求目标", "请求武器", "目标", "目标名称", "武器", "编号", "名称"}
+            if not required <= payload.keys():
+                raise CharacterCultivationConflictError("赠送武器回执字段不完整")
+            matches = payload["请求目标"] == target_name and payload["请求武器"] == token
             if not matches:
                 raise CharacterCultivationConflictError("赠送请求与已提交事务不一致")
             return WeaponGiftResult(
-                str(payload["目标"]), str(payload.get("目标名称") or target_name),
+                str(payload["目标"]), str(payload["目标名称"]),
                 str(payload["武器"]), str(payload["编号"]),
-                str(payload.get("名称") or self._entity_name("武器", str(payload["编号"]))), True,
+                str(payload["名称"]), True,
             )
         target_game_user_id = await self._character.find_by_name(target_name)
         if target_game_user_id is None:

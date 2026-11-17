@@ -453,7 +453,7 @@ def test_real_clock_overlap_returns_only_domain_conflicts(services, monkeypatch,
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_legacy_start_without_log_or_companion_count_replays(services, monkeypatch, kind):
+def test_start_rejects_missing_companion_count(services, monkeypatch, kind):
     async def run():
         core = services.core
         users = await _prepare(services, kind)
@@ -464,14 +464,8 @@ def test_legacy_start_without_log_or_companion_count_replays(services, monkeypat
         value = dict(snapshot.value)
         value.pop("同行道侣数")
         await _commit(core, users[0], "legacy", (StateMutation(users[0], category, started.session_id, value, snapshot.version),))
-        await _settle(core, kind, users[0])
-        await _start(core, kind, _command(kind, users, "next"))
-        original = core.database.committed_transaction
-        async def without_start_log(owner, request):
-            return None if request == "start" else await original(owner, request)
-        monkeypatch.setattr(core.database, "committed_transaction", without_start_log)
         saved = await _states(core, users)
-        replay = await _start(core, kind, command)
-        assert replace(replay, replayed=False) == started
+        with pytest.raises(ERRORS):
+            await _start(core, kind, command)
         assert await _states(core, users) == saved
     asyncio.run(run())

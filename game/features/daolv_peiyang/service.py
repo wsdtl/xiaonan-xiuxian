@@ -194,6 +194,8 @@ class CompanionCultivationFeature:
             if committed.receipt.business_type != "道侣突破":
                 raise CompanionCultivationConflictError("请求编号已经用于其他操作")
             payload = require_mapping(committed.payload, "道侣突破回执")
+            if not ("道侣编号" in payload and "道侣名称" in payload and "突破后境界" in payload and "丹药名称" in payload and "丹药品级" in payload):
+                raise CompanionCultivationConflictError("道侣突破回执字段不完整")
             if str(payload.get("丹药编号") or "") != medicine.item_id:
                 raise CompanionCultivationConflictError("请求编号已经用于其他突破")
             try:
@@ -201,21 +203,14 @@ class CompanionCultivationFeature:
             except CompanionStateError as exc:
                 raise CompanionCultivationFeatureError(str(exc)) from exc
             companion_id = str(payload["道侣编号"])
-            realm_name = str(payload.get("突破后境界") or "")
-            if not realm_name:
-                # 旧回执未记录结果境界，从原突破丹恢复，不能读当前同行境界。
-                effect = require_mapping(
-                    self._data.entity("丹药", medicine.item_id).get("使用效果"),
-                    "突破丹.使用效果",
-                )
-                realm_name = self._growth.realm(str(effect["目标境界"])).name
+            realm_name = str(payload["突破后境界"])
             return CompanionBreakthroughResult(
                 view,
-                str(payload.get("丹药名称") or medicine.name),
-                str(payload.get("丹药品级") or ""),
+                str(payload["丹药名称"]),
+                str(payload["丹药品级"]),
                 True,
                 companion_id,
-                str(payload.get("道侣名称") or self._companion.definition(companion_id).name),
+                str(payload["道侣名称"]),
                 realm_name,
             )
         try:
@@ -277,6 +272,8 @@ class CompanionCultivationFeature:
             if committed.receipt.business_type != "道侣覆炼":
                 raise CompanionCultivationConflictError("请求编号已经用于其他操作")
             payload = require_mapping(committed.payload, "道侣覆炼回执")
+            if not ("道侣编号" in payload and "道侣名称" in payload and "器律名称" in payload):
+                raise CompanionCultivationConflictError("道侣覆炼回执字段不完整")
             if (
                 str(payload.get("器律编号") or "") != law_id
                 or int(payload.get("孔位") or 0) != request.slot
@@ -286,12 +283,10 @@ class CompanionCultivationFeature:
                 view = await self.inspect(request.game_user_id)
             except CompanionStateError as exc:
                 raise CompanionCultivationFeatureError(str(exc)) from exc
-            law_name = str(payload.get("器律名称") or "").strip()
-            if not law_name:
-                law_name = str(self._data.entity("器律", law_id).get("名称") or law_id)
+            law_name = str(payload["器律名称"])
             return CompanionLawResult(
                 view, law_name, request.slot, True, str(payload["道侣编号"]),
-                str(payload.get("道侣名称") or self._companion.definition(str(payload["道侣编号"])).name),
+                str(payload["道侣名称"]),
             )
         try:
             plan = await self._companion.plan_weapon_law(

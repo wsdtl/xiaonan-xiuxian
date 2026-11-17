@@ -663,13 +663,12 @@ class GatheringService:
         committed = await self._database.committed_transaction(owner, request_id)
         if committed is not None and committed.receipt.business_type != f"{mode.kind}开始":
             raise GatheringConflictError("请求编号已经用于其他操作")
-        session_id = (str(committed.payload.get("采集编号") or "") if committed is not None
-                      else hashlib.sha256(f"{mode.kind}\0{owner}\0{request_id}".encode()).hexdigest()[:24])
+        if committed is None:
+            return None
+        session_id = _require_text(committed.payload.get("采集编号"), "采集回执.采集编号")
         session = await self._database.get(StateAddress(owner, SESSION_STATE, session_id))
         if session is None:
-            if committed is not None:
-                raise GatheringStateError("原采集会话不存在")
-            return None
+            raise GatheringStateError("原采集会话不存在")
         raw = session.value
         if (raw.get("开始请求") != request_id or raw.get("发起者") != owner
                 or raw.get("玩法") != mode.kind):
@@ -691,12 +690,7 @@ class GatheringService:
             _parse_time(raw.get("开始时间"), "采集.开始时间"),
             _parse_time(raw.get("最晚结束时间"), "采集.最晚结束时间"),
             True,
-            # 旧会话没有显式道侣数时才退回单位差；新会话直接读落盘值。
-            companion_count=(
-                _nonnegative_int(raw.get("同行道侣数"), "采集.同行道侣数")
-                if "同行道侣数" in raw
-                else _companion_count_from_results(raw)
-            ),
+            companion_count=_nonnegative_int(raw.get("同行道侣数"), "采集.同行道侣数"),
             character_count=len(participants),
         )
 
@@ -960,19 +954,6 @@ def _scaled_quantity(value: int, multiplier: float, source: random.Random) -> in
     if fraction and source.random() < fraction:
         quantity += 1
     return max(1, quantity)
-
-
-def _companion_count_from_results(raw: Mapping[str, object]) -> int:
-    """旧会话没有显式道侣数时，从用户结果的“道侣相助”里数。"""
-
-    results = raw.get("用户结果")
-    if not isinstance(results, Mapping):
-        return 0
-    return sum(
-        1
-        for result in results.values()
-        if isinstance(result, Mapping) and bool(result.get("道侣相助"))
-    )
 
 
 __all__ = ["GatheringService"]

@@ -193,10 +193,10 @@ def _pack_json(text: str) -> str:
 
 
 def _unpack_json(stored: object) -> str:
-    """还原 _pack_json 压过的载荷；老数据（未压缩）原样返回。"""
+    """只读取当前压缩载荷格式。"""
     text = str(stored)
     if not text.startswith(_PACK_PREFIX):
-        return text
+        raise ValueError("存储载荷必须使用当前压缩格式")
     return zlib.decompress(base64.b64decode(text[len(_PACK_PREFIX) :])).decode("utf-8")
 
     # 玩家存档：每玩家一行，行内为 { 类型/键: {value, version, updated_at} }。

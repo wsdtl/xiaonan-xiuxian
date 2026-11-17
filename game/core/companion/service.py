@@ -361,11 +361,9 @@ class CompanionService:
             )
             instance = await self.instance(normalized_user_id, companion_id)
             if instance is None:
-                level = definition.level
-                realm_name = definition.realm_name
-            else:
-                level = instance.level
-                realm_name = self._growth.realm(instance.realm_id).name
+                raise CompanionStateError("曾经邀约的道侣缺少实例")
+            level = instance.level
+            realm_name = self._growth.realm(instance.realm_id).name
             entries.append(
                 InvitedCompanion(
                     definition,
@@ -426,8 +424,9 @@ class CompanionService:
             "自动用药",
             "待战战丹",
             "五行根性",
+            "性别",
         }
-        if set(value) not in (expected, expected | {"性别"}):
+        if set(value) != expected:
             raise CompanionStateError("道侣实例字段不完整")
         realm_id = _state_text(value.get("境界"), "道侣实例.境界")
         self._growth.realm(realm_id)
@@ -448,15 +447,11 @@ class CompanionService:
         for category in ("功法", "真意"):
             ids, grades = [], []
             for raw in _state_sequence(cultivation_value.get(category), f"道侣实例.修行槽.{category}"):
-                # 旧存档只有编号；按明确的初始品级规则读入，正常写回时补齐事实。
-                if isinstance(raw, str):
-                    content_id, grade = _state_text(raw, "道侣修行编号"), self._initial_cultivation_grade
-                else:
-                    row = _state_mapping(raw, "道侣修行实例")
-                    if set(row) != {"编号", "品级"}:
-                        raise CompanionStateError("道侣修行实例只允许编号与品级")
-                    content_id = _state_text(row.get("编号"), "道侣修行编号")
-                    grade = _state_text(row.get("品级"), "道侣修行品级")
+                row = _state_mapping(raw, "道侣修行实例")
+                if set(row) != {"编号", "品级"}:
+                    raise CompanionStateError("道侣修行实例只允许编号与品级")
+                content_id = _state_text(row.get("编号"), "道侣修行编号")
+                grade = _state_text(row.get("品级"), "道侣修行品级")
                 if grade != self._initial_cultivation_grade:
                     raise CompanionStateError("道侣功法与真意暂不开放升阶")
                 self._data.entity(category, content_id)
@@ -488,11 +483,7 @@ class CompanionService:
                 raise CompanionStateError("道侣武器已装器律高于当前器阶")
         if weapon.get("编号") != definition.weapon_id:
             raise CompanionStateError("道侣实例武器必须与自身定义绑定")
-        gender = (
-            _state_text(value.get("性别"), "道侣实例.性别")
-            if "性别" in value
-            else definition.gender
-        )
+        gender = _state_text(value.get("性别"), "道侣实例.性别")
         if gender != definition.gender:
             raise CompanionStateError("道侣实例性别与定义不一致")
         return CompanionInstance(

@@ -946,6 +946,8 @@ class ExplorationService:
         settlement_value = {
             "地点": session["地点"],
             "场数": session["场数"],
+            "总场数": session["场数"],
+            "提前结束": False,
             "战败敌人": session["战败敌人"],
             "参与用户": list(participants),
             "用户结果": summaries,
@@ -1303,12 +1305,7 @@ class ExplorationService:
             _parse_time(raw.get("开始时间"), "探险.开始时间"),
             _parse_time(raw.get("结束时间"), "探险.结束时间"),
             True,
-            # 旧会话没有显式道侣数时才退回单位差；新会话直接读落盘值。
-            companion_count=(
-                _nonnegative_int(raw.get("同行道侣数"), "探险.同行道侣数")
-                if "同行道侣数" in raw
-                else _companion_count_from_results(raw)
-            ),
+            companion_count=_nonnegative_int(raw.get("同行道侣数"), "探险.同行道侣数"),
             character_count=len(participants),
         )
 
@@ -1382,7 +1379,7 @@ class ExplorationService:
         )
         battle_count = _nonnegative_int(value.get("场数"), "结算.场数")
         total_battles = _nonnegative_int(
-            value.get("总场数", value.get("场数")), "结算.总场数"
+            value.get("总场数"), "结算.总场数"
         )
         # 一律按关键字传：字段一多，位置参数错位是静默的（我这一版就把 early 与总场数传反了）。
         return ExplorationSettlement(
@@ -1399,7 +1396,6 @@ class ExplorationService:
             settled_at=_parse_time(value.get("结算时间"), "结算.结算时间"),
             replayed=replayed,
             early=bool(value.get("提前结束")),
-            # 跑满的那条路没写总场数（场数就是总场数），只有提前结束才两者不同。
             total_battles=total_battles,
             remaining_battles=max(0, total_battles - battle_count),
             battle_report_ids=(
@@ -1945,27 +1941,6 @@ def _require_number(value: object, label: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ExplorationStateError(f"{label }必须是数值")
     return value
-
-
-def _companion_count_from_results(raw: Mapping[str, object]) -> int:
-    """旧会话没有显式道侣数时，从已规划的角色明细里数，不用单位数相减。"""
-
-    results = raw.get("用户结果")
-    if not isinstance(results, Mapping):
-        return 0
-    total = 0
-    for result in results.values():
-        if not isinstance(result, Mapping):
-            continue
-        roles = result.get("角色")
-        if not isinstance(roles, Mapping):
-            continue
-        total += sum(
-            1
-            for role in roles.values()
-            if isinstance(role, Mapping) and bool(role.get("道侣"))
-        )
-    return total
 
 
 __all__ = [

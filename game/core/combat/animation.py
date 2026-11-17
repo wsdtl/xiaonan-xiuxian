@@ -78,36 +78,23 @@ def _status_category(value: Any) -> str:
     return category if category in _STATUS_CATEGORIES else "中性"
 
 
-def _status_snapshot(raw: Any) -> dict[str, Any] | None:
-    if not isinstance(raw, Mapping):
-        return None
-    name = _display_text(raw.get("名称") or raw.get("name"))
-    if not name:
-        return None
+def _status_snapshot(raw: Mapping[str, Any]) -> dict[str, Any]:
     return {
-        "name": name,
-        "category": "控制" if raw.get("是否控制") or raw.get("控制类型") else _status_category(raw.get("类别") or raw.get("category")),
-        "stacks": max(1, _integer(raw.get("层数") or raw.get("stacks"), 1)),
-        "duration": max(0, _integer(raw.get("剩余行动") or raw.get("duration") or raw.get("turns"), 0)),
+        "name": str(raw["名称"]),
+        "category": "控制" if raw.get("是否控制") or raw.get("控制类型") else _status_category(raw["类别"]),
+        "stacks": max(1, int(raw["层数"])),
+        "duration": max(0, int(raw["剩余行动"])),
     }
 
 
 def _unit(participant: Mapping[str, Any]) -> dict[str, Any]:
-    raw_attributes = participant.get("attributes") or {}
-    if isinstance(raw_attributes, Mapping):
-        attributes = dict(raw_attributes)
-    else:
-        attributes = {
-            str(item.get("key")): item.get("value")
-            for item in raw_attributes
-            if isinstance(item, Mapping) and item.get("key")
-        }
+    attributes = {str(item["key"]): item["value"] for item in participant["attributes"]}
     resources = {
         str(value.get("id")): dict(value)
         for value in participant.get("resources") or ()
         if isinstance(value, Mapping)
     }
-    initial = dict(participant.get("initial_resources") or {})
+    initial = dict(participant["initial_resources"])
     health_max = _require_number(
         attributes.get("血气上限"),
         _require_number((resources.get("health") or {}).get("maximum"), 0.0),
@@ -125,18 +112,14 @@ def _unit(participant: Mapping[str, Any]) -> dict[str, Any]:
         shield_max = max(
             0.0, health_max * _require_number(attributes.get("护盾上限"), 0.0) / 100.0
         )
-    start_health = _require_number(initial.get("health"), health_max)
-    start_soul = _require_number(
-        initial.get("soul"), _require_number(participant.get("initial_soul"), soul_max)
-    )
-    start_spirit = _require_number(initial.get("spirit"), 0.0)
-    start_shield = _require_number(initial.get("shield"), 0.0)
+    start_health = float(initial["health"])
+    start_soul = float(initial["soul"])
+    start_spirit = float(initial["spirit"])
+    start_shield = float(initial["shield"])
     statuses = [
-        value
-        for value in (
-            _status_snapshot(item) for item in participant.get("initial_statuses") or ()
-        )
-        if value is not None
+        {"name": str(item["name"]), "category": _status_category(item["category"]),
+         "stacks": max(1, int(item["stacks"])), "duration": max(0, int(item["turns"]))}
+        for item in participant["initial_statuses"]
     ]
     raw_id = _display_text(participant.get("id"))
     name = _display_text(participant.get("name"), raw_id)
@@ -314,6 +297,8 @@ def _event_metadata(item: dict[str, Any], event: Mapping[str, Any]) -> None:
                        ("响应条目", "response_entry")):
         if key in values:
             item[field] = values[key]
+    if item.get("type") in {"status_add", "status_remove", "status_stack", "status_sync"} and "战报状态" not in values:
+        raise ValueError("状态事件缺少完整状态快照")
     if "战报状态" in values:
         item["statuses_after"] = [status for raw in values["战报状态"]
                                   if (status := _status_snapshot(raw)) is not None]
@@ -507,10 +492,6 @@ def build_animation_view(
                 item["t"] = max(last_t + 1, 100 if turn == 0 else action_t)
                 mapped.append(item)
 
-        starts = {(str((event.get("source") or {}).get("id")),
-                   str(event.get("kind", "")).removesuffix("前"))
-                  for event in turn_events if str(event.get("kind", "")).endswith("前")}
-
         for event_index, event in enumerate(turn_events):
             kind = _display_text(event.get("kind"))
             values = _details(event)
@@ -518,12 +499,10 @@ def build_animation_view(
             target = _event_ref((event.get("target") or {}).get("id"), formation_map)
             item = None
             action_kinds = {"技能施放前", "普通攻击前", "追加攻击前"}
-            old_action = kind in {"技能施放后", "普通攻击后", "追加攻击后"} and (
-                _display_text((event.get("source") or {}).get("id")), kind.removesuffix("后")) not in starts
-            if kind in action_kinds or old_action or kind == "使用丹药后":
+            if kind in action_kinds or kind == "使用丹药后":
                 skill = _display_text(values.get("技能")) or {
-                    "普通攻击前": "普通攻击", "普通攻击后": "普通攻击",
-                    "追加攻击前": "追加攻击", "追加攻击后": "追加攻击",
+                    "普通攻击前": "普通攻击",
+                    "追加攻击前": "追加攻击",
                     "使用丹药后": "服用丹药"}.get(kind, _display_text(event.get("ability")))
                 item = {"t": action_t, "turn": turn, "type": "action",
                         "actor": source, "skill": skill,

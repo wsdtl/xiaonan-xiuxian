@@ -8,13 +8,7 @@
 
 文本与动画共用这一份 JSON；页面不再按片段/行动逐个取数。
 
-编号可以写成**两段纯 ASCII**（`/battle/<发起者>/<切磋编号>`）：`切磋:<发起者>:<编号>` 里的
-中文与冒号会被聊天客户端自行改写（实测纯 ASCII 的 `/game-console` 才随手能开），所以分享
-用两段式；`{report_id:path}` 让同一对路由同时吃两种写法，接口数量不变。
-
-画面**每次现算**（从存档战报），服务器不缓存：这类页面多半只看一次，战报记录本身也只留
-很短一段时间；缓存一旦与存档错开，玩家看到的就是上一版画面。**没有离线/预览模式**——
-那是同一份数据的第二份副本，早就该删。
+编号统一使用当前战报库的 report_id，不转换分享链接中的旧编号。
 """
 
 from __future__ import annotations
@@ -50,27 +44,15 @@ def _page_headers() -> dict[str, str]:
 router = APIRouter(prefix="/battle")
 INDEX_HTML = static_path("battle-report", "index.html")
 
-def identifier_of(raw: str) -> str:
-    """把分享地址里的路径还原成存档战报的编号。
-
-    两段式（`<发起者>/<切磋编号>`）拼回 `切磋:<发起者>:<编号>`；一段式原样使用（宗门战与
-    旧链接都走这条）。
-    """
-    owner, separator, challenge_id = raw.partition("/")
-    if separator and owner and challenge_id and "/" not in challenge_id:
-        return f"切磋:{owner}:{challenge_id}"
-    return raw
-
-
-# 数据路由先注册：`{report_id:path}` 会吃掉任意段数，注册顺序决定它不会抢走页面路由。
-@router.get("/{report_id:path}/data", response_class=JSONResponse)
+# 战报编号只占一段路径；数据与页面分别使用当前编号。
+@router.get("/{report_id}/data", response_class=JSONResponse)
 async def battle_report_data(
     report_id: str,
     view: str = Query("animation"),
 ) -> JSONResponse:
     try:
         payload = await current_game_services().features.zhanbao.view(
-            identifier_of(report_id), part=view
+            report_id, part=view
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -79,9 +61,9 @@ async def battle_report_data(
     return JSONResponse(payload, headers=PAGE_HEADERS)
 
 
-@router.get("/{report_id:path}", response_class=HTMLResponse, include_in_schema=False)
+@router.get("/{report_id}", response_class=HTMLResponse, include_in_schema=False)
 async def battle_report_page() -> HTMLResponse:
     return HTMLResponse(INDEX_HTML.read_text(encoding="utf-8"), headers=_page_headers())
 
 
-__all__ = ["identifier_of", "router"]
+__all__ = ["router"]

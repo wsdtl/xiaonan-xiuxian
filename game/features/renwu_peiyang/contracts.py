@@ -96,8 +96,8 @@ class CharacterLawResult:
     law_name: str
     slot: int
     replayed: bool
-    #: 旧回执未记录实例时为 None，不以当前装备冒充原目标。
-    weapon_uid: str | None = None
+    #: 原事务的武器实例。
+    weapon_uid: str
 
 
 @dataclass(frozen=True)

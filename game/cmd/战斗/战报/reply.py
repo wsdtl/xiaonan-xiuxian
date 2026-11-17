@@ -13,9 +13,9 @@ from game.features.zhanbao import BattleReportFeature, MyReportSections
 
 
 def _t(feature: BattleReportFeature, key: str) -> str:
-    """取文案；数据集缺失时回退成键名，卡片不会空白。"""
+    """只读取当前正式文案。"""
 
-    return str(feature.copy().get(key) or key)
+    return feature.copy()[key]
 
 
 def _display_time(value: object) -> str:

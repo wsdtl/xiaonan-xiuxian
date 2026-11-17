@@ -74,9 +74,9 @@ class CompanionBreakthroughResult:
     medicine_grade: str
     replayed: bool
     #: 原事务事实；view 是当前同行面板。
-    companion_id: str = ""
-    companion_name: str = ""
-    realm_name: str = ""
+    companion_id: str
+    companion_name: str
+    realm_name: str
 
 
 @dataclass(frozen=True)
@@ -86,8 +86,8 @@ class CompanionLawResult:
     law_name: str
     slot: int
     replayed: bool
-    companion_id: str = ""
-    companion_name: str = ""
+    companion_id: str
+    companion_name: str
 
 
 @dataclass(frozen=True)

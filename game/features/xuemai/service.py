@@ -220,22 +220,25 @@ class XuemaiFeature:
             payload = committed.payload
             if not isinstance(payload, Mapping):
                 raise XuemaiError("传位回执格式不正确")
-            dna = str(payload.get("DNA") or "")
+            required = {"DNA", "新壳", "旧壳", "旧名", "新名", "新性别", "新种族", "代次"}
+            if not required <= payload.keys():
+                raise XuemaiError("传位回执字段不完整")
+            dna = str(payload["DNA"])
             replay_child_code = str(payload.get("新壳") or "")
             if replay_child_code != str(child_row.get("编号") or ""):
                 raise XuemaiError("请求编号已经用于其他传位")
             return SuccessionResult(
-                retired_code=str(payload.get("旧壳") or retired_code),
-                retired_name=str(payload.get("旧名") or profile.name or game_user_id),
+                retired_code=str(payload["旧壳"]),
+                retired_name=str(payload["旧名"]),
                 new_code=replay_child_code,
-                new_name=str(payload.get("新名") or profile.name or game_user_id),
-                new_sex=str(payload.get("新性别") or child_row.get("性别") or ""),
+                new_name=str(payload["新名"]),
+                new_sex=str(payload["新性别"]),
                 new_race=str(
-                    payload.get("新种族") or child_row.get("种族") or profile.race
+                    payload["新种族"]
                 ),
-                generation=int(payload.get("代次") or new_generation),
+                generation=int(payload["代次"]),
                 dna=dna,
-                bloodlines=self.bloodlines(dna or "000000000000"),
+                bloodlines=self.bloodlines(dna),
             )
             # 「已传位」标在【旧壳】那一行：当前壳的族谱条目就是它自己。
             # 只增不改：旧壳那一行不再动别的字段，新生儿那一行也不被标已传位。

@@ -35,11 +35,9 @@ def test_companion_instances_build(services) -> None:
             assert all(row["品级"] == "01" for row in value["修行槽"][category])
 
 
-def _seed(core, uid, *, legacy=False, changes=None):
+def _seed(core, uid, *, changes=None):
     definition = core.companion.definition("500001")
     value = _instance_value(core.companion._new_instance(definition, None), core.forging)
-    if legacy:
-        value["修行槽"] = {key: [row["编号"] for row in rows] for key, rows in value["修行槽"].items()}
     if changes:
         changes(value)
     asyncio.run(core.database.commit(TransactionCommand(uid, "seed-" + uid, "测试道侣", (
@@ -59,7 +57,7 @@ def _commit(core, uid, request, operations):
 def test_growth_breakthrough_and_law_keep_weapon_and_yellow(services, data_service):
     core = services.core
     uid = "companion-yellow-roundtrip"
-    definition = _seed(core, uid, legacy=True)
+    definition = _seed(core, uid)
     plan = asyncio.run(core.companion.plan_growth(uid, experience=1, weapon_experience=1))
     _commit(core, uid, "yellow-growth", plan.operations)
     # 到本境界顶点，再真实调用突破计划，核验第二条重建路径。
@@ -108,3 +106,16 @@ def test_companion_rejects_unopened_grade_and_foreign_weapon(services, data_serv
     _seed(core, uid, changes=corrupt)
     with pytest.raises(CompanionStateError):
         asyncio.run(core.companion.active_instance(uid))
+
+
+@pytest.mark.parametrize("bad", ("slot", "gender"))
+def test_incomplete_instance_is_rejected(services, bad):
+    def corrupt(value):
+        if bad == "slot":
+            value["修行槽"]["功法"][0] = value["修行槽"]["功法"][0]["编号"]
+        else:
+            value.pop("性别")
+    uid = "invalid-instance-" + bad
+    _seed(services.core, uid, changes=corrupt)
+    with pytest.raises(CompanionStateError):
+        asyncio.run(services.core.companion.active_instance(uid))

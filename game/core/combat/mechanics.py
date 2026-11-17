@@ -4861,7 +4861,7 @@ class AbilityRuntime(ChainRuntime):
                 fighter.attributes[key] = base + delta
             self._sync_derived_attack(fighter)
                 # 形态的**时限**：能力上写了 `持续行动` 就用它，否则看定义里的同名键；
-                # 0 表示不自动回（老数据行为不变）。
+                # 0 表示不自动回。
             limit = effect.get("持续行动")
             if limit is None:
                 limit = definition.get("持续行动")

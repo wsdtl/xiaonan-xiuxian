@@ -762,6 +762,9 @@ function showBanner(text, kind) {
 }
 
 function applyEvent(event, silent) {
+  if (["status_add", "status_remove", "status_stack", "status_sync"].includes(event.type) && !Array.isArray(event.statuses_after)) {
+    throw new Error("状态事件缺少完整状态快照");
+  }
   if (!state.ui) return;
   if (Array.isArray(event.statuses_after)) {
     const owner = state.units.get(event.target);
@@ -848,19 +851,6 @@ function applyEvent(event, silent) {
     }
     const unit = state.units.get(event.target);
     if (!unit) return;
-    if (Array.isArray(event.statuses_after)) return;
-    if (event.type === "status_add") {
-      const existing = unit.statuses.find(function (s) { return s.name === event.name; });
-      if (existing) Object.assign(existing, { stacks: event.stacks, duration: event.duration, category: event.category });
-      else unit.statuses.push({ name: event.name, category: event.category, stacks: event.stacks, duration: event.duration });
-    } else if (event.type === "status_remove") {
-      unit.statuses = unit.statuses.filter(function (s) { return s.name !== event.name; });
-    } else {
-      const existing = unit.statuses.find(function (s) { return s.name === event.name; });
-      if (existing) existing.stacks = event.stacks;
-      if (event.stacks <= 0) unit.statuses = unit.statuses.filter(function (s) { return s.name !== event.name; });
-    }
-    paintUnit(event.target);
     if (!silent) {
       const card = state.ui.stage.querySelector('[data-unit="' + event.target + '"]');
       floatOn(card, event.name + (event.type === "status_remove" ? " 消散" : ""), "status");

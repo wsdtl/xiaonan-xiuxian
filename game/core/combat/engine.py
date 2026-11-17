@@ -631,7 +631,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         """形态到期：回到「本相」，把临时属性变化撤掉。
 
         `切换形态` 的 `属性变化` 是**战场内的临时加成**，不是角色成长；给了
-        `持续行动` 的形态到点自动回，`0` 表示不自动回（老数据行为不变）。
+        `持续行动` 的形态到点自动回，`0` 表示不自动回。
         """
 
         if int(getattr(actor, "form_remaining", 0)) <= 0:

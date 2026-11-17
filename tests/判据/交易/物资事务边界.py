@@ -326,7 +326,7 @@ def test_overlapping_same_request_never_delivers_twice(services, monkeypatch, op
     asyncio.run(run())
 
 
-def test_legacy_weapon_receipt_replays_without_searching_sender_inventory(services):
+def test_incomplete_weapon_receipt_is_rejected(services):
     async def run():
         core = services.core
         sender, _ = await _create(core, "旧报")
@@ -336,8 +336,8 @@ def test_legacy_weapon_receipt_replays_without_searching_sender_inventory(servic
         await core.database.commit(TransactionCommand(sender, "legacy", "赠送武器", (left, right),
             {"目标": target, "武器": uid, "编号": "710001"}))
         saved = await _states(core, sender, target)
-        result = await services.features.renwu_peiyang.gift_weapon(sender, "legacy", target_name, uid)
-        assert result.replayed and result.weapon_uid == uid
+        with pytest.raises(CharacterCultivationConflictError):
+            await services.features.renwu_peiyang.gift_weapon(sender, "legacy", target_name, uid)
         assert await _states(core, sender, target) == saved
     asyncio.run(run())
 

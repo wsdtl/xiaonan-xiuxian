@@ -489,10 +489,15 @@ def test_original_receipt_facts_survive_later_changes(services, monkeypatch, kin
                 return result
             monkeypatch.setattr(core.database, "committed_transaction", old_receipt)
         saved = await core.database.list_for_user(user)
+        if legacy:
+            with pytest.raises(ERRORS):
+                await _perform(services, user, kind)
+            assert await core.database.list_for_user(user) == saved
+            return
         replay = await _perform(services, user, kind)
         assert replay.replayed
         if kind == "人物覆炼":
-            assert replay.weapon_uid == (None if legacy else first.weapon_uid)
+            assert replay.weapon_uid == first.weapon_uid
             assert replay.profile.weapon.uid == uids[0]
         else:
             assert replay.companion_id == first.companion_id
