@@ -355,9 +355,7 @@ class SectWarService:
         right_enemy_ids = tuple(item.id for item in result.left_results)
         for item in result.left_results:
             if item.id not in left_injuries:
-                # **战斗构造物不是参战者**：它们的单位编号形如 `xxx:战斗对象:n`，
-                # 战斗里由效果现造，开战前那份 `injuries` 里自然没有它们（只有人物与道侣），
-                # 长期伤势也就无从结算。战报里照旧有它们（那是 `report` 层的事），这里只结算"人"。
+                # 只结算开战前已准备长期伤势快照的参战者。
                 continue
             state, realm_id = left_injuries[item.id]
             injury_results[item.id] = self._injury.evolve(
@@ -434,9 +432,7 @@ class SectWarService:
                     for change in injury_results[item.id].changes
                 ],
             }
-            # **只收参战者**：战斗构造物（单位编号形如 `xxx:战斗对象:n`）是战斗中由效果现造的，
-            # 开战前那份 `injuries` 里没有它们、也就没有长期伤势可写；战报本身照旧记着它们
-            # （那是 `report` 层的事）。不收它们，`开始宗门战` 就不会再因构造物 KeyError 崩。
+            # 仅将已完成长期伤势结算的参战者写入战果。
             for item in (*result.left_results, *result.right_results)
             if item.id in injury_results
         }

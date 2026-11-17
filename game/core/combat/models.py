@@ -1376,7 +1376,7 @@ class BattleContext(RuntimeExtensions):
         self.fighter_order = {
             fighter.id: index for index, fighter in enumerate(self._fighters_cache)
         }
-        # 与全局位次同序；己方追加召唤物时，敌方的键保持不变。
+        # 与全局位次同序；一方队伍长度变化时，另一方的键保持不变。
         self.listener_fighter_order = {
             fighter.id: (side, index)
             for side, team in enumerate((self.left_team, self.right_team))
