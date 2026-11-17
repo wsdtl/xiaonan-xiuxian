@@ -458,9 +458,14 @@ class AbilityRuntime(ChainRuntime):
         if context.ability_depth >= depth_limit:
             # 到顶不是报错，是**这一层不再往下执行**：一条合法但很深的连锁（返照家族的
             # `资变` ↔ `伤后` 自环会跨 9 张真意叠上去）不该让整场战斗炸掉。留痕，便于事后审。
-            frame = self._current_event(context)
+            frame = context.event_stack[-1] if context.event_stack else None
             if frame is not None:
                 frame.facts["能力链跳过"] = True
+            else:
+                context.event(
+                    "响应跳过", source, target, "能力链达到上限，跳过本次效果",
+                    values={"原因": "能力链达到上限", "能力链跳过": True}, dispatch=False,
+                )
             context.last_result = {
                 "成功": False,
                 "能力链跳过": True,
