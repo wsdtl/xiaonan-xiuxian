@@ -2,7 +2,7 @@
 
 域：战斗
 规则来源：春秋蝉在首次致命伤害时撤销触发行动，行动序继续且不重放
-判什么：致命一击后行动被作废，蛊月回到行动前气血；每场只撤销一次，不重放同一行动。
+判什么：致命一击后行动被作废，方源回到行动前气血；每场只撤销一次，不重放同一行动。
 不判什么：不判蛊虫层数收益、回血与战斗外代价。
 覆盖：game/core/combat/engine.py、game/core/combat/mechanics.py、data/战斗/内容/真意/600004-万蛊春秋/410401。
 反例：撤销后重放同一行动，或第二次致命伤仍能撤销。
@@ -27,7 +27,7 @@ ALWAYS = False
 def _gu(stacks: int = 6) -> CombatantSpec:
     return CombatantSpec(
         id="cancel-gu",
-        name="蛊月",
+        name="方源",
         attributes={
             "力量": 1,
             "气血上限": 100,
