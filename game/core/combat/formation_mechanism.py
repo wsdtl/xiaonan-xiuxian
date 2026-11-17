@@ -246,6 +246,9 @@ class FormationMechanism:
                 before_health = (
                     float(fighter_target.health) if fighter_target is not None else 0.0
                 )
+                before_soul = (
+                    float(fighter_target.soul) if fighter_target is not None else 0.0
+                )
                 if isinstance(target, RuntimeFormation):
                     take = min(amount, max(0.0, target.remaining_capacity))
                     target.remaining_capacity = max(0.0, target.remaining_capacity - take)
@@ -268,6 +271,13 @@ class FormationMechanism:
                             else target.id
                         ),
                         "冲击数值": take,
+                        "实际数值": take,
+                        **({
+                            "伤害前血气": before_health,
+                            "伤害后血气": float(fighter_target.health),
+                            "伤害前神魂": before_soul,
+                            "伤害后神魂": float(fighter_target.soul),
+                        } if fighter_target is not None else {}),
                         "是否命中阵法": isinstance(target, RuntimeFormation),
                         **detection_values,
                     }
@@ -298,8 +308,6 @@ class FormationMechanism:
                                 "结果": {
                                     **impact_facts,
                                     "实际数值": take,
-                                    "伤害前血气": before_health,
-                                    "伤害后血气": float(fighter_target.health),
                                 },
                             }
                         )

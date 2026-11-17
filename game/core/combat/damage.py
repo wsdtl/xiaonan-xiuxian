@@ -290,6 +290,8 @@ class DamageEngine:
         """
 
         raw = max(0.0, float(request.amount))
+        if request.damage_form in {"转移", "溢出"}:
+            return raw
         if source.side != target.side:
             raw *= max(0.0, float(self.rules.get("输出倍率", 100))) / 100.0
             for rule in source.fixed_damage_rules:
@@ -542,10 +544,17 @@ class DamageEngine:
     def with_limited_damage(
         resolution: DamageResolution,
         amount: float,
+        target: Fighter | None = None,
     ) -> DamageResolution:
-        """用伤害前裁定后的最终伤害重建资源变化。"""
+        """最终伤害包只重建落地；读取当前资源，不重掷命中、暴击与格挡。"""
 
-        limited = max(0.0, min(float(amount), resolution.breakdown.limited))
+        if target is not None:
+            resolution = replace(
+                resolution, health_before=target.health, health_after=target.health,
+                soul_before=target.soul, soul_after=target.soul,
+                shield_before=target.shield, shield_after=target.shield,
+            )
+        limited = max(0.0, float(amount))
         shield_damage = (
             0.0
             if resolution.request.bypass_shield

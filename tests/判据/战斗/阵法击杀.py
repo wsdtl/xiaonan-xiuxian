@@ -9,7 +9,7 @@
 """
 import asyncio
 
-from game.core.combat import CombatantSpec, CombatFormationSpec, CombatRequest
+from game.core.combat import CombatantSpec, CombatFormationSpec, CombatRequest, CombatReportSpec
 
 COVERS = (
     "game/core/combat/engine.py",
@@ -56,6 +56,7 @@ def test_formation_kill_reports_death(services) -> None:
                 (_actor("右", 1),),
                 seed=13,
                 action_limit=40,
+                report=CombatReportSpec(),
                 left_formations=(
                     CombatFormationSpec("530010", "黄品", position=0, target_policy="前排"),
                 ),
@@ -68,3 +69,8 @@ def test_formation_kill_reports_death(services) -> None:
     assert kinds.count("击杀后") == 1
     assert result.right.soul == 0.0
     assert result.right.spirit == 0.0
+    _, view = services.core.combat.build_report_view(result.report)
+    impact = next(e for e in view["animation"]["events"] if e["type"] == "formation_impact" and not e["hit_formation"])
+    assert impact["soul_before"] == 1
+    assert impact["soul_after"] == result.right.soul
+    assert impact["after"] == result.right.health

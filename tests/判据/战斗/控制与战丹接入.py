@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 
-from game.core.combat import CombatantSpec, CombatRequest
+from game.core.combat import CombatantSpec, CombatRequest, CombatReportSpec
 from game.core.combat.models import BattleContext, Fighter, StatusState
 
 COVERS = ("game/core/combat/", "data/物品/内容/丹药/战丹/", "data/战斗/内容/")
@@ -107,9 +107,14 @@ def test_real_revival_pill_revives_dead_ally_once(services):
     killer = replace(plain, id="revive-killer", name="致命攻击者", health=1000,
         attributes={**plain.attributes, "力量": 10000, "速度": 1000,
             "命中率": 10000, "普通攻击威力": 100}, attack_ratio=1)
-    result = asyncio.run(core.combat.execute(CombatRequest((plain, support), (killer,), seed=9, action_limit=1)))
+    result = asyncio.run(core.combat.execute(CombatRequest((plain, support), (killer,), seed=9, action_limit=1, report=CombatReportSpec())))
     revived = next(f for f in result.left_results if f.id == plain.id)
     assert revived.alive and revived.health == 350 and revived.soul == 350
     assert revived.spirit == 200
+    _, view = core.combat.build_report_view(result.report)
+    event = next(e for e in view["animation"]["events"] if e["type"] == "revive")
+    assert event["value"] == revived.health
+    assert event["soul"] == revived.soul
+    assert event["spirit"] == revived.spirit
     assert sum(e.kind == "复活后" for e in result.events) == 1
     assert not any(e.kind == "击杀后" and e.target_combatant_id == plain.id for e in result.events)

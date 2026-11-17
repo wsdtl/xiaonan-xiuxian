@@ -3119,30 +3119,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             can_critical=can_critical,
             can_block=can_block,
             tags=tuple(tags),
+            can_lifesteal=can_lifesteal,
         )
-        if can_lifesteal and source.alive:
-            resource = resolution.request.resource
-            dealt = (
-                resolution.soul_damage
-                if resource == "神魂"
-                else resolution.health_damage
-            )
-            if dealt > 0:
-                rate = self._percent(
-                    source, "神魂吸血率" if resource == "神魂" else "吸血率"
-                ) + self._percent(source, "全能吸血率")
-                if rate > 0:
-                    self._ability_recover_resource(
-                        context,
-                        source,
-                        source,
-                        {
-                            "目标": {"能力": "选择目标", "范围": "自身"},
-                            "资源": resource,
-                            "数值": dealt * rate,
-                        },
-                        1,
-                    )
         if (
             allow_followups
             and resolution.actual_damage > 0
@@ -3223,6 +3201,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         tags: tuple[str, ...] = (),
         allow_reactions: bool = True,
         element_facts: dict[str, object] | None = None,
+        can_lifesteal: bool = True,
+        lifesteal_ratio: float = 0.0,
     ) -> DamageResolution:
         effective_rule = (
             "无视防御" if ignore_defense and defense_rule == "普通" else defense_rule
@@ -3315,20 +3295,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             tags=tags,
         )
         tags = tuple(pre.tags)
-        if pre.target is not target:
-            target = pre.target
-            resolution = self.damage.resolve(
-                resolution.request,
-                source=source,
-                target=target,
-                rng=context.rng,
-                judge=lambda kind, chance, roll: self._judgement(
-                    context, kind, chance, roll
-                ),
-            )
+        target = pre.target
         target_was_alive = target.alive
         resolution = self.damage.with_limited_damage(
-            resolution, 0 if pre.cancelled else pre.amount
+            resolution, 0 if pre.cancelled else pre.amount, target
         )
         if resolution.defeated:
             fatal = self._dispatch_event(
@@ -3336,10 +3306,13 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 kind="受到致命伤害",
                 source=source,
                 target=target,
-                amount=resolution.actual_damage,
-                values=resolution.values(),
+                amount=resolution.breakdown.limited,
+                values={**resolution.values(), "当前数值": resolution.breakdown.limited},
                 tags=tags,
             )
+            target = fatal.target
+            target_was_alive = target.alive
+            resolution = self.damage.with_limited_damage(resolution, fatal.amount, target)
             if fatal.cancelled:
                 keep_key = (
                     "保留神魂" if resolution.request.resource == "神魂" else "保留血气"
@@ -3424,6 +3397,18 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             tags=tags,
             was_alive=target_was_alive,
         )
+        if (can_lifesteal and damage_form == "直接" and "派生伤害" not in tags
+                and source is not target and source.alive):
+            resource = resolution.request.resource
+            dealt = resolution.soul_damage if resource == "神魂" else resolution.health_damage
+            rate = (max(0.0, lifesteal_ratio)
+                    + self._percent(source, "神魂吸血率" if resource == "神魂" else "吸血率")
+                    + self._percent(source, "全能吸血率"))
+            if dealt > 0 and rate > 0:
+                self._ability_recover_resource(context, source, source, {
+                    "目标": {"能力": "选择目标", "范围": "自身"},
+                    "资源": resource, "数值": dealt * rate,
+                }, 1.0)
         if (
             allow_reactions
             and resolution.actual_damage > 0

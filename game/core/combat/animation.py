@@ -490,6 +490,8 @@ def build_animation_view(
                         "resource": "health",
                         "before": _require_number(values.get("伤害前血气"), 0.0),
                         "after": _require_number(values.get("伤害后血气"), 0.0),
+                        "soul_before": _require_number(values.get("伤害前神魂"), 0.0),
+                        "soul_after": _require_number(values.get("伤害后神魂"), 0.0),
                     }
             elif kind == "阵法崩解后":
                 number = _display_text(values.get("阵法编号"))
@@ -596,6 +598,7 @@ def build_animation_view(
                         "resource": "health",
                         "value": value,
                         "soul": _require_number(values.get("神魂实际数值"), 0.0),
+                        "spirit": _require_number(values.get("精神实际数值"), 0.0),
                     }
                 elif resource == "shield" or kind == "获得护盾后":
                     item = {

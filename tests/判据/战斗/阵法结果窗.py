@@ -9,6 +9,8 @@
 """
 import random
 
+import pytest
+
 from game.core.combat import CombatFormationSpec
 from game.core.combat.models import BattleContext, Fighter
 
@@ -100,6 +102,11 @@ def test_formation_impact_opens_result_window(services) -> None:
     assert float(facts["实际数值"]) > 0
     assert float(facts["伤害前血气"]) > float(facts["伤害后血气"])
     assert facts["阵法名称"] == "断关扼喉阵"
+    assert facts["伤害前神魂"] - facts["伤害后神魂"] == pytest.approx(facts["实际数值"])
+    event = next(e for e in context.events if e.kind == "阵法冲击后")
+    assert event.values["伤害后血气"] == right.health
+    assert event.values["伤害后神魂"] == right.soul
+
 
     engine._drain_result_windows(context)
     assert not context.pending_results

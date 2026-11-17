@@ -810,11 +810,14 @@ function applyEvent(event, silent) {
     const unit = state.units.get(event.target);
     if (!unit) return;
     const resource = event.type === "shield" ? "shield" : (event.resource || "health");
-    const after = Number.isFinite(Number(event.after)) ? Number(event.after) : unit[resource] + Number(event.value || 0);
+    const after = event.type === "revive" ? Number(event.value || 0) : (Number.isFinite(Number(event.after)) ? Number(event.after) : unit[resource] + Number(event.value || 0));
     setResource(event.target, resource, after);
     if (event.type === "revive") {
       if (Number.isFinite(Number(event.soul))) {
         setResource(event.target, "soul", Number(event.soul));
+      }
+      if (Number.isFinite(Number(event.spirit))) {
+        setResource(event.target, "spirit", Number(event.spirit));
       }
       unit.dead = false;
       if (state.ui) {
@@ -852,7 +855,7 @@ function applyEvent(event, silent) {
   }
   if (event.type === "unit_down") {
     const unit = state.units.get(event.target);
-    if (unit) unit.dead = true;
+    if (unit) { unit.dead = true; setResource(event.target, "spirit", 0); }
     paintUnit(event.target);
     const card = state.ui.stage.querySelector('[data-unit="' + event.target + '"]');
     if (!silent) { playUnitMotion(event.target, "down"); floatOn(card, "倒下", "down"); }
@@ -895,6 +898,9 @@ function applyEvent(event, silent) {
       }
     } else if (event.target) {
       applyEvent({ type: "damage", target: event.target, resource: event.resource || "health", value: event.value, before: event.before, after: event.after, shield_absorbed: 0 }, silent);
+      if (Number.isFinite(Number(event.soul_after))) {
+        setResource(event.target, "soul", Number(event.soul_after));
+      }
     }
     return;
   }

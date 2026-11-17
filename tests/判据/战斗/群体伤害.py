@@ -45,6 +45,7 @@ def test_group_recovery_has_total_cap(services) -> None:
     engine = services.core.combat._require_engine()
     attributes = {
         "气血上限": 1000,
+        "血气上限": 1000,
         "神魂上限": 1000,
         "精神上限": 1000,
         "护盾上限": 1000,

@@ -46,4 +46,4 @@ def test_awakening_only_amplifies_awakenable_percent() -> None:
 def test_damage_bonuses_are_added_not_multiplied() -> None:
     total = total_damage_bonus({"功法": 20.0, "器律": 30.0})
     assert total == 0.5
-    assert damage_after_bonus(100.0, total, 10.0) == 140.0
+    assert damage_after_bonus(100.0, total, 0.1) == 135.0

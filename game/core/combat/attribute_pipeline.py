@@ -7,7 +7,7 @@
 4. 技能效果提供的额外基础值在百分比之后相加，永远不吃百分比。
 5. 非基础属性只吃百分比点，不存在固定非基础值。
 6. 攻击、神识只能由力量派生，不能直接写百分比。
-7. 伤害加成全部相加后只乘一次，伤害减免单独扣减。
+7. 伤害加成全部相加后只乘一次，伤害减免作为独立百分比倍率。
 
 计算顺序：
     创建 + 成长 -> 成长百分比 -> 额外基础 -> 派生 -> 增减伤
@@ -103,8 +103,8 @@ def damage_after_bonus(base_damage: float, total_bonus: float, reduction: float 
     """基础伤害经过增减伤。
 
     公式：
-        base_damage * (1 + total_bonus) - reduction
-    总增伤只乘一次；减免单独扣，不混入增伤总和。
+        base_damage * (1 + total_bonus) * (1 - reduction)
+    总增伤只乘一次；减免以小数比率独立相乘，不混入增伤总和。
     """
 
-    return float(base_damage) * (1.0 + float(total_bonus)) - float(reduction)
+    return float(base_damage) * (1.0 + float(total_bonus)) * (1.0 - float(reduction))

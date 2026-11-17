@@ -2755,11 +2755,6 @@ class AbilityRuntime(ChainRuntime):
                     )
                 )
             for component, resource in components:
-                before_resource = (
-                    destination.health
-                    if resource == "血气"
-                    else destination.soul
-                )
                 amount = component * target_multiplier * element_multiplier
                 if (
                     source.current_skill
@@ -2778,6 +2773,7 @@ class AbilityRuntime(ChainRuntime):
                     can_miss=bool(effect.get("能否闪避", False)),
                     can_critical=bool(effect.get("能否暴击", True)),
                     can_block=bool(effect.get("能否格挡", True)),
+                    lifesteal_ratio=float(effect.get("吸血比例", 0) or 0) / 100.0,
                     tags=tuple(str(value) for value in effect.get("事件标签") or ()),
                     element_facts=(
                         {"五行关系": relation, "五行倍率": element_multiplier}
@@ -2789,9 +2785,10 @@ class AbilityRuntime(ChainRuntime):
                 if (
                     overflow_ratio > 0
                     and index + 1 < len(destinations)
-                    and resolution.actual_damage >= before_resource
+                    and resolution.defeated
+                    and resolution.overkill > 0
                 ):
-                    carry = max(0.0, amount - before_resource) * overflow_ratio
+                    carry = resolution.overkill * overflow_ratio
                     if carry > 0:
                         self._apply_damage(
                             context,
@@ -2799,8 +2796,8 @@ class AbilityRuntime(ChainRuntime):
                             destinations[index + 1],
                             carry,
                             label=context.current_ability or "溢出",
-                            damage_form=str(effect.get("伤害形式") or "直接"),
-                            defense_rule=str(effect.get("防御规则") or "普通"),
+                            damage_form="溢出",
+                            defense_rule="真实",
                             resource=resource,
                             can_miss=False,
                             can_critical=False,
@@ -2809,19 +2806,6 @@ class AbilityRuntime(ChainRuntime):
                         )
                 if resolution.actual_damage > 0:
                     self._mark_team_synergy(context, source, effect)
-                    leech = float(effect.get("吸血比例", 0) or 0) / 100.0
-                    if leech > 0 and source.alive:
-                        self._ability_recover_resource(
-                            context,
-                            source,
-                            source,
-                            {
-                                "资源": resource,
-                                "目标": {"能力": "选择目标", "范围": "自身"},
-                                "数值": resolution.actual_damage * leech,
-                            },
-                            1.0,
-                        )
                 context.last_result = {**context.last_result, **resolution.values()}
         return success
 
@@ -4054,16 +4038,10 @@ class AbilityRuntime(ChainRuntime):
                 * multiplier,
             ),
         )
+        if amount <= 0 or destinations[0] is frame.target or "转移" in frame.tags:
+            return False
         remaining_damage = max(0.0, frame.amount - amount)
-        if frame.kind == "受到致命伤害":
-            frame.cancelled = True
-            retained_health = max(1.0, frame.target.health - remaining_damage)
-            frame.facts["保留血气"] = max(
-                retained_health,
-                float(frame.facts.get("保留血气", 0)),
-            )
-        else:
-            frame.facts["当前数值"] = remaining_damage
+        frame.facts["当前数值"] = remaining_damage
         self._apply_damage(
             context,
             frame.source,
@@ -4075,7 +4053,7 @@ class AbilityRuntime(ChainRuntime):
             resource=str(frame.facts.get("资源") or "血气"),
             can_critical=False,
             can_block=False,
-            tags=("转移",),
+            tags=("转移", "派生伤害"),
         )
         return True
 
@@ -4153,6 +4131,7 @@ class AbilityRuntime(ChainRuntime):
                 values={
                     "实际数值": fighter.health,
                     "神魂实际数值": fighter.soul,
+                    "精神实际数值": fighter.spirit,
                 },
             )
             changed = True
@@ -5521,7 +5500,8 @@ class AbilityRuntime(ChainRuntime):
         definition, field, cap_attribute, _minimum = self._resource_runtime_entry(
             resource
         )
-        maximum = target.value(cap_attribute, 0.0) if cap_attribute else 0.0
+        maximum = (target.shield_max if resource == "护盾"
+                   else target.value(cap_attribute, 0.0) if cap_attribute else 0.0)
         return float(getattr(target, field)), max(0.0, float(maximum))
 
     def _set_resource(self, target: Fighter, resource: str, value: float) -> None:
