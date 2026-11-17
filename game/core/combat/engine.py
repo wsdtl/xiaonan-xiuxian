@@ -1042,6 +1042,22 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             context.pending_results.append(merged)
         self._drain_result_windows(context)
 
+    def _listener_interval_available(self, context: BattleContext, node: Mapping[str, Any],
+                                     activation: tuple[str, ...]) -> bool:
+        limit = int(node.get("自身行动间隔最多触发", 0) or 0)
+        if limit and context.support_window.get(activation, 0) >= limit:
+            self._note_trigger_miss(context, node, activation, "自身行动间隔次数已满")
+            return False
+        return True
+
+    @staticmethod
+    def _count_listener_interval(context: BattleContext, node: Mapping[str, Any],
+                                 activation: tuple[str, ...]) -> None:
+        if int(node.get("自身行动间隔最多触发", 0) or 0):
+            context.support_window[activation] = context.support_window.get(activation, 0) + 1
+        # 名额变化使候选缓存重新检查，避免本事件的旧筛选结果被后续事件复用。
+        context.listener_budget_version += 1
+
     def _run_internal_listeners(
         self, context: BattleContext, frame: EventFrame, pairs: Any
     ) -> None:
@@ -1065,6 +1081,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if not self._listener_relation_matches(owner, node, parties):
                 continue
             activation = raw[13]
+            if not self._listener_interval_available(context, node, activation):
+                continue
             conditions = raw[8]
             if conditions and not self._conditions_allow(
                 context,
@@ -1093,6 +1111,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             context.battle_trigger_counts[activation] = (
                 context.battle_trigger_counts.get(activation, 0) + 1
             )
+            self._count_listener_interval(context, node, activation)
             if source_category == "战丹":
                 self._run_war_pill_effect(context, frame, owner, raw)
                 continue
@@ -1343,6 +1362,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 continue
             if activation in seen:
                 continue
+            if not self._listener_interval_available(context, node, activation):
+                continue
             conditions = raw[8]
             if conditions and not self._conditions_allow(
                 context,
@@ -1402,6 +1423,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             context.battle_trigger_counts[activation] = (
                 context.battle_trigger_counts.get(activation, 0) + 1
             )
+            self._count_listener_interval(context, node, activation)
             effects = raw[11]
             source_ability = raw[4]
             build_instance = raw[5]
@@ -1519,6 +1541,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     activation = raw[13]
                     if activation in seen:
                         continue
+                    if not self._listener_interval_available(context, node, activation):
+                        continue
                     conditions = raw[8]
                     if conditions and not self._conditions_allow(
                         context,
@@ -1577,6 +1601,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     context.battle_trigger_counts[activation] = (
                         context.battle_trigger_counts.get(activation, 0) + 1
                     )
+                    self._count_listener_interval(context, node, activation)
                     effects = raw[11]
                     source_ability = raw[4]
                     build_instance = raw[5]
