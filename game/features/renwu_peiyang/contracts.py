@@ -91,10 +91,13 @@ class CharacterBreakthroughResult:
 
 @dataclass(frozen=True)
 class CharacterLawResult:
+    #: 当前人物面板，独立于以下原事务事实。
     profile: CharacterProfile
     law_name: str
     slot: int
     replayed: bool
+    #: 旧回执未记录实例时为 None，不以当前装备冒充原目标。
+    weapon_uid: str | None = None
 
 
 @dataclass(frozen=True)

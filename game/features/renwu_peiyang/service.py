@@ -17,7 +17,7 @@ from game.core.character import (
     CharacterService,
     CharacterStateError,
 )
-from game.core.data import JsonDataError, JsonDataService
+from game.core.data import JsonDataError, JsonDataService, positive_int
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
@@ -309,7 +309,7 @@ class CharacterCultivationFeature:
                 raise CharacterCultivationFeatureError(str(exc)) from exc
             return CharacterBreakthroughResult(
                 profile,
-                self._medicine_name(medicine_id),
+                str(payload.get("丹药名称") or self._medicine_name(medicine_id)),
                 str(payload.get("丹药品级") or ""),
                 str(payload.get("突破后境界") or profile.realm_name),
                 True,
@@ -353,6 +353,7 @@ class CharacterCultivationFeature:
                     inventory_plan.operations + (character_plan.operation,),
                     {
                         "丹药编号": medicine_id,
+                        "丹药名称": self._medicine_name(medicine_id),
                         "丹药品级": stack.grade.name,
                         "突破后境界": character_plan.realm_name_after,
                         "灵宝": _activation_value(activation),
@@ -384,6 +385,7 @@ class CharacterCultivationFeature:
 
     async def forge_law(self, request: CharacterLawRequest) -> CharacterLawResult:
         self._require_initialized()
+        positive_int(request.slot, "器律孔位", error=CharacterCultivationFeatureError)
         law_id = self._resolve_entity("器律", request.law)
         committed = await self._database.committed_transaction(
             request.game_user_id, request.request_id
@@ -404,7 +406,10 @@ class CharacterCultivationFeature:
             law_name = str(payload.get("器律名称") or "").strip()
             if not law_name:
                 law_name = self._entity_name("器律", law_id)
-            return CharacterLawResult(profile, law_name, request.slot, True)
+            return CharacterLawResult(
+                profile, law_name, request.slot, True,
+                str(payload["武器实例"]) if payload.get("武器实例") else None,
+            )
         try:
             character_plan = await self._character.plan_weapon_law(
                 request.game_user_id, law_id=law_id, slot=request.slot
@@ -422,6 +427,7 @@ class CharacterCultivationFeature:
                         "器律编号": law_id,
                         "器律名称": character_plan.law_name,
                         "孔位": request.slot,
+                        "武器实例": character_plan.operation.value["装备"],
                     },
                 )
             )
@@ -435,7 +441,8 @@ class CharacterCultivationFeature:
         except (AssetStateError, CharacterCultivationError, CharacterStateError) as exc:
             raise CharacterCultivationFeatureError(str(exc)) from exc
         return CharacterLawResult(
-            profile, character_plan.law_name, character_plan.slot, receipt.replayed
+            profile, character_plan.law_name, character_plan.slot, receipt.replayed,
+            str(character_plan.operation.value["装备"]),
         )
 
     async def _lowest_inventory_stack(

@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from game.core.alchemy import AlchemyError, AlchemyService
 from game.core.asset import AssetService, AssetStateError
 from game.core.asset.ref import ItemRefError, parse_item_ref
-from game.core.data import JsonDataError, JsonDataService
+from game.core.data import JsonDataError, JsonDataService, positive_int
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
@@ -156,6 +156,7 @@ class ShengjieFeature:
         quantity: int = 1,
     ) -> ShengjieResult:
         self._require_initialized()
+        positive_int(quantity, "升阶数量", error=ShengjieError)
         committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
             if committed.receipt.business_type != "物品升阶":

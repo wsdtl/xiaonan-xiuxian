@@ -73,14 +73,21 @@ class CompanionBreakthroughResult:
     #: 消耗的那份丹药的品级。品级是实例级事实，消耗的是具体哪一品必须露出来。
     medicine_grade: str
     replayed: bool
+    #: 原事务事实；view 是当前同行面板。
+    companion_id: str = ""
+    companion_name: str = ""
+    realm_name: str = ""
 
 
 @dataclass(frozen=True)
 class CompanionLawResult:
+    #: 当前同行面板，独立于原事务目标。
     view: CompanionCultivationView
     law_name: str
     slot: int
     replayed: bool
+    companion_id: str = ""
+    companion_name: str = ""
 
 
 @dataclass(frozen=True)

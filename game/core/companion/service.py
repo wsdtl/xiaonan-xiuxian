@@ -831,7 +831,8 @@ class CompanionService:
         )
 
     async def plan_breakthrough(
-        self, game_user_id: str, *, medicine_id: str
+        self, game_user_id: str, *, medicine_id: str,
+        permanent_attribute_multiplier: float = 1.0,
     ) -> CompanionBreakthroughPlan:
         """只为当前同行道侣生成独立突破。"""
 
@@ -857,6 +858,10 @@ class CompanionService:
             experience=before.experience,
             realm_id=next_realm.realm_id,
         )
+        permanent = {
+            key: float(value) * permanent_attribute_multiplier
+            for key, value in permanent.items()
+        }
         attributes = _add_numbers(before.attributes, permanent)
         attributes = _add_numbers(
             attributes,
