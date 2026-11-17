@@ -84,6 +84,8 @@ def test_chain_range_and_overflow_fields_are_declared() -> None:
     assert "链式" in schema["选择目标"]["字段"]["范围"]["选项"]
     assert "溢出比例" in schema["造成伤害"]["字段"]
     assert "溢出比例" in schema["双资源伤害"]["字段"]
+    assert schema["造成伤害"]["字段"]["溢出比例"]["最大"] == 50
+    assert schema["双资源伤害"]["字段"]["溢出比例"]["最大"] == 50
 
 
 def test_group_damage_overflow_carries_once(services) -> None:

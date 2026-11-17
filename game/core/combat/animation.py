@@ -426,7 +426,7 @@ def build_animation_view(
         mapped: list[dict[str, Any]] = []
 
         # 开场的阵法/环境事件先走，再让行动落在它们后面。
-        for event in turn_events:
+        for event_index, event in enumerate(turn_events):
             kind = _display_text(event.get("kind"))
             values = _details(event)
             source_id = _display_text((event.get("source") or {}).get("id"))
@@ -522,6 +522,7 @@ def build_animation_view(
                     "damage_ratio": _require_number(values.get("承伤比例"), 0.0),
                 }
             if item is not None:
+                item["_order"] = event_index
                 item["t"] = max(last_t + 1, 100 if turn == 0 else action_t)
                 mapped.append(item)
 
@@ -537,7 +538,7 @@ def build_animation_view(
             }
             mapped.insert(0, action)
 
-        for event in turn_events:
+        for event_index, event in enumerate(turn_events):
             kind = _display_text(event.get("kind"))
             values = _details(event)
             source = _event_ref((event.get("source") or {}).get("id"), formation_map)
@@ -623,6 +624,13 @@ def build_animation_view(
                     item["before"] = _require_number(values.get("变化前数值"), 0.0)
                 if "变化后数值" in values:
                     item["after"] = _require_number(values.get("变化后数值"), 0.0)
+            elif kind == "资源变化后" and {"设置", "转移资源"}.intersection(event.get("tags") or ()):
+                resource = _resource_key(values.get("资源"))
+                before = _require_number(values.get("变化前数值"), 0.0)
+                after = _require_number(values.get("变化后数值"), 0.0)
+                item = {"t": 0, "turn": turn, "type": "resource", "target": target,
+                        "resource": resource, "delta": after - before,
+                        "before": before, "after": after}
             elif kind == "资源消耗后":
                 resource = _resource_key(values.get("资源"))
                 value = _require_number(values.get("实际数值"), 0.0)
@@ -684,10 +692,12 @@ def build_animation_view(
                     "winner": _result_side(report),
                 }
             if item is not None:
+                item["_order"] = event_index
                 item["t"] = max(last_t + paced["事件"], action_t + paced["事件"])
                 mapped.append(item)
 
                 # 同 turn 的事件按 action → 状态/伤害/环境 顺序排；t 仍可能相同，seq 保序。
+        mapped.sort(key=lambda item: item.pop("_order", -1))
         for item in mapped:
             if item["type"] == "action":
                 item["animation"] = _animation_kind(mapped, item["actor"])

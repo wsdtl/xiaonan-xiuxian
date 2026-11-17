@@ -1518,6 +1518,7 @@ class BattleContext(RuntimeExtensions):
         ability: str = "",
         dispatch: bool = True,
     ) -> EventFrame | None:
+        record_index = len(self.events) if kind.endswith("后") else None
         event_values = dict(values or {})
         event_values.setdefault("当前数值", float(amount))
         frame = None
@@ -1540,7 +1541,8 @@ class BattleContext(RuntimeExtensions):
         recorded = self.engine.recorded_facts if self.engine is not None else None
         self.event_count += 1
         if self.event_capture_filter is None or kind not in self.event_capture_filter:
-            self.events.append(
+            self.events.insert(
+                len(self.events) if record_index is None else record_index,
                 BattleEvent(
                     self.action_number,
                     kind,

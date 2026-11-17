@@ -553,6 +553,7 @@ class AbilityRuntime(ChainRuntime):
         details = (
             context.last_result if context.last_result is not previous_result else {}
         )
+        target_results = details.pop("结算目标结果", None)
         context.last_result = {
             **details,
             "成功": success,
@@ -561,16 +562,14 @@ class AbilityRuntime(ChainRuntime):
             "执行器": node.executor,
         }
         if success and self.catalog.opens_result_window(node.ability):
-            context.record_atom_result(
-                {
-                    "能力": node.ability,
-                    "执行器": node.executor,
-                    "来源": source.id,
-                    "目标": target.id,
-                    "事件类型": context.atom_event_kinds(),
-                    "结果": dict(details),
-                }
-            )
+            for settlement in (target_results if target_results is not None else ({
+                "目标": target.id, "事件类型": context.atom_event_kinds(),
+                "结果": dict(details),
+            },)):
+                context.record_atom_result({
+                    "能力": node.ability, "执行器": node.executor, "来源": source.id,
+                    **settlement,
+                })
         if batch_root:
             merged = context.end_result_batch()
             if merged is not None:
@@ -1710,6 +1709,7 @@ class AbilityRuntime(ChainRuntime):
         tags: Iterable[str] = (),
         record: bool = True,
         capture: bool = True,
+        record_index: int | None = None,
     ) -> EventFrame:
         if context.chain_active:
             return self._dispatch_event_body(
@@ -1722,6 +1722,7 @@ class AbilityRuntime(ChainRuntime):
                 tags=tags,
                 record=record,
                 capture=capture,
+                record_index=record_index,
             )
         with self.root_chain(context):
             return self._dispatch_event_body(
@@ -1734,6 +1735,7 @@ class AbilityRuntime(ChainRuntime):
                 tags=tags,
                 record=record,
                 capture=capture,
+                record_index=record_index,
             )
 
     def _dispatch_event_body(
@@ -1748,7 +1750,11 @@ class AbilityRuntime(ChainRuntime):
         tags: Iterable[str] = (),
         record: bool = True,
         capture: bool = True,
+        record_index: int | None = None,
     ) -> EventFrame:
+        # 已落地的事实排在其响应产生的子事件之前；前置窗口仍在响应后记录。
+        if record_index is None and kind.endswith("后"):
+            record_index = len(context.events)
         depth_limit = self._event_depth_limit
         # 到顶之后**这次事件照旧发生、照旧进战报，只是不再往下触发监听**——见
         # `data/战斗/规则/说明.md` 的「两条链的上限」。留痕：事实里记 `链深度跳过`。
@@ -1797,7 +1803,8 @@ class AbilityRuntime(ChainRuntime):
                         and frame.facts["变化前数值"] == frame.facts.get("变化后数值")
                     )
                 ):
-                    context.events.append(
+                    context.events.insert(
+                        len(context.events) if record_index is None else record_index,
                         BattleEvent(
                             turn=context.action_number,
                             kind=kind,
@@ -1849,7 +1856,8 @@ class AbilityRuntime(ChainRuntime):
                         and frame.facts["变化前数值"] == frame.facts.get("变化后数值")
                     )
                 ):
-                    context.events.append(
+                    context.events.insert(
+                        len(context.events) if record_index is None else record_index,
                         BattleEvent(
                             turn=context.action_number,
                             kind=kind,
@@ -1974,7 +1982,8 @@ class AbilityRuntime(ChainRuntime):
                         and frame.facts["变化前数值"] == frame.facts.get("变化后数值")
                     )
                 ):
-                    context.events.append(
+                    context.events.insert(
+                        len(context.events) if record_index is None else record_index,
                         BattleEvent(
                             turn=context.action_number,
                             kind=frame.transformed_kind or frame.kind,
@@ -2673,20 +2682,24 @@ class AbilityRuntime(ChainRuntime):
         ) * multiplier
         if amount <= 0:
             return False
-        overflow_ratio = min(1.0, max(0.0, float(effect.get("溢出比例", 0) or 0) / 100.0))
+        overflow_ratio = min(0.5, max(0.0, float(effect.get("溢出比例", 0) or 0) / 100.0))
         for index, destination in enumerate(destinations):
             share = amount * (falloff ** index)
             following = destinations[index + 1] if index + 1 < len(destinations) else None
-            for attribute in ("health", "soul"):
-                before = float(getattr(destination, attribute))
-                setattr(destination, attribute, max(0.0, before - share))
-                if overflow_ratio <= 0 or following is None or share <= before:
+            for resource in ("血气", "神魂"):
+                resolution = self._apply_damage(
+                    context, source, destination, share, resource=resource,
+                    damage_form="双资源", defense_rule="真实", bypass_shield=True,
+                    can_critical=False, can_block=False, can_lifesteal=False,
+                    tags=("双资源", "派生伤害"),
+                )
+                if overflow_ratio <= 0 or following is None or resolution.overkill <= 0:
                     continue
-                carry = (share - before) * overflow_ratio
-                setattr(
-                    following,
-                    attribute,
-                    max(0.0, float(getattr(following, attribute)) - carry),
+                self._apply_damage(
+                    context, source, following, resolution.overkill * overflow_ratio,
+                    resource=resource, damage_form="溢出", defense_rule="真实",
+                    bypass_shield=True, can_critical=False, can_block=False,
+                    can_lifesteal=False, tags=("溢出", "派生伤害"),
                 )
         return True
 
@@ -2720,8 +2733,9 @@ class AbilityRuntime(ChainRuntime):
         if not destinations:
             return False
         destinations, falloff = self._group_damage_targets(effect, destinations)
-        overflow_ratio = min(1.0, max(0.0, float(effect.get("溢出比例", 0) or 0) / 100.0))
+        overflow_ratio = min(0.5, max(0.0, float(effect.get("溢出比例", 0) or 0) / 100.0))
         success = False
+        settlements = []
         coefficient_mode = "攻击系数" in effect or "神识系数" in effect
         for index, destination in enumerate(destinations):
             target_multiplier = multiplier * (falloff ** index)
@@ -2806,7 +2820,10 @@ class AbilityRuntime(ChainRuntime):
                         )
                 if resolution.actual_damage > 0:
                     self._mark_team_synergy(context, source, effect)
-                context.last_result = {**context.last_result, **resolution.values()}
+                if resolution.actual_damage > 0:
+                    settlements.append({"目标": resolution.target_combatant_id or destination.id,
+                        "事件类型": ("造成伤害后",), "结果": resolution.values()})
+                context.last_result = {**resolution.values(), "结算目标结果": settlements}
         return success
 
     def _ability_recover_resource(
@@ -2838,6 +2855,7 @@ class AbilityRuntime(ChainRuntime):
         attempted = False
         total_limit = max(0.0, float(effect.get("总量上限", 0) or 0))
         total_applied = 0.0
+        settlements = []
         destinations, falloff = self._group_damage_targets(
             effect, self._select_targets(context, source, target, effect.get("目标"))
         )
@@ -2917,6 +2935,8 @@ class AbilityRuntime(ChainRuntime):
             if relation:
                 values["五行关系"] = relation
                 values["五行倍率"] = element_multiplier
+            settlements.append({"目标": destination.id, "事件类型": (after_event,),
+                                "结果": dict(values)})
             event_tags = (*frame.tags, "恢复", requested_resource)
             self._dispatch_event(
                 context,
@@ -2939,6 +2959,7 @@ class AbilityRuntime(ChainRuntime):
             changed = changed or applied > 0
             if applied > 0:
                 self._mark_team_synergy(context, source, effect)
+        context.last_result = {"结算目标结果": settlements}
         return changed or attempted
 
     def _resource_definition(self, resource: str) -> Mapping[str, Any]:
@@ -3133,6 +3154,7 @@ class AbilityRuntime(ChainRuntime):
             ):
                 return False
             applied = min(before, max(0.0, frame.amount))
+            was_alive = destination.alive
             self._set_resource(destination, resource, before - applied)
             values = {
                 "资源": resource,
@@ -3158,6 +3180,8 @@ class AbilityRuntime(ChainRuntime):
                 values=values,
                 tags=(*frame.tags, "减少", resource),
             )
+            self._report_defeat(context, source=source, target=destination, amount=applied,
+                                values=values, tags=("消耗", resource), was_alive=was_alive)
             changed = changed or applied > 0
         return changed
 
@@ -3221,7 +3245,10 @@ class AbilityRuntime(ChainRuntime):
                 * multiplier
             )
             after = self._clamp(value, 0, maximum)
+            was_alive = destination.alive
             self._set_resource(destination, resource, after)
+            self._record_direct_resource_change(context, source, destination, resource,
+                                                before, after, "设置", was_alive)
             changed = changed or before != after
         return changed
 
@@ -3262,10 +3289,28 @@ class AbilityRuntime(ChainRuntime):
             return False
         paid = min(before, amount)
         receiver_before, receiver_max = self._resource_values(receiver, target_resource)
-        applied = min(receiver_max - receiver_before, paid)
+        applied = min(max(0.0, receiver_max - receiver_before), paid)
+        donor_alive, receiver_alive = donor.alive, receiver.alive
         self._set_resource(donor, source_resource, before - paid)
         self._set_resource(receiver, target_resource, receiver_before + applied)
-        return applied > 0
+        self._record_direct_resource_change(context, source, donor, source_resource,
+                                            before, before - paid, "转移资源", donor_alive)
+        self._record_direct_resource_change(context, source, receiver, target_resource,
+                                            receiver_before, receiver_before + applied,
+                                            "转移资源", receiver_alive)
+        return paid > 0
+
+    def _record_direct_resource_change(self, context, source, target, resource,
+                                       before, after, operation, was_alive):
+        if before == after:
+            return
+        values = {"资源": resource, "变化前数值": before, "变化后数值": after,
+                  "实际数值": abs(after - before)}
+        self._dispatch_event(context, kind="资源变化后", source=source, target=target,
+                             amount=after - before, values=values,
+                             tags=(operation, resource, "增加" if after > before else "减少"))
+        self._report_defeat(context, source=source, target=target, amount=max(0, before - after),
+                            values=values, tags=(operation, resource), was_alive=was_alive)
 
     @staticmethod
     def _stackable_status(destination, definition, source_id, instance):
@@ -4105,23 +4150,24 @@ class AbilityRuntime(ChainRuntime):
                 continue
             fighter.active = True
             context.dead_reported.discard(fighter.id)
-            fighter.health = max(
+            fighter.health = min(fighter.health_max, max(
                 1.0,
                 fighter.health_max
                 * float(effect.get("血气百分比", 10))
                 / 100.0
                 * multiplier,
+            ))
+            fighter.spirit = self._clamp(
+                fighter.spirit_max * float(effect.get("精神百分比", 0)) / 100.0 * multiplier,
+                0.0, fighter.spirit_max,
             )
-            fighter.spirit = (
-                fighter.spirit_max * float(effect.get("精神百分比", 0)) / 100.0
-            )
-            fighter.soul = max(
+            fighter.soul = min(fighter.soul_max, max(
                 0.0,
                 fighter.soul_max
                 * float(effect.get("血气百分比", 10))
                 / 100.0
                 * multiplier,
-            )
+            ))
             self._dispatch_event(
                 context,
                 kind="复活后",

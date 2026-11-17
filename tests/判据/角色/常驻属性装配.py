@@ -78,6 +78,7 @@ def test_player_growth_breakthrough_and_expiry_health_alias(services):
     core = services.core
     uid = "player-sources"
     asyncio.run(core.character.create(CharacterCreateCommand(uid, "source-create", "人物来源核对", "男", (15, 17), "")))
+    initial_spec = asyncio.run(core.character.combatant(uid))
     from game.core.database import StateAddress
     snapshot = asyncio.run(core.database.get(StateAddress(uid, "character", "main")))
     value = dict(snapshot.value)
@@ -94,7 +95,9 @@ def test_player_growth_breakthrough_and_expiry_health_alias(services):
     assert spec.attributes["血气上限"] == spec.attributes["气血上限"]
     assert spec.attributes["血气上限"] == dict(profile.standing_attributes)["血气上限"]
     assert spec.growth_base["血气上限"] == spec.growth_base["气血上限"]
-    assert spec.growth_base["血气上限"] >= 17
+    growth = core.growth.cultivator_attribute_growth(4)
+    expected_growth = initial_spec.growth_base.get("血气上限", 0) + growth.get("气血上限", growth.get("血气上限", 0)) + 7
+    assert spec.growth_base["血气上限"] == pytest.approx(expected_growth)
     value["修行日数"] = 100000
     snapshot = asyncio.run(core.database.get(StateAddress(uid, "character", "main")))
     asyncio.run(core.database.commit(TransactionCommand(uid, "source-age", "测试", (

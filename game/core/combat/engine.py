@@ -24,6 +24,7 @@ from .models import (
 
 
 import copy
+from dataclasses import replace
 import math
 import random
 import re
@@ -3203,6 +3204,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         element_facts: dict[str, object] | None = None,
         can_lifesteal: bool = True,
         lifesteal_ratio: float = 0.0,
+        bypass_shield: bool = False,
     ) -> DamageResolution:
         effective_rule = (
             "无视防御" if ignore_defense and defense_rule == "普通" else defense_rule
@@ -3258,6 +3260,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 can_miss=can_miss,
                 can_critical=allow_critical,
                 can_block=can_block,
+                bypass_shield=bypass_shield,
             ),
             source=source,
             target=target,
@@ -3328,6 +3331,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         values = resolution.values()
         values["伤害名称"] = resolution.request.label
         values["实际数值"] = resolution.actual_damage
+        damage_record_index = len(context.events)
         if resolution.critical:
             self._dispatch_event(
                 context,
@@ -3367,6 +3371,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             amount=resolution.actual_damage,
             values=values,
             tags=tags,
+            record_index=damage_record_index,
         )
         self._dispatch_event(
             context,
@@ -3447,7 +3452,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     tags=("反击", "派生伤害"),
                     allow_followups=False,
                 )
-        return resolution
+        return replace(resolution, target_combatant_id=target.id)
 
     def _advance_lifecycles(self, context: BattleContext, actor: Fighter) -> None:
         kept_injuries = []

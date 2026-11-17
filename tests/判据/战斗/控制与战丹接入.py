@@ -116,5 +116,7 @@ def test_real_revival_pill_revives_dead_ally_once(services):
     assert event["value"] == revived.health
     assert event["soul"] == revived.soul
     assert event["spirit"] == revived.spirit
+    timeline = view["animation"]["events"]
+    assert next(i for i, e in enumerate(timeline) if e["type"] == "unit_down") < next(i for i, e in enumerate(timeline) if e["type"] == "revive")
     assert sum(e.kind == "复活后" for e in result.events) == 1
     assert not any(e.kind == "击杀后" and e.target_combatant_id == plain.id for e in result.events)

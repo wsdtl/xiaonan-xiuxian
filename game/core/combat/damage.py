@@ -67,6 +67,7 @@ class DamageResolution:
     shield_before: float
     shield_after: float
     breakdown: DamageBreakdown
+    target_combatant_id: str = ""
 
     @property
     def actual_damage(self) -> float:
@@ -290,7 +291,7 @@ class DamageEngine:
         """
 
         raw = max(0.0, float(request.amount))
-        if request.damage_form in {"转移", "溢出"}:
+        if request.damage_form in {"转移", "溢出", "双资源"}:
             return raw
         if source.side != target.side:
             raw *= max(0.0, float(self.rules.get("输出倍率", 100))) / 100.0
@@ -376,7 +377,7 @@ class DamageEngine:
         target: Fighter,
         after_critical: float,
     ) -> tuple[float, float, float, float]:
-        """防御：先按比例穿透与固定穿透削防御，再走防御常数曲线。
+        """防御：先按比例穿透削防御，再走防御常数曲线。
 
         `无视防御` 与 `真实` 都不看防御；有效防御为负时曲线翻到另一支（等于加伤）。
         """
@@ -476,7 +477,7 @@ class DamageEngine:
         """
 
         limited = after_block
-        if limited > 0:
+        if limited > 0 and request.damage_form not in {"转移", "溢出", "双资源"}:
             limited = max(float(self.rules.get("最低伤害", 1)), limited)
         shield_before = target.shield
         shield_damage = 0.0 if request.bypass_shield else min(shield_before, limited)
