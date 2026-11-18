@@ -7,9 +7,12 @@
 from __future__ import annotations
 
 from collections.abc import Sequence, Mapping
+from dataclasses import asdict, replace
 from game.core.database import (
     DatabaseMutation,
-    TransactionReceipt,
+    StateAddress,
+    SharedMemberMutation,
+    LocationMutation,
     DatabaseService,
     IdempotencyConflictError,
     SharedConstraintError,
@@ -20,6 +23,8 @@ from game.core.database import (
 )
 
 from game.core.sect import SectMember, SectService
+from game.core.location import LocationService
+from game.core.player_state import PlayerStateService, PlayerStateError
 
 from decimal import ROUND_FLOOR, Decimal
 from math import ceil
@@ -76,6 +81,8 @@ class SectAssetService:
         asset: AssetService,
         character: CharacterService,
         innate_treasure: InnateTreasureService,
+        location: LocationService,
+        player_state: PlayerStateService,
     ) -> None:
         self._data = data
         self._database = database
@@ -83,6 +90,9 @@ class SectAssetService:
         self._asset = asset
         self._character = character
         self._innate_treasure = innate_treasure
+        self._location = location
+        self._player_state = player_state
+        self._guard_rule = ""
         self._initialized = False
         self._products: tuple[str, ...] = ()
         self._contribution_price_field = ""
@@ -96,6 +106,11 @@ class SectAssetService:
         wanzhen = require_mapping(
             self._data.dataset("万珍殿存储规则").get("万珍殿"), "宗门/万珍殿.json"
         )
+        storing = require_mapping(wanzhen.get("存入"), "万珍殿.存入")
+        distribution = require_mapping(wanzhen.get("发放"), "万珍殿.发放")
+        self._guard_rule = nonempty_text(storing.get("状态守卫"), "万珍殿.存入.状态守卫")
+        if distribution.get("状态守卫") != self._guard_rule or storing.get("成员") != "本宗成员" or distribution.get("目标") != "本宗成员":
+            raise JsonDataError("万珍殿成员及状态守卫声明无效")
         self._products = _require_texts(wanzhen.get("成品类别"), "万珍殿.成品类别")
         if self._products != ("丹药", "器律", "阵法"):
             raise JsonDataError("万珍殿成品类别与正式资产分类不一致")
@@ -153,120 +168,147 @@ class SectAssetService:
             f"宗门贡献 {base } → {base +added }",
         )
 
+    async def replay_transfer(
+        self, user: str, request: str, spec: Mapping[str, object],
+    ) -> SectAssetTransfer | None:
+        self._require_initialized()
+        request = nonempty_text(request, "请求编号", error=SectAssetError)
+        committed = await self._database.committed_transaction(user, request)
+        if committed is None:
+            return None
+        if committed.receipt.business_type != "万珍殿流转" or committed.payload.get("请求") != spec:
+            raise SectAssetConflictError("请求编号已经用于其他操作或流转参数")
+        return _transfer_result(committed.payload, True)
+
     async def donate_product(
-        self,
-        game_user_id: str,
-        request_id: str,
-        category: str,
-        content_id: str,
-        grade_or_key: str = "",
-        quantity: int = 1,
+        self, game_user_id: str, request_id: str, category: str, content_id: str,
+        grade_or_key: str = "", quantity: int = 1, *,
+        request_spec: Mapping[str, object] | None = None,
     ) -> SectAssetTransfer:
-        member = await self._member(game_user_id)
-        normalized_category = _required_category(category, self._products)
-        normalized_quantity = _require_positive_int(quantity, "捐献数量")
-        try:
-            (
-                operation,
-                actual_id,
-                grade_id,
-                materials,
-                instance_key,
-                treasure_id,
-                modifiers,
-            ) = await self._product_take(
-                game_user_id,
-                normalized_category,
-                content_id,
-                grade_or_key,
-                normalized_quantity,
-            )
-        except (AssetStateError, CharacterCultivationError, CharacterStateError) as exc:
-            raise SectAssetError(str(exc)) from exc
-        mutation, entry = await self._change_entry(
-            WANZHEN_TYPE,
-            member.sect_id,
-            "万珍殿",
-            category=normalized_category,
-            content_id=actual_id,
-            grade_id=grade_id,
-            quantity_delta=normalized_quantity,
-            materials=materials,
-            instance_key=instance_key,
-            treasure_id=treasure_id,
-            modifiers=modifiers,
-        )
-        receipt = await self._commit(
-            game_user_id,
-            request_id,
-            "捐入万珍殿",
-            (operation, mutation),
-            {
-                "宗门编号": member.sect_id,
-                "条目": entry.entry_key,
-                "数量": normalized_quantity,
-            },
-        )
-        return SectAssetTransfer("万珍殿", "捐入", entry, 0, receipt.replayed)
+        quantity = _require_positive_int(quantity, "流转数量")
+        spec = request_spec if request_spec is not None else {
+            "操作": "捐入", "类别": category, "编号": content_id,
+            "品级或条目": grade_or_key, "数量": quantity,
+        }
+        return await self._transfer(game_user_id, request_id, spec, "捐入",
+                                    category, content_id, grade_or_key, quantity, "")
 
     async def grant_product(
-        self,
-        game_user_id: str,
-        request_id: str,
-        target_user_id: str,
-        entry_key: str,
-        quantity: int = 1,
+        self, game_user_id: str, request_id: str, target_user_id: str,
+        entry_key: str, quantity: int = 1, *, action: str = "发放",
+        request_spec: Mapping[str, object] | None = None,
     ) -> SectAssetTransfer:
-        actor = await self._member(game_user_id)
-        if not self._sect.is_officer(actor.role):
-            raise SectAssetError("只有宗主或长老可以发放万珍殿物资")
-        target = await self._member(target_user_id)
-        if target.sect_id != actor.sect_id:
-            raise SectAssetError("只能向本宗成员发放物资")
-        normalized_quantity = _require_positive_int(quantity, "发放数量")
-        record = await self._database.get_shared_entity(WANZHEN_TYPE, actor.sect_id)
-        if record is None:
-            raise SectAssetError("万珍殿中没有可发放物资")
-        value = dict(require_mapping(record.value, "万珍殿"))
-        entries = dict(require_mapping(value.get("条目", {}), "万珍殿.条目"))
-        raw = entries.get(entry_key)
-        if not isinstance(raw, Mapping):
-            raise SectAssetError("万珍殿中没有该条目")
-        entry = self._entry(entry_key, raw)
-        if entry.quantity < normalized_quantity:
-            raise SectAssetError("万珍殿中的数量不足")
-        if (entry.grade_id == "05" or entry.treasure_id) and normalized_quantity != 1:
-            raise SectAssetError("阵法实例必须按独立实例发放")
+        if action not in ("发放", "领取") or (action == "领取" and target_user_id != game_user_id):
+            raise SectAssetError("万珍殿流转操作与接收者不符")
+        quantity = _require_positive_int(quantity, "流转数量")
+        spec = request_spec if request_spec is not None else {
+            "操作": action, "目标": target_user_id, "条目": entry_key, "数量": quantity,
+        }
+        return await self._transfer(game_user_id, request_id, spec, action,
+                                    "", "", entry_key, quantity, target_user_id)
+
+    async def _transfer(
+        self, user: str, request: str, spec: Mapping[str, object], action: str,
+        category: str, content_id: str, grade_or_key: str, quantity: int, target: str,
+    ) -> SectAssetTransfer:
+        replay = await self.replay_transfer(user, request, spec)
+        if replay is not None:
+            return replay
         try:
-            personal = await self._product_give(
-                target_user_id, entry, normalized_quantity
-            )
-        except (AssetStateError, CharacterCultivationError, CharacterStateError) as exc:
-            raise SectAssetError(str(exc)) from exc
-        after = entry.quantity - normalized_quantity
-        if after:
-            updated = dict(raw)
-            updated["数量"] = after
-            entries[entry_key] = updated
-        else:
-            entries.pop(entry_key)
-        value["条目"] = entries
-        mutation = SharedEntityMutation(
-            WANZHEN_TYPE, actor.sect_id, value, record.version
-        )
-        receipt = await self._commit(
-            game_user_id,
-            request_id,
-            "发放万珍殿",
-            (mutation, personal),
-            {
-                "宗门编号": actor.sect_id,
-                "目标": target_user_id,
-                "条目": entry_key,
-                "数量": normalized_quantity,
-            },
-        )
-        return SectAssetTransfer("万珍殿", "发放", entry, 0, receipt.replayed)
+            quantity = _require_positive_int(quantity, "流转数量")
+            actor, guards = await self._transfer_guards(user, target, action)
+            target_name = ""
+            if action == "捐入":
+                category = _required_category(category, self._products)
+                (personal, actual_id, grade_id, materials, instance_key,
+                 treasure_id, modifiers) = await self._product_take(
+                    user, category, content_id, grade_or_key, quantity,
+                )
+                mutation, entry = await self._change_entry(
+                    WANZHEN_TYPE, actor.sect_id, "万珍殿", category=category,
+                    content_id=actual_id, grade_id=grade_id, quantity_delta=quantity,
+                    materials=materials, instance_key=instance_key,
+                    treasure_id=treasure_id, modifiers=modifiers,
+                )
+            else:
+                record = await self._database.get_shared_entity(WANZHEN_TYPE, actor.sect_id)
+                if record is None:
+                    raise SectAssetError("万珍殿中没有可发放物资")
+                value = dict(_vault_value(record.value, actor.sect_id))
+                entries = dict(value["条目"])
+                raw = entries.get(grade_or_key)
+                if not isinstance(raw, Mapping):
+                    raise SectAssetError("万珍殿中没有该条目")
+                entry = self._entry(grade_or_key, raw)
+                if entry.quantity < quantity:
+                    raise SectAssetError("万珍殿中的数量不足")
+                personal = await self._product_give(target, entry, quantity)
+                after = entry.quantity - quantity
+                if after:
+                    entries[grade_or_key] = {**raw, "数量": after}
+                else:
+                    entries.pop(grade_or_key)
+                value["条目"] = entries
+                mutation = SharedEntityMutation(WANZHEN_TYPE, actor.sect_id, value, record.version)
+                target_name = (await self._character.profile(target)).name
+            result = SectAssetTransfer("万珍殿", action, replace(entry, quantity=quantity),
+                                       0, False, target_user_id=target, target_name=target_name)
+            payload = {"请求": dict(spec), "宗门编号": actor.sect_id, "结果": asdict(result)}
+            payload["结果"].pop("replayed")
+            state_guards = tuple(row for row in guards if isinstance(row, StateMutation))
+            others = tuple(row for row in guards if not isinstance(row, StateMutation))
+            operations = self._player_state.merge_guard(state_guards, (personal, mutation))
+            receipt = await self._database.commit(TransactionCommand(
+                user, request, "万珍殿流转", (*operations, *others), payload,
+            ))
+            if receipt.replayed:
+                replay = await self.replay_transfer(user, request, spec)
+                if replay is None:
+                    raise SectAssetError("万珍殿回放缺少成功回执")
+                return replay
+            return result
+        except (SectAssetError, StateConflictError, SharedConstraintError,
+                IdempotencyConflictError, AssetStateError, CharacterCultivationError,
+                CharacterStateError, PlayerStateError) as exc:
+            replay = await self.replay_transfer(user, request, spec)
+            if replay is not None:
+                return replay
+            raise SectAssetConflictError(str(exc)) from exc
+
+    async def _transfer_guards(
+        self, user: str, target: str, action: str,
+    ) -> tuple[SectMember, tuple[DatabaseMutation, ...]]:
+        admission = await self._player_state.plan_guard(user, self._guard_rule)
+        location = await self._location.current(user)
+        actor = await self._member(user)
+        sect = await self._database.get_shared_entity("宗门", actor.sect_id)
+        snapshot = await self._sect.sect(actor.sect_id)
+        if sect is None or snapshot is None or sect.version != snapshot.version:
+            raise SectAssetError("宗门已经变化，请重试")
+        if location.space_type != "芥子空间" or location.space_id != snapshot.space_id:
+            raise SectAssetError("只有在本宗芥子空间才能使用万珍殿")
+        if action != "捐入" and not self._sect.is_officer(actor.role):
+            raise SectAssetError("只有宗主或长老可以发放或领取万珍殿物资")
+        members = {actor.game_user_id: actor}
+        guards = [replace(row, check_only=True) for row in admission]
+        if target:
+            receiver = await self._member(target)
+            if receiver.sect_id != actor.sect_id:
+                raise SectAssetError("只能向本宗成员发放物资")
+            members[target] = receiver
+            if target != user:
+                character = await self._database.get(StateAddress(target, "character", "main"))
+                if character is None:
+                    raise SectAssetError("接收者尚未创建人物")
+                guards.append(StateMutation(target, "character", "main", character.value,
+                                            character.version, check_only=True))
+        guards.append(SharedEntityMutation("宗门", actor.sect_id, sect.value, sect.version, check_only=True))
+        guards.extend(SharedMemberMutation("宗门", row.game_user_id, row.sect_id,
+                                          row.role, row.join_order, row.version, check_only=True)
+                      for row in members.values())
+        guards.append(LocationMutation(user, location.xy, location.version,
+                                       location.space_type, location.space_id))
+        return actor, tuple(guards)
 
     def material_value(self, materials: Sequence[object]) -> int:
         """按实付材料折算价值；单件先取整，再求和。"""
@@ -453,12 +495,15 @@ class SectAssetService:
             record = self._data.entity_record("丹药", content_id)
             if record.number_category != "丹药":
                 raise SectAssetError("该物品不是丹药")
-            grade = self._asset.grade(grade_or_key)
+            special = record.value.get("无品级") is True
+            if special and grade_or_key:
+                raise SectAssetError("特殊丹药没有品级")
+            grade_id = "" if special else self._asset.grade(grade_or_key).grade_id
             plan = await self._asset.plan_inventory_changes(
                 game_user_id,
-                (InventoryAdjustment(content_id, grade.grade_id, -quantity),),
+                (InventoryAdjustment(content_id, grade_id, -quantity),),
             )
-            return plan.operations[0], content_id, grade.grade_id, (), "", "", ()
+            return plan.operations[0], content_id, grade_id, (), "", "", ()
         if category == "器律":
             stack = await self._asset.law_reserve_stack(game_user_id, content_id)
             if stack.quantity < quantity:
@@ -555,7 +600,7 @@ class SectAssetService:
     ) -> tuple[SharedEntityMutation, SectAssetEntry]:
         record = await self._database.get_shared_entity(entity_type, sect_id)
         value = (
-            dict(record.value)
+            dict(_vault_value(record.value, sect_id))
             if record is not None
             else {
                 "名称": f"{name }-{sect_id }",
@@ -563,7 +608,7 @@ class SectAssetService:
                 "条目": {},
             }
         )
-        entries = dict(require_mapping(value.get("条目", {}), f"{name }.条目"))
+        entries = dict(require_mapping(value["条目"], f"{name }.条目"))
         grade = self._asset.grade(grade_id) if grade_id else None
         # 阵法里「圣品」与「带先天灵宝的固定品」都是独立实例：一份实例一个条目，
         # 不能按品级并成一条——否则两座不同灵宝的阵法会互相盖住，发放回去也就丢了加成。
@@ -583,6 +628,7 @@ class SectAssetService:
                 ItemRef(
                     item=content_id,
                     grade=grade_id,
+                    treasure=treasure_id,
                     extra=tuple(
                         (str(name), str(amount))
                         for name, amount in sorted(materials)
@@ -593,9 +639,14 @@ class SectAssetService:
             else format_item_ref(ItemRef(item=content_id, grade=grade_id))
         )
         before_raw = entries.get(key)
-        before = (
-            int(before_raw.get("数量") or 0) if isinstance(before_raw, Mapping) else 0
-        )
+        before = 0
+        if before_raw is not None:
+            existing = self._entry(key, before_raw)
+            if (existing.category, existing.content_id, existing.grade_id,
+                tuple(sorted(existing.materials)), existing.treasure_id, tuple(sorted(existing.modifiers))) != (
+                category, content_id, grade_id, tuple(sorted(materials)), treasure_id, tuple(sorted(modifiers))):
+                raise SectAssetError("公共条目身份或灵宝效果不一致")
+            before = existing.quantity
         after = before + quantity_delta
         entry_value = {
             "类别": category,
@@ -632,8 +683,8 @@ class SectAssetService:
         record = await self._database.get_shared_entity(WANZHEN_TYPE, sect_id)
         if record is None:
             return SectAssetVault(sect_id, name, 0, ())
-        value = require_mapping(record.value, name)
-        entries = require_mapping(value.get("条目", {}), f"{name }.条目")
+        value = _vault_value(record.value, sect_id)
+        entries = require_mapping(value["条目"], f"{name }.条目")
         return SectAssetVault(
             sect_id,
             name,
@@ -652,32 +703,39 @@ class SectAssetService:
         )
 
     def _entry(self, key: str, raw: object) -> SectAssetEntry:
-        value = require_mapping(raw, f"宗门资产.{key }")
-        grade_id = str(value.get("品级") or "")
-        grade_name = self._asset.grade(grade_id).name if grade_id else ""
-        materials = tuple(
-            (name, int(amount))
-            for name, amount in require_mapping(
-                value.get("实际投入", {}), "实际投入"
-            ).items()
-        )
-        return SectAssetEntry(
-            key,
-            str(value.get("类别") or ""),
-            str(value.get("编号") or ""),
-            str(value.get("名称") or ""),
-            grade_id,
-            grade_name,
-            int(value.get("数量") or 0),
-            materials,
-            str(value.get("灵宝编号") or ""),
-            tuple(
-                (str(field), str(raw))
-                for field, raw in require_mapping(
-                    value.get("灵宝效果", {}), "灵宝效果"
-                ).items()
-            ),
-        )
+        value = require_mapping(raw, f"宗门资产.{key}", error=SectAssetError)
+        if set(value) != {"类别", "编号", "名称", "品级", "数量", "实际投入", "灵宝编号", "灵宝效果"}:
+            raise SectAssetError("万珍殿条目字段不完整")
+        category = _required_category(value["类别"], self._products)
+        content_id = nonempty_text(value["编号"], "条目编号", error=SectAssetError)
+        name = nonempty_text(value["名称"], "条目名称", error=SectAssetError)
+        grade_id = value["品级"]
+        if not isinstance(grade_id, str):
+            raise SectAssetError("条目品级必须为文本")
+        special = category == "丹药" and self._data.entity("丹药", content_id).get("无品级") is True
+        if category == "器律" or special:
+            if grade_id:
+                raise SectAssetError("器律及特殊丹药没有品级")
+            grade_name = ""
+        else:
+            grade_name = self._asset.grade(grade_id).name
+        materials = tuple(sorted((key, _require_positive_int(amount, "实际投入"))
+            for key, amount in require_mapping(value["实际投入"], "实际投入", error=SectAssetError).items()))
+        treasure_id = value["灵宝编号"]
+        modifiers = tuple(sorted(require_mapping(value["灵宝效果"], "灵宝效果", error=SectAssetError).items()))
+        if not isinstance(treasure_id, str) or bool(treasure_id) != bool(modifiers):
+            raise SectAssetError("条目灵宝编号与效果不完整")
+        if category != "阵法" and (materials or treasure_id or modifiers):
+            raise SectAssetError("只有阵法可以携带投入与灵宝")
+        if category == "阵法" and grade_id != "05" and materials:
+            raise SectAssetError("固定品阵法不能保存额外投入")
+        expected = format_item_ref(ItemRef(content_id, grade_id, treasure_id,
+                                         tuple((k, str(v)) for k, v in materials)))
+        if expected != key:
+            raise SectAssetError("万珍殿条目键与内容身份不一致")
+        return SectAssetEntry(key, category, content_id, name, grade_id, grade_name,
+                              _require_positive_int(value["数量"], "条目数量"),
+                              materials, treasure_id, modifiers)
 
     async def _member(self, game_user_id: str) -> SectMember:
         self._require_initialized()
@@ -685,27 +743,6 @@ class SectAssetService:
         if member is None:
             raise SectAssetError("尚未加入宗门")
         return member
-
-    async def _commit(
-        self,
-        game_user_id: str,
-        request_id: str,
-        business_type: str,
-        operations: Sequence[DatabaseMutation],
-        payload: Mapping[str, object],
-    ) -> TransactionReceipt:
-        try:
-            return await self._database.commit(
-                TransactionCommand(
-                    game_user_id, request_id, business_type, tuple(operations), payload
-                )
-            )
-        except IdempotencyConflictError as exc:
-            raise SectAssetConflictError("请求编号已经用于其他操作") from exc
-        except (StateConflictError, SharedConstraintError) as exc:
-            raise SectAssetConflictError("宗门或个人资产刚刚发生变化，请重试") from exc
-        except (AssetStateError, CharacterCultivationError, CharacterStateError) as exc:
-            raise SectAssetError(str(exc)) from exc
 
     def _require_initialized(self) -> None:
         if not self._initialized:
@@ -754,6 +791,43 @@ def _entity_name(data: JsonDataService, category: str, content_id: str) -> str:
     if not name:
         raise SectAssetError(f"{category }缺少名称：{content_id }")
     return name
+
+
+def _vault_value(raw, sect_id):
+    value = require_mapping(raw, "万珍殿", error=SectAssetError)
+    if set(value) != {"名称", "宗门编号", "条目"} or value["宗门编号"] != sect_id:
+        raise SectAssetError("万珍殿字段或归属不完整")
+    require_mapping(value["条目"], "万珍殿条目", error=SectAssetError)
+    return value
+
+
+def _transfer_result(payload, replayed):
+    if set(payload) != {"请求", "宗门编号", "结果"}:
+        raise SectAssetError("万珍殿回执字段不完整")
+    try:
+        value = dict(payload["结果"])
+        if set(value) != {"vault", "action", "entry", "spirit_stones", "contribution", "treasure_activation", "target_user_id", "target_name"}:
+            raise ValueError("结果字段")
+        entry = dict(value.pop("entry"))
+        if set(entry) != {"entry_key", "category", "content_id", "name", "grade_id", "grade_name", "quantity", "materials", "treasure_id", "modifiers"}:
+            raise ValueError("条目字段")
+        for text in (entry["entry_key"], entry["content_id"], entry["name"]):
+            if not isinstance(text, str) or not text:
+                raise ValueError("条目文本")
+        for key in ("materials", "modifiers"):
+            entry[key] = tuple(tuple(row) for row in entry[key])
+        entry = SectAssetEntry(**entry)
+        if value["vault"] != "万珍殿" or value["action"] not in ("捐入", "发放", "领取"):
+            raise ValueError("流转类型")
+        _require_positive_int(entry.quantity, "回执流转数量")
+        if value["spirit_stones"] != 0 or value["contribution"] != 0 or value["treasure_activation"] is not None:
+            raise ValueError("流转不可附加贡献或灵石")
+        for key in ("target_user_id", "target_name"):
+            if not isinstance(value[key], str):
+                raise ValueError("目标字段")
+        return SectAssetTransfer(entry=entry, replayed=replayed, **value)
+    except (TypeError, KeyError, ValueError) as exc:
+        raise SectAssetError("万珍殿回执结果不完整或无效") from exc
 
 
 __all__ = ["WANZHEN_TYPE", "SectAssetService"]

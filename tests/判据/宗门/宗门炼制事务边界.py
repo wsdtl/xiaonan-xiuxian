@@ -496,6 +496,9 @@ def test_crafted_product_can_be_granted_back_without_losing_identity(services, k
         )
         await _craft(core, user, kind, grade="圣品" if kind == "炼阵" else "黄品")
         entry = (await core.sect_assets.wanzhen(user)).entries[0]
+        await core.location.change_space(
+            SpaceChangeCommand(leader, "enter-vault", (leader,), "芥子空间", sect.space_id)
+        )
         await core.sect_assets.grant_product(
             leader, "grant-product", user, entry.entry_key
         )

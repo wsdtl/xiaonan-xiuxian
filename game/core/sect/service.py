@@ -918,6 +918,7 @@ class SectService:
         member = await self._require_member(game_user_id)
         if member.role != self._leader_role:
             raise SectConflictError("not_leader")
+        vault_guards = []
         for entity_type in ("宗门万珍殿",):
             storage = await self._database.get_shared_entity(
                 entity_type, member.sect_id
@@ -927,6 +928,11 @@ class SectService:
                 or bool(storage.value.get("条目"))
             ):
                 raise SectConflictError("storage_not_empty")
+            vault_guards.append(SharedEntityMutation(
+                entity_type, member.sect_id, None,
+                storage.version if storage is not None else 0,
+                check_only=storage is None,
+            ))
         sect_record = await self._database.get_shared_entity(
             ENTITY_TYPE, member.sect_id
         )
@@ -935,7 +941,7 @@ class SectService:
         if expected_version is not None and sect_record.version != expected_version:
             raise SectConflictError("sect_changed")
         members = await self.members(member.sect_id)
-        operations = list(operations) + [
+        operations = [*operations, *vault_guards] + [
             SharedEntityMutation(
                 ENTITY_TYPE, member.sect_id, None, sect_record.version
             ),

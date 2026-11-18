@@ -86,6 +86,7 @@ def transferred(copy: WanzhenCopy, value: WanzhenTransferResult) -> DocumentMess
                 value.entry.name,
             ),
         )
+        .field(_display_text(copy, "页面数量"), str(value.entry.quantity))
         .build()
     )
 

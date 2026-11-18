@@ -54,6 +54,8 @@ class SectAssetTransfer:
     replayed: bool
     contribution: int = 0
     treasure_activation: InnateTreasureActivation | None = None
+    target_user_id: str = ""
+    target_name: str = ""
 
 
 @dataclass(frozen=True)

@@ -9,6 +9,7 @@ from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from game.app import current_game_services
+from game.features.zongmen_wanzhen import WanzhenFeatureError
 from launch.paths import static_path
 
 from ...site import PAGE_CSP, PAGE_HEADERS, failure
@@ -75,15 +76,9 @@ async def wanzhen_data(scope: str = "") -> JSONResponse:
         return failure("这个人没有公开网页资源")
     feature = services.features.zongmen_wanzhen
     # 文案是 dataclass（WanzhenCopy），正文在 .text 里——不是 dict.get。
-    raw = feature.copy()
-    text = getattr(raw, "text", raw)
-    # 这份文案的包装只认平键：嵌套对象会被包成字符串（实测过），所以页面文案摊平成「页面X」。
-    # 逐键字面取：动态拼键名会让「谁读了这个文案」查不出来，判据就认不出消费者。
-    pick = (
-        (lambda key: str(text.get(key) or ""))
-        if hasattr(text, "get")
-        else (lambda key: "")
-    )
+    text = feature.copy().text
+    def pick(key: str) -> str:
+        return text[key]
     ui = {
         "标题": pick("页面标题"),
         "说明": pick("页面说明"),
@@ -124,14 +119,14 @@ async def wanzhen_data(scope: str = "") -> JSONResponse:
     }
     try:
         listed = await feature.page(game_user_id, "全部", 1)
-        page_text = str(getattr(feature.copy(), "text", {}).get("页码") or "")
+        page_text = feature.copy().text["页码"]
         value["vault"] = page_text.format_map(
             {
-                "当前页": getattr(listed, "page", 1),
-                "总页数": getattr(listed, "page_count", 1),
+                "当前页": listed.page,
+                "总页数": listed.page_count,
             }
         )
-    except Exception as exc:
+    except WanzhenFeatureError as exc:
         value["notice"] = str(exc)
     return JSONResponse(value, headers=PAGE_HEADERS)
 

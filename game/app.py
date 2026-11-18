@@ -495,7 +495,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         )
     )
     sect_assets = SectAssetService(
-        data, database, sect, asset, character, innate_treasure
+        data, database, sect, asset, character, innate_treasure, location, player_state
     )
     sect_assets_status = sect_assets.initialize()
     logger.opt(colors=True).success(

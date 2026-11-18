@@ -52,6 +52,7 @@ class WanzhenTransferResult:
     action: str
     entry: SectAssetEntry
     target_name: str = ""
+    replayed: bool = False
 
 
 @dataclass(frozen=True)
