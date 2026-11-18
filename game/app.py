@@ -833,7 +833,6 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         world,
         player_state,
         sect_progress,
-        sect_library,
     )
     zongmen.initialize()
     zongmen_tongxing = SectFollowFeature(

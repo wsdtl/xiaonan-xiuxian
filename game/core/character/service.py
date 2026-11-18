@@ -1401,15 +1401,23 @@ class CharacterService:
     ) -> "CharacterSlotPlan":
         """藏经阁借阅：把某一格功法换成借来的那本，并记住原本的功法。"""
 
+        positive_int(slot, "功法槽位", error=CharacterStateError)
+        self._data.entity("功法", content_id)
+        self._asset.grade(grade_id)
         snapshot = await self._database.get(
             StateAddress(game_user_id, "cultivation", "main")
         )
         if snapshot is None:
             raise CharacterStateError("人物缺少修行构筑")
         cultivation = dict(require_mapping(snapshot.value, "cultivation/main"))
+        if self._sect_library is not None:
+            cultivation = dict(await self._sect_library.effective_cultivation(game_user_id, cultivation))
         slots = list(_state_slots(cultivation.get("功法"), "功法"))
         if slot < 1 or slot > len(slots):
             raise CharacterStateError(f"人物只有{len (slots )}个功法槽")
+        if any(index != slot - 1 and isinstance(row, Mapping) and row.get("编号") == content_id
+               for index, row in enumerate(slots)):
+            raise CharacterStateError("功法不能重复装配同一内容")
         current = slots[slot - 1]
         original = current
         if isinstance(current, Mapping):
@@ -1432,9 +1440,9 @@ class CharacterService:
         )
 
     async def plan_restore_borrowed(
-        self, game_user_id: str, keep_sect_id: str
+        self, game_user_id: str
     ) -> "CharacterSlotPlan":
-        """离开宗门：把借自其他宗门的槽还原成原本的功法；没有可清的就返回空计划。"""
+        """离开宗门时还原借阅；无借阅时也守卫构筑，拒绝并发借入。"""
 
         snapshot = await self._database.get(
             StateAddress(game_user_id, "cultivation", "main")
@@ -1450,13 +1458,13 @@ class CharacterService:
             borrowed = raw.get("藏经阁借阅")
             if not isinstance(borrowed, Mapping):
                 continue
-            sect_id = str(borrowed.get("宗门编号") or "")
-            if keep_sect_id and sect_id == keep_sect_id:
-                continue
             slots[index] = borrowed.get("原功法")
             cleared += 1
         if not cleared:
-            return CharacterSlotPlan(0, ())
+            return CharacterSlotPlan(snapshot.version, (
+                StateMutation(game_user_id, "cultivation", "main", snapshot.value,
+                              snapshot.version, check_only=True),
+            ))
         cultivation["功法"] = slots
         return CharacterSlotPlan(
             snapshot.version,

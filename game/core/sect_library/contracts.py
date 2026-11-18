@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from game.core.database import DatabaseMutation
+from game.core.sect import SectMember
+
 
 class SectLibraryError(RuntimeError):
     """藏经阁无法完成当前查询或借阅。"""
@@ -27,6 +30,13 @@ class SectTechnique:
 
 
 @dataclass(frozen=True)
+class SectBorrowPlan:
+    member: SectMember
+    technique: SectTechnique
+    guards: tuple[DatabaseMutation, ...]
+
+
+@dataclass(frozen=True)
 class SectLibraryView:
     sect_id: str
     techniques: tuple[SectTechnique, ...]
@@ -40,6 +50,7 @@ class SectBorrowResult:
 
 
 __all__ = [
+    "SectBorrowPlan",
     "SectBorrowResult",
     "SectLibraryConflictError",
     "SectLibraryError",

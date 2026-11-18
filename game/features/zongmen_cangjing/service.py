@@ -19,7 +19,8 @@ from game.core.data import (
     positive_int,
 )
 from game.core.location import LocationService
-from game.core.player_state import PlayerStateService
+from game.core.player_state import PlayerStateService, PlayerStateError
+from game.core.database import LocationMutation
 from game.core.sect import SectService
 from game.features.presentation import (
     project_dungeon_buttons,
@@ -144,7 +145,7 @@ class CangjingFeature:
 
     def _positive(self, value: str, label: str) -> int:
         if not value.isdecimal() or int(value) < 1:
-            raise CangjingFeatureError(f"{label }必须是正整数")
+            raise CangjingFeatureError(f"{label}必须是正整数")
         return int(value)
 
     async def borrow_slots(self, game_user_id: str) -> int:
@@ -178,32 +179,56 @@ class CangjingFeature:
     async def borrow(
         self, game_user_id: str, request_id: str, identifier: str, slot: int
     ) -> SectBorrowResult:
-        await self._require_cave(game_user_id)
-        result = await self._player_state.authorize(game_user_id, self._guard_rule)
-        if not result.allowed:
-            raise CangjingFeatureError(result.reason)
         try:
-            member, technique = await self._library.borrow_target(
-                game_user_id, identifier, slot
+            replay = await self._library.replay_borrow(
+                game_user_id, request_id, identifier, slot
             )
+            if replay is not None:
+                return replay
+            guards = await self._player_state.plan_guard(game_user_id, self._guard_rule)
+            location = await self._location.current(game_user_id)
+            target = await self._library.borrow_target(game_user_id, identifier, slot)
+            sect = await self._sect.sect(target.member.sect_id)
+            if (
+                sect is None
+                or location.space_type != "芥子空间"
+                or location.space_id != sect.space_id
+            ):
+                raise CangjingFeatureError("只有在本宗芥子空间才能使用藏经阁")
             plan = await self._character.plan_borrow_slot(
                 game_user_id,
                 slot,
-                technique.content_id,
-                technique.grade_id,
-                member.sect_id,
+                target.technique.content_id,
+                target.technique.grade_id,
+                target.member.sect_id,
             )
+            operations = self._player_state.merge_guard(guards, plan.operations)
             return await self._library.commit_borrow(
                 game_user_id,
                 request_id,
-                member,
-                technique,
+                identifier,
+                target,
                 slot,
-                plan.operations,
+                (
+                    *operations,
+                    LocationMutation(
+                        game_user_id,
+                        location.xy,
+                        location.version,
+                        location.space_type,
+                        location.space_id,
+                    ),
+                ),
             )
-        except CharacterStateError as exc:
-            raise CangjingFeatureError(str(exc)) from exc
-        except SectLibraryError as exc:
+        except (CharacterStateError, SectLibraryError, PlayerStateError) as exc:
+            try:
+                replay = await self._library.replay_borrow(
+                    game_user_id, request_id, identifier, slot
+                )
+            except SectLibraryError as replay_error:
+                raise CangjingFeatureError(str(replay_error)) from replay_error
+            if replay is not None:
+                return replay
             raise CangjingFeatureError(str(exc)) from exc
 
     async def _require_cave(self, game_user_id: str) -> None:

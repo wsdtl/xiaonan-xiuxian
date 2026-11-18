@@ -25,7 +25,7 @@ from game.core.location import LocationService
 from game.core.player_state import PlayerStateService
 from game.core.sect import SectConflictError, SectService
 from game.core.sect_progress import SectProgressService
-from game.core.sect_library import SectLibraryError, SectLibraryService
+from game.core.database import StateMutation
 from game.core.world import WorldService
 
 from .presentation import actions, load_presentation
@@ -41,7 +41,6 @@ class SectFeature:
         world: WorldService,
         player_state: PlayerStateService,
         progress: SectProgressService | None = None,
-        library: SectLibraryService | None = None,
     ) -> None:
         self._data = data
         self._sect = sect
@@ -50,7 +49,6 @@ class SectFeature:
         self._world = world
         self._player_state = player_state
         self._progress = progress
-        self._library = library
         self._copy: SectCopy | None = None
         self._buttons = ()
 
@@ -210,10 +208,10 @@ class SectFeature:
 
     async def leave(self, game_user_id: str, request_id: str) -> SectOperationResult:
         try:
-            await self._sect.leave(game_user_id, request_id)
+            operations = await self._plan_clear_borrowed(game_user_id)
+            await self._sect.leave(game_user_id, request_id, operations=operations)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        await self._clear_borrowed(game_user_id, request_id)
         return SectOperationResult("退出", "", await self.page(game_user_id))
 
     async def kick(
@@ -221,10 +219,10 @@ class SectFeature:
     ) -> SectOperationResult:
         member = await self._resolve_member(game_user_id, target)
         try:
-            await self._sect.kick(game_user_id, member.game_user_id, request_id)
+            operations = await self._plan_clear_borrowed(member.game_user_id)
+            await self._sect.kick(game_user_id, member.game_user_id, request_id, operations=operations)
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        await self._clear_borrowed(member.game_user_id, request_id)
         return SectOperationResult("逐出", member.name, await self.page(game_user_id))
 
     async def transfer(
@@ -267,38 +265,28 @@ class SectFeature:
         member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectFeatureError("not_member")
+        sect = await self._sect.sect(member.sect_id)
+        if sect is None:
+            raise SectFeatureError("sect_changed")
         members = await self._sect.members(member.sect_id)
         try:
-            await self._sect.disband(game_user_id, request_id)
+            operations = []
+            for value in members:
+                operations.extend(await self._plan_clear_borrowed(value.game_user_id))
+            await self._sect.disband(
+                game_user_id, request_id, operations=operations, expected_version=sect.version
+            )
         except SectConflictError as exc:
             raise SectFeatureError(exc.code) from exc
-        for value in members:
-            await self._clear_borrowed(value.game_user_id, request_id)
         return SectOperationResult("解散", "", await self.page(game_user_id))
 
-    async def _clear_borrowed(self, game_user_id: str, request_id: str) -> None:
-        """成员关系终止后清掉藏经阁借阅并还原原功法（规则的三条失效条件）。
-
-        三条失效条件都走成员删除：退出与逐出删一个人的成员记录，解散清空全部成员记录。
-        清理仅在成员关系变更成功后执行，清完借阅记录就不在了，重复调用
-        自然变成空操作；读取构筑那一侧的还原仍留着兜底，所以中途出错也不会让借阅复活。
-        """
-
-        if self._library is None:
-            return
+    async def _plan_clear_borrowed(self, game_user_id: str) -> tuple[StateMutation, ...]:
+        """人物核心规划还原，由宗门关系变更的同一事务提交。"""
         try:
-            keep = await self._library.clear_target(game_user_id)
-            plan = await self._character.plan_restore_borrowed(game_user_id, keep)
-            await self._library.commit_clear(
-                game_user_id,
-                f"{request_id }:清除借阅",
-                plan.operations,
-                plan.cleared,
-            )
+            plan = await self._character.plan_restore_borrowed(game_user_id)
         except CharacterStateError as exc:
-            raise SectFeatureError("借阅功法清理失败") from exc
-        except SectLibraryError as exc:
-            raise SectFeatureError("借阅功法清理失败") from exc
+            raise SectFeatureError("借阅功法还原失败") from exc
+        return plan.operations
 
     async def _resolve_nearby(
         self, game_user_id: str, query: str

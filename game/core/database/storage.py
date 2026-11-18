@@ -1004,6 +1004,12 @@ def _apply_mutation(
             f"状态版本冲突：{mutation .state_type }/{mutation .state_key } "
             f"期望 {mutation .expected_version }，实际 {current_version }"
         )
+    if mutation.check_only:
+        current_value = entry[_ENTRY_VALUE] if entry is not None else None
+        if _encode(current_value) != _encode(mutation.value):
+            raise StateConflictError("状态事实冲突")
+        return MutationChange("player_state", mutation.game_user_id, mutation.state_type,
+                              mutation.state_key, "check", current_version or None, current_version or None)
     if mutation.value is None:
         if entry is None:
             raise StateConflictError("不能删除不存在的状态")
@@ -1126,7 +1132,7 @@ def _apply_shared_entity_mutation(
     _validate_text(mutation.entity_id, "entity_id")
     row = connection.execute(
         """
-        SELECT version
+        SELECT version, value_json
         FROM shared_entity
         WHERE entity_type = ? AND entity_id = ?
         """,
@@ -1135,6 +1141,16 @@ def _apply_shared_entity_mutation(
     current_version = int(row[0]) if row is not None else 0
     if current_version != mutation.expected_version:
         raise StateConflictError("共享实体版本冲突")
+    if mutation.check_only:
+        expected_value = storage if storage is not None else (
+            _shared_entity_storage(mutation.entity_type, mutation.entity_id, mutation.value)
+            if mutation.value is not None else None
+        )
+        actual_value = json.loads(str(row[1])) if row is not None else None
+        if _encode(actual_value) != _encode(expected_value):
+            raise StateConflictError("共享实体事实冲突")
+        return MutationChange("shared_entity", mutation.entity_id, mutation.entity_type,
+                              "main", "check", current_version or None, current_version or None)
     if mutation.value is None:
         if row is None:
             raise StateConflictError("不能删除不存在的共享实体")
@@ -1364,6 +1380,8 @@ def _validate_command(command: TransactionCommand) -> None:
             _validate_text(operation.game_user_id, "operation.game_user_id")
             _validate_text(operation.state_type, "state_type")
             _validate_text(operation.state_key, "state_key")
+            if not isinstance(operation.check_only, bool):
+                raise ValueError("状态只读守卫必须是布尔值")
             address = (
                 operation.game_user_id,
                 operation.state_type,
@@ -1376,6 +1394,8 @@ def _validate_command(command: TransactionCommand) -> None:
         elif isinstance(operation, SharedEntityMutation):
             _validate_text(operation.entity_type, "entity_type")
             _validate_text(operation.entity_id, "entity_id")
+            if not isinstance(operation.check_only, bool):
+                raise ValueError("共享实体只读守卫必须是布尔值")
             address = ("shared_entity", operation.entity_type, operation.entity_id)
         elif isinstance(operation, SharedMemberMutation):
             _validate_text(operation.entity_type, "entity_type")
@@ -1472,6 +1492,7 @@ def _operation_json(
             "state_key": operation.state_key,
             "value": _json_value(operation.value),
             "expected_version": operation.expected_version,
+            "check_only": operation.check_only,
         }
     if isinstance(operation, LocationMutation):
         return {
@@ -1504,6 +1525,7 @@ def _operation_json(
             ),
             "value": storage,
             "expected_version": operation.expected_version,
+            "check_only": operation.check_only,
         }
     if isinstance(operation, SharedMemberMutation):
         return {

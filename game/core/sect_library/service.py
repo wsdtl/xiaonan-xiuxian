@@ -11,12 +11,16 @@ from game.core.data import (
     JsonDataError,
     JsonDataService,
     require_mapping,
-    require_mapping,
+    positive_int,
+    strict_text,
     nonempty_text,
     sequence,
 )
 from game.core.database import (
     DatabaseService,
+    DatabaseMutation,
+    SharedEntityMutation,
+    SharedMemberMutation,
     IdempotencyConflictError,
     StateAddress,
     StateConflictError,
@@ -26,6 +30,7 @@ from game.core.database import (
 from game.core.growth import GrowthService
 
 from .contracts import (
+    SectBorrowPlan,
     SectBorrowResult,
     SectLibraryConflictError,
     SectLibraryError,
@@ -68,6 +73,11 @@ class SectLibraryService:
             raise JsonDataError("藏经阁必须按功法编号聚合本宗最高品级")
         if borrow.get("所有权") != "不转移":
             raise JsonDataError("藏经阁借阅的所有权必须不转移")
+        if (
+            borrow.get("品级") != "借入时固定，来源变化不追溯"
+            or borrow.get("提交校验") != "当前本宗最高品级"
+        ):
+            raise JsonDataError("藏经阁须在提交时核验本宗最高品级，成功后固定借入品级")
         if _invalidation_conditions(borrow.get("失效条件")) != INVALIDATION_CONDITIONS:
             raise JsonDataError(
                 "藏经阁借阅的失效条件必须是退出宗门、被逐出宗门与宗门解散"
@@ -82,82 +92,155 @@ class SectLibraryService:
         member = await self._member(game_user_id)
         return SectLibraryView(member.sect_id, await self._techniques(member.sect_id))
 
+    async def replay_borrow(
+        self, game_user_id: str, request_id: str, identifier: str, slot: int
+    ) -> SectBorrowResult | None:
+        """回放当前完整回执；原始查询与槽位必须一致，不重查当前宗门或品级。"""
+        positive_int(slot, "功法槽位", error=SectLibraryError)
+        query = strict_text(identifier, "功法编号或名称", error=SectLibraryError)
+        committed = await self._database.committed_transaction(game_user_id, request_id)
+        if committed is None:
+            return None
+        if committed.receipt.business_type != "藏经阁借阅":
+            raise SectLibraryConflictError("请求编号已经用于其他操作")
+        payload = committed.payload
+        required = {
+            "请求功法",
+            "宗门编号",
+            "功法编号",
+            "功法名称",
+            "品级",
+            "品级名称",
+            "槽位",
+        }
+        if set(payload) != required:
+            raise SectLibraryError("藏经阁借阅回执字段不完整")
+        if payload["请求功法"] != query or payload["槽位"] != slot:
+            raise SectLibraryConflictError("请求编号已经用于不同的借阅参数")
+        positive_int(payload["槽位"], "借阅回执.槽位", error=SectLibraryError)
+        for key in required - {"槽位"}:
+            strict_text(payload[key], f"借阅回执.{key}", error=SectLibraryError)
+        return SectBorrowResult(
+            slot,
+            SectTechnique(
+                payload["功法编号"],
+                payload["功法名称"],
+                payload["品级"],
+                payload["品级名称"],
+            ),
+            True,
+        )
+
     async def borrow_target(
         self, game_user_id: str, identifier: str, slot: int
-    ) -> tuple[SectMember, SectTechnique]:
-        """校验会员、槽位与功法，返回目标；人物槽位计划由角色/玩法层完成。"""
-
+    ) -> SectBorrowPlan:
+        """固定本宗成员与所选功法所有权；提交时拒绝来源变化。"""
+        positive_int(slot, "功法槽位", error=SectLibraryError)
+        query = strict_text(identifier, "功法编号或名称", error=SectLibraryError)
         member = await self._member(game_user_id)
-        if isinstance(slot, bool) or not isinstance(slot, int) or slot < 1:
-            raise SectLibraryError("功法槽位必须是正整数")
-        technique = self._resolve(await self._techniques(member.sect_id), identifier)
-        return member, technique
+        sect = await self._database.get_shared_entity("宗门", member.sect_id)
+        if sect is None:
+            raise SectLibraryConflictError("宗门已经变化，请重试")
+        members = await self._sect.members(member.sect_id)
+        if member not in members:
+            raise SectLibraryConflictError("宗门成员已经变化，请重试")
+        technique = self._resolve(await self._techniques(member.sect_id), query)
+        addresses = tuple(
+            StateAddress(row.game_user_id, "cultivation_library", technique.content_id)
+            for row in members
+        )
+        snapshots = {
+            row.address.game_user_id: row
+            for row in await self._database.get_many(addresses)
+        }
+        grades = []
+        guards = [
+            SharedEntityMutation(
+                "宗门", member.sect_id, sect.value, sect.version, check_only=True
+            )
+        ]
+        for row in members:
+            guards.append(
+                SharedMemberMutation(
+                    "宗门",
+                    row.game_user_id,
+                    row.sect_id,
+                    row.role,
+                    row.join_order,
+                    row.version,
+                    check_only=True,
+                )
+            )
+            source = snapshots.get(row.game_user_id)
+            guards.append(
+                StateMutation(
+                    row.game_user_id,
+                    "cultivation_library",
+                    technique.content_id,
+                    source.value if source else None,
+                    source.version if source else 0,
+                    check_only=True,
+                )
+            )
+            if source is not None:
+                value = _require_mapping(source.value, "个人道藏")
+                if (
+                    set(value) != {"编号", "品级"}
+                    or value["编号"] != technique.content_id
+                ):
+                    raise SectLibraryError("功法所有权事实无效")
+                grades.append(
+                    self._asset.grade(
+                        strict_text(value["品级"], "功法品级", error=SectLibraryError)
+                    )
+                )
+        if (
+            not grades
+            or max(grades, key=lambda row: row.order).grade_id != technique.grade_id
+        ):
+            raise SectLibraryConflictError("来源功法品级已经变化，请重试")
+        return SectBorrowPlan(member, technique, tuple(guards))
 
     async def commit_borrow(
         self,
         game_user_id: str,
         request_id: str,
-        member: SectMember,
-        technique: SectTechnique,
+        identifier: str,
+        plan: SectBorrowPlan,
         slot: int,
-        operations: Sequence[StateMutation],
+        operations: Sequence[DatabaseMutation],
     ) -> SectBorrowResult:
-        """提交已经由角色核心规划好的借阅槽位写入。"""
-
+        """一次提交借阅槽位、来源和准入守卫，回执保留当时品级。"""
         self._require_initialized()
+        technique = plan.technique
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
                     game_user_id,
                     request_id,
                     "藏经阁借阅",
-                    tuple(operations),
+                    (*operations, *plan.guards),
                     {
-                        "宗门编号": member.sect_id,
+                        "请求功法": identifier.strip(),
+                        "宗门编号": plan.member.sect_id,
                         "功法编号": technique.content_id,
+                        "功法名称": technique.name,
                         "品级": technique.grade_id,
+                        "品级名称": technique.grade_name,
                         "槽位": slot,
                     },
                 )
             )
         except (StateConflictError, IdempotencyConflictError) as exc:
-            raise SectLibraryConflictError("人物构筑刚刚发生变化，请重试") from exc
-        return SectBorrowResult(slot, technique, receipt.replayed)
-
-    async def clear_target(self, game_user_id: str) -> str:
-        """离开宗门时，返回仍然保留借阅的有效宗门编号（空串表示全清）。"""
-
-        self._require_initialized()
-        user = nonempty_text(game_user_id, "game_user_id")
-        member = await self._sect.membership(user)
-        return member.sect_id if member is not None else ""
-
-    async def commit_clear(
-        self,
-        game_user_id: str,
-        request_id: str,
-        operations: Sequence[StateMutation],
-        cleared: int,
-    ) -> int:
-        """提交角色核心规划好的还原操作；没有操作就不写事务。"""
-
-        self._require_initialized()
-        user = nonempty_text(game_user_id, "game_user_id")
-        if not operations:
-            return 0
-        try:
-            await self._database.commit(
-                TransactionCommand(
-                    user,
-                    nonempty_text(request_id, "request_id"),
-                    "清除宗门借阅",
-                    tuple(operations),
-                    {"宗门编号": "", "清除槽位数": cleared},
-                )
+            replay = await self.replay_borrow(
+                game_user_id, request_id, identifier, slot
             )
-        except (StateConflictError, IdempotencyConflictError) as exc:
-            raise SectLibraryConflictError("人物构筑刚刚发生变化，请重试") from exc
-        return cleared
+            if replay is not None:
+                return replay
+            raise SectLibraryConflictError(
+                "人物、位置或宗门来源已经变化，请重试"
+            ) from exc
+        return SectBorrowResult(slot, technique, receipt.replayed)
 
     async def effective_cultivation(
         self, game_user_id: str, cultivation: Mapping[str, object]

@@ -1,6 +1,7 @@
 """宗门藏经阁核心微服务。"""
 
 from .contracts import (
+    SectBorrowPlan,
     SectBorrowResult,
     SectLibraryConflictError,
     SectLibraryError,
@@ -11,6 +12,7 @@ from .contracts import (
 from .service import SectLibraryService
 
 __all__ = [
+    "SectBorrowPlan",
     "SectBorrowResult",
     "SectLibraryConflictError",
     "SectLibraryError",

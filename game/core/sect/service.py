@@ -746,13 +746,17 @@ class SectService:
         except (StateConflictError, IdempotencyConflictError) as exc:
             raise SectConflictError("sect_changed") from exc
 
-    async def leave(self, game_user_id: str, request_id: str) -> None:
+    async def leave(
+        self, game_user_id: str, request_id: str, *, operations: Sequence[StateMutation] = ()
+    ) -> None:
         member = await self._require_member(game_user_id)
         if member.role == self._leader_role:
             raise SectConflictError("leader_cannot_leave")
-        await self._commit_member_delete(member, request_id, "退出宗门")
+        await self._commit_member_delete(member, request_id, "退出宗门", operations)
 
-    async def kick(self, game_user_id: str, target: str, request_id: str) -> None:
+    async def kick(
+        self, game_user_id: str, target: str, request_id: str, *, operations: Sequence[StateMutation] = ()
+    ) -> None:
         actor = await self._require_member(game_user_id)
         if actor.role not in self._officer_roles:
             raise SectConflictError("not_officer")
@@ -763,7 +767,7 @@ class SectService:
             raise SectConflictError("cannot_remove_leader")
         if member.role == self._elder_role:
             raise SectConflictError("elder_must_be_removed_first")
-        await self._commit_member_delete(member, request_id, "逐出宗门")
+        await self._commit_member_delete(member, request_id, "逐出宗门", operations)
 
     async def appoint_elder(
         self, game_user_id: str, target: str, request_id: str
@@ -907,7 +911,10 @@ class SectService:
             member.version + (0 if receipt.replayed else 1),
         )
 
-    async def disband(self, game_user_id: str, request_id: str) -> None:
+    async def disband(
+        self, game_user_id: str, request_id: str, *, operations: Sequence[StateMutation] = (),
+        expected_version: int | None = None,
+    ) -> None:
         member = await self._require_member(game_user_id)
         if member.role != self._leader_role:
             raise SectConflictError("not_leader")
@@ -925,8 +932,10 @@ class SectService:
         )
         if sect_record is None:
             raise SectConflictError("sect_changed")
+        if expected_version is not None and sect_record.version != expected_version:
+            raise SectConflictError("sect_changed")
         members = await self.members(member.sect_id)
-        operations = [
+        operations = list(operations) + [
             SharedEntityMutation(
                 ENTITY_TYPE, member.sect_id, None, sect_record.version
             ),
@@ -965,14 +974,15 @@ class SectService:
             raise SectConflictError("sect_changed") from exc
 
     async def _commit_member_delete(
-        self, member: SectMember, request_id: str, business_type: str
+        self, member: SectMember, request_id: str, business_type: str,
+        extra_operations: Sequence[StateMutation] = (),
     ) -> None:
         sect = await self.sect(member.sect_id)
         if sect is None:
             raise SectConflictError("sect_changed")
         members = await self.members(member.sect_id)
         value = _sect_value(sect, member_count=len(members) - 1)
-        operations = [
+        operations = list(extra_operations) + [
             SharedEntityMutation(ENTITY_TYPE, member.sect_id, value, sect.version),
             SharedMemberMutation(
                 ENTITY_TYPE,

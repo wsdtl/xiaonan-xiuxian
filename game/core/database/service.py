@@ -47,6 +47,7 @@ def _stamp_training_day(command: TransactionCommand) -> TransactionCommand:
     for operation in command.operations:
         if (
             isinstance(operation, StateMutation)
+            and not operation.check_only
             and (operation.state_type, operation.state_key) == TRAINING_TARGET
             and isinstance(operation.value, Mapping)
         ):

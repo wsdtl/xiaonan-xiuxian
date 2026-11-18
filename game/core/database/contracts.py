@@ -60,6 +60,7 @@ class StateMutation:
     state_key: str
     value: JsonObject | None
     expected_version: int
+    check_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,7 @@ class SharedEntityMutation:
     entity_id: str
     value: JsonObject | None
     expected_version: int
+    check_only: bool = False
 
 
 @dataclass(frozen=True)

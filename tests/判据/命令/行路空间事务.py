@@ -219,12 +219,15 @@ def test_sect_membership_removal_and_space_eviction_are_atomic(services,monkeypa
  asyncio.run(run())
 
 
-def test_denied_kick_does_not_evict_target_or_clear_borrowing(services,monkeypatch):
+def test_denied_kick_does_not_evict_target_or_clear_borrowing(services):
  async def run():
     core=services.core;users=await _people(core,3);a,b,c=users;sect=await _sect(core,a,(b,c))
     await core.location.change_space(SpaceChangeCommand(c,'space',(c,),'芥子空间',sect.space_id))
-    async def forbidden(*args,**kwargs):raise AssertionError('拒绝操作不能清借阅')
-    monkeypatch.setattr(services.features.zongmen,'_clear_borrowed',forbidden)
+    from game.core.asset import CultivationAcquisition
+    from game.core.database import TransactionCommand
+    plan=await core.asset.plan_cultivation_acquisitions(a,(CultivationAcquisition('功法','400101','03'),))
+    await core.database.commit(TransactionCommand(a,'grant','判据准备',plan.operations,{}))
+    await services.features.zongmen_cangjing.borrow(c,'borrow','400101',1)
     before=await _facts(core,users)
     with pytest.raises(SectFeatureError):await services.features.zongmen.kick(b,c,'denied')
     assert await _facts(core,users)==before
