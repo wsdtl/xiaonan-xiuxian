@@ -197,8 +197,13 @@ class JiezhiFeature:
                 result = SpaceEntryResult("离开", sect.name, sect.space_name, self._place_name(current), (), participants)
             operations = list(members) + list(changes) + list(access)
             for check in checks:
-                matched = next((v for v in operations if isinstance(v, StateMutation)
-                                and (v.game_user_id, v.state_type, v.state_key) == (check.game_user_id, check.state_type, check.state_key)), None)
+                if isinstance(check, StateMutation):
+                    matched = next((v for v in operations if isinstance(v, StateMutation)
+                        and (v.game_user_id, v.state_type, v.state_key)
+                        == (check.game_user_id, check.state_type, check.state_key)), None)
+                else:
+                    matched = next((v for v in operations if type(v) is type(check)
+                        and (v.entity_type, v.entity_id) == (check.entity_type, check.entity_id)), None)
                 if matched is None:
                     operations.append(check)
                 elif matched.expected_version != check.expected_version:

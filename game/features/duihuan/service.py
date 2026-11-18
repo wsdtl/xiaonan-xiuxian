@@ -113,12 +113,15 @@ class DuihuanFeature:
     async def redeem(
         self, game_user_id: str, request_id: str, raw: str
     ) -> DuihuanResult:
+        code = " ".join(str(raw or "").split()).upper()
+        def replay(committed):
+            if (committed.receipt.business_type != BUSINESS
+                    or committed.payload.get("码") != code):
+                raise DuihuanConflictError("请求编号已经用于不同操作")
+            return _result(committed.payload, True)
         committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
-            if committed.receipt.business_type != BUSINESS:
-                raise DuihuanConflictError("请求编号已经用于其他操作")
-            return _result(committed.payload, True)
-        code = " ".join(str(raw or "").split()).upper()
+            return replay(committed)
         if not CODE_PATTERN.fullmatch(code):
             raise DuihuanError(self.copy("错误", "格式"))
         row = self._find(code)
@@ -158,14 +161,16 @@ class DuihuanFeature:
                     game_user_id, request_id, BUSINESS, operations, payload
                 )
             )
-        except (
-            InventoryChangeError,
-            CharacterCultivationError,
-            StateConflictError,
-        ) as exc:
+        except (StateConflictError, IdempotencyConflictError) as exc:
+            committed = await self._database.committed_transaction(game_user_id, request_id)
+            if committed is not None:
+                return replay(committed)
+            raise DuihuanConflictError(self.copy("错误", "交割", {"原因": str(exc)})) from exc
+        except (InventoryChangeError, CharacterCultivationError) as exc:
+            committed = await self._database.committed_transaction(game_user_id, request_id)
+            if committed is not None:
+                return replay(committed)
             raise DuihuanError(self.copy("错误", "交割", {"原因": str(exc)})) from exc
-        except IdempotencyConflictError as exc:
-            raise DuihuanConflictError("请求编号已经用于其他操作") from exc
         return _result(payload, receipt.replayed)
 
     def _index_codes(self) -> None:
@@ -281,7 +286,7 @@ class DuihuanFeature:
             members = self._full_category_members(full_pool)
             if not members:
                 raise JsonDataError(f"兑换码全类别没有候选：{full_pool }")
-            return tuple(random.Random(seed).choices(members, k=count))
+            return tuple(random.Random(seed).sample(members, k=count))
         pools = self._pool_names(item)
         return tuple(
             str(value) for value in self._pool.draw_pools(pools, count=count, seed=seed)

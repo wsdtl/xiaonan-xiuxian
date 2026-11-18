@@ -13,6 +13,7 @@ from game.core.data import (
 )
 from game.core.database import (
     DatabaseService,
+    DatabaseMutation,
     LocationMutation,
     StateConflictError,
     IdempotencyConflictError,
@@ -363,7 +364,7 @@ class LocationService:
         )
 
     async def move_many(
-        self, command: GroupLocationMoveCommand, *, guard_operations: tuple[StateMutation, ...]
+        self, command: GroupLocationMoveCommand, *, guard_operations: tuple[DatabaseMutation, ...]
     ) -> GroupLocationMoveResult:
         """校验所有同行者仍在起点，并在一次事务中移动全部位置。"""
 

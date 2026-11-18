@@ -160,27 +160,34 @@ def open_request_connections() -> Callable[[], None]:
 
 
 _RECEIPT_LIMIT_PER_USER = 100
-"""每个玩家保留的幂等回执条数上限。回执只需覆盖"重放一次"的窗口，不需要长期历史。"""
-
+"""每个玩家保留最近100条请求事实，与资产在同一事务提交。"""
 
 _PACK_PREFIX = "gz:"
-_RECEIPT_LIMIT_PER_USER = 100
 
 
-_RECEIPT_TTL_SECONDS = 7 * 24 * 3600
+def _read_request_on(connection, game_user_id: str, request_id: str):
+    return connection.execute(
+        "SELECT transaction_id, business_type, changes_json, committed_at "
+        "FROM committed_requests WHERE game_user_id = ? AND request_id = ?",
+        (game_user_id, request_id),
+    ).fetchone()
 
 
-# 事务流水由 game/core/transaction_log 管理表结构、SQL 原语与保留策略。
-# 存储事务通过以下绑定访问流水服务。
-_log_db_path = transaction_log.log_db_path
-_log_connection = transaction_log.log_connection
-_read_log_receipt = transaction_log.read_receipt
-_read_log_receipt_on = transaction_log.read_receipt_on
-_write_log_receipt = transaction_log.write_receipt
-_write_log_receipt_on = transaction_log.write_receipt_on
-_count_log_receipts = transaction_log.count_receipts
-_prune_log_receipts = transaction_log.prune_receipts
-_RECEIPT_TTL_SECONDS = transaction_log.RECEIPT_TTL_SECONDS
+def _write_request_on(connection, transaction_id, command, changes_json, committed_at):
+    connection.execute(
+        "INSERT INTO committed_requests "
+        "(transaction_id, game_user_id, request_id, business_type, changes_json, committed_at) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (transaction_id, command.game_user_id, command.request_id,
+         command.business_type, changes_json, committed_at),
+    )
+    # 仅访问当前玩家的索引区间，不在提交路径枚举其他玩家。
+    connection.execute(
+        "DELETE FROM committed_requests WHERE game_user_id = ? AND rowid IN "
+        "(SELECT rowid FROM committed_requests WHERE game_user_id = ? "
+        "ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
+        (command.game_user_id, command.game_user_id, _RECEIPT_LIMIT_PER_USER),
+    )
 
 
 def _pack_json(text: str) -> str:
@@ -316,6 +323,17 @@ class SQLiteStateStore:
             );
                 CREATE INDEX IF NOT EXISTS ix_player_location_xy
                 ON player_location(x, y, game_user_id);
+                CREATE TABLE IF NOT EXISTS committed_requests (
+                    transaction_id TEXT NOT NULL UNIQUE,
+                    game_user_id TEXT NOT NULL,
+                    request_id TEXT NOT NULL,
+                    business_type TEXT NOT NULL,
+                    changes_json TEXT NOT NULL,
+                    committed_at TEXT NOT NULL,
+                    UNIQUE (game_user_id, request_id)
+                );
+                CREATE INDEX IF NOT EXISTS ix_committed_requests_user
+                ON committed_requests(game_user_id);
                 CREATE TABLE IF NOT EXISTS shared_entity (
                     entity_type TEXT NOT NULL,
                     entity_id TEXT NOT NULL,
@@ -352,10 +370,6 @@ class SQLiteStateStore:
             _sync_columns(connection, "player_state", _PLAYER_STATE_COLUMNS)
         self._initialized = True
 
-    def prune_receipts(self, keep_per_user: int = _RECEIPT_LIMIT_PER_USER) -> int:
-        self._require_initialized()
-        return _prune_log_receipts(self._receipt_scope(), keep_per_user)
-
     def _receipt_scope(self) -> str:
         """回执作用域：按存档库路径隔离。"""
         try:
@@ -375,7 +389,7 @@ class SQLiteStateStore:
             location_count = int(
                 connection.execute("SELECT COUNT(*) FROM player_location").fetchone()[0]
             )
-            transaction_count = _count_log_receipts(self._receipt_scope())
+            transaction_count = int(connection.execute("SELECT COUNT(*) FROM committed_requests").fetchone()[0])
             shared_entity_count = int(
                 connection.execute("SELECT COUNT(*) FROM shared_entity").fetchone()[0]
             )
@@ -830,14 +844,24 @@ class SQLiteStateStore:
             for row in rows
         )
 
+    def committed_payloads(self, game_user_id: str) -> tuple[Mapping[str, object], ...]:
+        """当前玩家有效请求的结果载荷，供保留引用核对。"""
+        self._require_initialized()
+        with self._connect(reusable=True) as connection:
+            rows = connection.execute(
+                "SELECT changes_json FROM committed_requests WHERE game_user_id = ?",
+                (game_user_id,),
+            ).fetchall()
+        return tuple(freeze_json(json.loads(_unpack_json(row[0]))["payload"]) for row in rows)
+
     def committed_transaction(
         self, game_user_id: str, request_id: str
     ) -> CommittedTransaction | None:
-        """只读取得一次已经提交的幂等事务（回执住在日志库）。"""
+        """只读取得与资产同时提交的请求事实。"""
 
         self._require_initialized()
-        with self._write_lock:
-            row = _read_log_receipt(self._receipt_scope(), game_user_id, request_id)
+        with self._connect(reusable=True) as connection:
+            row = _read_request_on(connection, game_user_id, request_id)
         if row is None:
             return None
         stored = json.loads(_unpack_json(row[2]))
@@ -859,22 +883,13 @@ class SQLiteStateStore:
         committed_at = _now()
         with self._write_lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            log_connection = _log_connection()
-            log_connection.execute("BEGIN IMMEDIATE")
             try:
-                existing = _read_log_receipt_on(
-                    log_connection,
-                    self._receipt_scope(),
-                    command.game_user_id,
-                    command.request_id,
-                )
+                existing = _read_request_on(connection, command.game_user_id, command.request_id)
                 if existing is not None:
                     stored = json.loads(_unpack_json(existing[2]))
                     if stored.get("command") != fingerprint:
                         raise IdempotencyConflictError("request_id 已提交过不同事务")
                     connection.execute("COMMIT")
-                    log_connection.rollback()
-                    log_connection.close()
                     return _receipt_from_row(command, existing, replayed=True)
 
                 changes: list[MutationChange] = []
@@ -916,25 +931,21 @@ class SQLiteStateStore:
                 # 这三部分都已经过 `_json_value`（`_command_json` / `_shared_entity_storage`
                 # 内含），`changes` 全是标量，所以直接编码；再走一趟规范化只是把同一棵
                 # 58 万字符的树又爬一遍。
+                packed = _pack_json(_encode_ready(changes_json))
+                _write_request_on(connection, transaction_id, command, packed, committed_at)
                 connection.execute("COMMIT")
             except Exception:
                 connection.execute("ROLLBACK")
-                log_connection.rollback()
-                log_connection.close()
                 raise
-            _write_log_receipt_on(
-                log_connection,
-                self._receipt_scope(),
-                transaction_id,
-                command.game_user_id,
-                command.request_id,
-                command.business_type,
-                _pack_json(_encode_ready(changes_json)),
-                committed_at,
+        # 展示流水不参与资产的成功判定。失败不能把已提交请求伪装成未成功。
+        try:
+            transaction_log.write_record(
+                self._receipt_scope(), transaction_id, command.game_user_id,
+                command.request_id, command.business_type, packed, committed_at,
             )
-            log_connection.commit()
-            log_connection.close()
-            _prune_log_receipts(self._receipt_scope(), _RECEIPT_LIMIT_PER_USER)
+        except Exception:
+            from launch.log import logger
+            logger.exception("事务已提交，展示流水写入失败：{}", transaction_id)
         return TransactionReceipt(
             transaction_id=transaction_id,
             game_user_id=command.game_user_id,

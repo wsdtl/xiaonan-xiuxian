@@ -26,7 +26,7 @@ import pytest
 from game.core.character.contracts import CharacterCreateCommand
 
 
-from game.core.database import StateConflictError, StateMutation, TransactionCommand
+from game.core.database import StateAddress, StateConflictError, StateMutation, TransactionCommand
 
 
 from game.core.exploration import ExplorationStartCommand, ExplorationConflictError
@@ -38,7 +38,7 @@ from game.core.medicine import PreparedBattleMedicine
 import game.core.sect_war.service as war_module
 
 
-COVERS = ('game/core/exploration/', 'game/core/sect_war/', 'game/core/asset/', 'game/core/database/')
+COVERS = ('game/core/exploration/', 'game/core/sect_war/', 'game/core/asset/', 'game/core/database/', 'game/core/duel/', 'game/core/action_group/')
 
 
 ALWAYS = False
@@ -154,4 +154,43 @@ def test_sect_war_transaction_rolls_back_and_retries_once(services, monkeypatch,
             for uid in users:
                 assert await core.formation.prepared(uid) is None
                 assert (await core.character.profile(uid)).prepared_battle_medicine is None
+    asyncio.run(run())
+
+
+def test_duel_invites_are_exclusive_and_accept_checks_live_admission(services, monkeypatch):
+    from game.core.duel import DuelStartCommand, DuelError
+    from game.core.player_state import StateTransitionCommand
+    async def run():
+        core = services.core
+        suffix = uuid.uuid4().hex[:8]
+        a, b = tuple([await _create(core, suffix, label) for label in ("丙", "丁")])
+        commit = core.database.commit
+        gate = asyncio.Event()
+        count = 0
+        async def overlap(command):
+            nonlocal count
+            if command.business_type == "发起切磋":
+                count += 1
+                if count == 2: gate.set()
+                await gate.wait()
+            return await commit(command)
+        monkeypatch.setattr(core.database, "commit", overlap)
+        results = await asyncio.wait_for(asyncio.gather(
+            core.duel.start(DuelStartCommand(a, b, "a-b")),
+            core.duel.start(DuelStartCommand(b, a, "b-a")), return_exceptions=True), 15)
+        assert sum(isinstance(r, DuelError) for r in results) == 1
+        challenge = next(r for r in results if not isinstance(r, Exception))
+        monkeypatch.setattr(core.database, "commit", commit)
+        execute = core.combat.execute
+        async def start_activity(request):
+            result = await execute(request)
+            plan = await core.player_state.plan_transition(StateTransitionCommand(
+                a, "busy", "行为", "520003", {"闭关编号": "audit"}))
+            await commit(TransactionCommand(a, "busy", "判据准备", (plan.mutation,), {}))
+            return result
+        monkeypatch.setattr(core.combat, "execute", start_activity)
+        with pytest.raises(DuelError):
+            await core.duel.accept(challenge.target_leader_user_id, "accept")
+        assert await core.database.committed_transaction(challenge.target_leader_user_id, "accept") is None
+        assert await core.database.get(StateAddress(challenge.target_leader_user_id, "duel_challenge", "main")) is not None
     asyncio.run(run())

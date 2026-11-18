@@ -144,16 +144,17 @@ class InnateTreasureFeature:
         self, request: InnateTreasureEquipRequest
     ) -> InnateTreasureEquipResult:
         self._require_initialized()
+        def replay(committed):
+            if (committed.receipt.business_type != "执掌先天灵宝"
+                    or committed.payload.get("请求灵宝") != request.treasure):
+                raise InnateTreasureFeatureConflictError("请求编号已经用于不同操作")
+            treasure = self._treasures.resolve(str(committed.payload["先天灵宝编号"]))
+            return InnateTreasureEquipResult(treasure, True)
         committed = await self._database.committed_transaction(
             request.game_user_id, request.request_id
         )
         if committed is not None:
-            if committed.receipt.business_type != "执掌先天灵宝":
-                raise InnateTreasureFeatureConflictError("请求编号已经用于其他操作")
-            treasure = self._treasures.resolve(
-                str(committed.payload.get("先天灵宝编号") or "")
-            )
-            return InnateTreasureEquipResult(treasure, True)
+            return replay(committed)
         try:
             plan = await self._treasures.plan_equip(
                 request.game_user_id, request.treasure
@@ -166,15 +167,14 @@ class InnateTreasureFeature:
                     request.request_id,
                     "执掌先天灵宝",
                     (plan.operation,),
-                    {"先天灵宝编号": plan.treasure.treasure_id},
+                    {"先天灵宝编号": plan.treasure.treasure_id, "请求灵宝": request.treasure},
                 )
             )
-        except StateConflictError as exc:
+        except (StateConflictError, IdempotencyConflictError) as exc:
+            committed = await self._database.committed_transaction(request.game_user_id, request.request_id)
+            if committed is not None:
+                return replay(committed)
             raise InnateTreasureFeatureConflictError("灵宝谱已经变化，请重试") from exc
-        except IdempotencyConflictError as exc:
-            raise InnateTreasureFeatureConflictError(
-                "请求编号已经用于其他操作"
-            ) from exc
         except InnateTreasureError as exc:
             raise InnateTreasureFeatureError(str(exc)) from exc
         return InnateTreasureEquipResult(plan.treasure, receipt.replayed)

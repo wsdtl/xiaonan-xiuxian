@@ -230,6 +230,10 @@ class DatabaseService:
         self._require_initialized()
         return await asyncio.to_thread(self._store.commit, _stamp_training_day(command))
 
+    async def committed_payloads(self, game_user_id: str) -> tuple[Mapping[str, object], ...]:
+        self._require_initialized()
+        return await asyncio.to_thread(self._store.committed_payloads, game_user_id)
+
     async def committed_transaction(
         self, game_user_id: str, request_id: str
     ) -> CommittedTransaction | None:

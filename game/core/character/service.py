@@ -280,33 +280,18 @@ class CharacterService:
         return float(entry.get("寿元系数") or 1.0)
 
     def _age(self, character: Mapping[str, object], lifespan: int) -> int:
-        """**一生修行累计**的岁数（不设上限）：起点 + 修行日数 × 比例。
+        """**一生修行累计**的岁数（不设上限）：初始年龄 + 累计修行日数。
 
         注意这里**不钳制**：累计是「活过多少年」，上限只是「这一生允许活多少年」。
         钳制交给 `_clamp_age`——这样上限变化（换种族、换境界）时两边都能自洽。
         """
 
-        from datetime import datetime, timezone
-
         creation = require_mapping(self._role_rule.get("创建"), "人物.json.创建")
         base = int(creation.get("初始年龄") or 16)
-        ratio = float(creation.get("年岁比例") or 1.0)
-        born = character.get("诞生")
-        days = 0.0
-        if isinstance(born, str) and born:
-            try:
-                started = datetime.fromisoformat(born)
-            except ValueError:
-                started = None
-            if started is not None:
-                if started.tzinfo is None:
-                    started = started.replace(tzinfo=timezone.utc)
-                days = (datetime.now(timezone.utc) - started).total_seconds() / 86400
-                # 真正驱动年龄的是**修行日数**（数据库提交时按天盖戳，见 database/service.py）：
-                # 离开多久都只算回来的那一天，所以久未回归不会顶到上限。没盖过戳时退回现实天数。
-        trained = int(character.get("修行日数") or 0)
-        progress = trained if trained else days * ratio
-        return int(base + progress)
+        trained = int(character["修行日数"])
+        if trained < 0:
+            raise CharacterStateError("修行日数不能为负数")
+        return base + trained
 
     def _without_level_growth(
         self, attributes: Mapping[str, float], level: int
@@ -452,11 +437,6 @@ class CharacterService:
         claim = await self._database.get_shared_entity_by_name("角色姓名", wanted)
         if claim is not None:
             return str(claim.entity_id)
-        for game_user_id, value in await self._database.list_state_values(
-            "character", "main"
-        ):
-            if isinstance(value, Mapping) and str(value.get("姓名") or "") == wanted:
-                return game_user_id
         return None
 
     async def public_profiles(
@@ -1055,7 +1035,7 @@ class CharacterService:
             raise JsonDataError(f"未登记的种族：{wanted_race }")
         character["性别"] = wanted_gender
         character["种族"] = wanted_race
-        # 新壳从初始年龄重新开始；年龄的锚点是诞生时间 + 修行日数。
+        # 新壳从初始年龄重新开始；年龄由初始年龄和修行日数确定。
         character["诞生"] = datetime.now(timezone.utc).isoformat()
         character["修行日数"] = 0
         character["最近修行日"] = date.today().isoformat()

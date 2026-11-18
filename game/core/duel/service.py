@@ -125,10 +125,12 @@ class DuelService:
                 raise DuelError("这条切磋邀约已经结束，不能重复发起")
             return challenge
 
-        participants = await self._action_participants(game_user_id)
+        left_group = await self._action_group.resolve(game_user_id)
+        participants = left_group.participant_user_ids
         target_group = await self._target_group(target)
         target_leader = target_group.leader_user_id
         target_participants = target_group.participant_user_ids
+        guards = await self._group_guards(left_group, target_group)
         await self._validate_participants((*participants, *target_participants))
         if set(participants) & set(target_participants):
             raise DuelError("切磋双方不能包含同一玩家")
@@ -174,6 +176,13 @@ class DuelService:
             request_id,
             "发起切磋",
             (
+                *guards,
+                StateMutation(game_user_id, CHALLENGE_STATE, "main",
+                              incoming.value if incoming else None,
+                              incoming.version if incoming else 0, check_only=True),
+                StateMutation(target_leader, OUTGOING_STATE, "main",
+                              target_outgoing.value if target_outgoing else None,
+                              target_outgoing.version if target_outgoing else 0, check_only=True),
                 StateMutation(
                     target_leader,
                     CHALLENGE_STATE,
@@ -239,18 +248,21 @@ class DuelService:
         target_leader = _require_text(value.get("目标领队"), "目标领队")
         if target_leader != acceptor:
             raise DuelError("只有目标队伍的队长或宗主可以接受切磋")
+        left_group = await self._action_group.resolve(owner)
+        right_group = await self._target_group(acceptor)
+        current_left, current_right = left_group.participant_user_ids, right_group.participant_user_ids
+        if right_group.leader_user_id != acceptor or target not in current_right:
+            raise DuelError("目标名单或领队已经变化，请重新发起切磋")
+        users = (*current_left, *current_right)
+        await self._validate_participants(users)
+        guards = await self._group_guards(left_group, right_group)
         replayed = self._battle_reports.load(challenge_id)
         if replayed is not None:
             stored = json.loads(str(getattr(replayed, "report_json", "") or "{}"))
+            if (tuple(stored["发起方"]) != current_left
+                    or tuple(stored["目标方"]) != current_right):
+                raise DuelError("参战名单已变化，不能复用原模拟，请重新邀约")
         else:
-            current_left = await self._action_participants(owner)
-            current_right = await self._target_participants(acceptor)
-            if target not in current_right:
-                raise DuelError("目标已经不在接受者的队伍中，请重新发起切磋")
-            users = (*current_left, *current_right)
-            if len(set(users)) != len(users):
-                raise DuelError("切磋双方不能包含同一玩家")
-            await self._validate_participants(users)
             combatants, groups = await self._combat_side(current_left, challenge_id, "甲方")
             right_combatants, right_groups = await self._combat_side(
                 current_right, challenge_id, "乙方"
@@ -310,6 +322,7 @@ class DuelService:
             request,
             "接受切磋",
             (
+                *guards,
                 StateMutation(acceptor, CHALLENGE_STATE, "main", None, pending.version),
                 StateMutation(
                     owner,
@@ -402,6 +415,16 @@ class DuelService:
             payload={"邀约": value},
         )
         return _challenge(value, replayed=False)
+
+    async def _group_guards(self, *groups):
+        try:
+            checks = []
+            for group in groups:
+                checks.extend(await self._action_group.plan_guard(
+                    group, "自主空闲或休息且可行动"))
+            return tuple(replace(check, check_only=True) for check in checks)
+        except ActionGroupError as exc:
+            raise DuelError("切磋参与者或准入已经变化") from exc
 
     async def _action_participants(self, game_user_id: str) -> tuple[str, ...]:
         try:

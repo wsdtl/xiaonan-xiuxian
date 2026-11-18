@@ -13,6 +13,7 @@ from game.core.database import (
     DatabaseService,
     MessageFlowStore,
     StateMutation,
+    StateConflictError,
     TransactionCommand,
 )
 from game.core.transaction_log import TransactionLogService
@@ -24,6 +25,8 @@ BATTLE_MAX_ROWS = 2_000
 MESSAGE_MAX_ROWS = 1_000
 
 ACTIVITY_TYPES = (
+    "gathering_session",
+    "gathering_settlement",
     "retreat_session",
     "retreat_settlement",
     "exploration_session",
@@ -70,7 +73,7 @@ class MaintenanceFeature:
         self._initialized = True
 
     async def run_due(self) -> MaintenanceReport:
-        """定时巡检：回执 TTL、战报/消息行数、活动记录阈值。"""
+        """定时巡检：展示流水 TTL、战报/消息行数、活动记录阈值。"""
 
         if not self._initialized:
             raise RuntimeError("维护微服务尚未初始化")
@@ -106,67 +109,53 @@ class MaintenanceFeature:
             )
         if total <= ACTIVITY_KEY_THRESHOLD:
             return 0
-        keep_sessions: set[tuple[str, str, str]] = set()
-        keep_battles: set[tuple[str, str]] = set()
+        protected_ids: set[str] = set()
+        guards = []
+        reference_fields = {"采集编号", "闭关编号", "探险编号"}
+        def protect(value):
+            if isinstance(value, Mapping):
+                for key, child in value.items():
+                    if key in reference_fields and isinstance(child, str):
+                        protected_ids.add(child)
+                    else:
+                        protect(child)
+            elif isinstance(value, (tuple, list)):
+                for child in value:
+                    protect(child)
+        pointer_addresses = (("retreat_latest", "main"), ("exploration_latest", "main"),
+                             ("gathering_latest", "采药"), ("gathering_latest", "采矿"),
+                             ("player_state", "main"))
         for game_user_id, values in snapshots.items():
+            by_key = {(v.address.state_type, v.address.state_key): v for v in values}
+            for kind, key in pointer_addresses:
+                record = by_key.get((kind, key))
+                if record is not None:
+                    protect(record.value)
+                guards.append(StateMutation(game_user_id, kind, key,
+                    record.value if record else None, record.version if record else 0, check_only=True))
+            for payload in await self._database.committed_payloads(game_user_id):
+                protect(payload)
+        deletes = []
+        for values in snapshots.values():
             for value in values:
-                for latest_type, kind, id_field in LATEST_POINTERS:
-                    if (
-                        value.address.state_type != latest_type
-                        or value.address.state_key != "main"
-                    ):
-                        continue
-                    payload = value.value if isinstance(value.value, Mapping) else {}
-                    owner = str(payload.get("发起者") or "")
-                    session_id = str(payload.get(id_field) or "")
-                    if not owner or not session_id:
-                        continue
-                    keep_sessions.add((owner, f"{kind }_session", session_id))
-                    keep_sessions.add((owner, f"{kind }_settlement", session_id))
-                    if kind == "exploration":
-                        keep_battles.add((owner, session_id))
-        removed = 0
-        for game_user_id, values in snapshots.items():
-            deletes = []
-            for value in values:
-                state_type = value.address.state_type
-                state_key = value.address.state_key
-                if state_type in (
-                    "retreat_session",
-                    "retreat_settlement",
-                    "exploration_session",
-                    "exploration_settlement",
-                ):
-                    if (game_user_id, state_type, state_key) not in keep_sessions:
-                        deletes.append(value)
-                elif state_type == "exploration_battle":
-                    session_id = state_key.split(":", 1)[0]
-                    if (game_user_id, session_id) not in keep_battles:
-                        deletes.append(value)
-            if not deletes:
-                continue
-            request_id = f"历史数据清理:{datetime .now (timezone .utc ).isoformat ()}:{game_user_id }"
-            operations = tuple(
-                StateMutation(
-                    game_user_id,
-                    value.address.state_type,
-                    value.address.state_key,
-                    None,
-                    value.version,
-                )
-                for value in deletes
-            )
-            await self._database.commit(
-                TransactionCommand(
-                    game_user_id,
-                    request_id,
-                    "历史数据清理",
-                    operations,
-                    {"删除": len(operations)},
-                )
-            )
-            removed += len(deletes)
-        return removed
+                kind, key = value.address.state_type, value.address.state_key
+                if kind not in ACTIVITY_TYPES:
+                    continue
+                session_id = key.split(":", 1)[0] if kind == "exploration_battle" else key
+                if session_id not in protected_ids:
+                    deletes.append(StateMutation(value.address.game_user_id, kind, key,
+                                                 None, value.version))
+        if not deletes:
+            return 0
+        try:
+            await self._database.commit(TransactionCommand(
+                "maintenance", f"历史数据清理:{datetime.now(timezone.utc).isoformat()}",
+                "历史数据清理", tuple(guards + deletes), {"删除": len(deletes)}))
+        except StateConflictError:
+            # 任何指针或活动状态竞争都推迟至下次巡检，不追着在线活动重试。
+            return 0
+        return len(deletes)
+
 
 
 __all__ = ["ACTIVITY_KEY_THRESHOLD", "MaintenanceFeature", "MaintenanceReport"]

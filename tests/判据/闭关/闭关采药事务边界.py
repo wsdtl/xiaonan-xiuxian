@@ -41,7 +41,7 @@ from game.core.retreat import RetreatError, RetreatStartCommand
 from game.core.world import LocationQuery
 
 
-COVERS = ('game/core/retreat/', 'game/core/gathering/', 'game/core/asset/', 'game/core/database/')
+COVERS = ('game/core/retreat/', 'game/core/gathering/', 'game/core/asset/', 'game/core/database/', 'game/features/maintenance/')
 
 
 ALWAYS = False
@@ -157,4 +157,32 @@ def test_old_group_never_releases_members_new_session(services, kind):
             await _settle(core, kind, users[0])
         assert await _states(core, users) == saved
         assert await core.database.committed_transaction(users[0], "settle") is None
+    asyncio.run(run())
+
+
+def test_cleanup_preserves_latest_running_and_replay_references_atomically(services, monkeypatch):
+    from game.core.character import CharacterCreateCommand
+    async def run():
+        core = services.core
+        await core.character.create(CharacterCreateCommand("cleanup", "create", "清理边界", "男", (60,30), ""))
+        records = tuple(StateMutation("cleanup", "gathering_session", str(i), {"完成": True}, 0)
+                        for i in range(201))
+        await core.database.commit(TransactionCommand("cleanup", "history", "判据准备", records,
+            {"采集编号": "1"}))
+        await core.database.commit(TransactionCommand("cleanup", "latest", "判据准备",
+            (StateMutation("cleanup", "gathering_latest", "采药",
+                {"发起者": "cleanup", "采集编号": "2"}, 0),), {}))
+        commit = core.database.commit
+        async def race(command):
+            if command.business_type == "历史数据清理":
+                await commit(TransactionCommand("cleanup", "pointer-race", "判据准备",
+                    (StateMutation("cleanup", "gathering_latest", "采矿",
+                        {"发起者": "cleanup", "采集编号": "3"}, 0),), {}))
+            return await commit(command)
+        monkeypatch.setattr(core.database, "commit", race)
+        assert await services.features.maintenance._prune_activity() == 0
+        assert len(await core.database.list_for_user("cleanup", state_type="gathering_session")) == 201
+        monkeypatch.setattr(core.database, "commit", commit)
+        assert await services.features.maintenance._prune_activity() == 198
+        assert {v.address.state_key for v in await core.database.list_for_user("cleanup", state_type="gathering_session")} == {"1", "2", "3"}
     asyncio.run(run())

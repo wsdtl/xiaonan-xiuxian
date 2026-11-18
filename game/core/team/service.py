@@ -210,6 +210,14 @@ class TeamService:
             raise TeamConflictError("member_cannot_start")
         return membership.team.member_user_ids
 
+    async def plan_roster_guard(self, team_id: str) -> StateMutation:
+        """冻结当前队伍名单供跨领域事务核验，不写回。"""
+        record = await self._database.get(StateAddress(team_id, TEAM_STATE, MAIN_KEY))
+        if record is None:
+            raise TeamConflictError("team_changed")
+        return StateMutation(team_id, TEAM_STATE, MAIN_KEY, record.value,
+                             record.version, check_only=True)
+
     async def invite(
         self,
         inviter_user_id: str,

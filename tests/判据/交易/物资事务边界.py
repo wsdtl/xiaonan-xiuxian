@@ -41,7 +41,7 @@ from game.core.trade.contracts import TradeConflictError, TradePurchaseCommand
 from game.features.renwu_peiyang import CharacterCultivationConflictError, CharacterCultivationFeatureError
 
 
-COVERS = ('game/core/trade/', 'game/core/gift/', 'game/core/character/', 'game/core/database/', 'game/core/asset/')
+COVERS = ('game/core/trade/', 'game/core/gift/', 'game/core/character/', 'game/core/database/', 'game/core/asset/', 'game/core/transaction_log/')
 
 
 ALWAYS = False
@@ -186,3 +186,50 @@ def test_overlapping_same_request_never_delivers_twice(services, monkeypatch, op
         else:
             assert len((await core.character.profile(target)).weapons) == 2
     asyncio.run(run())
+
+
+def test_request_fact_and_assets_are_atomic_across_failure_and_restart(tmp_path, monkeypatch):
+    from game.core.database.storage import SQLiteStateStore
+    from game.core.database import StateAddress
+    from game.core import transaction_log
+    from game.core.database import storage
+    store = SQLiteStateStore(tmp_path / "atomic.db")
+    store.initialize()
+    command = TransactionCommand("atomic", "same", "原子提交",
+        (StateMutation("atomic", "audit", "main", {"count": 1}, 0),), {"count": 1})
+    original = storage._write_request_on
+    def fail_request(*args):
+        raise OSError("请求事实写入失败")
+    monkeypatch.setattr(storage, "_write_request_on", fail_request)
+    with pytest.raises(OSError):
+        store.commit(command)
+    assert store.get(StateAddress("atomic", "audit", "main")) is None
+    assert store.committed_transaction("atomic", "same") is None
+    monkeypatch.setattr(storage, "_write_request_on", original)
+    def fail_log(*args):
+        raise OSError("展示流水失败")
+    monkeypatch.setattr(transaction_log, "write_record", fail_log)
+    assert not store.commit(command).replayed
+    reopened = SQLiteStateStore(tmp_path / "atomic.db")
+    reopened.initialize()
+    assert reopened.commit(command).replayed
+    assert reopened.get(StateAddress("atomic", "audit", "main")).value["count"] == 1
+    assert reopened.committed_transaction("atomic", "same").payload["count"] == 1
+
+
+def test_request_retention_is_latest_hundred_per_owner(tmp_path, monkeypatch):
+    from game.core.database.storage import SQLiteStateStore
+    from game.core import transaction_log
+    monkeypatch.setattr(transaction_log, "write_record", lambda *args: None)
+    store = SQLiteStateStore(tmp_path / "retention.db")
+    store.initialize()
+    for owner, count in (("one", 101), ("two", 1)):
+        for i in range(count):
+            store.commit(TransactionCommand(owner, str(i), "保留边界",
+                (StateMutation(owner, "audit", "main", {"i": i}, i),), {"i": i}))
+    reopened = SQLiteStateStore(tmp_path / "retention.db")
+    reopened.initialize()
+    assert reopened.committed_transaction("one", "0") is None
+    assert reopened.committed_transaction("one", "1") is not None
+    assert reopened.committed_transaction("one", "100") is not None
+    assert reopened.committed_transaction("two", "0") is not None

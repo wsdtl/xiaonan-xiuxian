@@ -137,3 +137,35 @@ def test_last_sql_failure_rolls_back_then_retry_succeeds_once(services, monkeypa
         assert (await _perform(services, user, kind)).replayed
         assert await core.database.list_for_user(user) == saved
     asyncio.run(run())
+
+
+def test_weapon_switch_checks_activity_at_commit_and_replays_original_target(services, monkeypatch):
+    from game.core.player_state import StateTransitionCommand
+    async def run():
+        core = services.core
+        user = await _prepare(services, "物品升阶")
+        original_uid = (await core.character.profile(user)).weapon.uid
+        uids, mutation, _ = await core.character.plan_weapon_batch(user, (("710001", "法宝", 7),))
+        await _commit(core, user, "spare", (mutation,))
+        feature = services.features.renwu_peiyang
+        commit = core.database.commit
+        async def interrupt(command):
+            if command.business_type == "装备武器":
+                plan = await core.player_state.plan_transition(StateTransitionCommand(
+                    user, "busy", "行为", "520003", {"闭关编号": "audit"}))
+                await commit(TransactionCommand(user, "busy", "判据准备", (plan.mutation,), {}))
+            return await commit(command)
+        monkeypatch.setattr(core.database, "commit", interrupt)
+        with pytest.raises(CharacterCultivationConflictError):
+            await feature.equip_weapon(user, "equip", uids[0])
+        assert (await core.character.profile(user)).weapon.uid == original_uid
+        assert await core.database.committed_transaction(user, "equip") is None
+        monkeypatch.setattr(core.database, "commit", commit)
+        await core.player_state.finish_behavior(user, "finish")
+        saved = await feature.equip_weapon(user, "equip", uids[0])
+        await feature.equip_weapon(user, "equip-back", original_uid)
+        assert dict(await feature.equip_weapon(user, "equip", uids[0])) == dict(saved)
+        assert (await core.character.profile(user)).weapon.uid == original_uid
+        with pytest.raises(CharacterCultivationConflictError):
+            await feature.equip_weapon(user, "equip", original_uid)
+    asyncio.run(run())

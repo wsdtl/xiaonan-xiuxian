@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from game.core.data import JsonDataError, JsonDataService, require_mapping
-from game.core.sect import SectService
-from game.core.database import StateMutation
+from game.core.sect import SectService, SectConflictError
+from game.core.database import DatabaseMutation
 from game.core.player_state import PlayerStateService, PlayerStateConflictError
 from game.core.team import TeamConflictError, TeamService
 
@@ -126,7 +126,7 @@ class ActionGroupService:
             raise ValueError("user_id不能为空")
         return ActionGroup("personal", normalized, (normalized,))
 
-    async def plan_guard(self, group: ActionGroup, rule: str) -> tuple[StateMutation, ...]:
+    async def plan_guard(self, group: ActionGroup, rule: str) -> tuple[DatabaseMutation, ...]:
         """准入与名单版本一起绑定，供位置事务原子核验。"""
         self._require_initialized()
         checks = []
@@ -135,6 +135,13 @@ class ActionGroupService:
                 checks.extend(await self._player_state.plan_guard(game_user_id, rule))
         except PlayerStateConflictError as exc:
             raise ActionGroupError("member_busy") from exc
+        try:
+            if group.mode == "sect":
+                checks.append(await self._sect.plan_follow_guard(group.action_group_id))
+            elif group.action_group_id:
+                checks.append(await self._team.plan_roster_guard(group.action_group_id))
+        except (TeamConflictError, SectConflictError) as exc:
+            raise ActionGroupError("group_changed") from exc
         if await self.resolve(group.leader_user_id) != group:
             raise ActionGroupError("group_changed")
         return tuple(checks)

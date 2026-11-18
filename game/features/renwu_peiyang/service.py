@@ -24,6 +24,7 @@ from game.core.database import (
     StateConflictError,
     TransactionCommand,
 )
+from game.core.player_state import PlayerStateService, PlayerStateError
 from game.core.forging import ForgingService
 from game.core.growth import GrowthService, GrowthError
 from game.core.innate_treasure import (
@@ -65,6 +66,7 @@ class CharacterCultivationFeature:
         forging: ForgingService,
         database: DatabaseService,
         innate_treasure: InnateTreasureService,
+        player_state: PlayerStateService,
     ) -> None:
         self._data = data
         self._character = character
@@ -75,6 +77,7 @@ class CharacterCultivationFeature:
         self._forging = forging
         self._database = database
         self._innate_treasure = innate_treasure
+        self._player_state = player_state
         self._initialized = False
         self._copy: Mapping[str, object] = {}
         self._format_actions: tuple[PeiyangAction, ...] = ()
@@ -478,6 +481,53 @@ class CharacterCultivationFeature:
         value = self._data.entity("丹药", medicine_id)
         name = value.get("名称")
         return str(name).strip() if name else medicine_id
+
+    async def weapon_inventory(self, game_user_id: str):
+        self._require_initialized()
+        try:
+            profile = await self._character.profile(game_user_id)
+            return await self._character.weapon_instances(game_user_id), profile.weapon.uid
+        except CharacterStateError as exc:
+            raise CharacterCultivationFeatureError(str(exc)) from exc
+
+    async def equip_weapon(self, game_user_id: str, request_id: str, token: str):
+        """切换实例与准入守卫同事务；重放只读原目标与结果。"""
+        self._require_initialized()
+        token = str(token or "").strip()
+        if not token:
+            raise CharacterCultivationFeatureError("武器不能为空")
+        def replay(committed):
+            if (committed.receipt.business_type != "装备武器"
+                    or committed.payload.get("请求武器") != token):
+                raise CharacterCultivationConflictError("请求编号已经用于不同操作")
+            return committed.payload
+        committed = await self._database.committed_transaction(game_user_id, request_id)
+        if committed is not None:
+            return replay(committed)
+        try:
+            guards = await self._player_state.plan_guard(game_user_id, "自主空闲或休息且可行动")
+            instances = await self._character.weapon_instances(game_user_id)
+            matches = [row for row in instances if token in {
+                str(row.get("唯一编号") or ""), str(row.get("编号") or ""), str(row.get("名称") or ""),
+            }]
+            if len(matches) != 1:
+                raise CharacterCultivationFeatureError(f"没有唯一匹配的武器：{token}")
+            chosen = matches[0]
+            mutation = await self._character.plan_weapon_equip(
+                game_user_id, weapon_uid=str(chosen["唯一编号"]))
+            payload = {"请求武器": token, "武器": chosen["唯一编号"],
+                       "编号": chosen["编号"], "名称": chosen["名称"]}
+            await self._database.commit(TransactionCommand(
+                game_user_id, request_id, "装备武器",
+                self._player_state.merge_guard(guards, (mutation,)), payload))
+        except (StateConflictError, IdempotencyConflictError) as exc:
+            committed = await self._database.committed_transaction(game_user_id, request_id)
+            if committed is not None:
+                return replay(committed)
+            raise CharacterCultivationConflictError("人物状态或武器库已经变化，请重试") from exc
+        except (CharacterStateError, PlayerStateError) as exc:
+            raise CharacterCultivationFeatureError(str(exc)) from exc
+        return payload
 
     async def gift_weapon(
         self, game_user_id: str, request_id: str, target_name: str, token: str

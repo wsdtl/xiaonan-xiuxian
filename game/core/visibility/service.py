@@ -66,19 +66,19 @@ class VisibilityService:
         """开或关；两个命令各管一头，所以收的是明确目标状态。"""
 
         self._require_initialized()
+        def replay(committed):
+            if (committed.receipt.business_type != BUSINESS
+                    or committed.payload.get("公开") != enabled):
+                raise VisibilityConflictError("请求编号已经用于不同操作")
+            return bool(committed.payload["公开"])
         committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
-            if committed.receipt.business_type != BUSINESS:
-                raise VisibilityConflictError("请求编号已经用于其他操作")
-            return bool(committed.payload.get("公开"))
+            return replay(committed)
         try:
             await self._character.profile(game_user_id)
         except CharacterNotFoundError as exc:
             raise VisibilityError("尚未创建人物") from exc
         record = await self._database.get_shared_entity(ENTITY, game_user_id)
-        current = bool(record is not None and dict(record.value).get("公开"))
-        if current == enabled:
-            return enabled
         command = TransactionCommand(
             game_user_id,
             request_id,
@@ -96,11 +96,9 @@ class VisibilityService:
         try:
             await self._database.commit(command)
         except (StateConflictError, IdempotencyConflictError) as exc:
-            replay = await self._database.committed_transaction(
-                game_user_id, request_id
-            )
-            if replay is not None:
-                return bool(replay.payload.get("公开"))
+            committed = await self._database.committed_transaction(game_user_id, request_id)
+            if committed is not None:
+                return replay(committed)
             raise VisibilityError("开关状态已经变化，请重试") from exc
         return enabled
 

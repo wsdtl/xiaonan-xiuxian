@@ -277,6 +277,14 @@ class SectService:
             for game_user_id in user_ids
         )
 
+    async def plan_follow_guard(self, sect_id: str) -> SharedEntityMutation:
+        """冻结当前宗门同行名单供跨领域事务核验，不写回。"""
+        record = await self._database.get_shared_entity(FOLLOW_ENTITY_TYPE, sect_id)
+        if record is None:
+            raise SectConflictError("sect_changed")
+        return SharedEntityMutation(FOLLOW_ENTITY_TYPE, sect_id, record.value,
+                                    record.version, check_only=True)
+
     async def assemble(self, game_user_id: str, request_id: str) -> SectFollowSnapshot:
         """宗主开启本次同行；不逐人写邀请，成员通过加入主动进入。"""
         member = await self._require_member(game_user_id)

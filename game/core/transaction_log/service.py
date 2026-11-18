@@ -1,4 +1,4 @@
-"""事务流水的落库与回读：表结构、SQL 原语与保留策略。"""
+"""展示事务流水的落库与保留策略；不承担防重复判定。"""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 
 RECEIPT_TTL_SECONDS = 7 * 24 * 3600
-"""幂等回执的有效期：回执只需覆盖"重放一次"的窗口，不需要长期历史。"""
+"""展示流水保留7天；请求事实由存档库独立保留最近100条。"""
 
 
 def log_db_path() -> pathlib.Path:
@@ -19,8 +19,10 @@ def log_db_path() -> pathlib.Path:
     return pathlib.Path(runtime_log_database_path())
 
 
-def log_connection() -> sqlite3.Connection:
+def log_connection(*, initialize: bool = False) -> sqlite3.Connection:
     connection = sqlite3.connect(log_db_path())
+    if not initialize:
+        return connection
     connection.execute("""
         CREATE TABLE IF NOT EXISTS log_committed_transactions (
             transaction_id TEXT PRIMARY KEY,
@@ -49,18 +51,7 @@ def log_connection() -> sqlite3.Connection:
     return connection
 
 
-def read_receipt_on(connection, scope: str, game_user_id: str, request_id: str):
-    """收一个现成连接的回读：提交路径要在自己的事务里查，所以原语成对提供。"""
-
-    return connection.execute(
-        "SELECT transaction_id, business_type, changes_json, committed_at "
-        "FROM log_committed_transactions "
-        "WHERE scope = ? AND game_user_id = ? AND request_id = ? AND expires_at > ?",
-        (scope, game_user_id, request_id, time.time()),
-    ).fetchone()
-
-
-def write_receipt_on(
+def write_record_on(
     connection,
     scope,
     transaction_id,
@@ -98,8 +89,7 @@ class TransactionLogStatus:
 class TransactionLogService:
     """事务流水微服务本体：组合根登记它；SQL 原语仍由本模块的函数提供。
 
-    刻意做成薄壳——真正干活的是上面那几对原语，`storage.py` 的提交路径直接调用它们
-    （它要在自己的两阶段事务里用 `*_on` 版本），不必持有本实例。
+    存档事务完成后追加展示流水；流水故障不影响资产与请求事实。
     """
 
     def __init__(self) -> None:
@@ -108,7 +98,7 @@ class TransactionLogService:
     def initialize(self) -> TransactionLogStatus:
         if self._status is not None:
             raise RuntimeError("事务流水微服务已经初始化")
-        connection = log_connection()
+        connection = log_connection(initialize=True)
         try:
             connection.commit()
         finally:
@@ -123,48 +113,11 @@ class TransactionLogService:
             raise RuntimeError("事务流水微服务尚未初始化")
         return self._status
 
-    def read_receipt(self, scope: str, game_user_id: str, request_id: str):
-        return read_receipt(scope, game_user_id, request_id)
-
-    def write_receipt(
-        self,
-        scope,
-        transaction_id,
-        game_user_id,
-        request_id,
-        business_type,
-        changes_json,
-        committed_at,
-    ) -> None:
-        write_receipt(
-            scope,
-            transaction_id,
-            game_user_id,
-            request_id,
-            business_type,
-            changes_json,
-            committed_at,
-        )
-
-    def count_receipts(self, scope: str) -> int:
-        return count_receipts(scope)
-
-    def prune_receipts(self, scope: str, keep_per_user: int) -> int:
-        return prune_receipts(scope, keep_per_user)
-
     def prune_expired(self, *, now: float | None = None, batch_size: int = 5000) -> int:
         return prune_expired(now=now, batch_size=batch_size)
 
 
-def read_receipt(scope: str, game_user_id: str, request_id: str):
-    connection = log_connection()
-    try:
-        return read_receipt_on(connection, scope, game_user_id, request_id)
-    finally:
-        connection.close()
-
-
-def write_receipt(
+def write_record(
     scope,
     transaction_id,
     game_user_id,
@@ -175,7 +128,7 @@ def write_receipt(
 ) -> None:
     connection = log_connection()
     try:
-        write_receipt_on(
+        write_record_on(
             connection,
             scope,
             transaction_id,
@@ -190,55 +143,8 @@ def write_receipt(
         connection.close()
 
 
-def count_receipts(scope: str) -> int:
-    connection = log_connection()
-    try:
-        return int(
-            connection.execute(
-                "SELECT COUNT(*) FROM log_committed_transactions WHERE scope = ?",
-                (scope,),
-            ).fetchone()[0]
-        )
-    finally:
-        connection.close()
-
-
-def prune_receipts(scope: str, keep_per_user: int) -> int:
-    """每个玩家只保留最近 keep_per_user 条；返回删掉的条数。"""
-
-    connection = log_connection()
-    removed = 0
-    try:
-        owners = [
-            str(row[0])
-            for row in connection.execute(
-                "SELECT DISTINCT game_user_id FROM log_committed_transactions WHERE scope = ?",
-                (scope,),
-            ).fetchall()
-        ]
-        for owner in owners:
-            found = int(
-                connection.execute(
-                    "SELECT COUNT(*) FROM log_committed_transactions WHERE scope = ? AND game_user_id = ?",
-                    (scope, owner),
-                ).fetchone()[0]
-            )
-            if found <= keep_per_user:
-                continue
-            connection.execute(
-                "DELETE FROM log_committed_transactions WHERE scope = ? AND game_user_id = ? AND rowid NOT IN "
-                "(SELECT rowid FROM log_committed_transactions WHERE scope = ? AND game_user_id = ? ORDER BY rowid DESC LIMIT ?)",
-                (scope, owner, scope, owner, keep_per_user),
-            )
-            removed += found - keep_per_user
-        connection.commit()
-    finally:
-        connection.close()
-    return removed
-
-
 def prune_expired(*, now: float | None = None, batch_size: int = 5000) -> int:
-    """全库删过期回执，按批提交；返回删掉的条数。
+    """全库删过期展示流水，按批提交；返回删掉的条数。
 
     这里不按 scope 过滤，任何来源的过期行都删；有效行（expires_at > now）不动。
     """
@@ -270,16 +176,6 @@ def prune_expired(*, now: float | None = None, batch_size: int = 5000) -> int:
 
 
 __all__ = [
-    "RECEIPT_TTL_SECONDS",
-    "TransactionLogService",
-    "TransactionLogStatus",
-    "count_receipts",
-    "log_connection",
-    "log_db_path",
-    "prune_expired",
-    "prune_receipts",
-    "read_receipt",
-    "read_receipt_on",
-    "write_receipt",
-    "write_receipt_on",
+    "RECEIPT_TTL_SECONDS", "TransactionLogService", "TransactionLogStatus",
+    "log_connection", "log_db_path", "prune_expired", "write_record",
 ]

@@ -909,6 +909,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         forging,
         database,
         innate_treasure,
+        player_state,
     )
     renwu_peiyang.initialize()
     xiantian_lingbao = InnateTreasureFeature(data, innate_treasure, database)

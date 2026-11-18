@@ -480,13 +480,15 @@ class FormationService:
     ) -> FormationArmResult:
         normalized = _request_text(game_user_id, "game_user_id")
         request = _request_text(request_id, "request_id")
+        identifier = _request_text(identifier, "identifier")
+        def replay(committed):
+            if (committed.receipt.business_type != "布阵"
+                    or committed.payload.get("请求阵法") != identifier):
+                raise FormationConflictError("请求编号已经用于不同操作")
+            return FormationArmResult(self._prepared_from_payload(normalized, committed.payload), True)
         committed = await self._database.committed_transaction(normalized, request)
         if committed is not None:
-            if committed.receipt.business_type != "布阵":
-                raise FormationConflictError("请求编号已经用于其他操作")
-            return FormationArmResult(
-                self._prepared_from_payload(normalized, committed.payload), True
-            )
+            return replay(committed)
         existing = await self.prepared(normalized)
         reserve_key = await self._resolve_reserve_key(normalized, identifier)
         try:
@@ -532,6 +534,7 @@ class FormationService:
             )
             payload = dict(value)
             payload["名称"] = stack.name
+            payload["请求阵法"] = identifier
             operations.append(reserve.operation)
             operations.append(
                 StateMutation(
@@ -551,10 +554,11 @@ class FormationService:
                     payload,
                 )
             )
-        except StateConflictError as exc:
+        except (StateConflictError, IdempotencyConflictError) as exc:
+            committed = await self._database.committed_transaction(normalized, request)
+            if committed is not None:
+                return replay(committed)
             raise FormationConflictError("阵藏或待战阵法已经变化") from exc
-        except IdempotencyConflictError as exc:
-            raise FormationConflictError("请求编号已经用于其他操作") from exc
         except AssetStateError as exc:
             raise FormationError(str(exc)) from exc
         return FormationArmResult(prepared, receipt.replayed)
