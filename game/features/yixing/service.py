@@ -108,6 +108,10 @@ class YixingFeature:
                      LocationMutation(game_user_id, current.xy, current.version, current.space_type, current.space_id)), payload
                 )
             )
+        except JsonDataError:
+            if await self._database.committed_transaction(game_user_id, request_id) is not None:
+                return await self.change(game_user_id, request_id)
+            raise
         except (
             InventoryChangeError,
             CharacterCultivationError,

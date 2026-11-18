@@ -22,6 +22,9 @@ from game.core.database import (
     SettlementTransactionPlan,
     SharedEntityMutation,
     StateConflictError,
+    StateAddress,
+    SharedMemberMutation,
+    LocationMutation,
     StateMutation,
     TransactionCommand,
 )
@@ -35,7 +38,8 @@ import json
 import math
 import time
 from collections import Counter
-from dataclasses import replace
+from dataclasses import asdict, replace
+from functools import wraps
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -55,22 +59,46 @@ from game.core.data import (
     require_mapping,
     materialize,
     nonnegative_int,
-    nonnegative_int,
-    positive_int,
     positive_int,
     strict_text,
 )
 from game.core.location import LocationService
 from game.core.medicine import MedicineService, RecoveryMedicineStack
-from game.core.player_state import PlayerStateService, StateTransitionCommand
+from game.core.player_state import PlayerStateService, StateTransitionCommand, PlayerStateError
 from game.core.formation import FormationError, FormationService
-from game.core.world import LocationQuery, WorldService
+from game.core.world import WorldService
 
 from .contracts import SectWarError, SectWarHistoryPage, SectWarStatus, SectWarView
 
 ENTITY_TYPE = "宗门战"
 STATE_TYPE = "sect_war"
 _TERMINAL = frozenset({"已结算", "已拒绝", "已撤回", "已过期", "已取消"})
+
+
+def _replayable(business: str):
+    """原请求先回放；并发提交或失败后也只读取该请求的成功事实。"""
+    def decorate(method):
+        @wraps(method)
+        async def run(self, game_user_id, *args, **kwargs):
+            request = kwargs.get("request_id", args[-1] if args else "")
+            target = kwargs.get("target_name", args[0] if business == "发起宗门战" and args else "")
+            spec = {"目标名称": target.strip()} if business == "发起宗门战" else {}
+            replay = await self._replay(game_user_id, request, business, spec)
+            if replay is not None:
+                return replay
+            try:
+                await method(self, game_user_id, *args, **kwargs)
+            except Exception:
+                replay = await self._replay(game_user_id, request, business, spec)
+                if replay is not None:
+                    return replay
+                raise
+            replay = await self._replay(game_user_id, request, business, spec)
+            if replay is None:
+                raise SectWarError("sect_changed")
+            return replay
+        return run
+    return decorate
 
 
 class SectWarService:
@@ -115,6 +143,7 @@ class SectWarService:
         self._challenge_seconds = 0
         self._history_page_size = 0
         self._behavior = ""
+        self._guard_rule = ""
 
     def initialize(self) -> SectWarStatus:
         if self._initialized:
@@ -126,6 +155,7 @@ class SectWarService:
         rule = require_mapping(
             self._data.dataset("宗门战对局规则").get("宗门战"), "宗门战.json"
         )
+        self._guard_rule = strict_text(require_mapping(rule["准入"], "宗门战.准入")["状态守卫"], "宗门战.准入.状态守卫")
         battle = require_mapping(rule.get("战斗"), "宗门战.战斗")
         participants = require_mapping(rule.get("参战"), "宗门战.参战")
         challenge = require_mapping(rule.get("约战"), "宗门战.约战")
@@ -155,14 +185,16 @@ class SectWarService:
     def status(self) -> SectWarStatus:
         return SectWarStatus(self._initialized, self._seconds, self._maximum)
 
+    @_replayable("发起宗门战")
     async def challenge(
         self, game_user_id: str, target_name: str, request_id: str
     ) -> SectWarView:
-        member = await self._leader_in_follow(game_user_id)
+        member, guards = await self._actor_guards(game_user_id)
         target = await self._db.get_shared_entity_by_name("宗门", target_name.strip())
         if target is None or target.entity_id == member.sect_id:
             raise SectWarError("target_invalid")
-            # 复用同一战书列表处理过期记录与进行中的战争。
+        # 复用同一战书列表处理过期记录与进行中的战争。
+        sect_guards = await self._sect_guards((member.sect_id, target.entity_id))
         records = await self._db.list_shared_entities(ENTITY_TYPE)
         if await self._expire_for_sects(
             (member.sect_id, target.entity_id), game_user_id, records
@@ -180,8 +212,14 @@ class SectWarService:
             "状态": "待应战",
             "甲方": member.sect_id,
             "乙方": target.entity_id,
+            "甲方名称": str(sect_guards[0].value["名称"]),
+            "乙方名称": str(sect_guards[1].value["名称"]),
             "甲方锁定": False,
             "乙方锁定": False,
+            "甲方成员": [],
+            "乙方成员": [],
+            "甲方道侣数": 0,
+            "乙方道侣数": 0,
             "创建时间": now.isoformat(),
             "过期时间": (now + timedelta(seconds=self._challenge_seconds)).isoformat(),
             "开始时间": "",
@@ -194,19 +232,21 @@ class SectWarService:
             game_user_id,
             request_id,
             "发起宗门战",
-            (SharedEntityMutation(ENTITY_TYPE, war_id, value, 0),),
-            {"宗门战编号": war_id, "甲方": member.sect_id, "乙方": target.entity_id},
+            (*guards, *sect_guards, SharedEntityMutation(ENTITY_TYPE, war_id, value, 0)),
+            {"宗门战编号": war_id, "请求": {"目标名称": target_name.strip()}},
         )
         return await self._view(value)
 
+    @_replayable("接受并开始宗门战")
     async def accept_and_start(self, game_user_id: str, request_id: str) -> SectWarView:
         """接受即开战：预检、快照名单、先写日志、一次事务。"""
 
-        member = await self._leader_in_follow(game_user_id)
+        member, actor_guards = await self._actor_guards(game_user_id)
         record = await self._current_record(member.sect_id, game_user_id)
         value = dict(record.value)
         if value.get("状态") != "待应战" or value.get("乙方") != member.sect_id:
             raise SectWarError("cannot_accept")
+        sect_guards = await self._sect_guards((str(value["甲方"]), str(value["乙方"])))
         attacker_sect = await self._sect.sect(strict_text(value.get("甲方"), "甲方"))
         defender_sect = await self._sect.sect(strict_text(value.get("乙方"), "乙方"))
         if attacker_sect is None or defender_sect is None:
@@ -227,13 +267,46 @@ class SectWarService:
             raise SectWarError("participant_limit")
         left_ids = tuple(attacker_follow.member_user_ids)
         right_ids = tuple(defender_follow.member_user_ids)
+        if (
+            not left_ids or not right_ids
+            or len(set((*left_ids, *right_ids))) != len(left_ids) + len(right_ids)
+            or attacker_sect.leader_user_id not in left_ids
+            or defender_sect.leader_user_id not in right_ids
+        ):
+            raise SectWarError("sect_changed")
+        follow_guards = []
+        state_guards = [row for row in actor_guards if isinstance(row, StateMutation)]
+        shared_guards = []
+        actor_member = next(row for row in actor_guards if isinstance(row, SharedMemberMutation))
+        actor_follow = next(row for row in actor_guards if isinstance(row, SharedEntityMutation))
+        if actor_follow.expected_version != defender_follow.version:
+            raise SectWarError("sect_changed")
+        for group, sect_snapshot in ((attacker_follow, attacker_sect), (defender_follow, defender_sect)):
+            follow = await self._db.get_shared_entity("宗门同行", group.sect_id)
+            epoch = next(row for row in sect_guards if row.entity_id == group.sect_id)
+            if follow is None or follow.version != group.version or epoch.expected_version != sect_snapshot.version:
+                raise SectWarError("sect_changed")
+            follow_guards.append(SharedEntityMutation("宗门同行", group.sect_id, follow.value, follow.version, check_only=True))
+            for user in group.member_user_ids:
+                row = await self._db.get_shared_member("宗门", user)
+                if (row is None or row.entity_id != group.sect_id
+                        or (user == member.game_user_id and row.version != actor_member.expected_version)):
+                    raise SectWarError("sect_changed")
+                follow_guards.append(SharedMemberMutation("宗门", user, row.entity_id, row.role, row.join_order, row.version, check_only=True))
+                if user != member.game_user_id:
+                    state_guards.extend(await self._admission(user))
+                location = await self._location.current(user)
+                shared_guards.append(LocationMutation(user, location.xy, location.version, location.space_type, location.space_id))
+        source_guards = await self._source_guards((*left_ids, *right_ids))
+        # 同一人物守卫只保留一次，读到不同版本则拒绝本次启动。
+        state_guards = self._unique_guards((*state_guards, *source_guards))
         left_companions = 0
         right_companions = 0
-        for game_user_id in left_ids:
-            if await self._companion.active(game_user_id) is not None:
+        for participant in left_ids:
+            if await self._companion.active(participant) is not None:
                 left_companions += 1
-        for game_user_id in right_ids:
-            if await self._companion.active(game_user_id) is not None:
+        for participant in right_ids:
+            if await self._companion.active(participant) is not None:
                 right_companions += 1
         value["甲方成员"] = list(left_ids)
         value["乙方成员"] = list(right_ids)
@@ -241,7 +314,7 @@ class SectWarService:
         value["乙方道侣数"] = right_companions
         value["甲方锁定"] = True
         value["乙方锁定"] = True
-        operations: list[object] = []
+        operations: list[object] = [*shared_guards, *sect_guards, *follow_guards]
         for participants, sect_id in (
             (left_ids, attacker_sect.sect_id),
             (right_ids, defender_sect.sect_id),
@@ -265,26 +338,29 @@ class SectWarService:
             left_ids,
             right_ids,
             tuple(operations),
+            tuple(state_guards),
         )
 
+    @_replayable("拒绝宗门战")
     async def reject(self, game_user_id: str, request_id: str) -> SectWarView:
-        member = await self._leader_in_follow(game_user_id)
+        member, guards = await self._actor_guards(game_user_id, require_follow=False)
         record = await self._current_record(member.sect_id, game_user_id)
         value = record.value
         if value.get("状态") != "待应战" or value.get("乙方") != member.sect_id:
             raise SectWarError("cannot_reject")
         return await self._terminate(
-            game_user_id, request_id, record, "已拒绝", "拒绝宗门战"
+            game_user_id, request_id, record, "已拒绝", "拒绝宗门战", guards
         )
 
+    @_replayable("撤回宗门战")
     async def withdraw(self, game_user_id: str, request_id: str) -> SectWarView:
-        member = await self._leader_in_follow(game_user_id)
+        member, guards = await self._actor_guards(game_user_id, require_follow=False)
         record = await self._current_record(member.sect_id, game_user_id)
         value = record.value
         if value.get("状态") != "待应战" or value.get("甲方") != member.sect_id:
             raise SectWarError("cannot_withdraw")
         return await self._terminate(
-            game_user_id, request_id, record, "已撤回", "撤回宗门战"
+            game_user_id, request_id, record, "已撤回", "撤回宗门战", guards
         )
 
     async def _fight(
@@ -296,6 +372,7 @@ class SectWarService:
         left_ids: tuple[str, ...],
         right_ids: tuple[str, ...],
         base_operations: tuple[object, ...] = (),
+        source_guards: tuple[StateMutation, ...] = (),
     ) -> SectWarView:
         (
             left,
@@ -397,6 +474,8 @@ class SectWarService:
                 ),
             )
             inventory_operations.extend(plan.operations)
+        if _now() >= _time(value["过期时间"]):
+            raise SectWarError("cannot_accept")
         now = _now()
         value.update(
             {
@@ -444,6 +523,7 @@ class SectWarService:
         operations.extend(inventory_operations)
         operations.extend(left_formation_operations)
         operations.extend(right_formation_operations)
+        operations = list(self._state.merge_guard(source_guards, operations))
         # 先写战报：写失败就中止，玩家状态/行为都不动；
         # 状态提交失败只会留下一条没人知道的孤儿战报，由 TTL 清掉。
         if self._battle_reports is not None:
@@ -595,7 +675,7 @@ class SectWarService:
         winner = str(value.get("胜方") or "平局")
         value["状态"] = "已结算"
         value["完成时间"] = _now().isoformat()
-        release_operations = await self._release_operations(_all_participants(value))
+        release_operations = await self._release_operations(_all_participants(value), record.entity_id)
         plan = SettlementTransactionPlan(
             result_operations=tuple(result_operations),
             reward_operations=tuple(reward_operations),
@@ -627,16 +707,17 @@ class SectWarService:
         record: SharedEntityRecord,
         status: str,
         business: str,
+        guards: Sequence[DatabaseMutation] = (),
     ) -> SectWarView:
         value = dict(record.value)
-        operations: list[object] = []
+        operations: list[object] = list(guards)
         value["状态"] = status
         value["完成时间"] = _now().isoformat()
         operations.insert(
             0,
             SharedEntityMutation(ENTITY_TYPE, record.entity_id, value, record.version),
         )
-        operations.extend(await self._release_operations(_all_participants(value)))
+        operations.extend(await self._release_operations(_all_participants(value), record.entity_id))
         await self._commit(
             game_user_id,
             request_id,
@@ -819,7 +900,7 @@ class SectWarService:
         return tuple(combatants), medicines, tuple(battle_operations), injuries
 
     async def _release_operations(
-        self, participants: Sequence[str]
+        self, participants: Sequence[str], war_id: str
     ) -> list[StateMutation]:
         # current_many 批量读取参与者状态，再将快照传给状态转换规划。
         unique = tuple(dict.fromkeys(participants))
@@ -830,7 +911,8 @@ class SectWarService:
         operations = []
         for participant in unique:
             snapshot = snapshots.get(participant)
-            if snapshot is None or snapshot.states["行为"].state_id != self._behavior:
+            if (snapshot is None or snapshot.states["行为"].state_id != self._behavior
+                    or snapshot.states["行为"].context.get("宗门战编号") != war_id):
                 continue
             plan = await self._state.plan_finish_behavior(
                 participant, expected_version=snapshot.version, snapshot=snapshot
@@ -838,25 +920,99 @@ class SectWarService:
             operations.append(plan.mutation)
         return operations
 
+    async def _replay(
+        self, user: str, request: str, business: str, spec: Mapping[str, object],
+    ) -> SectWarView | None:
+        if not isinstance(request, str) or not request.strip():
+            raise SectWarError("request_conflict")
+        committed = await self._db.committed_transaction(user, request)
+        if committed is None:
+            return None
+        if committed.receipt.business_type != business or committed.payload.get("请求") != spec:
+            raise SectWarError("request_conflict")
+        result = dict(require_mapping(committed.payload["结果"], "宗门战回执"))
+        result["ends_at"] = _time(result["ends_at"]) if result["ends_at"] else None
+        return SectWarView(**result)
+
+    async def _admission(self, user: str) -> tuple[StateMutation, ...]:
+        try:
+            return tuple(replace(row, check_only=True) for row in
+                         await self._state.plan_guard(user, self._guard_rule))
+        except PlayerStateError as exc:
+            raise SectWarError("actor_busy") from exc
+
+    async def _actor_guards(
+        self, user: str, *, require_follow: bool = True,
+    ) -> tuple[SectMember, tuple[DatabaseMutation, ...]]:
+        admission = await self._admission(user)
+        member = await self._member(user)
+        if not self._sect.is_leader(member.role):
+            raise SectWarError("officer_required")
+        row = await self._db.get_shared_member("宗门", user)
+        if row is None or row.version != member.version:
+            raise SectWarError("sect_changed")
+        guards = [*admission, SharedMemberMutation("宗门", user, row.entity_id, row.role,
+                                                 row.join_order, row.version, check_only=True)]
+        if require_follow:
+            follow = await self._db.get_shared_entity("宗门同行", member.sect_id)
+            if follow is None or follow.value["宗主"] != user:
+                raise SectWarError("follow_required")
+            guards.append(SharedEntityMutation("宗门同行", member.sect_id, follow.value, follow.version, check_only=True))
+        return member, tuple(guards)
+
+    async def _sect_guards(self, sect_ids: Sequence[str]) -> tuple[SharedEntityMutation, ...]:
+        # 宗门版本同时充当约战仲裁：先读版本，再查战书，提交时同值推进版本。
+        guards = []
+        for sect_id in sect_ids:
+            row = await self._db.get_shared_entity("宗门", sect_id)
+            if row is None:
+                raise SectWarError("sect_changed")
+            guards.append(SharedEntityMutation("宗门", sect_id, row.value, row.version))
+        return tuple(guards)
+
+    @staticmethod
+    def _unique_guards(rows: Sequence[StateMutation]) -> tuple[StateMutation, ...]:
+        result = {}
+        for row in rows:
+            key = (row.game_user_id, row.state_type, row.state_key)
+            if key in result and result[key] != row:
+                raise SectWarError("sect_changed")
+            result[key] = row
+        return tuple(result.values())
+
+    async def _source_guards(self, users: Sequence[str]) -> tuple[StateMutation, ...]:
+        # 仅锁参战构筑、伤势、待战槽和恢复丹；缺失槽同样核验，避免预检后新装入。
+        rows = []
+        recovery_ids = tuple(key for key in self._data.entities("丹药") if self._medicine.is_recovery(key))
+        for user in users:
+            addresses = [StateAddress(user, kind, "main") for kind in
+                         ("character", "player_state", "cultivation", "weapon", "bloodline_dna", "companion_active", "prepared_formation")]
+            active = await self._db.get(StateAddress(user, "companion_active", "main"))
+            subjects = [PLAYER_KEY]
+            if active is not None:
+                companion_id = strict_text(active.value["道侣编号"], "道侣编号")
+                # 首次参战由道侣核心确定世界 DNA，再锁定正式构筑来源。
+                await self._companion.combatant(user)
+                addresses.extend((StateAddress(user, "companion_relation", companion_id),
+                                  StateAddress(user, "companion_instance", companion_id),
+                                  StateAddress(companion_id, "companion_dna", "main")))
+                subjects.append(companion_subject(companion_id))
+            addresses.extend(StateAddress(user, "injury", subject) for subject in subjects)
+            addresses.extend(StateAddress(user, "inventory", grade + key)
+                             for key in recovery_ids for grade in self._asset.inventory_grade_ids(key))
+            records = {row.address: row for row in await self._db.get_many(tuple(addresses))}
+            if records.get(StateAddress(user, "companion_active", "main")) != active:
+                raise SectWarError("sect_changed")
+            for address in addresses:
+                row = records.get(address)
+                rows.append(StateMutation(address.game_user_id, address.state_type, address.state_key,
+                                          row.value if row else None, row.version if row else 0, check_only=True))
+        return self._unique_guards(rows)
+
     async def _member(self, game_user_id: str) -> SectMember:
         member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectWarError("not_member")
-        return member
-
-    async def _member_officer(self, game_user_id: str) -> SectMember:
-        member = await self._member(game_user_id)
-        if not self._sect.is_officer(member.role):
-            raise SectWarError("officer_required")
-        return member
-
-    async def _leader_in_follow(self, game_user_id: str) -> SectMember:
-        member = await self._member(game_user_id)
-        if not self._sect.is_leader(member.role):
-            raise SectWarError("officer_required")
-        follow = await self._sect.follow(member.sect_id)
-        if follow is None or follow.leader_user_id != member.game_user_id:
-            raise SectWarError("follow_required")
         return member
 
     async def report(self, war_id: str) -> tuple[Mapping[str, object], int] | None:
@@ -888,27 +1044,25 @@ class SectWarService:
         return record
 
     async def _view(self, raw: Mapping[str, object]) -> SectWarView:
-        attacker = await self._sect.sect(str(raw.get("甲方")))
-        defender = await self._sect.sect(str(raw.get("乙方")))
         return SectWarView(
             war_id=str(raw.get("宗门战编号")),
             attacker_sect_id=str(raw.get("甲方")),
             defender_sect_id=str(raw.get("乙方")),
-            attacker_name=attacker.name if attacker else "",
-            defender_name=defender.name if defender else "",
+            attacker_name=strict_text(raw["甲方名称"], "甲方名称"),
+            defender_name=strict_text(raw["乙方名称"], "乙方名称"),
             status=str(raw.get("状态")),
-            attacker_count=len(raw.get("甲方成员", [])),
-            defender_count=len(raw.get("乙方成员", [])),
+            attacker_count=len(raw["甲方成员"]),
+            defender_count=len(raw["乙方成员"]),
             ends_at=_time(raw.get("结束时间")) if raw.get("结束时间") else None,
             winner=str(raw.get("胜方") or ""),
             attacker_locked=bool(raw.get("甲方锁定")),
             defender_locked=bool(raw.get("乙方锁定")),
             report_id=str(raw.get("战报编号") or ""),
             attacker_companion_count=nonnegative_int(
-                raw.get("甲方道侣数", 0), "宗门战.甲方道侣数"
+                raw["甲方道侣数"], "宗门战.甲方道侣数"
             ),
             defender_companion_count=nonnegative_int(
-                raw.get("乙方道侣数", 0), "宗门战.乙方道侣数"
+                raw["乙方道侣数"], "宗门战.乙方道侣数"
             ),
         )
 
@@ -920,6 +1074,13 @@ class SectWarService:
         operations: Sequence[DatabaseMutation],
         payload: Mapping[str, object],
     ) -> None:
+        if business in {"发起宗门战", "接受并开始宗门战", "拒绝宗门战", "撤回宗门战"}:
+            war = next(row for row in operations if isinstance(row, SharedEntityMutation) and row.entity_type == ENTITY_TYPE)
+            if business == "接受并开始宗门战" and _now() >= _time(war.value["过期时间"]):
+                raise SectWarError("cannot_accept")
+            view = asdict(await self._view(war.value))
+            view["ends_at"] = view["ends_at"].isoformat() if view["ends_at"] else None
+            payload = {**payload, "请求": payload.get("请求", {}), "结果": view}
         await self._db.commit(
             TransactionCommand(
                 game_user_id, request_id, business, tuple(operations), payload
@@ -980,8 +1141,8 @@ def _consumptions(results: Sequence[CombatantResult]) -> dict[str, Counter[str]]
 
 
 def _all_participants(value: Mapping[str, object]) -> tuple[str, ...]:
-    return _stored_texts(value.get("甲方成员", ()), "甲方成员") + _stored_texts(
-        value.get("乙方成员", ()), "乙方成员"
+    return _stored_texts(value["甲方成员"], "甲方成员") + _stored_texts(
+        value["乙方成员"], "乙方成员"
     )
 
 

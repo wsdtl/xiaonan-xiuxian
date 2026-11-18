@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from game.core.data import JsonDataError, JsonDataService
+from game.core.database import StateConflictError
+from game.core.player_state import PlayerStateError
 from game.core.sect_war import (
     SectWarError,
     SectWarHistoryPage,
@@ -140,7 +142,10 @@ class SectWarFeature:
         return tuple(line.strip() for line in str(value).splitlines() if line.strip())
 
     async def _pass(self, awaitable: Awaitable[Any]) -> Any:
-        return await awaitable
+        try:
+            return await awaitable
+        except (StateConflictError, PlayerStateError) as exc:
+            raise SectWarError("sect_changed") from exc
 
     def error(self, error: SectWarError) -> str:
         if (

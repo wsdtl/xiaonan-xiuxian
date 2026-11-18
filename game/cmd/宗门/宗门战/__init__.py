@@ -65,7 +65,7 @@ async def _view(game_user_id: str, message_context: MessageContext, raw: str) ->
     cmd="宗门战",
     metadata={
         "scope": "通用",
-        "guard_rule": "自主空闲或休息且可行动",
+        "guard_rule": "已创建",
         "help": {
             "category": "宗门",
             "summary": "宗门战：无参数看介绍/当前，发宗门名约战，接受/拒绝/撤回",

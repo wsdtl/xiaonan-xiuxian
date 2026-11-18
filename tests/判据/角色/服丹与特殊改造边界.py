@@ -269,6 +269,41 @@ def test_same_request_concurrency_consumes_once(services,kind):
     asyncio.run(run())
 
 
+def test_gender_change_replays_when_same_request_commits_between_character_and_dna(services,monkeypatch):
+    """强制同请求在读取性别后、读取DNA前提交，不能把跨版本快照误报成坏存档。"""
+    async def run():
+        core=services.core
+        person,item=await _prepare(services,"易形")
+        original=core.bloodline.dna_guard
+        completed=None
+        async def guard(user,gender):
+            nonlocal completed
+            if completed is None:
+                completed=False
+                completed=await _perform(services,person,"易形")
+            return await original(user,gender)
+        monkeypatch.setattr(core.bloodline,"dna_guard",guard)
+        result=await _perform(services,person,"易形")
+        assert result.replayed and completed.replayed is False
+        assert replace(result,replayed=False)==completed
+        assert sum(row.quantity for row in await core.asset.inventory_stacks(person,item))==2
+    asyncio.run(run())
+
+
+def test_gender_change_keeps_data_error_without_committed_receipt(services,monkeypatch):
+    async def run():
+        from game.core.data import JsonDataError
+        core=services.core
+        person,item=await _prepare(services,"易形")
+        async def invalid(user,gender): raise JsonDataError("人物DNA无效")
+        monkeypatch.setattr(core.bloodline,"dna_guard",invalid)
+        with pytest.raises(JsonDataError,match="人物DNA无效"):
+            await _perform(services,person,"易形")
+        assert sum(row.quantity for row in await core.asset.inventory_stacks(person,item))==3
+        assert await core.database.committed_transaction(person,"use") is None
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("target", ("人物","道侣"))
 def test_battle_medicine_duplicate_does_not_consume(services,target):
     async def run():
