@@ -12,7 +12,7 @@ from typing import Any
     cmd="灵脉",
     metadata={
         "scope": "专属",
-        "guard_rule": "自主空闲或休息且可行动",
+        "guard_rule": "已创建",
         "space": "宗门",
         "help": {
             "category": "宗门",

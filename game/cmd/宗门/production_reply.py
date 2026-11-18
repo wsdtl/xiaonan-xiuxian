@@ -126,6 +126,8 @@ def placed(
     """地形选定或清空后的回执。"""
 
     common = copy["通用"]
+    result = value
+    value = result.view
     selected = bool(value.terrain)
     builder = (
         M.document()
@@ -135,15 +137,21 @@ def placed(
             # 地形状态做成一枚分支按钮：点一下回「选地形／清地形」二选一菜单，只填入。
             M.command(
                 common["地形已定"] if selected else common["已回全随机"],
-                "灵田 选地形|灵田 清地形",
+                f"{value.facility.kind} 选地形|{value.facility.kind} 清地形",
             ),
         )
     )
-    if selected:
-        builder.line(common["地形已选"].format_map({"地形": _terrain_name(value.terrain)}))
-    else:
-        builder.line(common["地形已清"])
+    context = {"设施": value.facility.kind, "资源": "灵植" if value.facility.kind == "灵田" else "灵矿",
+               "地形": _terrain_name(value.terrain)}
+    builder.line(common["地形已选" if selected else "地形已清"].format_map(context))
     builder.field(common["地形"], _terrain(common, value.terrain, value.facility.kind))
+    builder.field(common["收取轮次"], common["结算轮数"].format_map({"轮数": result.settled_cycles}))
+    if result.spirit_stones:
+        builder.field(common["灵石标签"], M.text(result.spirit_stones, tone="cultivation"))
+    for index, output in enumerate(result.outputs, start=1):
+        builder.item(index, M.command(M.text(f"{output.grade_name}{output.name}"),
+                                     f"查看 {output.name}"), f" × {output.quantity}")
+    builder.field(common["宗主灵石"], M.text(result.spirit_stones_after, tone="cultivation"))
     return builder.actions(message_actions(actions)).build()
 
 
@@ -159,7 +167,7 @@ def terrains(
         M.document()
 
         .section(common["选地形"], icon="game.pin")
-        .field(common["地形"], _terrain(common, value.terrain))
+        .field(common["地形"], _terrain(common, value.terrain, value.facility.kind))
     )
     if not value.started:
         builder.line(M.status("未开始", tone="muted"), " ", common["未开始"])
@@ -173,7 +181,7 @@ def terrains(
         )
     builder.line(M.command(common["清空地形"], f"{value.facility.kind} 清地形"))
     return (
-        builder.small(common["地形数量"].format_map({"数量": len(options)}))
+        builder.small(common["地形数量"].format_map({"数量": len(options), "资源": "灵植" if value.facility.kind == "灵田" else "灵矿"}))
         .actions(message_actions(actions))
         .build()
     )
@@ -191,7 +199,7 @@ def error(copy: Mapping[str, Mapping[str, str]], message: str) -> DocumentMessag
 
 
 def _terrain_name(pool: str) -> str:
-    return str(pool).removeprefix(_TERRAIN_PREFIX)
+    return str(pool).removeprefix(_TERRAIN_PREFIX).removeprefix("灵矿-")
 
 
 def _terrain(common: Mapping[str, str], pool: str, kind: str = "") -> RichText:

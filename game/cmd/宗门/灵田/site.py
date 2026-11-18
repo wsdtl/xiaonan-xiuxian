@@ -11,6 +11,7 @@ from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from game.app import current_game_services
+from game.features.zongmen_shengchan import SectProductionFeatureError
 from launch.paths import static_path
 
 from ...presentation import duration
@@ -101,11 +102,11 @@ async def lingtian_data(scope: str = "") -> JSONResponse:
         "usual": list(usual),
     }
     # 地形数量的提示用数据模板填；字数由这一处算，页面不自己拼句子。
-    value["terrain_hint"] = ui["地形数量"].format_map({"数量": len(value["terrains"])})
+    value["terrain_hint"] = ui["地形数量"].format_map({"数量": len(value["terrains"]), "资源": "灵植"})
     try:
         view = await feature.view("灵田", game_user_id)
-        value["terrain"] = str(getattr(view, "terrain", "") or "")
-        value["started"] = bool(getattr(view, "started", False))
+        value["terrain"] = view.terrain
+        value["started"] = view.started
         # 开没开、当前地形都用数据里的词；时长与聊天侧同一个 duration()。
         value["started_text"] = (
             ui["开启说明"].format_map({"时长": duration(view.facility.period_seconds)})
@@ -117,7 +118,7 @@ async def lingtian_data(scope: str = "") -> JSONResponse:
             if value["terrain"]
             else ui["未选地形"]
         )
-    except Exception as exc:
+    except SectProductionFeatureError as exc:
         value["notice"] = str(exc)
     return JSONResponse(value, headers=PAGE_HEADERS)
 

@@ -83,7 +83,7 @@ async def _field_flow(services) -> None:
     chosen = await production.select_terrain(
         "灵田", leader, f"terrain-{leader}", TERRAIN, now=t1
     )
-    assert chosen.terrain == TERRAIN
+    assert chosen.view.terrain == TERRAIN
 
     with pytest.raises(SectProductionError):
         await production.collect(
@@ -98,8 +98,9 @@ async def _field_flow(services) -> None:
         for output in third.outputs
     }
     again = await production.collect("灵田", leader, f"grow2-{leader}", now=t2)
-    assert again.settled_cycles == 0
-    assert again.outputs == ()
+    assert again.settled_cycles == third.settled_cycles
+    assert again.outputs == third.outputs
+    assert again.replayed is True
     after = {
         output.content_id: await _stacks(services, leader, output.content_id)
         for output in third.outputs

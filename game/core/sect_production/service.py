@@ -6,20 +6,26 @@ from game.core.sect import SectMember, SectService
 from game.core.database import (
     SharedEntityRecord,
     DatabaseService,
+    DatabaseMutation,
     IdempotencyConflictError,
     SharedConstraintError,
     SharedEntityMutation,
     StateConflictError,
     TransactionCommand,
+    StateAddress,
+    StateMutation,
+    SharedMemberMutation,
+    LocationMutation,
 )
 
 import hashlib
 import random
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
 
-from game.core.asset import AssetEntry, AssetService
+from game.core.asset import AssetEntry, AssetService, AssetStateError
 from game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -29,6 +35,7 @@ from game.core.data import (
     positive_int,
 )
 from game.core.location import LocationService
+from game.core.player_state import PlayerStateService, PlayerStateError
 from game.core.pool import PoolService
 from game.core.sect_assets import SectAssetError, SectAssetService
 from game.core.sect_progress import SectProgressService
@@ -60,7 +67,8 @@ class SectProductionService:
         asset: AssetService,
         pool: PoolService,
         location: LocationService,
-        progress: SectProgressService | None = None,
+        progress: SectProgressService,
+        player_state: PlayerStateService,
     ) -> None:
         self._data = data
         self._database = database
@@ -70,6 +78,8 @@ class SectProductionService:
         self._pool = pool
         self._location = location
         self._progress = progress
+        self._player_state = player_state
+        self._guard_rules: dict[str, str] = {}
         self._initialized = False
         self._facilities: Mapping[str, SectProductionFacility] = MappingProxyType({})
         self._rule_version = ""
@@ -81,6 +91,8 @@ class SectProductionService:
             raise RuntimeError("JSON 数据微服务必须先于宗门资源生产核心启动")
         raw = dict(self._data.dataset("产出周期").get("周期"))
         self._rule_version = nonempty_text(raw.get("规则版本"), "产出.规则版本")
+        if raw.get("结算") != {"超额轮次": "丢弃", "未满轮进度": "保留", "地形切换": "先结算成熟轮次"}:
+            raise JsonDataError("产出结算必须声明六轮储量封顶、余时保留和换地形先结算")
         period = positive_int(raw.get("周期秒"), "产出.周期秒")
         catch_up = positive_int(raw.get("累计轮数上限"), "产出.累计轮数上限")
         multiplier = _positive_float(raw.get("基础产量倍率"), "产出.基础产量倍率")
@@ -93,6 +105,7 @@ class SectProductionService:
             )
             if nonempty_text(value.get("名称"), f"产出.规则.{kind }.名称") != kind:
                 raise JsonDataError(f"产出设施名称必须为{kind }")
+            self._guard_rules[kind] = nonempty_text(value.get("状态守卫"), f"{kind}.状态守卫")
             outputs[kind] = require_mapping(
                 value.get("产出"), f"产出.规则.{kind }.产出"
             )
@@ -130,241 +143,145 @@ class SectProductionService:
         return self._view_from_record(facility, member.role, record, current)
 
     async def collect(
-        self,
-        kind: str,
-        game_user_id: str,
-        request_id: str,
-        *,
-        now: datetime | None = None,
+        self, kind: str, game_user_id: str, request_id: str, *,
+        now: datetime | None = None, start: bool | None = None,
     ) -> SectProductionResult:
-        member, facility = await self._context(kind, game_user_id)
-        current = _utc(now)
-        entity_type = _ENTITY_TYPES[facility.kind]
-        record = await self._database.get_shared_entity(entity_type, member.sect_id)
-        if record is None:
-            return await self._initialize_shared_entity(
-                game_user_id, request_id, current, entity_type, facility, member
-            )
-        value = require_mapping(record.value, entity_type)
-        last = _time(value.get("上次结算时间"), f"{entity_type }.上次结算时间")
-        sequence = _nonnegative_int(value.get("结算序号"), f"{entity_type }.结算序号")
-        terrain = _selected_terrain(value, facility)
-        cycles = min(
-            facility.catch_up_limit,
-            max(0, int((current - last).total_seconds() // facility.period_seconds)),
-        )
-        if cycles == 0:
-            view = self._view_from_record(facility, member.role, record, current)
-            return SectProductionResult(view, False, 0, (), 0, 0, False)
-        multiplier = 1.0
-        if self._progress is not None:
-            multiplier = (
-                await self._progress.snapshot(member.sect_id)
-            ).production_multiplier
-        outputs, spirit_stones = self._roll(
-            facility, member.sect_id, sequence, cycles, multiplier, terrain
-        )
-        leader_gain, spirit_stones_after = await self._assets.plan_leader_gain(
-            member.sect_id,
-            spirit_stones,
-            tuple(
-                AssetEntry(
-                    "基础物品",
-                    item.category,
-                    item.content_id,
-                    "",
-                    item.name,
-                    item.grade_id,
-                    item.grade_name,
-                    item.quantity,
-                )
-                for item in outputs
-                if item.category != "灵石"
-            ),
-        )
-        settled_at = last + timedelta(seconds=cycles * facility.period_seconds)
-        next_value = _state_value(
-            member.sect_id,
-            facility.kind,
-            settled_at,
-            self._rule_version,
-            sequence=sequence + cycles,
-            terrain=terrain,
-        )
-        operations = (
-            *leader_gain,
-            SharedEntityMutation(
-                entity_type, member.sect_id, next_value, record.version
-            ),
-        )
-        payload = {
-            "宗门编号": member.sect_id,
-            "设施": facility.kind,
-            "轮数": cycles,
-            "产出": [
-                {
-                    "类别": item.category,
-                    "编号": item.content_id,
-                    "品级": item.grade_id,
-                    "数量": item.quantity,
-                }
-                for item in outputs
-            ],
-            "灵石": spirit_stones,
-            "结算序号": sequence + cycles,
-            "规则版本": self._rule_version,
-        }
-        try:
-            receipt = await self._database.commit(
-                TransactionCommand(
-                    game_user_id,
-                    _request(request_id),
-                    f"{facility .kind }收取",
-                    tuple(operations),
-                    payload,
-                )
-            )
-        except IdempotencyConflictError as exc:
-            raise SectProductionError("请求编号已经用于其他操作") from exc
-        except (StateConflictError, SharedConstraintError, SectAssetError) as exc:
-            raise SectProductionError("宗门资源刚刚发生变化，请重新收取") from exc
-        after = self._view_from_values(facility, member.role, next_value, current)
-        return SectProductionResult(
-            after,
-            False,
-            cycles,
-            outputs,
-            spirit_stones,
-            spirit_stones_after,
-            receipt.replayed,
-        )
-
-    async def _initialize_shared_entity(
-        self,
-        game_user_id: str,
-        request_id: str,
-        current: datetime,
-        entity_type: str,
-        facility: object,
-        member: object,
-    ) -> SectProductionResult:
-        """首次采集：先把宗门资源生产状态建出来，再返回这一格的结果。"""
-
-        baseline = _state_value(
-            member.sect_id, facility.kind, current, self._rule_version
-        )
-        try:
-            receipt = await self._database.commit(
-                TransactionCommand(
-                    game_user_id,
-                    _request(request_id),
-                    f"{facility .kind }初始化",
-                    (SharedEntityMutation(entity_type, member.sect_id, baseline, 0),),
-                    {
-                        "宗门编号": member.sect_id,
-                        "设施": facility.kind,
-                        "初始化": True,
-                    },
-                )
-            )
-        except (
-            SharedConstraintError,
-            StateConflictError,
-            IdempotencyConflictError,
-        ) as exc:
-            raise SectProductionError("宗门资源生产状态刚刚发生变化，请重试") from exc
-        view = SectProductionView(
-            facility,
-            member.role,
-            self._sect.is_leader(member.role),
-            True,
-            current,
-            0,
-            facility.period_seconds,
-        )
-        return SectProductionResult(view, True, 0, (), 0, 0, receipt.replayed)
+        """开启或收取；显式开启与收取分别记录请求，不以当前状态推断回放。"""
+        action = "开启" if start is True else "收取" if start is False else "生产"
+        return await self._execute(kind, game_user_id, request_id, action, "", now)
 
     async def select_terrain(
-        self,
-        kind: str,
-        game_user_id: str,
-        request_id: str,
-        terrain: str,
-        *,
+        self, kind: str, game_user_id: str, request_id: str, terrain: str, *,
         now: datetime | None = None,
-    ) -> SectProductionView:
-        """给灵脉/灵田选定一处地形，之后按该地形的矿池/灵植池产出。"""
-
+    ) -> SectProductionResult:
         chosen = _terrain_choice(self._facility(kind), terrain)
-        return await self._write_terrain(kind, game_user_id, request_id, chosen, now)
+        return await self._execute(kind, game_user_id, request_id, "选地形", chosen, now)
 
     async def clear_terrain(
-        self,
-        kind: str,
-        game_user_id: str,
-        request_id: str,
-        *,
+        self, kind: str, game_user_id: str, request_id: str, *,
         now: datetime | None = None,
-    ) -> SectProductionView:
-        """清空灵脉/灵田地形，回到该设施原本的全池随机。"""
+    ) -> SectProductionResult:
+        return await self._execute(kind, game_user_id, request_id, "清地形", "", now)
 
-        return await self._write_terrain(kind, game_user_id, request_id, "", now)
+    async def _replay(self, user: str, request: str, spec: dict) -> SectProductionResult | None:
+        committed = await self._database.committed_transaction(user, _request(request))
+        if committed is None:
+            return None
+        if committed.receipt.business_type != "宗门资源生产" or committed.payload.get("请求") != spec:
+            raise SectProductionError("请求编号已经用于其他操作或生产参数")
+        return _result(committed.payload, True)
 
-    async def _write_terrain(
-        self,
-        kind: str,
-        game_user_id: str,
-        request_id: str,
-        terrain: str,
-        now: datetime | None,
-    ) -> SectProductionView:
-        member, facility = await self._context(kind, game_user_id)
-        if not facility.terrain_options:
-            raise SectProductionError(f"{facility .kind }不能选定地形")
-        entity_type = _ENTITY_TYPES[facility.kind]
-        record = await self._database.get_shared_entity(entity_type, member.sect_id)
-        if record is None:
-            raise SectProductionError(
-                f"{facility .kind }尚未开启，请先发送：{facility .kind } 开启"
-            )
-        current = _utc(now)
-        value = require_mapping(record.value, entity_type)
-        last = _time(value.get("上次结算时间"), f"{entity_type }.上次结算时间")
-        sequence = _nonnegative_int(value.get("结算序号"), f"{entity_type }.结算序号")
-        next_value = _state_value(
-            member.sect_id,
-            facility.kind,
-            last,
-            self._rule_version,
-            sequence=sequence,
-            terrain=terrain,
-        )
+    async def _execute(
+        self, kind: str, user: str, request: str, action: str,
+        terrain: str, now: datetime | None,
+    ) -> SectProductionResult:
+        facility = self._facility(kind)
+        kind = facility.kind
+        spec = {"设施": facility.kind, "操作": action, "地形": terrain}
+        replay = await self._replay(user, request, spec)
+        if replay is not None:
+            return replay
         try:
-            await self._database.commit(
-                TransactionCommand(
-                    game_user_id,
-                    _request(request_id),
-                    f"{facility .kind }选地形",
-                    (
-                        SharedEntityMutation(
-                            entity_type, member.sect_id, next_value, record.version
-                        ),
-                    ),
-                    {
-                        "宗门编号": member.sect_id,
-                        "设施": facility.kind,
-                        _TERRAIN_KEY: terrain,
-                        "规则版本": self._rule_version,
-                    },
+            member, guards = await self._production_guards(kind, user)
+            current = _utc(now)
+            entity_type = _ENTITY_TYPES[kind]
+            record = await self._database.get_shared_entity(entity_type, member.sect_id)
+            newly_started = record is None
+            if newly_started and action not in ("开启", "生产"):
+                raise SectProductionError(f"{kind}尚未开启，请先发送：{kind} 开启")
+            if not newly_started and action == "开启":
+                raise SectProductionError(f"{kind}已经开启，无需重复开启")
+            outputs, stones, cycles = (), 0, 0
+            gain = ()
+            balance = await self._asset.spirit_stone_balance(user)
+            if record is None:
+                next_value = _state_value(member.sect_id, kind, current, self._rule_version)
+            else:
+                value = _production_value(record, facility)
+                last = _time(value["上次结算时间"], f"{kind}.上次结算时间")
+                sequence = _nonnegative_int(value["结算序号"], f"{kind}.结算序号")
+                old_terrain = _selected_terrain(value, facility)
+                elapsed = max(0, int((current - last).total_seconds() // facility.period_seconds))
+                cycles = min(facility.catch_up_limit, elapsed)
+                if cycles:
+                    multiplier = (await self._progress.snapshot(member.sect_id)).production_multiplier
+                    # 超过储量上限的轮次不发放；轮次游标仍跨过全部已过去的周期。
+                    outputs, stones = self._roll(
+                        facility, member.sect_id, sequence + elapsed - cycles,
+                        cycles, multiplier, old_terrain,
+                    )
+                    gain, balance = await self._assets.plan_leader_gain(
+                        member.sect_id, stones,
+                        tuple(AssetEntry("基础物品", item.category, item.content_id, "",
+                                         item.name, item.grade_id, item.grade_name, item.quantity)
+                              for item in outputs),
+                    )
+                settled_at = last + timedelta(seconds=elapsed * facility.period_seconds)
+                next_value = _state_value(
+                    member.sect_id, kind, settled_at, self._rule_version,
+                    sequence=sequence + elapsed,
+                    terrain=terrain if action in ("选地形", "清地形") else old_terrain,
                 )
-            )
-        except (
-            SharedConstraintError,
-            StateConflictError,
-            IdempotencyConflictError,
-        ) as exc:
-            raise SectProductionError("宗门资源生产状态刚刚发生变化，请重试") from exc
-        return self._view_from_values(facility, member.role, next_value, current)
+            view = self._view_from_values(facility, member.role, next_value, current)
+            result = SectProductionResult(view, newly_started, cycles, outputs, stones, balance, False)
+            payload = {"请求": spec, "宗门编号": member.sect_id, "接收者": user,
+                       "结果": _result_payload(result)}
+            state_guards = tuple(row for row in guards if isinstance(row, StateMutation))
+            others = tuple(row for row in guards if not isinstance(row, StateMutation))
+            operations = self._player_state.merge_guard(state_guards, gain)
+            receipt = await self._database.commit(TransactionCommand(
+                user, _request(request), "宗门资源生产",
+                (*operations, *others, SharedEntityMutation(
+                    entity_type, member.sect_id, next_value, record.version if record else 0,
+                    check_only=record is not None and next_value == record.value,
+                )), payload,
+            ))
+            if receipt.replayed:
+                replay = await self._replay(user, request, spec)
+                if replay is None:
+                    raise SectProductionError("生产回放缺少已提交回执")
+                return replay
+            return result
+        except (StateConflictError, SharedConstraintError, IdempotencyConflictError,
+                SectAssetError, AssetStateError, PlayerStateError, SectProductionError) as exc:
+            replay = await self._replay(user, request, spec)
+            if replay is not None:
+                return replay
+            raise SectProductionError(str(exc)) from exc
+
+    async def _production_guards(
+        self, kind: str, user: str,
+    ) -> tuple[SectMember, tuple[DatabaseMutation, ...]]:
+        """固定准入、宗主、成员集合、位置及生产倍率的贡献来源。"""
+        admission = await self._player_state.plan_guard(user, self._guard_rules[kind])
+        location = await self._location.current(user)
+        member, _ = await self._context(kind, user)
+        sect = await self._database.get_shared_entity("宗门", member.sect_id)
+        if sect is None:
+            raise SectProductionError("宗门已经变化，请重试")
+        members = await self._sect.members(member.sect_id)
+        if member not in members:
+            raise SectProductionError("宗门成员已经变化，请重试")
+        snapshots = await self._database.get_many(tuple(
+            StateAddress(row.game_user_id, "character", "main") for row in members
+        ))
+        if len(snapshots) != len(members):
+            raise SectProductionError("宗门成员人物事实不完整")
+        own = next(row for row in admission if row.state_type == "character")
+        guards = [replace(row, check_only=True) for row in admission]
+        for row in snapshots:
+            if row.address.game_user_id == user:
+                if row.version != own.expected_version or row.value != own.value:
+                    raise SectProductionError("人物已经变化，请重试")
+            else:
+                guards.append(StateMutation(row.address.game_user_id, "character", "main",
+                                            row.value, row.version, check_only=True))
+        guards.append(SharedEntityMutation("宗门", member.sect_id, sect.value, sect.version, check_only=True))
+        guards.extend(SharedMemberMutation("宗门", row.game_user_id, row.sect_id, row.role,
+                                          row.join_order, row.version, check_only=True) for row in members)
+        guards.append(LocationMutation(user, location.xy, location.version,
+                                       location.space_type, location.space_id))
+        return member, tuple(guards)
 
     def _facility(self, kind: str) -> SectProductionFacility:
         self._require()
@@ -413,6 +330,10 @@ class SectProductionService:
         game_user_id: str,
     ) -> tuple[SectMember, SectProductionFacility]:
         facility = self._facility(kind)
+        try:
+            await self._player_state.plan_guard(game_user_id, self._guard_rules[facility.kind])
+        except PlayerStateError as exc:
+            raise SectProductionError(str(exc)) from exc
         member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectProductionError("尚未加入宗门")
@@ -480,7 +401,7 @@ class SectProductionService:
         return outputs, stones
 
     def _draw_item(self, category: str, terrain: str, seed: int) -> str:
-        """抽一件产出物：灵田选了地形就只从那个池里抽，否则沿用原来的全池。"""
+        """选地形从对应池抽取，未选地形从该类别全池抽取。"""
 
         if terrain:
             return self._pool.draw_pools((terrain,), count=1, seed=seed)[0]
@@ -503,7 +424,7 @@ class SectProductionService:
                 0,
                 facility.period_seconds,
             )
-        return self._view_from_values(facility, role, record.value, current)
+        return self._view_from_values(facility, role, _production_value(record, facility), current)
 
     def _view_from_values(
         self,
@@ -512,7 +433,7 @@ class SectProductionService:
         value: Mapping[str, object],
         current: datetime,
     ) -> SectProductionView:
-        last = _time(value.get("上次结算时间"), f"{facility .kind }.上次结算时间")
+        last = _time(value["上次结算时间"], f"{facility .kind }.上次结算时间")
         pending = min(
             facility.catch_up_limit,
             max(0, int((current - last).total_seconds() // facility.period_seconds)),
@@ -551,7 +472,7 @@ def _state_value(
     sect_id: str,
     kind: str,
     settled_at: datetime,
-    version: int,
+    version: str,
     *,
     sequence: int = 0,
     terrain: str = "",
@@ -571,10 +492,14 @@ def _state_value(
 def _selected_terrain(
     value: Mapping[str, object], facility: SectProductionFacility
 ) -> str:
-    """读已保存的地形；不在当前可选清单里的（改名后的旧档）按未选处理。"""
+    """生产状态必须保存当前契约中的有效地形，空字符串表示全池。"""
+    if _TERRAIN_KEY not in value or not isinstance(value[_TERRAIN_KEY], str):
+        raise SectProductionError("生产状态缺少选定地形")
+    stored = value[_TERRAIN_KEY]
+    if stored and stored not in facility.terrain_options:
+        raise SectProductionError("生产状态包含未定义地形")
+    return stored
 
-    stored = str(value.get(_TERRAIN_KEY) or "").strip()
-    return stored if stored in facility.terrain_options else ""
 
 
 def _terrain_choice(facility: SectProductionFacility, value: str) -> str:
@@ -592,7 +517,7 @@ def _terrain_choice(facility: SectProductionFacility, value: str) -> str:
     return pool
 
 
-def _seed(version: int, sect_id: str, kind: str, sequence: int) -> int:
+def _seed(version: str, sect_id: str, kind: str, sequence: int) -> int:
     raw = f"{version }|{sect_id }|{kind }|{sequence }".encode()
     return int.from_bytes(hashlib.sha256(raw).digest()[:8], "big")
 
@@ -663,6 +588,67 @@ def _entity_name(data: JsonDataService, content_id: str) -> str:
     if not name:
         raise SectProductionError(f"物品缺少名称：{content_id }")
     return name
+
+
+def _result_payload(result: SectProductionResult) -> dict:
+    value = asdict(result)
+    value.pop("replayed")
+    value["view"]["last_settled_at"] = result.view.last_settled_at.isoformat() if result.view.last_settled_at else None
+    return value
+
+
+def _result(payload: Mapping[str, object], replayed: bool) -> SectProductionResult:
+    """只接受完整当前回执，不以当前规则或玩家状态补造结果。"""
+    if set(payload) != {"请求", "宗门编号", "接收者", "结果"}:
+        raise SectProductionError("生产回执字段不完整")
+    try:
+        raw = dict(payload["结果"])
+        if set(raw) != {"view", "newly_started", "settled_cycles", "outputs", "spirit_stones", "spirit_stones_after"}:
+            raise ValueError("结果字段")
+        view = dict(raw.pop("view"))
+        facility = dict(view.pop("facility"))
+        for key in ("primary_range", "material_range", "terrain_options"):
+            facility[key] = tuple(facility[key])
+        facility = SectProductionFacility(**facility)
+        view["last_settled_at"] = _time(view["last_settled_at"], "回执结算时间") if view["last_settled_at"] is not None else None
+        view = SectProductionView(facility=facility, **view)
+        outputs = tuple(SectProductionOutput(**row) for row in raw.pop("outputs"))
+        if facility.kind != payload["请求"]["设施"] or not payload["宗门编号"] or not payload["接收者"]:
+            raise ValueError("回执归属")
+        if type(view.can_collect) is not bool or type(view.started) is not bool or not isinstance(view.role, str):
+            raise ValueError("查看标记")
+        for number in (facility.period_seconds, facility.catch_up_limit, view.next_cycle_seconds):
+            positive_int(number, "生产回执数值", error=SectProductionError)
+        _nonnegative_int(view.pending_cycles, "生产回执待收轮数")
+        if not isinstance(view.terrain, str) or (view.terrain and view.terrain not in facility.terrain_options):
+            raise ValueError("回执地形")
+        for output in outputs:
+            if output.category != ("灵植" if facility.kind == "灵田" else "灵矿"):
+                raise ValueError("回执产出类别")
+            for text in (output.content_id, output.name, output.grade_id, output.grade_name):
+                if not isinstance(text, str) or not text:
+                    raise ValueError("产出文本")
+            positive_int(output.quantity, "产出数量", error=SectProductionError)
+        for key in ("settled_cycles", "spirit_stones", "spirit_stones_after"):
+            _nonnegative_int(raw[key], key)
+        if type(raw["newly_started"]) is not bool:
+            raise ValueError("开启标记")
+        return SectProductionResult(view=view, outputs=outputs, replayed=replayed, **raw)
+    except (TypeError, KeyError, ValueError) as exc:
+        raise SectProductionError("生产回执结果不完整或无效") from exc
+
+
+def _production_value(record: SharedEntityRecord, facility: SectProductionFacility) -> Mapping[str, object]:
+    value = record.value
+    if set(value) != {"名称", "宗门编号", "设施", "上次结算时间", "结算序号", "规则版本", "选定地形"}:
+        raise SectProductionError("生产状态字段不完整")
+    if value["宗门编号"] != record.entity_id or value["设施"] != facility.kind:
+        raise SectProductionError("生产状态归属不符")
+    if not isinstance(value["规则版本"], str) or not value["规则版本"]:
+        raise SectProductionError("生产状态规则版本无效")
+    _nonnegative_int(value["结算序号"], "生产状态结算序号")
+    _selected_terrain(value, facility)
+    return value
 
 
 __all__ = ["SectProductionService"]

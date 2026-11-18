@@ -87,7 +87,7 @@ class SectProductionFeature:
 
         for facility in self._production.status().facilities:
             if facility.kind == str(kind or "").strip():
-                return tuple(getattr(facility, "terrain_options", ()) or ())
+                return facility.terrain_options
         return ()
 
     def actions(self, view: SectProductionView) -> tuple[SectProductionAction, ...]:
@@ -131,12 +131,12 @@ class SectProductionFeature:
                 )
             return SectProductionEntry(
                 "placed",
-                view=await self.select_terrain(kind, game_user_id, request_id, args[1]),
+                result=await self.select_terrain(kind, game_user_id, request_id, args[1]),
             )
         if args == ["清地形"]:
             return SectProductionEntry(
                 "placed",
-                view=await self.clear_terrain(kind, game_user_id, request_id),
+                result=await self.clear_terrain(kind, game_user_id, request_id),
             )
         raise SectProductionFeatureError(f"格式：{self ._usage (kind )}")
 
@@ -156,12 +156,7 @@ class SectProductionFeature:
         self, kind: str, game_user_id: str, request_id: str
     ) -> SectProductionResult:
         try:
-            current = await self._production.view(kind, game_user_id)
-            if not current.started:
-                raise SectProductionFeatureError(
-                    f"{kind }尚未开启，请先发送：{kind } 开启"
-                )
-            return await self._production.collect(kind, game_user_id, request_id)
+            return await self._production.collect(kind, game_user_id, request_id, start=False)
         except SectProductionError as exc:
             raise SectProductionFeatureError(str(exc)) from exc
 
@@ -169,19 +164,13 @@ class SectProductionFeature:
         self, kind: str, game_user_id: str, request_id: str
     ) -> SectProductionResult:
         try:
-            current = await self._production.view(kind, game_user_id)
-            if current.started:
-                raise SectProductionFeatureError(f"{kind }已经开启，无需重复开启")
-            result = await self._production.collect(kind, game_user_id, request_id)
-            if not result.newly_started:
-                raise SectProductionFeatureError(f"{kind }刚刚由其他人开启，请重新查看")
-            return result
+            return await self._production.collect(kind, game_user_id, request_id, start=True)
         except SectProductionError as exc:
             raise SectProductionFeatureError(str(exc)) from exc
 
     async def select_terrain(
         self, kind: str, game_user_id: str, request_id: str, terrain: str
-    ) -> SectProductionView:
+    ) -> SectProductionResult:
         try:
             return await self._production.select_terrain(
                 kind, game_user_id, request_id, terrain
@@ -191,7 +180,7 @@ class SectProductionFeature:
 
     async def clear_terrain(
         self, kind: str, game_user_id: str, request_id: str
-    ) -> SectProductionView:
+    ) -> SectProductionResult:
         try:
             return await self._production.clear_terrain(kind, game_user_id, request_id)
         except SectProductionError as exc:

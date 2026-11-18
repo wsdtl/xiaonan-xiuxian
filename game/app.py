@@ -533,6 +533,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         pool,
         location,
         sect_progress,
+        player_state,
     )
     sect_production_status = sect_production.initialize()
     logger.opt(colors=True).success(

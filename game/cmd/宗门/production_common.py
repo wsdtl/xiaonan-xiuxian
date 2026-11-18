@@ -45,10 +45,10 @@ async def dispatch(
                 feature.copy(), entry.view, feature.actions(entry.view)
             )
         )
-    elif entry.kind == "placed" and entry.view is not None:
+    elif entry.kind == "placed" and entry.result is not None:
         await send_game_reply(
             production_reply.placed(
-                feature.copy(), entry.view, feature.actions(entry.view)
+                feature.copy(), entry.result, feature.actions(entry.result.view)
             )
         )
 
