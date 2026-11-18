@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from game.core.asset import (
     InventoryStack,
     AssetService,
@@ -88,6 +90,7 @@ class ButianFeature:
             raise ButianError("格式：补天 人物或道侣 同境界 单属性突破丹编号")
         return await self.apply(game_user_id, request_id, parts[0], parts[1], parts[2])
 
+    @replay_after_race()
     async def apply(
         self,
         game_user_id: str,

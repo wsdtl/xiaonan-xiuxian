@@ -171,7 +171,7 @@ def test_overlapping_same_request_never_delivers_twice(services, monkeypatch, op
         before = (await core.character.profile(sender)).spirit_stones
         results = await asyncio.wait_for(asyncio.gather(perform(), perform(), return_exceptions=True), 15)
         assert any(not isinstance(r, Exception) and not r.replayed for r in results)
-        assert all(not isinstance(r, Exception) or isinstance(r, error) for r in results), results
+        assert all(not isinstance(r, Exception) for r in results), results
         saved = await _states(core, sender, target)
         assert (await perform()).replayed
         assert await _states(core, sender, target) == saved

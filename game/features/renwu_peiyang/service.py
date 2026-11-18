@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from game.core.asset import (
     InventoryStack,
     AssetService,
@@ -213,6 +215,7 @@ class CharacterCultivationFeature:
             )
         )
 
+    @replay_after_race("request")
     async def equip(self, request: CharacterEquipRequest) -> CharacterEquipResult:
         self._require_initialized()
         content_id = self._resolve_entity(request.category, request.content)
@@ -292,6 +295,7 @@ class CharacterCultivationFeature:
             activation,
         )
 
+    @replay_after_race("request")
     async def breakthrough(
         self, request: CharacterBreakthroughRequest
     ) -> CharacterBreakthroughResult:
@@ -399,6 +403,7 @@ class CharacterCultivationFeature:
             activation,
         )
 
+    @replay_after_race("request")
     async def forge_law(self, request: CharacterLawRequest) -> CharacterLawResult:
         self._require_initialized()
         positive_int(request.slot, "器律孔位", error=CharacterCultivationFeatureError)
@@ -529,6 +534,7 @@ class CharacterCultivationFeature:
             raise CharacterCultivationFeatureError(str(exc)) from exc
         return payload
 
+    @replay_after_race()
     async def gift_weapon(
         self, game_user_id: str, request_id: str, target_name: str, token: str
     ) -> WeaponGiftResult:

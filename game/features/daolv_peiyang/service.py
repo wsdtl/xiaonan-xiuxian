@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from game.core.item_catalog import ItemDetail, ItemCatalogError, ItemCatalogService
 
 from game.core.asset import (
@@ -182,6 +184,7 @@ class CompanionCultivationFeature:
             ),
         )
 
+    @replay_after_race("request")
     async def breakthrough(
         self, request: CompanionBreakthroughRequest
     ) -> CompanionBreakthroughResult:
@@ -273,6 +276,7 @@ class CompanionCultivationFeature:
             plan.realm_name_after,
         )
 
+    @replay_after_race("request")
     async def forge_law(self, request: CompanionLawRequest) -> CompanionLawResult:
         self._require_initialized()
         positive_int(request.slot, "器律孔位", error=CompanionCultivationFeatureError)

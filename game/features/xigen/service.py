@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from collections.abc import Mapping
 
 from game.core.asset import AssetService, InventoryAdjustment, InventoryChangeError
@@ -98,6 +100,7 @@ class XigenFeature:
     ) -> str:
         return copy_text(self._copy, section, key, values, "洗根", JsonDataError)
 
+    @replay_after_race()
     async def change(self, game_user_id: str, request_id: str) -> XigenResult:
         committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from game.core.player_state import (
     StateTransitionPlan,
     PlayerStateConflictError,
@@ -12,6 +14,7 @@ from game.core.player_state import (
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
+from dataclasses import asdict
 from types import MappingProxyType
 from uuid import NAMESPACE_URL, uuid5
 
@@ -24,6 +27,7 @@ from game.core.data import (
 )
 from game.core.database import (
     DatabaseService,
+    IdempotencyConflictError,
     LocationMutation,
     StateAddress,
     StateConflictError,
@@ -218,6 +222,23 @@ class TeamService:
         return StateMutation(team_id, TEAM_STATE, MAIN_KEY, record.value,
                              record.version, check_only=True)
 
+    async def committed_operation(self, user: str, request: str, business: str, parameters: Mapping[str, object]):
+        """先核验原意图，再读原结果；当前成员视图不作为回放事实。"""
+        committed = await self._database.committed_transaction(user, request)
+        if committed is None:
+            return None
+        if (committed.receipt.business_type != business
+                or committed.payload.get("请求") != parameters):
+            raise TeamConflictError("team_changed")
+        return committed.payload
+
+    @staticmethod
+    def _team_result(payload):
+        value = payload["队伍结果"]
+        return TeamSnapshot(value["team_id"], value["leader_user_id"],
+            tuple(value["member_user_ids"]), value["version"], value["updated_at"])
+
+    @replay_after_race(user_parameter="inviter_user_id")
     async def invite(
         self,
         inviter_user_id: str,
@@ -226,6 +247,11 @@ class TeamService:
         *,
         now: datetime | None = None,
     ) -> TeamInvitation:
+        replay = await self.committed_operation(inviter_user_id, request_id, "队伍邀请", {"目标": target_user_id})
+        if replay is not None:
+            value = replay["邀请结果"]
+            return TeamInvitation(value["邀请者"], value["目标"], value["队伍编号"],
+                _time(value["到期时间"]), int(replay["邀请版本"]), False)
         self._require_initialized()
         inviter = _require_text(inviter_user_id)
         target = _require_text(target_user_id)
@@ -288,21 +314,21 @@ class TeamService:
                 previous.version if previous else 0,
             )
         )
-        await self._commit(inviter, request, "队伍邀请", operations, {"目标": target},
+        await self._commit(inviter, request, "队伍邀请", operations, {"目标": target, "邀请结果": invitation_value, "邀请版本": (previous.version if previous else 0) + 1},
                            guard_users=(*team.member_user_ids, target))
-        return TeamInvitation(
-            inviter,
-            target,
-            team_id,
-            expires_at,
-            (previous.version if previous else 0) + 1,
-            False,
-        )
+        replay = await self.committed_operation(inviter, request, "队伍邀请", {"目标": target})
+        value = replay["邀请结果"]
+        return TeamInvitation(value["邀请者"], value["目标"], value["队伍编号"],
+            _time(value["到期时间"]), int(replay["邀请版本"]), False)
 
+    @replay_after_race()
     async def accept(
         self, game_user_id: str, request_id: str, *, now: datetime | None = None,
         arrival_operations: Sequence[LocationMutation] = (),
     ) -> TeamSnapshot:
+        replay = await self.committed_operation(game_user_id, request_id, "接受队伍邀请", {})
+        if replay is not None:
+            return self._team_result(replay)
         self._require_initialized()
         target = _require_text(game_user_id)
         request = _require_text(request_id)
@@ -367,12 +393,16 @@ class TeamService:
                 ),
                 *arrival_operations,
             ),
-            {"队伍编号": team.team_id, "邀请者": invitation.inviter_user_id},
+            {"队伍编号": team.team_id, "邀请者": invitation.inviter_user_id, "队伍结果": asdict(updated)},
             guard_users=members,
         )
-        return updated
+        return self._team_result(await self.committed_operation(target, request, "接受队伍邀请", {}))
 
+    @replay_after_race()
     async def reject(self, game_user_id: str, request_id: str) -> str:
+        replay = await self.committed_operation(game_user_id, request_id, "拒绝队伍邀请", {})
+        if replay is not None:
+            return str(replay["邀请者"])
         self._require_initialized()
         target = _require_text(game_user_id)
         snapshot = await self._database.get(
@@ -390,11 +420,16 @@ class TeamService:
                     target, INVITATION_STATE, MAIN_KEY, None, snapshot.version
                 ),
             ),
-            {"队伍编号": invitation.team_id},
+            {"队伍编号": invitation.team_id, "邀请者": invitation.inviter_user_id},
         )
-        return invitation.inviter_user_id
+        replay = await self.committed_operation(target, request_id, "拒绝队伍邀请", {})
+        return str(replay["邀请者"])
 
+    @replay_after_race()
     async def leave(self, game_user_id: str, request_id: str) -> None:
+        replay = await self.committed_operation(game_user_id, request_id, "离开队伍", {})
+        if replay is not None:
+            return
         membership = await self._require_membership(game_user_id)
         await self._remove_member(
             membership,
@@ -403,9 +438,13 @@ class TeamService:
             "离开队伍",
         )
 
+    @replay_after_race()
     async def kick(
         self, game_user_id: str, target_user_id: str, request_id: str
     ) -> None:
+        replay = await self.committed_operation(game_user_id, request_id, "请离队伍成员", {"目标": target_user_id})
+        if replay is not None:
+            return
         membership = await self._require_leader(game_user_id)
         target = _require_text(target_user_id)
         if target == membership.team.leader_user_id:
@@ -436,9 +475,13 @@ class TeamService:
             operations.append((await self._ungroup_plan(member, request_id)).mutation)
         return tuple(operations)
 
+    @replay_after_race()
     async def transfer(
         self, game_user_id: str, target_user_id: str, request_id: str
     ) -> TeamSnapshot:
+        replay = await self.committed_operation(game_user_id, request_id, "移交队长", {"目标": target_user_id})
+        if replay is not None:
+            return self._team_result(replay)
         membership = await self._require_leader(game_user_id)
         target = _require_text(target_user_id)
         if target == membership.game_user_id:
@@ -486,12 +529,16 @@ class TeamService:
                 old_plan.mutation,
                 new_plan.mutation,
             ),
-            {"新队长": target},
+            {"新队长": target, "队伍结果": asdict(updated)},
             guard_users=membership.team.member_user_ids,
         )
-        return updated
+        return self._team_result(await self.committed_operation(game_user_id, request_id, "移交队长", {"目标": target}))
 
+    @replay_after_race()
     async def disband(self, game_user_id: str, request_id: str) -> None:
+        replay = await self.committed_operation(game_user_id, request_id, "解散队伍", {})
+        if replay is not None:
+            return
         membership = await self._require_leader(game_user_id)
         operations: list[StateMutation] = [
             StateMutation(
@@ -629,6 +676,9 @@ class TeamService:
         *,
         guard_users: Sequence[str] = (),
     ) -> None:
+        parameters = ({"目标": payload["目标"]} if business_type in {"队伍邀请", "请离队伍成员"}
+                      else {"目标": payload["新队长"]} if business_type == "移交队长" else {})
+        payload = {**payload, "请求": parameters}
         try:
             guarded = list(operations)
             for user in dict.fromkeys(guard_users):
@@ -652,7 +702,9 @@ class TeamService:
             )
         except PlayerStateConflictError as exc:
             raise TeamConflictError("actor_busy") from exc
-        except StateConflictError as exc:
+        except (StateConflictError, IdempotencyConflictError) as exc:
+            if await self.committed_operation(game_user_id, request_id, business_type, parameters) is not None:
+                return
             raise TeamConflictError("team_changed") from exc
 
     def _context(self, team_id: str, role: str) -> dict[str, str]:

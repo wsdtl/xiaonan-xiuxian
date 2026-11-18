@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 import math
 from collections.abc import Mapping, Sequence
 from math import ceil
@@ -375,6 +377,7 @@ class ForgingService:
             normalized, environment, law, entries, quantity=count, stones=stones
         )
 
+    @replay_after_race()
     async def forge(
         self, game_user_id: str, request_id: str, identifier: str, quantity: int = 1
     ) -> ForgingResult:

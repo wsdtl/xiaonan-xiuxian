@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from collections.abc import Mapping
 
 from game.core.asset import (
@@ -12,9 +14,7 @@ from game.core.data import JsonDataError, JsonDataService, nonempty_text, positi
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
-    StateAddress,
     StateConflictError,
-    StateMutation,
     TransactionCommand,
 )
 from game.core.item_catalog import ItemCatalogError, ItemCatalogService
@@ -22,7 +22,6 @@ from game.core.location import LocationService
 
 from .contracts import GiftError, GiftResult, GiftSendCommand
 
-RESULT_STATE = "gift_result"
 BASIC_ITEM_CATEGORIES = frozenset({"灵植", "灵矿", "兽宝"})
 
 
@@ -84,6 +83,7 @@ class GiftService:
             raise GiftError("目标姓名重名，请改用用户编号")
         return matches[0]
 
+    @replay_after_race("command")
     async def send(self, command: GiftSendCommand) -> GiftResult:
         self._require_initialized()
         sender = _require_text(command.game_user_id, "赠送者")
@@ -96,14 +96,9 @@ class GiftService:
         committed = await self._database.committed_transaction(sender, request_id)
         if committed is not None and committed.receipt.business_type != "玩家赠送":
             raise GiftError("请求编号已经用于其他操作")
-        cached = await self._database.get(
-            StateAddress(sender, RESULT_STATE, request_id)
-        )
-        if cached is not None:
-            self._check_replay(command, cached.value)
-            return self._result(cached.value, replayed=True)
         if committed is not None:
-            raise GiftError("已提交赠送结果缺失，无法回放")
+            self._check_replay(command, committed.payload)
+            return self._result(committed.payload, replayed=True)
         try:
             profiles = await self._character.public_profiles((sender, target))
         except CharacterStateError as exc:
@@ -173,10 +168,6 @@ class GiftService:
             "物品编号": item_id,
             "品级": grade_id,
         }
-        operations = (
-            *operations,
-            StateMutation(sender, RESULT_STATE, request_id, value, 0),
-        )
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
@@ -184,7 +175,7 @@ class GiftService:
                     request_id,
                     "玩家赠送",
                     tuple(operations),
-                    {"接收者": target},
+                    value,
                 )
             )
         except StateConflictError as exc:

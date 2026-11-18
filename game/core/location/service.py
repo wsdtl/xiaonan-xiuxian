@@ -308,9 +308,6 @@ class LocationService:
         self._require_initialized()
         game_user_id = _require_text(command.game_user_id, "game_user_id")
         request_id = _require_text(command.request_id, "request_id")
-        current = await self.current(game_user_id)
-        if current.space_type != "地表":
-            raise LocationConflictError("芥子空间内不能行路")
         expected = self._world.locate(
             LocationQuery(xy=_xy(command.expected_origin_xy))
         ).xy
@@ -353,7 +350,9 @@ class LocationService:
                     payload={"起点": list(current.xy), "终点": list(destination)},
                 )
             )
-        except StateConflictError as exc:
+        except (StateConflictError, IdempotencyConflictError) as exc:
+            if await self._database.committed_transaction(game_user_id, request_id) is not None:
+                return await self.move(command)
             raise LocationConflictError("人物位置在行路结算前已经改变") from exc
         return LocationMoveResult(
             game_user_id,
@@ -379,9 +378,6 @@ class LocationService:
             raise ValueError("同行玩家顺序必须以发起者开头")
         if len(participants) != len(set(participants)):
             raise ValueError("同行玩家不能重复")
-        current_owner = await self.current(owner)
-        if current_owner.space_type != "地表":
-            raise LocationConflictError("芥子空间内不能行路")
         expected = self._world.locate(
             LocationQuery(xy=_xy(command.expected_origin_xy))
         ).xy

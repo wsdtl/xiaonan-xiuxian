@@ -109,6 +109,14 @@ def test_exploration_transaction_rolls_back_and_retries_once(services, monkeypat
         if phase == "start":
             assert await core.formation.prepared(uid) is None
             assert (await core.character.profile(uid)).prepared_battle_medicine is None
+        else:
+            recovered = await core.character.plan_battle_settlement(uid, health=1e6, soul=1e6, spirit=1e6)
+            await core.database.commit(TransactionCommand(uid, "recover", "判据准备", recovered.operations, {}))
+            await core.exploration.start(replace(command, request_id="next-start", seed=20))
+            current = await _snapshots(core, (uid,))
+            original = await perform()
+            assert original.replayed and original.session_id == result.session_id
+            assert await _snapshots(core, (uid,)) == current
     asyncio.run(run())
 
 

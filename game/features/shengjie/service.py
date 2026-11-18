@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from collections.abc import Mapping
 
 from game.core.alchemy import AlchemyError, AlchemyService
@@ -146,6 +148,7 @@ class ShengjieFeature:
             game_user_id, request_id, item_id, source_grade, target.grade_id, quantity
         )
 
+    @replay_after_race()
     async def upgrade(
         self,
         game_user_id: str,

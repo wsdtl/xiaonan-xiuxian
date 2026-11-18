@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from collections.abc import Mapping, Sequence
 from math import ceil
 from types import MappingProxyType
@@ -308,6 +310,7 @@ class AlchemyService:
             stones=stones,
         )
 
+    @replay_after_race()
     async def refine(
         self,
         game_user_id: str,
@@ -321,12 +324,14 @@ class AlchemyService:
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
             raise AlchemyError("炼制数量必须是正整数")
         recipe = self._resolve_recipe(identifier)
+        requested_grade = "" if recipe.no_grade else self._asset.grade(grade_name).grade_id
         committed = await self._database.committed_transaction(normalized, request)
         if committed is not None:
             if (
                 committed.receipt.business_type != "炼丹"
                 or committed.payload.get("丹药编号") != recipe.recipe_id
                 or committed.payload.get("炼丹数量") != quantity
+                or committed.payload.get("请求品级") != requested_grade
             ):
                 raise AlchemyConflictError("请求编号已经用于其他操作")
             return self._replayed_result(normalized, recipe, committed.payload)
@@ -393,6 +398,7 @@ class AlchemyService:
                 "地点": preview.location_name,
                 "设施": facility_payload(preview.facility),
                 "炼丹数量": quantity,
+                "请求品级": requested_grade,
                 "灵石消耗": preview.spirit_stone_cost,
                 "丹药编号": preview.recipe.recipe_id,
                 "成丹编号": preview.recipe.medicine_id,

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from game.app import current_game_services
-from game.core.character import CharacterStateError
-from game.core.database import StateAddress, StateConflictError, TransactionCommand
 from game.features.renwu_peiyang import (
     CharacterBreakthroughRequest,
     CharacterCultivationConflictError,
@@ -83,16 +81,11 @@ async def equip_weapon(
     message_context: MessageContext,
     manager: Any,
 ) -> None:
-    services = current_game_services()
-    character = services.core.character
+    feature = current_game_services().features.renwu_peiyang
     try:
-        instances = await character.weapon_instances(game_user_id)
-        snapshot = await services.core.database.get(
-            StateAddress(game_user_id, "weapon", "main")
-        )
-        equipped = "" if snapshot is None else str(snapshot.value.get("装备") or "")
         token = message.strip()
         if not token:
+            instances, equipped = await feature.weapon_inventory(game_user_id)
             builder = M.document().section("武器", icon="game.dagger")
             for row in instances:
                 name = str(row.get("名称") or "")
@@ -110,37 +103,14 @@ async def equip_weapon(
                 builder.line("没有武器实例。")
             await send_game_reply(builder, title="武器")
             return
-        matches = [
-            row
-            for row in instances
-            if token
-            in {
-                str(row.get("唯一编号") or ""),
-                str(row.get("编号") or ""),
-                str(row.get("名称") or ""),
-            }
-        ]
-        if len(matches) != 1:
-            raise CharacterStateError(f"没有唯一匹配的武器：{token }")
-        chosen = matches[0]
-        uid = str(chosen.get("唯一编号") or "")
-        mutation = await character.plan_weapon_equip(game_user_id, weapon_uid=uid)
-        await services.core.database.commit(
-            TransactionCommand(
-                game_user_id,
-                message_context.request_id,
-                "装备武器",
-                (mutation,),
-                {"武器": uid, "编号": chosen.get("编号")},
-            )
-        )
+        chosen = await feature.equip_weapon(game_user_id, message_context.request_id, token)
         builder = M.document().section("武器", icon="game.dagger")
         builder.line(
             M.status("已装备", tone="positive"),
             f"{chosen .get ('名称')}（{chosen .get ('编号')}）",
         )
         await send_game_reply(builder, title="装备武器")
-    except (CharacterStateError, StateConflictError) as exc:
+    except (CharacterCultivationFeatureError, CharacterCultivationConflictError) as exc:
         builder = M.document().section("武器", icon="game.dagger")
         builder.line(M.status("无法装备", tone="negative"), str(exc))
         await send_game_reply(builder, title="装备武器")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from game.core.asset import (
     InventoryStack,
     AssetService,
@@ -167,6 +169,7 @@ class TongquetaiFeature:
             context["treasure_activation"],
         )
 
+    @replay_after_race("request")
     async def settle(self, request: TongquetaiRequest) -> TongquetaiSettlement:
         game_user_id = _require_text(request.game_user_id, "game_user_id")
         request_id = _require_text(request.request_id, "request_id")

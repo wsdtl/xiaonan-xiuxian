@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 import hashlib
 import math
 import random
@@ -243,6 +245,7 @@ class RetreatService:
             float(intent),
         )
 
+    @replay_after_race("command")
     async def start(self, command: RetreatStartCommand) -> RetreatStarted:
         self._require_initialized()
         owner = _user_id(command.owner_user_id)
@@ -544,6 +547,7 @@ class RetreatService:
             now=_utc(now),
         )
 
+    @replay_after_race()
     async def settle(
         self,
         game_user_id: str,

@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextvars import ContextVar
+from functools import wraps
+from inspect import signature
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from uuid import NAMESPACE_URL, uuid5
 
 from game.core.data import (
     JsonDataError,
     JsonDataService,
+    materialize,
     require_mapping,
     positive_int,
 )
@@ -42,6 +47,42 @@ ENTITY_TYPE = "宗门"
 FOLLOW_ENTITY_TYPE = "宗门同行"
 INVITATION_STATE = "sect_invite"
 MAIN_KEY = "main"
+
+
+_REQUEST_INTENT = ContextVar("sect_request_intent", default=None)
+
+
+def _replayable(method):
+    """宗门写入口统一先查原意图；嵌套编排保留最外层操作归属。"""
+    parameters = signature(method)
+    @wraps(method)
+    async def run(self, *args, **kwargs):
+        values = parameters.bind(self, *args, **kwargs).arguments
+        user = values.get("game_user_id", values.get("inviter"))
+        request = values["request_id"]
+        intent = {"操作": method.__name__, "参数": {
+            key: list(value) if isinstance(value, tuple) else value
+            for key, value in values.items() if key in {"target", "name", "anchor_xy"}}}
+        active = _REQUEST_INTENT.get()
+        if active is not None and active[:3] == (id(self), user, request):
+            return await method(self, *args, **kwargs)
+        saved = await self.committed_operation(user, request, intent)
+        if saved is not None:
+            return self._operation_result(saved)
+        token = _REQUEST_INTENT.set((id(self), user, request, intent))
+        try:
+            try:
+                result = await method(self, *args, **kwargs)
+            except Exception:
+                saved = await self.committed_operation(user, request, intent)
+                if saved is None:
+                    raise
+                return self._operation_result(saved)
+            saved = await self.committed_operation(user, request, intent)
+            return self._operation_result(saved) if saved is not None else result
+        finally:
+            _REQUEST_INTENT.reset(token)
+    return run
 
 
 class SectService:
@@ -285,6 +326,7 @@ class SectService:
         return SharedEntityMutation(FOLLOW_ENTITY_TYPE, sect_id, record.value,
                                     record.version, check_only=True)
 
+    @_replayable
     async def assemble(self, game_user_id: str, request_id: str) -> SectFollowSnapshot:
         """宗主开启本次同行；不逐人写邀请，成员通过加入主动进入。"""
         member = await self._require_member(game_user_id)
@@ -334,6 +376,7 @@ class SectService:
             member.sect_id, member.game_user_id, (member.game_user_id,), 1
         )
 
+    @_replayable
     async def join_follow(
         self, game_user_id: str, request_id: str
     ) -> SectFollowSnapshot:
@@ -385,6 +428,7 @@ class SectService:
             group.sect_id, group.leader_user_id, members, group.version + 1
         )
 
+    @_replayable
     async def leave_follow(self, game_user_id: str, request_id: str) -> None:
         membership = await self.follow_membership(game_user_id)
         if membership is None:
@@ -395,6 +439,7 @@ class SectService:
             game_user_id, membership, game_user_id, request_id, "退出宗门同行"
         )
 
+    @_replayable
     async def kick_follow(
         self, game_user_id: str, target_user_id: str, request_id: str
     ) -> None:
@@ -410,6 +455,7 @@ class SectService:
             game_user_id, target, target.game_user_id, request_id, "请离宗门同行"
         )
 
+    @_replayable
     async def disband_follow(self, game_user_id: str, request_id: str) -> None:
         actor = await self._require_member(game_user_id)
         if actor.role != self._leader_role:
@@ -505,8 +551,58 @@ class SectService:
             (admitted if record is not None and record.entity_id == sect.sect_id else rejected).append(game_user_id)
         return sect, tuple(admitted), tuple(rejected), tuple(operations)
 
+    async def committed_operation(self, user: str, request: str, intent, *, inferred_anchor: bool = False):
+        committed = await self._database.committed_transaction(user, request)
+        if committed is None:
+            return None
+        stored = materialize(committed.payload.get("请求"))
+        if inferred_anchor and isinstance(stored, dict) and intent["操作"] == "create":
+            intent = {"操作": "create", "参数": {**intent["参数"], "anchor_xy": stored["参数"]["anchor_xy"]}}
+        if stored != intent:
+            raise SectConflictError("sect_changed")
+        return committed.payload
+
+    @staticmethod
+    def _operation_result(payload):
+        operation = payload["请求"]["操作"]
+        if operation == "invite":
+            value = payload["邀请结果"]
+            return SectInvitation(value["宗门编号"], value["宗门名称"], value["邀请者"],
+                value["目标"], _time(value["到期时间"]), value["版本"], False)
+        if operation in {"create", "accept", "transfer"}:
+            value = payload["宗门结果"]
+            return SectSnapshot(value["编号"], value["名称"], value["宗主"],
+                value["空间编号"], value["空间名称"], tuple(value["开辟坐标"]), value["版本"])
+        if operation in {"assemble", "join_follow"}:
+            value = payload["同行结果"]
+            return SectFollowSnapshot(value["宗门编号"], value["宗主"], tuple(value["成员"]), value["版本"])
+        if operation in {"appoint_elder", "remove_elder"}:
+            value = payload["成员结果"]
+            return SectMember(value["宗门编号"], value["目标"], value["身份"], value["顺序"], value["版本"])
+        return None
+
     async def _commit(self, command: TransactionCommand):
         """同行名单变更与全体成员的自主空闲准入在同一事务中核验。"""
+        active = _REQUEST_INTENT.get()
+        payload = dict(command.payload)
+        if active is not None:
+            if active[:3] != (id(self), command.game_user_id, command.request_id):
+                raise SectConflictError("sect_changed")
+            payload["请求"] = active[3]
+        for operation in command.operations:
+            if isinstance(operation, SharedEntityMutation) and operation.value is not None:
+                if operation.entity_type == ENTITY_TYPE:
+                    payload["宗门结果"] = {**operation.value, "编号": operation.entity_id,
+                                           "版本": operation.expected_version + 1}
+                elif operation.entity_type == FOLLOW_ENTITY_TYPE:
+                    payload["同行结果"] = {**operation.value, "宗门编号": operation.entity_id,
+                                           "版本": operation.expected_version + 1}
+            elif isinstance(operation, StateMutation) and operation.state_type == INVITATION_STATE and operation.value is not None:
+                payload["邀请结果"] = {**operation.value, "版本": operation.expected_version + 1}
+            elif isinstance(operation, SharedMemberMutation) and operation.entity_type == ENTITY_TYPE and command.business_type in {"任命长老", "罢免长老"}:
+                payload["成员结果"] = {"宗门编号": operation.entity_id, "目标": operation.game_user_id,
+                    "身份": operation.role, "顺序": operation.join_order, "版本": operation.expected_version + 1}
+        command = replace(command, payload=payload)
         users = []
         for operation in command.operations:
             if isinstance(operation, SharedEntityMutation) and operation.entity_type == FOLLOW_ENTITY_TYPE:
@@ -567,6 +663,7 @@ class SectService:
             current >= expires_at,
         )
 
+    @_replayable
     async def create(
         self, game_user_id: str, request_id: str, name: str, anchor_xy: tuple[int, int]
     ) -> SectSnapshot:
@@ -619,6 +716,7 @@ class SectService:
             sect_id, normalized_name, user, space_id, space_name, anchor_xy, 1
         )
 
+    @_replayable
     async def invite(
         self, inviter: str, target: str, request_id: str, *, now: datetime | None = None
     ) -> SectInvitation:
@@ -683,6 +781,7 @@ class SectService:
             False,
         )
 
+    @_replayable
     async def accept(
         self, game_user_id: str, request_id: str, *, now: datetime | None = None
     ) -> SectSnapshot:
@@ -732,6 +831,7 @@ class SectService:
             raise SectConflictError("sect_changed") from exc
         return sect
 
+    @_replayable
     async def reject(self, game_user_id: str, request_id: str) -> None:
         target = _require_text(game_user_id)
         invitation = await self.pending_invitation(target)
@@ -748,12 +848,13 @@ class SectService:
                             target, INVITATION_STATE, MAIN_KEY, None, invitation.version
                         ),
                     ),
-                    {"宗门编号": invitation.sect_id},
+                    {"宗门编号": invitation.sect_id, "邀请者": invitation.inviter_user_id},
                 )
             )
         except (StateConflictError, IdempotencyConflictError) as exc:
             raise SectConflictError("sect_changed") from exc
 
+    @_replayable
     async def leave(
         self, game_user_id: str, request_id: str, *, operations: Sequence[StateMutation] = ()
     ) -> None:
@@ -762,6 +863,7 @@ class SectService:
             raise SectConflictError("leader_cannot_leave")
         await self._commit_member_delete(member, request_id, "退出宗门", operations)
 
+    @_replayable
     async def kick(
         self, game_user_id: str, target: str, request_id: str, *, operations: Sequence[StateMutation] = ()
     ) -> None:
@@ -775,8 +877,9 @@ class SectService:
             raise SectConflictError("cannot_remove_leader")
         if member.role == self._elder_role:
             raise SectConflictError("elder_must_be_removed_first")
-        await self._commit_member_delete(member, request_id, "逐出宗门", operations)
+        await self._commit_member_delete(member, request_id, "逐出宗门", operations, actor_user_id=game_user_id)
 
+    @_replayable
     async def appoint_elder(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectMember:
@@ -792,6 +895,7 @@ class SectService:
             actor, member, self._elder_role, request_id, "任命长老"
         )
 
+    @_replayable
     async def remove_elder(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectMember:
@@ -807,6 +911,7 @@ class SectService:
             actor, member, self._disciple_role, request_id, "罢免长老"
         )
 
+    @_replayable
     async def transfer(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectSnapshot:
@@ -919,6 +1024,7 @@ class SectService:
             member.version + (0 if receipt.replayed else 1),
         )
 
+    @_replayable
     async def disband(
         self, game_user_id: str, request_id: str, *, operations: Sequence[StateMutation] = (),
         expected_version: int | None = None,
@@ -989,7 +1095,7 @@ class SectService:
 
     async def _commit_member_delete(
         self, member: SectMember, request_id: str, business_type: str,
-        extra_operations: Sequence[StateMutation] = (),
+        extra_operations: Sequence[StateMutation] = (), *, actor_user_id: str | None = None,
     ) -> None:
         sect = await self.sect(member.sect_id)
         if sect is None:
@@ -1039,7 +1145,7 @@ class SectService:
         try:
             await self._commit(
                 TransactionCommand(
-                    member.game_user_id,
+                    actor_user_id or member.game_user_id,
                     _require_text(request_id),
                     business_type,
                     tuple(operations),

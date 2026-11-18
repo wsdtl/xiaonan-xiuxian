@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
@@ -352,6 +354,7 @@ class FormationService:
             cost,
         )
 
+    @replay_after_race()
     async def form(
         self,
         game_user_id: str,
@@ -475,6 +478,7 @@ class FormationService:
             activation,
         )
 
+    @replay_after_race()
     async def arm(
         self, game_user_id: str, request_id: str, identifier: str
     ) -> FormationArmResult:

@@ -117,7 +117,25 @@ class SectFollowFeature:
             return SectFollowEntry("format")
         return SectFollowEntry("result", result=result)
 
+    async def _operation_replay(self, user, request, operation, action, target=""):
+        profile = None
+        if target:
+            identifier = await self._character.find_by_name(target) or target
+            profiles = await self._profiles((identifier,))
+            if not profiles:
+                raise SectFollowFeatureError("target_not_found")
+            profile = profiles[0]
+        try:
+            saved = await self._sect.committed_operation(user, request,
+                {"操作": operation, "参数": {"target": profile.game_user_id} if profile else {}})
+        except SectConflictError as exc:
+            raise SectFollowFeatureError(exc.code) from exc
+        return None if saved is None else SectFollowResult(action, profile.name if profile else "", await self.page(user))
+
     async def assemble(self, game_user_id: str, request_id: str) -> SectFollowResult:
+        replay = await self._operation_replay(game_user_id, request_id, "assemble", "召集")
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         await self._require_not_in_team(game_user_id)
         try:
@@ -127,6 +145,9 @@ class SectFollowFeature:
         return SectFollowResult("召集", "", await self.page(game_user_id))
 
     async def join(self, game_user_id: str, request_id: str) -> SectFollowResult:
+        replay = await self._operation_replay(game_user_id, request_id, "join_follow", "加入")
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         await self._require_not_in_team(game_user_id)
         member = await self._sect.membership(game_user_id)
@@ -143,6 +164,9 @@ class SectFollowFeature:
         return SectFollowResult("加入", "", await self.page(game_user_id))
 
     async def leave(self, game_user_id: str, request_id: str) -> SectFollowResult:
+        replay = await self._operation_replay(game_user_id, request_id, "leave_follow", "离开")
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         try:
             await self._sect.leave_follow(game_user_id, request_id)
@@ -153,6 +177,9 @@ class SectFollowFeature:
     async def kick(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectFollowResult:
+        replay = await self._operation_replay(game_user_id, request_id, "kick_follow", "请离", target)
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         profile = await self._resolve_follow_member(game_user_id, target)
         await self._require_mutable(profile.game_user_id)
@@ -163,6 +190,9 @@ class SectFollowFeature:
         return SectFollowResult("请离", profile.name, await self.page(game_user_id))
 
     async def disband(self, game_user_id: str, request_id: str) -> SectFollowResult:
+        replay = await self._operation_replay(game_user_id, request_id, "disband_follow", "解散")
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         try:
             await self._sect.disband_follow(game_user_id, request_id)

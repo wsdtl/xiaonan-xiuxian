@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from random import Random
 
 import hashlib
@@ -172,6 +174,7 @@ class GatheringService:
     def mode_status(self, kind: str) -> GatheringModeStatus:
         return self._mode(kind).status()
 
+    @replay_after_race("command")
     async def start(self, command: GatheringStartCommand) -> GatheringStarted:
         self._require_initialized()
         mode = self._mode(command.kind)
@@ -446,6 +449,7 @@ class GatheringService:
             max(0, mode.maximum_rounds - completed),
         )
 
+    @replay_after_race()
     async def settle(
         self,
         kind: str,

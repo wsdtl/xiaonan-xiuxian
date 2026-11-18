@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 import hashlib
 import json
 import math
@@ -187,13 +189,14 @@ class ExplorationService:
             int(self._rules.get("战斗行动上限", 0)),
         )
 
+    @replay_after_race("command")
     async def start(self, command: ExplorationStartCommand) -> ExplorationStarted:
         self._require_initialized()
         owner = _user_id(command.owner_user_id)
         participants = _participants(
             owner, command.participant_user_ids, self._maximum_participants
         )
-        replay = await self._start_replay(owner, command.request_id)
+        replay = await self._start_replay(owner, command.request_id, participants, command.seed, command.started_at)
         if replay is not None:
             return replay
         seed = (
@@ -901,6 +904,7 @@ class ExplorationService:
             now=_utc(now),
         )
 
+    @replay_after_race()
     async def settle(
         self,
         game_user_id: str,
@@ -908,6 +912,16 @@ class ExplorationService:
         *,
         now: datetime | None = None,
     ) -> ExplorationSettlement:
+        owner = _user_id(game_user_id)
+        committed = await self._database.committed_transaction(owner, request_id)
+        if committed is not None:
+            if committed.receipt.business_type != "普通探险结算":
+                raise ExplorationConflictError("请求编号已经用于其他操作")
+            original_id = _require_text(committed.payload.get("探险编号"), "探险结算.探险编号")
+            original = await self._database.get(StateAddress(owner, SETTLEMENT_STATE, original_id))
+            if original is None:
+                raise ExplorationStateError("原探险结算记录不存在")
+            return self._settlement(original_id, original.value, replayed=True)
         owner, session_id, session = await self._session_for(
             game_user_id, require_active=False
         )
@@ -1283,7 +1297,8 @@ class ExplorationService:
         return await self._start_replay(_user_id(game_user_id), request_id)
 
     async def _start_replay(
-        self, owner: str, request_id: str
+        self, owner: str, request_id: str, requested_participants: tuple[str, ...] | None = None,
+        seed: int | None = None, started_at: datetime | None = None,
     ) -> ExplorationStarted | None:
         committed = await self._database.committed_transaction(owner, request_id)
         if committed is None:
@@ -1296,6 +1311,10 @@ class ExplorationService:
             raise ExplorationConflictError("探险开始回执与会话不一致")
         raw = session.value
         participants = _require_texts(raw.get("参与用户"), "探险.参与用户")
+        if ((requested_participants is not None and requested_participants != participants)
+                or (seed is not None and seed != raw["种子"])
+                or (started_at is not None and _utc(started_at) != _parse_time(raw["开始时间"], "探险.开始时间"))):
+            raise ExplorationConflictError("请求编号已经用于其他探险参数")
         units = _require_positive_int(raw.get("初始正式单位数"), "初始正式单位数")
         return ExplorationStarted(
             session_id,

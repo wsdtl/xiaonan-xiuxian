@@ -4,6 +4,7 @@ from collections.abc import Sequence, Mapping
 from game.core.database import (
     DatabaseMutation,
     DatabaseService,
+    replay_after_race,
     IdempotencyConflictError,
     StateAddress,
     StateConflictError,
@@ -96,6 +97,7 @@ class DuelService:
             raise DuelError("没有找到这个玩家")
         return target
 
+    @replay_after_race("command")
     async def start(self, command: DuelStartCommand) -> DuelChallenge:
         self._require_initialized()
         game_user_id = _require_text(command.game_user_id, "发起者")
@@ -113,17 +115,9 @@ class DuelService:
                 raise DuelError("切磋回执格式不正确")
             if str(value.get("目标") or "") != target:
                 raise DuelError("请求编号已经用于其他切磋")
-            challenge = _challenge(value, replayed=True)
-            pending = await self._database.get(
-                StateAddress(challenge.target_leader_user_id, CHALLENGE_STATE, "main")
-            )
-            if (
-                pending is None
-                or _expired(pending.value)
-                or str(pending.value.get("切磋编号") or "") != challenge.challenge_id
-            ):
-                raise DuelError("这条切磋邀约已经结束，不能重复发起")
-            return challenge
+            if command.created_at is not None and value.get("创建时间") != _utc(command.created_at).isoformat():
+                raise DuelError("请求编号已经用于其他切磋")
+            return _challenge(value, replayed=True)
 
         left_group = await self._action_group.resolve(game_user_id)
         participants = left_group.participant_user_ids
@@ -211,6 +205,7 @@ class DuelService:
             False,
         )
 
+    @replay_after_race()
     async def accept(self, game_user_id: str, request_id: str) -> DuelResult:
         self._require_initialized()
         acceptor = _require_text(game_user_id, "接受者")
@@ -234,7 +229,7 @@ class DuelService:
                     json.loads(str(getattr(replayed, "report_json", "") or "{}")),
                     replayed=True,
                 )
-            raise DuelError("切磋已经接受，战报尚未落盘，请稍后查看战报")
+            raise DuelError("切磋已经接受，原战报暂不可用或已清理；本请求不会重新战斗")
 
         pending = await self._database.get(
             StateAddress(acceptor, CHALLENGE_STATE, "main")
@@ -336,6 +331,7 @@ class DuelService:
         )
         return _result(stored, replayed=False)
 
+    @replay_after_race()
     async def reject(self, game_user_id: str, request_id: str) -> None:
         self._require_initialized()
         leader = _require_text(game_user_id, "拒绝者")
@@ -374,6 +370,7 @@ class DuelService:
             payload={"切磋编号": challenge_id, "目标": str(value.get("目标") or "")},
         )
 
+    @replay_after_race()
     async def withdraw(self, game_user_id: str, request_id: str) -> DuelChallenge:
         self._require_initialized()
         owner = _require_text(game_user_id, "撤回者")

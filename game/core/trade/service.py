@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from math import ceil
@@ -202,6 +204,7 @@ class TradeService:
             products[start : start + self._page_size],
         )
 
+    @replay_after_race("command")
     async def purchase(self, command: TradePurchaseCommand) -> TradePurchaseResult:
         game_user_id = _require_text(command.game_user_id, "game_user_id")
         request_id = _require_text(command.request_id, "request_id")

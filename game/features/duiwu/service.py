@@ -140,9 +140,29 @@ class TeamFeature:
             return TeamEntry("format")
         return TeamEntry("operation", operation=result)
 
+    async def _operation_replay(self, user: str, request: str, business: str, action: str, target: str = ""):
+        try:
+            profile = await self._resolve_invitee(user, target) if target else None
+            parameters = {"目标": profile.game_user_id} if profile else {}
+            saved = await self._team.committed_operation(user, request, business, parameters)
+            if saved is None:
+                return None
+            target_id = str(saved.get("邀请者") or "")
+            if business == "队伍邀请":
+                target_id = str(saved["邀请结果"]["目标"])
+            elif profile is not None:
+                target_id = profile.game_user_id
+            name = (await self._profile(target_id)).name if target_id else ""
+            return TeamOperationResult(action, name, await self.page(user))
+        except TeamError as exc:
+            raise TeamFeatureError(exc.code) from exc
+
     async def invite(
         self, game_user_id: str, target: str, request_id: str
     ) -> TeamOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "队伍邀请", "邀请", target)
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         profile = await self._resolve_invitee(game_user_id, target)
         await self._require_mutable(profile.game_user_id, target=True)
@@ -153,6 +173,9 @@ class TeamFeature:
         return TeamOperationResult("邀请", profile.name, await self.page(game_user_id))
 
     async def accept(self, game_user_id: str, request_id: str) -> TeamOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "接受队伍邀请", "接受")
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         invitation = await self._active_invitation(game_user_id)
         inviter = await self._profile(invitation.inviter_user_id)
@@ -169,6 +192,9 @@ class TeamFeature:
         return TeamOperationResult("接受", inviter.name, await self.page(game_user_id))
 
     async def reject(self, game_user_id: str, request_id: str) -> TeamOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "拒绝队伍邀请", "拒绝")
+        if replay is not None:
+            return replay
         invitation = await self._active_invitation(game_user_id, allow_expired=True)
         inviter = await self._profile(invitation.inviter_user_id)
         try:
@@ -178,6 +204,9 @@ class TeamFeature:
         return TeamOperationResult("拒绝", inviter.name, await self.page(game_user_id))
 
     async def leave(self, game_user_id: str, request_id: str) -> TeamOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "离开队伍", "离开")
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         try:
             await self._team.leave(game_user_id, request_id)
@@ -188,6 +217,9 @@ class TeamFeature:
     async def kick(
         self, game_user_id: str, target: str, request_id: str
     ) -> TeamOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "请离队伍成员", "请离", target)
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         profile = await self._resolve_member(game_user_id, target)
         try:
@@ -199,6 +231,9 @@ class TeamFeature:
     async def transfer(
         self, game_user_id: str, target: str, request_id: str
     ) -> TeamOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "移交队长", "移交", target)
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         profile = await self._resolve_member(game_user_id, target)
         try:
@@ -208,6 +243,9 @@ class TeamFeature:
         return TeamOperationResult("移交", profile.name, await self.page(game_user_id))
 
     async def disband(self, game_user_id: str, request_id: str) -> TeamOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "解散队伍", "解散")
+        if replay is not None:
+            return replay
         await self._require_mutable(game_user_id)
         try:
             await self._team.disband(game_user_id, request_id)

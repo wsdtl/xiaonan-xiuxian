@@ -16,6 +16,8 @@ from game.core.data import (
 from game.core.database import (
     DatabaseService,
     DatabaseMutation,
+    IdempotencyConflictError,
+    StateConflictError,
     StateAddress,
     StateMutation,
     StateSnapshot,
@@ -525,33 +527,40 @@ class PlayerStateService:
             current = f"正在{activity_name }"
         return f"{current }。当前不能执行该行动，可使用“{progress_command }”查看进度"
 
-    async def transition(
-        self, command: StateTransitionCommand
-    ) -> StateTransitionResult:
-        """校验并提交一个状态槽变化；调用方可用 expected_version 防止并发覆盖。"""
+    async def _transition_replay(self, user, request, *, action, state_type, target=None, context=None):
+        committed = await self._database.committed_transaction(user, request)
+        if committed is None:
+            return None
+        payload = committed.payload
+        if (committed.receipt.business_type != f"玩家状态:{state_type}变更"
+                or payload.get("操作") != action or payload.get("状态类型") != state_type
+                or (target is not None and payload.get("后状态") != target)
+                or (context is not None and materialize(payload.get("请求上下文")) != materialize(context))):
+            raise PlayerStateConflictError("请求编号已经用于不同状态操作")
+        return StateTransitionResult(user, payload["状态类型"], payload["前状态"],
+                                     payload["后状态"], int(payload["结果版本"]), True)
 
-        plan = await self.plan_transition(command)
-        receipt = await self._database.commit(
-            TransactionCommand(
-                game_user_id=command.game_user_id,
-                request_id=command.request_id,
-                business_type=f"玩家状态:{plan .state_type }变更",
-                operations=(plan.mutation,),
-                payload={
-                    "状态类型": plan.state_type,
-                    "前状态": plan.previous_state_id,
-                    "后状态": plan.current_state_id,
-                },
-            )
-        )
-        return StateTransitionResult(
-            game_user_id=command.game_user_id,
-            state_type=plan.state_type,
-            previous_state_id=plan.previous_state_id,
-            current_state_id=plan.current_state_id,
-            version=plan.mutation.expected_version + 1,
-            replayed=receipt.replayed,
-        )
+    async def transition(self, command: StateTransitionCommand, *, action: str = "转换") -> StateTransitionResult:
+        """校验并提交状态槽变化；版本只用于并发守卫，逻辑意图由操作、目标和上下文组成。"""
+        replay = await self._transition_replay(command.game_user_id, command.request_id,
+            action=action, state_type=command.state_type, target=command.target_state_id, context=command.context)
+        if replay is not None:
+            return replay
+        try:
+            plan = await self.plan_transition(command)
+            receipt = await self._database.commit(TransactionCommand(
+                command.game_user_id, command.request_id, f"玩家状态:{plan.state_type}变更", (plan.mutation,),
+                {"操作": action, "状态类型": plan.state_type, "前状态": plan.previous_state_id,
+                 "后状态": plan.current_state_id, "请求上下文": dict(command.context),
+                 "结果版本": plan.mutation.expected_version + 1}))
+        except (StateConflictError, IdempotencyConflictError, PlayerStateConflictError):
+            replay = await self._transition_replay(command.game_user_id, command.request_id,
+                action=action, state_type=command.state_type, target=command.target_state_id, context=command.context)
+            if replay is not None:
+                return replay
+            raise
+        return StateTransitionResult(command.game_user_id, plan.state_type,
+            plan.previous_state_id, plan.current_state_id, plan.mutation.expected_version + 1, receipt.replayed)
 
     async def plan_transition(
         self,
@@ -651,9 +660,13 @@ class PlayerStateService:
         request_id: str,
         *,
         expected_version: int | None = None,
+        action: str = "结束",
     ) -> StateTransitionResult:
         """按行为状态定义的结束目标完成当前行为。"""
 
+        replay = await self._transition_replay(game_user_id, request_id, action=action, state_type="行为")
+        if replay is not None:
+            return replay
         snapshot = await self.current(game_user_id)
         if snapshot is None:
             raise PlayerStateCharacterMissingError("尚未创建人物")
@@ -670,7 +683,7 @@ class PlayerStateService:
                 expected_version=(
                     snapshot.version if expected_version is None else expected_version
                 ),
-            )
+            ), action=action
         )
 
     async def interrupt_behavior(
@@ -682,6 +695,9 @@ class PlayerStateService:
     ) -> StateTransitionResult:
         """仅在 JSON 允许时中断当前行为。"""
 
+        replay = await self._transition_replay(game_user_id, request_id, action="中断", state_type="行为")
+        if replay is not None:
+            return replay
         snapshot = await self.current(game_user_id)
         if snapshot is None:
             raise PlayerStateCharacterMissingError("尚未创建人物")
@@ -691,6 +707,7 @@ class PlayerStateService:
         return await self.finish_behavior(
             game_user_id,
             request_id,
+            action="中断",
             expected_version=(
                 snapshot.version if expected_version is None else expected_version
             ),

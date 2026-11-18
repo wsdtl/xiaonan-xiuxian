@@ -160,9 +160,29 @@ class SectFeature:
             return SectEntry("format")
         return SectEntry("operation", operation=result)
 
+    async def _operation_replay(self, user, request, operation, action, *, target="", name=""):
+        try:
+            profile = await self._resolve_nearby(user, target) if target else None
+            parameters = {"target": profile.game_user_id} if profile else {"name": name} if operation == "create" else {}
+            saved = await self._sect.committed_operation(user, request,
+                {"操作": operation, "参数": parameters}, inferred_anchor=operation == "create")
+            if saved is None:
+                return None
+            display = profile.name if profile else ""
+            if operation in {"create", "accept"}:
+                display = str(saved["宗门结果"]["名称"])
+            elif operation == "reject":
+                display = (await self._profile(str(saved["邀请者"]))).name
+            return SectOperationResult(action, display, await self.page(user))
+        except SectConflictError as exc:
+            raise SectFeatureError(exc.code) from exc
+
     async def create(
         self, game_user_id: str, request_id: str, name: str
     ) -> SectOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "create", "创建", name=name)
+        if replay is not None:
+            return replay
         current = await self._location.current(game_user_id)
         if current.space_type != "地表":
             raise SectFeatureError("not_surface")
@@ -175,6 +195,9 @@ class SectFeature:
     async def invite(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "invite", "邀请", target=target)
+        if replay is not None:
+            return replay
         profile = await self._resolve_nearby(game_user_id, target)
         await self._require_mutable(profile.game_user_id)
         try:
@@ -184,6 +207,9 @@ class SectFeature:
         return SectOperationResult("邀请", profile.name, await self.page(game_user_id))
 
     async def accept(self, game_user_id: str, request_id: str) -> SectOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "accept", "接受")
+        if replay is not None:
+            return replay
         invitation = await self._sect.pending_invitation(game_user_id)
         if invitation is None:
             raise SectFeatureError("invitation_missing")
@@ -196,6 +222,9 @@ class SectFeature:
         )
 
     async def reject(self, game_user_id: str, request_id: str) -> SectOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "reject", "拒绝")
+        if replay is not None:
+            return replay
         invitation = await self._sect.pending_invitation(game_user_id)
         if invitation is None:
             raise SectFeatureError("invitation_missing")
@@ -207,6 +236,9 @@ class SectFeature:
         return SectOperationResult("拒绝", inviter.name, await self.page(game_user_id))
 
     async def leave(self, game_user_id: str, request_id: str) -> SectOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "leave", "退出")
+        if replay is not None:
+            return replay
         try:
             operations = await self._plan_clear_borrowed(game_user_id)
             await self._sect.leave(game_user_id, request_id, operations=operations)
@@ -217,6 +249,9 @@ class SectFeature:
     async def kick(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "kick", "逐出", target=target)
+        if replay is not None:
+            return replay
         member = await self._resolve_member(game_user_id, target)
         try:
             operations = await self._plan_clear_borrowed(member.game_user_id)
@@ -228,6 +263,9 @@ class SectFeature:
     async def transfer(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "transfer", "转让", target=target)
+        if replay is not None:
+            return replay
         member = await self._resolve_member(game_user_id, target)
         try:
             await self._sect.transfer(game_user_id, member.game_user_id, request_id)
@@ -238,6 +276,9 @@ class SectFeature:
     async def appoint_elder(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "appoint_elder", "任命长老", target=target)
+        if replay is not None:
+            return replay
         member = await self._resolve_member(game_user_id, target)
         try:
             await self._sect.appoint_elder(
@@ -252,6 +293,9 @@ class SectFeature:
     async def remove_elder(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "remove_elder", "罢免长老", target=target)
+        if replay is not None:
+            return replay
         member = await self._resolve_member(game_user_id, target)
         try:
             await self._sect.remove_elder(game_user_id, member.game_user_id, request_id)
@@ -262,6 +306,9 @@ class SectFeature:
         )
 
     async def disband(self, game_user_id: str, request_id: str) -> SectOperationResult:
+        replay = await self._operation_replay(game_user_id, request_id, "disband", "解散")
+        if replay is not None:
+            return replay
         member = await self._sect.membership(game_user_id)
         if member is None:
             raise SectFeatureError("not_member")

@@ -6,6 +6,7 @@ from game.core.bloodline import BloodlineService
 from game.core.database import (
     StateSnapshot,
     DatabaseService,
+    IdempotencyConflictError,
     SharedConstraintError,
     SharedEntityMutation,
     SharedMemberMutation,
@@ -706,6 +707,9 @@ class CharacterService:
 
     async def create(self, command: CharacterCreateCommand) -> CharacterCreationResult:
         self._require_initialized()
+        replay = await self._creation_replay(command)
+        if replay is not None:
+            return replay
         self._validate_command(command)
         creation = require_mapping(self._role_rule.get("创建"), "人物.json.创建")
         realm_id = str(creation.get("初始境界") or "").strip()
@@ -761,15 +765,18 @@ class CharacterService:
                         "种族": command.race or self._initial_race,
                         "出生地": list(command.birth_xy),
                         "初始境界": realm_id,
+                        "初始境界名称": realm_name,
+                        "初始物品": list(item_rows),
                     },
                 )
             )
-        except SharedConstraintError as exc:
-            raise CharacterInputError("姓名已被使用") from exc
-        except StateConflictError as exc:
-            existing = await self._database.get(
-                StateAddress(command.game_user_id, "character", "main")
-            )
+        except (SharedConstraintError, StateConflictError, IdempotencyConflictError) as exc:
+            replay = await self._creation_replay(command)
+            if replay is not None:
+                return replay
+            if isinstance(exc, SharedConstraintError):
+                raise CharacterInputError("姓名已被使用") from exc
+            existing = await self._database.get(StateAddress(command.game_user_id, "character", "main"))
             if existing is not None:
                 raise CharacterAlreadyExistsError("该用户已经创建过人物") from exc
             raise
@@ -784,6 +791,20 @@ class CharacterService:
             replayed=receipt.replayed,
             race=command.race or self._initial_race,
         )
+
+    async def _creation_replay(self, command: CharacterCreateCommand):
+        committed = await self._database.committed_transaction(command.game_user_id, command.request_id)
+        if committed is None:
+            return None
+        payload = committed.payload
+        if (committed.receipt.business_type != "创建人物"
+                or payload.get("姓名") != command.name or payload.get("性别") != command.gender
+                or payload.get("种族") != (command.race or self._initial_race)
+                or tuple(payload.get("出生地") or ()) != command.birth_xy):
+            raise CharacterInputError("请求编号已经用于不同操作")
+        return CharacterCreationResult(command.game_user_id, payload["姓名"], payload["性别"],
+            payload["初始境界"], payload["初始境界名称"], tuple(payload["出生地"]),
+            tuple(tuple(row) for row in payload["初始物品"]), True, payload["种族"])
 
     async def plan_growth(
         self,

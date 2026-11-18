@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from game.core.database import replay_after_race
+
 import random
 from collections.abc import Mapping, Sequence
 
@@ -181,6 +183,7 @@ class XuemaiFeature:
             entries=tuple(entries),
         )
 
+    @replay_after_race()
     async def succession(self, game_user_id: str, child: str, request_id: str) -> SuccessionResult:
         """换壳保留出生事实，顶层累计传承代次；回放原事务目标。"""
         self._require_initialized()

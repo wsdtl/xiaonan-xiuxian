@@ -30,10 +30,11 @@ from .message_flow_store import (
     MessageFlowRow,
     MessageFlowStore,
 )
-from .service import DatabaseService
+from .service import DatabaseService, replay_after_race
 from .storage import open_request_connections
 
 __all__ = [
+    "replay_after_race",
     "CommittedTransaction",
     "DatabaseError",
     "DatabaseMutation",

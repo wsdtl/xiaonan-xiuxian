@@ -63,6 +63,34 @@ def _stamp_training_day(command: TransactionCommand) -> TransactionCommand:
     return replace(command, operations=tuple(operations))
 
 
+def replay_after_race(command_parameter: str | None = None, *, user_parameter: str = "game_user_id"):
+    """并发另一执行已提交时，重入原入口一次，由入口核验意图并还原原结果。
+
+    不重跑未提交的失败，不自行猜测领域参数，不递归重试。
+    """
+    from functools import wraps
+    from inspect import signature
+    def decorate(method):
+        parameters = signature(method)
+        @wraps(method)
+        async def run(self, *args, **kwargs):
+            try:
+                return await method(self, *args, **kwargs)
+            except Exception:
+                values = parameters.bind(self, *args, **kwargs).arguments
+                if command_parameter is not None:
+                    command = values[command_parameter]
+                    user = getattr(command, "game_user_id", None) or getattr(command, "owner_user_id", None)
+                    request = command.request_id
+                else:
+                    user, request = values[user_parameter], values["request_id"]
+                if await self._database.committed_transaction(user, request) is None:
+                    raise
+                return await method(self, *args, **kwargs)
+        return run
+    return decorate
+
+
 class DatabaseService:
     """为所有玩法提供异步状态读取和原子事务提交。"""
 
@@ -252,4 +280,4 @@ class DatabaseService:
             raise RuntimeError("核心数据库尚未初始化")
 
 
-__all__ = ["DatabaseService"]
+__all__ = ["DatabaseService", "replay_after_race"]
