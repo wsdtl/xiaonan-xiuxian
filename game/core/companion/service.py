@@ -1282,11 +1282,11 @@ class CompanionService:
         )
 
     async def plan_cultivation_reset(
-        self, game_user_id: str
+        self, game_user_id: str, *, current: ActiveCompanionInstance | None = None
     ) -> CompanionCultivationResetPlan:
         """把当前同行道侣的等级与突破所得全部退回初始状态。"""
 
-        current = await self.active_instance(game_user_id)
+        current = current or await self.active_instance(game_user_id)
         before = current.instance
         definition = self.definition(before.companion_id)
         initial_realm = self._growth.realm_for_level(1)
@@ -1312,7 +1312,6 @@ class CompanionService:
         user = _user_id(game_user_id)
         return CompanionCultivationResetPlan(
             before.companion_id,
-            before.gender,
             before.realm_id,
             initial_realm.realm_id,
             initial_realm.name,
@@ -1401,10 +1400,12 @@ class CompanionService:
             relation.version,
         )
 
-    async def plan_severance(self, game_user_id: str) -> CompanionSeverancePlan:
+    async def plan_severance(
+        self, game_user_id: str, *, current: ActiveCompanionInstance | None = None
+    ) -> CompanionSeverancePlan:
         """归零当前同行道侣好感并解除同行，保留全部历史事实。"""
 
-        current = await self.active_instance(game_user_id)
+        current = current or await self.active_instance(game_user_id)
         relation = await self.relation(game_user_id, current.instance.companion_id)
         after = CompanionRelation(
             relation.companion_id,
@@ -1531,7 +1532,12 @@ class CompanionService:
             if active.companion_id == definition.companion_id:
                 if instance is None:
                     raise CompanionStateError("同行道侣缺少轻实例")
-                return CompanionInvitationPlan(relation, instance, False, True, ())
+                return CompanionInvitationPlan(relation, instance, False, True, (
+                    StateMutation(_user_id(game_user_id), RELATION_STATE,
+                                  definition.companion_id, _relation_value(relation), relation.version),
+                    StateMutation(_user_id(game_user_id), INSTANCE_STATE,
+                                  definition.companion_id, _instance_value(instance, self._forging), instance.version),
+                ))
             active_name = self.definition(active.companion_id).name
             raise CompanionInvitationError(f"{active_name }正在与你同行，请先暂别")
         first_invitation = not relation.first_invited_at
@@ -1577,6 +1583,13 @@ class CompanionService:
                     0,
                 )
             )
+        else:
+            operations.extend((
+                StateMutation(_user_id(game_user_id), RELATION_STATE,
+                              definition.companion_id, _relation_value(relation), relation.version),
+                StateMutation(_user_id(game_user_id), INSTANCE_STATE,
+                              definition.companion_id, _instance_value(instance, self._forging), instance.version),
+            ))
         operations.append(
             StateMutation(
                 _user_id(game_user_id),

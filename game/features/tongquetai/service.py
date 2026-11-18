@@ -23,11 +23,13 @@ from game.core.data import (
     JsonDataService,
     nonempty_text,
     nonnegative_int,
+    number,
 )
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
     StateConflictError,
+    LocationMutation,
     TransactionCommand,
 )
 from game.core.innate_treasure import (
@@ -36,7 +38,7 @@ from game.core.innate_treasure import (
     activation_payload,
 )
 from game.core.location import LocationError, LocationService
-from game.core.player_state import PlayerStateService
+from game.core.player_state import PlayerStateService, PlayerStateError
 from game.core.world import LocationQuery, WorldService
 
 from .contracts import (
@@ -185,9 +187,15 @@ class TongquetaiFeature:
         absorption = await self._character.plan_absorb_experience(
             game_user_id, experience=offered
         )
-        reset = await self._companion.plan_cultivation_reset(game_user_id)
+        reset = await self._companion.plan_cultivation_reset(
+            game_user_id, current=context["active"]
+        )
         medicine_grade_name = ""
-        operations = [absorption.operation, reset.operation]
+        character_guard = next(row for row in context["guards"] if row.state_type == "character")
+        if absorption.operation.expected_version != character_guard.expected_version:
+            raise TongquetaiConflictError("人物已经变化，请重新预览")
+        operations = [absorption.operation, reset.operation, context["location_guard"]]
+        operations.extend(row for row in context["guards"] if row.state_type != "character")
         affection_before = Decimal(0)
         try:
             if mode == "护契":
@@ -202,23 +210,21 @@ class TongquetaiFeature:
                     list(inventory.operations) + operations + [reset.active_guard]
                 )
                 medicine_grade_name = stack.grade.name
-                relation = await self._companion.relation(
-                    game_user_id, context["instance"].companion_id
-                )
-                affection_before = relation.current_affection
                 # 护契：实例已被重置为初境一级（新的身体），结契时间也刷新——
                 # 于是道侣年龄归零、寿元将尽随之解除，这才是那条补救路。
                 from datetime import datetime
 
-                operations.append(
-                    await self._companion.refresh_contract_time(
-                        game_user_id,
-                        context["instance"].companion_id,
-                        datetime.now().astimezone().isoformat(timespec="seconds"),
-                    )
+                contract = await self._companion.refresh_contract_time(
+                    game_user_id,
+                    context["instance"].companion_id,
+                    datetime.now().astimezone().isoformat(timespec="seconds"),
                 )
+                affection_before = Decimal(str(contract.value["当前好感"]))
+                operations.append(contract)
             else:
-                severance = await self._companion.plan_severance(game_user_id)
+                severance = await self._companion.plan_severance(
+                    game_user_id, current=context["active"]
+                )
                 operations.extend(severance.operations)
                 affection_before = severance.affection_before
             payload = {
@@ -262,15 +268,11 @@ class TongquetaiFeature:
 
     async def _context(self, game_user_id: str) -> dict[str, object]:
         user = _require_text(game_user_id, "game_user_id")
-        authorization = await self._player_state.authorize(
-            user, self._transfer.guard_rule
-        )
-        if not authorization.allowed:
-            raise TongquetaiError(authorization.reason)
         try:
+            guards = await self._player_state.plan_guard(user, self._transfer.guard_rule)
             current = await self._location.current(user)
             location = self._world.locate(LocationQuery(xy=current.xy))
-            if self._transfer.location_function not in location.available_functions:
+            if current.space_type != "地表" or self._transfer.location_function not in location.available_functions:
                 raise TongquetaiError("只有身在铜雀台才能夺元")
             active = await self._companion.active_instance(user)
             activation: InnateTreasureActivation | None = None
@@ -294,6 +296,7 @@ class TongquetaiFeature:
             profile = await self._character.profile(user)
         except (
             LocationError,
+            PlayerStateError,
             CompanionCultivationError,
             CultivationTransferError,
         ) as exc:
@@ -303,6 +306,10 @@ class TongquetaiFeature:
         return {
             "location": location.location_name,
             "instance": active.instance,
+            "active": active,
+            "guards": guards,
+            "location_guard": LocationMutation(user, current.xy, current.version,
+                                               current.space_type, current.space_id),
             "definition": definition,
             "values": values,
             "profile": profile,
@@ -331,6 +338,14 @@ class TongquetaiFeature:
 
 
 def _settlement(value: Mapping[str, object], *, replayed: bool) -> TongquetaiSettlement:
+    required = {"地点", "人物名称", "道侣编号", "道侣名称", "道侣故地", "模式",
+                "应得修为", "承接修为", "溢散修为", "原好感", "丹药编号", "丹药名称",
+                "丹药品级", "先天灵宝"}
+    if not required.issubset(value):
+        raise TongquetaiError("夺元事务回执字段不完整")
+    for field in ("丹药编号", "丹药名称", "丹药品级"):
+        if not isinstance(value[field], str) or (value["模式"] == "护契" and not value[field]):
+            raise TongquetaiError(f"夺元事务.{field}无效")
     return TongquetaiSettlement(
         _require_text(value.get("地点"), "夺元事务.地点"),
         _require_text(value.get("人物名称"), "夺元事务.人物名称"),
@@ -341,10 +356,10 @@ def _settlement(value: Mapping[str, object], *, replayed: bool) -> TongquetaiSet
         _nonnegative_int(value.get("应得修为"), "夺元事务.应得修为"),
         _nonnegative_int(value.get("承接修为"), "夺元事务.承接修为"),
         _nonnegative_int(value.get("溢散修为"), "夺元事务.溢散修为"),
-        float(value.get("原好感") or 0),
-        str(value.get("丹药编号") or ""),
-        str(value.get("丹药名称") or ""),
-        str(value.get("丹药品级") or ""),
+        number(value["原好感"], "夺元事务.原好感", error=TongquetaiError),
+        value["丹药编号"],
+        value["丹药名称"],
+        value["丹药品级"],
         replayed,
         _payload_activation(value.get("先天灵宝")),
     )
