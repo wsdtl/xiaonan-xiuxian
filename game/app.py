@@ -515,6 +515,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         formation,
         location,
         sect_progress,
+        player_state,
     )
     sect_facilities_status = sect_facilities.initialize()
     logger.opt(colors=True).success(

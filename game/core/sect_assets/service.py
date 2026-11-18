@@ -42,7 +42,7 @@ from game.core.data import (
     JsonDataService,
     require_mapping,
     positive_int,
-    positive_int,
+    nonnegative_int,
     nonempty_text,
 )
 from game.core.innate_treasure import (
@@ -336,7 +336,7 @@ class SectAssetService:
         """规划一次捐炼：扣个人灵石、加万珍殿成品、记个人贡献。"""
 
         self._require_initialized()
-        cost = _require_positive_int(spirit_stones, "炼制灵石消耗")
+        cost = nonnegative_int(spirit_stones, "炼制灵石消耗", error=SectAssetError)
         normalized_sect_id = str(sect_id or "").strip()
         if not normalized_sect_id:
             raise SectAssetError("宗门编号不能为空")
@@ -347,9 +347,21 @@ class SectAssetService:
             game_user_id, base_contribution
         )
         try:
-            stones = await self._character.plan_spirit_stone_change(
-                game_user_id, delta=-cost, contribution_delta=contribution
-            )
+            if cost:
+                stones = await self._character.plan_spirit_stone_change(
+                    game_user_id, delta=-cost, contribution_delta=contribution
+                )
+                operations = stones.operations
+                before, after = stones.before, stones.after
+            else:
+                if product.category != "丹药" or product.grade_id or self._data.entity("丹药", product.content_id).get("无品级") is not True:
+                    raise SectAssetError("只有无品级特殊丹可免灵石炼制")
+                before = after = await self._asset.spirit_stone_balance(game_user_id)
+                if contribution:
+                    plan = await self._character.plan_contribution_change(game_user_id, delta=contribution)
+                    operations = (plan.operation,)
+                else:
+                    operations = ()
         except (CharacterCultivationError, CharacterStateError) as exc:
             raise SectAssetError(str(exc)) from exc
         if product.category not in self._products:
@@ -366,12 +378,12 @@ class SectAssetService:
             instance_key=product.instance_key,
         )
         return SectCraftAssetPlan(
-            (*stones.operations, mutation),
+            (*operations, mutation),
             product_entry,
             contribution,
             activation,
-            stones.before,
-            stones.after,
+            before,
+            after,
         )
 
     async def plan_formation_consumption(
@@ -573,7 +585,7 @@ class SectAssetService:
                     grade=grade_id,
                     extra=tuple(
                         (str(name), str(amount))
-                        for name, amount in sorted(materials.items())
+                        for name, amount in sorted(materials)
                     ),
                 )
             )

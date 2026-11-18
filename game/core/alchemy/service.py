@@ -227,10 +227,11 @@ class AlchemyService:
         grade_name: str = "黄品",
         facility: CraftFacility | None = None,
         quantity: int = 1,
+        *, maximum_grade: str | None = None,
     ) -> AlchemyAssessment:
         self._require_initialized()
         recipe = self._resolve_recipe(identifier)
-        return self._assess_materials(recipe, entries, grade_name, facility, quantity)
+        return self._assess_materials(recipe, entries, grade_name, facility, quantity, maximum_grade)
 
     async def overview(self, game_user_id: str) -> AlchemyOverview:
         normalized = _request_text(game_user_id, "game_user_id")
@@ -541,12 +542,13 @@ class AlchemyService:
         grade_name: str,
         facility: CraftFacility | None = None,
         quantity: int = 1,
+        maximum_grade: str | None = None,
     ) -> AlchemyAssessment:
         if recipe.no_grade:
             grade = self._asset.inventory_grade(recipe.medicine_id, "")
         else:
             grade = self._directed_grade(recipe, entries, grade_name)
-        town_max = self._asset.grade(self._town_max_grade_id)
+        town_max = self._asset.grade(maximum_grade or self._town_max_grade_id)
         if grade.order > town_max.order:
             grade = town_max
         factor = 1.0 if recipe.no_grade else float(grade.craft_multiplier)

@@ -70,11 +70,11 @@ class SectFacilityFeature:
         for name in ("百炼堂", "丹鼎阁", "演阵台"):
             section = texts[name]
             if not isinstance(section, Mapping):
-                raise JsonDataError(f"{name }展示缺少文本.json")
+                raise JsonDataError(f"{name}展示缺少文本.json")
             raw[name] = section
             rows = button_rows[name]
             if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
-                raise JsonDataError(f"{name }按钮必须是字典列表")
+                raise JsonDataError(f"{name}按钮必须是字典列表")
             buttons.extend(row for row in rows if isinstance(row, Mapping))
         self._format_buttons = tuple(
             (
@@ -188,6 +188,27 @@ class SectFacilityFeature:
         except (SectFacilityError, ValueError) as exc:
             raise SectFacilityFeatureError(str(exc)) from exc
         raise SectFacilityFeatureError("未知炼制")
+
+    async def replay(
+        self,
+        facility: str,
+        game_user_id: str,
+        request_id: str,
+        identifier: str,
+        grade: str = "",
+        investments: Mapping[str, int] | None = None,
+    ) -> SectCraftResult | None:
+        try:
+            return await self._facilities.replay_craft(
+                game_user_id,
+                request_id,
+                facility,
+                identifier,
+                grade or ("黄品" if facility == "炼丹" else ""),
+                investments,
+            )
+        except (SectFacilityError, ValueError) as exc:
+            raise SectFacilityFeatureError(str(exc)) from exc
 
     async def craft(
         self,

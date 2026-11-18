@@ -40,6 +40,10 @@ async def dispatch(
                 await send_game_reply(refining_reply.page(feature.copy(), value))
                 return
             identifier = " ".join(parts).strip()
+            replay = await feature.replay(facility, game_user_id, request_id, identifier)
+            if replay is not None:
+                await send_game_reply(refining_reply.completed(feature.copy(), replay))
+                return
             preview = await feature.preview(facility, game_user_id, identifier)
             if preview.assessment.can_forge:
                 value = await feature.craft(
@@ -60,6 +64,10 @@ async def dispatch(
                 await send_game_reply(refining_reply.page(feature.copy(), value))
                 return
             grade, identifier = _parse_grade(" ".join(parts), feature.grades("炼丹"))
+            replay = await feature.replay(facility, game_user_id, request_id, identifier, grade)
+            if replay is not None:
+                await send_game_reply(refining_reply.completed(feature.copy(), replay))
+                return
             preview = await feature.preview(facility, game_user_id, identifier, grade)
             if preview.assessment.can_refine:
                 value = await feature.craft(
@@ -82,6 +90,10 @@ async def dispatch(
         investments = _investments(parts[1:], feature.copy()["错误"]["圣品投入"])
         if investments and grade != "圣品":
             raise ValueError(feature.copy()["错误"]["圣品追加"])
+        replay = await feature.replay(facility, game_user_id, request_id, identifier, grade, investments)
+        if replay is not None:
+            await send_game_reply(refining_reply.completed(feature.copy(), replay))
+            return
         preview = await feature.preview(
             facility, game_user_id, identifier, grade, investments
         )

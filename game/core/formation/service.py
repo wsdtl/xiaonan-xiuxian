@@ -271,6 +271,7 @@ class FormationService:
         entries: tuple[AssetEntry, ...],
         investments: Mapping[str, int] | None = None,
         facility: CraftFacility | None = None,
+        *, maximum_grade: str | None = None,
     ) -> FormationAssessment:
         self._require_initialized()
         formation = self._resolve_formation(identifier)
@@ -279,7 +280,7 @@ class FormationService:
         if "阵核" not in raw or "基础" not in raw:
             raise FormationError(f"阵法缺少阵核或基础：{formation .formation_id }")
         return self._assess_core(
-            formation, raw, grade_name, entries, investments, facility
+            formation, raw, grade_name, entries, investments, facility, maximum_grade
         )
 
     async def overview(self, game_user_id: str, page: int = 1) -> FormationOverview:
@@ -744,6 +745,7 @@ class FormationService:
         raw: Mapping[str, object],
         entries: tuple[AssetEntry, ...],
         fallback: str,
+        maximum_grade: str | None = None,
     ) -> str:
         """阵核水桶：两条定向阵核的实际最低品级决定最终阵法品级。"""
 
@@ -764,7 +766,7 @@ class FormationService:
         if not grades:
             return fallback
         lowest = min(grades, key=lambda value: value.order)
-        town_max = self._asset.grade(self._town_max_grade_name)
+        town_max = self._asset.grade(maximum_grade or self._town_max_grade_name)
         if lowest.order > town_max.order:
             return town_max.name
         return lowest.name
@@ -777,10 +779,11 @@ class FormationService:
         entries: tuple[AssetEntry, ...],
         investments: Mapping[str, int] | None,
         facility: CraftFacility | None = None,
+        maximum_grade: str | None = None,
     ) -> FormationAssessment:
         """阵核版评估：固定品级按固定消耗，圣品在最低值之上无上限追加。"""
 
-        grade_name = self._directed_grade(raw, entries, grade_name)
+        grade_name = self._directed_grade(raw, entries, grade_name, maximum_grade)
         grade_id = _GRADE_IDS[grade_name]
         grade_row = self._grade_rows[grade_name]
         ability = float(number(grade_row.get("能力倍率"), "品级.能力倍率"))
