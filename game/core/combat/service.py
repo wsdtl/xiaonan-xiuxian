@@ -141,25 +141,6 @@ def prepare_weapon_momentum(
     return momentum
 
 
-def expand_build_section(section: str, values: Any) -> Any:
-    """装载期后处理钩子；组合根在快照冻结前按段调用。
-
-    只接受白名单段名并直接返回完整能力树。一个时点只计算一次由数据自身保证，见 `game.core.combat.fold`。
-    """
-
-    if section not in (
-        "功法",
-        "真意",
-        "器律",
-        "战场环境",
-        "伤势",
-        "丹药",
-    ):
-        return values
-
-    return values
-
-
 class CombatService:
     """消费 JSON 数据微服务，统一提供战斗执行与战报生成。"""
 

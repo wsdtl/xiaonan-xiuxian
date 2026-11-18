@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath
 from types import MappingProxyType
@@ -173,43 +173,10 @@ class GameDataLoader:
     def __init__(self, reader: JsonDataReader) -> None:
         self.reader = reader
 
-    def load(
-        self, expand: "Callable[[str, Mapping[str, Any]], Any] | None" = None
-    ) -> LoadedGameData:
-        """读取并建立运行期只读索引。
-
-        `expand` 是**装载期后处理钩子**：逐段落改写实体索引，发生在快照冻结**之前**，
-        且必须**同时改写 entities 与 records 两份**（两条读取路径）。构筑模板机制退役后
-        组合根传进来的是直通函数；钩子为空表示不改写。
-        """
-
+    def load(self) -> LoadedGameData:
+        """读取正式内容并建立运行期只读索引。"""
         catalog = self.reader.load_catalog()
         entities, records, pools = _index_content(catalog)
-        if expand is not None:
-            # 一个段落有**两份索引**：`entities`（按类别取实体）与 `records`
-            # （`JsonEntity`，带来源与编号类别）。两者的 `value` 原本指向同一个对象，
-            # 所以改写必须**同时改写两份**——只改前者会让 `numbered_entities()` 这条
-            # 读取路径取得与 `entities` 一致的正文。
-            for section in tuple(entities):
-                expanded = expand(section, entities[section])
-                if expanded is entities[section]:
-                    continue
-                    # 钩子返回的是普通字典（展开要构造新映射）。**必须逐个实体重新裹回只读**：
-                    # `MappingProxyType(dict(...))` 只冻结外层映射，内层实体仍是普通字典，
-                    # 快照的只读承诺就破了（`test_snapshot_is_read_only` 会抓到）。
-                frozen = {
-                    entity_id: MappingProxyType(dict(value))
-                    for entity_id, value in expanded.items()
-                }
-                entities[section] = MappingProxyType(frozen)
-                records[section] = {
-                    entity_id: (
-                        replace(record, value=frozen[entity_id])
-                        if record.value is not frozen[entity_id]
-                        else record
-                    )
-                    for entity_id, record in records[section].items()
-                }
         _validate_number_prefixes(catalog)
         loaded = LoadedGameData(
             catalog=catalog,

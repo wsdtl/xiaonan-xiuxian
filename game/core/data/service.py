@@ -6,8 +6,8 @@ Python 只固定知道引导文件的位置和标准 JSON 语法。
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from typing import Literal, Any
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from pathlib import Path
 from threading import Lock
@@ -45,28 +45,13 @@ class JsonDataService:
             pool_count=loaded.pool_count if loaded is not None else 0,
         )
 
-    def initialize(
-        self,
-        expand: Callable[[str, Mapping[str, Any]], Any] | Literal[False] | None = None,
-    ) -> JsonDataStatus:
-        """构建本进程唯一快照；数据更新必须通过重启服务生效。
-
-        `expand` 是**装载期后处理钩子**：逐段落改写实体索引，发生在快照冻结之前。构筑模板
-        机制退役后它已无事可做（战斗侧传进来的是直通函数），但它是数据层与战斗层之间唯一的
-        装载期口子，而且「entities 与 records 必须同时改写」的约束还在，所以**仍必须显式传入**：
-        不传直接报错；确实不需要改写时显式传 False。
-
-        钩子由组合根注入（game/app.py 传 expand_build_section）：数据服务是装配第一位，
-        按边界表不依赖任何其他游戏服务，所以这里不反向导入战斗核心。
-        """
-        if expand is False:
-            expand = None
-
+    def initialize(self) -> JsonDataStatus:
+        """构建本进程唯一只读快照；数据更新通过重启服务生效。"""
         with self._load_lock:
             if self._loaded is not None:
                 raise RuntimeError("正式 JSON 已加载；数据更新必须重启服务")
 
-            loaded = GameDataLoader(JsonDataReader(self._root)).load(expand)
+            loaded = GameDataLoader(JsonDataReader(self._root)).load()
             self._loaded = loaded
             return self.status()
 

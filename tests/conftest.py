@@ -15,7 +15,6 @@ import pytest
 
 import game.config
 from game import app
-from game.core.combat import expand_build_section
 from game.core.data import JsonDataService
 from launch.config import config
 from launch.log import FILE_FORMAT, local_logger_id, logger
@@ -69,7 +68,7 @@ def _isolated_database(tmp_path_factory):
         runtime_log=replace(original.runtime_log, path=root / "runtime_log.db"),
     )
     # 两处引用都要换：组合根用 app 自己的名字，路径函数按需从 game.config 读。
-    # 只改一处时，战报/事务回执仍会写进真实的 database/runtime_log.db。
+    # 只改一处时，战报/展示流水仍会写进真实的 database/runtime_log.db。
     game.config.game_config = isolated
     app.game_config = isolated
     yield
@@ -82,9 +81,9 @@ def services(data_service, monkeypatch):
     """业务服务逐例新建；正式 JSON 在进程内完成一次校验后共享只读快照。"""
 
     class SnapshotDataService(JsonDataService):
-        def initialize(self, expand=None):
-            if self.root != data_service.root or expand is not expand_build_section:
-                return super().initialize(expand=expand)
+        def initialize(self):
+            if self.root != data_service.root:
+                return super().initialize()
             if self._loaded is not None:
                 raise RuntimeError("正式 JSON 已加载；数据更新必须重启服务")
             self._loaded = data_service._require_loaded()
@@ -105,5 +104,5 @@ def data_service() -> JsonDataService:
     """正式 JSON 的只读快照；判据共用，不碰数据库。"""
 
     service = JsonDataService(Path(__file__).resolve().parents[1] / "data")
-    service.initialize(expand=expand_build_section)
+    service.initialize()
     return service

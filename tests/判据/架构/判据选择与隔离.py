@@ -33,11 +33,11 @@ def test_services_share_only_immutable_data_and_restore_constructor(services,dat
     with pytest.raises(TypeError):
         data.entity("丹药","100001")["名称"]="改写"
     with pytest.raises(RuntimeError):
-        data.initialize(expand=app.expand_build_section)
+        data.initialize()
     independent=JsonDataService(tmp_path)
     assert not independent.status().loaded
     with pytest.raises((JsonDataError,FileNotFoundError)):
-        independent.initialize(expand=False)
+        independent.initialize()
 
 
 def test_selection_only_blocks_uncovered_foundations(monkeypatch, tmp_path):
