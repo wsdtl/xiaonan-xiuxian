@@ -8,6 +8,7 @@ from game.core.database import (
     DatabaseService,
     SharedConstraintError,
     SharedEntityMutation,
+    SharedMemberMutation,
     StateAddress,
     StateConflictError,
     StateMutation,
@@ -945,9 +946,22 @@ class CharacterService:
         """按人物资源上限生成一次主动恢复。"""
 
         user, snapshot, character = await self._medicine_state(game_user_id)
+        source_operations = []
+        for state_type in ("cultivation", "weapon", "bloodline_dna"):
+            source = await self._database.get(StateAddress(user, state_type, "main"))
+            if source is None:
+                raise CharacterCultivationError(f"人物恢复缺少{state_type}事实")
+            source_operations.append(StateMutation(user, state_type, "main", source.value, source.version))
+        member = await self._database.get_shared_member("宗门", user)
+        source_operations.append(SharedMemberMutation(
+            "宗门", user, member.entity_id if member else None,
+            member.role if member else "", member.join_order if member else 0,
+            member.version if member else 0, check_only=True,
+        ))
+        spec = await self.combatant(user)
         normalized_resource = _medicine_resource(resource)
         percent = _positive_number(recovery_percent, "恢复百分比")
-        attributes = _state_mapping(character.get("属性"), "人物.属性")
+        attributes = spec.attributes
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
         maximum = _require_number(
             attributes.get(f"{normalized_resource }上限"), f"{normalized_resource }上限"
@@ -969,6 +983,7 @@ class CharacterService:
             after,
             after - before,
             StateMutation(user, "character", "main", character, snapshot.version),
+            tuple(source_operations),
         )
 
     async def plan_identity_change(
@@ -2177,9 +2192,11 @@ class CharacterService:
             raise CharacterCultivationError("当前性别定义不支持两仪易形")
         character["性别"] = choices[0]
         # 性别改变必须同步 DNA 的 G6 奇偶，不能留下旧性别的血脉位。
-        _dna, dna_operation = await self._bloodline_service().plan_dna(
-            normalized_user_id, choices[0]
-        )
+        dna_guard = await self._bloodline_service().dna_guard(normalized_user_id, before)
+        dna = dna_guard.value["DNA"]
+        slot = int(dna[-2:]) ^ 1
+        dna_operation = StateMutation(normalized_user_id, dna_guard.state_type, dna_guard.state_key,
+            {"DNA": dna[:10] + f"{slot:02d}"}, dna_guard.expected_version)
         return CharacterGenderPlan(
             before,
             choices[0],

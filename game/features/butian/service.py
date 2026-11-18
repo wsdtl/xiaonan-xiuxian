@@ -16,16 +16,17 @@ from game.core.companion import (
     CompanionService,
 )
 from ..presentation import copy_text
-from game.core.data import JsonDataError, JsonDataService, nonempty_text
+from game.core.data import JsonDataError, JsonDataService, nonempty_text, number
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
     StateConflictError,
     TransactionCommand,
+    LocationMutation,
 )
 from game.core.location import LocationService
 from game.core.medicine import MedicineError, MedicineService
-from game.core.player_state import PlayerStateService
+from game.core.player_state import PlayerStateService, PlayerStateError
 from game.core.world import LocationQuery, WorldService
 
 from .contracts import ButianConflictError, ButianError, ButianResult
@@ -119,8 +120,8 @@ class ButianFeature:
             ):
                 raise ButianConflictError("补天请求与已提交事务不一致")
             return _result(committed.payload, True)
-        await self._context(game_user_id)
         try:
+            guards, current = await self._context(game_user_id)
             if target == "人物":
                 plan = await self._character.plan_breakthrough_correction(
                     game_user_id, source_medicine_id=source
@@ -155,6 +156,7 @@ class ButianFeature:
                 "请求来源丹药": source,
                 "目标": target,
                 "目标名称": target_name,
+                "目标编号": game_user_id if target == "人物" else plan.companion_id,
                 "境界": realm_name,
                 "属性": attribute,
                 "数值": value,
@@ -168,7 +170,8 @@ class ButianFeature:
                     game_user_id,
                     request_id,
                     "九霄补天",
-                    inventory.operations + operations,
+                    (*self._player_state.merge_guard(guards, inventory.operations + operations),
+                     LocationMutation(game_user_id, current.xy, current.version, current.space_type, current.space_id)),
                     payload,
                 )
             )
@@ -176,6 +179,7 @@ class ButianFeature:
             InventoryChangeError,
             CharacterCultivationError,
             CompanionCultivationError,
+            PlayerStateError,
             StateConflictError,
         ) as exc:
             raise ButianError(str(exc)) from exc
@@ -286,17 +290,13 @@ class ButianFeature:
             "reason": reason,
         }
 
-    async def _authorize(self, game_user_id: str) -> None:
-        result = await self._player_state.authorize(game_user_id, self._guard_rule)
-        if not result.allowed:
-            raise ButianError(result.reason)
-
-    async def _context(self, game_user_id: str) -> None:
-        await self._authorize(game_user_id)
+    async def _context(self, game_user_id: str):
+        guards = await self._player_state.plan_guard(game_user_id, self._guard_rule)
         current = await self._location.current(game_user_id)
         place = self._world.locate(LocationQuery(xy=current.xy))
-        if self._location_function not in place.available_functions:
+        if current.space_type != "地表" or self._location_function not in place.available_functions:
             raise ButianError("只有身在裂天原才能使用补天丹")
+        return guards, current
 
     async def _lowest_stack(
         self, game_user_id: str, item_id: str
@@ -306,13 +306,14 @@ class ButianFeature:
 
 
 def _result(value: Mapping[str, object], replayed: bool) -> ButianResult:
+    nonempty_text(value.get("目标编号"), "补天事务.目标编号", error=ButianError)
     return ButianResult(
-        str(value.get("目标") or ""),
-        str(value.get("目标名称") or ""),
-        str(value.get("境界") or ""),
-        str(value.get("属性") or ""),
-        float(value.get("数值") or 0),
-        str(value.get("丹药名称") or ""),
+        nonempty_text(value.get("目标"), "补天事务.目标", error=ButianError),
+        nonempty_text(value.get("目标名称"), "补天事务.目标名称", error=ButianError),
+        nonempty_text(value.get("境界"), "补天事务.境界", error=ButianError),
+        nonempty_text(value.get("属性"), "补天事务.属性", error=ButianError),
+        number(value.get("数值"), "补天事务.数值", error=ButianError),
+        nonempty_text(value.get("丹药名称"), "补天事务.丹药名称", error=ButianError),
         replayed,
     )
 

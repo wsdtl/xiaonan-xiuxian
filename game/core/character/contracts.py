@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from game.core.combat.loadout import CombatLoadout
-from game.core.database import StateMutation
+from game.core.database import StateMutation, DatabaseMutation
 from game.core.growth.contracts import UnitResources
 from game.core.medicine import PreparedBattleMedicine
 
@@ -337,6 +337,7 @@ class CharacterRecoveryPlan:
     after: float
     recovered: float
     operation: StateMutation
+    source_operations: tuple[DatabaseMutation, ...]
 
 
 @dataclass(frozen=True)

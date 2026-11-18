@@ -15,6 +15,7 @@ from game.core.data import (
 )
 from game.core.database import (
     DatabaseService,
+    DatabaseMutation,
     StateAddress,
     StateMutation,
     StateSnapshot,
@@ -344,6 +345,23 @@ class PlayerStateService:
             )
             for row in records.values()
         )
+
+    @staticmethod
+    def merge_guard(guards: Sequence[StateMutation], operations: Sequence[DatabaseMutation]) -> tuple[DatabaseMutation, ...]:
+        """同地址业务写入代替同值守卫，但必须源于同一版本。"""
+        writes = {(operation.game_user_id, operation.state_type, operation.state_key): operation
+                    for operation in operations if isinstance(operation, StateMutation)}
+        if len(writes) != sum(isinstance(operation, StateMutation) for operation in operations):
+            raise PlayerStateConflictError("业务操作包含重复状态地址")
+        result = list(operations)
+        for guard in guards:
+            key = (guard.game_user_id, guard.state_type, guard.state_key)
+            operation = writes.get(key)
+            if operation is None:
+                result.append(guard)
+            elif operation.expected_version != guard.expected_version:
+                raise PlayerStateConflictError("人物或准入状态已经变化，请重试")
+        return tuple(result)
 
     async def authorize_many(
         self, user_ids: tuple[str, ...], rule_name: str

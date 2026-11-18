@@ -557,6 +557,13 @@ class CompanionService:
         if instance is None:
             raise CompanionStateError("当前同行道侣缺少培养实例")
         definition = self.definition(instance.companion_id)
+        dna = await self._bloodline.ensure_companion_dna(instance.companion_id, definition.gender)
+        return await self._combatant_for_instance(game_user_id, instance, dna)
+
+    async def _combatant_for_instance(
+        self, game_user_id: str, instance: CompanionInstance, dna: str
+    ) -> CombatantSpec:
+        definition = self.definition(instance.companion_id)
         expired = await self.lifespan_full(game_user_id, instance.companion_id)
         attributes = dict(instance.attributes)
         attributes.setdefault("血气上限", attributes.get("气血上限", 1))
@@ -576,9 +583,6 @@ class CompanionService:
                 float(attributes.get(str(name), 0.0))
                 + (float(value) + weapon_growth) * affinity_value
             )
-        dna = await self._bloodline.ensure_companion_dna(
-            instance.companion_id, definition.gender
-        )
         loadout = CombatLoadout.from_equipped(
             weapon=SlotRef("武器", definition.weapon_id, level=instance.weapon_level,
                            grade=instance.weapon_stage),
@@ -1002,10 +1006,21 @@ class CompanionService:
 
         current = await self.active_instance(game_user_id)
         before = current.instance
+        definition = self.definition(before.companion_id)
+        relation = await self._database.get(StateAddress(game_user_id, RELATION_STATE, before.companion_id))
+        if relation is None:
+            raise CompanionCultivationError("道侣恢复缺少关系事实")
+        dna, dna_operation = await self._bloodline.companion_dna_mutation(before.companion_id, definition.gender)
+        if dna_operation is None:
+            dna_snapshot = await self._database.get(StateAddress(before.companion_id, "companion_dna", "main"))
+            if dna_snapshot.value["DNA"] != dna:
+                raise CompanionCultivationError("道侣血脉已经变化，请重试")
+            dna_operation = StateMutation(before.companion_id, "companion_dna", "main", dna_snapshot.value, dna_snapshot.version)
+        spec = await self._combatant_for_instance(game_user_id, before, dna)
         normalized_resource = _medicine_resource(resource)
         percent = _positive_number(recovery_percent, "恢复百分比")
         maximum = _require_number(
-            before.attributes.get(f"{normalized_resource }上限"),
+            spec.attributes.get(f"{normalized_resource }上限"),
             f"道侣{normalized_resource }上限",
         )
         current_value = bounded_number(
@@ -1018,7 +1033,7 @@ class CompanionService:
         after_value = min(
             maximum,
             current_value
-            + maximum * percent / 100 * _treatment_multiplier(before.attributes),
+            + maximum * percent / 100 * _treatment_multiplier(spec.attributes),
         )
         resources = dict(before.resources)
         resources[normalized_resource] = _clean_number(after_value)
@@ -1033,7 +1048,10 @@ class CompanionService:
             current_value,
             after_value,
             after_value - current_value,
-            self._active_instance_operations(game_user_id, current, after),
+            self._active_instance_operations(game_user_id, current, after) + (
+                dna_operation,
+                StateMutation(game_user_id, RELATION_STATE, before.companion_id, relation.value, relation.version),
+            ),
         )
 
     async def plan_battle_medicine(

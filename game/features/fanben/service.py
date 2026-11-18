@@ -19,10 +19,11 @@ from game.core.database import (
     IdempotencyConflictError,
     StateConflictError,
     TransactionCommand,
+    LocationMutation,
 )
 from game.core.location import LocationService
 from game.core.medicine import MedicineService
-from game.core.player_state import PlayerStateService
+from game.core.player_state import PlayerStateService, PlayerStateError
 from game.core.world import LocationQuery, WorldService
 
 from .contracts import FanbenConflictError, FanbenError, FanbenResult
@@ -92,12 +93,14 @@ class FanbenFeature:
         if committed is not None:
             if committed.receipt.business_type != "返本还元":
                 raise FanbenConflictError("请求编号已经用于其他操作")
+            if committed.payload.get("请求种族") != str(race or "").strip():
+                raise FanbenConflictError("化形请求与已提交事务不一致")
             return _result(committed.payload, True)
-        await self._authorize(game_user_id)
         try:
+            guards = await self._player_state.plan_guard(game_user_id, self._guard_rule)
             current = await self._location.current(game_user_id)
             place = self._world.locate(LocationQuery(xy=current.xy))
-            if FUNCTION not in place.available_functions:
+            if current.space_type != "地表" or FUNCTION not in place.available_functions:
                 raise FanbenError(f"只有身在太素坊才能使用{self ._medicine_name }")
             profile = await self._character.profile(game_user_id)
             wanted = str(race or "").strip()
@@ -113,6 +116,7 @@ class FanbenFeature:
                 (InventoryAdjustment(self._medicine_id, stack.grade.grade_id, -1),),
             )
             payload = {
+                "请求种族": wanted,
                 "人物名称": profile.name,
                 "原种族": plan.before_race,
                 "新种族": plan.after_race,
@@ -123,32 +127,34 @@ class FanbenFeature:
                     game_user_id,
                     request_id,
                     "返本还元",
-                    inventory.operations + (plan.mutation,),
+                    (*self._player_state.merge_guard(guards, inventory.operations + (plan.mutation,)),
+                     LocationMutation(game_user_id, current.xy, current.version, current.space_type, current.space_id)),
                     payload,
                 )
             )
         except (
             InventoryChangeError,
             CharacterCultivationError,
+            PlayerStateError,
             StateConflictError,
         ) as exc:
+            if await self._database.committed_transaction(game_user_id, request_id) is not None:
+                return await self.change(game_user_id, request_id, race)
             raise FanbenError(str(exc)) from exc
         except IdempotencyConflictError as exc:
+            if await self._database.committed_transaction(game_user_id, request_id) is not None:
+                return await self.change(game_user_id, request_id, race)
             raise FanbenConflictError("请求编号已经用于其他操作") from exc
         return _result(payload, receipt.replayed)
 
-    async def _authorize(self, game_user_id: str) -> None:
-        result = await self._player_state.authorize(game_user_id, self._guard_rule)
-        if not result.allowed:
-            raise FanbenError(result.reason)
 
 
 def _result(value: Mapping[str, object], replayed: bool) -> FanbenResult:
     return FanbenResult(
-        str(value.get("人物名称") or ""),
-        str(value.get("原种族") or ""),
-        str(value.get("新种族") or ""),
-        str(value.get("丹药名称") or ""),
+        nonempty_text(value.get("人物名称"), "事务.人物名称", error=FanbenError),
+        nonempty_text(value.get("原种族"), "事务.原种族", error=FanbenError),
+        nonempty_text(value.get("新种族"), "事务.新种族", error=FanbenError),
+        nonempty_text(value.get("丹药名称"), "事务.丹药名称", error=FanbenError),
         replayed,
     )
 

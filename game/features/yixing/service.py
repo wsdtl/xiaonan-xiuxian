@@ -11,10 +11,11 @@ from game.core.database import (
     IdempotencyConflictError,
     StateConflictError,
     TransactionCommand,
+    LocationMutation,
 )
 from game.core.location import LocationService
 from game.core.medicine import MedicineService
-from game.core.player_state import PlayerStateService
+from game.core.player_state import PlayerStateService, PlayerStateError
 from game.core.world import LocationQuery, WorldService
 
 from .contracts import YixingConflictError, YixingError, YixingResult
@@ -72,11 +73,11 @@ class YixingFeature:
             if committed.receipt.business_type != "两仪易形":
                 raise YixingConflictError("请求编号已经用于其他操作")
             return _result(committed.payload, True)
-        await self._authorize(game_user_id)
         try:
+            guards = await self._player_state.plan_guard(game_user_id, self._guard_rule)
             current = await self._location.current(game_user_id)
             place = self._world.locate(LocationQuery(xy=current.xy))
-            if self._location_function not in place.available_functions:
+            if current.space_type != "地表" or self._location_function not in place.available_functions:
                 raise YixingError("只有身在太素坊才能使用易形丹")
             plan = await self._character.plan_gender_change(game_user_id)
             profile = await self._character.profile(game_user_id)
@@ -102,31 +103,34 @@ class YixingFeature:
                 operations += (plan.dna_operation,)
             receipt = await self._database.commit(
                 TransactionCommand(
-                    game_user_id, request_id, "两仪易形", operations, payload
+                    game_user_id, request_id, "两仪易形",
+                    (*self._player_state.merge_guard(guards, operations),
+                     LocationMutation(game_user_id, current.xy, current.version, current.space_type, current.space_id)), payload
                 )
             )
         except (
             InventoryChangeError,
             CharacterCultivationError,
+            PlayerStateError,
             StateConflictError,
         ) as exc:
+            if await self._database.committed_transaction(game_user_id, request_id) is not None:
+                return await self.change(game_user_id, request_id)
             raise YixingError(str(exc)) from exc
         except IdempotencyConflictError as exc:
+            if await self._database.committed_transaction(game_user_id, request_id) is not None:
+                return await self.change(game_user_id, request_id)
             raise YixingConflictError("请求编号已经用于其他操作") from exc
         return _result(payload, receipt.replayed)
 
-    async def _authorize(self, game_user_id: str) -> None:
-        result = await self._player_state.authorize(game_user_id, self._guard_rule)
-        if not result.allowed:
-            raise YixingError(result.reason)
 
 
 def _result(value: Mapping[str, object], replayed: bool) -> YixingResult:
     return YixingResult(
-        str(value.get("人物名称") or ""),
-        str(value.get("原性别") or ""),
-        str(value.get("新性别") or ""),
-        str(value.get("丹药名称") or ""),
+        nonempty_text(value.get("人物名称"), "事务.人物名称", error=YixingError),
+        nonempty_text(value.get("原性别"), "事务.原性别", error=YixingError),
+        nonempty_text(value.get("新性别"), "事务.新性别", error=YixingError),
+        nonempty_text(value.get("丹药名称"), "事务.丹药名称", error=YixingError),
         replayed,
     )
 

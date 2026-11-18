@@ -16,16 +16,17 @@ from collections.abc import Mapping
 from game.core.asset import AssetService, InventoryAdjustment, InventoryChangeError
 from game.core.character import CharacterCultivationError, CharacterService
 from ..presentation import copy_text
-from game.core.data import JsonDataError, JsonDataService, nonempty_text
+from game.core.data import nonnegative_int, JsonDataError, JsonDataService, nonempty_text
 from game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
     StateConflictError,
     TransactionCommand,
+    LocationMutation,
 )
 from game.core.location import LocationService
 from game.core.medicine import MedicineService
-from game.core.player_state import PlayerStateService
+from game.core.player_state import PlayerStateService, PlayerStateError
 from game.core.world import LocationQuery, WorldService
 
 from .contracts import XigenConflictError, XigenError, XigenResult
@@ -103,11 +104,11 @@ class XigenFeature:
             if committed.receipt.business_type != BUSINESS:
                 raise XigenConflictError("请求编号已经用于其他操作")
             return _result(committed.payload, True)
-        await self._authorize(game_user_id)
         try:
+            guards = await self._player_state.plan_guard(game_user_id, self._guard_rule)
             current = await self._location.current(game_user_id)
             place = self._world.locate(LocationQuery(xy=current.xy))
-            if FUNCTION not in place.available_functions:
+            if current.space_type != "地表" or FUNCTION not in place.available_functions:
                 raise XigenError(f"只有身在归元观才能使用{self ._medicine_name }")
             profile = await self._character.profile(game_user_id)
             plan = await self._character.plan_five_elements_change(
@@ -133,33 +134,35 @@ class XigenFeature:
                     game_user_id,
                     request_id,
                     BUSINESS,
-                    inventory.operations + (plan.operation,),
+                    (*self._player_state.merge_guard(guards, inventory.operations + (plan.operation,)),
+                     LocationMutation(game_user_id, current.xy, current.version, current.space_type, current.space_id)),
                     payload,
                 )
             )
         except (
             InventoryChangeError,
             CharacterCultivationError,
+            PlayerStateError,
             StateConflictError,
         ) as exc:
+            if await self._database.committed_transaction(game_user_id, request_id) is not None:
+                return await self.change(game_user_id, request_id)
             raise XigenError(str(exc)) from exc
         except IdempotencyConflictError as exc:
+            if await self._database.committed_transaction(game_user_id, request_id) is not None:
+                return await self.change(game_user_id, request_id)
             raise XigenConflictError("请求编号已经用于其他操作") from exc
         return _result(payload, receipt.replayed)
 
-    async def _authorize(self, game_user_id: str) -> None:
-        result = await self._player_state.authorize(game_user_id, self._guard_rule)
-        if not result.allowed:
-            raise XigenError(result.reason)
 
 
 def _result(value: Mapping[str, object], replayed: bool) -> XigenResult:
     return XigenResult(
-        str(value.get("人物名称") or ""),
-        str(value.get("原根性") or ""),
-        str(value.get("新根性") or ""),
-        str(value.get("丹药名称") or ""),
-        int(value.get("重掷次数") or 0),
+        nonempty_text(value.get("人物名称"), "事务.人物名称", error=XigenError),
+        nonempty_text(value.get("原根性"), "事务.原根性", error=XigenError),
+        nonempty_text(value.get("新根性"), "事务.新根性", error=XigenError),
+        nonempty_text(value.get("丹药名称"), "事务.丹药名称", error=XigenError),
+        nonnegative_int(value.get("重掷次数"), "洗根事务.重掷次数", error=XigenError),
         replayed,
     )
 

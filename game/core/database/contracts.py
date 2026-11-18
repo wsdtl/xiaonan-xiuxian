@@ -87,6 +87,7 @@ class SharedMemberMutation:
     role: str
     join_order: int
     expected_version: int
+    check_only: bool = False
 
 
 DatabaseMutation = (

@@ -125,9 +125,8 @@ class BloodlineService:
         dna = str(value.get("DNA") or "")
         if snapshot is not None:
             if set(snapshot.value) != {"DNA"} or not dna_matches_gender(dna, gender):
-                raise JsonDataError("道侣 DNA 状态字段或性别无效")
+                raise JsonDataError("人物 DNA 状态字段或性别无效")
             return dna, None
-            # 旧 DNA 与指定性别不一致时重定，保证 G6 奇偶只由实例性别决定。
         dna = self.random_dna(gender)
         return dna, StateMutation(
             game_user_id,

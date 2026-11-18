@@ -1228,6 +1228,11 @@ def _apply_shared_member_mutation(
     current_version = int(existing[1]) if existing is not None else 0
     if current_version != mutation.expected_version:
         raise StateConflictError("共享成员版本冲突")
+    if mutation.check_only:
+        if (str(existing[0]) if existing is not None else None) != mutation.entity_id:
+            raise StateConflictError("共享成员归属冲突")
+        return MutationChange("shared_member", mutation.game_user_id, mutation.entity_type,
+                              mutation.entity_id or "", "check", current_version, current_version)
     if mutation.entity_id is None:
         if existing is None:
             raise StateConflictError("不能删除不存在的共享成员")
@@ -1376,6 +1381,8 @@ def _validate_command(command: TransactionCommand) -> None:
             _validate_text(operation.entity_type, "entity_type")
             _validate_text(operation.game_user_id, "operation.game_user_id")
             address = ("shared_member", operation.entity_type, operation.game_user_id)
+            if not isinstance(operation.check_only, bool):
+                raise ValueError("共享成员只读守卫必须是布尔值")
             if operation.entity_id is not None:
                 _validate_text(operation.entity_id, "entity_id")
         else:
@@ -1507,6 +1514,7 @@ def _operation_json(
             "role": operation.role,
             "join_order": operation.join_order,
             "expected_version": operation.expected_version,
+            "check_only": operation.check_only,
         }
     raise ValueError("未知事务操作")
 
