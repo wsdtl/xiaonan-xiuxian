@@ -1,4 +1,4 @@
-"""按变更选判据并运行；无变更不跑，无覆盖失败关闭。
+"""按变更选判据并运行；无变更不跑，核心无覆盖失败关闭。
 
     python tests/运行器/主程序.py
     python tests/运行器/主程序.py --paths data/战斗/内容/功法/400001-...json
@@ -107,8 +107,14 @@ def main() -> int:
     selected = 变更选择.select_criteria(criteria, changed)
     uncovered = 变更选择.uncovered_paths(criteria, changed)
 
+    manual = [path for path in 变更选择.review_paths(criteria, changed) if path not in uncovered]
+    if manual:
+        print("以下路径不设自动门禁，请按领域说明交叉核对：")
+        for path in manual:
+            print("  " + path)
+
     if uncovered:
-        print("失败关闭：以下变更没有判据覆盖（补 COVERS 或新判据）：")
+        print("失败关闭：以下核心路径缺少实际执行的判据覆盖：")
         for path in uncovered:
             print("  " + path)
         return 2

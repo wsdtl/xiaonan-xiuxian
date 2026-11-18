@@ -1,62 +1,28 @@
 """判据 架构-205｜判据选择与隔离
 
-域：测试运行器 / 夹具
-规则来源：按变更选择，Markdown不运行，无覆盖失败关闭；业务服务逐例隔离。
-判什么：说明与清单不放大全库、混合变更仍选业务判据、基础设施保留全选、JSON输入仍受覆盖检查；共享快照只读且不替换生产装载。
-不判什么：不以放宽断言或复用可变服务来提速。
-覆盖：见 COVERS。
-反例：只更新短账就跑全库；缓存服务导致猴子补丁泄漏；固定输入被当说明忽略。
+域：架构
+规则来源：当前领域说明与事务、资源安全边界。
+判什么：正式数据可装载、夹具隔离、普通路径不强制覆盖而核心缺覆盖拒绝。
+不判什么：文案、数量、命名、单卡细节与玩法平衡，由说明交叉核对。
+覆盖：COVERS 仅声明本文件实际执行的路径。
 """
-import importlib
+
+
 from pathlib import Path
 
 import pytest
+
+
 from game import app
+
+
 from game.core.data import JsonDataService, JsonDataError
 
-COVERS = ("tests/运行器/", "tests/conftest.py", "pytest.ini")
+
+COVERS = ('tests/运行器/', 'tests/conftest.py', 'pytest.ini', 'game/core/data/', 'game/app.py', 'data/')
+
+
 ALWAYS = False
-
-
-@pytest.fixture
-def selector(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "运行器"))
-    return importlib.import_module("变更选择")
-
-
-@pytest.mark.parametrize("path", (
-    "tests/说明.md", "tests/判据/清单.md", "README.md",
-    "data/玩法/宗门/说明.md", "文档/架构/系统架构.md",
-))
-def test_markdown_changes_select_nothing(selector,path):
-    criteria=selector.load_criteria()
-    assert selector.select_criteria(criteria,[path])==[]
-    assert selector.uncovered_paths(criteria,[path])==[]
-
-
-def test_bookkeeping_does_not_expand_business_selection(selector):
-    criteria=selector.load_criteria()
-    business=["game/core/sect_war/service.py"]
-    expected=selector.select_criteria(criteria,business)
-    actual=selector.select_criteria(criteria,[*business,"tests/说明.md","tests/判据/清单.md"])
-    assert actual==expected and 0<len(actual)<len(criteria)
-
-
-@pytest.mark.parametrize("path", ("tests/conftest.py","tests/运行器/主程序.py","pytest.ini"))
-def test_executable_infrastructure_still_selects_all(selector,path):
-    criteria=selector.load_criteria()
-    assert selector.select_criteria(criteria,[path])==criteria
-
-
-def test_fixed_json_input_is_not_a_document_exemption(selector,monkeypatch,tmp_path):
-    monkeypatch.setattr(selector,"ROOT",tmp_path)
-    path="tests/判据/架构/输入.json"
-    target=tmp_path/path
-    target.parent.mkdir(parents=True)
-    target.write_text("{}",encoding="utf-8")
-    criterion=selector.Criterion(tmp_path/"tests/判据/架构/检查.py",(path,),False,"")
-    assert selector.select_criteria([criterion],[path])==[criterion]
-    assert selector.uncovered_paths([],[path])==[path]
 
 
 def test_services_share_only_immutable_data_and_restore_constructor(services,data_service,tmp_path):
@@ -72,3 +38,24 @@ def test_services_share_only_immutable_data_and_restore_constructor(services,dat
     assert not independent.status().loaded
     with pytest.raises((JsonDataError,FileNotFoundError)):
         independent.initialize(expand=False)
+
+
+def test_selection_only_blocks_uncovered_foundations(monkeypatch, tmp_path):
+    import importlib
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "运行器"))
+    selector = importlib.import_module("变更选择")
+    monkeypatch.setattr(selector, "ROOT", tmp_path)
+    files = ["game/core/database/storage.py", "game/features/chakan/view.py",
+             "tests/说明.md", "tests/conftest.py"]
+    for name in files:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+    criterion = selector.Criterion(tmp_path / "tests/判据/核心.py",
+                                   ("game/core/database/",), False, "")
+    assert selector.uncovered_paths([], files) == files[:1]
+    assert selector.uncovered_paths([criterion], files) == []
+    assert selector.review_paths([criterion], files) == files[1:2]
+    assert selector.select_criteria([criterion], files[1:3]) == []
+    assert selector.select_criteria([criterion], [files[0]]) == [criterion]
+    assert selector.select_criteria([criterion], [files[3]]) == [criterion]

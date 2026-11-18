@@ -1,26 +1,46 @@
 """判据 战斗-194｜战果事务边界
 
-域：探险 / 宗门战 / SQLite原子结算
-规则来源：正式开战消耗和延时战果各自同事务，失败回滚，成功后不重复结算。
-判什么：真实服务链的开战/结束两阶段在最后一条写入冲突时完整回滚，重试与重放不重扣阵法战丹。
-不判什么：不判战斗胜率、物资平衡或多进程竞争性能。
-覆盖：见 COVERS。
-反例：资源已保存却未释放行为，或失败已扣丹/阵法，再重试重复消耗。
+域：战斗
+规则来源：当前领域说明与事务、资源安全边界。
+判什么：验证实际伤害、恢复、控制与战斗防失控底线。
+不判什么：文案、数量、命名、单卡细节与玩法平衡，由说明交叉核对。
+覆盖：COVERS 仅声明本文件实际执行的路径。
 """
+
+
 import asyncio
+
+
 import uuid
+
+
 from dataclasses import replace
+
+
 from datetime import timedelta
+
 
 import pytest
 
+
 from game.core.character.contracts import CharacterCreateCommand
-from game.core.database import StateAddress, StateConflictError, StateMutation, TransactionCommand
+
+
+from game.core.database import StateConflictError, StateMutation, TransactionCommand
+
+
 from game.core.exploration import ExplorationStartCommand, ExplorationConflictError
+
+
 from game.core.medicine import PreparedBattleMedicine
+
+
 import game.core.sect_war.service as war_module
 
-COVERS = ("game/core/exploration/", "game/core/sect_war/", "game/core/duel/")
+
+COVERS = ('game/core/exploration/', 'game/core/sect_war/', 'game/core/asset/', 'game/core/database/')
+
+
 ALWAYS = False
 
 

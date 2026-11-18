@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -108,15 +107,3 @@ def data_service() -> JsonDataService:
     service = JsonDataService(Path(__file__).resolve().parents[1] / "data")
     service.initialize(expand=expand_build_section)
     return service
-
-
-@pytest.fixture(scope="session")
-def save_copy(tmp_path_factory):
-    """把真实存档复制成只读快照；判据只读副本，不碰 database/。"""
-
-    source = Path(__file__).resolve().parents[1] / "database" / "game.db"
-    if not source.is_file():
-        pytest.skip(f"没有存档快照：{source }")
-    target = tmp_path_factory.mktemp("save-copy") / "game.db"
-    shutil.copy2(source, target)
-    return target

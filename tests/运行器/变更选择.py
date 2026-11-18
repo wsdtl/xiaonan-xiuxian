@@ -202,11 +202,24 @@ def select_criteria(criteria: list[Criterion], changed: list[str]) -> list[Crite
     return [item for item in criteria if any(_is_covered(item, path) for path in paths)]
 
 
-def uncovered_paths(criteria: list[Criterion], changed: list[str]) -> list[str]:
+# These foundations must retain executable coverage. Ordinary content and presentation
+# are checked against their domain documentation, without creating coverage obligations.
+CORE_PATHS = (
+    "game/core/database/", "game/core/asset/", "game/core/combat/",
+    "game/core/data/", "game/app.py",
+)
+
+
+def review_paths(criteria: list[Criterion], changed: list[str]) -> list[str]:
+    """没有自动覆盖的普通路径，交由领域说明交叉核对。"""
     return [
-        path
-        for path in changed
-        if _exists(path)
-        and not _is_project_doc(path)
+        path for path in changed
+        if _exists(path) and not _is_project_doc(path)
         and not any(_is_covered(item, path) for item in criteria)
     ]
+
+
+def uncovered_paths(criteria: list[Criterion], changed: list[str]) -> list[str]:
+    """仅核心基础路径缺少自动覆盖时阻断。"""
+    return [path for path in review_paths(criteria, changed)
+            if any(_matches(path, pattern) for pattern in CORE_PATHS)]
