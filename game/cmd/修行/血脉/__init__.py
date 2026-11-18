@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from launch.adapter import MessageContext
 
 from game.app import current_game_services
 from game.features.xuemai import GenealogyQueryError, XuemaiError
@@ -59,7 +60,7 @@ async def xuemai(game_user_id: str, message: str, manager: Any) -> None:
         },
     },
 )
-async def succession(game_user_id: str, message: str, manager: Any) -> None:
+async def succession(game_user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
     services = current_game_services()
     feature = services.features.xuemai
     copy = feature.copy()
@@ -68,7 +69,7 @@ async def succession(game_user_id: str, message: str, manager: Any) -> None:
         await send_game_reply(reply.succession_usage(copy), title="传位")
         return
     try:
-        result = await feature.succession(game_user_id, child)
+        result = await feature.succession(game_user_id, child, message_context.request_id)
         await send_game_reply(
             reply.succession(copy, result),
             title=f"传位 {result .new_name }",

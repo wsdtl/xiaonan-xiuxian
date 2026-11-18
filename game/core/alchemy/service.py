@@ -442,9 +442,9 @@ class AlchemyService:
             materials = _payload_materials(
                 payload.get("材料"), self._asset, self._data, "材料"
             )
-            grade = self._asset.grade(
-                _payload_text(payload.get("成丹品级"), "炼丹事务.成丹品级")
-            )
+            if "成丹品级" not in payload or not isinstance(payload["成丹品级"], str):
+                raise ValueError("炼丹事务缺少成丹品级适用事实")
+            grade = self._asset.inventory_grade(recipe.medicine_id, payload["成丹品级"])
             before = _payload_nonnegative_int(payload.get("原数量"), "炼丹事务.原数量")
             after = _payload_positive_int(payload.get("现数量"), "炼丹事务.现数量")
             activation = _payload_activation(payload.get("先天灵宝"))
@@ -543,7 +543,7 @@ class AlchemyService:
         quantity: int = 1,
     ) -> AlchemyAssessment:
         if recipe.no_grade:
-            grade = self._asset.grade(grade_name)
+            grade = self._asset.inventory_grade(recipe.medicine_id, "")
         else:
             grade = self._directed_grade(recipe, entries, grade_name)
         town_max = self._asset.grade(self._town_max_grade_id)

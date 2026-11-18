@@ -57,7 +57,7 @@ def test_fanben_changes_race(services, data_service) -> None:
     assert before.attack_ratio == coefficients["攻击"]
     grant = asyncio.run(
         services.core.asset.plan_inventory_changes(
-            game_user_id, (InventoryAdjustment("160005", "01", 1),)
+            game_user_id, (InventoryAdjustment("160005", "", 1),)
         )
     )
     asyncio.run(

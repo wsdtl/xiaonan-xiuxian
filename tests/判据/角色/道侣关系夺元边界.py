@@ -56,7 +56,7 @@ async def _prepare(services, *, active=True, first=False):
         operations.append(StateMutation(game_user_id, "companion_active", "main", {"道侣编号": "500001"}, 0))
     await _commit(core, game_user_id, "seed", operations)
     item_id = sorted(core.companion.definition("500001").favorite_item_ids)[0]
-    plan = await core.asset.plan_inventory_changes(game_user_id, (InventoryAdjustment(item_id, "01", 3), InventoryAdjustment("160003", "01", 2)))
+    plan = await core.asset.plan_inventory_changes(game_user_id, (InventoryAdjustment(item_id, "01", 3), InventoryAdjustment("160003", "", 2)))
     await _commit(core, game_user_id, "grant", plan.operations)
     return game_user_id, item_id
 

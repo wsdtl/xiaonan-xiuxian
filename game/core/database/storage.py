@@ -836,7 +836,8 @@ class SQLiteStateStore:
         """只读取得一次已经提交的幂等事务（回执住在日志库）。"""
 
         self._require_initialized()
-        row = _read_log_receipt(self._receipt_scope(), game_user_id, request_id)
+        with self._write_lock:
+            row = _read_log_receipt(self._receipt_scope(), game_user_id, request_id)
         if row is None:
             return None
         stored = json.loads(_unpack_json(row[2]))
@@ -921,19 +922,19 @@ class SQLiteStateStore:
                 log_connection.rollback()
                 log_connection.close()
                 raise
-        _write_log_receipt_on(
-            log_connection,
-            self._receipt_scope(),
-            transaction_id,
-            command.game_user_id,
-            command.request_id,
-            command.business_type,
-            _pack_json(_encode_ready(changes_json)),
-            committed_at,
-        )
-        log_connection.commit()
-        log_connection.close()
-        _prune_log_receipts(self._receipt_scope(), _RECEIPT_LIMIT_PER_USER)
+            _write_log_receipt_on(
+                log_connection,
+                self._receipt_scope(),
+                transaction_id,
+                command.game_user_id,
+                command.request_id,
+                command.business_type,
+                _pack_json(_encode_ready(changes_json)),
+                committed_at,
+            )
+            log_connection.commit()
+            log_connection.close()
+            _prune_log_receipts(self._receipt_scope(), _RECEIPT_LIMIT_PER_USER)
         return TransactionReceipt(
             transaction_id=transaction_id,
             game_user_id=command.game_user_id,

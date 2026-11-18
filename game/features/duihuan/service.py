@@ -225,10 +225,16 @@ class DuihuanFeature:
                 out.append((kind, "", "", quantity))
             elif kind == "随机物品":
                 for item_id in self._draw_items(item, row, game_user_id):
-                    out.append(("物品", item_id, grade, 1))
+                    out.append(("物品", item_id, self._grant_grade(item_id, item), 1))
             else:
-                out.append((kind, str(item.get("编号") or ""), grade, quantity))
+                item_id = str(item.get("编号") or "")
+                out.append((kind, item_id, self._grant_grade(item_id, item) if kind == "物品" else grade, quantity))
         return out
+
+    def _grant_grade(self, item_id: str, item: Mapping[str, object]) -> str:
+        grades = self._asset.inventory_grade_ids(item_id)
+        value = item.get("品级", grades[0])
+        return self._asset.inventory_grade(item_id, value).grade_id
 
     def _full_category_members(self, category: str) -> tuple[str, ...]:
         normalized = str(category or "").strip()

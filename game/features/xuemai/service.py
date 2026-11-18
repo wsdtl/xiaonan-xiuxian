@@ -8,7 +8,9 @@ from collections.abc import Mapping, Sequence
 from game.core.bloodline import BloodlineService
 from game.core.character import CharacterNotFoundError, CharacterService
 from game.core.data import JsonDataService
-from game.core.database import DatabaseService, TransactionCommand
+from game.core.database import DatabaseService, TransactionCommand, StateConflictError, IdempotencyConflictError
+from game.core.player_state import PlayerStateService, PlayerStateError
+from game.core.data import strict_text
 
 from .contracts import (
     GenealogyCopy,
@@ -32,11 +34,13 @@ class XuemaiFeature:
         character: CharacterService,
         database: DatabaseService,
         bloodline: BloodlineService,
+        player_state: PlayerStateService,
     ) -> None:
         self._data = data
         self._character = character
         self._database = database
         self._bloodline = bloodline
+        self._player_state = player_state
         self._initialized = False
         self._copy: GenealogyCopy | None = None
         self._buttons: tuple[Mapping[str, str], ...] = ()
@@ -172,156 +176,67 @@ class XuemaiFeature:
                 or needle == entry.code
             ]
         return GenealogyView(
-            self_code=profile.name or game_user_id,
+            self_code=snapshot.value["当前壳"] if snapshot is not None else game_user_id,
             generation=generation,
             entries=tuple(entries),
         )
 
-    async def succession(self, game_user_id: str, child: str) -> SuccessionResult:
-        """传位：选定一个新生儿，旧壳进族谱，换壳不换人，代次加一。
-
-        同步人物性别/种族/年龄、族谱、新 DNA；姓名保留。
-        """
-
+    async def succession(self, game_user_id: str, child: str, request_id: str) -> SuccessionResult:
+        """换壳保留出生事实，顶层累计传承代次；回放原事务目标。"""
         self._require_initialized()
-        target = str(child or "").strip()
-        if not target:
-            raise GenealogyQueryError("需要指定新生儿：%s" % _USAGE)
-        try:
-            profile = await self._character.profile(game_user_id)
-        except CharacterNotFoundError as exc:
-            raise GenealogyQueryError("尚未创建人物") from exc
-        snapshot = await self._bloodline.genealogy_snapshot(game_user_id)
-        rows = []
-        generation = 0
-        if snapshot is not None and isinstance(snapshot.value, Mapping):
-            generation = int(snapshot.value.get("代次") or 0)
-            raw = snapshot.value.get("族谱")
-            if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
-                rows = [dict(x) for x in raw if isinstance(x, Mapping)]
-        candidates = [r for r in rows if not r.get("已传位")]
-        picked = [
-            r
-            for r in candidates
-            if target in (str(r.get("编号") or ""), str(r.get("族谱名") or ""))
-        ]
-        if not picked:
-            raise GenealogyQueryError(self.copy().text["传位"]["未找到"])
-        if len(picked) > 1:
-            raise GenealogyQueryError(self.copy().text["传位"]["多个同名"])
-        child_row = picked[0]
-        retired_code = str(profile.name or game_user_id)
-        new_generation = generation + 1
-        request_id = "传位:%s:%s" % (game_user_id, child_row.get("编号") or "")
-        committed = await self._database.committed_transaction(game_user_id, request_id)
+        identifier = strict_text(request_id, "传位请求编号", error=XuemaiError)
+        target = strict_text(child, "传位目标", error=GenealogyQueryError)
+        committed = await self._database.committed_transaction(game_user_id, identifier)
         if committed is not None:
-            if committed.receipt.business_type != "血脉传位":
+            if committed.receipt.business_type != "血脉传位" or committed.payload.get("请求目标") != target:
                 raise XuemaiError("请求编号已经用于其他操作")
-            payload = committed.payload
-            if not isinstance(payload, Mapping):
-                raise XuemaiError("传位回执格式不正确")
-            required = {"DNA", "新壳", "旧壳", "旧名", "新名", "新性别", "新种族", "代次"}
-            if not required <= payload.keys():
-                raise XuemaiError("传位回执字段不完整")
-            dna = str(payload["DNA"])
-            replay_child_code = str(payload.get("新壳") or "")
-            if replay_child_code != str(child_row.get("编号") or ""):
-                raise XuemaiError("请求编号已经用于其他传位")
-            return SuccessionResult(
-                retired_code=str(payload["旧壳"]),
-                retired_name=str(payload["旧名"]),
-                new_code=replay_child_code,
-                new_name=str(payload["新名"]),
-                new_sex=str(payload["新性别"]),
-                new_race=str(
-                    payload["新种族"]
-                ),
-                generation=int(payload["代次"]),
-                dna=dna,
-                bloodlines=self.bloodlines(dna),
-            )
-            # 「已传位」标在【旧壳】那一行：当前壳的族谱条目就是它自己。
-            # 只增不改：旧壳那一行不再动别的字段，新生儿那一行也不被标已传位。
-        current_code = ""
-        current_dna = ""
-        if snapshot is not None and isinstance(snapshot.value, Mapping):
-            current_code = str(snapshot.value.get("当前壳") or "")
-            current_dna = str(snapshot.value.get("DNA") or "")
-        marked = False
-        for row in rows:
-            if current_code and str(row.get("编号") or "") == current_code:
-                row["已传位"] = True
-                marked = True
-        if not marked:
-            # 旧壳第一次传位：族谱只记新生儿，玩家自己从没进过谱——这里补记一条。
-            # 只增不改：补的是「当时的事实」（名字、性别、DNA、代次都取当下快照）。
-            rows.append(
-                {
-                    "编号": str(game_user_id or ""),
-                    "族谱名": retired_code,
-                    "玩家名": retired_code,
-                    "性别": str(getattr(profile, "gender", "") or ""),
-                    "种族": str(getattr(profile, "race", "") or ""),
-                    "代次": generation,
-                    "父编号": "",
-                    "母编号": "",
-                    "DNA": str(current_dna or ""),
-                    "已传位": True,
-                }
-            )
-        child_row["代次"] = new_generation
-        child_row["玩家名"] = str(profile.name or game_user_id)
-        child_dna = str(child_row.get("DNA") or "")
-        child_gender = str(child_row.get("性别") or "")
-        child_race = str(child_row.get("种族") or getattr(profile, "race", "") or "")
-        character_plan = await self._character.plan_succession(
-            game_user_id, gender=child_gender, race=child_race
-        )
-        payload = {
-            "代次": new_generation,
-            "族谱": rows,
-            "胎次": 0,
-            "当前壳": str(child_row.get("编号") or ""),
-            "新种族": child_race,
-        }
-        operations = [
-            character_plan.operation,
-            self._bloodline.genealogy_mutation(
-                game_user_id,
-                payload,
-                snapshot.version if snapshot is not None else 0,
-            ),
-        ]
-        if child_dna:
-            operations.append(
-                await self._bloodline.dna_mutation(game_user_id, child_dna)
-            )
-        await self._database.commit(
-            TransactionCommand(
-                game_user_id=game_user_id,
-                request_id=request_id,
-                business_type="血脉传位",
-                operations=tuple(operations),
-                payload={
-                    "代次": new_generation,
-                    "旧壳": retired_code,
-                    "旧名": str(profile.name or game_user_id),
-                    "新壳": str(child_row.get("编号") or ""),
-                    "新名": str(profile.name or game_user_id),
-                    "新性别": child_gender,
-                    "新种族": child_race,
-                    "DNA": child_dna,
-                },
-            )
-        )
-        return SuccessionResult(
-            retired_code=retired_code,
-            retired_name=str(profile.name or game_user_id),
-            new_code=str(child_row.get("编号") or ""),
-            new_name=str(profile.name or game_user_id),
-            new_sex=child_gender,
-            new_race=child_race,
-            generation=new_generation,
-            dna=str(child_row.get("DNA") or ""),
-            bloodlines=self.bloodlines(str(child_row.get("DNA") or "000000000000")),
-        )
+            return self._succession_result(committed.payload)
+        try:
+            guards = await self._player_state.plan_guard(game_user_id, "自主空闲或休息且可行动")
+            snapshot, value = await self._bloodline.genealogy_state(game_user_id)
+            profile = await self._character.profile(game_user_id)
+            own_dna = await self._bloodline.dna_guard(game_user_id, profile.gender)
+            rows = value["族谱"]
+            picked = [row for row in rows if not row["已传位"] and row["编号"] != value["当前壳"]
+                      and target in (row["编号"], row["族谱名"])]
+            if not picked:
+                raise GenealogyQueryError(self.copy().text["传位"]["未找到"])
+            if len(picked) > 1:
+                raise GenealogyQueryError(self.copy().text["传位"]["多个同名"])
+            child_row = picked[0]
+            retired_code = value["当前壳"]
+            current = next((row for row in rows if row["编号"] == retired_code), None)
+            if current is not None:
+                current["已传位"] = True
+            else:
+                rows.append({"编号": retired_code, "族谱名": profile.name, "玩家名": profile.name,
+                    "性别": profile.gender, "种族": profile.race, "代次": value["代次"],
+                    "父编号": "", "母编号": "", "DNA": own_dna.value["DNA"], "已传位": True})
+            child_row["玩家名"] = profile.name
+            value["代次"] += 1
+            value["胎次"] = 0
+            value["当前壳"] = child_row["编号"]
+            character_plan = await self._character.plan_succession(game_user_id, gender=child_row["性别"], race=child_row["种族"])
+            character_guard = next(operation for operation in guards if operation.state_type == "character")
+            if character_guard.expected_version != character_plan.operation.expected_version:
+                raise XuemaiError("人物已经变化，请重试")
+            dna_operation = await self._bloodline.dna_mutation(game_user_id, child_row["DNA"])
+            if dna_operation.expected_version != own_dna.expected_version:
+                raise XuemaiError("血脉已经变化，请重试")
+            payload = {"请求目标": target, "代次": value["代次"], "旧壳": retired_code,
+                "旧名": profile.name, "新壳": child_row["编号"], "新名": profile.name,
+                "新性别": child_row["性别"], "新种族": child_row["种族"], "DNA": child_row["DNA"]}
+            await self._database.commit(TransactionCommand(game_user_id, identifier, "血脉传位", (
+                character_plan.operation,
+                self._bloodline.genealogy_mutation(game_user_id, value, snapshot.version if snapshot else 0),
+                dna_operation, *(operation for operation in guards if operation.state_type != "character")), payload))
+        except (StateConflictError, IdempotencyConflictError, PlayerStateError) as exc:
+            raise XuemaiError(str(exc)) from exc
+        return self._succession_result(payload)
+
+    def _succession_result(self, payload: Mapping[str, object]) -> SuccessionResult:
+        required = {"请求目标", "DNA", "新壳", "旧壳", "旧名", "新名", "新性别", "新种族", "代次"}
+        if not required.issubset(payload):
+            raise XuemaiError("传位回执字段不完整")
+        return SuccessionResult(payload["旧壳"], payload["旧名"], payload["新壳"], payload["新名"],
+            payload["新性别"], payload["新种族"], payload["代次"], payload["DNA"], self.bloodlines(payload["DNA"]))

@@ -15,7 +15,7 @@ import pytest
 
 from game.core.asset import InventoryAdjustment
 from game.core.character.contracts import CharacterCreateCommand
-from game.core.database import StateMutation, TransactionCommand
+from game.core.database import StateAddress, StateMutation, TransactionCommand
 from game.core.alchemy import AlchemyError, AlchemyConflictError
 from game.core.forging import ForgingError, ForgingConflictError
 from game.core.formation import FormationError, FormationConflictError
@@ -206,6 +206,10 @@ def test_directed_and_generic_material_requirements_share_one_stock(services):
         await core.database.commit(TransactionCommand(user, "topup", "判据准备", plan.operations, {}))
         result = await core.alchemy.refine(user, "craft", "160001")
         assert result.quantity_after - result.quantity_before == 1
+        assert result.preview.medicine_grade_id == ""
+        output = await core.database.get(StateAddress(user, "inventory", "160001"))
+        assert output.value == {"编号": "160001", "数量": 1}
+        assert (await core.alchemy.refine(user, "craft", "160001")).replayed
         assert not await core.asset.inventory_stacks(user, "200008")
     asyncio.run(run())
 

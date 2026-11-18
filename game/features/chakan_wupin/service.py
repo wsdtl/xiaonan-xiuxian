@@ -104,7 +104,7 @@ class ItemInspectionFeature:
             return ItemInspectionResult(item_query)
         requested = None
         if grade_token:
-            requested = self._asset.grade(grade_token)
+            requested = self._asset.inventory_grade(detail.item_id, grade_token) if detail.section == "丹药" else self._asset.grade(grade_token)
         held = await self._held_grades(game_user_id, detail.item_id)
         previews = await self._grade_previews(detail, requested, held, game_user_id)
         rendered = (
@@ -148,8 +148,7 @@ class ItemInspectionFeature:
             quantities = await self._formation_quantities(game_user_id, detail.item_id)
         else:
             if detail.fields.get("无品级"):
-                # 特殊丹无品级：仍走一份展示快照，但回复层不印品级行。
-                grades = (self._asset.grade("01"),)
+                grades = (self._asset.inventory_grade(detail.item_id, ""),)
             elif requested is not None:
                 grades = (requested,)
             elif held:
@@ -572,10 +571,10 @@ class ItemInspectionFeature:
             return ()
         found: dict[str, HeldGrade] = {}
         for entry in snapshot.entries:
-            if entry.content_id != content_id or not entry.grade_id:
+            if entry.content_id != content_id or (not entry.grade_id and self._asset.inventory_grade_ids(content_id) != ("",)):
                 continue
             previous = found.get(entry.grade_id)
-            grade = self._asset.grade(entry.grade_id)
+            grade = self._asset.inventory_grade(entry.content_id, entry.grade_id)
             found[entry.grade_id] = HeldGrade(
                 grade.grade_id,
                 grade.name,

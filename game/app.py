@@ -892,7 +892,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         player_state,
     )
     daolv_jiejiao.initialize()
-    xuemai = XuemaiFeature(data, character, database, bloodline)
+    xuemai = XuemaiFeature(data, character, database, bloodline, player_state)
     xuemai.initialize()
     hunpei = HunpeiFeature(
         data, character, companion, database, bloodline, asset, location, player_state, world

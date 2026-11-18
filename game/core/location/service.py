@@ -149,7 +149,7 @@ class LocationService:
                 space_type=origin.space_type,
                 space_id=origin.space_id,
                 limit=self._candidate_limit + 1,
-                exclude_user_id=origin.game_user_id,
+                exclude_game_user_id=origin.game_user_id,
             )
             limit_reached = len(records) > self._candidate_limit
             values = tuple(
@@ -176,7 +176,7 @@ class LocationService:
             radius_meters=self._radius_meters,
             cell_size_meters=self._cell_size_meters,
             limit=self._candidate_limit + 1,
-            exclude_user_id=origin.game_user_id,
+            exclude_game_user_id=origin.game_user_id,
         )
         limit_reached = len(records) > self._candidate_limit
         origin_altitude = self._world.locate(LocationQuery(xy=origin.xy)).altitude

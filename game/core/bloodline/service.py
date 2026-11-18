@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from game.core.data import JsonDataError, JsonDataService
+from game.core.data import JsonDataError, JsonDataService, nonnegative_int, boolean, strict_text, sequence
 from game.core.database import (
     DatabaseService,
     StateAddress,
@@ -123,7 +123,9 @@ class BloodlineService:
             else {}
         )
         dna = str(value.get("DNA") or "")
-        if dna and dna_matches_gender(dna, gender):
+        if snapshot is not None:
+            if set(snapshot.value) != {"DNA"} or not dna_matches_gender(dna, gender):
+                raise JsonDataError("道侣 DNA 状态字段或性别无效")
             return dna, None
             # 旧 DNA 与指定性别不一致时重定，保证 G6 奇偶只由实例性别决定。
         dna = self.random_dna(gender)
@@ -168,7 +170,55 @@ class BloodlineService:
         """族谱状态快照；没有就返回 None。"""
 
         self._require_initialized()
-        return await self._snapshot(game_user_id, GENEALOGY_STATE_TYPE)
+        snapshot = await self._snapshot(game_user_id, GENEALOGY_STATE_TYPE)
+        if snapshot is not None:
+            self._validate_genealogy(snapshot.value)
+        return snapshot
+
+    async def genealogy_state(self, game_user_id: str):
+        """读取同一份族谱快照；尚未生育的玩家有正常的空族谱初值。"""
+        snapshot = await self.genealogy_snapshot(game_user_id)
+        if snapshot is None:
+            return None, {"代次": 0, "胎次": 0, "当前壳": game_user_id, "族谱": []}
+        value = dict(snapshot.value)
+        value["族谱"] = [dict(row) for row in value["族谱"]]
+        return snapshot, value
+
+    @staticmethod
+    def _validate_genealogy(value: Mapping[str, object]) -> None:
+        if set(value) != {"代次", "胎次", "当前壳", "族谱"}:
+            raise JsonDataError("族谱状态字段不完整")
+        nonnegative_int(value["代次"], "族谱.代次")
+        nonnegative_int(value["胎次"], "族谱.胎次")
+        strict_text(value["当前壳"], "族谱.当前壳")
+        codes = set()
+        for row in sequence(value["族谱"], "族谱.记录"):
+            if not isinstance(row, Mapping) or set(row) != {
+                "编号", "族谱名", "玩家名", "性别", "种族", "代次", "父编号", "母编号", "DNA", "已传位"
+            }:
+                raise JsonDataError("族谱记录字段不完整")
+            code = strict_text(row["编号"], "族谱记录.编号")
+            if code in codes:
+                raise JsonDataError("族谱记录编号重复")
+            codes.add(code)
+            strict_text(row["种族"], "族谱记录.种族")
+            nonnegative_int(row["代次"], "族谱记录.代次")
+            boolean(row["已传位"], "族谱记录.已传位")
+            for key in ("族谱名", "玩家名", "父编号", "母编号"):
+                if not isinstance(row[key], str):
+                    raise JsonDataError(f"族谱记录.{key}必须是文本")
+            if not dna_matches_gender(row["DNA"], row["性别"]):
+                raise JsonDataError("族谱记录 DNA 与性别不一致")
+
+    async def dna_guard(self, game_user_id: str, gender: str) -> StateMutation:
+        """既有人物 DNA 的只读版本守卫；不得补造缺失事实。"""
+        snapshot = await self._snapshot(game_user_id, DNA_STATE_TYPE)
+        if snapshot is None or set(snapshot.value) != {"DNA"}:
+            raise JsonDataError("人物 DNA 状态缺失或字段无效")
+        dna = strict_text(snapshot.value["DNA"], "人物 DNA")
+        if not dna_matches_gender(dna, gender):
+            raise JsonDataError("人物 DNA 与性别不一致")
+        return StateMutation(game_user_id, DNA_STATE_TYPE, DNA_STATE_KEY, snapshot.value, snapshot.version)
 
     def genealogy_mutation(
         self, game_user_id: str, value: Mapping[str, object], expected_version: int
@@ -176,6 +226,7 @@ class BloodlineService:
         """族谱写入操作；让调用方并进自己的事务。"""
 
         self._require_initialized()
+        self._validate_genealogy(value)
         return StateMutation(
             game_user_id,
             GENEALOGY_STATE_TYPE,
@@ -194,7 +245,7 @@ class BloodlineService:
     async def companion_dna_mutation(
         self, companion_code: str, gender: str
     ) -> tuple[str, StateMutation | None]:
-        """给道侣定 DNA 用：已有就返回空操作。"""
+        """道侣 DNA 计划：首次固定，已有合法事实不重复写入。"""
 
         self._require_initialized()
         snapshot = await self._snapshot(companion_code, COMPANION_DNA_STATE_TYPE)
@@ -204,7 +255,9 @@ class BloodlineService:
             else {}
         )
         dna = str(value.get("DNA") or "")
-        if dna and dna_matches_gender(dna, gender):
+        if snapshot is not None:
+            if set(snapshot.value) != {"DNA"} or not dna_matches_gender(dna, gender):
+                raise JsonDataError("道侣 DNA 状态字段或性别无效")
             return dna, None
         dna = self.random_dna(gender)
         return dna, StateMutation(

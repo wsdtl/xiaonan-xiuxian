@@ -304,6 +304,24 @@ class AssetService:
             )
         )
 
+    def inventory_grade(self, item_id: str, grade_id: str) -> AssetGrade:
+        """库存品级投影；无品级物品不注册品级、不写品级事实。"""
+        _, category = self._number_identity(item_id)
+        raw = self._data.entity(category, item_id) if category == "丹药" else {}
+        if raw.get("无品级") is True:
+            if grade_id != "":
+                raise AssetStateError("该物品无品级，不能指定品级")
+            return AssetGrade("", "", 0, Decimal(1), Decimal(1), Decimal(1))
+        return self.grade(grade_id)
+
+    def inventory_grade_ids(self, item_id: str) -> tuple[str, ...]:
+        _, category = self._number_identity(item_id)
+        return ("",) if category == "丹药" and self._data.entity(category, item_id).get("无品级") is True else tuple(self._grades)
+
+    def _inventory_value(self, item_id: str, grade_id: str, quantity: int) -> dict:
+        self.inventory_grade(item_id, grade_id)
+        return {"编号": item_id, **({"品级": grade_id} if grade_id else {}), "数量": quantity}
+
     async def inventory_stacks(
         self, game_user_id: str, item_id: str
     ) -> tuple[InventoryStack, ...]:
@@ -317,7 +335,7 @@ class AssetService:
                 "inventory",
                 format_item_ref(ItemRef(item=normalized_item_id, grade=grade_id)),
             )
-            for grade_id in self._grades
+            for grade_id in self.inventory_grade_ids(normalized_item_id)
         )
         snapshots = await self._database.get_many(addresses)
         result: list[InventoryStack] = []
@@ -326,7 +344,9 @@ class AssetService:
             item_id = parse_item_ref(snapshot.address.state_key).item
             if item_id != normalized_item_id:
                 raise AssetStateError("普通物品状态键与查询编号不一致")
-            grade = self.grade(_require_text(value.get("品级"), "普通物品.品级"))
+            grade = self.inventory_grade(normalized_item_id, value.get("品级", ""))
+            if set(value) != ({"编号", "数量", "品级"} if grade.grade_id else {"编号", "数量"}) or value["编号"] != normalized_item_id:
+                raise AssetStateError("普通物品字段与定义不一致")
             _expect_key(
                 snapshot,
                 format_item_ref(ItemRef(item=normalized_item_id, grade=grade.grade_id)),
@@ -356,7 +376,7 @@ class AssetService:
         for dataset, item_id, grade_id, quantity in items:
             normalized_dataset = _required_text(dataset, "初始物品.数据集")
             normalized_item_id = _required_text(item_id, "初始物品.编号")
-            normalized_grade_id = self.grade(grade_id).grade_id
+            normalized_grade_id = self.inventory_grade(normalized_item_id, grade_id).grade_id
             if (
                 isinstance(quantity, bool)
                 or not isinstance(quantity, int)
@@ -375,11 +395,7 @@ class AssetService:
                     format_item_ref(
                         ItemRef(item=normalized_item_id, grade=normalized_grade_id)
                     ),
-                    {
-                        "编号": normalized_item_id,
-                        "品级": normalized_grade_id,
-                        "数量": quantity,
-                    },
+                    self._inventory_value(normalized_item_id, normalized_grade_id, quantity),
                     0,
                 )
             )
@@ -397,7 +413,7 @@ class AssetService:
         totals: dict[tuple[str, str], int] = {}
         for adjustment in adjustments:
             item_id = _required_text(adjustment.item_id, "库存变化.物品编号")
-            grade_id = self.grade(adjustment.grade_id).grade_id
+            grade_id = self.inventory_grade(item_id, adjustment.grade_id).grade_id
             delta = adjustment.quantity_delta
             if isinstance(delta, bool) or not isinstance(delta, int) or delta == 0:
                 raise InventoryChangeError("库存变化数量必须是非零整数")
@@ -424,7 +440,7 @@ class AssetService:
         operations: list[StateMutation] = []
         for item_id, grade_id in sorted(
             totals,
-            key=lambda key: (key[0], self._grades[key[1]].order),
+            key=lambda key: (key[0], self.inventory_grade(*key).order),
         ):
             state_key = format_item_ref(ItemRef(item=item_id, grade=grade_id))
             snapshot = snapshot_by_key.get(state_key)
@@ -432,6 +448,8 @@ class AssetService:
             version = 0
             if snapshot is not None:
                 value = _require_mapping(snapshot.value, f"inventory/{state_key }")
+                if dict(value) != self._inventory_value(item_id, grade_id, value.get("数量")):
+                    raise AssetStateError("库存字段与定义不一致")
                 before = _require_positive_int(
                     value.get("数量"), f"inventory/{state_key }.数量"
                 )
@@ -439,12 +457,12 @@ class AssetService:
             after = before + totals[(item_id, grade_id)]
             if after < 0:
                 item_name = _inventory_name(self._data, item_id)
-                grade_name = self._grades[grade_id].name
+                grade_name = self.inventory_grade(item_id, grade_id).name
                 raise InventoryChangeError(
                     f"{grade_name }{item_name }数量不足：现有{before }，需要{-totals [(item_id ,grade_id )]}"
                 )
             value = (
-                {"编号": item_id, "品级": grade_id, "数量": after} if after else None
+                self._inventory_value(item_id, grade_id, after) if after else None
             )
             operations.append(
                 StateMutation(
@@ -459,7 +477,7 @@ class AssetService:
                 InventoryChange(
                     item_id,
                     _inventory_name(self._data, item_id),
-                    self._grades[grade_id],
+                    self.inventory_grade(item_id, grade_id),
                     before,
                     after,
                 )
@@ -1008,7 +1026,10 @@ class AssetService:
         value: Mapping[str, object],
     ) -> AssetEntry:
         number_category, _ = self._number_identity(content_id)
-        grade_id, grade_name = self._grade(value.get("品级"))
+        grade = self.inventory_grade(content_id, value.get("品级", ""))
+        grade_id, grade_name = grade.grade_id, grade.name
+        if set(value) != ({"编号", "数量", "品级"} if grade_id else {"编号", "数量"}):
+            raise AssetStateError("普通物品字段与定义不一致")
         quantity = _require_positive_int(value.get("数量"), "普通物品.数量")
         _expect_key(snapshot, format_item_ref(ItemRef(item=content_id, grade=grade_id)))
         name = _inventory_name(self._data, content_id)

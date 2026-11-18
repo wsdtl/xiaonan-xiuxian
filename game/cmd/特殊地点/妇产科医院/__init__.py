@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from launch.adapter import MessageContext
 
 from game.app import current_game_services
 from game.features.hunpei import HunpeiError
@@ -27,17 +28,13 @@ from ...reply_composer import send_game_reply
         },
     },
 )
-async def birth(game_user_id: str, message: str, manager: Any) -> None:
+async def birth(game_user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
     services = current_game_services()
     feature = services.features.hunpei
     copy = feature.copy()
     input.parse(message)
     try:
-        state = await feature.view(game_user_id)
-        if not state.can_birth:
-            await send_game_reply(reply.birth(copy, state))
-            return
-        result = await feature.birth(game_user_id)
+        result = await feature.birth(game_user_id, message_context.request_id)
         await send_game_reply(reply.born(copy, result))
     except HunpeiError as exc:
         await send_game_reply(reply.error(copy, str(exc)))
@@ -47,7 +44,7 @@ async def birth(game_user_id: str, message: str, manager: Any) -> None:
     cmd="求子",
     metadata={
         "scope": "专属",
-        "guard_rule": "自主空闲或休息且可行动",
+        "guard_rule": "已创建",
         "help": {
             "category": "特殊地点",
             "summary": "在妇产科医院向附近的异性玩家求子：一男一女、求方需生育丹、双方都必须在医院，孩子归求方",
@@ -62,14 +59,14 @@ async def birth(game_user_id: str, message: str, manager: Any) -> None:
         },
     },
 )
-async def ask_child(game_user_id: str, message: str, manager: Any) -> None:
+async def ask_child(game_user_id: str, message: str, message_context: MessageContext, manager: Any) -> None:
     services = current_game_services()
     feature = services.features.hunpei
     copy = feature.copy()
     command = input.parse_request(message)
     try:
         if command.action == "ask":
-            asked = await feature.ask(game_user_id, command.argument)
+            asked = await feature.ask(game_user_id, command.argument, message_context.request_id)
             await send_game_reply(reply.asked(copy, asked))
             return
         if command.action == "agree":

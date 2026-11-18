@@ -1001,7 +1001,7 @@ class CharacterService:
     ) -> CharacterSuccessionPlan:
         """传位换壳：只改性别、种族、诞生时间与修行日数，姓名保留。"""
 
-        from datetime import datetime, timezone
+        from datetime import date, datetime, timezone
 
         user, snapshot, character = await self._medicine_state(game_user_id)
         wanted_gender = str(gender or "").strip()
@@ -1017,6 +1017,7 @@ class CharacterService:
         # 新壳从初始年龄重新开始；年龄的锚点是诞生时间 + 修行日数。
         character["诞生"] = datetime.now(timezone.utc).isoformat()
         character["修行日数"] = 0
+        character["最近修行日"] = date.today().isoformat()
         return CharacterSuccessionPlan(
             wanted_race,
             wanted_gender,

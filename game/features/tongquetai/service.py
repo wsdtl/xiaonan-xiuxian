@@ -344,7 +344,7 @@ def _settlement(value: Mapping[str, object], *, replayed: bool) -> TongquetaiSet
     if not required.issubset(value):
         raise TongquetaiError("夺元事务回执字段不完整")
     for field in ("丹药编号", "丹药名称", "丹药品级"):
-        if not isinstance(value[field], str) or (value["模式"] == "护契" and not value[field]):
+        if not isinstance(value[field], str) or (field != "丹药品级" and value["模式"] == "护契" and not value[field]):
             raise TongquetaiError(f"夺元事务.{field}无效")
     return TongquetaiSettlement(
         _require_text(value.get("地点"), "夺元事务.地点"),

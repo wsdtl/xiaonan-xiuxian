@@ -51,6 +51,7 @@ class BirthResult:
     """消耗的生育丹编号。"""
 
     medicine_name: str
+    replayed: bool
 
 
 @dataclass(frozen=True)

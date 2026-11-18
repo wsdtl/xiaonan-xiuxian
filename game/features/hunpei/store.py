@@ -11,15 +11,17 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from uuid import uuid4
 from dataclasses import dataclass
 from pathlib import Path
 from threading import RLock
 
 PENDING = "pending"
+PROCESSING = "processing"
 DONE = "done"
 REFUSED = "refused"
 
-STATUSES = frozenset({PENDING, DONE, REFUSED})
+STATUSES = frozenset({PENDING, PROCESSING, DONE, REFUSED})
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,22 @@ class BirthRequestStore:
                     status TEXT NOT NULL DEFAULT 'pending',
                     result_code TEXT NOT NULL DEFAULT ''
                 );
+                """)
+            columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(log_birth_requests)")
+            }
+            for column, declaration in (("claim_token", "TEXT NOT NULL DEFAULT ''"),
+                                        ("claim_until", "REAL NOT NULL DEFAULT 0")):
+                if column not in columns:
+                    connection.execute(f"ALTER TABLE log_birth_requests ADD COLUMN {column} {declaration}")
+            if "target_id" in columns and "target_game_user_id" not in columns:
+                connection.execute(
+                    "ALTER TABLE log_birth_requests "
+                    "RENAME COLUMN target_id TO target_game_user_id"
+                )
+
+            connection.executescript("""
                 CREATE INDEX IF NOT EXISTS ix_log_birth_requests_target
                 ON log_birth_requests(target_game_user_id, status);
                 CREATE INDEX IF NOT EXISTS ix_log_birth_requests_asker
@@ -69,15 +87,6 @@ class BirthRequestStore:
                 CREATE INDEX IF NOT EXISTS ix_log_birth_requests_expires
                 ON log_birth_requests(expires_at);
                 """)
-            columns = {
-                row[1]
-                for row in connection.execute("PRAGMA table_info(log_birth_requests)")
-            }
-            if "target_id" in columns and "target_game_user_id" not in columns:
-                connection.execute(
-                    "ALTER TABLE log_birth_requests "
-                    "RENAME COLUMN target_id TO target_game_user_id"
-                )
 
     def create(
         self,
@@ -90,7 +99,7 @@ class BirthRequestStore:
         seconds: int,
         now: float | None = None,
     ) -> BirthRequestRow:
-        """登记一条待回应的请求；编号重复直接拒绝（不覆盖旧请求）。"""
+        """登记待回应请求；同请求同目标回放，不覆盖已有意图。"""
 
         identifier = str(request_id or "").strip()
         if not identifier:
@@ -99,6 +108,19 @@ class BirthRequestStore:
         created_at = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(stamp))
         expires_at = stamp + max(1, int(seconds))
         with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            prior = self._row(connection, identifier)
+            if prior is not None:
+                if prior.asker_id != asker_id or prior.target_game_user_id != target_game_user_id:
+                    raise ValueError("请求编号已经用于其他求子意图")
+                return prior
+            existing = connection.execute(
+                "SELECT request_id FROM log_birth_requests WHERE asker_id = ? "
+                "AND status IN (?, ?) AND expires_at > ? LIMIT 1",
+                (str(asker_id), PENDING, PROCESSING, stamp),
+            ).fetchone()
+            if existing is not None:
+                raise ValueError("你已有一条求子请求还没被回应")
             connection.execute(
                 "INSERT INTO log_birth_requests ("
                 "request_id, asker_id, asker_name, target_game_user_id, target_name,"
@@ -141,9 +163,10 @@ class BirthRequestStore:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
                 "SELECT * FROM log_birth_requests "
-                "WHERE target_game_user_id = ? AND status = ? AND expires_at > ? "
+                "WHERE target_game_user_id = ? AND expires_at > ? "
+                "AND (status = ? OR (status = ? AND claim_until <= ?)) "
                 "ORDER BY created_at_timestamp DESC",
-                (str(target_game_user_id), PENDING, stamp),
+                (str(target_game_user_id), stamp, PENDING, PROCESSING, stamp),
             ).fetchall()
         return [_convert(row) for row in rows]
 
@@ -162,13 +185,13 @@ class BirthRequestStore:
         with self._lock, self._connect() as connection:
             row = connection.execute(
                 "SELECT * FROM log_birth_requests "
-                "WHERE asker_id = ? AND status = ? AND expires_at > ? "
+                "WHERE asker_id = ? AND status IN (?, ?) AND expires_at > ? "
                 "ORDER BY created_at_timestamp DESC LIMIT 1",
-                (str(asker_id), PENDING, stamp),
+                (str(asker_id), PENDING, PROCESSING, stamp),
             ).fetchone()
         return _convert(row) if row is not None else None
 
-    def mark(self, request_id: str, status: str, *, result_code: str = "") -> None:
+    def mark(self, request_id: str, status: str, *, result_code: str = "") -> bool:
         """标记已处理；只允许 pending -> done/refused 这一条路。"""
 
         desired = str(status or "").strip()
@@ -177,10 +200,49 @@ class BirthRequestStore:
         with self._lock, self._connect() as connection:
             cursor = connection.execute(
                 "UPDATE log_birth_requests SET status = ?, result_code = ? "
-                "WHERE request_id = ? AND status = ?",
-                (desired, str(result_code or ""), str(request_id), PENDING),
+                "WHERE request_id = ? AND status = ? AND expires_at > ?",
+                (desired, str(result_code or ""), str(request_id), PENDING, time.time()),
             )
             return int(cursor.rowcount or 0) > 0
+
+    def claim(self, request_id: str, *, now: float | None = None) -> str | None:
+        """原子认领同意处理；租约只保护执行，不是玩法冷却。"""
+        stamp = time.time() if now is None else now
+        token = uuid4().hex
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                "UPDATE log_birth_requests SET status = ?, claim_token = ?, claim_until = ? "
+                "WHERE request_id = ? AND expires_at > ? "
+                "AND (status = ? OR (status = ? AND claim_until <= ?))",
+                (PROCESSING, token, stamp + 30, request_id, stamp, PENDING, PROCESSING, stamp),
+            )
+            return token if cursor.rowcount == 1 else None
+
+    def owns_claim(self, request_id: str, token: str) -> bool:
+        with self._lock, self._connect() as connection:
+            return connection.execute(
+                "SELECT 1 FROM log_birth_requests WHERE request_id = ? AND status = ? "
+                "AND claim_token = ? AND claim_until > ?",
+                (request_id, PROCESSING, token, time.time()),
+            ).fetchone() is not None
+
+    def release(self, request_id: str, token: str) -> None:
+        """未交割的执行失败后恢复待回应，不释放其他执行者的租约。"""
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                "UPDATE log_birth_requests SET status = ?, claim_token = '', claim_until = 0 "
+                "WHERE request_id = ? AND status = ? AND claim_token = ?",
+                (PENDING, request_id, PROCESSING, token),
+            )
+
+    def finish(self, request_id: str, result_code: str) -> None:
+        """仅在资产事务已提交后登记完成；重入用于补齐短期日志。"""
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                "UPDATE log_birth_requests SET status = ?, result_code = ?, "
+                "claim_token = '', claim_until = 0 WHERE request_id = ? AND status IN (?, ?)",
+                (DONE, result_code, request_id, PENDING, PROCESSING),
+            )
 
     def cleanup(self, *, now: float | None = None) -> int:
         """删掉过期请求；日志滚掉了就等于没有这条请求。"""
