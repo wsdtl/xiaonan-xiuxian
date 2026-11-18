@@ -280,3 +280,34 @@ def test_special_receipt_replays_after_leaving_location(services,kind):
         await _commit(core,person,"leave",(LocationMutation(person,(15,17),current.version),))
         assert await _perform(services,person,kind)==replace(first,replayed=True)
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("target", ("人物", "道侣"))
+def test_attributed_breakthrough_nodes_reject_correction_without_charge(services, target):
+    """遍历正式有属性突破节点；拒绝补正时不扣特殊丹、不写角色与回执。"""
+    async def run():
+        core = services.core
+        person, item = await _prepare(services, target + "补天")
+        medicines = tuple(row for row in core.data.entities("丹药").values()
+            if row["使用效果"]["类型"] == "境界突破"
+            and row["使用效果"]["永久属性"])
+        assert medicines
+        for medicine in medicines:
+            medicine_id = medicine["编号"]
+            realm = medicine["使用效果"]["目标境界"]
+            state_type = "character" if target == "人物" else "companion_instance"
+            key = "main" if target == "人物" else "500001"
+            raw = await core.database.get(StateAddress(person, state_type, key))
+            value = dict(raw.value)
+            value["境界"] = realm
+            value["突破记录"] = [{"目标境界": realm, "突破丹": medicine_id}]
+            await _commit(core, person, "node-" + medicine_id,
+                (StateMutation(person, state_type, key, value, raw.version),))
+            before = await _facts(core, person)
+            request_id = "correct-" + medicine_id
+            with pytest.raises(ButianError, match="只有纯突破节点可以补正"):
+                await services.features.butian.apply(person, request_id, target, realm, medicine_id)
+            assert await _facts(core, person) == before
+            assert await core.database.committed_transaction(person, request_id) is None
+        assert sum(stack.quantity for stack in await core.asset.inventory_stacks(person, item)) == 3
+    asyncio.run(run())
