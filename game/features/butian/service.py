@@ -182,13 +182,17 @@ class ButianFeature:
             PlayerStateError,
             StateConflictError,
         ) as exc:
+            if await self._database.committed_transaction(game_user_id, request_id) is not None:
+                return await self.apply(game_user_id, request_id, target, requested_realm, source)
             raise ButianError(str(exc)) from exc
         except IdempotencyConflictError as exc:
+            if await self._database.committed_transaction(game_user_id, request_id) is not None:
+                return await self.apply(game_user_id, request_id, target, requested_realm, source)
             raise ButianConflictError("请求编号已经用于其他操作") from exc
         return _result(payload, receipt.replayed)
 
     async def page(self, game_user_id: str) -> dict:
-        """页面用的只读视图：当前可补正的节点、包里的候选丹、以及可直接复制的命令原文。
+        """页面用的只读视图：当前可补正的节点、正式属性来源丹、以及可直接复制的命令原文。
 
         **不自己判规则**：可补正与否、哪枚丹合法，全部由核心的计划说话——计划不报错就是合法，
         报错就把原话转给页面。页面只负责把核心的结论摆整齐。
@@ -214,9 +218,10 @@ class ButianFeature:
             "道侣": pick("道侣"),
             "没有道侣": pick("没有道侣"),
         }
-        snapshot = await self._asset.snapshot(game_user_id)
         candidates = tuple(
-            entry for entry in snapshot.entries if entry.subcategory == "突破丹"
+            entry for entry in self._data.entities("丹药").values()
+            if entry["使用效果"]["类型"] == "境界突破"
+            and len(entry["使用效果"]["永久属性"]) == 1
         )
         profile = await self._character.profile(game_user_id)
         targets = [
@@ -245,13 +250,9 @@ class ButianFeature:
             "targets": targets,
             "candidates": [
                 {
-                    "id": entry.content_id,
-                    "grade": entry.grade_id,
-                    "grade_name": entry.grade_name,
-                    "quantity": entry.quantity,
-                    "name": str(
-                        self._data.entity("丹药", entry.content_id).get("名称") or ""
-                    ),
+                    "id": entry["编号"],
+                    "name": entry["名称"],
+                    "permanent": dict(entry["使用效果"]["永久属性"]),
                 }
                 for entry in candidates
             ],
@@ -268,18 +269,16 @@ class ButianFeature:
             try:
                 if kind == "人物":
                     plan = await self._character.plan_breakthrough_correction(
-                        game_user_id, source_medicine_id=entry.content_id
+                        game_user_id, source_medicine_id=entry["编号"]
                     )
                 else:
                     plan = await self._companion.plan_breakthrough_correction(
-                        game_user_id, source_medicine_id=entry.content_id
+                        game_user_id, source_medicine_id=entry["编号"]
                     )
             except (CharacterCultivationError, CompanionCultivationError) as exc:
                 reason = str(exc)
                 continue
-            legal.append({"id": entry.content_id, "grade": entry.grade_id})
-            if not reason:
-                reason = ""
+            legal.append({"id": entry["编号"]})
             del plan
         return {
             "kind": kind,
@@ -287,7 +286,7 @@ class ButianFeature:
             "realm": realm_name,
             "correctable": bool(legal),
             "legal": legal,
-            "reason": reason,
+            "reason": "" if legal else reason,
         }
 
     async def _context(self, game_user_id: str):

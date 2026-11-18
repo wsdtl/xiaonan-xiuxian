@@ -25,7 +25,7 @@ from game.core.database import (
     TransactionCommand,
 )
 from game.core.forging import ForgingService
-from game.core.growth import GrowthService
+from game.core.growth import GrowthService, GrowthError
 from game.core.innate_treasure import (
     InnateTreasureActivation,
     InnateTreasureService,
@@ -293,7 +293,9 @@ class CharacterCultivationFeature:
         self, request: CharacterBreakthroughRequest
     ) -> CharacterBreakthroughResult:
         self._require_initialized()
-        medicine_id = self._resolve_medicine(request.medicine)
+        if not isinstance(request.medicine, str):
+            raise CharacterCultivationFeatureError("突破丹参数必须是文本")
+        medicine_id = self._resolve_medicine(request.medicine) if request.medicine.strip() else ""
         committed = await self._database.committed_transaction(
             request.game_user_id, request.request_id
         )
@@ -301,9 +303,9 @@ class CharacterCultivationFeature:
             if committed.receipt.business_type != "人物突破":
                 raise CharacterCultivationConflictError("请求编号已经用于其他操作")
             payload = require_mapping(committed.payload, "人物突破回执")
-            if not ("丹药名称" in payload and "丹药品级" in payload and "突破后境界" in payload and "灵宝" in payload):
+            if not ("丹药编号" in payload and "丹药名称" in payload and "丹药品级" in payload and "突破后境界" in payload and "灵宝" in payload):
                 raise CharacterCultivationConflictError("人物突破回执字段不完整")
-            if str(payload.get("丹药编号") or "") != medicine_id:
+            if payload["丹药编号"] != medicine_id:
                 raise CharacterCultivationConflictError("请求编号已经用于其他突破")
             try:
                 profile = await self._character.profile(request.game_user_id)
@@ -318,9 +320,9 @@ class CharacterCultivationFeature:
                 _activation_from(payload.get("灵宝")),
             )
         try:
-            stack = await self._lowest_inventory_stack(
-                request.game_user_id, medicine_id
-            )
+            stack = await self._lowest_inventory_stack(request.game_user_id, medicine_id) if medicine_id else None
+            medicine_name = self._medicine_name(medicine_id) if medicine_id else ""
+            medicine_grade = stack.grade.name if stack is not None else ""
             activation: InnateTreasureActivation | None = None
             permanent_ratio = 0.0
             treasure_effect = await self._innate_treasure.effect(
@@ -334,7 +336,7 @@ class CharacterCultivationFeature:
                 request.game_user_id,
                 medicine_id=medicine_id,
                 permanent_attribute_ratio=permanent_ratio,
-                permanent_attribute_multiplier=float(stack.grade.ability_multiplier),
+                permanent_attribute_multiplier=float(stack.grade.ability_multiplier) if stack is not None else 1.0,
             )
             if permanent_ratio and character_plan.permanent_attributes:
                 activation = InnateTreasureActivation(
@@ -343,20 +345,22 @@ class CharacterCultivationFeature:
                     treasure.authority,
                     "突破永久属性提高，且每项最低增加1点",
                 )
-            inventory_plan = await self._assets.plan_inventory_changes(
-                request.game_user_id,
-                (InventoryAdjustment(medicine_id, stack.grade.grade_id, -1),),
-            )
+            inventory_operations = ()
+            if stack is not None:
+                inventory_plan = await self._assets.plan_inventory_changes(
+                    request.game_user_id, (InventoryAdjustment(medicine_id, stack.grade.grade_id, -1),),
+                )
+                inventory_operations = inventory_plan.operations
             receipt = await self._database.commit(
                 TransactionCommand(
                     request.game_user_id,
                     request.request_id,
                     "人物突破",
-                    inventory_plan.operations + (character_plan.operation,),
+                    inventory_operations + (character_plan.operation,),
                     {
                         "丹药编号": medicine_id,
-                        "丹药名称": self._medicine_name(medicine_id),
-                        "丹药品级": stack.grade.name,
+                        "丹药名称": medicine_name,
+                        "丹药品级": medicine_grade,
                         "突破后境界": character_plan.realm_name_after,
                         "灵宝": _activation_value(activation),
                     },
@@ -364,22 +368,29 @@ class CharacterCultivationFeature:
             )
             profile = await self._character.profile(request.game_user_id)
         except StateConflictError as exc:
+            if await self._database.committed_transaction(request.game_user_id, request.request_id) is not None:
+                return await self.breakthrough(request)
             raise CharacterCultivationConflictError(
                 "人物或纳戒已经变化，请重试"
             ) from exc
         except IdempotencyConflictError as exc:
+            if await self._database.committed_transaction(request.game_user_id, request.request_id) is not None:
+                return await self.breakthrough(request)
             raise CharacterCultivationConflictError("请求编号已经用于其他操作") from exc
         except (
             AssetStateError,
             CharacterCultivationError,
             CharacterStateError,
             InventoryChangeError,
+            GrowthError,
         ) as exc:
+            if await self._database.committed_transaction(request.game_user_id, request.request_id) is not None:
+                return await self.breakthrough(request)
             raise CharacterCultivationFeatureError(str(exc)) from exc
         return CharacterBreakthroughResult(
             profile,
-            self._medicine_name(medicine_id),
-            stack.grade.name,
+            medicine_name,
+            medicine_grade,
             character_plan.realm_name_after,
             receipt.replayed,
             activation,

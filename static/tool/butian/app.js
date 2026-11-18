@@ -87,7 +87,7 @@ function renderMeds(target) {
   const wrap = document.createElement('div');
   wrap.className = 'meds';
   const title = document.createElement('h3');
-  title.textContent = UI['候选丹'] || '包里的突破丹';
+  title.textContent = UI['候选丹'] || '可选属性来源';
   wrap.append(title);
   // 每次补天另扣的那枚丹（编号一直有发、页面从没用过）：名字与编号都照印。
   if (MEDICINE.name || MEDICINE.id) {
@@ -96,21 +96,21 @@ function renderMeds(target) {
     extra.textContent = [UI['丹药'] || '', MEDICINE.name, MEDICINE.id].filter(Boolean).join(' ');
     wrap.append(extra);
   }
-  const legal = new Set((target.legal || []).map((row) => row.id + '|' + row.grade));
+  const legal = new Set((target.legal || []).map((row) => row.id));
   let shown = 0;
   let first = null;
   for (const med of CANDIDATES) {
-    if (!legal.has(med.id + '|' + med.grade)) continue;
+    if (!legal.has(med.id)) continue;
     shown += 1;
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'med';
     const name = document.createElement('span');
     name.className = 'med-name';
-    name.textContent = med.name + ' · ' + med.grade_name;
+    name.textContent = med.name;
     const meta = document.createElement('span');
     meta.className = 'med-meta';
-    meta.textContent = med.id + ' · 存 ' + med.quantity;
+    meta.textContent = med.id + ' · ' + Object.entries(med.permanent).map(([key, value]) => key + '+' + value).join('、');
     row.append(name, meta);
     // 命令钉在**点中的那一行下面**：原来追加在整张列表末尾，长长的候选丹里点一枚要往下滚才看见命令。
     row.onclick = () => pick(target, med, wrap, row);

@@ -32,11 +32,12 @@ def _render_candidates(
 
     if offer is None or not offer.preview.can_breakthrough:
         return False
+    builder.line(M.command(feature.copy("突破", "无丹入口"), "突破"))
     if not offer.candidates:
-        # 达到等级上限但缺少突破丹时，展示突破要求与缺丹原因。
+        # 满级时可直接突破，丹药仅提供可选的永久属性。
         # inline_section 统一生成栏目。
         builder.inline_section(
-            feature.copy("突破", "缺丹").format_map(
+            feature.copy("突破", "可无丹").format_map(
                 {"来源": offer.preview.realm_name, "目标": offer.preview.next_realm_name}
             ),
             icon="game.seed",
@@ -67,7 +68,7 @@ def _render_candidates(
 def breakthrough(
     feature: CharacterCultivationFeature, result: CharacterBreakthroughResult
 ) -> DocumentMessage:
-    text = feature.copy("突破", "人物成功").format_map(
+    text = feature.copy("突破", "人物成功" if result.medicine_name else "人物无丹成功").format_map(
         {
             "品级": result.medicine_grade,
             "丹药": result.medicine_name,

@@ -27,7 +27,7 @@ from game.core.database import (
     TransactionCommand,
 )
 from game.core.forging import ForgingService
-from game.core.growth import GrowthService
+from game.core.growth import GrowthService, GrowthError
 from game.core.medicine import MedicineService
 from game.features.presentation import require_mapping
 
@@ -186,7 +186,11 @@ class CompanionCultivationFeature:
         self, request: CompanionBreakthroughRequest
     ) -> CompanionBreakthroughResult:
         self._require_initialized()
-        medicine = self._resolve_item(request.medicine, "丹药")
+        if not isinstance(request.medicine, str):
+            raise CompanionCultivationFeatureError("突破丹参数必须是文本")
+        medicine = self._resolve_item(request.medicine, "丹药") if request.medicine.strip() else None
+        medicine_id = medicine.item_id if medicine is not None else ""
+        medicine_name = medicine.name if medicine is not None else ""
         committed = await self._database.committed_transaction(
             request.game_user_id, request.request_id
         )
@@ -194,9 +198,9 @@ class CompanionCultivationFeature:
             if committed.receipt.business_type != "道侣突破":
                 raise CompanionCultivationConflictError("请求编号已经用于其他操作")
             payload = require_mapping(committed.payload, "道侣突破回执")
-            if not ("道侣编号" in payload and "道侣名称" in payload and "突破后境界" in payload and "丹药名称" in payload and "丹药品级" in payload):
+            if not ("道侣编号" in payload and "道侣名称" in payload and "突破后境界" in payload and "丹药编号" in payload and "丹药名称" in payload and "丹药品级" in payload):
                 raise CompanionCultivationConflictError("道侣突破回执字段不完整")
-            if str(payload.get("丹药编号") or "") != medicine.item_id:
+            if payload["丹药编号"] != medicine_id:
                 raise CompanionCultivationConflictError("请求编号已经用于其他突破")
             try:
                 view = await self.inspect(request.game_user_id)
@@ -214,49 +218,57 @@ class CompanionCultivationFeature:
                 realm_name,
             )
         try:
-            stack = await self._lowest_inventory_stack(
-                request.game_user_id, medicine.item_id
-            )
+            stack = await self._lowest_inventory_stack(request.game_user_id, medicine_id) if medicine_id else None
+            medicine_grade = stack.grade.name if stack is not None else ""
             plan = await self._companion.plan_breakthrough(
-                request.game_user_id, medicine_id=medicine.item_id,
-                permanent_attribute_multiplier=float(stack.grade.ability_multiplier),
+                request.game_user_id, medicine_id=medicine_id,
+                permanent_attribute_multiplier=float(stack.grade.ability_multiplier) if stack is not None else 1.0,
             )
-            inventory_plan = await self._assets.plan_inventory_changes(
-                request.game_user_id,
-                (InventoryAdjustment(medicine.item_id, stack.grade.grade_id, -1),),
-            )
+            inventory_operations = ()
+            if stack is not None:
+                inventory_plan = await self._assets.plan_inventory_changes(
+                    request.game_user_id, (InventoryAdjustment(medicine_id, stack.grade.grade_id, -1),),
+                )
+                inventory_operations = inventory_plan.operations
             receipt = await self._database.commit(
                 TransactionCommand(
                     request.game_user_id,
                     request.request_id,
                     "道侣突破",
-                    inventory_plan.operations + plan.operations,
+                    inventory_operations + plan.operations,
                     {
                         "道侣编号": plan.companion_id,
                         "道侣名称": self._companion.definition(plan.companion_id).name,
                         "突破后境界": plan.realm_name_after,
-                        "丹药编号": medicine.item_id,
-                        "丹药名称": medicine.name,
-                        "丹药品级": stack.grade.name,
+                        "丹药编号": medicine_id,
+                        "丹药名称": medicine_name,
+                        "丹药品级": medicine_grade,
                     },
                 )
             )
             view = await self.inspect(request.game_user_id)
         except StateConflictError as exc:
+            if await self._database.committed_transaction(request.game_user_id, request.request_id) is not None:
+                return await self.breakthrough(request)
             raise CompanionCultivationConflictError(
                 "道侣或纳戒已经变化，请重试"
             ) from exc
         except IdempotencyConflictError as exc:
+            if await self._database.committed_transaction(request.game_user_id, request.request_id) is not None:
+                return await self.breakthrough(request)
             raise CompanionCultivationConflictError("请求编号已经用于其他操作") from exc
         except (
             AssetStateError,
             CompanionCultivationError,
             CompanionStateError,
             InventoryChangeError,
+            GrowthError,
         ) as exc:
+            if await self._database.committed_transaction(request.game_user_id, request.request_id) is not None:
+                return await self.breakthrough(request)
             raise CompanionCultivationFeatureError(str(exc)) from exc
         return CompanionBreakthroughResult(
-            view, medicine.name, stack.grade.name, receipt.replayed,
+            view, medicine_name, medicine_grade, receipt.replayed,
             plan.companion_id, self._companion.definition(plan.companion_id).name,
             plan.realm_name_after,
         )

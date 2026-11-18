@@ -1850,11 +1850,11 @@ class CharacterService:
         self,
         game_user_id: str,
         *,
-        medicine_id: str,
+        medicine_id: str = "",
         permanent_attribute_ratio: float = 0.0,
         permanent_attribute_multiplier: float = 1.0,
     ) -> CharacterBreakthroughPlan:
-        """校验突破丹并结算人物境界、永久属性和积压经验。"""
+        """结算人物境界、可选丹药永久属性和积压经验。"""
 
         self._require_initialized()
         normalized_user_id = _required_user_id(game_user_id)
@@ -1872,9 +1872,10 @@ class CharacterService:
                 f"达到{current_realm .maximum_level }级后才能突破{current_realm .name }"
             )
         next_realm = self._growth.next_realm(current_realm_id)
-        medicine, permanent = self._breakthrough_medicine(
-            medicine_id, next_realm.realm_id
-        )
+        if not isinstance(medicine_id, str):
+            raise CharacterCultivationError("突破丹编号必须是文本")
+        medicine_id = medicine_id.strip()
+        permanent = self._breakthrough_medicine(medicine_id, next_realm.realm_id)[1] if medicine_id else {}
         if (
             isinstance(permanent_attribute_ratio, bool)
             or not isinstance(permanent_attribute_ratio, (int, float))
@@ -1912,7 +1913,7 @@ class CharacterService:
         records.append(
             {
                 "目标境界": next_realm.realm_id,
-                "突破丹": str(medicine.get("编号")),
+                "突破丹": medicine_id,
                 "补正来源丹药": None,
             }
         )
@@ -1929,7 +1930,7 @@ class CharacterService:
             current_realm_id,
             next_realm.realm_id,
             next_realm.name,
-            str(medicine.get("编号")),
+            medicine_id,
             tuple(sorted(permanent.items())),
             StateMutation(
                 normalized_user_id,
@@ -2152,9 +2153,10 @@ class CharacterService:
             raise CharacterCultivationError("当前境界没有可补正的突破节点")
         if record.get("补正来源丹药"):
             raise CharacterCultivationError("当前突破节点已经补正")
-        _, original_permanent = self._breakthrough_medicine(
-            _state_text(record.get("突破丹"), "突破记录.突破丹"), realm_id
-        )
+        original_medicine = record.get("突破丹")
+        if not isinstance(original_medicine, str):
+            raise CharacterCultivationError("突破记录缺少用丹事实")
+        original_permanent = self._breakthrough_medicine(original_medicine, realm_id)[1] if original_medicine else {}
         if original_permanent:
             raise CharacterCultivationError("只有纯突破节点可以补正")
         _, permanent = self._breakthrough_medicine(source_medicine_id, realm_id)
