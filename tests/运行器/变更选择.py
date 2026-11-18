@@ -179,14 +179,12 @@ def _is_self(item: Criterion, path: str) -> bool:
 def _is_test_infrastructure(path: str) -> bool:
     if path == "pytest.ini":
         return True
-    if path.startswith("tests/判据/") and path.endswith(".md"):
-        return True
     return path.startswith("tests/") and not path.startswith("tests/判据/")
 
 
 def _is_project_doc(path: str) -> bool:
-    """根说明与 文档/ 只写规则，不驱动运行期判据。"""
-    return path in {"README.md", "AGENTS.md"} or path.startswith("文档/")
+    """Markdown 仅改说明不运行判据；固定 JSON 输入仍按覆盖声明选择。"""
+    return path.endswith(".md") or path.startswith("文档/")
 
 
 def _exists(path: str) -> bool:

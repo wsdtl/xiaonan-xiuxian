@@ -79,10 +79,22 @@ def _isolated_database(tmp_path_factory):
 
 
 @pytest.fixture
-def services():
-    """装配一次真实服务链；用完关掉数据库。"""
+def services(data_service, monkeypatch):
+    """业务服务逐例新建；正式 JSON 在进程内完成一次校验后共享只读快照。"""
 
-    value = app.build_game_services()
+    class SnapshotDataService(JsonDataService):
+        def initialize(self, expand=None):
+            if self.root != data_service.root or expand is not expand_build_section:
+                return super().initialize(expand=expand)
+            if self._loaded is not None:
+                raise RuntimeError("正式 JSON 已加载；数据更新必须重启服务")
+            self._loaded = data_service._require_loaded()
+            return self.status()
+
+    # 仅本次夹具装配替换构造器；直接装载测试和重启测试仍走真实初始化。
+    with monkeypatch.context() as assembly:
+        assembly.setattr(app, "JsonDataService", SnapshotDataService)
+        value = app.build_game_services()
     try:
         yield value
     finally:

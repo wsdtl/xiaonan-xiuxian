@@ -14,7 +14,7 @@ import os
 import pathlib
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import 变更选择
 
@@ -79,10 +79,13 @@ def _run_selected(paths: list[pathlib.Path]) -> int:
 
     chunks = _shards(paths, min(workers, len(paths)))
     with ThreadPoolExecutor(max_workers=len(chunks)) as pool:
-        results = list(pool.map(_run_shard, chunks))
-    for index, (code, output) in enumerate(results, start=1):
-        print(f"--- 分片 {index }/{len (chunks )}，退出码 {code } ---")
-        print(output, end="")
+        futures = {pool.submit(_run_shard, chunk): index for index, chunk in enumerate(chunks, start=1)}
+        results = []
+        for future in as_completed(futures):
+            code, output = future.result()
+            results.append((code, output))
+            print(f"--- 分片 {futures[future]}/{len(chunks)}，退出码 {code} ---", flush=True)
+            print(output, end="", flush=True)
     return 0 if all(code == 0 for code, _ in results) else 1
 
 
@@ -114,7 +117,7 @@ def main() -> int:
         print("没有选中判据；未运行。")
         return 0
 
-    print(f"选中判据 {len (selected )} 个：")
+    print(f"选中判据 {len (selected )} 个：", flush=True)
     _print_selection(selected)
     if args.list:
         return 0
