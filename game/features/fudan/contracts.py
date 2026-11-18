@@ -47,6 +47,8 @@ class MedicineUseResult:
     recovered: float
     replayed: bool
     treasure_activation: InnateTreasureActivation | None = None
+    secondary_resource: str = ""
+    secondary_recovered: float = 0.0
 
 
 @dataclass(frozen=True)

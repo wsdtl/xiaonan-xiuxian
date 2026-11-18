@@ -1001,7 +1001,12 @@ class CompanionService:
         )
 
     async def plan_recovery(
-        self, game_user_id: str, *, resource: str, recovery_percent: float
+        self,
+        game_user_id: str,
+        *,
+        resource: str,
+        recovery_percent: float,
+        soul_percent: float = 0.0,
     ) -> CompanionRecoveryPlan:
         """按当前同行道侣的资源上限生成一次主动恢复。"""
 
@@ -1038,6 +1043,23 @@ class CompanionService:
         )
         resources = dict(before.resources)
         resources[normalized_resource] = _clean_number(after_value)
+        secondary_resource = ""
+        secondary_before = secondary_after = secondary_recovered = 0.0
+        if normalized_resource == "血气" and soul_percent > 0:
+            soul_maximum = _require_number(spec.attributes.get("神魂上限"), "道侣神魂上限")
+            soul_before = bounded_number(before.resources.get("神魂"), soul_maximum, "道侣当前神魂")
+            if soul_before < soul_maximum:
+                soul_percent_value = _positive_number(soul_percent, "神魂恢复百分比")
+                soul_after = min(
+                    soul_maximum,
+                    soul_before
+                    + soul_maximum * soul_percent_value / 100 * _treatment_multiplier(spec.attributes),
+                )
+                resources["神魂"] = _clean_number(soul_after)
+                secondary_resource = "神魂"
+                secondary_before = soul_before
+                secondary_after = soul_after
+                secondary_recovered = soul_after - soul_before
         after = replace(
             before,
             resources=MappingProxyType(resources),
@@ -1053,6 +1075,10 @@ class CompanionService:
                 dna_operation,
                 StateMutation(game_user_id, RELATION_STATE, before.companion_id, relation.value, relation.version),
             ),
+            secondary_resource,
+            secondary_before,
+            secondary_after,
+            secondary_recovered,
         )
 
     async def plan_battle_medicine(

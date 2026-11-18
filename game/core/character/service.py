@@ -941,7 +941,12 @@ class CharacterService:
         )
 
     async def plan_recovery(
-        self, game_user_id: str, *, resource: str, recovery_percent: float
+        self,
+        game_user_id: str,
+        *,
+        resource: str,
+        recovery_percent: float,
+        soul_percent: float = 0.0,
     ) -> CharacterRecoveryPlan:
         """按人物资源上限生成一次主动恢复。"""
 
@@ -976,6 +981,23 @@ class CharacterService:
             before + maximum * percent / 100 * _treatment_multiplier(attributes),
         )
         resources[normalized_resource] = _clean_number(after)
+        secondary_resource = ""
+        secondary_before = secondary_after = secondary_recovered = 0.0
+        if normalized_resource == "血气" and soul_percent > 0:
+            soul_maximum = _require_number(attributes.get("神魂上限"), "神魂上限")
+            soul_before = bounded_number(resources.get("神魂"), soul_maximum, "当前神魂")
+            if soul_before < soul_maximum:
+                soul_percent_value = _positive_number(soul_percent, "神魂恢复百分比")
+                soul_after = min(
+                    soul_maximum,
+                    soul_before
+                    + soul_maximum * soul_percent_value / 100 * _treatment_multiplier(attributes),
+                )
+                resources["神魂"] = _clean_number(soul_after)
+                secondary_resource = "神魂"
+                secondary_before = soul_before
+                secondary_after = soul_after
+                secondary_recovered = soul_after - soul_before
         character["资源"] = resources
         return CharacterRecoveryPlan(
             normalized_resource,
@@ -984,6 +1006,10 @@ class CharacterService:
             after - before,
             StateMutation(user, "character", "main", character, snapshot.version),
             tuple(source_operations),
+            secondary_resource,
+            secondary_before,
+            secondary_after,
+            secondary_recovered,
         )
 
     async def plan_identity_change(

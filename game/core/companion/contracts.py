@@ -250,6 +250,10 @@ class CompanionRecoveryPlan:
     after: float
     recovered: float
     operations: tuple[StateMutation, ...]
+    secondary_resource: str = ""
+    secondary_before: float = 0.0
+    secondary_after: float = 0.0
+    secondary_recovered: float = 0.0
 
 
 @dataclass(frozen=True)

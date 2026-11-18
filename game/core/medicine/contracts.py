@@ -29,6 +29,7 @@ class RecoveryMedicine:
     resource: str
     recovery_percent: float
     grade_order: int
+    soul_percent: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class RecoveryMedicineStack:
     quantity: int
     resource: str
     recovery_percent: float
+    soul_percent: float = 0.0
 
 
 @dataclass(frozen=True)

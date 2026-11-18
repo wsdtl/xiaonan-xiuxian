@@ -178,6 +178,7 @@ class MedicineFeature:
                         game_user_id,
                         resource=definition.resource,
                         recovery_percent=recovery_percent,
+                        soul_percent=definition.soul_percent,
                     )
                     operations = inventory.operations + (plan.operation, treasure_guard) + plan.source_operations
                     target_name = profile.name
@@ -186,6 +187,7 @@ class MedicineFeature:
                         game_user_id,
                         resource=definition.resource,
                         recovery_percent=definition.recovery_percent,
+                        soul_percent=definition.soul_percent,
                     )
                     operations = inventory.operations + plan.operations
                     target_name = self._companion.definition(
@@ -194,6 +196,8 @@ class MedicineFeature:
                 effect = "恢复"
                 resource = plan.resource
                 before, after, recovered = plan.before, plan.after, plan.recovered
+                secondary_resource = plan.secondary_resource
+                secondary_recovered = plan.secondary_recovered
             elif self._medicine.is_battle(medicine_id):
                 activation = None
                 definition = self._medicine.battle(medicine_id, stack.grade.grade_id)
@@ -217,6 +221,7 @@ class MedicineFeature:
                     ).name
                 effect, resource = "寄存战丹", ""
                 before = after = recovered = 0.0
+                secondary_resource, secondary_recovered = "", 0.0
             else:
                 raise MedicineFeatureError("该丹药必须通过对应的专属功能使用")
             payload = {
@@ -234,6 +239,8 @@ class MedicineFeature:
                 "变化前": before,
                 "变化后": after,
                 "实际恢复": recovered,
+                "附加资源": secondary_resource,
+                "附加恢复": secondary_recovered,
                 "先天灵宝": activation_payload(activation),
             }
             receipt = await self._database.commit(
@@ -388,6 +395,8 @@ def _use_result(value: Mapping[str, object], *, replayed: bool) -> MedicineUseRe
         _require_number(value.get("实际恢复"), "服丹事务.实际恢复"),
         replayed,
         _payload_activation(value.get("先天灵宝")),
+        _receipt_text(value, "附加资源"),
+        _require_number(value.get("附加恢复"), "服丹事务.附加恢复"),
     )
 
 

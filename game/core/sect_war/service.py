@@ -1126,6 +1126,7 @@ def _medicine_definitions(
                 stack.resource,
                 stack.recovery_percent,
                 stack.grade_order,
+                stack.soul_percent,
             )
     return tuple(definitions.values())
 

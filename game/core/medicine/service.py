@@ -92,8 +92,9 @@ class MedicineService:
         if _strings(recovery_rules.get("资源"), "服丹.恢复丹.资源") != (
             "血气",
             "精神",
+            "神魂",
         ):
-            raise JsonDataError("恢复丹资源必须是血气、精神")
+            raise JsonDataError("恢复丹资源必须是血气、精神、神魂")
         battle_rules = require_mapping(rules.get("战丹"), "服丹.战丹")
         if battle_rules.get("每个角色上限") != 1:
             raise JsonDataError("每个角色只能寄存一枚战丹")
@@ -199,6 +200,7 @@ class MedicineService:
                     entry.quantity,
                     medicine.resource,
                     medicine.recovery_percent,
+                    soul_percent=medicine.soul_percent,
                 )
             )
         return tuple(result)
@@ -227,21 +229,36 @@ class MedicineService:
             raise MedicineError("该丹药不是恢复丹")
         effect = require_mapping(raw.get("使用效果"), "恢复丹.使用效果")
         effect_type = str(effect.get("类型") or "")
-        resource = effect_type.removeprefix("恢复")
+        soul_base: object = None
+        if effect_type == "恢复血气神魂":
+            resource = "血气"
+            base = effect.get("恢复百分比")
+            soul_base = base
+        elif effect_type.startswith("恢复"):
+            resource = effect_type.removeprefix("恢复")
+            base = effect.get("恢复百分比")
+        else:
+            raise MedicineError("恢复丹使用效果类型无效")
         if resource not in {"血气", "精神", "神魂"}:
             raise MedicineError("恢复丹资源类型无效")
-        base = effect.get("恢复百分比")
         if isinstance(base, bool) or not isinstance(base, (int, float)) or base <= 0:
             raise JsonDataError(f"恢复丹 {normalized } 缺少正数恢复百分比")
         grade = self._asset.grade(grade_id)
+        multiplier = float(grade.ability_multiplier)
+        soul_percent = (
+            round(float(soul_base) * multiplier, 4)
+            if isinstance(soul_base, (int, float)) and not isinstance(soul_base, bool)
+            else 0.0
+        )
         return RecoveryMedicine(
             normalized,
             nonempty_text(raw.get("名称"), "恢复丹.名称"),
             grade.grade_id,
             grade.name,
             resource,
-            round(float(base) * float(grade.ability_multiplier), 4),
+            round(float(base) * multiplier, 4),
             grade.order,
+            soul_percent,
         )
 
     def battle(self, medicine_id: str, grade_id: str) -> BattleMedicine:
@@ -446,7 +463,7 @@ class MedicineService:
                 effect, required, optional, f"{label }.使用效果"
             )
             self._medicines[medicine_id] = raw
-            if effect_type in {"恢复血气", "恢复精神"}:
+            if effect_type in {"恢复血气", "恢复精神", "恢复血气神魂"}:
                 self._recovery[medicine_id] = raw
             elif effect_type == "寄存战丹":
                 self._battle[medicine_id] = raw

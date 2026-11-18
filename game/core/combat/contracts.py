@@ -57,6 +57,7 @@ class CombatMedicineSpec:
     resource: str
     recovery_percent: float
     grade_order: int = 0
+    soul_percent: float = 0.0
 
 
 @dataclass(frozen=True)

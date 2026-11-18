@@ -1457,6 +1457,7 @@ def _medicine_definitions(
                 stack.resource,
                 stack.recovery_percent * (1 + recovery_ratios.get(game_user_id, 0.0)),
                 stack.grade_order,
+                stack.soul_percent * (1 + recovery_ratios.get(game_user_id, 0.0)),
             )
             previous = result.get(owner_stack_key)
             if previous is not None and previous != definition:

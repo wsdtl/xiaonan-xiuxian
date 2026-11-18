@@ -136,6 +136,11 @@ def medicine(feature: MedicineFeature, result: MedicineUseResult) -> DocumentMes
     builder = (
         M.document().section(feature.copy("服丹", "标题"), icon="game.seed").line(line)
     )
+    if result.secondary_recovered > 0:
+        builder = builder.field(
+            "同时恢复",
+            f"{result.secondary_resource} {_format_number(result.secondary_recovered)}",
+        )
     if result.treasure_activation is not None:
         activation = result.treasure_activation
         builder.section("灵宝", icon="game.box").field(

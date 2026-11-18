@@ -3498,6 +3498,36 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 )
         return replace(resolution, target_combatant_id=target.id)
 
+    def _apply_recovery_medicine(
+        self,
+        context: BattleContext,
+        fighter: Fighter,
+        resource: str,
+        amount: float,
+        medicine: "CombatMedicineSpec",
+    ) -> None:
+        """恢复丹结算：主资源一份；气血丹附带神魂时再补一份神魂。"""
+
+        node = {
+            "能力": "恢复资源",
+            # 丹药没有五行构成，不继承上一个技能/监听的属性倍率。
+            "属性构成": {},
+            "目标": {"能力": "选择目标", "范围": "自身"},
+            "资源": resource,
+            "数值": amount,
+        }
+        self._execute_mechanism(context, fighter, fighter, node, 1)
+        if medicine.soul_percent <= 0 or self._healing_blocked(fighter, "神魂"):
+            return
+        _current, soul_maximum = self._resource_values(fighter, "神魂")
+        soul_amount = soul_maximum * medicine.soul_percent / 100.0
+        if soul_amount <= 0:
+            return
+        soul_node = dict(node)
+        soul_node["资源"] = "神魂"
+        soul_node["数值"] = soul_amount
+        self._execute_mechanism(context, fighter, fighter, soul_node, 1)
+
     def _advance_lifecycles(self, context: BattleContext, actor: Fighter) -> None:
         kept_injuries = []
         for injury in actor.injuries:
@@ -3555,7 +3585,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     if (
                         quantity > 0
                         and medicine is not None
-                        and medicine.resource == resource
+                        and (
+                            medicine.resource == resource
+                            or (resource == "神魂" and medicine.soul_percent > 0)
+                        )
                         and not self._healing_blocked(fighter, resource)
                     ):
                         found.append((medicine.grade_order, item_id, maximum))
@@ -3571,6 +3604,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 candidates, key=lambda value: (-value[0], value[1])
             )
             medicine = context.medicine_definitions[item_id]
+            primary_resource = medicine.resource
+            primary_maximum = self._resource_values(fighter, primary_resource)[1]
             treatment = max(
                 0.0,
                 float(fighter.value("治疗加成", 100.0))
@@ -3579,33 +3614,27 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 / 100.0,
             )
             # 治疗加成与受疗加成由恢复原子按资源定义统一结算，这里只给基础量，避免二次乘算。
-            amount = maximum * medicine.recovery_percent / 100.0
+            amount = primary_maximum * medicine.recovery_percent / 100.0
+            soul_before = (
+                self._resource_values(fighter, "神魂")[0]
+                if medicine.soul_percent > 0
+                else None
+            )
             fighter.inventory[item_id] -= 1
             fighter.consumed_items[item_id] = fighter.consumed_items.get(item_id, 0) + 1
             context.begin_result_batch(
-                f"服丹:{context.action_number}:{fighter.id}:{resource}"
+                f"服丹:{context.action_number}:{fighter.id}:{primary_resource}"
             )
             chain = ResponseChain(context.rng, root_id=context.current_root_chain_id, window="主动")
             self._register_chain(context, chain)
             use_entry = ResponseEntry(
-                entry_id=f"服丹:{context.action_number}:{fighter.id}:{resource}",
+                entry_id=f"服丹:{context.action_number}:{fighter.id}:{primary_resource}",
                 owner_id=fighter.id,
                 response_id=90000,
                 name="服用丹药",
                 available=lambda: fighter.alive,
-                resolve=lambda: self._execute_mechanism(
-                    context,
-                    fighter,
-                    fighter,
-                    {
-                        "能力": "恢复资源",
-                        # 丹药没有五行构成，不继承上一个技能/监听的属性倍率。
-                        "属性构成": {},
-                        "目标": {"能力": "选择目标", "范围": "自身"},
-                        "资源": resource,
-                        "数值": amount,
-                    },
-                    1,
+                resolve=lambda: self._apply_recovery_medicine(
+                    context, fighter, primary_resource, amount, medicine
                 ),
             )
             chain.activate(use_entry)
@@ -3622,23 +3651,32 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if merged is not None:
                 context.pending_results.append(merged)
             self._drain_result_windows(context)
-            after, _ = self._resource_values(fighter, resource)
+            after, _ = self._resource_values(fighter, primary_resource)
+            soul_values = {}
+            if soul_before is not None:
+                soul_after, _ = self._resource_values(fighter, "神魂")
+                soul_values = {
+                    "神魂实际数值": round(soul_after - soul_before, 4),
+                }
             context.event(
                 "使用丹药后",
                 fighter,
                 fighter,
-                f"{fighter .name }服用丹药恢复{resource }",
+                f"{fighter .name }服用丹药恢复{primary_resource }"
+                + ("与神魂" if soul_before is not None else ""),
                 after - before,
                 values={
                     "丹药编号": medicine.medicine_id,
                     "品级编号": medicine.grade_id,
                     "堆叠键": item_id,
-                    "资源": resource,
+                    "资源": primary_resource,
                     "恢复比例": medicine.recovery_percent,
                     "治疗倍率": treatment,
                     "变化前数值": before,
                     "变化后数值": after,
                     "实际数值": after - before,
+                    **soul_values,
                 },
-                tags=("丹药", "恢复", resource),
+                tags=("丹药", "恢复", primary_resource)
+                + (("神魂",) if soul_before is not None else ()),
             )
