@@ -29,9 +29,11 @@ router = APIRouter(prefix=page_path("tongquetai"))
 _PAGE_LABELS = (
     "标题", "说明", "挑人", "地点", "道侣", "层级", "丹药",
     "模式", "护契", "离契", "给", "收", "弃", "命令",
+    "丹药齐备", "丹药缺失",
 )
 _PREVIEW_FAILURES = ("地点限制", "无同行道侣", "状态限制")
 _PAGE_TEXT_KEYS = (*_PAGE_LABELS, *_PREVIEW_FAILURES, "范围未公开", "查询失败")
+_TEXT = page_text("铜雀台", _PAGE_TEXT_KEYS)
 
 
 def _outcome_view(outcome: object) -> dict[str, object]:
@@ -66,7 +68,7 @@ def tongquetai_page(request: Request) -> HTMLResponse:
 
 @router.get("/data")
 async def tongquetai_data(scope: str = "") -> JSONResponse:
-    text = page_text("铜雀台", _PAGE_TEXT_KEYS)
+    text = _TEXT
     services = current_game_services()
     feature = services.features.tongquetai
     selection = select_public_scope(scope, await services.features.wangye.scopes())

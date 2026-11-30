@@ -1,6 +1,6 @@
 // 宗门灵田：挑一处地形，给出切换灵田地形的命令；常用命令原样列出。
 import { byId, el, fill } from "../../lib/dom.js";
-import { TEXT, noticeText } from "../../lib/text.js";
+import { TEXT, fillText, noticeText } from "../../lib/text.js";
 import { applyUi, commandBox, createLatest, createScopePicker, getJson, showCommand, status } from "../../lib/tool.js";
 
 function durationText(period) {
@@ -44,13 +44,13 @@ export function mount(root, ctx) {
       data.started === undefined
         ? ""
         : data.started
-          ? "第一轮已经开始孕育，" + durationText(data.period) + "后成熟。"
-          : "尚未开启，宗主可以引动第一轮灵机。";
+          ? fillText(ui["已开启"], { period: durationText(data.period) })
+          : ui["未开启"] || "";
     const kind = data.terrain_kind || "";
-    const current = data.terrain ? String(data.terrain_label || "") + kind : "未选，从全部" + kind + "随机";
+    const current = data.terrain ? String(data.terrain_label || "") + kind : fillText(ui["随机地形"], { kind });
     $("terrain-text").textContent = data.terrain_kind === undefined ? "" : (ui["当前地形"] || "") + "：" + current;
     const terrains = data.terrains || [];
-    $("hint").textContent = "可选地形共 " + terrains.length + " 处。选定后只产该地形的" + kind + "，品级仍随机。";
+    $("hint").textContent = fillText(ui["地形说明"], { count: terrains.length, kind });
     fill($("usual"), (data.usual || []).map((line) => commandBox(line)));
     if (!(data.scopes || []).length) {
       $("notice").textContent = TEXT.noPublic;

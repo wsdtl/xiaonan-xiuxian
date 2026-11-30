@@ -160,6 +160,16 @@ class BattleReportCatalog:
         )
 
     @property
+    def result_labels(self) -> Mapping[str, str]:
+        """胜负名称：left / right / draw → 页面显示的词。"""
+        return {str(k): str(v) for k, v in _require_mapping(self.visual, "结果名称").items()}
+
+    @property
+    def action_labels(self) -> Mapping[str, str]:
+        """动画动作类型名称：attack / aoe / … / other → 页面显示的词。"""
+        return {str(k): str(v) for k, v in _require_mapping(self.visual, "动作名称").items()}
+
+    @property
     def resources(self) -> Mapping[str, Mapping[str, Any]]:
         return {
             str(resource_id): {
@@ -510,6 +520,10 @@ class BattleReportCatalog:
                 raise ValueError(f"战报资源缺少名称:{resource_id }")
             if not _THEME_COLOR.fullmatch(str(definition.get("color") or "")):
                 raise ValueError(f"战报资源主题色不合法:{resource_id }")
+        if set(self.result_labels) != {"left", "right", "draw"} or not all(self.result_labels.values()):
+            raise ValueError("战报结果名称必须给齐 left/right/draw")
+        if "other" not in self.action_labels or not all(self.action_labels.values()):
+            raise ValueError("战报动作名称缺少 other 或为空")
         ui = _require_mapping(self.presentation, "界面")
         for key in ("文案", "模式", "快照", "默认模式", "默认筛选", "默认快照"):
             if key not in ui:

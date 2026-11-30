@@ -24,6 +24,7 @@ _PAGE_TEXT_KEYS = (
     *_PAGE_LABELS, *_ERROR_REASONS,
     "请求过长", "请求格式错误", "装配码无效", "方案无效", "查询失败",
 )
+_TEXT = page_text("装配台", _PAGE_TEXT_KEYS)
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
@@ -33,7 +34,7 @@ def assembly_page(request: Request) -> HTMLResponse:
 
 @router.get("/data")
 async def assembly_data(scope: str = "all") -> JSONResponse:
-    text = page_text("装配台", _PAGE_TEXT_KEYS)
+    text = _TEXT
     feature = current_game_services().features.zhuangpei
     try:
         page = await feature.page(scope)
@@ -45,7 +46,7 @@ async def assembly_data(scope: str = "all") -> JSONResponse:
 
 @router.post("/scheme")
 async def assembly_scheme(request: Request) -> JSONResponse:
-    text = page_text("装配台", _PAGE_TEXT_KEYS)
+    text = _TEXT
     # 流式限长，也约束不带 Content-Length 的请求；只计算公开方案，不写存档。
     feature = current_game_services().features.zhuangpei
     raw = bytearray()
@@ -78,7 +79,7 @@ async def assembly_content(section: str, content_id: str, grade: str = "") -> JS
 def _rejection(error: ZhuangpeiFeatureError, *, code_request: bool = False) -> JSONResponse:
     if isinstance(error, AssemblyFailure):
         return failure(error.text())
-    text = page_text("装配台", _PAGE_TEXT_KEYS)
+    text = _TEXT
     if error.reason in _ERROR_REASONS:
         return failure(text(error.reason))
     if isinstance(error, AssemblyCodeError):

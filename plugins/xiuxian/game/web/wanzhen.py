@@ -29,6 +29,7 @@ router = APIRouter(prefix=page_path("wanzhen"))
 _PAGE_LABELS = ("标题", "说明", "挑人", "分类", "成品", "数量", "命令", "没有成品", "灵宝", "无灵宝")
 _PAGE_NOTICES = ("未入宗门", "园区限制")
 _PAGE_TEXT_KEYS = (*_PAGE_LABELS, *_PAGE_NOTICES, "范围未公开", "查询失败")
+_TEXT = page_text("万珍殿", _PAGE_TEXT_KEYS)
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
@@ -71,7 +72,7 @@ async def _entries(services, game_user_id: str) -> list[dict[str, object]]:
 
 @router.get("/data")
 async def wanzhen_data(scope: str = "") -> JSONResponse:
-    text = page_text("万珍殿", _PAGE_TEXT_KEYS)
+    text = _TEXT
     services = current_game_services()
     feature = services.features.zongmen_wanzhen
     selection = select_public_scope(scope, await services.features.wangye.scopes())

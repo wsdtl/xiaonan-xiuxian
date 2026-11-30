@@ -24,6 +24,7 @@ _PAGE_LABELS = (
     "谱标题", "谱行权柄", "谱行加成", "权柄", "效果",
 )
 _PAGE_TEXT_KEYS = (*_PAGE_LABELS, "范围未公开")
+_TEXT = page_text("灵宝谱", _PAGE_TEXT_KEYS)
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
@@ -48,7 +49,7 @@ def _treasure_view(item: InnateTreasure, *, can_equip: bool = False) -> dict[str
 
 @router.get("/data")
 async def lingbao_data(scope: str = "", page: int = 1, view: str = "") -> JSONResponse:
-    text = page_text("灵宝谱", _PAGE_TEXT_KEYS)
+    text = _TEXT
     services = current_game_services()
     feature = services.features.xiantian_lingbao
     selection = select_public_scope(scope, await services.features.wangye.scopes())

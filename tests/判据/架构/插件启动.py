@@ -579,3 +579,28 @@ def test_battle_theme_colors_exist_in_both_themes():
     for name in sorted(names):
         for block in blocks:
             assert re.search(rf"--{re.escape(name)}\s*:", block), name
+
+
+def test_page_text_keys_are_checked_at_startup():
+    """网页文案键在页面模块导入时登记，启动校验对缺键直接报错。"""
+
+    import pytest
+
+    from message.md_templates import MarkdownTemplateError
+    from plugins.xiuxian.game.web import responses
+
+    class _Data:
+        def dataset(self, name):
+            return {"判据页": {"有": "一句话"}} if name == "判据页网页文案" else {}
+
+    saved = dict(responses._PAGE_TEXTS)
+    try:
+        responses._PAGE_TEXTS.clear()
+        responses.page_text("判据页", ("有",))
+        responses.validate_page_texts(_Data())
+        responses.page_text("判据页", ("没有",))
+        with pytest.raises(MarkdownTemplateError, match="没有"):
+            responses.validate_page_texts(_Data())
+    finally:
+        responses._PAGE_TEXTS.clear()
+        responses._PAGE_TEXTS.update(saved)

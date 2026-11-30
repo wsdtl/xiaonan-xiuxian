@@ -59,9 +59,7 @@ export function mount(root, ctx) {
     fill($("preview"), blocks);
     const ready = Boolean(preview.has_medicine);
     $("medicine").className = "xn-note " + (ready ? "is-ok" : "is-danger");
-    $("medicine").textContent = ready
-      ? "纳戒中有守真定契丹，可保全好感与同行关系。"
-      : "纳戒中没有守真定契丹，只能以七成修为离契夺元。";
+    $("medicine").textContent = ready ? ui["丹药齐备"] || "" : ui["丹药缺失"] || "";
   }
 
   function renderModes(items) {

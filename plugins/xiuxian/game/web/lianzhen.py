@@ -20,11 +20,12 @@ from plugins.xiuxian.game.presentation import formation_stat_values
 
 router = APIRouter(prefix=page_path("lianzhen"))
 
-_LABELS = ("标题", "说明", "挑人", "阵法", "品级", "三相", "算一算", "命令", "结果")
-_TEXT_KEYS = (
-    *_LABELS, "阵核", "承载", "冲击", "节点", "辅材倍数", "身份", "消耗", "类别", "名称", "编号",
-    "数量", "范围未公开", "查询失败",
+_LABELS = (
+    "标题", "说明", "挑人", "阵法", "品级", "三相", "算一算", "命令", "结果",
+    "节点", "辅材倍数", "身份", "消耗", "材料", "成品归属", "无辅材",
 )
+_TEXT_KEYS = (*_LABELS, "阵核", "承载", "冲击", "范围未公开", "查询失败")
+_TEXT = page_text("演阵台", _TEXT_KEYS)
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
@@ -34,7 +35,7 @@ def lianzhen_page(request: Request) -> HTMLResponse:
 
 @router.get("/data")
 async def lianzhen_data(scope: str = "") -> JSONResponse:
-    text = page_text("演阵台", _TEXT_KEYS)
+    text = _TEXT
     services = current_game_services()
     feature = services.features.zongmen_sheshi
     selection = select_public_scope(scope, await services.features.wangye.scopes())
@@ -101,7 +102,7 @@ async def lianzhen_preview(
     lingkuang: int = 0,
     lingzhi: int = 0,
 ) -> JSONResponse:
-    text = page_text("演阵台", _TEXT_KEYS)
+    text = _TEXT
     services = current_game_services()
     feature = services.features.zongmen_sheshi
     selection = select_public_scope(scope, await services.features.wangye.scopes())
@@ -134,7 +135,7 @@ async def lianzhen_preview(
 def _formation_view(value: SectFormationPreview) -> dict[str, object]:
     """演阵预览：字段名是英文键，展示用的标签取自本页网页文案。"""
 
-    text = page_text("演阵台", _TEXT_KEYS)
+    text = _TEXT
     assessment = value.assessment
     formation = assessment.formation
     stats = formation_stat_values(assessment)

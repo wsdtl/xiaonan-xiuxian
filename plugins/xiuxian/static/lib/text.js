@@ -20,3 +20,8 @@ export function noticeText(value) {
   if (value === "location_missing") return TEXT.locationMissing;
   return value || "";
 }
+
+/** 把文案里的 {名字} 换成值。文案来自后台，值来自数据。 */
+export function fillText(template, values = {}) {
+  return String(template || "").replace(/\{(\w+)\}/g, (all, key) => (key in values ? String(values[key]) : all));
+}

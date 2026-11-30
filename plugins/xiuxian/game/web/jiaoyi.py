@@ -22,6 +22,7 @@ router = APIRouter(prefix=page_path("jiaoyi"))
 
 _PAGE_LABELS = ("标题", "说明", "挑人", "货架", "类别", "页码", "空", "命令", "上一页", "下一页")
 _PAGE_TEXT_KEYS = (*_PAGE_LABELS, "范围未公开", "无商城", "查询失败")
+_TEXT = page_text("当地商城", _PAGE_TEXT_KEYS)
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
@@ -33,7 +34,7 @@ def jiaoyi_page(request: Request) -> HTMLResponse:
 async def jiaoyi_data(
     scope: str = "", category: str = "", page: int = 1
 ) -> JSONResponse:
-    text = page_text("当地商城", _PAGE_TEXT_KEYS)
+    text = _TEXT
     services = current_game_services()
     feature = services.features.jiaoyi
     selection = select_public_scope(scope, await services.features.wangye.scopes())

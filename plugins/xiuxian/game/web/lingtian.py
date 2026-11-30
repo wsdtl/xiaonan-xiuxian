@@ -27,9 +27,10 @@ from plugins.xiuxian.game.presentation import format_duration
 
 router = APIRouter(prefix=page_path("lingtian"))
 
-_LABELS = ("标题", "说明", "挑人", "地形", "当前地形", "未选", "命令", "常用")
+_LABELS = ("标题", "说明", "挑人", "地形", "当前地形", "未选", "命令", "常用", "已开启", "未开启", "地形说明", "随机地形")
 _NOTICES = ("未入宗门", "园区限制", "宗主权限", "状态限制")
 _TEXT_KEYS = (*_LABELS, *_NOTICES, "范围未公开", "查询失败")
+_TEXT = page_text("灵田", _TEXT_KEYS)
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
@@ -39,7 +40,7 @@ def lingtian_page(request: Request) -> HTMLResponse:
 
 @router.get("/data")
 async def lingtian_data(scope: str = "") -> JSONResponse:
-    text = page_text("灵田", _TEXT_KEYS)
+    text = _TEXT
     services = current_game_services()
     feature = services.features.zongmen_shengchan
     selection = select_public_scope(scope, await services.features.wangye.scopes())

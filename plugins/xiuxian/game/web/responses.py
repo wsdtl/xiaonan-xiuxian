@@ -20,24 +20,51 @@ from plugins.xiuxian.game.features.wangye import WangyeScope
 from .pages import page_spec
 
 
+#: 已登记的网页文案：页面 → 键。页面模块在导入时登记，启动时由 validate_page_texts 逐键核对。
+_PAGE_TEXTS: dict[str, set[str]] = {}
+
+
 def page_text(page: str, keys: tuple[str, ...]) -> Callable[[str], str]:
-    """网页文案读取器：本组件的 `<页面>网页文案` 展示数据集，按中文键取句。"""
+    """登记并返回网页文案读取器：本组件的 `<页面>网页文案` 展示数据集，按中文键取句。
+
+    键在这里登记一次；启动时缺键、空句直接报错，不等到有人打开页面才发现。
+    """
 
     dataset = page + "网页文案"
+    declared = _PAGE_TEXTS.setdefault(page, set())
+    declared.update(keys)
 
     def render(key: str) -> str:
-        if key not in keys:
+        if key not in declared:
             raise MarkdownTemplateError(f"{dataset} 未登记网页文案:{key}")
-        documents = current_game_services().core.data.dataset(dataset)
-        values = documents.get(page)
-        if not isinstance(values, Mapping) or key not in values:
-            raise MarkdownTemplateError(f"{dataset} 缺少文案键:{key}")
-        text = str(values[key]).strip()
-        if not text:
-            raise MarkdownTemplateError(f"{dataset} 网页文案为空:{key}")
-        return text
+        return _page_sentence(current_game_services().core.data, page, key)
 
     return render
+
+
+def _page_sentence(data, page: str, key: str) -> str:
+    dataset = page + "网页文案"
+    values = data.dataset(dataset).get(page)
+    if not isinstance(values, Mapping) or key not in values:
+        raise MarkdownTemplateError(f"{dataset} 缺少文案键:{key}")
+    text = str(values[key]).strip()
+    if not text:
+        raise MarkdownTemplateError(f"{dataset} 网页文案为空:{key}")
+    return text
+
+
+def validate_page_texts(data) -> None:
+    """启动校验：每个已登记的网页文案键都要在数据集里有非空句子。"""
+
+    problems: list[str] = []
+    for page, keys in sorted(_PAGE_TEXTS.items()):
+        for key in sorted(keys):
+            try:
+                _page_sentence(data, page, key)
+            except (MarkdownTemplateError, KeyError, LookupError) as exc:
+                problems.append(str(exc))
+    if problems:
+        raise MarkdownTemplateError("网页文案不完整：\n" + "\n".join(problems))
 
 
 @dataclass(frozen=True)
@@ -128,4 +155,5 @@ __all__ = [
     "select_public_scope",
     "plugin_page",
     "tool_page",
+    "validate_page_texts",
 ]

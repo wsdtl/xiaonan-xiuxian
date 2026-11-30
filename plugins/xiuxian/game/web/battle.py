@@ -24,6 +24,8 @@ from .pages import page_path
 from .responses import PAGE_HEADERS, page_text, plugin_page
 
 
+_TEXT = page_text("战报失败", ("内容损坏", "已过期", "画面无效", "无战报"))
+
 router = APIRouter(prefix=page_path("battle"))
 
 
@@ -33,7 +35,7 @@ async def battle_report_data(
     report_id: str,
     view: str = Query("animation"),
 ) -> JSONResponse:
-    text = page_text("战报失败", ("内容损坏", "已过期", "画面无效", "无战报"))
+    text = _TEXT
     feature = current_game_services().features.zhanbao
     try:
         payload = await feature.view(report_id, part=view)

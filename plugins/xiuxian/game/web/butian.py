@@ -29,6 +29,7 @@ _LABELS = (
 _TEXT_KEYS = (
     *_LABELS, "范围未公开", "查询失败", "缺少节点", "已经补正", "非纯突破", "来源不符", "节点查询失败",
 )
+_TEXT = page_text("补天", _TEXT_KEYS)
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
@@ -38,7 +39,7 @@ def butian_page(request: Request) -> HTMLResponse:
 
 @router.get("/data")
 async def butian_data(scope: str = "") -> JSONResponse:
-    text = page_text("补天", _TEXT_KEYS)
+    text = _TEXT
     services = current_game_services()
     feature = services.features.butian
     try:

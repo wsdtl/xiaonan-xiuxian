@@ -96,7 +96,7 @@ export function mount(root, ctx) {
 
   function renderOwned(showEmpty) {
     if (!state.owned.length) {
-      fill($("owned"), showEmpty ? el("p", { class: "xn-empty", text: "灵宝谱里还没有先天灵宝。" }) : null);
+      fill($("owned"), showEmpty ? el("p", { class: "xn-empty", text: state.ui["没有自备"] || "" }) : null);
       return;
     }
     const ui = state.ui;

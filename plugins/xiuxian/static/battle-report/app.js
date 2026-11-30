@@ -3,9 +3,9 @@ export function mount() {
   const root = document.getElementById("reportRoot");
   const initialMode = new URLSearchParams(location.search).get("mode") === "animation" ? "animation" : "text";
   const state = { mode: initialMode, payload: null, playing: false, speed: 1, t: 0, duration: 1, frame: 0, last: 0, cursor: 0, units: new Map(), formations: new Map(), env: null, floatStacks: new Map(), rayQueue: [], rayTimer: 0 };
-  const RESULT = { left: "左方胜", right: "右方胜", draw: "未分胜负" };
-  const RES_LABEL = { health: "血气", soul: "神魂", spirit: "精神", shield: "护盾" };
-  const TYPE_LABEL = { attack: "单体", aoe: "群攻", combo: "连击", drain: "吸取", heal: "治疗", shield: "护盾", buff: "增益", debuff: "减益", control: "控制", item: "丹药", other: "其他" };
+  // 胜负、资源与动作的名称都来自载荷 labels（战报.json），页面不写死。
+  const labels = () => (state.payload && state.payload.labels) || { results: {}, actions: {}, resources: {} };
+  const resultLabel = (side) => labels().results[side] || labels().results.draw || "";
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -39,7 +39,7 @@ export function mount() {
     if (id && id.indexOf("formation:") === 0) return formationName(id);
     return unitName(id);
   }
-  function resourceLabel(key) { return RES_LABEL[key] || key; }
+  function resourceLabel(key) { return labels().resources[key] || key; }
 
   function icon(name) {
     const paths = {
@@ -121,7 +121,7 @@ export function mount() {
     sub.appendChild(el("span", "", "场景 "));
     sub.lastChild.appendChild(el("b", "", state.payload.battle.scene || "未知"));
     sub.appendChild(el("span", "", "结果 "));
-    sub.lastChild.appendChild(el("b", "", RESULT[state.payload.battle.result] || "未分胜负"));
+    sub.lastChild.appendChild(el("b", "", resultLabel(state.payload.battle.result)));
     sub.appendChild(el("span", "", "行动 "));
     sub.lastChild.appendChild(el("b", "", String(state.payload.battle.actions || 0)));
     title.appendChild(sub);
@@ -230,12 +230,12 @@ export function mount() {
     function bold(text) { add(text, "gold"); }
     if (event.text) { add(event.text); return frag; }
     if (event.type === "battle_start") { bold("战斗开始"); return frag; }
-    if (event.type === "battle_end") { bold("战斗结束 · " + (RESULT[event.winner] || "未分胜负")); return frag; }
+    if (event.type === "battle_end") { bold("战斗结束 · " + resultLabel(event.winner)); return frag; }
     if (event.type === "action") {
       bold(unitName(event.actor));
       add(" 施放 ");
       bold(event.skill || "普通攻击");
-      add("（" + (TYPE_LABEL[event.animation] || "其他") + "）");
+      add("（" + (labels().actions[event.animation] || labels().actions.other || "") + "）");
       if (event.targets && event.targets.length) add(" → " + event.targets.map(targetName).join("、"), "muted");
       return frag;
     }
@@ -645,7 +645,7 @@ export function mount() {
       const maximum = Math.max(0, Number(unit.max[resource]) || 0);
       const current = Math.max(0, Number(value[resource]) || 0);
       row.querySelector("i").style.width = (maximum > 0 ? Math.min(100, current / maximum * 100) : 0) + "%";
-      row.title = RES_LABEL[resource] + " " + num(current) + "/" + num(maximum);
+      row.title = resourceLabel(resource) + " " + num(current) + "/" + num(maximum);
     });
     const holder = card.querySelector(".unit-statuses");
     if (holder) {
@@ -951,7 +951,7 @@ export function mount() {
       return;
     }
     if (event.type === "battle_end") {
-      if (!silent) showBanner("战斗结束 · " + (RESULT[event.winner] || "未分胜负"), "end");
+      if (!silent) showBanner("战斗结束 · " + resultLabel(event.winner), "end");
       pause();
       return;
     }

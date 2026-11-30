@@ -15,12 +15,17 @@ class StartupContractError(ValueError):
     """运行时组合不满足启动契约。"""
 
 
-def validate_startup_contracts(player_state: _GuardOwner) -> None:
+def validate_startup_contracts(player_state: _GuardOwner, data: object | None = None) -> None:
     from plugins.xiuxian.game.cmd.command import registered_command_routes, registered_guard_rules
 
     validate_command_uniqueness(registered_command_routes())
     for rule_name in registered_guard_rules():
         player_state.validate_guard_rule(rule_name)
+    if data is not None:
+        # 网页文案键由页面模块导入时登记；这里逐键核对数据集，缺键或空句直接拒绝启动。
+        from plugins.xiuxian.game.web.responses import validate_page_texts
+
+        validate_page_texts(data)
 
 
 def validate_command_uniqueness(

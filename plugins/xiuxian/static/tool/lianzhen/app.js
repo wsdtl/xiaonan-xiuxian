@@ -118,13 +118,13 @@ export function mount(root, ctx) {
         const rows = (view.fields || []).map((row) => [row.label, Array.isArray(row.value) ? row.value.join(", ") || "-" : String(row.value)]);
         rows.push(
           [ui["节点"] || "", String(view.nodes) + " 位 ｜ 传导：" + String(view.conduction)],
-          [ui["辅材倍数"] || "", (view.supplements || []).map((x) => x.name + " ×" + x.multiplier).join("，") || "无"],
+          [ui["辅材倍数"] || "", (view.supplements || []).map((x) => x.name + " ×" + x.multiplier).join("，") || ui["无辅材"] || ""],
           [ui["身份"] || "", String(view.role || "")],
         );
         parts.push(fieldList(rows));
         const materials = view.materials || [];
         if (materials.length) {
-          parts.push(el("h3", { class: "xn-subtitle", text: "材料" }));
+          parts.push(el("h3", { class: "xn-subtitle", text: ui["材料"] || "" }));
           parts.push(
             el(
               "div",
@@ -141,7 +141,7 @@ export function mount(root, ctx) {
           );
         }
         if (typeof view.cost === "number") parts.push(el("p", { class: "xn-note is-gold xn-lore", text: (ui["消耗"] || "") + " " + view.cost }));
-        parts.push(el("p", { class: "xn-note", text: "成品归入万珍殿，按实付记宗门贡献。" }));
+        parts.push(el("p", { class: "xn-note", text: ui["成品归属"] || "" }));
       }
     }
     if (data.command) parts.push(commandBox(data.command, ui["命令"] || ""));
