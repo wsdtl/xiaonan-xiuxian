@@ -45,8 +45,8 @@ def _effect_view(effect: InnateTreasureEffect | None) -> dict[str, object] | Non
         raw = effect.values.get(field)
         if raw is not None:
             is_ratio = field == "比例"
-            return {"能力": effect.ability, "数值": round(float(raw) * 100) if is_ratio else raw, "百分数": is_ratio}
-    return {"能力": effect.ability}
+            return {"ability": effect.ability, "value": round(float(raw) * 100) if is_ratio else raw, "percent": is_ratio}
+    return {"ability": effect.ability}
 
 
 async def _entries(services, game_user_id: str) -> list[dict[str, object]]:

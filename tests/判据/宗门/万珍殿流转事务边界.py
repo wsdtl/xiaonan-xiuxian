@@ -62,11 +62,11 @@ ALWAYS = False
 
 def test_web_treasure_effect_preserves_value_priority_and_zero():
     for values, expected in (
-        ({"比例": 0, "数量": 2}, {"能力": "加成", "数值": 0, "百分数": True}),
-        ({"比例": None, "数量": 0, "次数": 3}, {"能力": "加成", "数值": 0, "百分数": False}),
-        ({"次数": 3, "进度": 7}, {"能力": "加成", "数值": 3, "百分数": False}),
-        ({"进度": 7}, {"能力": "加成", "数值": 7, "百分数": False}),
-        ({}, {"能力": "加成"}),
+        ({"比例": 0, "数量": 2}, {"ability": "加成", "value": 0, "percent": True}),
+        ({"比例": None, "数量": 0, "次数": 3}, {"ability": "加成", "value": 0, "percent": False}),
+        ({"次数": 3, "进度": 7}, {"ability": "加成", "value": 3, "percent": False}),
+        ({"进度": 7}, {"ability": "加成", "value": 7, "percent": False}),
+        ({}, {"ability": "加成"}),
     ):
         assert _effect_view(InnateTreasureEffect("节点", "加成", values)) == expected
     assert _effect_view(None) is None

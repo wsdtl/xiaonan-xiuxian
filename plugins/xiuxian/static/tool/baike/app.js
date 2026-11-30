@@ -29,7 +29,7 @@ export function mount(root, ctx) {
   async function fetchData(params) {
     const response = await fetch(ctx.path + "/data" + (params || ""));
     const body = await response.json();
-    if (!response.ok) throw new Error(body["错误"] || "取数失败：" + response.status);
+    if (!response.ok) throw new Error(body.error || "取数失败：" + response.status);
     return body;
   }
 
@@ -61,7 +61,7 @@ export function mount(root, ctx) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "bk-prefix";
-      const group = row["主体"];
+      const group = row.subject;
       if (group && group !== lastGroup) {
         const heading = document.createElement("li");
         heading.className = "bk-group";
@@ -71,22 +71,22 @@ export function mount(root, ctx) {
       }
       const code = document.createElement("span");
       code.className = "bk-code";
-      code.textContent = row["前缀"];
+      code.textContent = row.prefix;
       const name = document.createElement("span");
       name.className = "bk-prefix-name";
-      name.textContent = row["类别"];
+      name.textContent = row.category;
       const count = document.createElement("span");
       count.className = "bk-count";
-      count.textContent = row["条数"];
+      count.textContent = row.count;
       button.append(code, name, count);
-      button.dataset.prefix = row["前缀"];
-      if (!Number(row["条数"])) {
+      button.dataset.prefix = row.prefix;
+      if (!Number(row.count)) {
         // 号段先登记、实体还没放进来（精英 / 讨伐首领…）：置灰不可点，别让人点进一片空白。
         button.classList.add("is-empty");
         button.disabled = true;
         button.title = "这一类还没有词条";
       } else {
-        button.addEventListener("click", () => openPrefix(row["前缀"], row["类别"]));
+        button.addEventListener("click", () => openPrefix(row.prefix, row.category));
       }
       item.append(button);
       frag.append(item);
@@ -119,7 +119,7 @@ export function mount(root, ctx) {
     const frag = document.createDocumentFragment();
     let lastGroup = "";
     for (const row of slice) {
-      const group = row["分组"] || "";
+      const group = row.group || "";
       if (group && group !== lastGroup) {
         const heading = document.createElement("li");
         heading.className = "bk-entry-group";
@@ -134,28 +134,28 @@ export function mount(root, ctx) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "bk-entry";
-      if (row["图片"]) {
+      if (row.picture) {
         const thumb = document.createElement("img");
         thumb.className = "bk-thumb";
         thumb.loading = "lazy";
         thumb.decoding = "async";
         thumb.alt = "";
-        thumb.src = "/" + row["图片"];
+        thumb.src = "/" + row.picture;
         thumb.addEventListener("error", () => thumb.remove());
         button.classList.add("has-thumb");
         button.append(thumb);
       }
       const code = document.createElement("span");
       code.className = "bk-code";
-      code.textContent = row["编号"];
+      code.textContent = row.id;
       const name = document.createElement("span");
       name.className = "bk-name";
-      mark(name, row["名称"], lastQuery);
+      mark(name, row.name, lastQuery);
       const source = document.createElement("span");
       source.className = "bk-source";
-      source.textContent = row["来源"];
+      source.textContent = row.source;
       button.append(code, name, source);
-      button.addEventListener("click", () => openDetail(row["编号"]));
+      button.addEventListener("click", () => openDetail(row.id));
       item.append(button);
       frag.append(item);
     }
@@ -198,35 +198,35 @@ export function mount(root, ctx) {
     title.textContent = "全部词条";
     const meta = document.createElement("p");
     meta.className = "xn-note";
-    meta.textContent = table["总数"] + " 条 · " + table["前缀数"] + " 个前缀";
+    meta.textContent = table.total + " 条 · " + table.prefix_count + " 个前缀";
     head.append(title, meta);
     const cards = document.createElement("ul");
     cards.className = "bk-cards";
-    for (const row of table["主体表"] || []) {
+    for (const row of table.subjects || []) {
       const item = document.createElement("li");
       item.className = "bk-card";
       const name = document.createElement("span");
       name.className = "xn-note";
-      name.textContent = row["主体"];
+      name.textContent = row.subject;
       const count = document.createElement("b");
-      if (!Number(row["条数"])) {
+      if (!Number(row.count)) {
         // 号段登记了、实体还没放进来（精英 / 讨伐首领…）：说「未开放」，不摆一个 0 条让人点。
         item.classList.add("is-empty");
         count.textContent = "未开放";
       } else {
-        count.textContent = row["条数"] + " 条";
+        count.textContent = row.count + " 条";
       }
       const sub = document.createElement("span");
       sub.className = "xn-item-meta";
-      sub.textContent = row["前缀数"] + " 个前缀";
+      sub.textContent = row.prefix_count + " 个前缀";
       item.append(name, count, sub);
       cards.append(item);
     }
     // 只靠十来张卡片，主区下半截会空着；把前缀按条数排个序配上占比条，
     // 空白就变成有用的信息（数据全来自同一份总表，不额外取数）。
-    const total = Number(table["总数"]) || 1;
-    const ranked = [...(table["前缀表"] || [])]
-      .sort((a, b) => Number(b["条数"]) - Number(a["条数"]))
+    const total = Number(table.total) || 1;
+    const ranked = [...(table.prefixes || [])]
+      .sort((a, b) => Number(b.count) - Number(a.count))
       .slice(0, 12);
     const rankTitle = document.createElement("h3");
     rankTitle.className = "xn-subtitle";
@@ -240,20 +240,20 @@ export function mount(root, ctx) {
       button.className = "";
       const code = document.createElement("span");
       code.className = "bk-code";
-      code.textContent = row["前缀"];
+      code.textContent = row.prefix;
       const name = document.createElement("span");
       name.className = "bk-prefix-name";
-      name.textContent = row["类别"];
+      name.textContent = row.category;
       const bar = document.createElement("span");
       bar.className = "bk-bar";
       const fillBar = document.createElement("i");
-      fillBar.style.width = Math.max(2, Math.round(((Number(row["条数"]) || 0) / total) * 100)) + "%";
+      fillBar.style.width = Math.max(2, Math.round(((Number(row.count) || 0) / total) * 100)) + "%";
       bar.append(fillBar);
       const count = document.createElement("span");
       count.className = "bk-count";
-      count.textContent = row["条数"] + " 条";
+      count.textContent = row.count + " 条";
       button.append(code, name, bar, count);
-      button.addEventListener("click", () => openPrefix(row["前缀"], row["类别"]));
+      button.addEventListener("click", () => openPrefix(row.prefix, row.category));
       item.append(button);
       rank.append(item);
     }
@@ -328,11 +328,11 @@ export function mount(root, ctx) {
     head.className = "bk-head";
     const title = document.createElement("h2");
     title.className = "";
-    title.textContent = body["名称"];
+    title.textContent = body.name;
     const meta = document.createElement("p");
     meta.className = "xn-note";
-    const kind = body["编号类别"] && body["编号类别"] !== body["来源"] ? " · " + body["编号类别"] : "";
-    meta.textContent = body["来源"] + " · " + body["编号"] + kind;
+    const kind = body.number_category && body.number_category !== body.source ? " · " + body.number_category : "";
+    meta.textContent = body.source + " · " + body.id + kind;
     const back = document.createElement("button");
     back.type = "button";
     back.className = "xn-btn is-small";
@@ -353,19 +353,19 @@ export function mount(root, ctx) {
     }
     const list = document.createElement("dl");
     list.className = "bk-fields";
-    const pairs = Object.entries(body["字段"] || {});
+    const pairs = Object.entries(body.fields || {});
     const first = ["编号", "名称", "说明"];
     pairs.sort((a, b) => (first.indexOf(a[0]) + 1 || 99) - (first.indexOf(b[0]) + 1 || 99));
     for (const [key, value] of pairs) {
       const term = document.createElement("dt");
           term.textContent = key;
       const desc = document.createElement("dd");
-          const image = imageField(key, value, body["名称"]);
+          const image = imageField(key, value, body.name);
       desc.append(image || fieldValue(value));
       list.append(term, desc);
     }
     el.detail.append(head, list);
-    const refs = body["引用"] || [];
+    const refs = body.references || [];
     if (refs.length) {
       const title = document.createElement("h3");
       title.className = "xn-subtitle";
@@ -377,12 +377,12 @@ export function mount(root, ctx) {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "xn-btn is-small";
-        chip.textContent = ref["名称"];
+        chip.textContent = ref.name;
         const where = document.createElement("small");
         where.className = "";
-        where.textContent = ref["字段"];
+        where.textContent = ref.field;
         chip.append(where);
-        chip.addEventListener("click", () => openDetail(ref["编号"]));
+        chip.addEventListener("click", () => openDetail(ref.id));
         item.append(chip);
         wrap.append(item);
       }
@@ -414,7 +414,7 @@ export function mount(root, ctx) {
     show(el.overview, false);
     try {
       const body = await fetchData("?prefix=" + encodeURIComponent(prefix));
-      rows = body["条目"] || [];
+      rows = body.entries || [];
       page = 1;
       label = prefix + " " + category + " · 共 " + rows.length + " 条";
       lastQuery = "";
@@ -433,7 +433,7 @@ export function mount(root, ctx) {
     show(el.overview, false);
     try {
       const body = await fetchData("?q=" + encodeURIComponent(word));
-      rows = body["条目"] || [];
+      rows = body.entries || [];
       page = 1;
       label = "检索「" + word + "」 · 共 " + rows.length + " 条";
       lastQuery = word;
@@ -467,7 +467,7 @@ export function mount(root, ctx) {
   async function boot() {
     try {
       const table = await fetchData();
-      renderPrefixes(table["前缀表"] || []);
+      renderPrefixes(table.prefixes || []);
       const params = new URLSearchParams(location.search);
       const id = (params.get("id") || "").trim();
       const word = (params.get("q") || "").trim();
@@ -482,8 +482,8 @@ export function mount(root, ctx) {
         return;
       }
       if (prefix) {
-        const hit = (table["前缀表"] || []).find((row) => row["前缀"] === prefix);
-        await openPrefix(prefix, hit ? hit["类别"] : "");
+        const hit = (table.prefixes || []).find((row) => row.prefix === prefix);
+        await openPrefix(prefix, hit ? hit.category : "");
         return;
       }
       show(el.entries, false);

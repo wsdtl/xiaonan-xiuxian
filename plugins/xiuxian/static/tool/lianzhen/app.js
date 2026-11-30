@@ -114,15 +114,15 @@ export function mount(root, ctx) {
       if (data.notice) parts.push(el("p", { class: "xn-note is-danger", text: noticeText(data.notice) }));
       const view = data.preview;
       if (view) {
-        $("result-title").textContent = view["标题"] || ui["结果"] || "";
-        const rows = (view["字段"] || []).map((row) => [row["键"], Array.isArray(row["值"]) ? row["值"].join(", ") || "-" : String(row["值"])]);
+        $("result-title").textContent = view.title || ui["结果"] || "";
+        const rows = (view.fields || []).map((row) => [row.label, Array.isArray(row.value) ? row.value.join(", ") || "-" : String(row.value)]);
         rows.push(
-          [ui["节点"] || "", String(view["节点"]) + " 位 ｜ 传导：" + String(view["传导"])],
-          [ui["辅材倍数"] || "", (view["辅材"] || []).map((x) => x["名称"] + " ×" + x["倍率"]).join("，") || "无"],
-          [ui["身份"] || "", String(view["身份"] || "")],
+          [ui["节点"] || "", String(view.nodes) + " 位 ｜ 传导：" + String(view.conduction)],
+          [ui["辅材倍数"] || "", (view.supplements || []).map((x) => x.name + " ×" + x.multiplier).join("，") || "无"],
+          [ui["身份"] || "", String(view.role || "")],
         );
         parts.push(fieldList(rows));
-        const materials = view["材料"] || [];
+        const materials = view.materials || [];
         if (materials.length) {
           parts.push(el("h3", { class: "xn-subtitle", text: "材料" }));
           parts.push(
@@ -133,14 +133,14 @@ export function mount(root, ctx) {
                 el(
                   "div",
                   { class: "xn-item" },
-                  el("span", { class: "xn-item-name", text: (row["品级"] || "") + (row["名称"] || "") }),
-                  el("span", { class: "xn-item-meta", text: [row["类别"], row["编号"], "×" + row["数量"]].filter(Boolean).join(" · ") }),
+                  el("span", { class: "xn-item-name", text: (row.grade || "") + (row.name || "") }),
+                  el("span", { class: "xn-item-meta", text: [row.category, row.id, "×" + row.quantity].filter(Boolean).join(" · ") }),
                 ),
               ),
             ),
           );
         }
-        if (typeof view["消耗"] === "number") parts.push(el("p", { class: "xn-note is-gold xn-lore", text: (ui["消耗"] || "") + " " + view["消耗"] }));
+        if (typeof view.cost === "number") parts.push(el("p", { class: "xn-note is-gold xn-lore", text: (ui["消耗"] || "") + " " + view.cost }));
         parts.push(el("p", { class: "xn-note", text: "成品归入万珍殿，按实付记宗门贡献。" }));
       }
     }

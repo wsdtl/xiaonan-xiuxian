@@ -41,23 +41,23 @@ export function mount(root, ctx) {
   function renderPreview(preview) {
     if (!preview) return;
     const blocks = [fieldList([
-      [ui["地点"] || "", preview["地点"]],
-      [ui["道侣"] || "", preview["道侣"]],
-      [ui["层级"] || "", preview["层级"]],
-      [ui["丹药"] || "", preview["丹药"]],
+      [ui["地点"] || "", preview.location],
+      [ui["道侣"] || "", preview.companion],
+      [ui["层级"] || "", preview.companion_level],
+      [ui["丹药"] || "", preview.medicine],
     ])];
-    for (const mode of ["护契", "离契"]) {
-      const outcome = preview[mode];
+    for (const [mode, key] of [["护契", "protected"], ["离契", "severed"]]) {
+      const outcome = preview[key];
       if (!outcome) continue;
       blocks.push(el("h3", { class: "xn-subtitle", text: ui[mode] || mode }));
       blocks.push(fieldList([
-        [ui["给"] || "", outcome["给"]],
-        [ui["收"] || "", outcome["收"]],
-        [ui["弃"] || "", outcome["弃"]],
+        [ui["给"] || "", outcome.offered],
+        [ui["收"] || "", outcome.accepted],
+        [ui["弃"] || "", outcome.discarded],
       ]));
     }
     fill($("preview"), blocks);
-    const ready = Boolean(preview["丹药齐备"]);
+    const ready = Boolean(preview.has_medicine);
     $("medicine").className = "xn-note " + (ready ? "is-ok" : "is-danger");
     $("medicine").textContent = ready
       ? "纳戒中有守真定契丹，可保全好感与同行关系。"
@@ -66,13 +66,13 @@ export function mount(root, ctx) {
 
   function renderModes(items) {
     const buttons = items.map((action) =>
-      el("button", { class: "xn-tab", text: action["名称"], attrs: { type: "button", "aria-pressed": "false" } }),
+      el("button", { class: "xn-tab", text: action.name, attrs: { type: "button", "aria-pressed": "false" } }),
     );
     buttons.forEach((button, index) =>
-      button.addEventListener("click", () => choose(buttons, index, items[index]["命令"])),
+      button.addEventListener("click", () => choose(buttons, index, items[index].command)),
     );
     fill($("modes"), buttons);
-    if (items.length) choose(buttons, 0, items[0]["命令"]);
+    if (items.length) choose(buttons, 0, items[0].command);
   }
 
   function choose(buttons, index, line) {

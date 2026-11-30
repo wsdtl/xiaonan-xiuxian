@@ -36,13 +36,13 @@ def _treasure_view(item: InnateTreasure, *, can_equip: bool = False) -> dict[str
 
     effect = getattr(item, "effect", None)
     return {
-        "编号": item.treasure_id,
-        "执掌命令": f"使用 {item.treasure_id}" if can_equip else "",
-        "名称": str(item.name),
-        "权柄": str(item.authority),
-        "说明": str(item.description),
-        "效果": {"节点": effect.node, "能力": effect.ability} if effect is not None else None,
-        "加成方向": str(effect.node) if effect is not None else "",
+        "id": item.treasure_id,
+        "equip_command": f"使用 {item.treasure_id}" if can_equip else "",
+        "name": str(item.name),
+        "authority": str(item.authority),
+        "description": str(item.description),
+        "effect": {"node": effect.node, "ability": effect.ability} if effect is not None else None,
+        "bonus": str(effect.node) if effect is not None else "",
     }
 
 

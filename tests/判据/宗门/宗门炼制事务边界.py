@@ -339,16 +339,16 @@ def test_registered_facility_commands_render_real_pages_and_commit_once(
                 reply = await body(preview["command"], user, ["演阵台", "纳戒"])
                 pass  # 文本不设断言
                 view = preview["preview"]
-                fields = {field["键"]: field["值"] for field in view["字段"]}
+                fields = {field["key"]: field["value"] for field in view["fields"]}
                 assessment = (await feature.preview("炼阵", user, identifier, grade, inputs)).assessment
-                assert fields["阵核"] == list(assessment.core_names)
+                assert fields["cores"] == list(assessment.core_names)
                 pass  # 文本不设断言
                 pass  # 文本不设断言
                 pass  # 文本不设断言
-                assert view["身份"]
-                assert isinstance(view["消耗"], int)
-                assert "节点" in view and "传导" in view
-                assert isinstance(view["辅材"], list)
+                assert view["role"]
+                assert isinstance(view["cost"], int)
+                assert "nodes" in view and "conduction" in view
+                assert isinstance(view["supplements"], list)
                 pass  # 文本不设断言
             below = await web_preview(unbounded)
             pass  # 文本不设断言

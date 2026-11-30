@@ -36,79 +36,79 @@ async def baike_data(prefix: str = "", q: str = "", id: str = "") -> JSONRespons
     catalog = feature.catalog()
     entries = [
         {
-            "编号": row.entity_id,
-            "名称": row.name,
-            "来源": row.source,
-            "图片": row.picture,
-            "分组": row.group,
+            "id": row.entity_id,
+            "name": row.name,
+            "source": row.source,
+            "picture": row.picture,
+            "group": row.group,
         }
         for row in catalog.entries
     ]
     query = q.strip()
     if query:
-        picked = [e for e in entries if query in e["编号"] or query == e["名称"]]
-        return JSONResponse({"模式": "检索", "查询": query, "条目": picked[:500]}, headers=PAGE_HEADERS)
+        picked = [e for e in entries if query in e["id"] or query == e["name"]]
+        return JSONResponse({"mode": "search", "query": query, "entries": picked[:500]}, headers=PAGE_HEADERS)
     wanted = prefix.strip()
     if wanted:
-        picked = [e for e in entries if e["编号"].startswith(wanted)]
-        return JSONResponse({"模式": "前缀", "前缀": wanted, "条目": picked}, headers=PAGE_HEADERS)
+        picked = [e for e in entries if e["id"].startswith(wanted)]
+        return JSONResponse({"mode": "prefix", "prefix": wanted, "entries": picked}, headers=PAGE_HEADERS)
     table = [
-        {"前缀": row.prefix, "主体": row.subject, "类别": row.category, "条数": row.count}
+        {"prefix": row.prefix, "subject": row.subject, "category": row.category, "count": row.count}
         for row in catalog.prefix_rows
     ]
     return JSONResponse(
         {
-            "模式": "总表",
-            "前缀表": table,
-            "总数": len(entries),
-            "前缀数": len(table),
-            "主体表": _group_rows(table),
+            "mode": "overview",
+            "prefixes": table,
+            "total": len(entries),
+            "prefix_count": len(table),
+            "subjects": _group_rows(table),
         },
         headers=PAGE_HEADERS,
     )
 
 
 def _detail(feature, entity_id: str) -> JSONResponse:
-    """单条详情：事实来自玩法，页面只编码成 JSON。"""
+    """单条详情：事实来自玩法，页面只编码成 JSON。`fields` 是实体本身的数据（键为数据集字段名）。"""
 
     got = feature.detail(entity_id)
     if got is None:
         missing = "没有这个种族" if feature.is_race(entity_id) else "没有这个编号"
         return JSONResponse(
-            {"模式": "详情", "编号": entity_id, "错误": missing},
+            {"mode": "detail", "id": entity_id, "error": missing},
             status_code=404,
             headers=PAGE_HEADERS,
         )
     body: dict[str, object] = {
-        "模式": "详情",
-        "编号": got.entity_id,
-        "名称": got.name,
-        "来源": got.source,
+        "mode": "detail",
+        "id": got.entity_id,
+        "name": got.name,
+        "source": got.source,
     }
     if got.number_category:
-        body["编号类别"] = got.number_category
-    body["字段"] = jsonable_encoder(got.fields)
-    body["引用"] = [
-        {"字段": ref.field, "编号": ref.entity_id, "名称": ref.name}
+        body["number_category"] = got.number_category
+    body["fields"] = jsonable_encoder(got.fields)
+    body["references"] = [
+        {"field": ref.field, "id": ref.entity_id, "name": ref.name}
         for ref in got.references
     ]
     return JSONResponse(body, headers=PAGE_HEADERS)
 
 
 def _group_rows(table: list[dict[str, object]]) -> list[dict[str, object]]:
-    """按登记表的 `主体` 汇总条数与前缀数——**汇总只能由后台给**（static/说明.md 的硬规矩）。"""
+    """按登记表的主体汇总条数与前缀数——**汇总只能由后台给**（static/说明.md 的硬规矩）。"""
 
     order: list[str] = []
     counted: dict[str, list[int]] = {}
     for row in table:
-        group = str(row.get("主体") or "")
+        group = str(row.get("subject") or "")
         if group not in counted:
             counted[group] = [0, 0]
             order.append(group)
-        counted[group][0] += int(row.get("条数") or 0)
+        counted[group][0] += int(row.get("count") or 0)
         counted[group][1] += 1
     return [
-        {"主体": group, "条数": counted[group][0], "前缀数": counted[group][1]}
+        {"subject": group, "count": counted[group][0], "prefix_count": counted[group][1]}
         for group in order
     ]
 

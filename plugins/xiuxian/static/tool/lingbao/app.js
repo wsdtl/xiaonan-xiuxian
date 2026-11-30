@@ -3,9 +3,9 @@ import { byId, el, fill } from "../../lib/dom.js";
 import { TEXT } from "../../lib/text.js";
 import { applyUi, bindSheet, commandBox, createLatest, createScopePicker, fieldList, getJson, renderPager, status } from "../../lib/tool.js";
 
-const name = (item) => (item ? String(item["名称"] || "") : "");
-const idOf = (item) => (item ? String(item["编号"] || "") : "");
-const effectText = (effect) => (effect ? String(effect["节点"] || "") + ":" + String(effect["能力"] || "") : "");
+const name = (item) => (item ? String(item.name || "") : "");
+const idOf = (item) => (item ? String(item.id || "") : "");
+const effectText = (effect) => (effect ? String(effect.node || "") + ":" + String(effect.ability || "") : "");
 
 export function mount(root, ctx) {
   const $ = (id) => byId(root, id);
@@ -57,7 +57,7 @@ export function mount(root, ctx) {
     $("vault").textContent = !own && data.total !== undefined ? "世界共有 " + data.total + " 件先天灵宝" : "";
     $("current").hidden = !own;
     $("active").textContent = data.active
-      ? name(data.active) + " · " + (ui["权柄"] || "") + " " + String(data.active["权柄"] || "")
+      ? name(data.active) + " · " + (ui["权柄"] || "") + " " + String(data.active.authority || "")
       : ui["没有当前"] || "";
     picker.render(data.scopes, data.scope);
     renderTabs();
@@ -107,8 +107,8 @@ export function mount(root, ctx) {
           "button",
           { class: "xn-item", attrs: { type: "button" }, on: { click: () => show(item) } },
           el("span", { class: "xn-item-name", text: name(item) }),
-          el("span", { class: "xn-item-meta", text: idOf(item) + " · " + (ui["权柄"] || "") + " " + String(item["权柄"] || "") }),
-          state.mode === "all" ? el("span", { class: "xn-item-body", text: (ui["谱行加成"] || "") + " " + String(item["加成方向"] || "") }) : null,
+          el("span", { class: "xn-item-meta", text: idOf(item) + " · " + (ui["权柄"] || "") + " " + String(item.authority || "") }),
+          state.mode === "all" ? el("span", { class: "xn-item-body", text: (ui["谱行加成"] || "") + " " + String(item.bonus || "") }) : null,
         ),
       ),
     );
@@ -121,11 +121,11 @@ export function mount(root, ctx) {
       $("detail"),
       fieldList([
         ["编号", idOf(item)],
-        [ui["权柄"] || "", String(item["权柄"] || "")],
-        [ui["效果"] || "", effectText(item["效果"])],
+        [ui["权柄"] || "", String(item.authority || "")],
+        [ui["效果"] || "", effectText(item.effect)],
       ]),
-      item["说明"] ? el("p", { class: "xn-lore", text: String(item["说明"]) }) : null,
-      item["执掌命令"] ? commandBox(item["执掌命令"], ui["命令"] || "") : null,
+      item.description ? el("p", { class: "xn-lore", text: String(item.description) }) : null,
+      item.equip_command ? commandBox(item.equip_command, ui["命令"] || "") : null,
     );
     sheet.open();
   }

@@ -131,47 +131,37 @@ async def lianzhen_preview(
     )
 
 
-def _core_values(names: tuple[str, ...]) -> list[dict[str, object]]:
-    return [{"名称": name, "有前项": index > 0} for index, name in enumerate(names)]
-
-
 def _formation_view(value: SectFormationPreview) -> dict[str, object]:
+    """演阵预览：字段名是英文键，展示用的标签取自本页网页文案。"""
+
     text = page_text("演阵台", _TEXT_KEYS)
-    labels = {
-        key: text(key)
-        for key in (
-            "标题", "阵法", "品级", "阵核", "承载", "冲击", "节点", "辅材倍数",
-            "类别", "名称", "编号", "数量",
-        )
-    }
-    page_pick = labels.__getitem__
     assessment = value.assessment
     formation = assessment.formation
     stats = formation_stat_values(assessment)
     return {
-        "标题": page_pick("标题"),
-        "字段": [
-            {"键": page_pick("阵法"), "值": str(formation.formation_id)},
-            {"键": page_pick("品级"), "值": str(assessment.grade_name)},
-            {"键": page_pick("阵核"), "值": list(assessment.core_names)},
-            {"键": page_pick("承载"), "值": stats["承载"]},
-            {"键": page_pick("冲击"), "值": stats["冲击"]},
+        "title": text("标题"),
+        "fields": [
+            {"key": "formation", "label": text("阵法"), "value": str(formation.formation_id)},
+            {"key": "grade", "label": text("品级"), "value": str(assessment.grade_name)},
+            {"key": "cores", "label": text("阵核"), "value": list(assessment.core_names)},
+            {"key": "capacity", "label": text("承载"), "value": stats["承载"]},
+            {"key": "impact", "label": text("冲击"), "value": stats["冲击"]},
         ],
-        "节点": stats["节点"],
-        "传导": stats["传导"],
-        "辅材": [
-            {"名称": name, "倍率": format(multiplier, "g")}
+        "nodes": stats["节点"],
+        "conduction": stats["传导"],
+        "supplements": [
+            {"name": name, "multiplier": format(multiplier, "g")}
             for name, multiplier in assessment.supplement_multipliers
         ],
-        "身份": value.role,
-        "消耗": int(value.spirit_stone_cost),
-        "材料": [
+        "role": value.role,
+        "cost": int(value.spirit_stone_cost),
+        "materials": [
             {
-                page_pick("类别"): str(material.category),
-                page_pick("名称"): str(material.name),
-                page_pick("编号"): str(material.item_id),
-                page_pick("品级"): str(material.grade_name),
-                page_pick("数量"): int(material.quantity),
+                "category": str(material.category),
+                "name": str(material.name),
+                "id": str(material.item_id),
+                "grade": str(material.grade_name),
+                "quantity": int(material.quantity),
             }
             for material in assessment.materials
             if material is not None

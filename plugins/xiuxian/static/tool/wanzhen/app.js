@@ -5,9 +5,9 @@ import { applyUi, createLatest, createScopePicker, getJson, showCommand, status 
 
 function effectText(effect) {
   if (!effect) return "";
-  const value = effect["数值"];
-  const suffix = value === undefined || value === null ? "" : " " + value + (effect["百分数"] ? "%" : "");
-  return String(effect["能力"] || "") + suffix;
+  const value = effect.value;
+  const suffix = value === undefined || value === null ? "" : " " + value + (effect.percent ? "%" : "");
+  return String(effect.ability || "") + suffix;
 }
 
 export function mount(root, ctx) {

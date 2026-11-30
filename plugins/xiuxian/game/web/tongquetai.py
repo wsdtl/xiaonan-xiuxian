@@ -38,9 +38,9 @@ def _outcome_view(outcome: object) -> dict[str, object]:
     """一套归流方式的三个数与名字（给／收／弃都是这份数据里的词）。"""
 
     return {
-        "给": int(outcome.offered),
-        "收": int(outcome.accepted),
-        "弃": int(outcome.discarded),
+        "offered": int(outcome.offered),
+        "accepted": int(outcome.accepted),
+        "discarded": int(outcome.discarded),
     }
 
 
@@ -48,14 +48,14 @@ def _preview_view(value: object) -> dict[str, object]:
     """按看板读取的字段投影铜雀台预览。"""
 
     return {
-        "地点": str(value.location_name),
-        "道侣": str(value.companion_name),
-        "层级": int(value.companion_level),
-        "丹药": str(value.medicine_name),
-        "丹药齐备": bool(value.has_medicine),
-        "修为": int(value.cultivation),
-        "护契": _outcome_view(value.protected),
-        "离契": _outcome_view(value.severed),
+        "location": str(value.location_name),
+        "companion": str(value.companion_name),
+        "companion_level": int(value.companion_level),
+        "medicine": str(value.medicine_name),
+        "has_medicine": bool(value.has_medicine),
+        "cultivation": int(value.cultivation),
+        "protected": _outcome_view(value.protected),
+        "severed": _outcome_view(value.severed),
     }
 
 
@@ -96,7 +96,7 @@ async def tongquetai_data(scope: str = "") -> JSONResponse:
         preview = await feature.preview(game_user_id)
         body["preview"] = _preview_view(preview)
         body["modes"] = [
-            {"名称": str(action["标签"]), "命令": str(action["命令"])}
+            {"name": str(action["标签"]), "command": str(action["命令"])}
             for action in feature.actions(has_medicine=preview.has_medicine)
         ]
     except LocationMissingError:
