@@ -1,4 +1,4 @@
-/* 平台壳的会话交互：登录与退出。 */
+/* 平台框架交互：主题切换、导航展开、登录与退出。 */
 (function () {
   "use strict";
 
@@ -17,6 +17,66 @@
     } catch (_error) {
       return {};
     }
+  }
+
+  function bindTheme() {
+    var buttons = document.querySelectorAll("[data-theme-choice]");
+    function sync() {
+      var mode = window.XN_THEME ? window.XN_THEME.mode : "system";
+      buttons.forEach(function (button) {
+        button.setAttribute("aria-pressed", String(button.getAttribute("data-theme-choice") === mode));
+      });
+    }
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (window.XN_THEME) window.XN_THEME.set(button.getAttribute("data-theme-choice"));
+      });
+    });
+    window.addEventListener("xn:thememode", sync);
+    sync();
+  }
+
+  function bindNav() {
+    var header = document.querySelector(".xn-header");
+    var toggle = document.querySelector(".xn-nav-toggle");
+    if (header && toggle) {
+      toggle.addEventListener("click", function () {
+        var open = header.getAttribute("data-nav-open") !== "true";
+        header.setAttribute("data-nav-open", String(open));
+        toggle.setAttribute("aria-expanded", String(open));
+      });
+    }
+    var groups = document.querySelectorAll(".xn-nav-group");
+    function closeAll(except) {
+      groups.forEach(function (group) {
+        if (group === except) return;
+        group.classList.remove("is-open");
+        var trigger = group.querySelector(".xn-nav-trigger");
+        if (trigger) trigger.setAttribute("aria-expanded", "false");
+      });
+    }
+    groups.forEach(function (group) {
+      var trigger = group.querySelector(".xn-nav-trigger");
+      if (!trigger) return;
+      trigger.addEventListener("click", function () {
+        var open = !group.classList.contains("is-open");
+        closeAll(group);
+        group.classList.toggle("is-open", open);
+        trigger.setAttribute("aria-expanded", String(open));
+      });
+    });
+    document.addEventListener("click", function (event) {
+      if (!event.target.closest || !event.target.closest(".xn-nav-group")) closeAll(null);
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape") return;
+      closeAll(null);
+      if (header && header.getAttribute("data-nav-open") === "true" && toggle) {
+        header.setAttribute("data-nav-open", "false");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.focus();
+      }
+    });
   }
 
   function bindLogin() {
@@ -91,6 +151,8 @@
   }
 
   function boot() {
+    bindTheme();
+    bindNav();
     bindLogin();
     bindLogout();
   }

@@ -10,7 +10,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from api.deps import current_session
-from api.shell import render_public_plugin_page
+from api.shell import Layout, page_headers, render_public_plugin_page
 from launch.paths import static_url
 from message.md_templates import MarkdownTemplateError
 
@@ -60,24 +60,8 @@ def select_public_scope(
     choices = [{"id": f"user:{item.game_user_id}", "name": item.name} for item in published]
     return PublicScope(selected, user, choices)
 
-#: 只读看板统一的基础响应头：不发缓存、禁止内容嗅探。
+#: JSON 数据接口的基础响应头：不发缓存、禁止内容嗅探。HTML 页面头由平台 page_headers 给出。
 PAGE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
-
-
-def _html_headers(image_sources: tuple[str, ...] = ()) -> dict[str, str]:
-    directives = ["default-src 'self'"]
-    if image_sources:
-        directives.append("img-src 'self' " + " ".join(image_sources))
-    directives.extend((
-        "style-src 'self'", "script-src 'self'", "connect-src 'self'",
-        "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'",
-    ))
-    return {
-        **PAGE_HEADERS,
-        "Content-Security-Policy": "; ".join(directives),
-        "Referrer-Policy": "no-referrer",
-        "X-Frame-Options": "DENY",
-    }
 
 
 def plugin_page(
@@ -85,11 +69,15 @@ def plugin_page(
     key: str,
     template: str,
     *,
+    layout: Layout = "bare",
     stylesheets: tuple[str, ...] = (),
     scripts: tuple[str, ...] = (),
     modules: tuple[str, ...] = (),
+    module: str = "",
     image_sources: tuple[str, ...] = (),
 ) -> HTMLResponse:
+    """读取同名正文片段，装进平台框架。module 是遵循 mount 契约的页面模块。"""
+
     page = page_spec(key)
     prefix = f"/g/{page.plugin}"
     body = Path(__file__).with_name(f"{template}.html").read_text(encoding="utf-8")
@@ -97,11 +85,13 @@ def plugin_page(
         page,
         body=body,
         session=current_session(request),
+        layout=layout,
         stylesheets=tuple(prefix + static_url(path) for path in stylesheets),
         scripts=tuple(prefix + static_url(path) for path in scripts),
         modules=tuple(prefix + static_url(path) for path in modules),
+        module=prefix + static_url(module) if module else "",
     )
-    return HTMLResponse(document, headers=_html_headers(image_sources))
+    return HTMLResponse(document, headers=page_headers(image_sources))
 
 
 def tool_page(request: Request, key: str, assets: str, *, common_script: bool = False) -> HTMLResponse:

@@ -1,42 +1,69 @@
-"""服务端字符串模板：公开门户、登录页、主人后台与统一页面壳。
+"""平台页面框架：所有 HTML 页面（门户、登录、后台、插件页面）共用同一副文档骨架。
 
 不引模板引擎；所有动态值先 html.escape，静态资源走 launch.paths.static_url。
-菜单只从 api.pages 注册表生成，公开壳永远不出现 owner 菜单。
+导航从 api.pages 注册表生成：公开页面对所有人可见，主人页面只在有会话时出现。
+安全响应头只在这里定义一份，插件页面通过 page_headers() 取用。
 """
 
 from __future__ import annotations
 
 import html
 import re
+from collections.abc import Sequence
+from typing import Literal
 
 from launch.config import config
 from launch.paths import static_url
 
 from .auth import PlatformSession
-from .pages import PageSpec, grouped_pages
+from .pages import PageSpec, grouped_pages, registry
 
+Layout = Literal["page", "wide", "full", "bare"]
+
+THEME_CSS = static_url("platform", "theme.css")
+UI_CSS = static_url("platform", "ui.css")
 SHELL_CSS = static_url("platform", "shell.css")
+THEME_JS = static_url("platform", "theme.js")
 SHELL_JS = static_url("platform", "shell.js")
+PAGE_JS = static_url("platform", "page.js")
 
-CSP = (
-    "default-src 'self'; "
-    "script-src 'self'; "
-    "style-src 'self'; "
-    "img-src 'self' data:; "
-    "connect-src 'self'; "
-    "object-src 'none'; "
-    "base-uri 'none'; "
-    "form-action 'self'; "
-    "frame-ancestors 'none'"
-)
 
-PAGE_HEADERS = {
-    "Cache-Control": "no-store",
-    "Content-Security-Policy": CSP,
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "same-origin",
-    "X-Frame-Options": "DENY",
+def _csp(image_sources: Sequence[str] = ()) -> str:
+    images = " ".join(("'self'", "data:", *image_sources))
+    return "; ".join((
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self'",
+        f"img-src {images}",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ))
+
+
+def page_headers(image_sources: Sequence[str] = ()) -> dict[str, str]:
+    """HTML 页面统一响应头；image_sources 只追加允许的外部图片来源。"""
+
+    return {
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": _csp(image_sources),
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "same-origin",
+        "X-Frame-Options": "DENY",
+    }
+
+
+CSP = _csp()
+PAGE_HEADERS = page_headers()
+
+_ICONS = {
+    "dark": '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a.6.6 0 0 0-.8-.7A9.7 9.7 0 1 0 21.2 15.4a.6.6 0 0 0-.7-.8Z"/></svg>',
+    "light": '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6" fill="currentColor"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>',
+    "system": '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="currentColor" d="M12 3.4a8.6 8.6 0 0 1 0 17.2Z"/></svg>',
 }
+_THEME_LABELS = (("dark", "丹炉 · 深色"), ("light", "宣纸 · 浅色"), ("system", "跟随系统"))
 
 
 def _e(value: object) -> str:
@@ -44,168 +71,191 @@ def _e(value: object) -> str:
 
 
 def _brand() -> str:
-    return _e(config.project.name or "平台")
+    return str(config.project.name or "平台")
 
 
-def _menu(access: str) -> str:
-    groups = grouped_pages(access)  # type: ignore[arg-type]
-    if not groups:
-        return '<p class="menu-empty">暂无菜单</p>'
-    blocks: list[str] = []
-    for group, pages in groups:
-        links = "".join(
-            f'<a class="nav-link" data-page-key="{_e(page.key)}" href="{_e(page.path)}">{_e(page.label)}</a>'
-            for page in pages
-        )
-        blocks.append(
-            f'<div class="nav-group"><span class="nav-group-title">{_e(group)}</span>{links}</div>'
-        )
-    return "".join(blocks)
-
-
-def _cards(access: str) -> str:
-    groups = grouped_pages(access)  # type: ignore[arg-type]
-    blocks: list[str] = []
-    for group, pages in groups:
-        cards = "".join(
-            (
-                f'<a class="page-card" data-page-key="{_e(page.key)}" href="{_e(page.path)}">'
-                f'<span class="page-card-group">{_e(group)}</span>'
-                f'<strong>{_e(page.title)}</strong>'
-                f'<span class="page-card-meta">受众：{_e(page.audience)}</span>'
-                f'<span class="page-card-path">{_e(page.path)}</span>'
-                "</a>"
-            )
-            for page in pages
-        )
-        blocks.append(
-            f'<section class="page-group" aria-labelledby="group-{_e(access)}-{_e(group)}">'
-            f'<h2 class="page-group-title" id="group-{_e(access)}-{_e(group)}">{_e(group)}</h2>'
-            f'<div class="page-grid">{cards}</div>'
-            "</section>"
-        )
-    return "".join(blocks)
-
-
-def _session_bar(session: PlatformSession | None, *, context: str) -> str:
-    if session is None:
-        if context == "admin":
-            return '<a class="session-link" href="/login">主人登录</a>'
-        return '<a class="session-link" href="/login">主人登录</a>'
-
-    who = f'<span class="session-who">已登录：{_e(session.username)}</span>'
-    if context == "admin":
-        return (
-            who
-            + '<a class="session-link" href="/">返回门户</a>'
-            + '<button class="session-button" type="button" data-logout>退出</button>'
-        )
-    return (
-        who
-        + '<a class="session-link" href="/admin">管理后台</a>'
-        + '<button class="session-button" type="button" data-logout>退出</button>'
-    )
-
-
-def _head(title: str, session: PlatformSession | None, extra_head: str = "") -> str:
-    csrf = ""
+def _nav(session: PlatformSession | None, current: str) -> str:
+    groups = [(name, pages, False) for name, pages in grouped_pages("public")]
     if session is not None:
-        csrf = f'<meta name="csrf-token" content="{_e(session.csrf_token)}">'
+        groups += [(name, pages, True) for name, pages in grouped_pages("owner")]
+    parts: list[str] = []
+    for name, pages, owner in groups:
+        if len(pages) == 1 and not owner:
+            parts.append(_nav_link(pages[0], current, "xn-nav-link"))
+            continue
+        classes = ["xn-nav-group"]
+        if owner:
+            classes.append("xn-nav-owner")
+        if any(page.key == current for page in pages):
+            classes.append("is-current")
+        links = "".join(_nav_link(page, current) for page in pages)
+        parts.append(
+            f'<div class="{" ".join(classes)}">'
+            f'<button class="xn-nav-trigger" type="button" aria-expanded="false">{_e(name)}</button>'
+            f'<div class="xn-nav-menu">{links}</div></div>'
+        )
+    return "".join(parts)
+
+
+def _nav_link(page: PageSpec, current: str, css_class: str = "") -> str:
+    classes = f' class="{css_class}"' if css_class else ""
+    here = ' aria-current="page"' if page.key == current else ""
+    return f'<a{classes} href="{_e(page.path)}"{here}>{_e(page.label)}</a>'
+
+
+def _theme_switch() -> str:
+    buttons = "".join(
+        f'<button type="button" data-theme-choice="{key}" aria-pressed="false" '
+        f'aria-label="{label}" title="{label}">{_ICONS[key]}</button>'
+        for key, label in _THEME_LABELS
+    )
+    return f'<div class="xn-theme" role="group" aria-label="主题">{buttons}</div>'
+
+
+def _session(session: PlatformSession | None, *, login_page: bool = False) -> str:
+    if session is None:
+        return "" if login_page else '<a class="xn-btn is-small" href="/login">主人登录</a>'
     return (
-        "<!doctype html>\n"
-        '<html lang="zh-CN">\n'
-        "<head>\n"
-        '  <meta charset="utf-8">\n'
-        '  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
-        '  <meta name="color-scheme" content="dark">\n'
-        f"  <title>{_e(title)}</title>\n"
-        f"  {csrf}\n"
-        f'  <link rel="stylesheet" href="{_e(SHELL_CSS)}">\n'
-        f"{extra_head}"
-        "</head>\n"
+        f'<span class="xn-session-who">主人 · <b>{_e(session.username)}</b></span>'
+        '<button class="xn-btn is-small" type="button" data-logout>退出</button>'
     )
 
 
-def _shell(
+def _document(
     *,
     title: str,
     body: str,
     session: PlatformSession | None,
-    context: str,
-    page_key: str = "",
-    extra_head: str = "",
-    embedded_document: bool = False,
+    page_key: str,
+    layout: Layout = "page",
+    stylesheets: Sequence[str] = (),
+    scripts: Sequence[str] = (),
+    modules: Sequence[str] = (),
+    module: str = "",
+    login_page: bool = False,
 ) -> str:
-    if context == "admin":
-        nav_label = "后台菜单"
-        menu = _menu("owner")
-        body_class = "site-body is-admin"
-    elif context == "login":
-        nav_label = "站内导航"
-        menu = _menu("public")
-        body_class = "site-body is-login"
-    else:
-        nav_label = "公开菜单"
-        menu = _menu("public")
-        body_class = "site-body"
-    if embedded_document:
-        main_open = '<div id="main" class="site-main legacy-main" tabindex="-1">'
-        main_close = "</div>"
-        footer_note = ""
-    else:
-        main_open = '<main id="main" class="site-main">'
-        main_close = "</main>"
-        footer_note = '<span class="footer-muted">页面内容由各业务页提供；后台入口仅对主人开放。</span>\n'
+    brand = _brand()
+    csrf = (
+        f'  <meta name="csrf-token" content="{_e(session.csrf_token)}">\n' if session is not None else ""
+    )
+    links = "".join(
+        f'  <link rel="stylesheet" href="{_e(url)}">\n'
+        for url in (THEME_CSS, UI_CSS, SHELL_CSS, *stylesheets)
+    )
+    content = body if layout in {"full", "bare"} else (
+        f'<div class="xn-page{" is-wide" if layout == "wide" else ""}">{body}</div>'
+    )
+    module_attr = f' data-module="{_e(module)}"' if module else ""
+    tail = f'  <script src="{_e(SHELL_JS)}" defer></script>\n'
+    tail += "".join(f'  <script src="{_e(url)}" defer></script>\n' for url in scripts)
+    tail += "".join(f'  <script src="{_e(url)}" type="module"></script>\n' for url in modules)
+    if module:
+        tail += f'  <script src="{_e(PAGE_JS)}" type="module"></script>\n'
     return (
-        _head(title, session, extra_head)
-        + f'<body class="{body_class}" data-page="{_e(page_key)}">\n'
-        '  <a class="skip-link" href="#main">跳到正文</a>\n'
-        '  <header class="site-header">\n'
-        '    <div class="header-inner">\n'
-        f'      <a class="brand" href="/"><span class="brand-name">{_brand()}</span><span class="brand-sub">平台入口</span></a>\n'
-        f'      <nav class="site-nav" aria-label="{_e(nav_label)}">{menu}</nav>\n'
-        f'      <div class="session-bar">{_session_bar(session, context=context)}</div>\n'
+        "<!doctype html>\n"
+        '<html lang="zh-CN" data-theme="dark">\n'
+        "<head>\n"
+        '  <meta charset="utf-8">\n'
+        '  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
+        f"  <title>{_e(title)}</title>\n"
+        f"{csrf}"
+        f'  <script src="{_e(THEME_JS)}"></script>\n'
+        f"{links}"
+        "</head>\n"
+        f'<body class="xn-site" data-page="{_e(page_key)}">\n'
+        '  <a class="xn-skip" href="#main">跳到正文</a>\n'
+        '  <header class="xn-header">\n'
+        '    <div class="xn-header-inner">\n'
+        f'      <a class="xn-brand" href="/"><span class="xn-brand-seal" aria-hidden="true">{_e(brand[:1])}</span>'
+        f'<span class="xn-brand-name">{_e(brand)}</span></a>\n'
+        f'      <nav class="xn-nav" id="xn-nav" aria-label="站内导航">{_nav(session, page_key)}</nav>\n'
+        f'      <div class="xn-tools">{_theme_switch()}<div class="xn-session">{_session(session, login_page=login_page)}</div></div>\n'
+        '      <button class="xn-nav-toggle" type="button" aria-expanded="false" aria-controls="xn-nav" aria-label="菜单">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>\n'
         "    </div>\n"
         "  </header>\n"
-        f"  {main_open}\n"
-        f"{body}\n"
-        f"  {main_close}\n"
-        '  <footer class="site-footer">\n'
-        f'    <span>{_brand()} · 统一入口</span>\n'
-        f"    {footer_note}"
-        "  </footer>\n"
-        f'  <script src="{_e(SHELL_JS)}" defer></script>\n'
+        f'  <main id="main" class="xn-main" data-layout="{_e(layout)}"{module_attr} tabindex="-1">\n'
+        f"{content}\n"
+        "  </main>\n"
+        f'  <footer class="xn-footer"><span>{_e(brand)} · 统一入口</span><span>公开页面无需登录；后台仅对主人开放。</span></footer>\n'
+        f"{tail}"
         "</body>\n"
         "</html>\n"
     )
 
 
-def render_public_portal(session: PlatformSession | None) -> str:
-    """GET /：公开门户壳，只生成公开菜单。"""
+def render_page(
+    page: PageSpec,
+    *,
+    body: str,
+    session: PlatformSession | None,
+    layout: Layout = "page",
+    stylesheets: Sequence[str] = (),
+    scripts: Sequence[str] = (),
+    modules: Sequence[str] = (),
+    module: str = "",
+) -> str:
+    """把已注册页面的正文装进平台框架；插件和平台页面都走这里。"""
 
-    body = (
-        '<section class="hero">\n'
-        f'  <p class="eyebrow">{_brand()} · 网页平台</p>\n'
-        f"  <h1>{_brand()}，从这里入世</h1>\n"
-        '  <p class="lede">百科、舆图、战报与洞天工坊都在一处。公开页无需登录；'
-        '主人登录后可进入后台入口。</p>\n'
-        '  <div class="hero-actions">'
-        '<a class="button primary" href="#pages">浏览公开页面</a>'
-        '<a class="button ghost" href="/login">主人登录</a>'
-        "</div>\n"
-        "</section>\n"
-        '<section class="panel" id="pages">\n'
-        '  <div class="panel-head"><h2>公开页面</h2><p>菜单由页面注册表生成。</p></div>\n'
-        f"  {_cards('public')}\n"
-        "</section>\n"
-    )
-    return _shell(
-        title=f"{config.project.name} · 门户",
+    return _document(
+        title=f"{_brand()} · {page.title}",
         body=body,
         session=session,
-        context="public",
-        page_key="home",
+        page_key=page.key,
+        layout=layout,
+        stylesheets=stylesheets,
+        scripts=scripts,
+        modules=modules,
+        module=module,
     )
+
+
+def _cards(access: str) -> str:
+    blocks: list[str] = []
+    for group, pages in grouped_pages(access):  # type: ignore[arg-type]
+        cards = "".join(
+            f'<a class="xn-card" href="{_e(page.path)}">'
+            f'<span class="xn-card-kicker">{_e(group)}</span>'
+            f'<span class="xn-card-title">{_e(page.title)}</span>'
+            f'<span class="xn-card-meta">{_e(page.audience)} · {_e(page.path)}</span>'
+            "</a>"
+            for page in pages
+            if page.path != "/"
+        )
+        if cards:
+            blocks.append(
+                f'<section class="xn-group"><h2 class="xn-group-title">{_e(group)}</h2>'
+                f'<div class="xn-cards">{cards}</div></section>'
+            )
+    return "".join(blocks) or '<p class="xn-empty">暂无页面</p>'
+
+
+def _home_page() -> PageSpec:
+    return registry.get("home") or PageSpec("home", "首页", "/")
+
+
+def render_public_portal(session: PlatformSession | None) -> str:
+    """GET /：门户，列出全部公开页面；主人登录后同时列出后台页面。"""
+
+    brand = _brand()
+    owner = (
+        '<section class="xn-panel"><h2 class="xn-panel-title">后台</h2>'
+        f"{_cards('owner')}</section>"
+        if session is not None
+        else ""
+    )
+    body = (
+        '<section class="xn-hero">'
+        f'<p class="xn-eyebrow">{_e(brand)} · 网页平台</p>'
+        f'<h1 class="xn-title">{_e(brand)}</h1>'
+        '<p class="xn-lede">百科、舆图、战报与洞天工坊都在一处。公开页面无需登录，主人登录后可进入后台。</p>'
+        '<div class="xn-hero-actions"><a class="xn-btn is-primary" href="#pages">浏览公开页面</a>'
+        + ("" if session is not None else '<a class="xn-btn" href="/login">主人登录</a>')
+        + "</div></section>"
+        f'<section class="xn-panel" id="pages"><h2 class="xn-panel-title">公开页面</h2>{_cards("public")}</section>'
+        f"{owner}"
+    )
+    return render_page(_home_page(), body=body, session=session)
 
 
 def render_login_page(
@@ -214,82 +264,64 @@ def render_login_page(
     next_path: str = "",
     disabled_reason: str = "",
 ) -> str:
-    """GET /login：公开登录壳；未配置时明确展示“登录关闭”。"""
+    """GET /login：登录页；未配置时明确展示“登录关闭”。"""
 
     if session is not None:
         content = (
-            '<section class="panel narrow">\n'
-            "  <h2>已经登录</h2>\n"
-            f'  <p class="muted">当前身份：{_e(session.username)}（{_e(session.internal_id)}）。</p>\n'
-            '  <p><a class="button primary" href="/admin">进入后台入口</a> '
-            '<a class="button ghost" href="/">返回门户</a></p>\n'
-            "</section>\n"
+            '<p class="xn-eyebrow">主人通道</p><h1 class="xn-title">已经登录</h1>'
+            f'<p class="xn-lede">当前身份：{_e(session.username)}（{_e(session.internal_id)}）。</p>'
+            '<div class="xn-hero-actions"><a class="xn-btn is-primary" href="/admin">进入后台</a>'
+            '<a class="xn-btn" href="/">返回门户</a></div>'
         )
     elif disabled_reason:
         content = (
-            '<section class="panel narrow">\n'
-            "  <h2>主人登录尚未启用</h2>\n"
-            f'  <p class="error-text">{_e(disabled_reason)}。</p>\n'
-            '  <p class="muted">请部署者在 .env 中配置 WEB_CONSOLE_PASSWORD 与 OWNER_INTERNAL_ID 后重启服务。</p>\n'
-            '  <p><a class="button ghost" href="/">返回门户</a></p>\n'
-            "</section>\n"
+            '<p class="xn-eyebrow">主人通道</p><h1 class="xn-title">登录尚未启用</h1>'
+            f'<p class="xn-note is-danger">{_e(disabled_reason)}。</p>'
+            '<p class="xn-lede">请部署者在 .env 中配置 WEB_CONSOLE_PASSWORD 与 OWNER_INTERNAL_ID 后重启服务。</p>'
+            '<div class="xn-hero-actions"><a class="xn-btn" href="/">返回门户</a></div>'
         )
     else:
         content = (
-            '<section class="panel narrow">\n'
-            '  <p class="eyebrow">主人通道</p>\n'
-            "  <h2>登录后台入口</h2>\n"
-            '  <p class="muted">用户名填写主人列表中的 internal_id 或 QQ 号；密码是全体主人共享的网页密码。</p>\n'
-            '  <form class="login-form" data-login-form action="/login" method="post" autocomplete="on">\n'
-            f'    <input type="hidden" name="next" value="{_e(next_path)}">\n'
-            '    <label class="field"><span>用户名</span>'
-            '<input name="username" type="text" autocomplete="username" required autofocus></label>\n'
-            '    <label class="field"><span>密码</span>'
-            '<input name="password" type="password" autocomplete="current-password" required></label>\n'
-            '    <button class="button primary" type="submit">登录</button>\n'
-            '    <p class="form-status" data-login-status role="status" aria-live="polite"></p>\n'
-            "  </form>\n"
-            '  <p class="muted small">连续失败会触发限速；本页不提供注册、找回密码或配置编辑。</p>\n'
-            "</section>\n"
+            '<p class="xn-eyebrow">主人通道</p><h1 class="xn-title">登录后台</h1>'
+            '<p class="xn-lede">用户名填写主人列表中的 internal_id 或 QQ 号；密码是全体主人共享的网页密码。</p>'
+            '<form class="xn-form" data-login-form action="/login" method="post" autocomplete="on">'
+            f'<input type="hidden" name="next" value="{_e(next_path)}">'
+            '<label class="xn-field is-block"><span class="xn-field-label">用户名</span>'
+            '<input class="xn-input" name="username" type="text" autocomplete="username" required autofocus></label>'
+            '<label class="xn-field is-block"><span class="xn-field-label">密码</span>'
+            '<input class="xn-input" name="password" type="password" autocomplete="current-password" required></label>'
+            '<button class="xn-btn is-primary" type="submit">登录</button>'
+            '<p class="xn-form-status" data-login-status role="status" aria-live="polite"></p>'
+            "</form>"
+            '<p class="xn-note">连续失败会触发限速；本页不提供注册、找回密码或配置编辑。</p>'
         )
-    body = f'<div class="center-stage">{content}</div>'
-    return _shell(
-        title=f"{config.project.name} · 主人登录",
-        body=body,
+    return _document(
+        title=f"{_brand()} · 主人登录",
+        body=f'<div class="xn-center"><section class="xn-panel">{content}</section></div>',
         session=session,
-        context="login",
         page_key="login",
+        login_page=True,
     )
 
 
 def render_admin_page(session: PlatformSession) -> str:
-    """GET /admin：owner 壳，只生成 owner 菜单。"""
+    """GET /admin：后台首页，列出主人页面与当前会话。"""
 
     body = (
-        '<section class="hero compact">\n'
-        '  <p class="eyebrow">主人通道</p>\n'
-        f"  <h1>{_brand()} · 后台入口</h1>\n"
-        "</section>\n"
-        '<section class="panel">\n'
-        '  <div class="panel-head"><h2>后台菜单</h2></div>\n'
-        f"  {_cards('owner')}\n"
-        "</section>\n"
-        '<section class="panel">\n'
-        '  <div class="panel-head"><h2>当前会话</h2></div>\n'
-        '  <dl class="session-detail">\n'
-        f"    <div><dt>登录名</dt><dd>{_e(session.username)}</dd></div>\n"
-        f"    <div><dt>internal_id</dt><dd>{_e(session.internal_id)}</dd></div>\n"
-        f"    <div><dt>过期时间</dt><dd>{_e(session.expires_at_iso)}</dd></div>\n"
-        "  </dl>\n"
-        '  <button class="button danger" type="button" data-logout>退出登录</button>\n'
-        "</section>\n"
+        '<section class="xn-hero is-compact"><p class="xn-eyebrow">主人通道</p>'
+        f'<h1 class="xn-title">{_e(_brand())} · 后台</h1></section>'
+        f'<section class="xn-panel"><h2 class="xn-panel-title">后台页面</h2>{_cards("owner")}</section>'
+        '<section class="xn-panel"><h2 class="xn-panel-title">当前会话</h2><dl class="xn-dl">'
+        f"<dt>登录名</dt><dd>{_e(session.username)}</dd>"
+        f"<dt>internal_id</dt><dd>{_e(session.internal_id)}</dd>"
+        f"<dt>过期时间</dt><dd>{_e(session.expires_at_iso)}</dd></dl>"
+        '<div class="xn-hero-actions"><button class="xn-btn is-danger" type="button" data-logout>退出登录</button></div>'
+        "</section>"
     )
-    return _shell(
-        title=f"{config.project.name} · 平台后台",
+    return render_page(
+        PageSpec("admin", "后台", "/admin", access="owner", audience="主人", menu_group="后台"),
         body=body,
         session=session,
-        context="admin",
-        page_key="admin",
     )
 
 
@@ -301,31 +333,21 @@ def render_entry_page(
     target_path: str = "",
     target_label: str = "",
 ) -> str:
-    """owner 入口页：先通过统一壳与 require_owner，再指向具体后台。"""
+    """主人入口页：说明并指向具体后台。"""
 
-    target = ""
-    if target_path:
-        target = (
-            f'<p><a class="button primary" href="{_e(target_path)}">{_e(target_label or "打开入口")}</a></p>\n'
-        )
+    target = (
+        f'<a class="xn-btn is-primary" href="{_e(target_path)}">{_e(target_label or "打开入口")}</a>'
+        if target_path
+        else ""
+    )
     body = (
-        '<div class="center-stage">\n'
-        '<section class="panel narrow">\n'
-        f'  <p class="eyebrow">后台入口 · {_e(spec.menu_group)}</p>\n'
-        f"  <h2>{_e(spec.title)}</h2>\n"
-        f'  <p class="muted">{_e(description)}</p>\n'
-        f"  {target}"
-        '  <p><a class="button ghost" href="/admin">返回后台菜单</a></p>\n'
-        "</section>\n"
-        "</div>\n"
+        '<div class="xn-center"><section class="xn-panel">'
+        f'<p class="xn-eyebrow">后台 · {_e(spec.menu_group)}</p><h1 class="xn-title">{_e(spec.title)}</h1>'
+        f'<p class="xn-lede">{_e(description)}</p>'
+        f'<div class="xn-hero-actions">{target}<a class="xn-btn" href="/admin">返回后台</a></div>'
+        "</section></div>"
     )
-    return _shell(
-        title=f"{config.project.name} · {spec.title}",
-        body=body,
-        session=session,
-        context="admin",
-        page_key=spec.key,
-    )
+    return render_page(spec, body=body, session=session)
 
 
 def render_public_plugin_page(
@@ -333,29 +355,30 @@ def render_public_plugin_page(
     *,
     body: str,
     session: PlatformSession | None,
+    layout: Layout = "page",
     stylesheets: tuple[str, ...] = (),
     scripts: tuple[str, ...] = (),
     modules: tuple[str, ...] = (),
+    module: str = "",
 ) -> str:
-    """把组件正文和同源资源装入公开平台壳。"""
+    """插件页面入口：正文与同源资源装进平台框架。"""
 
-    head = "".join(f'<link rel="stylesheet" href="{_e(url)}">\n' for url in stylesheets)
-    body += "".join(f'<script src="{_e(url)}" defer></script>\n' for url in scripts)
-    body += "".join(f'<script src="{_e(url)}" type="module"></script>\n' for url in modules)
-    return _shell(
-        title=f"{config.project.name} · {page.title}",
+    return render_page(
+        page,
         body=body,
         session=session,
-        context="public",
-        page_key=page.key,
-        extra_head=head,
-        embedded_document=True,
+        layout=layout,
+        stylesheets=stylesheets,
+        scripts=scripts,
+        modules=modules,
+        module=module,
     )
 
 
 _TITLE_RE = re.compile(r"<title[^>]*>.*?</title>", re.I | re.S)
 _HEAD_RE = re.compile(r"<head[^>]*>(.*?)</head>", re.I | re.S)
 _BODY_RE = re.compile(r"<body[^>]*>(.*?)</body>", re.I | re.S)
+_STYLESHEET_RE = re.compile(r"<link[^>]+rel=[\"']stylesheet[\"'][^>]*href=[\"']([^\"']+)[\"']", re.I)
 
 
 def render_plugin_page(
@@ -365,20 +388,19 @@ def render_plugin_page(
     page_key: str = "",
     session: PlatformSession | None = None,
 ) -> str:
-    """为插件 HTML 正文或完整文档装配公开平台壳。"""
+    """为沿用整页 HTML 的插件装配平台框架（旧接入方式）。"""
 
-    match = _HEAD_RE.search(document)
-    head = _TITLE_RE.sub("", match.group(1)) + "\n" if match is not None else ""
+    head = _HEAD_RE.search(document)
+    stylesheets = tuple(_STYLESHEET_RE.findall(head.group(1))) if head is not None else ()
     body_match = _BODY_RE.search(document)
     body = body_match.group(1) if body_match is not None else document
-    return _shell(
+    return _document(
         title=title,
         body=body,
         session=session,
-        context="public",
         page_key=page_key,
-        extra_head=head,
-        embedded_document=body_match is not None,
+        layout="bare",
+        stylesheets=stylesheets,
     )
 
 
@@ -387,10 +409,12 @@ __all__ = [
     "PAGE_HEADERS",
     "SHELL_CSS",
     "SHELL_JS",
+    "page_headers",
     "render_admin_page",
     "render_entry_page",
-    "render_plugin_page",
     "render_login_page",
+    "render_page",
+    "render_plugin_page",
     "render_public_plugin_page",
     "render_public_portal",
 ]
