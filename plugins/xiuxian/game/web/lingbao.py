@@ -22,6 +22,7 @@ router = APIRouter(prefix=page_path("lingbao"))
 _PAGE_LABELS = (
     "标题", "说明", "挑人", "当前", "没有当前", "没有自备", "自备", "命令",
     "谱标题", "谱行权柄", "谱行加成", "权柄", "效果",
+    "世界共有", "页码超出范围", "读取失败",
 )
 _PAGE_TEXT_KEYS = (*_PAGE_LABELS, "范围未公开")
 _TEXT = page_text("灵宝谱", _PAGE_TEXT_KEYS)

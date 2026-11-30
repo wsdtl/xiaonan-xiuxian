@@ -1,6 +1,6 @@
 // 灵宝谱：看自己的先天灵宝或全谱，点开一件给出执掌命令。
 import { byId, el, fill } from "../../lib/dom.js";
-import { TEXT } from "../../lib/text.js";
+import { TEXT, fillText } from "../../lib/text.js";
 import { applyUi, bindSheet, commandBox, createLatest, createScopePicker, fieldList, getJson, renderPager, status } from "../../lib/tool.js";
 
 const name = (item) => (item ? String(item.name || "") : "");
@@ -54,7 +54,9 @@ export function mount(root, ctx) {
     state.page = Number(data.page || 1);
     const own = state.mode !== "all";
     $("label-owned").textContent = own ? ui["自备"] || "" : ui["谱标题"] || "";
-    $("vault").textContent = !own && data.total !== undefined ? "世界共有 " + data.total + " 件先天灵宝" : "";
+    $("vault").textContent = !own && data.total !== undefined
+      ? fillText(ui["世界共有"], { count: data.total })
+      : "";
     $("current").hidden = !own;
     $("active").textContent = data.active
       ? name(data.active) + " · " + (ui["权柄"] || "") + " " + String(data.active.authority || "")
@@ -64,9 +66,9 @@ export function mount(root, ctx) {
     const scopes = data.scopes || [];
     const notice =
       data.notice === "page_out_of_range"
-        ? "页码超出范围，请输入 1 至 " + data.page_count + "。"
+        ? fillText(ui["页码超出范围"], { last: data.page_count })
         : data.notice === "query_failed"
-          ? "暂时无法读取灵宝谱，请稍后再试。"
+          ? ui["读取失败"] || ""
           : "";
     $("notice").textContent = scopes.length ? notice : TEXT.noPublic;
     renderPager(pager(), { page: state.page, total: Number(data.page_count || 0) });

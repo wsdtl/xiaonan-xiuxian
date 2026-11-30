@@ -1,4 +1,5 @@
 // 百科：按编号前缀浏览全部实体，支持 ?q= 检索、?prefix= 前缀、?id= 详情深链。
+import { TEXT, fillText } from "../../lib/text.js";
 
 export function mount(root, ctx) {
 
@@ -84,7 +85,7 @@ export function mount(root, ctx) {
         // 号段先登记、实体还没放进来（精英 / 讨伐首领…）：置灰不可点，别让人点进一片空白。
         button.classList.add("is-empty");
         button.disabled = true;
-        button.title = "这一类还没有词条";
+        button.title = TEXT.baikeNoEntries;
       } else {
         button.addEventListener("click", () => openPrefix(row.prefix, row.category));
       }
@@ -185,7 +186,7 @@ export function mount(root, ctx) {
     const marker = document.createElement("span");
     marker.className = "xn-pager-text";
     marker.textContent = page + " / " + pages;
-    frag.append(make("上一页", Math.max(1, page - 1), page <= 1), marker, make("下一页", Math.min(pages, page + 1), page >= pages));
+    frag.append(make(TEXT.baikePrev, Math.max(1, page - 1), page <= 1), marker, make(TEXT.baikeNext, Math.min(pages, page + 1), page >= pages));
     el.pager.append(frag);
   }
 
@@ -195,10 +196,10 @@ export function mount(root, ctx) {
     head.className = "bk-head";
     const title = document.createElement("h2");
     title.className = "";
-    title.textContent = "全部词条";
+    title.textContent = TEXT.baikeAllEntries;
     const meta = document.createElement("p");
     meta.className = "xn-note";
-    meta.textContent = table.total + " 条 · " + table.prefix_count + " 个前缀";
+    meta.textContent = fillText(TEXT.baikeCount, { count: table.total }) + " · " + fillText(TEXT.baikePrefixCount, { count: table.prefix_count });
     head.append(title, meta);
     const cards = document.createElement("ul");
     cards.className = "bk-cards";
@@ -212,13 +213,13 @@ export function mount(root, ctx) {
       if (!Number(row.count)) {
         // 号段登记了、实体还没放进来（精英 / 讨伐首领…）：说「未开放」，不摆一个 0 条让人点。
         item.classList.add("is-empty");
-        count.textContent = "未开放";
+        count.textContent = TEXT.baikeUnopened;
       } else {
-        count.textContent = row.count + " 条";
+        count.textContent = fillText(TEXT.baikeCount, { count: row.count });
       }
       const sub = document.createElement("span");
       sub.className = "xn-item-meta";
-      sub.textContent = row.prefix_count + " 个前缀";
+      sub.textContent = fillText(TEXT.baikePrefixCount, { count: row.prefix_count });
       item.append(name, count, sub);
       cards.append(item);
     }
@@ -230,7 +231,7 @@ export function mount(root, ctx) {
       .slice(0, 12);
     const rankTitle = document.createElement("h3");
     rankTitle.className = "xn-subtitle";
-    rankTitle.textContent = "条数最多的前缀";
+    rankTitle.textContent = TEXT.baikeTopPrefixes;
     const rank = document.createElement("ul");
     rank.className = "bk-rank";
     for (const row of ranked) {
@@ -251,7 +252,7 @@ export function mount(root, ctx) {
       bar.append(fillBar);
       const count = document.createElement("span");
       count.className = "bk-count";
-      count.textContent = row.count + " 条";
+      count.textContent = fillText(TEXT.baikeCount, { count: row.count });
       button.append(code, name, bar, count);
       button.addEventListener("click", () => openPrefix(row.prefix, row.category));
       item.append(button);
@@ -312,7 +313,7 @@ export function mount(root, ctx) {
     const img = document.createElement("img");
     img.className = "bk-image";
     img.decoding = "async";
-    img.alt = (name ? name + " " : "") + "图片";
+    img.alt = (name ? name + " " : "") + TEXT.baikePicture;
     img.src = "/" + path;
     img.addEventListener("error", () => {
       const fallback = document.createElement("span");
@@ -336,14 +337,14 @@ export function mount(root, ctx) {
     const back = document.createElement("button");
     back.type = "button";
     back.className = "xn-btn is-small";
-    back.textContent = "返回列表";
+    back.textContent = TEXT.baikeBackList;
     back.addEventListener("click", () => showList());
     head.append(title, meta, back);
     if (detailStack.length) {
       const prev = document.createElement("button");
       prev.type = "button";
       prev.className = "xn-btn is-small";
-      prev.textContent = "← 返回上一词条";
+      prev.textContent = TEXT.baikeBackEntry;
       prev.addEventListener("click", () => {
         const last = detailStack.pop() || "";
         currentId = "";
@@ -369,7 +370,7 @@ export function mount(root, ctx) {
     if (refs.length) {
       const title = document.createElement("h3");
       title.className = "xn-subtitle";
-      title.textContent = "关联";
+      title.textContent = TEXT.baikeRelated;
       const wrap = document.createElement("ul");
       wrap.className = "bk-refs";
       for (const ref of refs) {
@@ -410,13 +411,13 @@ export function mount(root, ctx) {
 
   async function openPrefix(prefix, category) {
     markActive(prefix);
-    setStatus("正在载入…", false);
+    setStatus(TEXT.baikeLoading, false);
     show(el.overview, false);
     try {
       const body = await fetchData("?prefix=" + encodeURIComponent(prefix));
       rows = body.entries || [];
       page = 1;
-      label = prefix + " " + category + " · 共 " + rows.length + " 条";
+      label = fillText(TEXT.baikePrefixLabel, { prefix, category, count: rows.length });
       lastQuery = "";
       push("?prefix=" + prefix);
       el.crumb.textContent = prefix + " " + category;
@@ -429,18 +430,18 @@ export function mount(root, ctx) {
 
   async function search(word) {
     markActive("");
-    setStatus("正在载入…", false);
+    setStatus(TEXT.baikeLoading, false);
     show(el.overview, false);
     try {
       const body = await fetchData("?q=" + encodeURIComponent(word));
       rows = body.entries || [];
       page = 1;
-      label = "检索「" + word + "」 · 共 " + rows.length + " 条";
+      label = fillText(TEXT.baikeSearchLabel, { word, count: rows.length });
       lastQuery = word;
       push("?q=" + encodeURIComponent(word));
-      el.crumb.textContent = "检索 " + word;
+      el.crumb.textContent = fillText(TEXT.baikeSearchCrumb, { word });
       renderRows();
-      setStatus(rows.length ? label : "没有匹配的条目", !rows.length);
+      setStatus(rows.length ? label : TEXT.baikeNoMatch, !rows.length);
     } catch (error) {
       setStatus(String(error.message || error), true);
     }
@@ -448,7 +449,7 @@ export function mount(root, ctx) {
 
   async function openDetail(id, keepStack) {
     markActive("");
-    setStatus("正在载入…", false);
+    setStatus(TEXT.baikeLoading, false);
     try {
       const body = await fetchData("?id=" + encodeURIComponent(id));
       if (!keepStack && currentId && currentId !== id) detailStack.push(currentId);
