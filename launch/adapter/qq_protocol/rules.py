@@ -59,6 +59,30 @@ class QqCommandRegistry:
             self.regex_fallback
         )
 
+    def remove_component(self, plugin: str) -> None:
+        """移除某组件注册的规则；组件启动失败时回滚用。"""
+
+        key = str(plugin or "").strip().lower()
+        if not key:
+            return
+        for mapping in (self.command_rules, self.fullmatch_rules, self.regex_rules):
+            for name in list(mapping):
+                kept = [
+                    rule
+                    for rule in mapping[name]
+                    if str(rule.metadata.get("plugin") or "").lower() != key
+                ]
+                if kept:
+                    mapping[name] = kept
+                else:
+                    mapping.pop(name, None)
+        self.regex_fallback = [
+            rule
+            for rule in self.regex_fallback
+            if str(rule.metadata.get("plugin") or "").lower() != key
+        ]
+        self.build_index()
+
     def build_index(self) -> None:
         """整理固定前缀索引和稳定执行顺序。"""
 
@@ -167,8 +191,11 @@ class QqCommandRegistry:
     def _replace_owned(
         rules: list[QqCommandRule], rule: QqCommandRule
     ) -> list[QqCommandRule]:
-        owner = rule.func.__module__
-        return [value for value in rules if value.func.__module__ != owner] + [rule]
+        owner = rule.metadata.get("plugin"), rule.func.__module__
+        return [
+            value for value in rules
+            if (value.metadata.get("plugin"), value.func.__module__) != owner
+        ] + [rule]
 
     def _make_rule(
         self,

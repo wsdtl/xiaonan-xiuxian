@@ -2,7 +2,7 @@
 
 域：闭关
 规则来源：当前领域说明与事务、资源安全边界。
-判什么：验证真实服务链的回滚、去重或归属底线。
+判什么：验证真实服务链的回滚、去重、归属及托管采集的完整单位。
 不判什么：文案、数量、命名、单卡细节与玩法平衡，由说明交叉核对。
 覆盖：COVERS 仅声明本文件实际执行的路径。
 """
@@ -23,25 +23,33 @@ import uuid
 import pytest
 
 
-from game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game import app
+from plugins.xiuxian.game.cmd.access_guard import register_game_access_guard, unregister_game_access_guard
+from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
 
 
-from game.core.companion.service import _instance_value
+from plugins.xiuxian.game.core.companion.service import _instance_value
 
 
-from game.core.database import StateMutation, TransactionCommand
+from plugins.xiuxian.game.core.database import StateAddress, StateMutation, TransactionCommand
 
 
-from game.core.gathering import GatheringError, GatheringStartCommand
+from plugins.xiuxian.game.core.gathering import GatheringConflictError, GatheringError, GatheringStartCommand
+from plugins.xiuxian.game.core.gathering import service as gathering_service
+from plugins.xiuxian.game.core.location import LocationMoveCommand
 
 
-from game.core.retreat import RetreatError, RetreatStartCommand
+from plugins.xiuxian.game.core.retreat import RetreatError, RetreatStartCommand
 
 
-from game.core.world import LocationQuery
+from plugins.xiuxian.game.core.world import LocationQuery
+from launch.adapter import dispatch_local_message
 
 
-COVERS = ('game/core/retreat/', 'game/core/gathering/', 'game/core/asset/', 'game/core/database/', 'game/features/maintenance/')
+COVERS = ('plugins/xiuxian/game/core/retreat/', 'plugins/xiuxian/game/core/gathering/', 'plugins/xiuxian/game/core/asset/', 'plugins/xiuxian/game/core/database/', 'plugins/xiuxian/game/features/maintenance/', 'plugins/xiuxian/game/features/biguan/', 'plugins/xiuxian/game/cmd/行动/闭关/', 'plugins/xiuxian/game/cmd/行动/采药/gathering.py', 'plugins/xiuxian/game/features/caiyao/service.py',
+    "plugins/xiuxian/game/cmd/行动/采药/reply.py",
+    "plugins/xiuxian/templates/采集-结束.md",
+)
 
 
 ALWAYS = False
@@ -100,6 +108,168 @@ async def _settle(core, kind, owner, request="settle", now=None):
     return await core.gathering.settle(kind, owner, request, now=now or START + timedelta(hours=1))
 
 
+@pytest.mark.parametrize(
+    ("kind", "elapsed", "with_companion", "expected_units"),
+    [("采药", 1, False, 0), ("采矿", 600, True, 2)],
+)
+def test_hosted_gathering_settles_completed_labor_units(
+    services, monkeypatch, kind, elapsed, with_companion, expected_units,
+):
+    monkeypatch.setattr(app, "_services", services)
+    clock = START
+    real_utc = gathering_service.utc
+
+    def frozen_utc(value, **kwargs):
+        return real_utc(clock if value is None else value, **kwargs)
+
+    monkeypatch.setattr(gathering_service, "utc", frozen_utc)
+    modes = services.core.gathering._modes
+    monkeypatch.setitem(modes, kind, replace(modes[kind], drop_percent=100))
+    register_game_access_guard()
+    try:
+        async def run():
+            nonlocal clock
+            core = services.core
+            (user,) = await _prepare(services, kind, count=1, companion=with_companion)
+            plan = await core.hosting.start(user, "host-start", (kind,) * 2, now=START)
+            begin = await core.hosting.claim_execution(plan.session_id, now=START)
+            assert begin is not None and begin.units == 2
+            result = await dispatch_local_message(
+                game_user_id=user, raw_message=begin.command, event_id=begin.request_id,
+            )
+            assert result.matched and await core.hosting.verify_execution(begin)
+            await core.hosting.complete_execution(begin, success=True, now=START)
+
+            clock = START + timedelta(seconds=elapsed)
+            if expected_units:
+                ending = await core.hosting.claim_execution(plan.session_id, now=clock)
+                assert ending is not None
+                result = await dispatch_local_message(
+                    game_user_id=user, raw_message=ending.command, event_id=ending.request_id,
+                )
+                assert await core.hosting.verify_execution(ending)
+            else:
+                result = await dispatch_local_message(
+                    game_user_id=user, raw_message="取消托管", event_id="host-cancel",
+                )
+                assert await core.hosting.current(user) is None
+            assert result.matched
+
+            started = await core.gathering.committed_start(kind, user, begin.request_id)
+            assert started.maximum_ends_at == START + timedelta(minutes=10)
+            record = await core.database.get(
+                StateAddress(user, gathering_service.SETTLEMENT_STATE, started.session_id)
+            )
+            assert record.value["结算单位"] == expected_units
+            labor_count = 1 + int(with_companion)
+            assert record.value["采集单位"] == labor_count
+            (summary,) = record.value["用户结果"]
+            assert sum(item["数量"] for item in summary["收获"]) == expected_units * labor_count
+            assert await core.database.get(StateAddress(user, "gathering_pity", kind)) is None
+
+            if expected_units:
+                from launch.adapter.qq_protocol.render import render_qq_message
+                from launch.message_events import snapshot_from_message
+                from message import render_local_message
+
+                (reply,) = result.replies
+                local = render_local_message(reply.message)
+                qq = render_qq_message(reply.message)
+                if local.kind == "text":
+                    assert local.content == qq["content"]
+                else:
+                    assert local.content == qq["markdown"]["content"]
+                assert summary["道侣编号"] == "500001"
+                links = {item.data for item in snapshot_from_message(reply.message).interactions
+                         if item.kind == "command_link"}
+                assert {f"查看 {user}", "查看 500001"} <= links
+                assert {f"查看 {row['品级']}{row['编号']}" for row in summary["收获"]} <= links
+                for link in ("查看 500001", f"查看 {user}"):
+                    detail = await dispatch_local_message(game_user_id=user, raw_message=link)
+                    assert detail.matched
+                    (message,) = detail.replies
+                replay = await core.gathering.settle(kind, user, ending.request_id, now=clock)
+                assert replay.replayed and replay.settlement_count == expected_units * labor_count
+
+        asyncio.run(run())
+    finally:
+        unregister_game_access_guard()
+
+
+@pytest.mark.parametrize(("elapsed", "expected"), [(9, 0), (10, 2)])
+def test_active_gathering_unlocks_one_unit_after_ten_seconds(
+    services, monkeypatch, elapsed, expected,
+):
+    core = services.core
+    modes = core.gathering._modes
+    monkeypatch.setitem(modes, "采药", replace(modes["采药"], drop_percent=100))
+
+    async def run():
+        users = await _prepare(services, "采药", count=1)
+        await _start(core, "采药", _command("采药", users))
+        settlement = await _settle(
+            core, "采药", users[0], now=START + timedelta(seconds=elapsed)
+        )
+        assert settlement.settlement_count == expected
+        assert settlement.total_quantity == expected
+
+    asyncio.run(run())
+
+
+def test_legacy_gathering_settlement_can_be_replayed(services):
+    async def run():
+        core = services.core
+        (user,) = await _prepare(services, "采药", count=1)
+        acquire = await core.innate_treasure.plan_acquire(user, "540019")
+        await _commit(core, user, "acquire-treasure", (acquire.operation,))
+        equip = await core.innate_treasure.plan_equip(user, "540019")
+        await _commit(core, user, "equip-treasure", (equip.operation,))
+        started = await _start(core, "采药", _command("采药", (user,)))
+        ending = START + timedelta(seconds=10)
+        settled = await _settle(core, "采药", user, now=ending)
+        address = StateAddress(user, gathering_service.SETTLEMENT_STATE, started.session_id)
+        record = await core.database.get(address)
+        previous_shape = dict(record.value)
+        previous_shape["完成轮数"] = previous_shape.pop("结算单位")
+        previous_shape["最多轮数"] = previous_shape.pop("最多单位数")
+        previous_shape.pop("采集单位")
+        (saved,) = record.value["用户结果"]
+        assert saved["灵宝增益比例"] == 0.35
+        assert "结果" not in saved["先天灵宝"]
+        old_summary = "采药收获提高35%，每种最低增加1份"
+        previous_shape["用户结果"] = [{
+            **{key: value for key, value in saved.items() if key not in {"道侣编号", "灵宝增益比例"}},
+            "先天灵宝": {**saved["先天灵宝"], "结果": old_summary},
+        }]
+        await _commit(core, user, "old-gathering-archive", (
+            StateMutation(user, gathering_service.SETTLEMENT_STATE,
+                          started.session_id, previous_shape, record.version),
+        ))
+
+        replay = await _settle(core, "采药", user, now=ending)
+        assert replay.labor_count == 2
+        (user_summary,) = settled.users
+        assert user_summary.assisting_companion_id == "500001"
+        assert replay == replace(settled, replayed=True, users=(
+            replace(user_summary, assisting_companion_id="", treasure_ratio=None,
+                    treasure_activation=replace(user_summary.treasure_activation, summary=old_summary)),
+        ))
+        from plugins.xiuxian.game.cmd.行动.采药.reply import settlement_values
+        from plugins.xiuxian.game.md_branch import render_branch
+
+        text = render_branch("采集-结束", settlement_values(services.features.caiyao, replay))
+        pass  # 文本不设断言
+        assert old_summary in text
+        assert user_summary.minimum_treasure_bonus == 1
+        pass  # 文本不设断言
+        zero_bonus = replace(settled, users=(replace(user_summary, treasure_ratio=0.0),))
+        text = render_branch("采集-结束", settlement_values(services.features.caiyao, zero_bonus))
+        treasure_line = next(line for line in text.splitlines() if line.startswith("> 灵宝:"))
+        assert treasure_line.endswith("&enter=false&reply=false)")
+
+    asyncio.run(run())
+
+
 async def _states(core, users):
     return tuple([await core.database.list_for_user(owner) for owner in users])
 
@@ -140,6 +310,42 @@ def test_final_sql_failure_rolls_back_whole_group_and_retries(services, monkeypa
         saved = await _states(core, users)
         assert (await perform()).replayed
         assert await _states(core, users) == saved and count == 2
+        if phase == "start":
+            # 真实并发移动必须使整组开始失败，不能把旧地点快照带入活动。
+            users = await _prepare(services, kind, companion=False)
+            saved = await _states(core, users)
+            origin = await core.location.current(users[1])
+            destination = (origin.xy[0] + 1, origin.xy[1])
+            async def move_before_start(command):
+                if command.business_type == _business(kind, "start"):
+                    await core.location.move(LocationMoveCommand(
+                        users[1], "source-move", origin.xy, destination))
+                return await commit(command)
+            monkeypatch.setattr(core.database, "commit", move_before_start)
+            with pytest.raises(ERRORS):
+                await _start(core, kind, _command(kind, users, "source-start"))
+            assert await _states(core, users) == saved
+            assert (await core.location.current(users[1])).xy == destination
+            assert await core.database.committed_transaction(users[0], "source-start") is None
+            if kind == "采药":
+                monkeypatch.setattr(core.database, "commit", commit)
+                users = await _prepare(services, kind, count=1, companion=False)
+                user = users[0]
+                # 未入宗人物没有宗门贡献守卫，必须由本场准入保护角色资源。
+                saved_after_resource = None
+                async def drain_before_start(command):
+                    nonlocal saved_after_resource
+                    if command.business_type == "采药开始":
+                        plan = await core.character.plan_battle_settlement(user, health=0, spirit=0, soul=0)
+                        await commit(TransactionCommand(user, "resource", "判据准备", plan.operations, {}))
+                        saved_after_resource = await _states(core, users)
+                    return await commit(command)
+                monkeypatch.setattr(core.database, "commit", drain_before_start)
+                with pytest.raises(GatheringError):
+                    await _start(core, kind, _command(kind, users, "resource-start"))
+                assert saved_after_resource is not None
+                assert await _states(core, users) == saved_after_resource
+                assert await core.database.committed_transaction(user, "resource-start") is None
     asyncio.run(run())
 
 
@@ -160,8 +366,48 @@ def test_old_group_never_releases_members_new_session(services, kind):
     asyncio.run(run())
 
 
+def test_delayed_gathering_settlement_stays_bound_to_original_session(services):
+    async def run():
+        core = services.core
+        users = await _prepare(services, "采药", count=1, companion=False)
+        owner = users[0]
+        gathering = core.gathering
+        first = await _start(core, "采药", _command("采药", users, "start-first"))
+        await gathering.settle("采药", owner, "settle-first", now=first.maximum_ends_at)
+        second = await _start(
+            core, "采药",
+            _command("采药", users, "start-second", started_at=first.maximum_ends_at),
+        )
+        before = await _states(core, users)
+        with pytest.raises(GatheringConflictError):
+            await gathering.settle(
+                "采药", owner, "first:到点", now=second.maximum_ends_at,
+                expected_session_id=first.session_id,
+            )
+        assert await _states(core, users) == before
+        assert await core.database.committed_transaction(owner, "first:到点") is None
+
+        with pytest.raises(GatheringConflictError):
+            await gathering.settle(
+                "采药", owner, "settle-first", expected_session_id=second.session_id,
+            )
+        replay = await gathering.settle(
+            "采药", owner, "settle-first", expected_session_id=first.session_id,
+        )
+        assert replay.replayed and replay.session_id == first.session_id
+        assert await _states(core, users) == before
+
+        settled = await gathering.settle(
+            "采药", owner, "second:到点", now=second.maximum_ends_at,
+            expected_session_id=second.session_id,
+        )
+        assert not settled.replayed and settled.session_id == second.session_id
+
+    asyncio.run(run())
+
+
 def test_cleanup_preserves_latest_running_and_replay_references_atomically(services, monkeypatch):
-    from game.core.character import CharacterCreateCommand
+    from plugins.xiuxian.game.core.character import CharacterCreateCommand
     async def run():
         core = services.core
         await core.character.create(CharacterCreateCommand("cleanup", "create", "清理边界", "男", (60,30), ""))
@@ -186,3 +432,14 @@ def test_cleanup_preserves_latest_running_and_replay_references_atomically(servi
         assert await services.features.maintenance._prune_activity() == 198
         assert {v.address.state_key for v in await core.database.list_for_user("cleanup", state_type="gathering_session")} == {"1", "2", "3"}
     asyncio.run(run())
+
+
+def test_insight_names_resolve_category_and_grade_independently(services):
+    feature = services.features.biguan
+    for item, grade, category, grade_name in (
+        ("411804", "01", "真意", "黄品"),
+        ("403306", "02", "功法", "玄品"),
+    ):
+        assert feature.cultivation_names(item, grade, category) == (
+            services.core.data.entity(category, item)["名称"], grade_name,
+        )

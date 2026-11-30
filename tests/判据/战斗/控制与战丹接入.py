@@ -20,16 +20,17 @@ from collections.abc import Mapping
 from pathlib import Path
 
 
-from game.core.combat.models import BattleContext, Fighter
+from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter
 
 
-COVERS = ('game/core/combat/', 'data/物品/内容/丹药/战丹/', 'data/战斗/内容/')
+COVERS = ('plugins/xiuxian/game/core/combat/', 'plugins/xiuxian/data/物品/内容/丹药/战丹/', 'plugins/xiuxian/data/战斗/内容/')
 
 
 ALWAYS = False
 
 
 ROOT = Path(__file__).resolve().parents[3]
+_DATA = ROOT / "plugins" / "xiuxian" / "data"
 
 
 def _walk(value):
@@ -46,7 +47,7 @@ def _pair(services):
     engine = services.core.combat._require_engine()
     def actor(uid, side):
         return Fighter(id=uid, name=uid, side=side, attributes={
-            "气血上限": 1000, "血气上限": 1000, "神魂上限": 1000,
+            "血气上限": 1000, "神魂上限": 1000,
             "精神上限": 1000, "力量": 10, "防御": 0,
         }, health=1000, spirit=1000, soul=1000)
     source, target = actor("control-source", 0), actor("control-target", 1)
@@ -58,7 +59,7 @@ def _pair(services):
 
 def test_all_formal_control_states_use_common_resistance(services):
     effects = []
-    for root in (ROOT / "data/战斗/内容", ROOT / "data/物品/内容/丹药"):
+    for root in (_DATA / "战斗/内容", _DATA / "物品/内容/丹药"):
         for path in root.rglob("*.json"):
             for node in _walk(json.loads(path.read_text(encoding="utf-8"))):
                 if node.get("能力") == "添加状态" and (node["状态"].get("行动限制") or node["状态"].get("控制类型")):

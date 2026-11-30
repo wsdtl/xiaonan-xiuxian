@@ -113,6 +113,9 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
                     )
                 )
                 matched = await LocalEventHandler._match_event(event)
+                if matched:
+                    target = LocalEventHandler._message_context(matched[0], event).plugin
+                    matched = LocalEventHandler._plugin_matches(matched, target)
                 result.matched = bool(matched)
                 result.matched_count = len(matched)
                 if not matched:
@@ -238,7 +241,7 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
 
         reply_target = ReplyTarget(
             adapter="local",
-            game_user_id=event.game_user_id,
+            platform_user_id=event.game_user_id,
             delivery_target_id=event.game_user_id,
             conversation_type=event.conversation_type,
             driver_target=event,
@@ -255,7 +258,41 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
             sender_nickname=event.sender_nickname,
             qq_uin="",
             qq_group_id="",
+            display_id=event.game_user_id,
+            display_code=event.game_user_id,
+            bind_user=True,
+            bind_group=True,
+            bind_user_code=event.game_user_id,
         )
+
+    @staticmethod
+    def remove_component(plugin: str) -> None:
+        """移除某组件注册的规则；组件启动失败时回滚用。"""
+
+        key = str(plugin or "").strip().lower()
+        if not key:
+            return
+        for mapping in (
+            LocalEventHandler.command_rules,
+            LocalEventHandler.fullmatch_rules,
+            LocalEventHandler.regex_rules,
+        ):
+            for name in list(mapping):
+                kept = [
+                    rule
+                    for rule in mapping[name]
+                    if str(rule.metadata.get("plugin") or "").lower() != key
+                ]
+                if kept:
+                    mapping[name] = kept
+                else:
+                    mapping.pop(name, None)
+        LocalEventHandler.regex_fallback = [
+            rule
+            for rule in LocalEventHandler.regex_fallback
+            if str(rule.metadata.get("plugin") or "").lower() != key
+        ]
+        LocalEventHandler._build_command_index()
 
     @staticmethod
     def _build_command_index() -> None:
@@ -356,8 +393,11 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
     def _replace_owned(
         rules: list[LocalCommandRule], rule: LocalCommandRule
     ) -> list[LocalCommandRule]:
-        owner = rule.func.__module__
-        return [value for value in rules if value.func.__module__ != owner] + [rule]
+        owner = rule.metadata.get("plugin"), rule.func.__module__
+        return [
+            value for value in rules
+            if (value.metadata.get("plugin"), value.func.__module__) != owner
+        ] + [rule]
 
     @staticmethod
     def _make_rule(

@@ -1,8 +1,7 @@
 """QQ 网关 WebSocket 驱动器入口。
 
-与 webhook 驱动器（qq_wh）共用 `launch.adapter.qq_protocol` 里的命令注册表、
-事件解析、守卫和回复管理器；本文件只负责生命周期与"把一条网关 payload 交给
-共用队列"。
+使用 `launch.adapter.qq_protocol` 里的命令注册表、事件解析、守卫和回复管理器；
+本文件只负责生命周期与"把一条网关 payload 交给共用队列"。
 """
 
 from __future__ import annotations
@@ -34,7 +33,7 @@ _runtime = QqGatewayRuntime()
 class QqWsEventHandler(MessageDispatchMixin, BaseMessageHandler):
     """QQ 网关 WebSocket 驱动器。
 
-    三个注册器与 webhook 驱动器写入同一个 `processor.registry`；因此
+    三个注册器写入同一个 `processor.registry`；因此
     `.env` 里同时启用两种入站方式时，业务命令不会重复注册，也不会出现
     只对某一种入站生效的命令。
     """
@@ -114,11 +113,6 @@ class QqWsEventHandler(MessageDispatchMixin, BaseMessageHandler):
             return False
 
         opcode = payload.get("op")
-        if opcode == gateway.OP_WEBHOOK_VERIFY:
-            logger.opt(colors=True).warning(
-                C.warn("QQ WebSocket 收到 webhook 专用验证事件，已忽略")
-            )
-            return False
         if opcode != gateway.OP_DISPATCH:
             logger.opt(colors=True).debug(
                 C.join(
@@ -133,12 +127,12 @@ class QqWsEventHandler(MessageDispatchMixin, BaseMessageHandler):
         if event is None:
             return False
         event = replace(
-            event, transport=TRANSPORT, official_bot_key=client.app_id or "qq_ws"
+            event, transport=TRANSPORT, official_bot_key=client.app_id
         )
 
         processor.driver_runtime.enqueue_interaction_ack(event)
         await processor.submit_event(
-            event, transport="websocket", official_bot_key=client.app_id or "qq_ws"
+            event, transport="websocket", official_bot_key=client.app_id
         )
         return True
 
@@ -149,7 +143,7 @@ class QqWsEventHandler(MessageDispatchMixin, BaseMessageHandler):
         block: bool = False,
         metadata: dict[str, Any] | None = None,
     ) -> Callable:
-        """注册完整消息回调；与 webhook 驱动器共用同一张命令表。"""
+        """注册完整消息回调；使用共享命令表。"""
 
         return QqWsEventHandler._callback_wrapper(
             normalize_text_commands(cmd),
@@ -166,7 +160,7 @@ class QqWsEventHandler(MessageDispatchMixin, BaseMessageHandler):
         block: bool = False,
         metadata: dict[str, Any] | None = None,
     ) -> Callable:
-        """注册命令词加参数回调；与 webhook 驱动器共用同一张命令表。"""
+        """注册命令词加参数回调；使用共享命令表。"""
 
         return QqWsEventHandler._callback_wrapper(
             normalize_text_commands(cmd),
@@ -183,7 +177,7 @@ class QqWsEventHandler(MessageDispatchMixin, BaseMessageHandler):
         block: bool = False,
         metadata: dict[str, Any] | None = None,
     ) -> Callable:
-        """注册完整消息正则回调；与 webhook 驱动器共用同一张命令表。"""
+        """注册完整消息正则回调；使用共享命令表。"""
 
         return QqWsEventHandler._callback_wrapper(
             normalize_regex_commands(cmd),

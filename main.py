@@ -8,6 +8,8 @@ import uvicorn
 from fastapi import FastAPI
 from loguru import logger
 
+from api.middleware import LegacyPageShellMiddleware
+from api.pages import unregister_component
 from launch import (
     LOGGING_CONFIG,
     FastAPIAllowed,
@@ -15,6 +17,9 @@ from launch import (
     config,
     lifespan,
 )
+from launch.mount import NoCacheStaticFiles
+from launch.plugins import runtime as plugin_runtime
+from launch.static_alias import StaticAliasMiddleware
 
 
 def ensure_certs_dir() -> Path:
@@ -65,8 +70,17 @@ def create_app() -> FastAPI:
         debug=config.project.debug,
         lifespan=lifespan,
     )
+    plugin_runtime.load(remove_pages=unregister_component)
     FastAPIAllowed(app)
+    app.add_middleware(LegacyPageShellMiddleware)
+    app.add_middleware(StaticAliasMiddleware, enabled=True)
     FastAPIIncludeRouter(app)
+    plugin_runtime.mount(app)
+    app.mount(
+        "/static/platform",
+        NoCacheStaticFiles(directory=config.base_dir / "static" / "platform"),
+        name="platform-static",
+    )
     return app
 
 

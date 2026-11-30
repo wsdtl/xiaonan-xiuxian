@@ -1,9 +1,7 @@
 """QQ 驱动器协议中立的派发运行时。
 
-入站传输有两种：开放平台 webhook 与网关 WebSocket 长连接。两者收到的事件
-类型、命令匹配、守卫和业务回调完全一致，只有字节到达的方式不同。所以命令
-注册表、事件处理函数和事件队列只在这里维护一份，两个传输都从这里取用；
-传输自己的握手、验签、排队策略仍留在各自模块。
+入站传输只保留官方网关 WebSocket。命令注册表、事件处理函数和事件队列
+只在这里维护一份；传输自己的握手、心跳、排队策略仍留在 qq_ws。
 
 共用模块级运行时必须引用计数：`.env` 允许同时启用两个传输，关闭时先关的
 那一个不能把另一个还在使用的队列拆掉。
@@ -11,18 +9,24 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 
 from launch.config import config
 from launch.log import C, logger
 
+from message import RawText, send
+
 from ..context import (
     CONVERSATION_GROUP,
     CONVERSATION_PRIVATE,
+    MENTION_NONE,
     MessageContext,
     ReplyTarget,
 )
 from ..identity import (
+    resolve_identity_profile,
+    resolve_internal_id,
     resolve_qq_group_id,
     resolve_qq_uin,
     resolve_route_fields,
@@ -102,8 +106,7 @@ async def submit_event(
 ) -> None:
     """把一条已经解析的 QQ 事件送入共享队列。
 
-    传输方式由驱动器显式传入，事件总线据此区分 webhook 与 websocket；
-    后台队列仍负责单用户串行、全局并发上限和 event_id 去重。
+    传输方式由驱动器显式传入；后台队列负责单用户串行、全局并发上限和 event_id 去重。
     """
 
     event = replace(
@@ -127,7 +130,7 @@ async def submit_event(
 def parse_gateway_event(payload: dict, event_type: str = "") -> QqMessageEvent | None:
     """把一条网关 op 0 payload 解析成规整事件。
 
-    webhook 与 WebSocket 的 payload 结构完全一致，因此共用同一份解析器；
+    官方事件 payload 只在这一处解析；
     这里额外做一次事件类型检查，让不关心的事件在入队前就被挡掉。
     """
 
@@ -175,18 +178,37 @@ async def process_message_event(event: QqMessageEvent) -> bool:
                 )
                 return False
 
-            if not resolve_qq_uin(
+            route_internal_id = resolve_internal_id(
                 official_bot_key=event.official_bot_key,
                 platform_user_id=event.platform_user_id,
-            ):
-                logger.opt(colors=True).warning(
+            )
+            if not route_internal_id:
+                logger.opt(colors=True).debug(
                     C.join(
-                        C.warn("QQ 身份路由尚未建立"),
+                        C.warn("QQ 内部身份尚未建立"),
                         *event_log_parts(event, include_message=False),
                     )
                 )
-                await qq_manager.send("身份同步中，请稍后再发一次")
+                conversation_type = (
+                    CONVERSATION_GROUP if event.is_group else CONVERSATION_PRIVATE
+                )
+                await send(
+                    RawText("身份待确认，请联系管理员"),
+                    target=ReplyTarget(
+                        adapter="qq",
+                        platform_user_id=event.platform_user_id,
+                        delivery_target_id=event.group_openid or event.platform_user_id,
+                        conversation_type=conversation_type,
+                        driver_target=event,
+                    ),
+                    mention=MENTION_NONE,
+                )
                 return True
+
+            target = message_context(matched[0], event).plugin
+            matched = MessageDispatchMixin._plugin_matches(matched, target)
+            if not matched:
+                return False
 
             logger.opt(colors=True).success(
                 C.join(
@@ -227,16 +249,32 @@ def message_context(item: QqCommandMatch, event: QqMessageEvent) -> MessageConte
         platform_user_id=event.platform_user_id,
         group_openid=event.group_openid,
     )
+    internal_id = route["internal_id"] or resolve_internal_id(
+        official_bot_key=event.official_bot_key,
+        platform_user_id=event.platform_user_id,
+    )
+    profile = resolve_identity_profile(
+        official_bot_key=event.official_bot_key,
+        platform_user_id=event.platform_user_id,
+        group_openid=event.group_openid,
+    )
+    display_code = str(profile.get("display_code") or internal_id).strip()
+    bind_user = bool(profile.get("user_bound"))
+    bind_group = bool(profile.get("group_bound"))
+    bind_user_code = str(profile.get("user_code") or internal_id).strip()
+    bind_group_code = str(profile.get("group_code") or "").strip()
+    group_id = str(profile.get("group_id") or "").strip()
     reply_target = ReplyTarget(
         adapter="qq",
         platform_user_id=event.platform_user_id,
         delivery_target_id=event.group_openid or event.platform_user_id,
         conversation_type=conversation_type,
         driver_target=event,
+        internal_id=internal_id,
     )
     return MessageContext(
         adapter="qq",
-        game_user_id=route["qq_uin"] or event.platform_user_id,
+        game_user_id=internal_id,
         request_id=event.event_id or event.interaction_id or event.message_id,
         command=item.command,
         message=item.message,
@@ -246,6 +284,14 @@ def message_context(item: QqCommandMatch, event: QqMessageEvent) -> MessageConte
         sender_nickname=event.sender_nickname,
         qq_uin=route["qq_uin"],
         qq_group_id=route["qq_group_id"],
+        display_id=route["qq_uin"] or event.platform_user_id,
+        display_code=display_code,
+        bind_user=bind_user,
+        bind_group=bind_group,
+        bind_user_code=bind_user_code,
+        bind_group_code=bind_group_code,
+        group_id=group_id,
+        mention_ids=event.mention_ids,
     )
 
 
@@ -316,7 +362,7 @@ def bot_name() -> str:
 
 
 def payload_log_parts(payload: dict) -> list[str]:
-    """生成 webhook payload 摘要。"""
+    """生成事件 payload 摘要。"""
 
     data = payload.get("d") if isinstance(payload.get("d"), dict) else {}
     return [

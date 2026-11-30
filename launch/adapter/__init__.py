@@ -26,13 +26,11 @@ from .context import current_message_context
 from .context import current_reply_target
 from .depends import Depends
 from .registry import AdapterHttpMount
-from .registry import AdapterReplyManager
 from .registry import AdapterSpec
 from .registry import MessageHandler
 from .registry import available_adapter_specs
 from .registry import enabled_adapter_names
 from .registry import enabled_adapter_specs
-from .registry import manager
 
 
 async def dispatch_local_message(*args, **kwargs):

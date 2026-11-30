@@ -13,12 +13,22 @@ from .config import DEFAULT_PUBLIC_HOST, config
 PROJECT_DIR: Path = config.base_dir
 STATIC_DIR: Path = PROJECT_DIR / "static"
 STATIC_URL_PREFIX = "/static"
+_current_static: Path = STATIC_DIR
+
+
+def current_static_dir() -> Path:
+    return _current_static
+
+
+def set_static_dir(path: Path | str) -> None:
+    global _current_static
+    _current_static = Path(path).expanduser().resolve()
 
 
 def static_path(*parts: object) -> Path:
-    """返回 static 目录下的文件路径。"""
+    """返回当前平台/组件 static 目录下的文件路径。"""
 
-    return STATIC_DIR.joinpath(*_path_parts(parts))
+    return current_static_dir().joinpath(*_path_parts(parts))
 
 
 def static_url(*parts: object) -> str:

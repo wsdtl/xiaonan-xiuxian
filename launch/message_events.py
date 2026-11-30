@@ -14,19 +14,9 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, urlparse
 
-from message import (
-    Action,
-    CommandLink,
-    DocumentMessage,
-    ImageMessage,
-    RenderedMessage,
-    coerce_message,
-    render_local_message,
-)
-from message.renderers.markdown import render_markdown, render_rich_markdown
-from message.renderers.plain_text import render_rich_text
+from message import RenderedMessage, SendAction, render_local_message
 
 from .log import C, logger
 
@@ -209,75 +199,42 @@ def event_from_outgoing(
 def snapshot_from_message(message: object) -> MessageSnapshot:
     """完整提取公共消息正文、媒体和全部交互语义。"""
 
-    semantic = coerce_message(message)
-    if isinstance(semantic, DocumentMessage):
-        interactions = [
-            _interaction_from_action(action) for action in semantic.document.actions
-        ]
-
-        def command_renderer(
-            command: CommandLink,
-            line_size: str = "body",
-            default_tone: str = "",
-            force_formula: bool = False,
-        ) -> str:
-            action_id = f"command-link-{len (interactions )+1 }"
-            interactions.append(
-                MessageInteraction(
-                    kind="command_link",
-                    action_id=action_id,
-                    label=render_rich_text(command.label),
-                    data=command.command,
-                    behavior="send" if command.submit else "fill",
-                    style="link",
-                    reply=command.reply,
-                    submit=command.submit,
-                )
-            )
-            label = render_rich_markdown(
-                command.label,
-                line_size=line_size,
-                default_tone=default_tone,
-                force_formula=force_formula,
-            )
-            return f"[{label }](webcmd://{action_id })"
-
-        return MessageSnapshot(
-            message_type="markdown",
-            content=render_markdown(
-                semantic.document, command_renderer=command_renderer
-            ),
-            interactions=tuple(interactions),
-        )
-    if isinstance(semantic, ImageMessage):
-        return MessageSnapshot(
-            message_type="image",
-            content=render_rich_text(semantic.caption),
-            image=_image_reference(semantic.image),
-        )
-
-    message = render_local_message(message)
-    if isinstance(message, RenderedMessage):
+    rendered = render_local_message(message)
+    if isinstance(rendered, RenderedMessage):
         interactions = tuple(
-            _interaction_from_action(action) for action in message.actions
+            _interaction_from_action(action) for action in rendered.actions
         )
-        if message.kind == "image":
+        if rendered.kind == "markdown":
+            content, inline_interactions = _extract_native_command_links(
+                rendered.content, interactions
+            )
+            return MessageSnapshot(
+                "markdown", content, interactions=(*interactions, *inline_interactions)
+            )
+        if rendered.kind == "image":
             return MessageSnapshot(
                 "image",
-                message.content,
-                _image_reference(message.image),
+                rendered.content,
+                _image_reference(rendered.image),
                 interactions,
             )
-        return MessageSnapshot(message.kind, message.content, interactions=interactions)
+        if rendered.kind == "media":
+            return MessageSnapshot(
+                "media",
+                rendered.content,
+                _image_reference(rendered.image),
+                interactions,
+            )
+        return MessageSnapshot(
+            rendered.kind, rendered.content, interactions=interactions
+        )
 
     if isinstance(message, dict):
         kind = str(message.get("kind") or "").strip().lower()
         content = _message_text(message.get("content"))
-        content, inline_interactions = _extract_native_command_links(content)
-        interactions = (
-            *_native_keyboard_interactions(message.get("keyboard")),
-            *inline_interactions,
-        )
+        actions = _native_keyboard_interactions(message.get("keyboard"))
+        content, inline_interactions = _extract_native_command_links(content, actions)
+        interactions = (*actions, *inline_interactions)
         if kind == "markdown":
             return MessageSnapshot("markdown", content, interactions=interactions)
         if kind == "image":
@@ -287,13 +244,13 @@ def snapshot_from_message(message: object) -> MessageSnapshot:
                 _image_reference(message.get("image")),
                 interactions,
             )
-        if kind in {"text", "ark", "embed", "media", "raw"}:
+        if kind in {"text", "media"}:
             body = content or _message_text(message.get(kind) or message.get("payload"))
             return MessageSnapshot(kind, body, interactions=interactions)
         if "content" in message:
             return MessageSnapshot("markdown", content, interactions=interactions)
         return MessageSnapshot(
-            "raw",
+            "unknown",
             json.dumps(message, ensure_ascii=False, default=str),
             interactions=interactions,
         )
@@ -308,7 +265,7 @@ def snapshot_from_message(message: object) -> MessageSnapshot:
     return MessageSnapshot("text", str(message).strip())
 
 
-def _interaction_from_action(action: Action) -> MessageInteraction:
+def _interaction_from_action(action: SendAction) -> MessageInteraction:
     return MessageInteraction(
         kind="action",
         action_id=action.action_id,
@@ -393,27 +350,38 @@ def _native_keyboard_interactions(keyboard: object) -> tuple[MessageInteraction,
     return tuple(interactions)
 
 
-_NATIVE_COMMAND_LINK_RE = re.compile(r"\[([^\]]+)\]\((mqqapi://aio/inlinecmd\?[^)]+)\)")
+_NATIVE_COMMAND_LINK_RE = re.compile(
+    r"\\[^\n]|(!?)\[((?:\\[^\n]|[^\]\\\n])+)\]\((mqqapi://aio/inlinecmd\?[^)\s]+)\)"
+)
 
 
 def _extract_native_command_links(
-    content: str,
+    content: str, actions: tuple[MessageInteraction, ...]
 ) -> tuple[str, tuple[MessageInteraction, ...]]:
     interactions: list[MessageInteraction] = []
+    action_ids = {action.action_id for action in actions}
 
     def replace(match: re.Match) -> str:
-        query = parse_qs(urlparse(match.group(2)).query)
-        command = unquote(str((query.get("command") or [""])[0])).strip()
-        if not command:
+        image, label, target = match.groups()
+        if target is None or image:
             return match.group(0)
-        action_id = f"command-link-{len (interactions )+1 }"
+        query = parse_qs(urlparse(target).query)
+        command = query.get("command", [""])[0]
+        if not command.strip():
+            return match.group(0)
+        index = len(interactions) + 1
+        action_id = f"command-link-{index}"
+        while action_id in action_ids:
+            index += 1
+            action_id = f"command-link-{index}"
+        action_ids.add(action_id)
         submit = str((query.get("enter") or ["true"])[0]).lower() == "true"
         reply = str((query.get("reply") or ["false"])[0]).lower() == "true"
         interactions.append(
             MessageInteraction(
                 kind="command_link",
                 action_id=action_id,
-                label=match.group(1),
+                label=re.sub(r"\\([^\w\s])", r"\1", label),
                 data=command,
                 behavior="send" if submit else "fill",
                 style="link",
@@ -421,7 +389,7 @@ def _extract_native_command_links(
                 submit=submit,
             )
         )
-        return f"[{match .group (1 )}](webcmd://{action_id })"
+        return f"[{label}](webcmd://{action_id})"
 
     return _NATIVE_COMMAND_LINK_RE.sub(replace, content), tuple(interactions)
 
@@ -504,7 +472,7 @@ def _normalize_message_type(value: object) -> str:
     text = str(value or "").strip().lower()
     return (
         text
-        if text in {"text", "markdown", "image", "media", "ark", "embed", "raw"}
+        if text in {"text", "markdown", "image", "media"}
         else "unknown"
     )
 

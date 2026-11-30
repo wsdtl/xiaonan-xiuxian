@@ -1,0 +1,95 @@
+[
+  {
+    "编号": "location.cultivators",
+    "功能": "修士",
+    "命令": "附近 修士",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "附近修士"
+  },
+  {
+    "编号": "location.exploration",
+    "功能": "探险",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "探险"
+  },
+  {
+    "编号": "location.retreat",
+    "功能": "闭关",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "闭关"
+  },
+  {
+    "编号": "location.trade",
+    "功能": "交易",
+    "命令": "当地商城",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "当地商城"
+  },
+  {
+    "编号": "location.cultivation-transfer",
+    "功能": "夺元",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "铜雀夺元"
+  },
+  {
+    "编号": "location.breakthrough-correction",
+    "功能": "补天",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "九霄补天"
+  },
+  {
+    "编号": "location.gender-change",
+    "功能": "易形",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "两仪易形"
+  },
+  {
+    "编号": "location.race-change",
+    "功能": "化形",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "万化易形"
+  },
+  {
+    "编号": "location.linggen-reforge",
+    "功能": "洗根",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "灵根重铸"
+  },
+  {
+    "编号": "location.birth",
+    "功能": "生育",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "生育"
+  },
+  {
+    "编号": "location.ask-child",
+    "功能": "求子",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "求子"
+  },
+  {
+    "编号": "location.herbs",
+    "功能": "采药",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "采药"
+  },
+  {
+    "编号": "location.ores",
+    "功能": "采矿",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "采矿"
+  }
+]

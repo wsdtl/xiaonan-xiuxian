@@ -14,10 +14,10 @@ import random
 import pytest
 
 
-from game.core.combat.models import BattleContext, Fighter
+from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter
 
 
-COVERS = ('game/core/combat/', 'data/战斗/定义/事件.json')
+COVERS = ('plugins/xiuxian/game/core/combat/', 'plugins/xiuxian/data/战斗/定义/事件.json')
 
 
 ALWAYS = False
@@ -28,7 +28,7 @@ def _scene(services):
     def unit(uid, side):
         return Fighter(id=uid, name=uid, side=side, attributes={
             "攻击": 100, "神识": 100, "力量": 100,
-            "血气上限": 1000, "气血上限": 1000, "神魂上限": 1000,
+            "血气上限": 1000, "神魂上限": 1000,
             "精神上限": 1000, "护盾上限": 100, "防御": 0,
             "伤害加成": 100, "伤害减免": 0, "格挡减伤": 90,
             "护盾强度": 100, "护盾加成": 100, "受盾加成": 100,

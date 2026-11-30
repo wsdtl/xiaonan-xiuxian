@@ -33,22 +33,25 @@ class ReplyTarget:
     delivery_target_id: str
     conversation_type: str
     driver_target: Any = None
+    internal_id: str = ""
 
     def __post_init__(self) -> None:
         adapter = str(self.adapter or "").strip().lower()
         platform_user_id = str(self.platform_user_id or "").strip()
         delivery_target_id = str(self.delivery_target_id or "").strip()
         conversation_type = str(self.conversation_type or "").strip().lower()
+        internal_id = str(self.internal_id or "").strip()
         if not adapter:
             raise ValueError("ReplyTarget 缺少 adapter")
-        if not delivery_target_id:
-            raise ValueError("ReplyTarget 缺少 delivery_target_id")
+        if not delivery_target_id and not internal_id:
+            raise ValueError("ReplyTarget 缺少 delivery_target_id/internal_id")
         if conversation_type not in {CONVERSATION_PRIVATE, CONVERSATION_GROUP}:
             raise ValueError(f"ReplyTarget 会话类型无效：{self.conversation_type}")
         object.__setattr__(self, "adapter", adapter)
         object.__setattr__(self, "platform_user_id", platform_user_id)
         object.__setattr__(self, "delivery_target_id", delivery_target_id)
         object.__setattr__(self, "conversation_type", conversation_type)
+        object.__setattr__(self, "internal_id", internal_id)
 
 
 @dataclass(frozen=True)
@@ -58,8 +61,11 @@ class MessageContext:
     QQ payload、Local 事件等协议细节在进入这里前已经被适配器解释；命令
     回调只依赖这些稳定字段，因此同一组件可以由不同驱动器触发。
 
-    game_user_id 是游戏账号主键；QQ 命令在路由建立后为 QQ 号。平台回复目标
-    仍在 reply_target.platform_user_id，通常是 openid，不随账号主键变化。
+    game_user_id 是游戏账号主键，恒为内部 internal_id。平台回复目标仍在
+    reply_target.platform_user_id，通常是 openid，不随账号主键变化；qq_uin 只做
+    外部展示/业务身份，不参与主键校验。display_code 是消息头展示码：群聊为
+    4 位群代码 + 4 位用户代码，私聊只有 4 位用户代码；业务层不再拿 QQ/openid
+    做消息头。display_id 保留给适配层兼容，不再进入玩家消息头。
     """
 
     adapter: str
@@ -73,6 +79,21 @@ class MessageContext:
     sender_nickname: str = ""
     qq_uin: str = ""
     qq_group_id: str = ""
+    #: 中立的展示身份（QQ 号优先，没有则平台用户标识）；仅适配层兼容保留。
+    display_id: str = ""
+    #: 消息头展示码：群聊=群代码+用户代码，私聊=用户代码。
+    display_code: str = ""
+    #: 当前用户/群的 QQ 绑定状态；未绑定时消息头追加无边框 callback 按钮。
+    bind_user: bool = False
+    bind_group: bool = False
+    bind_user_code: str = ""
+    bind_group_code: str = ""
+    #: 当前群的 4 位群代码；bq 只绑定当前群。
+    group_id: str = ""
+    #: 消息所属组件 key；旧单游戏链路为空，组件路由接通后由平台入口填写。
+    plugin: str = ""
+    #: 本消息 @ 到的平台用户标识；br 解析目标时使用。
+    mention_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         adapter = str(self.adapter or "").strip().lower()
@@ -81,6 +102,7 @@ class MessageContext:
         conversation_type = str(self.conversation_type or "").strip().lower()
         qq_uin = str(self.qq_uin or "").strip()
         qq_group_id = str(self.qq_group_id or "").strip()
+        display_id = str(self.display_id or "").strip()
         if not game_user_id:
             raise ValueError("MessageContext 缺少 game_user_id")
         if not request_id:
@@ -89,8 +111,6 @@ class MessageContext:
             raise ValueError("MessageContext 与 ReplyTarget 的 adapter 不一致")
         if self.reply_target.conversation_type != conversation_type:
             raise ValueError("MessageContext 与 ReplyTarget 的会话类型不一致")
-        if qq_uin and game_user_id != qq_uin:
-            raise ValueError("MessageContext 的 game_user_id 与 qq_uin 不一致")
         object.__setattr__(self, "adapter", adapter)
         object.__setattr__(self, "game_user_id", game_user_id)
         object.__setattr__(self, "request_id", request_id)
@@ -100,6 +120,40 @@ class MessageContext:
         )
         object.__setattr__(self, "qq_uin", qq_uin)
         object.__setattr__(self, "qq_group_id", qq_group_id)
+        object.__setattr__(self, "display_id", display_id)
+        object.__setattr__(self, "display_code", str(self.display_code or "").strip())
+        object.__setattr__(self, "bind_user", bool(self.bind_user))
+        object.__setattr__(self, "bind_group", bool(self.bind_group))
+        object.__setattr__(
+            self, "bind_user_code", str(self.bind_user_code or "").strip()
+        )
+        object.__setattr__(
+            self, "bind_group_code", str(self.bind_group_code or "").strip()
+        )
+        object.__setattr__(self, "group_id", str(self.group_id or "").strip())
+        plugin = str(self.plugin or "").strip().lower()
+        if not plugin:
+            try:
+                from launch.plugins import plugin_for_message
+
+                plugin = plugin_for_message(
+                    group_id=str(self.group_id or "").strip(),
+                    private=conversation_type != CONVERSATION_GROUP,
+                )
+            except ValueError:
+                from launch.plugins import INVALID_PLUGIN
+
+                plugin = INVALID_PLUGIN
+        object.__setattr__(self, "plugin", plugin)
+        object.__setattr__(
+            self,
+            "mention_ids",
+            tuple(
+                str(item).strip()
+                for item in self.mention_ids
+                if str(item).strip()
+            ),
+        )
 
 
 @dataclass(frozen=True)
@@ -114,8 +168,9 @@ class SendOptions:
     # 私聊不 @（驱动层按 target.is_group 判定），要关闭或改成固定对象时，
     # 在具体的 SendOptions 里显式写 MENTION_NONE / "<@用户>" 即可。
     mention: str = MENTION_SENDER
-    markdown: bool = True
     log: bool = True
+    #: 主动消息不携带被动回复锚点；定时推送、跨会话通知使用。
+    proactive: bool = False
 
 
 @dataclass(frozen=True)

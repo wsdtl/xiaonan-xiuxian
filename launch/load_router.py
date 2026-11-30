@@ -64,21 +64,45 @@ def _collect_modules() -> tuple[tuple[str, ...], frozenset[str]]:
         if has_router:
             routers.add(name)
 
+    def keep(name: str) -> bool:
+        return not (
+            name == "game"
+            or name.startswith("game.")
+            or name == "plugins"
+            or name.startswith("plugins.")
+        )
+
     for folder in config.router.module_groups:
-        modules.extend(f"{folder}.{child}" for child in _package_children(folder))
+        if not keep(folder):
+            continue
+        modules.extend(
+            f"{folder}.{child}"
+            for child in _package_children(folder)
+            if keep(f"{folder}.{child}")
+        )
 
     for folder in config.router.router_folders:
+        if not keep(folder):
+            continue
         _require_package(folder)
         add(folder, has_router=True)
 
-    modules.extend(config.router.modules)
+    modules.extend(name for name in config.router.modules if keep(name))
 
     for folder in config.router.router_groups:
+        if not keep(folder):
+            continue
         _require_package(folder)
         add(folder, has_router=True)
-        modules.extend(f"{folder}.{child}" for child in _package_children(folder))
+        modules.extend(
+            f"{folder}.{child}"
+            for child in _package_children(folder)
+            if keep(f"{folder}.{child}")
+        )
 
     for folder in config.router.router_child_folders:
+        if not keep(folder):
+            continue
         for child in _package_children(folder):
             add(f"{folder}.{child}", has_router=True)
 

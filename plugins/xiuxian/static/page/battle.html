@@ -1,0 +1,14 @@
+<div class="center-stage">
+<section class="panel narrow">
+  <p class="eyebrow">战报</p>
+  <h2>按编号看一场仗</h2>
+  <p class="muted">战报链接由聊天里的战报消息给出,形如 /battle/编号.也可以在这里填入编号.</p>
+  <form class="inline-form" data-battle-form="/battle">
+    <label class="field"><span>战报编号</span><input name="report_id" type="text" inputmode="text" placeholder="例如 20261125..." required></label>
+    <button class="button primary" type="submit">打开战报</button>
+  </form>
+  <p class="form-status" data-battle-status role="status" aria-live="polite"></p>
+  <p class="muted small">页面只读;战报数据由服务端按编号现算.</p>
+</section>
+</div>
+<script type="module" src="/static/battle-report/index-form.js"></script>

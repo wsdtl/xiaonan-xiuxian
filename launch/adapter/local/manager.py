@@ -90,9 +90,7 @@ class LocalReplyManager:
         reply_user_id = self._reply_game_user_id(request, result.event.game_user_id)
         reply_request_id = request.request_id or result.event.event_id
         reply = LocalReply(
-            message=render_local_message(
-                request.message, markdown=request.options.markdown
-            ),
+            message=render_local_message(request.message),
             game_user_id=reply_user_id,
             options=request.options,
             request_id=reply_request_id,

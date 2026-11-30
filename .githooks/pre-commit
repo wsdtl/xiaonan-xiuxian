@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ -x .venv/Scripts/python.exe ]; then
+    exec .venv/Scripts/python.exe tools/开工检查.py --verify
+fi
+exec python tools/开工检查.py --verify

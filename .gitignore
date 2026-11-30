@@ -8,6 +8,7 @@ node_modules/
 database/*.db
 database/*.db-shm
 database/*.db-wal
+/database/backups/
 .history/
 log/
 launch/runtime/
@@ -15,7 +16,10 @@ data/*.db
 data/*.db-shm
 data/*.db-wal
 data/backups/*.db
-立绘/*
+/修仙游戏艺术设计*
+/static/images/
+/plugins/*/database/
+/plugins/*/static/images/
 certs/*
 
 # 中间产物统一放 `_输出/`，整个目录可删除；使用方按需创建。
@@ -38,3 +42,6 @@ pip-unpack-*/
 /_*.named
 /_*.sem
 /_*.md
+
+# 图片打包产物（手动归档，不进版本库）
+/图片.zip

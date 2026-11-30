@@ -20,6 +20,7 @@ import random
 import time
 from dataclasses import dataclass, field, replace
 
+from launch.config import config
 from launch.log import C, logger
 
 from ..qq_protocol import processor
@@ -64,6 +65,10 @@ class QqWsSettings:
     # op 7 是网关主动轮换：短延迟 + 抖动，不再空等 3 秒。
     gateway_reconnect_delay_seconds: float = 0.2
     gateway_reconnect_jitter_seconds: float = 0.3
+
+
+def _bot_app_id() -> str:
+    return str(config.get("QQ_BOT_APP_ID", "") or "").strip()
 
 
 @dataclass
@@ -533,7 +538,7 @@ class QqGatewayRuntime:
                 return AUTH_RESUMED
 
                 # 鉴权期间极少出现业务事件；出现就正常派发，不丢事件。
-            self._submit(message, event_type, session.self_id or "qq_ws")
+            self._submit(message, event_type, _bot_app_id())
 
     async def _receive_loop(
         self,
@@ -597,7 +602,7 @@ class QqGatewayRuntime:
             if event_type == "RESUMED":
                 session.can_resume = True
                 continue
-            self._submit(message, event_type, session.self_id or "qq_ws")
+            self._submit(message, event_type, _bot_app_id())
 
         return REASON_SHUTDOWN
 

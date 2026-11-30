@@ -11,10 +11,10 @@
 import random
 
 
-from game.core.combat.models import BattleContext, Fighter
+from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter
 
 
-COVERS = ('game/core/combat/',)
+COVERS = ('plugins/xiuxian/game/core/combat/',)
 
 
 ALWAYS = False
@@ -25,7 +25,7 @@ def _team(services):
     def unit(uid, side):
         return Fighter(id=uid, name=uid, side=side, attributes={
             "力量": 30, "攻击": 30, "普通攻击威力": 100,
-            "血气上限": 1000, "气血上限": 1000, "神魂上限": 1000,
+            "血气上限": 1000, "神魂上限": 1000,
             "精神上限": 1000, "命中率": 10000, "闪避率": 0, "防御": 0,
         }, health=1000, soul=1000, spirit=1000)
     actor, ally, enemy = unit("controlled", 0), unit("original-ally", 0), unit("enemy", 1)
@@ -44,7 +44,7 @@ def _add(engine, context, source, receiver, kind, **parameters):
 def test_anti_healing_limits_three_resources_but_not_shields(services):
     engine, context, actor, ally, enemy = _team(services)
     actor.health = actor.soul = actor.spirit = 500
-    assert _add(engine, context, enemy, actor, "减疗", 百分比属性={"受疗加成": -50})
+    assert _add(engine, context, enemy, actor, "减疗", 效果={"受疗加成": -50})
     assert not engine._action_restricted(context, actor, "技能")
     recover = {"资源": "血气", "数值": 100}
     assert engine._ability_recover_resource(context, ally, actor, recover, 1)

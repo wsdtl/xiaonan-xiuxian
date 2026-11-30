@@ -17,3 +17,4 @@ async def dispatch(*args, **kwargs) -> LocalDispatchResult:
     """通过本地驱动器分发一条命令。"""
 
     return await LocalEventHandler.dispatch(*args, **kwargs)
+

@@ -33,7 +33,7 @@ def current_qq_event() -> QqMessageEvent:
 
 
 def current_qq_payload() -> dict[str, Any]:
-    """读取 QQ webhook 原始 payload。"""
+    """读取 QQ 原始事件 payload。"""
 
     return current_qq_event().raw
 

@@ -1,0 +1,30 @@
+[
+  {
+    "编号": "sect-follow.assemble",
+    "命令": "宗门同行 召集",
+    "页面": "宗主未召集",
+    "样式": "primary",
+    "行为": "callback"
+  },
+  {
+    "编号": "sect-follow.join",
+    "命令": "宗门同行 加入",
+    "页面": "可加入",
+    "样式": "primary",
+    "行为": "callback"
+  },
+  {
+    "编号": "sect-follow.leave",
+    "命令": "宗门同行 离开",
+    "页面": "同行中",
+    "样式": "secondary",
+    "行为": "callback"
+  },
+  {
+    "编号": "sect-follow.disband",
+    "命令": "宗门同行 解散",
+    "页面": "宗主",
+    "样式": "secondary",
+    "行为": "callback"
+  }
+]

@@ -1,0 +1,84 @@
+[
+  {
+    "编号": "nearby.overview.cultivators",
+    "命令": "附近 修士",
+    "页面": "概览",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "附近的修士"
+  },
+  {
+    "编号": "nearby.overview.locations",
+    "条件": "地表",
+    "命令": "附近 地点",
+    "页面": "概览",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "查看地点"
+  },
+  {
+    "编号": "nearby.overview.position",
+    "命令": "位置",
+    "页面": "概览",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "返回位置"
+  },
+  {
+    "编号": "nearby.cultivators.overview",
+    "命令": "附近",
+    "页面": "修士",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "附近概览"
+  },
+  {
+    "编号": "nearby.cultivators.locations",
+    "条件": "地表",
+    "命令": "附近 地点",
+    "页面": "修士",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "查看地点"
+  },
+  {
+    "编号": "nearby.cultivators.position",
+    "命令": "位置",
+    "页面": "修士",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "返回位置"
+  },
+  {
+    "编号": "nearby.travel",
+    "命令": "去 {地点}",
+    "页面": "地点条目",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "前往{地点}"
+  },
+  {
+    "编号": "nearby.locations.overview",
+    "命令": "附近",
+    "页面": "地点",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "附近概览"
+  },
+  {
+    "编号": "nearby.locations.cultivators",
+    "命令": "附近 修士",
+    "页面": "地点",
+    "样式": "primary",
+    "行为": "callback",
+    "标签": "附近的修士"
+  },
+  {
+    "编号": "nearby.locations.position",
+    "命令": "位置",
+    "页面": "地点",
+    "样式": "secondary",
+    "行为": "callback",
+    "标签": "返回位置"
+  }
+]

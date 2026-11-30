@@ -1,0 +1,71 @@
+.platform-console {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  gap: 12px;
+  min-height: max(100dvh, 32rem);
+  height: 100dvh;
+  max-width: 960px;
+  margin: auto;
+  padding: 16px;
+}
+.platform-console header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.platform-console h1 { margin: 0; font-size: 22px; }
+.platform-console label { display: block; }
+.platform-console select { max-width: 100%; }
+.platform-console .stream-controls > label { min-width: 0; }
+.platform-console .stream-controls {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.platform-console #records {
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #d4ddd8;
+  background: #fff;
+}
+.platform-console #records > li {
+  width: fit-content;
+  max-width: min(86%, 640px);
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #edf1f4;
+  color: #24312b;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.platform-console #records > li.outgoing { margin-left: auto; background: #e1f0e7; }
+.platform-console small { color: #4c6358; }
+.platform-console #records a { color: #155e49; text-decoration: underline; }
+.platform-console #records a:hover { color: #103f34; }
+.platform-console #records :is(a, button, summary):focus-visible {
+  outline: 2px solid #155e49;
+  outline-offset: 2px;
+}
+.platform-console .message-markdown { white-space: normal; }
+.platform-console .message-markdown :is(p, blockquote, h3, h4, h5, h6) { margin: 4px 0; }
+.platform-console .message-markdown :is(ul, ol) { margin: 4px 0; padding-inline-start: 1.4em; }
+.platform-console blockquote { border-inline-start: 2px solid #8ca79a; padding-inline-start: 8px; }
+.platform-console img { display: block; max-width: 100%; max-height: 360px; object-fit: contain; }
+.platform-console details { margin-top: 4px; font-size: 12px; }
+.platform-console summary { cursor: pointer; }
+.platform-console .message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.platform-console form { display: grid; gap: 8px; min-width: 0; }
+.platform-console textarea { width: 100%; resize: vertical; max-height: 7rem; }
+.platform-console button { justify-self: start; }
+.platform-console output { min-height: 1.25em; overflow-wrap: anywhere; }
+.platform-console [hidden] { display: none; }

@@ -14,10 +14,10 @@ import random
 import pytest
 
 
-from game.core.combat.response_chain import MAX_CHAIN_LINKS, ResponseChain, ResponseChainError, ResponseEntry
+from plugins.xiuxian.game.core.combat.response_chain import MAX_CHAIN_LINKS, ResponseChain, ResponseChainError, ResponseEntry
 
 
-COVERS = ('game/core/combat/response_chain.py',)
+COVERS = ('plugins/xiuxian/game/core/combat/response_chain.py',)
 
 
 ALWAYS = False

@@ -11,7 +11,7 @@ from inspect import isawaitable
 from itertools import count
 from typing import Any
 
-from message import M, Message
+from message import RawText
 
 from .context import MessageContext
 
@@ -65,7 +65,7 @@ class CommandGuardDecision:
     """守卫检查结果。"""
 
     blocked: bool = False
-    reply: Message | None = None
+    reply: object | None = None
     reason: str = ""
 
     @staticmethod
@@ -75,7 +75,7 @@ class CommandGuardDecision:
         return CommandGuardDecision()
 
     @staticmethod
-    def block(reply: Message | None = None, reason: str = "") -> CommandGuardDecision:
+    def block(reply: object | None = None, reason: str = "") -> CommandGuardDecision:
         """构造拦截决定，可携带一次统一回复。"""
 
         return CommandGuardDecision(blocked=True, reply=reply, reason=reason)
@@ -163,13 +163,5 @@ def _normalize_decision(decision: object) -> CommandGuardDecision:
     )
 
 
-def _guard_error_message() -> Message:
-    return (
-        M.document()
-        .section("当前状态", icon="notice")
-        .line(
-            M.status("暂不可用", tone="danger"),
-            " 命令暂时无法执行，请稍后重试。",
-        )
-        .build()
-    )
+def _guard_error_message() -> RawText:
+    return RawText("当前状态: 暂不可用。命令暂时无法执行，请稍后重试。")

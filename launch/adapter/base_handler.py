@@ -8,7 +8,7 @@ from typing import Any
 class BaseAdapter(ABC):
     """通信或外部系统适配器基类。
 
-    当前运行时由注册表启用 QQ webhook 和本地驱动。新增通信方式时只需实现
+    当前运行时由注册表启用 QQ WebSocket 和本地驱动。新增通信方式时只需实现
     这三个生命周期方法，再在注册表提供描述；挂载层不认识具体协议。
     """
 

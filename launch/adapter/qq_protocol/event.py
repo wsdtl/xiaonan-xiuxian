@@ -1,4 +1,4 @@
-"""QQ webhook 事件解析。
+"""QQ 官方事件解析。
 
 QQ 原始 payload 保留在 raw 中，但驱动器内部只把命令系统需要的字段
 提取成 QqMessageEvent，避免业务派发层反复处理开放平台的原始结构。
@@ -62,12 +62,12 @@ def _occurred_at(data: dict) -> float:
 
 
 def parse_message_event(payload: dict, *, bot_name: str = "") -> QqMessageEvent | None:
-    """从 QQ webhook payload 中提取可处理的消息事件。
+    """从 QQ 官方 payload 中提取可处理的消息事件。
 
     不属于消息创建的事件返回 None，调用方仍会 ACK；字段不完整的消息
     也返回 None，避免后续回复阶段缺少 user_id 或 message_id。
 
-    这里故意不抛异常。QQ webhook 的原则是“能 ACK 就先 ACK”，异常 payload
+    这里故意不抛异常。平台事件解析原则是“能 ACK 就先 ACK”，异常 payload
     不应该拖垮整个回调入口。
     """
 

@@ -1,57 +1,50 @@
-"""公共消息协议到 QQ 原生发送协议的翻译。"""
+"""公共消息协议到 QQ 原生发送协议的翻译：raw / 模板 / 渲染结果。"""
 
 from __future__ import annotations
 
-from urllib.parse import quote
-
-from message import Action, DocumentMessage, ImageMessage, coerce_message
-from message.renderers.markdown import render_markdown, render_rich_markdown
-from message.renderers.plain_text import render_rich_text
-from message.schema import CommandLink
+from message import (
+    RawImage,
+    RawMedia,
+    RawText,
+    RenderedMessage,
+    RenderedTemplate,
+    SendAction,
+)
 
 from . import payload
+from .payload import QqReplyPayload
 from .keyboard import validate_keyboard
 
 MAX_BUTTONS = 25
 MAX_BUTTONS_PER_ROW = 3
 
 
-def render_qq_message(value: object) -> object:
-    """识别公共消息对象；其它值保留给 QQ 原生协议兼容路径。"""
+def render_qq_message(value: object) -> QqReplyPayload:
+    """将公共消息对象转换为 QQ 驱动器的内部载荷。"""
 
-    message = coerce_message(value)
-    if isinstance(message, DocumentMessage):
-        content = render_markdown(message.document, command_renderer=_command_link)
-        keyboard = (
-            _keyboard(message.document.actions) if message.document.actions else None
+    if isinstance(value, RenderedTemplate):
+        keyboard = _keyboard(value.actions) if value.actions else None
+        return payload.markdown(value.markdown, keyboard=keyboard)
+    if isinstance(value, RawText):
+        return payload.text(value.content)
+    if isinstance(value, RawImage):
+        return payload.image(value.image, content=value.caption)
+    if isinstance(value, RawMedia):
+        return payload.media(
+            {"data": value.source, "kind": value.kind, "name": value.name},
+            content=value.caption,
         )
-        return payload.markdown(content, keyboard=keyboard)
-    if isinstance(message, ImageMessage):
-        return payload.image(
-            message.image, content=render_rich_text(message.caption) or " "
-        )
-    return value
+    if isinstance(value, RenderedMessage):
+        if value.kind == "image":
+            return payload.image(value.image, content=value.content)
+        if value.kind == "markdown":
+            keyboard = _keyboard(value.actions) if value.actions else None
+            return payload.markdown(value.content, keyboard=keyboard)
+        return payload.text(value.content)
+    raise TypeError("QQ 驱动器只接受公共消息对象")
 
 
-def _command_link(
-    command: CommandLink,
-    line_size: str = "body",
-    default_tone: str = "",
-    force_formula: bool = False,
-) -> str:
-    label = render_rich_markdown(
-        command.label,
-        line_size=line_size,
-        default_tone=default_tone,
-        force_formula=force_formula,
-    )
-    encoded = quote(command.command, safe="")
-    submit = "true" if command.submit else "false"
-    reply = "true" if command.reply else "false"
-    return f"[{label }](mqqapi://aio/inlinecmd?command={encoded }&enter={submit }&reply={reply })"
-
-
-def _keyboard(actions: tuple[Action, ...]) -> dict:
+def _keyboard(actions: tuple[SendAction, ...]) -> dict:
     if len(actions) > MAX_BUTTONS:
         raise ValueError(f"QQ keyboard 最多支持 {MAX_BUTTONS } 个按钮")
     buttons = [_button(action) for action in actions]
@@ -62,7 +55,7 @@ def _keyboard(actions: tuple[Action, ...]) -> dict:
     return validate_keyboard({"content": {"rows": rows}})
 
 
-def _button(action: Action) -> dict:
+def _button(action: SendAction) -> dict:
     action_type = {
         "link": 0,
         "callback": 1,

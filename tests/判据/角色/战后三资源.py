@@ -20,16 +20,16 @@ from datetime import datetime, timezone
 import pytest
 
 
-from game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
 
 
-from game.core.companion.service import _instance_value
+from plugins.xiuxian.game.core.companion.service import _instance_value
 
 
-from game.core.database import StateMutation, TransactionCommand
+from plugins.xiuxian.game.core.database import StateMutation, TransactionCommand
 
 
-COVERS = ('game/core/character/', 'game/core/companion/', 'game/core/database/')
+COVERS = ('plugins/xiuxian/game/core/character/', 'plugins/xiuxian/game/core/companion/', 'plugins/xiuxian/game/core/database/', 'plugins/xiuxian/game/core/combat/standing_base.py', 'plugins/xiuxian/game/core/combat/attribute_pipeline.py')
 
 
 ALWAYS = False
@@ -56,6 +56,10 @@ async def _commit(core, uid, operations, request):
 
 
 def test_absolute_delta_caps_and_persisted_soul(services, monkeypatch):
+    from plugins.xiuxian.game.core.combat import StandingBaseSources
+    assert StandingBaseSources(
+        creation={"血气上限": 100}, level_growth={"血气上限": 10}
+    ).final_base({"血气上限": 100}) == {"血气上限": 120}
     core = services.core
     uid = "resource-caps"
     asyncio.run(_create(core, uid))
@@ -63,6 +67,10 @@ def test_absolute_delta_caps_and_persisted_soul(services, monkeypatch):
         "血气上限": 40, "神魂上限": 50, "精神上限": 60})
     async def run():
         for service, companion in ((core.character, False), (core.companion, True)):
+            with pytest.raises(TypeError, match="soul"):
+                await service.plan_battle_settlement(uid, health=1, spirit=1)
+            with pytest.raises(TypeError, match="soul_delta"):
+                await service.plan_battle_delta(uid, health_delta=-1, spirit_delta=-1)
             spec = await service.combatant(uid)
             plan = await service.plan_battle_settlement(uid, health=1e6, soul=1e6, spirit=1e6)
             await _commit(core, uid, (plan.operation,) if companion else plan.operations, "caps-" + str(companion))

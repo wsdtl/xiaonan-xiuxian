@@ -1,7 +1,7 @@
 """QQ OpenAPI 客户端。
 
 本文件只封装主动调用 QQ 开放接口的细节，包括获取 app access token
-和发送消息。驱动器的 webhook 接收、事件排队和命令派发不放在这里。
+和发送消息。驱动器的事件接收、排队和命令派发不放在这里。
 """
 
 import json
@@ -36,6 +36,25 @@ QQ_HTTP_POOL_SIZE = 16
 QQ_OPENAPI_MAX_TRANSIENT_RETRIES = 2
 QQ_OPENAPI_MAX_RETRY_DELAY_SECONDS = 5.0
 QQ_OPENAPI_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+
+# QQ 官方文档：群聊富媒体上传 / 单聊富媒体上传（2026-11 读取）
+# https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_files.post.html
+# https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_files.post.html
+# 文档原文：「媒体类型。1=图片, 2=视频, 3=语音, 4=文件」；文件类型与大小限制
+# 也按 1=图片(png/jpg)、2=视频(mp4)、3=语音(silk)、4=文件 列出。
+# 旧的 tencent-connect/bot-docs 曾写「4 文件（暂不开放）」，以当前官方 API 页为准。
+QQ_MEDIA_FILE_TYPES: dict[str, int] = {
+    "image": 1,
+    "video": 2,
+    "audio": 3,
+    "file": 4,
+}
+QQ_MEDIA_KIND_LABELS: dict[str, str] = {
+    "image": "图片",
+    "video": "视频",
+    "audio": "语音",
+    "file": "文件",
+}
 
 
 class QqOpenApiClient:
@@ -139,6 +158,22 @@ class QqOpenApiClient:
             f"/v2/users/{platform_user_id }/files", image_bytes
         )
 
+    def upload_c2c_media(
+        self, platform_user_id: str, data: bytes, kind: str, *, name: str = ""
+    ) -> str:
+        """上传 C2C 私聊视频/语音/文件，返回发消息接口可使用的 file_info。
+
+        kind 取 image/video/audio/file，QQ file_type 映射见 QQ_MEDIA_FILE_TYPES。
+        name 是可选文件名，二进制上传时带上便于 QQ 客户端显示原文件名。
+        """
+
+        return self._upload_media_file_info(
+            f"/v2/users/{platform_user_id}/files",
+            data,
+            kind,
+            name=name,
+        )
+
     def send_group_payload(
         self,
         group_openid: str,
@@ -158,6 +193,22 @@ class QqOpenApiClient:
 
         return self._upload_image_file_info(
             f"/v2/groups/{group_openid }/files", image_bytes
+        )
+
+    def upload_group_media(
+        self, group_openid: str, data: bytes, kind: str, *, name: str = ""
+    ) -> str:
+        """上传群聊视频/语音/文件，返回发消息接口可使用的 file_info。
+
+        kind 取 image/video/audio/file，QQ file_type 映射见 QQ_MEDIA_FILE_TYPES。
+        name 是可选文件名，二进制上传时带上便于 QQ 客户端显示原文件名。
+        """
+
+        return self._upload_media_file_info(
+            f"/v2/groups/{group_openid}/files",
+            data,
+            kind,
+            name=name,
         )
 
     @staticmethod
@@ -198,6 +249,52 @@ class QqOpenApiClient:
         if not file_info:
             raise RuntimeError(
                 f"QQ 图片上传未返回 file_info：{json .dumps (result ,ensure_ascii =False )}"
+            )
+        return file_info
+
+    @staticmethod
+    def _media_file_type(kind: str) -> int:
+        """把驱动器媒体类型映射成 QQ 官方 file_type。"""
+
+        value = str(kind or "").strip().lower()
+        file_type = QQ_MEDIA_FILE_TYPES.get(value)
+        if file_type is None:
+            supported = "/".join(QQ_MEDIA_FILE_TYPES)
+            raise ValueError(f"QQ 媒体类型不支持：{kind}（支持 {supported}）")
+        return file_type
+
+    def _upload_media_file_info(
+        self, path: str, data: bytes, kind: str, *, name: str = ""
+    ) -> str:
+        """把本地音视频/文件二进制上传成 QQ 富媒体 file_info。
+
+        与图片上传共用 /files 接口，区别只在 file_type 和可选 file_name。
+        """
+
+        if not isinstance(data, (bytes, bytearray, memoryview)):
+            raise ValueError("QQ 媒体内容必须是 bytes")
+        media_bytes = bytes(data)
+        if not media_bytes:
+            raise ValueError("QQ 媒体内容为空")
+
+        file_type = self._media_file_type(kind)
+        payload: dict[str, Any] = {
+            "file_type": file_type,
+            "file_data": b64encode(media_bytes).decode("ascii"),
+            "srv_send_msg": False,
+        }
+        if name:
+            payload["file_name"] = str(name)
+        label = QQ_MEDIA_KIND_LABELS.get(str(kind or "").strip().lower(), "媒体")
+        result = self._post_openapi(
+            path,
+            payload,
+            log_title=f"QQ {label}上传成功",
+        )
+        file_info = str(result.get("file_info") or "").strip()
+        if not file_info:
+            raise RuntimeError(
+                f"QQ {label}上传未返回 file_info：{json.dumps(result, ensure_ascii=False)}"
             )
         return file_info
 

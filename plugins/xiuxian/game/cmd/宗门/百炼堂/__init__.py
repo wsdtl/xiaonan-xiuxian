@@ -1,0 +1,27 @@
+"""本宗芥子空间的百炼堂。"""
+
+from launch.adapter import MessageContext
+
+from ...command import GameCommand
+from .. import refining_reply
+
+
+@GameCommand.command(
+    cmd="百炼堂",
+    metadata={
+        "scope": "专属",
+        "guard_rule": "自主空闲或休息且可行动",
+        "space": "宗门",
+        "help": {
+            "category": "宗门",
+            "usage": ("百炼堂", "百炼堂 灵器", "百炼堂 青苔石乳"),
+            "order": 74,
+        
+            "text": "按次消耗个人灵石;材料取自个人纳戒;成品入万珍殿,按实付记宗门贡献"},
+    },
+)
+async def bailiantang(game_user_id: str, message: str, message_context: MessageContext) -> None:
+    await refining_reply.render("炼器", "百炼堂", game_user_id, message, message_context)
+
+
+__all__ = []

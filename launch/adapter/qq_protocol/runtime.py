@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from launch.log import C, logger
 from launch.message_events import emit_message_event, event_from_incoming
 
-from ..identity import resolve_qq_uin
+from ..identity import resolve_internal_id
 from .client import client
 from .dedupe import QqEventDeduplicator
 from .event import QqMessageEvent
@@ -137,7 +137,7 @@ class QqDriverRuntime:
             await self._release_platform_user_event(event.platform_user_id)
             logger.opt(colors=True).warning(
                 C.join(
-                    C.warn("QQ webhook 后台队列已满"),
+                    C.warn("QQ 后台队列已满"),
                     C.kv("max_waiting", self.settings.max_waiting_events),
                 )
             )
@@ -162,7 +162,7 @@ class QqDriverRuntime:
             await self._release_platform_user_event(event.platform_user_id)
             logger.opt(colors=True).warning(
                 C.join(
-                    C.warn("QQ webhook 后台队列已满"),
+                    C.warn("QQ 后台队列已满"),
                     C.kv("max_waiting", self.settings.max_waiting_events),
                 )
             )
@@ -173,11 +173,10 @@ class QqDriverRuntime:
                 adapter="qq",
                 official_bot_key=official_bot_key,
                 transport=transport,
-                game_user_id=resolve_qq_uin(
+                game_user_id=resolve_internal_id(
                     official_bot_key=official_bot_key,
                     platform_user_id=event.platform_user_id,
-                )
-                or event.platform_user_id,
+                ),
                 platform_user_id=event.platform_user_id,
                 request_id=event.event_id or event.message_id,
                 delivery_target_id=event.group_openid,
@@ -190,7 +189,7 @@ class QqDriverRuntime:
         )
 
     def enqueue_interaction_ack(self, event: QqMessageEvent) -> None:
-        """在 webhook 热路径中只做按钮 ACK 非阻塞入队。"""
+        """在命令热路径中只做按钮 ACK 非阻塞入队。"""
 
         if not event.interaction_id or self._interaction_queue is None:
             return

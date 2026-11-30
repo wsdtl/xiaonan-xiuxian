@@ -1,0 +1,30 @@
+[
+  {
+    "编号": "sect-war.accept",
+    "状态": "待应战",
+    "命令": "宗门战 接受",
+    "样式": "primary",
+    "行为": "callback"
+  },
+  {
+    "编号": "sect-war.reject",
+    "状态": "待应战",
+    "命令": "宗门战 拒绝",
+    "样式": "secondary",
+    "行为": "callback"
+  },
+  {
+    "编号": "sect-war.withdraw",
+    "状态": "待应战",
+    "命令": "宗门战 撤回",
+    "样式": "secondary",
+    "行为": "callback"
+  },
+  {
+    "编号": "sect-war.help_challenge",
+    "状态": "约战格式",
+    "样式": "primary",
+    "行为": "callback",
+    "命令": "帮助 宗门战"
+  }
+]

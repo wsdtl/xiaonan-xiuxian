@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 from .adapter import BaseAdapter, enabled_adapter_specs
 from .log import C, logger
-from .paths import STATIC_DIR
+from .paths import current_static_dir
 
 
 class NoCacheStaticFiles(StaticFiles):
@@ -48,12 +48,13 @@ class NoCacheStaticFiles(StaticFiles):
 def FastAPIMount(app: FastAPI) -> None:
     """挂载项目静态资源；重复调用时保持幂等。"""
 
-    STATIC_DIR.mkdir(parents=True, exist_ok=True)
+    static_dir = current_static_dir()
+    static_dir.mkdir(parents=True, exist_ok=True)
 
     if any(getattr(route, "path", "") == "/static" for route in app.routes):
         return
 
-    app.mount("/static", NoCacheStaticFiles(directory=str(STATIC_DIR)), name="static")
+    app.mount("/static", NoCacheStaticFiles(directory=str(static_dir)), name="static")
 
 
 def AdapterMount(app: FastAPI) -> list[type[BaseAdapter]]:

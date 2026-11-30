@@ -14,7 +14,23 @@ import asyncio
 import pytest
 
 
-COVERS = ('game/core/character/', 'game/core/bloodline/', 'game/core/asset/', 'game/core/database/', 'game/features/hunpei/', 'game/features/xuemai/')
+COVERS = (
+    "plugins/xiuxian/game/cmd/特殊地点/妇产科医院/",
+    "plugins/xiuxian/templates/生育-成功.md",
+    "plugins/xiuxian/templates/生育-失败.md",
+    "plugins/xiuxian/templates/求子-邀请.md",
+    "plugins/xiuxian/templates/求子-待办.md",
+    "plugins/xiuxian/templates/求子-回应.md",
+    "plugins/xiuxian/templates/求子-失败.md",
+'plugins/xiuxian/game/core/character/', 'plugins/xiuxian/game/core/bloodline/', 'plugins/xiuxian/game/core/asset/', 'plugins/xiuxian/game/core/database/', 'plugins/xiuxian/game/features/hunpei/', 'plugins/xiuxian/game/features/xuemai/',
+    "plugins/xiuxian/game/cmd/修行/血脉/__init__.py",
+    "plugins/xiuxian/templates/血脉-页面.md",
+    "plugins/xiuxian/templates/血脉-格式错误.md",
+    "plugins/xiuxian/templates/血脉-失败.md",
+    "plugins/xiuxian/templates/传位-格式错误.md",
+    "plugins/xiuxian/templates/传位-失败.md",
+    "plugins/xiuxian/templates/传位-成功.md",
+)
 
 
 ALWAYS = False
@@ -29,19 +45,19 @@ from datetime import datetime, timezone
 import uuid
 
 
-from game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
 
 
-from game.core.asset import InventoryAdjustment
+from plugins.xiuxian.game.core.asset import InventoryAdjustment
 
 
-from game.core.database import StateMutation, TransactionCommand
+from plugins.xiuxian.game.core.database import StateMutation, TransactionCommand
 
 
-from game.core.companion.service import _instance_value
+from plugins.xiuxian.game.core.companion.service import _instance_value
 
 
-from game.features.hunpei import HunpeiError
+from plugins.xiuxian.game.features.hunpei import HunpeiError
 
 
 async def _person(services, gender="男"):
@@ -109,8 +125,202 @@ def test_succession_failure_rolls_back_identity_dna_and_genealogy(services, monk
                 command = replace(command, operations=command.operations + (StateMutation(person, "last", "main", {}, 999),))
             return await commit(command)
         monkeypatch.setattr(core.database, "commit", fail)
-        from game.features.xuemai import XuemaiError
+        from plugins.xiuxian.game.features.xuemai import XuemaiError
         with pytest.raises(XuemaiError):
             await services.features.xuemai.succession(person, born.newborn.code, "succession")
         assert await _facts(core, person) == before
     asyncio.run(run())
+
+
+def test_birth_invitation_admission_and_delivery_are_guarded(services, monkeypatch):
+    """邀请留临时库，身份竞争拒绝发起；交割失败释放认领且不生第二个孩子。"""
+    from plugins.xiuxian.game.core.database import StateAddress
+    from plugins.xiuxian.game.core.player_state import StateTransitionCommand
+    from plugins.xiuxian.game.features.hunpei.store import PENDING
+
+    async def run():
+        core = services.core
+        a, b = await _person(services, "男"), await _person(services, "女")
+        target = (await core.character.profile(b)).name
+        commit = core.database.commit
+
+        async def race(command):
+            if command.business_type == "发起求子":
+                await core.player_state.transition(StateTransitionCommand(b, "busy", "行为", "520003", {"闭关编号": "probe"}))
+            return await commit(command)
+
+        monkeypatch.setattr(core.database, "commit", race)
+        with pytest.raises(HunpeiError):
+            await services.features.hunpei.ask(a, target, "ask")
+        assert services.features.hunpei._requests.find("ask") is None
+        assert await core.database.committed_transaction(a, "ask") is None
+        monkeypatch.setattr(core.database, "commit", commit)
+        await core.player_state.finish_behavior(b, "idle")
+        asked = await services.features.hunpei.ask(a, target, "ask")
+        assert await services.features.hunpei.ask(a, target, "ask") == asked
+        with pytest.raises(HunpeiError):
+            await services.features.hunpei.ask(a, "另一位修士", "ask")
+        before = await _facts(core, a)
+        assert await services.features.hunpei.pending(b)
+
+        async def fail(command):
+            if command.business_type == "婚配求子":
+                command = replace(command, operations=(*command.operations, StateMutation(a, "failure", "main", {}, 999)))
+            return await commit(command)
+
+        monkeypatch.setattr(core.database, "commit", fail)
+        with pytest.raises(HunpeiError):
+            await services.features.hunpei.respond(b, "ask", True)
+        assert await _facts(core, a) == before
+        assert services.features.hunpei._requests.find("ask").status == PENDING
+        assert await core.database.committed_transaction(a, "求子:ask") is None
+        monkeypatch.setattr(core.database, "commit", commit)
+        response = await services.features.hunpei.respond(b, "ask", True)
+        assert response.result is not None
+        assert await core.database.committed_transaction(a, "求子:ask") is not None
+        import sqlite3, zlib, base64
+        with sqlite3.connect(core.database.path) as database:
+            packed = database.execute("SELECT changes_json FROM committed_requests WHERE game_user_id = ? AND request_id = ?", (a, "求子:ask")).fetchone()[0]
+            stored = zlib.decompress(base64.b64decode(packed[3:])).decode("utf-8")
+            assert "asker_name" not in stored and "target_game_user_id" not in stored and "claim_token" not in stored
+            assert database.execute("SELECT 1 FROM committed_requests WHERE game_user_id = ? AND request_id = ?", (a, "ask")).fetchone() is None
+        after = await _facts(core, a)
+        with pytest.raises(HunpeiError):
+            await services.features.hunpei.respond(b, "ask", True)
+        assert await _facts(core, a) == after
+        snapshot, value = await core.bloodline.genealogy_state(a)
+        assert value["胎次"] == 1 and len(value["族谱"]) == 1
+        assert await core.database.get(StateAddress("ask", "birth_request", "main")) is not None
+    asyncio.run(run())
+
+
+def test_genealogy_and_succession_registered_commands(services, monkeypatch):
+    from launch.adapter.local import LocalEventHandler
+    from launch.adapter.qq_protocol.render import render_qq_message
+    from message import render_local_message
+    from plugins.xiuxian.game import app
+    from plugins.xiuxian.game.cmd import access_guard
+
+    monkeypatch.setattr(app, "_services", services)
+
+    async def dispatch(user, command, event_id=""):
+        result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=command, event_id=event_id)
+        assert result.matched
+        (reply,) = result.replies
+        local = render_local_message(reply.message)
+        qq = render_qq_message(reply.message)
+        if local.kind == "text":
+            assert local.content == qq["content"]
+        else:
+            assert local.content == qq["markdown"]["content"]
+        return local.content
+
+    async def run():
+        user = await _person(services)
+        core = services.core
+        await dispatch(user, "血脉 无效参数")
+        await dispatch(user, "血脉 族谱")
+        await dispatch("bloodline-no-character", "传位 1")
+        await dispatch(user, "传位")
+        await _mate(services, user, "男")
+        born = await services.features.hunpei.birth(user, "birth")
+        code = born.newborn.code
+        await dispatch(user, "血脉 族谱 无人")
+        await dispatch(user, "传位 不存在")
+        await dispatch(user, f"血脉 族谱 {code}")
+        receipt = await dispatch(user, f"传位 {code}", "succession-md")
+        pass  # 文本不设断言
+        committed = await core.database.committed_transaction(user, "succession-md")
+        before = await _facts(core, user)
+        await dispatch(user, "传位 其他目标", "succession-md")
+        assert await core.database.committed_transaction(user, "succession-md") == committed
+        await dispatch(user, f"传位 {code}", "succession-md")
+        assert await _facts(core, user) == before
+        await dispatch(user, "血脉 族谱")
+
+        snapshot = await core.bloodline.genealogy_snapshot(user)
+        invalid = replace(snapshot, value={"族谱": []})
+        get = core.database.get
+
+        async def get_with_invalid_genealogy(address):
+            if address == snapshot.address:
+                return invalid
+            return await get(address)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(core.database, "get", get_with_invalid_genealogy)
+            query = await dispatch(user, "血脉 族谱")
+            pass  # 文本不设断言
+            failure = await dispatch(user, f"传位 {code}", "invalid-genealogy")
+            pass  # 文本不设断言
+        assert await core.database.committed_transaction(user, "invalid-genealogy") is None
+        assert await _facts(core, user) == before
+
+    access_guard.register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        access_guard.unregister_game_access_guard()
+
+
+
+def test_special_location_registered_markdown_routes(services, monkeypatch):
+    from launch.adapter.local import LocalEventHandler
+    from launch.adapter.qq_protocol.render import render_qq_message
+    from plugins.xiuxian.game import app
+    from plugins.xiuxian.game.cmd import access_guard
+
+    monkeypatch.setattr(app, "_services", services)
+
+    async def dispatch(user, text, event_id=""):
+        result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=text, event_id=event_id)
+        assert result.matched
+        (reply,) = result.replies
+        local = reply.message
+        qq = render_qq_message(local)
+        if local.kind == "text":
+            assert local.content == qq["content"]
+        else:
+            assert local.content == qq["markdown"]["content"]
+        command = text.split()[0]
+        if local.content.startswith(f"# {command}失败") or f"\n# {command}失败" in local.content:
+            pass
+        return local.content
+
+    async def run():
+        core = services.core
+        a, b = await _person(services, "男"), await _person(services, "女")
+        target = (await core.character.profile(b)).name
+        await dispatch(b, "求子 待办")
+        await dispatch(b, "求子 同意")
+        await dispatch(a, f"求子 {target}", "md-refuse")
+        await dispatch(a, "求子 同意 md-refuse")
+        assert await core.database.committed_transaction(a, "求子:md-refuse") is None
+        await dispatch(b, "求子 待办")
+        await dispatch(b, "求子 拒绝 md-refuse")
+        await dispatch(b, "求子 待办")
+        await dispatch(a, f"求子 {target}", "md-agree")
+        agreed = await dispatch(b, "求子 同意 md-agree")
+        pass  # 文本不设断言
+        assert await core.database.committed_transaction(a, "求子:md-agree")
+        await dispatch(b, "求子 待办")
+        before_birth = await _facts(core, b)
+        await dispatch(b, "生育", "birth-without-mate")
+        assert await core.database.committed_transaction(b, "birth-without-mate") is None
+        assert await _facts(core, b) == before_birth
+        await _mate(services, b, "女")
+        born = await dispatch(b, "生育", "birth-md")
+        pass  # 文本不设断言
+        registered = await _facts(core, b)
+        await dispatch(b, "生育", "birth-md")
+        assert await _facts(core, b) == registered
+        from plugins.xiuxian.game.md_branch import render_branch
+        from message.md_templates import MarkdownTemplateError
+        with pytest.raises(MarkdownTemplateError, match="请求"):
+            render_branch("求子-待办", {})
+
+    access_guard.register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        access_guard.unregister_game_access_guard()

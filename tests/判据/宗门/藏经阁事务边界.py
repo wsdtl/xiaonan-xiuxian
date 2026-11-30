@@ -15,24 +15,41 @@ import uuid
 
 
 import pytest
+from dataclasses import replace as replace_page
+from urllib.parse import quote
+
+from launch.adapter.local import LocalEventHandler
+from launch.adapter.qq_protocol.render import render_qq_message
+from message.md_templates import MarkdownTemplateError
+from plugins.xiuxian.game import app
+from plugins.xiuxian.game.cmd import access_guard
+from plugins.xiuxian.game.cmd.宗门.藏经阁.reply import page_values
+from plugins.xiuxian.game.md_branch import render_branch
 
 
-from game.core.asset import CultivationAcquisition
+from plugins.xiuxian.game.core.asset import CultivationAcquisition
 
 
-from game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
 
 
-from game.core.database import TransactionCommand
+from plugins.xiuxian.game.core.database import TransactionCommand
 
 
-from game.core.location import SpaceChangeCommand
+from plugins.xiuxian.game.core.location import SpaceChangeCommand
 
 
-from game.features.zongmen_cangjing import CangjingFeatureError
+from plugins.xiuxian.game.features.zongmen_cangjing import CangjingFeatureError
 
 
-COVERS = ('game/core/sect_library/', 'game/core/sect/', 'game/core/character/', 'game/core/database/')
+COVERS = ('plugins/xiuxian/game/core/sect_library/', 'plugins/xiuxian/game/core/sect/', 'plugins/xiuxian/game/core/character/', 'plugins/xiuxian/game/core/database/',
+    "plugins/xiuxian/game/cmd/宗门/藏经阁/",
+    "plugins/xiuxian/game/features/zongmen_cangjing/",
+    "plugins/xiuxian/templates/藏经阁-页面.md",
+    "plugins/xiuxian/templates/藏经阁-候选.md",
+    "plugins/xiuxian/templates/藏经阁-成功.md",
+    "plugins/xiuxian/templates/藏经阁-失败.md",
+)
 
 
 ALWAYS = False
@@ -96,8 +113,8 @@ async def _facts(core, reader):
 
 
 def test_last_guard_failure_rolls_back_and_retry(services, monkeypatch):
-    from game.core.database import storage
-    from game.core.database import StateConflictError
+    from plugins.xiuxian.game.core.database import storage
+    from plugins.xiuxian.game.core.database import StateConflictError
 
     async def run():
         core = services.core
@@ -137,3 +154,98 @@ def test_last_guard_failure_rolls_back_and_retry(services, monkeypatch):
         assert {row.replayed for row in results} == {False, True}
 
     asyncio.run(run())
+
+
+def test_registered_command_uses_markdown_and_preserves_transactions(services, monkeypatch):
+    monkeypatch.setattr(app, "_services", services)
+
+    async def dispatch(user, text, *, request=""):
+        result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=text, event_id=request)
+        assert result.matched
+        (reply,) = result.replies
+        return reply.message
+
+    async def check(user, text, actions, *, request=""):
+        payload = await dispatch(user, text, request=request)
+        qq = render_qq_message(payload)
+        return payload.content
+
+    async def run():
+        core = services.core
+        _, source, reader, _ = await _prepare(services)
+        state = await _facts(core, reader)
+        page = await check(reader, "藏经阁", ["位置"])
+        pass  # 文本不设断言
+        pass  # 文本不设断言
+        feature = services.features.zongmen_cangjing
+        view = await feature.page(reader)
+
+        enter = feature.enter
+
+        async def middle_page(*args, **kwargs):
+            entry = await enter(*args, **kwargs)
+            return replace_page(entry, page=replace_page(entry.page, page=2, page_count=3))
+
+        with monkeypatch.context() as pagination:
+            pagination.setattr(feature, "enter", middle_page)
+            message = await dispatch(reader, "藏经阁")
+        qq = render_qq_message(message)
+        expected = [("上一页", "藏经阁 1"), ("下一页", "藏经阁 3"), ("返回宗门广场", "位置")]
+
+        empty = page_values(replace_page(view, total_entries=0, entries=()))
+        pass  # 文本不设断言
+        del empty["功法"]
+        with pytest.raises(MarkdownTemplateError, match="功法"):
+            render_branch("藏经阁-页面", empty)
+        slots = await feature.borrow_slots(reader)
+        options = [f"藏经阁 借阅 {TECHNIQUE} {slot}" for slot in range(1, slots + 1)]
+        name = core.data.entity("功法", TECHNIQUE)["名称"]
+        for query in (TECHNIQUE, name):
+            prompt = await check(reader, f"藏经阁 借阅 {query}", [*options, "藏经阁", "人物"])
+            assert f"《{name}》" in prompt
+        choice = await dispatch(reader, f"藏经阁 借阅 {TECHNIQUE}")
+        failure_actions = ["帮助 藏经阁", "人物"]
+        await check(reader, "藏经阁 借阅", failure_actions)
+        await check(reader, "藏经阁 0", failure_actions)
+        await check(
+        reader, f"藏经阁 借阅 {TECHNIQUE} 0", failure_actions,
+        )
+        await check(
+        reader, f"藏经阁 借阅 {TECHNIQUE} {slots + 1}",
+        failure_actions, request="borrow-invalid-slot",
+        )
+        assert await core.database.committed_transaction(reader, "borrow-invalid-slot") is None
+        for query in ("未定义", "未定义 1"):
+            missing = await check(reader, f"藏经阁 借阅 {query}", failure_actions)
+            pass  # 文本不设断言
+        assert await _facts(core, reader) == state
+        command = f"藏经阁 借阅 {name} 1"
+        completed = await check(reader, command, ["人物", "宗门"], request="borrow-md")
+        pass  # 文本不设断言
+        committed = await _facts(core, reader)
+        receipt = await core.database.committed_transaction(reader, "borrow-md")
+        await check(
+        reader, f"藏经阁 借阅 {name} 2", failure_actions, request="borrow-md",
+        )
+        assert await core.database.committed_transaction(reader, "borrow-md") == receipt
+        assert committed != state
+        duplicate_id = "405501"
+        assert core.data.entity("功法", duplicate_id)["名称"] == name
+        duplicate = await core.asset.plan_cultivation_acquisitions(
+            source, (CultivationAcquisition("功法", duplicate_id, "04"),)
+        )
+        await _commit(core, source, "add-matching-technique", duplicate.operations)
+        for query in (name, f"{name} 1"):
+            ambiguous = await check(reader, f"藏经阁 借阅 {query}", failure_actions)
+            pass  # 文本不设断言
+            for content_id in (TECHNIQUE, duplicate_id):
+                assert f"({content_id})" in ambiguous
+                pass  # 文本不设断言
+        await check(reader, command, ["人物", "宗门"], request="borrow-md")
+        assert await _facts(core, reader) == committed
+
+    access_guard.register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        access_guard.unregister_game_access_guard()

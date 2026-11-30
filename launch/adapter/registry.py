@@ -13,11 +13,17 @@ from typing import Any
 from fastapi import APIRouter
 
 from launch.log import C, logger
-from message import coerce_message
+from message import RawImage, RawMedia, RawText, bind_gateway, coerce_message
 
 from .base_handler import BaseMessageHandler
 from .command_cooldown import register_command_cooldown_guard
-from .context import SendRequest, current_message_context
+from .context import (
+    MENTION_NONE,
+    SendOptions,
+    SendRequest,
+    current_message_context,
+    current_reply_target,
+)
 from .depends import call_with_dependencies
 
 #: 命令冷却是框架能力：框架一被加载就生效，与游戏是否启动无关。
@@ -57,25 +63,14 @@ def available_adapter_specs() -> dict[str, AdapterSpec]:
     """返回项目已接入的适配器清单。
 
     这里使用函数内导入，避免公共注册器导入时提前启动 QQ 或 Local 模块。
-    QQ 的 webhook（qq_wh）与 WebSocket（qq_ws）是两个独立驱动器，但共用
-    qq_protocol 里的同一份命令注册表、事件解析和回复管理器。
+    只保留官方 WebSocket（qq_ws）与 Local 两个驱动器。
     """
 
-    from . import local, qq_wh, qq_ws
+    from . import local, qq_ws
     from .local.manager import current_local_event, local_manager
     from .qq_protocol.manager import current_qq_event, qq_manager
 
     return {
-        "qq": AdapterSpec(
-            name="qq",
-            handler=qq_wh.QqEventHandler,
-            manager=qq_manager,
-            has_context=lambda: current_qq_event.get() is not None,
-            http_mount=AdapterHttpMount(
-                path=qq_wh.QQ_EVENT_ROUTE,
-                router=qq_wh.router,
-            ),
-        ),
         "qq_ws": AdapterSpec(
             name="qq_ws",
             handler=qq_ws.QqWsEventHandler,
@@ -94,18 +89,16 @@ def available_adapter_specs() -> dict[str, AdapterSpec]:
 
 
 QQ_TRANSPORTS: dict[str, tuple[str, ...]] = {
-    "webhook": ("qq", "local"),
     "websocket": ("qq_ws", "local"),
-    "both": ("qq", "qq_ws", "local"),
 }
 
 # 未配置时的入站方式。开放平台回调是长期在用的路径，保持默认可以让升级
 # 驱动器这件事不影响线上；要切网关长连接时在 `.env` 显式写 websocket。
-DEFAULT_QQ_TRANSPORT = "webhook"
+DEFAULT_QQ_TRANSPORT = "websocket"
 
 
 def qq_transport() -> str:
-    """读取 QQ 入站传输开关，未配置时默认沿用 webhook。"""
+    """读取 QQ 入站传输开关；本项目只允许 websocket。"""
 
     from launch.config import config
 
@@ -196,13 +189,18 @@ class MessageHandler:
         """把三种注册器共有的复制逻辑集中到一个地方。"""
 
         def wrapper(func: Callable) -> Callable:
+            from launch.plugins import active_plugin
+
+            owned = dict(metadata or {})
+            if plugin := active_plugin():
+                owned.setdefault("plugin", plugin)
             for spec in enabled_adapter_specs():
                 registrar = getattr(spec.handler, method_name)
                 registrar(
                     cmd=cmd,
                     priority=priority,
                     block=block,
-                    metadata=metadata,
+                    metadata=owned,
                 )(MessageHandler._bind_manager(func, spec.manager))
             return func
 
@@ -248,8 +246,8 @@ class AdapterReplyManager:
         payload = message.message if isinstance(message, SendRequest) else message
         if coerce_message(payload) is None:
             raise TypeError(
-                "公共 manager 只接受 message.Message；"
-                "平台原生 payload 只能在对应驱动器内部使用"
+                "公共 manager 只接受 message 消息对象；"
+                "业务发送请统一走 message.send"
             )
 
         manager = self._current_manager()
@@ -272,6 +270,50 @@ class AdapterReplyManager:
             request_id=request_id,
         )
 
+    async def send_message(
+        self,
+        message: object,
+        *,
+        target: object = None,
+        mention: str | None = None,
+        is_log: bool = True,
+        request_id: object | None = None,
+        proactive: bool = False,
+    ) -> bool:
+        """message.send 的驱动器实现：解析目标并交给当前适配器。"""
+
+        payload = coerce_message(message)
+        if payload is None:
+            raise TypeError("消息网关只接受 message 生态对象")
+
+        resolved_target = target if target is not None else current_reply_target()
+        if resolved_target is None:
+            if is_log:
+                logger.opt(colors=True).warning(
+                    C.join(
+                        C.warn("回复失败，缺少当前适配器上下文"),
+                        C.kv("user", _current_game_user_id()),
+                    )
+                )
+            return False
+
+        if mention is None and isinstance(
+            message, (RawText, RawImage, RawMedia)
+        ):
+            mention = MENTION_NONE
+        options = (
+            SendOptions(log=is_log, proactive=proactive)
+            if mention is None
+            else SendOptions(mention=mention, log=is_log, proactive=proactive)
+        )
+        request = SendRequest(
+            message=payload,
+            target=resolved_target,
+            options=options,
+            request_id=request_id,
+        )
+        return await self.send(request, is_log=is_log, request_id=request_id)
+
     @staticmethod
     def _current_manager() -> Any | None:
         current = _current_manager.get()
@@ -292,7 +334,11 @@ class AdapterReplyManager:
 
     @staticmethod
     def _manager_for_adapter(adapter: str) -> Any | None:
-        spec = available_adapter_specs().get(str(adapter or "").strip().lower())
+        key = str(adapter or "").strip().lower()
+        # 消息目标使用协议名 qq，注册表用官方 WebSocket 驱动器的键。
+        if key == "qq":
+            key = "qq_ws"
+        spec = available_adapter_specs().get(key)
         if spec is None:
             return None
         return spec.manager
@@ -304,3 +350,4 @@ def _current_game_user_id() -> str:
 
 
 manager = AdapterReplyManager()
+bind_gateway(manager)

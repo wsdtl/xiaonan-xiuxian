@@ -1,53 +1,35 @@
-"""所有业务与驱动器共同遵守的消息语义协议。"""
+"""消息协议：文本、媒体、Markdown 与通用发送出口。"""
 
-from .builder import DocumentBuilder, M
-from .icons import (
-    SECTION_ICONS,
-    icon_for,
-    register_icons,
-    register_title_icon_resolver,
-)
-from .render import coerce_message, render_local_message
-from .schema import (
-    Action,
-    ClosingBlock,
-    CommandLink,
-    CommandTitleBlock,
-    ContentLine,
-    Document,
-    DocumentMessage,
-    HeaderBlock,
-    ImageBlock,
-    ImageMessage,
-    Message,
-    Progress,
+from .contracts import (
+    ActionCall,
+    Header,
     RenderedMessage,
-    Status,
+    RenderedTemplate,
+    SendAction,
 )
-from .theme import TONES
+from .gateway import MessageGateway, bind_gateway, require_gateway
+from .md_templates import MarkdownTemplate, MarkdownTemplateError, PluginTemplates, markdown_literal
+from .raw import RawImage, RawMedia, RawText
+from .render import coerce_message, render_local_message
+from .send import send
 
 __all__ = (
-    "SECTION_ICONS",
-    "TONES",
-    "Action",
-    "ClosingBlock",
-    "CommandLink",
-    "CommandTitleBlock",
-    "ContentLine",
-    "Document",
-    "DocumentBuilder",
-    "DocumentMessage",
-    "HeaderBlock",
-    "ImageBlock",
-    "ImageMessage",
-    "M",
-    "Message",
-    "Progress",
-    "register_title_icon_resolver",
+    "ActionCall",
+    "Header",
+    "MarkdownTemplate",
+    "MarkdownTemplateError",
+    "MessageGateway",
+    "PluginTemplates",
+    "RawImage",
+    "RawMedia",
+    "RawText",
     "RenderedMessage",
-    "Status",
+    "RenderedTemplate",
+    "SendAction",
+    "bind_gateway",
     "coerce_message",
-    "icon_for",
-    "register_icons",
+    "markdown_literal",
     "render_local_message",
+    "require_gateway",
+    "send",
 )

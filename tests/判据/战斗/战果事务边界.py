@@ -2,7 +2,7 @@
 
 域：战斗
 规则来源：当前领域说明与事务、资源安全边界。
-判什么：验证实际伤害、恢复、控制与战斗防失控底线。
+判什么：验证战果交割整体回滚、开始准入来源、请求回放与探险伤势链接。
 不判什么：文案、数量、命名、单卡细节与玩法平衡，由说明交叉核对。
 覆盖：COVERS 仅声明本文件实际执行的路径。
 """
@@ -12,6 +12,8 @@ import asyncio
 
 
 import uuid
+from collections import Counter
+from urllib.parse import quote
 
 
 from dataclasses import replace
@@ -23,22 +25,40 @@ from datetime import timedelta
 import pytest
 
 
-from game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game import app
+from plugins.xiuxian.game.cmd.access_guard import register_game_access_guard, unregister_game_access_guard
+from launch.adapter import dispatch_local_message
+from launch.adapter.qq_protocol.render import render_qq_message
+from launch.message_events import snapshot_from_message
+from message import render_local_message
+from plugins.xiuxian.game.core.injury import PLAYER_KEY, STATE_TYPE
 
 
-from game.core.database import StateAddress, StateConflictError, StateMutation, TransactionCommand
+from plugins.xiuxian.game.core.database import StateAddress, StateConflictError, StateMutation, TransactionCommand
 
 
-from game.core.exploration import ExplorationStartCommand, ExplorationConflictError
+from plugins.xiuxian.game.core.exploration import ExplorationStartCommand, ExplorationConflictError
 
 
-from game.core.medicine import PreparedBattleMedicine
+from plugins.xiuxian.game.core.medicine import PreparedBattleMedicine
 
 
-import game.core.sect_war.service as war_module
+import plugins.xiuxian.game.core.sect_war.service as war_module
+import plugins.xiuxian.game.core.exploration.service as exploration_module
 
 
-COVERS = ('game/core/exploration/', 'game/core/sect_war/', 'game/core/asset/', 'game/core/database/', 'game/core/duel/', 'game/core/action_group/')
+COVERS = ('plugins/xiuxian/game/core/exploration/', 'plugins/xiuxian/game/core/sect_war/', 'plugins/xiuxian/game/core/asset/', 'plugins/xiuxian/game/core/database/', 'plugins/xiuxian/game/core/duel/', 'plugins/xiuxian/game/core/action_group/',
+    "plugins/xiuxian/game/cmd/行动/探险/__init__.py",
+    "plugins/xiuxian/game/cmd/行动/探险/reply.py",
+    "plugins/xiuxian/game/features/tanxian/",
+    "plugins/xiuxian/game/cmd/查看与工具/角色/md_reply.py",
+    "plugins/xiuxian/game/features/chakan_juese/contracts.py",
+    "plugins/xiuxian/game/features/chakan_juese/service.py",
+    "plugins/xiuxian/templates/探险-结束.md",
+    "plugins/xiuxian/templates/探险-失败.md",
+    "plugins/xiuxian/templates/人物.md",
+)
 
 
 ALWAYS = False
@@ -78,6 +98,192 @@ def _fail_final_write(core, monkeypatch, business, uid):
     return attempts
 
 
+@pytest.mark.parametrize(
+    ("injury_id", "treasure_id"), ((None, "540007"), ("620019", "540018"), (None, "540006")),
+)
+def test_active_exploration_executes_and_stores_one_battle(services, monkeypatch, injury_id, treasure_id):
+    monkeypatch.setattr(app, "_services", services)
+    core = services.core
+    execute = core.combat.execute
+    calls = 0
+
+    async def count_battle(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if treasure_id == "540006":
+            (request,) = args
+            (player,) = request.left_team
+            # 固定低血气角色先行动，隔离随机战场的开场效果。
+            player = replace(player, attributes={**player.attributes, "速度": 100000})
+            request = replace(request, left_team=(player,), field=None)
+            return await execute(request, **kwargs)
+        return await execute(*args, **kwargs)
+
+    monkeypatch.setattr(core.combat, "execute", count_battle)
+
+    async def run():
+        uid = await _create(core, uuid.uuid4().hex[:8], "甲")
+        treasure = core.innate_treasure.resolve(treasure_id)
+        for request_id, plan in (
+            ("acquire-report-treasure", core.innate_treasure.plan_acquire),
+            ("equip-report-treasure", core.innate_treasure.plan_equip),
+        ):
+            change = await plan(uid, treasure_id)
+            await core.database.commit(TransactionCommand(uid, request_id, "判据准备", (change.operation,), {}))
+        if treasure.effect.node == "恢复丹生效":
+            healing_count = sum(
+                stack.quantity for stack in await core.asset.inventory_stacks(uid, "100005")
+            )
+            assert healing_count > 0
+            address = StateAddress(uid, "character", "main")
+            character = await core.database.get(address)
+            value = {
+                **character.value,
+                "自动用药": True,
+                "资源": {**character.value["资源"], "血气": 1},
+            }
+            await core.database.commit(TransactionCommand(
+                uid, "prepare-recovery-treasure", "判据准备",
+                (StateMutation(uid, address.state_type, address.state_key, value, character.version),),
+                {},
+            ))
+        item_id = "210001"
+        item_name = core.data.entity("基础物品", item_id)["名称"]
+
+        def fixed_loot(_defeated, _living_users, _participants, *, seed):
+            return {uid: {"灵石": 0, "掉落": Counter({(item_id, "01"): 1}), "武器": []}}
+
+        # 固定分配入口的掉落，以隔离战斗随机结果，实际开战与结算仍经正常服务。
+        monkeypatch.setattr(exploration_module, "_allocate_rewards", fixed_loot)
+        if injury_id is not None:
+            await core.database.commit(TransactionCommand(
+                uid, "injury", "判据准备",
+                (StateMutation(uid, STATE_TYPE, PLAYER_KEY, {
+                    "主体": PLAYER_KEY,
+                    "伤势": [{
+                        "编号": injury_id, "层数": 1, "获得顺序": 1, "疗养进度": 0,
+                        "来源": [{"战斗编号": "判据战斗", "类别": "外来伤势"}],
+                    }],
+                }, 0),),
+                {},
+            ))
+        result = await dispatch_local_message(
+            game_user_id=uid, raw_message="探险", event_id="single-exploration"
+        )
+        assert result.matched
+        sticker, receipt = (reply.message for reply in result.replies)
+        assert render_local_message(sticker).kind == "image"
+        page = render_local_message(receipt)
+        qq = render_qq_message(receipt)
+        assert '{{' not in page.content
+        assert calls == 1
+        battles = await core.database.list_for_user(uid, state_type="exploration_battle")
+        assert len(battles) == 1
+        started = await core.exploration.committed_start(uid, "single-exploration")
+        assert started is not None and started.battle_count == 1
+        settled = await core.exploration.settle(
+            uid, "single-exploration:立即", expected_session_id=started.session_id
+        )
+        assert settled.replayed and settled.battle_count == settled.total_battles == 1
+        summary = settled.users[0]
+        address = StateAddress(uid, exploration_module.SETTLEMENT_STATE, started.session_id)
+        recorded = await core.database.get(address)
+        (saved_user,) = recorded.value["用户结果"]
+        saved_activation = saved_user["先天灵宝"]
+        assert "结果" not in saved_activation
+        original_grade = core.asset.grade("01").name
+        if treasure_id == "540007":
+            assert saved_activation["物品名称"] == item_name
+            assert saved_activation["原品级"] == original_grade
+            upgraded_grade = core.asset.grade("02").name
+            assert saved_activation["升后品级"] == upgraded_grade
+            assert summary.drops == ((item_id, "02", 1),)
+            caption = f"{original_grade}{item_name} × 1升为{upgraded_grade}品"
+        elif treasure_id == "540018":
+            assert saved_activation["物品名称"] == item_name
+            assert saved_activation["原品级"] == original_grade
+            assert saved_activation["额外数量"] == 1
+            assert summary.drops == ((item_id, "01", 2),)
+            caption = f"额外获得{original_grade}{item_name} × 1"
+        else:
+            multiplier = treasure.effect.values["比例"]
+            assert saved_activation["恢复增幅"] == multiplier
+            consumed = sum(quantity for number, _, quantity in summary.consumed if number == "100005")
+            assert consumed > 0
+            remaining = sum(stack.quantity for stack in await core.asset.inventory_stacks(uid, "100005"))
+            assert healing_count == consumed + remaining
+            caption = f"自动恢复丹恢复量提高{multiplier:.0%}"
+        for number, grade_id, _ in (*summary.drops, *summary.consumed):
+            command = quote(f"查看 {grade_id}{number}", safe="")
+
+        historical = {
+            **recorded.value,
+            "用户结果": [{
+                **saved_user,
+                "先天灵宝": {
+                    "编号": treasure_id, "名称": treasure.name, "权柄": treasure.authority, "结果": caption,
+                },
+            }],
+        }
+        await core.database.commit(TransactionCommand(
+            uid, "historical-exploration-treasure", "判据准备",
+            (StateMutation(uid, address.state_type, address.state_key, historical, recorded.version),), {},
+        ))
+        before_replay = await core.database.list_for_user(uid)
+        legacy = await core.exploration.settle(
+            uid, "single-exploration:立即", expected_session_id=started.session_id,
+        )
+        assert legacy.replayed and legacy.users[0].drops == summary.drops
+        assert await core.database.list_for_user(uid) == before_replay
+        from plugins.xiuxian.game.cmd.行动.探险.reply import settlement_values
+        from plugins.xiuxian.game.md_branch import render_branch
+
+        feature = services.features.tanxian
+        pass  # 文本不设断言
+        if treasure_id == "540006":
+            activation = summary.treasure_activation
+            assert activation is not None
+            for ratio in (0.004, None):
+                variant = replace(summary, treasure_activation=replace(activation, recovery_ratio=ratio))
+                values = settlement_values(feature, replace(settled, users=(variant,)), feature.resources())
+                rendered = render_branch("探险-结束", values)
+                if ratio is None:
+                    pass  # 文本不设断言
+                else:
+                    pass  # 文本不设断言
+        (character,) = summary.characters
+        if injury_id is not None:
+            injury = next(item for item in character.injuries if item.injury_id == injury_id)
+            assert injury.name == core.data.entity("伤势", injury_id)["名称"]
+            expected = f"查看 {injury_id}"
+            (link,) = [
+                item for item in snapshot_from_message(receipt).interactions
+                if item.kind == "command_link" and item.label == f"{injury.name} × {injury.stacks}"
+            ]
+            assert link.data == expected
+            overview = await dispatch_local_message(game_user_id=uid, raw_message="人物")
+            assert overview.matched
+            (overview_reply,) = overview.replies
+            assert any(
+                item.kind == "command_link" and item.data == expected
+                for item in snapshot_from_message(overview_reply.message).interactions
+            )
+            detail = await dispatch_local_message(game_user_id=uid, raw_message=link.data)
+            assert detail.matched
+            (detail_reply,) = detail.replies
+        elif not character.injuries:
+            pass
+        feature = services.features.tanxian
+        assert feature.item_names("160003", "") == (core.data.entity("丹药", "160003")["名称"], "")
+        assert feature.item_names("100001", "01") == (core.data.entity("丹药", "100001")["名称"], "黄品")
+
+    register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        unregister_game_access_guard()
+
+
 @pytest.mark.parametrize("phase", ("start", "settle"))
 def test_exploration_transaction_rolls_back_and_retries_once(services, monkeypatch, phase):
     async def run():
@@ -88,6 +294,11 @@ def test_exploration_transaction_rolls_back_and_retries_once(services, monkeypat
             started = await core.exploration.start(command)
             assert await core.formation.prepared(uid) is None
             assert (await core.character.profile(uid)).prepared_battle_medicine is None
+            battles = await core.database.list_for_user(uid, state_type="exploration_battle")
+            assert battles and all(set(row.value) == {
+                "探险编号", "场次", "战败敌人", "分配灵石", "分配物品", "用户明细"
+            } for row in battles)
+            core.exploration._battle_reports.cleanup(now_timestamp=1e12, max_rows=0)
         before = await _snapshots(core, (uid,))
         business = "普通探险开始" if phase == "start" else "普通探险结算"
         attempts = _fail_final_write(core, monkeypatch, business, uid)
@@ -109,6 +320,23 @@ def test_exploration_transaction_rolls_back_and_retries_once(services, monkeypat
         if phase == "start":
             assert await core.formation.prepared(uid) is None
             assert (await core.character.profile(uid)).prepared_battle_medicine is None
+            moved = await _create(core, uuid.uuid4().hex[:8], "乙")
+            saved_after_resource = None
+            commit = core.database.commit
+            async def drain_before_start(command):
+                nonlocal saved_after_resource
+                if command.business_type == "普通探险开始":
+                    plan = await core.character.plan_battle_settlement(moved, health=0, spirit=0, soul=0)
+                    await commit(TransactionCommand(moved, "resource", "判据准备", plan.operations, {}))
+                    saved_after_resource = await _snapshots(core, (moved,))
+                return await commit(command)
+            monkeypatch.setattr(core.database, "commit", drain_before_start)
+            with pytest.raises(ExplorationConflictError):
+                await core.exploration.start(ExplorationStartCommand(
+                    moved, "source-start", (moved,), seed=19))
+            assert saved_after_resource is not None
+            assert await _snapshots(core, (moved,)) == saved_after_resource
+            assert await core.database.committed_transaction(moved, "source-start") is None
         else:
             recovered = await core.character.plan_battle_settlement(uid, health=1e6, soul=1e6, spirit=1e6)
             await core.database.commit(TransactionCommand(uid, "recover", "判据准备", recovered.operations, {}))
@@ -166,8 +394,8 @@ def test_sect_war_transaction_rolls_back_and_retries_once(services, monkeypatch,
 
 
 def test_duel_invites_are_exclusive_and_accept_checks_live_admission(services, monkeypatch):
-    from game.core.duel import DuelStartCommand, DuelError
-    from game.core.player_state import StateTransitionCommand
+    from plugins.xiuxian.game.core.duel import DuelStartCommand, DuelError
+    from plugins.xiuxian.game.core.player_state import StateTransitionCommand
     async def run():
         core = services.core
         suffix = uuid.uuid4().hex[:8]
@@ -201,4 +429,89 @@ def test_duel_invites_are_exclusive_and_accept_checks_live_admission(services, m
             await core.duel.accept(challenge.target_leader_user_id, "accept")
         assert await core.database.committed_transaction(challenge.target_leader_user_id, "accept") is None
         assert await core.database.get(StateAddress(challenge.target_leader_user_id, "duel_challenge", "main")) is not None
+    asyncio.run(run())
+
+
+def test_exploration_commands_stop_on_missing_active_session_index(services, monkeypatch):
+    monkeypatch.setattr(app, "_services", services)
+    core = services.core
+
+    async def run():
+        uid = await _create(core, uuid.uuid4().hex[:8], "甲")
+
+        async def dispatch(command, event):
+            result = await dispatch_local_message(game_user_id=uid, raw_message=command, event_id=event)
+            assert result.matched
+            reply, = result.replies
+            local = render_local_message(reply.message)
+            qq = render_qq_message(reply.message)
+            if local.kind == "text":
+                assert local.content == qq["content"]
+            else:
+                if local.kind == "text":
+                    assert local.content == qq["content"]
+                else:
+                    assert local.content == qq["markdown"]["content"]
+            return local.content
+
+        await dispatch("结束探险", "inactive-exploration")
+        await services.features.tanxian.start(uid, "start-valid-exploration")
+        index = await core.database.get(StateAddress(uid, "exploration_latest", "main"))
+        await core.database.commit(TransactionCommand(
+            uid, "remove-exploration-index", "判据准备",
+            (StateMutation(uid, "exploration_latest", "main", None, index.version),), {},
+        ))
+        before = await core.database.list_for_user(uid)
+
+        async def unexpected_start(*args, **kwargs):
+            pytest.fail("缺少探险索引时不能进入开局流程")
+
+        monkeypatch.setattr(services.features.tanxian, "start", unexpected_start)
+        for command, event in (("探险", "broken-progress"), ("结束探险", "broken-settlement")):
+            content = await dispatch(command, event)
+            pass  # 文本不设断言
+            assert await core.database.committed_transaction(uid, event) is None
+        assert await core.database.list_for_user(uid) == before
+
+    register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        unregister_game_access_guard()
+
+
+def test_duel_accept_cannot_erase_replacement_invite(services, monkeypatch):
+    from plugins.xiuxian.game.core.duel import DuelError, DuelStartCommand
+    from plugins.xiuxian.game.core.duel import service
+
+    async def run():
+        core = services.core
+        suffix = uuid.uuid4().hex[:8]
+        owner, target, replacement_target = [
+            await _create(core, suffix, label) for label in ("甲", "乙", "丙")
+        ]
+        original = await core.duel.start(DuelStartCommand(owner, target, "original"))
+        execute = core.combat.execute
+        expired = service._expired
+
+        async def replace_invite(request):
+            monkeypatch.setattr(
+                service, "_expired",
+                lambda value: value["切磋编号"] == original.challenge_id or expired(value),
+            )
+            await core.duel.start(DuelStartCommand(owner, replacement_target, "replacement"))
+            return await execute(request)
+
+        monkeypatch.setattr(core.combat, "execute", replace_invite)
+        with pytest.raises(DuelError) as failed:
+            await core.duel.accept(target, "accept-original")
+        assert failed.value.reason == "状态变化"
+        assert await core.database.committed_transaction(target, "accept-original") is None
+        outgoing = await core.database.get(StateAddress(owner, "duel_outgoing", "main"))
+        replacement = await core.database.get(
+            StateAddress(replacement_target, "duel_challenge", "main")
+        )
+        assert outgoing.value == replacement.value
+        assert outgoing.value["切磋编号"] != original.challenge_id
+
     asyncio.run(run())

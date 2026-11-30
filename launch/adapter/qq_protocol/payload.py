@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, TypedDict
 
-QqReplyKind = Literal["text", "markdown", "ark", "embed", "media", "image", "raw"]
+QqReplyKind = Literal["text", "markdown", "media", "image"]
 
 
 class QqReplyPayload(TypedDict, total=False):
@@ -18,11 +18,8 @@ class QqReplyPayload(TypedDict, total=False):
     content: str
     markdown: dict[str, Any]
     keyboard: dict[str, Any]
-    ark: dict[str, Any]
-    embed: dict[str, Any]
     media: dict[str, Any]
     image: Any
-    payload: dict[str, Any]
     message_reference: dict[str, Any]
     msg_seq: int
 
@@ -61,17 +58,6 @@ def markdown(
         payload["keyboard"] = keyboard
     return payload
 
-def ark(ark_data: dict[str, Any], *, content: object = " ", **extra: Any) -> QqReplyPayload:
-    """构造 QQ Ark 消息。"""
-
-    return _reply("ark", content=str(content or " "), ark=dict(ark_data or {}), **extra)
-
-
-def embed(embed_data: dict[str, Any], *, content: object = " ", **extra: Any) -> QqReplyPayload:
-    """构造 QQ Embed 消息。"""
-
-    return _reply("embed", content=str(content or " "), embed=dict(embed_data or {}), **extra)
-
 
 def media(
     media_data: dict[str, Any] | str,
@@ -85,16 +71,13 @@ def media(
     return _reply("media", content=str(content or " "), media=media_obj, **extra)
 
 
-def image(image_data: Any, *, content: object = " ", **extra: Any) -> QqReplyPayload:
-    """构造 QQ 图片消息；发送前由 QQ manager 上传为 media file_info。"""
+def image(image_data: Any, *, content: object = "", **extra: Any) -> QqReplyPayload:
+    """构造 QQ 图片消息；发送前由 QQ manager 上传为 media file_info。
 
-    return _reply("image", content=str(content or " "), image=image_data, **extra)
+    图片消息不塞占位空格：空格会被 QQ 当成正文，图片上下多出白行。
+    """
 
-
-def raw(payload: dict[str, Any]) -> QqReplyPayload:
-    """构造 QQ 原始 OpenAPI payload，用于驱动器调试或官方新增能力。"""
-
-    return _reply("raw", payload=dict(payload or {}))
+    return _reply("image", content=str(content or ""), image=image_data, **extra)
 
 
 def payload_text(payload: object) -> str:

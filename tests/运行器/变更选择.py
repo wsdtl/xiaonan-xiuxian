@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import fnmatch
 import json
+import os
 import pathlib
 import subprocess
 from dataclasses import dataclass
@@ -12,6 +13,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 CRITERIA_ROOT = ROOT / "tests" / "判据"
 CACHE_VERSION = 1
 CACHE_PATH = ROOT / "_输出" / "缓存" / "判据.json"
+
+#: 导入选择器的进程（运行器）把 pytest 子进程标记成「按变更选」，
+#: conftest 用这个标记放行超过文件数上限的分片；直接跑 pytest 没有这个标记。
+os.environ.setdefault("GAME_TEST_SCOPE", "selected")
 
 
 @dataclass(frozen=True)
@@ -136,7 +141,7 @@ def load_criteria() -> list[Criterion]:
 def changed_files() -> list[str]:
     changed: set[str] = set()
     commands = (
-        ("git", "-c", "core.quotePath=false", "diff", "--name-only", "HEAD"),
+        ("git", "-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", "HEAD"),
         (
             "git",
             "-c",
@@ -155,8 +160,11 @@ def changed_files() -> list[str]:
                 text=True,
                 encoding="utf-8",
             )
-        except OSError:
-            continue
+        except OSError as exc:
+            raise RuntimeError("无法读取 Git 变更，未运行判据") from exc
+        if done.returncode != 0:
+            reason = (done.stderr or done.stdout or "未提供错误信息").strip()
+            raise RuntimeError(f"无法读取 Git 变更，未运行判据：{reason}")
         for line in (done.stdout or "").splitlines():
             value = line.strip()
             if value:
@@ -183,12 +191,22 @@ def _is_test_infrastructure(path: str) -> bool:
 
 
 def _is_project_doc(path: str) -> bool:
-    """Markdown 仅改说明不运行判据；固定 JSON 输入仍按覆盖声明选择。"""
+    """识别不单独触发判据的文档路径。"""
     return path.endswith(".md") or path.startswith("文档/")
 
 
-def _exists(path: str) -> bool:
-    return (ROOT / path).exists()
+def _criterion_paths(changed: list[str]) -> list[str]:
+    if all(_is_project_doc(path) for path in changed):
+        return []
+    return [
+        path for path in changed
+        if not _is_project_doc(path) or (
+            path.endswith(".md") and (
+                path.startswith("assist_router/templates/")
+                or fnmatch.fnmatchcase(path, "plugins/*/templates/*.md")
+            )
+        )
+    ]
 
 
 def _is_covered(item: Criterion, path: str) -> bool:
@@ -198,24 +216,23 @@ def _is_covered(item: Criterion, path: str) -> bool:
 
 
 def select_criteria(criteria: list[Criterion], changed: list[str]) -> list[Criterion]:
-    paths = [path for path in changed if _exists(path) and not _is_project_doc(path)]
+    paths = _criterion_paths(changed)
     return [item for item in criteria if any(_is_covered(item, path) for path in paths)]
 
 
 # These foundations must retain executable coverage. Ordinary content and presentation
 # are checked against their domain documentation, without creating coverage obligations.
 CORE_PATHS = (
-    "game/core/database/", "game/core/asset/", "game/core/combat/",
-    "game/core/data/", "game/app.py",
+    "plugins/xiuxian/game/core/database/", "plugins/xiuxian/game/core/asset/", "plugins/xiuxian/game/core/combat/",
+    "plugins/xiuxian/game/core/data/", "plugins/xiuxian/game/app.py",
 )
 
 
 def review_paths(criteria: list[Criterion], changed: list[str]) -> list[str]:
     """没有自动覆盖的普通路径，交由领域说明交叉核对。"""
     return [
-        path for path in changed
-        if _exists(path) and not _is_project_doc(path)
-        and not any(_is_covered(item, path) for item in criteria)
+        path for path in _criterion_paths(changed)
+        if not any(_is_covered(item, path) for item in criteria)
     ]
 
 

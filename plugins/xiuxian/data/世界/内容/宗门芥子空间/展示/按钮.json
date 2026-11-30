@@ -1,0 +1,58 @@
+[
+  {
+    "页面": "广场",
+    "编号": "space.cangjing",
+    "行为": "callback",
+    "样式": "primary",
+    "命令": "藏经阁"
+  },
+  {
+    "页面": "广场",
+    "编号": "space.wanzhen",
+    "行为": "callback",
+    "样式": "primary",
+    "命令": "万珍殿"
+  },
+  {
+    "页面": "广场",
+    "编号": "space.bailiantang",
+    "行为": "callback",
+    "样式": "primary",
+    "命令": "百炼堂"
+  },
+  {
+    "页面": "广场",
+    "编号": "space.dandingge",
+    "行为": "callback",
+    "样式": "primary",
+    "命令": "丹鼎阁"
+  },
+  {
+    "页面": "广场",
+    "编号": "space.yanzhantai",
+    "行为": "callback",
+    "样式": "secondary",
+    "命令": "演阵台"
+  },
+  {
+    "页面": "广场",
+    "编号": "space.lingmai",
+    "行为": "callback",
+    "样式": "secondary",
+    "命令": "灵脉"
+  },
+  {
+    "页面": "广场",
+    "编号": "space.lingtian",
+    "行为": "callback",
+    "样式": "secondary",
+    "命令": "灵田"
+  },
+  {
+    "页面": "广场",
+    "编号": "space.leave",
+    "行为": "callback",
+    "样式": "secondary",
+    "命令": "离开宗门"
+  }
+]

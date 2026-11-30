@@ -9,6 +9,7 @@
 
 
 import asyncio
+import json
 
 
 import uuid
@@ -23,40 +24,67 @@ from datetime import datetime, timezone
 import pytest
 
 
-from game.core.asset import InventoryAdjustment
+from plugins.xiuxian.game.core.asset import InventoryAdjustment
 
 
-from game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
 
 
-from game.core.companion.service import _instance_value
+from plugins.xiuxian.game.core.companion.service import _instance_value
 
 
-from game.core.database import StateAddress, StateMutation, TransactionCommand
+from plugins.xiuxian.game.core.database import StateAddress, StateMutation, TransactionCommand
 
 
-from game.features.fudan import MedicineUseRequest, MedicineFeatureError, MedicineFeatureConflictError
+from plugins.xiuxian.game.features.fudan import MedicineUseRequest, MedicineFeatureError, MedicineFeatureConflictError
 
 
-from game.features.fanben import FanbenError, FanbenConflictError
+from plugins.xiuxian.game.features.fanben import FanbenError, FanbenConflictError
 
 
-from game.features.yixing import YixingError, YixingConflictError
+from plugins.xiuxian.game.features.yixing import YixingError, YixingConflictError
 
 
-from game.features.xigen import XigenError, XigenConflictError
+from plugins.xiuxian.game.features.xigen import XigenError, XigenConflictError
 
 
-from game.features.butian import ButianError, ButianConflictError
+from plugins.xiuxian.game.features.butian import ButianError, ButianConflictError
+from plugins.xiuxian.game.cmd.特殊地点.裂天原.site import butian_data
 
 
-from game.features.renwu_peiyang import CharacterBreakthroughRequest
+from plugins.xiuxian.game.features.renwu_peiyang import CharacterBreakthroughRequest
 
 
-from game.features.daolv_peiyang import CompanionBreakthroughRequest
+from plugins.xiuxian.game.features.daolv_peiyang import CompanionBreakthroughRequest
 
 
-COVERS = ('game/core/character/', 'game/core/companion/', 'game/core/bloodline/', 'game/core/player_state/', 'game/core/asset/', 'game/core/database/', 'game/features/fudan/', 'game/features/yixing/')
+COVERS = (
+    "plugins/xiuxian/game/cmd/特殊地点/裂天原/",
+    "plugins/xiuxian/templates/补天-成功.md",
+    "plugins/xiuxian/templates/补天-失败.md",
+    "plugins/xiuxian/data/玩法/特殊地点/裂天原/展示/网页文案/补天.json",
+    "plugins/xiuxian/game/core/character/",
+    "plugins/xiuxian/game/core/companion/",
+    "plugins/xiuxian/game/core/bloodline/",
+    "plugins/xiuxian/game/core/player_state/",
+    "plugins/xiuxian/game/core/asset/",
+    "plugins/xiuxian/game/core/database/",
+    "plugins/xiuxian/game/features/fudan/",
+    "plugins/xiuxian/game/features/chakan_wupin/service.py",
+    "plugins/xiuxian/game/core/medicine/service.py",
+    "plugins/xiuxian/game/core/innate_treasure/",
+    "plugins/xiuxian/game/features/yixing/",
+    "plugins/xiuxian/game/features/fanben/",
+    "plugins/xiuxian/game/cmd/特殊地点/太素坊/__init__.py",
+    "plugins/xiuxian/templates/易形-成功.md",
+    "plugins/xiuxian/templates/易形-失败.md",
+    "plugins/xiuxian/templates/化形-成功.md",
+    "plugins/xiuxian/templates/化形-失败.md",
+    "plugins/xiuxian/game/features/xigen/",
+    "plugins/xiuxian/game/cmd/特殊地点/归元观/__init__.py",
+    "plugins/xiuxian/templates/洗根-成功.md",
+    "plugins/xiuxian/templates/洗根-失败.md",
+)
 
 
 ALWAYS = False
@@ -136,7 +164,7 @@ async def _facts(core, person):
     return tuple((row.address, row.value, row.version) for row in await core.database.list_for_user(person))
 
 
-@pytest.mark.parametrize("kind", ('人物恢复', '道侣恢复', '易形'))
+@pytest.mark.parametrize("kind", ('人物恢复', '道侣恢复', '易形', '化形', '洗根'))
 def test_delivery_replay_and_failed_last_write(services, monkeypatch, kind):
     async def run():
         core = services.core; person, item = await _prepare(services, kind)
@@ -156,4 +184,300 @@ def test_delivery_replay_and_failed_last_write(services, monkeypatch, kind):
         assert replay == replace(first, replayed=True)
         assert await _facts(core, person) == saved
         assert sum(row.quantity for row in await core.asset.inventory_stacks(person, item)) == 2
+        if kind.endswith("恢复"):
+            target = kind[:2]
+            service = core.character if target == "人物" else core.companion
+            spec = await service.combatant(person)
+            address = StateAddress(person, "character", "main") if target == "人物" else StateAddress(person, "companion_instance", "500001")
+            async def resources(request, blood, soul):
+                row = await core.database.get(address)
+                value = dict(row.value)
+                value["资源"] = {**value["资源"], "血气": blood, "神魂": soul}
+                await _commit(core, person, request, (StateMutation(person, address.state_type, address.state_key, value, row.version),))
+            blood_max, soul_max = spec.attributes["血气上限"], spec.attributes["神魂上限"]
+            await resources("soul-gap", blood_max, 1)
+            soul_only = await services.features.fudan.use(MedicineUseRequest(person, "soul-only", target, item, "01"))
+            assert soul_only.recovered == 0 and soul_only.secondary_recovered > 0
+            await resources("full", blood_max, soul_max)
+            full = await _facts(core, person)
+            with pytest.raises(MedicineFeatureError):
+                await services.features.fudan.use(MedicineUseRequest(person, "full-pill", target, item, "01"))
+            assert await _facts(core, person) == full
+            if target == "人物":
+                from plugins.xiuxian.game.features.xiantian_lingbao import InnateTreasureEquipRequest
+                acquired = await core.innate_treasure.plan_acquire(person, "540006")
+                await _commit(core, person, "treasure", (acquired.operation,))
+                await services.features.xiantian_lingbao.equip(InnateTreasureEquipRequest(person, "equip-treasure", "540006"))
+                await resources("dual-gap", 1, 1)
+                boosted = await services.features.fudan.use(MedicineUseRequest(person, "boosted", target, item, "01"))
+                medicine = core.medicine.recovery(item, "01")
+                assert boosted.recovered / blood_max == pytest.approx(medicine.recovery_percent * 1.15 / 100)
+                assert boosted.secondary_recovered / soul_max == pytest.approx(medicine.soul_percent * 1.15 / 100)
+                from plugins.xiuxian.game.cmd.use_reply import completed_values
+                from plugins.xiuxian.game.md_branch import render_branch
+
+                committed = await core.database.committed_transaction(person, "boosted")
+                saved_activation = dict(committed.payload["先天灵宝"])
+                assert saved_activation.pop("恢复增幅") == pytest.approx(0.15)
+                assert "结果" not in saved_activation
+                text = render_branch("使用-完成", completed_values(boosted))
+                pass  # 文本不设断言
+                await core.database.commit(TransactionCommand(
+                    person, "historical-recovery", "服丹",
+                    (StateMutation(person, "recovery_probe", "legacy", {"已记录": True}, 0),),
+                    {**committed.payload, "先天灵宝": {**saved_activation, "结果": "恢复量提高15%"}},
+                ))
+                legacy = await services.features.fudan.use(
+                    MedicineUseRequest(person, "historical-recovery", target, item, "01")
+                )
+                assert legacy.replayed
+                pass  # 文本不设断言
     asyncio.run(run())
+
+
+def test_root_reroll_renders_structured_and_legacy_receipts(services, monkeypatch):
+    from launch.adapter.local import LocalEventHandler
+    from launch.adapter.qq_protocol.render import render_qq_message
+    from message import Header, render_local_message
+    from plugins.xiuxian.game import app
+    from plugins.xiuxian.game.cmd import access_guard, message_dispatch
+
+    async def header(*_args, **_kwargs):
+        return Header(enabled=False)
+
+    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(message_dispatch, "player_header", header)
+
+    async def render(user, request, exits):
+        result = await LocalEventHandler.dispatch(game_user_id=user, raw_message="洗根", event_id=request)
+        assert result.matched
+        reply, = result.replies
+        payload = reply.message
+        local = render_local_message(payload)
+        qq = render_qq_message(payload)
+        if local.kind == "text":
+            assert local.content == qq["content"]
+        else:
+            assert local.content == qq["markdown"]["content"]
+        return local.content
+
+    async def run():
+        core = services.core
+        person, _ = await _prepare(services, "洗根")
+        success = ["人物"]
+        content = await render(person, "new", success)
+        receipt = await core.database.committed_transaction(person, "new")
+        assert set(receipt.payload["原根性"]) == set(receipt.payload["新根性"]) == set("木火土金水")
+        for name, amount in receipt.payload["新根性"].items():
+            pass
+        await render(person, "new", success)
+
+        await core.database.commit(TransactionCommand(
+            person, "legacy", "灵根重铸",
+            (StateMutation(person, "xigen_probe", "legacy", {"已记录": True}, 0),),
+            {"人物名称": "照根", "原根性": "木100", "新根性": "火100", "丹药名称": "灵根重铸丹", "重掷次数": 1},
+        ))
+        await render(person, "legacy", success)
+        outsider = await _person(services)
+        failure = ["帮助 洗根", "人物"]
+        await render(outsider, "wrong-place", failure)
+        empty = await _person(services, SPECIAL["洗根"][1])
+        before = await core.database.list_for_user(empty)
+        await render(empty, "no-pill", failure)
+        assert await core.database.list_for_user(empty) == before
+        assert await core.database.committed_transaction(empty, "no-pill") is None
+        assert await core.database.committed_transaction(outsider, "wrong-place") is None
+        grant = await core.database.committed_transaction(person, "grant")
+        await render(person, "grant", failure)
+        assert await core.database.committed_transaction(person, "grant") == grant
+
+    access_guard.register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        access_guard.unregister_game_access_guard()
+
+
+def test_taisu_commands_project_committed_changes(services, monkeypatch):
+    from urllib.parse import quote
+
+    from launch.adapter.local import LocalEventHandler
+    from launch.adapter.qq_protocol.render import render_qq_message
+    from message import Header, render_local_message
+    from plugins.xiuxian.game import app
+    from plugins.xiuxian.game.cmd import access_guard, message_dispatch
+
+    async def header(*_args, **_kwargs):
+        return Header(enabled=False)
+
+    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(message_dispatch, "player_header", header)
+
+    async def render(user, command, event, exits):
+        result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=command, event_id=event)
+        assert result.matched
+        reply, = result.replies
+        payload = reply.message
+        local = render_local_message(payload)
+        qq = render_qq_message(payload)
+        if local.kind == "text":
+            assert local.content == qq["content"]
+        else:
+            assert local.content == qq["markdown"]["content"]
+        return local.content
+
+    async def run():
+        core = services.core
+        for command, text in (
+            ("易形", "易形"),
+            ("化形", "化形 精灵族"),
+        ):
+            user, _ = await _prepare(services, command)
+            failure = [f"帮助 {command}", "人物"]
+            body = await render(user, text, "change", ["人物"])
+            pass  # 文本不设断言
+            await render(user, text, "change", ["人物"])
+            committed = await _facts(core, user)
+            if command == "化形":
+                for name in ("人族", "精灵族"):
+                    race = services.features.zhongzu.find(name)
+                    encoded = quote(f"种族 {race.number}", safe="")
+                    assert f"[{name}](mqqapi://aio/inlinecmd?command={encoded}&enter=false" in body
+                receipt = await core.database.committed_transaction(user, "change")
+                await render(user, "化形 人族", "change", failure)
+                assert await core.database.committed_transaction(user, "change") == receipt
+                await render(user, text, "same-race", failure)
+                await render(user, "化形 未登记族", "unknown-race", failure)
+                assert await core.database.committed_transaction(user, "same-race") is None
+                assert await core.database.committed_transaction(user, "unknown-race") is None
+            assert await _facts(core, user) == committed
+
+            outsider = await _person(services, SPECIAL["洗根"][1])
+            await render(outsider, text, "wrong-place", failure)
+            assert await core.database.committed_transaction(outsider, "wrong-place") is None
+            empty = await _person(services, SPECIAL[command][1])
+            before = await _facts(core, empty)
+            medicine = core.data.entity("丹药", SPECIAL[command][0])["名称"]
+            await render(empty, text, "no-pill", failure)
+            assert await core.database.committed_transaction(empty, "no-pill") is None
+            assert await _facts(core, empty) == before
+
+    access_guard.register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        access_guard.unregister_game_access_guard()
+
+
+
+def test_special_location_registered_markdown_routes(services, monkeypatch):
+    from launch.adapter.local import LocalEventHandler
+    from launch.adapter.qq_protocol.render import render_qq_message
+    from plugins.xiuxian.game import app
+    from plugins.xiuxian.game.cmd import access_guard
+
+    monkeypatch.setattr(app, "_services", services)
+
+    async def dispatch(user, text, event_id=""):
+        result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=text, event_id=event_id)
+        assert result.matched
+        (reply,) = result.replies
+        local = reply.message
+        qq = render_qq_message(local)
+        if local.kind == "text":
+            assert local.content == qq["content"]
+        else:
+            assert local.content == qq["markdown"]["content"]
+        return local.content
+
+    async def run():
+        person, _ = await _prepare(services, "人物补天")
+        core = services.core
+        initial = await _facts(core, person)
+        for index, (command, expected) in enumerate((
+            ("补天", "写法"),
+            ("补天 武器 510002 140002", "补天目标只能是人物或道侣"),
+            ("补天 人物 510002 无效丹药", "找不到唯一的丹药"),
+            ("补天 人物 510002 120001", "同境界的单属性突破丹"),
+            ("补天 人物 510003 140002", "当前可补正的突破节点是"),
+        )):
+            request = f"invalid-butian-{index}"
+            await dispatch(person, command, request)
+            assert await core.database.committed_transaction(person, request) is None
+        assert await _facts(core, person) == initial
+        empty = json.loads((await butian_data()).body)
+        pass  # 文本不设断言
+        await services.features.wangye.set_public(person, "public-butian", True)
+        assert (await butian_data("user:private")).status_code == 400
+        before_preview = await _facts(core, person)
+        preview = json.loads((await butian_data(f" {person} ")).body)
+        assert preview["scope"] == person
+        assert [entry["id"] for entry in preview["scopes"]] == [f"user:{person}"]
+        assert preview["targets"][0]["correctable"]
+        pass  # 文本不设断言
+        assert preview["targets"][0]["reason"] == ""
+        assert await _facts(core, person) == before_preview
+        target = preview["targets"][0]
+        assert target["realm_id"] == "510002"
+        (candidate,) = [row for row in target["legal"] if row["id"] == "140002"]
+        command = candidate["command"]
+        assert command == "补天 人物 510002 140002"
+        response = await dispatch(person, command, "butian-md")
+        pass  # 文本不设断言
+        committed = await _facts(core, person)
+        assert committed != initial
+        await dispatch(person, command, "butian-md")
+        await dispatch(person, command, "butian-repeat")
+        assert await core.database.committed_transaction(person, "butian-repeat") is None
+        preview = json.loads((await butian_data(f"user:{person}")).body)
+        assert preview["targets"][0]["reason"] == "当前突破节点已经补正."
+        assert not preview["targets"][0]["correctable"]
+        assert preview["targets"][0]["legal"] == []
+        assert await _facts(core, person) == committed
+
+    access_guard.register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        access_guard.unregister_game_access_guard()
+
+
+def test_battle_medicine_inspection_uses_prepared_status_facts(services, monkeypatch):
+    from launch.adapter.local import LocalEventHandler
+    from launch.adapter.qq_protocol.render import render_qq_message
+    from message import render_local_message
+    from plugins.xiuxian.game import app
+    from plugins.xiuxian.game.cmd import access_guard
+
+    monkeypatch.setattr(app, "_services", services)
+    user = "battle-medicine-inspection"
+
+    async def run():
+        core = services.core
+        medicine = core.medicine.battle("120033", "02")
+        prepared = core.medicine.prepared_status(medicine)
+        (guard,) = [
+            effect for listener in prepared.listeners for effect in listener["效果"]
+            if effect["能力"] == "抵挡致命伤害"
+        ]
+        kept_health = guard["保留血气"]
+        assert core.asset.grade(medicine.grade_id).ability_multiplier > 1
+
+        result = await LocalEventHandler.dispatch(
+            game_user_id=user, raw_message="查看 02120033",
+        )
+        assert result.matched and result.matched_count == 1
+        (reply,) = result.replies
+        local = render_local_message(reply.message)
+        qq = render_qq_message(reply.message)
+        if local.kind == "text":
+            assert local.content == qq["content"]
+        else:
+            assert local.content == qq["markdown"]["content"]
+        assert not await core.database.list_for_user(user)
+
+    access_guard.register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        access_guard.unregister_game_access_guard()

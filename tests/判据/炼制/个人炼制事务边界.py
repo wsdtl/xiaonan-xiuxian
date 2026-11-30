@@ -20,25 +20,25 @@ import uuid
 import pytest
 
 
-from game.core.asset import InventoryAdjustment
+from plugins.xiuxian.game.core.asset import InventoryAdjustment
 
 
-from game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
 
 
-from game.core.database import StateMutation, TransactionCommand
+from plugins.xiuxian.game.core.database import StateMutation, TransactionCommand
 
 
-from game.core.alchemy import AlchemyConflictError
+from plugins.xiuxian.game.core.alchemy import AlchemyConflictError
 
 
-from game.core.forging import ForgingConflictError
+from plugins.xiuxian.game.core.forging import ForgingConflictError
 
 
-from game.core.formation import FormationConflictError
+from plugins.xiuxian.game.core.formation import FormationConflictError
 
 
-COVERS = ('game/core/alchemy/', 'game/core/forging/', 'game/core/formation/', 'game/core/asset/', 'game/core/database/')
+COVERS = ('plugins/xiuxian/game/core/crafting.py', 'plugins/xiuxian/game/core/alchemy/', 'plugins/xiuxian/game/core/forging/', 'plugins/xiuxian/game/core/formation/', 'plugins/xiuxian/game/core/asset/', 'plugins/xiuxian/game/core/database/')
 
 
 ALWAYS = False
@@ -63,7 +63,7 @@ async def _prepare(core, kind, quantity=1, grade="01", treasure=""):
     if kind == "炼丹":
         requirements = core.alchemy.requirements("100001", quantity)
     elif kind == "炼器":
-        requirements = core.forging.requirements("700001", quantity)
+        requirements = core.forging.requirements("702001", quantity)
     else:
         requirements = ()
     defaults = {"灵植": "200001", "兽宝": "210001", "灵矿": "220032"}
@@ -84,7 +84,7 @@ async def _craft(core, user, kind, request="craft", quantity=1):
     if kind == "炼丹":
         return await core.alchemy.refine(user, request, "100001", quantity=quantity)
     if kind == "炼器":
-        return await core.forging.forge(user, request, "700001", quantity)
+        return await core.forging.forge(user, request, "702001", quantity)
     return await core.formation.form(user, request, "530001", "黄品")
 
 
@@ -94,7 +94,32 @@ def test_last_sql_failure_rolls_back_then_retry_delivers_once(services, monkeypa
         core = services.core
         user = await _prepare(core, kind)
         saved = await core.database.list_for_user(user)
+        if kind == "炼阵":
+            entries = tuple((await core.asset.snapshot(user)).entries)
+            core_id = core.data.entity("阵法", "530001")["阵核"][0]
+            without_core = tuple(entry for entry in entries if entry.content_id != core_id)
+            assert not core.formation.assess("530001", "黄品", without_core).can_form
         commit = core.database.commit
+        if kind == "炼丹":
+            from plugins.xiuxian.game.core.database import LocationMutation
+            origin = await core.location.current(user)
+            async def leave_facility(command):
+                if command.business_type == kind:
+                    current = await core.location.current(user)
+                    await commit(TransactionCommand(user, "leave", "判据准备", (
+                        LocationMutation(user, (15, 17), current.version),
+                    ), {}))
+                return await commit(command)
+            with monkeypatch.context() as patch:
+                patch.setattr(core.database, "commit", leave_facility)
+                with pytest.raises(AlchemyConflictError):
+                    await _craft(core, user, kind, request="location-conflict")
+            assert await core.database.list_for_user(user) == saved
+            assert await core.database.committed_transaction(user, "location-conflict") is None
+            current = await core.location.current(user)
+            await commit(TransactionCommand(user, "return", "判据准备", (
+                LocationMutation(user, origin.xy, current.version),
+            ), {}))
         attempted = []
         async def failing(command):
             if command.business_type == kind:

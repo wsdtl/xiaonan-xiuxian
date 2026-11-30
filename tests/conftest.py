@@ -13,9 +13,19 @@ from pathlib import Path
 
 import pytest
 
-import game.config
-from game import app
-from game.core.data import JsonDataService
+#: 进程启动时的标记，必须在任何判据模块导入前取；判据模块导入选择器不算授权。
+_SCOPE_AT_START = os.environ.get("GAME_TEST_SCOPE")
+
+from launch.paths import set_static_dir
+
+_COMPONENT_ROOT = Path(__file__).resolve().parents[1] / "plugins" / "xiuxian"
+# 静态目录必须先于 game.cmd 的模块级常量求值；根 static 退场后只认组件副本。
+set_static_dir(_COMPONENT_ROOT / "static")
+
+import plugins.xiuxian.game as game
+import plugins.xiuxian.game.config
+from plugins.xiuxian.game import app
+from plugins.xiuxian.game.core.data import JsonDataService
 from launch.config import config
 from launch.log import FILE_FORMAT, local_logger_id, logger
 
@@ -25,6 +35,8 @@ os.environ.update(
     TEMP=str(_TEMP_ROOT),
     TMP=str(_TEMP_ROOT),
     TMPDIR=str(_TEMP_ROOT),
+    # 测试必须显式标记：指向正式库时组合根会直接拒绝启动。
+    GAME_TEST_MODE="1",
 )
 
 
@@ -51,6 +63,34 @@ def _redirect_file_logs() -> None:
 
 _redirect_file_logs()
 
+_SCOPE_FILE_LIMIT = 15
+
+
+def pytest_collection_modifyitems(config, items) -> None:
+    """单次超过 15 个判据文件时必须走变更选择。
+
+    全量不是顺手动作：先用 `tests/运行器/主程序.py` 按变更选；确需全量时
+    在命令行显式设置 GAME_TEST_SCOPE=all，让这次全量留在执行记录里。
+    运行器分片时自己设置 GAME_TEST_SCOPE=selected。
+    """
+
+    if _SCOPE_AT_START in {"selected", "all"}:
+        return
+    files = {str(item.path) for item in items if getattr(item, "path", None)}
+    if len(files) > _SCOPE_FILE_LIMIT:
+        raise pytest.UsageError(
+            f"本次收集 {len(files)} 个判据文件，超过上限 {_SCOPE_FILE_LIMIT}。"
+            "先用 tests/运行器/主程序.py 按变更选择；确需全量时显式设 GAME_TEST_SCOPE=all。"
+        )
+
+
+def _temporary_config(original, root):
+    return replace(
+        original,
+        database=replace(original.database, path=root / "game.db"),
+        runtime_log=replace(original.runtime_log, path=root / "runtime_log.db"),
+    )
+
 
 @pytest.fixture(scope="session", autouse=True)
 def _isolated_database(tmp_path_factory):
@@ -62,23 +102,36 @@ def _isolated_database(tmp_path_factory):
 
     root = tmp_path_factory.mktemp("game-db")
     original = game.config.game_config
-    isolated = replace(
-        original,
-        database=replace(original.database, path=root / "game.db"),
-        runtime_log=replace(original.runtime_log, path=root / "runtime_log.db"),
-    )
+    isolated = _temporary_config(original, root)
     # 两处引用都要换：组合根用 app 自己的名字，路径函数按需从 game.config 读。
     # 只改一处时，战报/展示流水仍会写进真实的 database/runtime_log.db。
     game.config.game_config = isolated
     app.game_config = isolated
+    from plugins.xiuxian.game.config import is_protected_save
+
+    assert not is_protected_save(isolated.database.path)
+    assert not is_protected_save(isolated.runtime_log.path)
     yield
     game.config.game_config = original
     app.game_config = original
 
 
+@pytest.fixture(autouse=True)
+def _component_static():
+    """组件装载会改全局 static；逐例恢复到组件副本，避免用例相互污染。"""
+
+    set_static_dir(_COMPONENT_ROOT / "static")
+    yield
+    set_static_dir(_COMPONENT_ROOT / "static")
+
+
 @pytest.fixture
-def services(data_service, monkeypatch):
-    """业务服务逐例新建；正式 JSON 在进程内完成一次校验后共享只读快照。"""
+def services(data_service, monkeypatch, tmp_path):
+    """业务服务和数据库逐例隔离；正式 JSON 在进程内共享只读快照。"""
+
+    isolated = _temporary_config(game.config.game_config, tmp_path / "services")
+    monkeypatch.setattr(game.config, "game_config", isolated)
+    monkeypatch.setattr(app, "game_config", isolated)
 
     class SnapshotDataService(JsonDataService):
         def initialize(self):
@@ -92,7 +145,7 @@ def services(data_service, monkeypatch):
     # 仅本次夹具装配替换构造器；直接装载测试和重启测试仍走真实初始化。
     with monkeypatch.context() as assembly:
         assembly.setattr(app, "JsonDataService", SnapshotDataService)
-        value = app.build_game_services()
+        value = app.build_game_services(data_dir=_COMPONENT_ROOT / "data")
     try:
         yield value
     finally:
@@ -103,6 +156,6 @@ def services(data_service, monkeypatch):
 def data_service() -> JsonDataService:
     """正式 JSON 的只读快照；判据共用，不碰数据库。"""
 
-    service = JsonDataService(Path(__file__).resolve().parents[1] / "data")
+    service = JsonDataService(_COMPONENT_ROOT / "data")
     service.initialize()
     return service

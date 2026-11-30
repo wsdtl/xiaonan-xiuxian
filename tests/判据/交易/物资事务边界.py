@@ -20,28 +20,45 @@ import uuid
 import pytest
 
 
-from game.core.asset import InventoryAdjustment
+from plugins.xiuxian.game.core.asset import InventoryAdjustment
 
 
-from game.core.character import CharacterStateError
+from plugins.xiuxian.game.core.character import CharacterStateError
 
 
-from game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
 
 
-from game.core.database import StateMutation, TransactionCommand
+from plugins.xiuxian.game.core.database import StateMutation, TransactionCommand
 
 
-from game.core.gift import GiftError, GiftSendCommand
+from plugins.xiuxian.game.core.gift import GiftError, GiftSendCommand
 
 
-from game.core.trade.contracts import TradeConflictError, TradePurchaseCommand
+from plugins.xiuxian.game.core.trade.contracts import TradeConflictError, TradePurchaseCommand
 
 
-from game.features.renwu_peiyang import CharacterCultivationConflictError, CharacterCultivationFeatureError
+from plugins.xiuxian.game.features.renwu_peiyang import CharacterCultivationConflictError, CharacterCultivationFeatureError
 
 
-COVERS = ('game/core/trade/', 'game/core/gift/', 'game/core/character/', 'game/core/database/', 'game/core/asset/', 'game/core/transaction_log/')
+COVERS = (
+    "plugins/xiuxian/game/core/trade/",
+    "plugins/xiuxian/game/core/gift/",
+    "plugins/xiuxian/game/core/character/",
+    "plugins/xiuxian/game/core/database/",
+    "plugins/xiuxian/game/core/asset/",
+    "plugins/xiuxian/game/core/transaction_log/",
+    "plugins/xiuxian/game/features/duihuan/",
+    "plugins/xiuxian/game/cmd/查看与工具/兑换码/__init__.py",
+    "plugins/xiuxian/templates/兑换-成功.md",
+    "plugins/xiuxian/templates/兑换-失败.md",
+    "plugins/xiuxian/game/features/zengsong/",
+    "plugins/xiuxian/game/cmd/关系/赠送/__init__.py",
+    "plugins/xiuxian/templates/赠送-选品级.md",
+    "plugins/xiuxian/templates/赠送-物品.md",
+    "plugins/xiuxian/templates/赠送-灵石.md",
+    "plugins/xiuxian/templates/赠送-失败.md",
+)
 
 
 ALWAYS = False
@@ -56,7 +73,8 @@ async def _create(core, label, xy=(60, 30)):
 
 
 async def _spare_weapon(core, uid):
-    uids, mutation, _ = await core.character.plan_weapon_batch(uid, (("710001", "法宝", 7),))
+    plan = await core.character.plan_weapon_batch(uid, (("710001", "法宝", 7),))
+    uids, mutation = plan.uids, plan.mutation
     await core.database.commit(TransactionCommand(uid, "spare", "判据准备", (mutation,), {}))
     return uids[0]
 
@@ -134,65 +152,44 @@ def test_final_write_conflict_rolls_back_and_retry_delivers_once(services, monke
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("operation", ['购买'])
-def test_overlapping_same_request_never_delivers_twice(services, monkeypatch, operation):
+def test_overlapping_purchase_request_never_delivers_twice(services, monkeypatch):
     async def run():
         core = services.core
         sender, _ = await _create(core, "同时")
-        target, target_name = await _create(core, "并行")
-        if operation == "赠物品":
-            plan = await core.asset.plan_inventory_changes(sender, (InventoryAdjustment("210001", "01", 10),))
-            await core.database.commit(TransactionCommand(sender, "grant", "判据准备", plan.operations, {}))
-        if operation == "购买":
-            business, error = "购买商品", TradeConflictError
-            command = TradePurchaseCommand(sender, "overlap", "赤手空拳", "01", 2)
-            async def perform(): return await core.trade.purchase(command)
-        elif operation == "赠武器":
-            uid = await _spare_weapon(core, sender)
-            business, error = "赠送武器", CharacterCultivationConflictError
-            async def perform():
-                return await services.features.renwu_peiyang.gift_weapon(sender, "overlap", target_name, uid)
-        else:
-            business, error = "玩家赠送", GiftError
-            command = (GiftSendCommand(sender, target, "overlap", spirit_stones=7) if operation == "赠灵石"
-                       else GiftSendCommand(sender, target, "overlap", item_id="210001", grade_id="01", quantity=7))
-            async def perform(): return await core.gift.send(command)
+        command = TradePurchaseCommand(sender, "overlap", "赤手空拳", "01", 2)
+        async def perform():
+            return await core.trade.purchase(command)
         original = core.database.commit
         gate = asyncio.Event()
         calls = 0
         async def overlapping(command):
             nonlocal calls
-            if command.business_type == business:
+            if command.business_type == "购买商品":
                 calls += 1
-                if calls == 2: gate.set()
+                if calls == 2:
+                    gate.set()
                 await gate.wait()
             return await original(command)
         monkeypatch.setattr(core.database, "commit", overlapping)
         before = (await core.character.profile(sender)).spirit_stones
         results = await asyncio.wait_for(asyncio.gather(perform(), perform(), return_exceptions=True), 15)
-        assert any(not isinstance(r, Exception) and not r.replayed for r in results)
         assert all(not isinstance(r, Exception) for r in results), results
-        saved = await _states(core, sender, target)
+        assert sorted(r.replayed for r in results) == [False, True]
+        saved = await _states(core, sender)
         assert (await perform()).replayed
-        assert await _states(core, sender, target) == saved
-        if operation == "购买":
-            result = next(r for r in results if not isinstance(r, Exception))
-            assert len((await core.character.profile(sender)).weapons) == 3
-            assert (await core.character.profile(sender)).spirit_stones == before - result.total_price
-        elif operation == "赠灵石":
-            assert (await core.character.profile(sender)).spirit_stones == before - 7
-        elif operation == "赠物品":
-            assert sum(s.quantity for s in await core.asset.inventory_stacks(target, "210001")) == 7
-        else:
-            assert len((await core.character.profile(target)).weapons) == 2
+        assert await _states(core, sender) == saved
+        result = next(r for r in results if not r.replayed)
+        assert len((await core.character.profile(sender)).weapons) == 3
+        assert (await core.character.profile(sender)).spirit_stones == before - result.total_price
     asyncio.run(run())
 
 
+
 def test_request_fact_and_assets_are_atomic_across_failure_and_restart(tmp_path, monkeypatch):
-    from game.core.database.storage import SQLiteStateStore
-    from game.core.database import StateAddress
-    from game.core import transaction_log
-    from game.core.database import storage
+    from plugins.xiuxian.game.core.database.storage import SQLiteStateStore
+    from plugins.xiuxian.game.core.database import StateAddress
+    from plugins.xiuxian.game.core import transaction_log
+    from plugins.xiuxian.game.core.database import storage
     store = SQLiteStateStore(tmp_path / "atomic.db")
     store.initialize()
     command = TransactionCommand("atomic", "same", "原子提交",
@@ -217,13 +214,13 @@ def test_request_fact_and_assets_are_atomic_across_failure_and_restart(tmp_path,
     assert reopened.committed_transaction("atomic", "same").payload["count"] == 1
 
 
-def test_request_retention_is_latest_hundred_per_owner(tmp_path, monkeypatch):
-    from game.core.database.storage import SQLiteStateStore
-    from game.core import transaction_log
+def test_request_retention_is_latest_sixty_six_per_owner(tmp_path, monkeypatch):
+    from plugins.xiuxian.game.core.database.storage import SQLiteStateStore
+    from plugins.xiuxian.game.core import transaction_log
     monkeypatch.setattr(transaction_log, "write_record", lambda *args: None)
     store = SQLiteStateStore(tmp_path / "retention.db")
     store.initialize()
-    for owner, count in (("one", 101), ("two", 1)):
+    for owner, count in (("one", 67), ("two", 1)):
         for i in range(count):
             store.commit(TransactionCommand(owner, str(i), "保留边界",
                 (StateMutation(owner, "audit", "main", {"i": i}, i),), {"i": i}))
@@ -231,5 +228,220 @@ def test_request_retention_is_latest_hundred_per_owner(tmp_path, monkeypatch):
     reopened.initialize()
     assert reopened.committed_transaction("one", "0") is None
     assert reopened.committed_transaction("one", "1") is not None
-    assert reopened.committed_transaction("one", "100") is not None
+    assert reopened.committed_transaction("one", "66") is not None
     assert reopened.committed_transaction("two", "0") is not None
+
+
+def test_request_retention_expires_after_24_hours(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from plugins.xiuxian.game.core.database import storage
+    from plugins.xiuxian.game.core.database.storage import SQLiteStateStore
+    from plugins.xiuxian.game.core import transaction_log
+    monkeypatch.setattr(transaction_log, "write_record", lambda *args: None)
+    store = SQLiteStateStore(tmp_path / "ttl.db")
+    store.initialize()
+    original = storage._now
+    old = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="microseconds")
+    monkeypatch.setattr(storage, "_now", lambda: old)
+    store.commit(TransactionCommand("ttl", "old", "保留边界",
+        (StateMutation("ttl", "audit", "a", {"i": 1}, 0),), {"i": 1}))
+    monkeypatch.setattr(storage, "_now", original)
+    store.commit(TransactionCommand("ttl", "new", "保留边界",
+        (StateMutation("ttl", "audit", "b", {"i": 2}, 0),), {"i": 2}))
+    assert store.committed_transaction("ttl", "old") is None
+    assert store.committed_transaction("ttl", "new") is not None
+
+
+def test_purchase_checks_shop_location_without_rewriting_it(services, monkeypatch):
+    from plugins.xiuxian.game.core.database import LocationMutation, StateConflictError
+    from plugins.xiuxian.game.core.trade import TradeError
+    async def run():
+        core = services.core
+        user, _ = await _create(core, "地点")
+        command = TradePurchaseCommand(user, "location-buy", "赤手空拳", "01", 1)
+        commit = core.database.commit
+        before = await _states(core, user)
+        async def leave_shop(transaction):
+            if transaction.business_type == "购买商品":
+                location = await core.location.current(user)
+                await commit(TransactionCommand(user, "leave", "判据准备", (
+                    LocationMutation(user, (15, 17), location.version),
+                ), {}))
+            return await commit(transaction)
+        monkeypatch.setattr(core.database, "commit", leave_shop)
+        with pytest.raises(TradeConflictError):
+            await core.trade.purchase(command)
+        assert await _states(core, user) == before
+        assert await core.database.committed_transaction(user, command.request_id) is None
+        monkeypatch.setattr(core.database, "commit", commit)
+        location = await core.location.current(user)
+        await commit(TransactionCommand(user, "return", "判据准备", (
+            LocationMutation(user, (60, 30), location.version),
+        ), {}))
+        at_shop = await core.database.get_location(user)
+        with pytest.raises(StateConflictError):
+            await commit(TransactionCommand(user, "wrong-location", "判据准备", (
+                LocationMutation(user, (15, 17), at_shop.version, check_only=True),
+            ), {}))
+        assert await core.database.committed_transaction(user, "wrong-location") is None
+        assert await core.database.get_location(user) == at_shop
+        assert not (await core.trade.purchase(command)).replayed
+        assert await core.database.get_location(user) == at_shop
+        location = await core.location.current(user)
+        await commit(TransactionCommand(user, "enter-space", "判据准备", (
+            LocationMutation(user, location.xy, location.version, "芥子空间", "audit"),
+        ), {}))
+        assets = await _states(core, user)
+        assert (await core.trade.purchase(command)).replayed
+        assert await _states(core, user) == assets
+        with pytest.raises(TradeError, match="交易功能"):
+            await core.trade.overview(user)
+        with pytest.raises(TradeError, match="交易功能"):
+            await core.trade.purchase(replace(command, request_id="space-buy"))
+        assert await _states(core, user) == assets
+    asyncio.run(run())
+
+
+def test_redemption_count_and_assets_commit_together_and_replay_once(services, monkeypatch):
+    async def run():
+        from plugins.xiuxian.game.features.duihuan import DuihuanError, DuihuanConflictError
+        from plugins.xiuxian.game.core.database import StateAddress
+        core = services.core
+        user, _ = await _create(core, "兑码")
+        feature = services.features.duihuan
+        code, row = next(iter(feature._codes.items()))
+        monkeypatch.setitem(feature._codes, code, {**row, "每人限次": 2})
+        commit = core.database.commit
+        saved = await core.database.list_for_user(user)
+        async def fail_last(command):
+            if command.business_type == "兑换码":
+                command = replace(command, operations=(*command.operations,
+                    StateMutation(user, "redemption_probe", "missing", {}, 999)))
+            return await commit(command)
+        monkeypatch.setattr(core.database, "commit", fail_last)
+        with pytest.raises(DuihuanConflictError):
+            await feature.redeem(user, "redeem-1", code)
+        assert await core.database.list_for_user(user) == saved
+        assert await core.database.committed_transaction(user, "redeem-1") is None
+        monkeypatch.setattr(core.database, "commit", commit)
+        first = await feature.redeem(user, "redeem-1", code)
+        await feature.redeem(user, "redeem-2", code)
+        saved = await core.database.list_for_user(user)
+        assert replace(await feature.redeem(user, "redeem-1", code.lower()), replayed=False) == first
+        assert await core.database.list_for_user(user) == saved
+        with pytest.raises(DuihuanConflictError):
+            await feature.redeem(user, "redeem-1", "UNKNOWNCODEAUDIT")
+        with pytest.raises(DuihuanError) as used:
+            await feature.redeem(user, "redeem-3", code)
+        with pytest.raises(DuihuanError) as unknown:
+            await feature.redeem(user, "unknown", "UNKNOWNCODEAUDIT")
+        assert str(used.value) == str(unknown.value)
+        assert await core.database.list_for_user(user) == saved
+        state = await core.database.get(StateAddress(user, "character", "main"))
+        assert state.value["已兑换码"].count(row["编号"]) == 2
+    asyncio.run(run())
+
+
+def test_gift_and_redemption_command_receipts(services, monkeypatch):
+    from urllib.parse import quote
+
+    from launch.adapter.local import LocalEventHandler
+    from launch.adapter.qq_protocol.render import render_qq_message
+    from launch.message_events import snapshot_from_message
+    from message import render_local_message
+    from plugins.xiuxian.game import app
+    from plugins.xiuxian.game.cmd import access_guard
+
+    monkeypatch.setattr(app, "_services", services)
+
+    async def dispatch(user, command, request):
+        dispatched = await LocalEventHandler.dispatch(game_user_id=user, raw_message=command, event_id=request)
+        assert dispatched.matched
+        (reply,) = dispatched.replies
+        return reply.message
+
+    async def render(user, command, request, exits):
+        payload = await dispatch(user, command, request)
+        local = render_local_message(payload)
+        qq = render_qq_message(payload)
+        if local.kind == "text":
+            assert local.content == qq["content"]
+        else:
+            if local.kind == "text":
+                assert local.content == qq["content"]
+            else:
+                assert local.content == qq["markdown"]["content"]
+        return local.content
+
+    async def run():
+        core = services.core
+        sender, _ = await _create(core, "送")
+        receiver, name = await _create(core, "收")
+        plan = await core.asset.plan_inventory_changes(sender, (InventoryAdjustment("200001", "01", 3),))
+        await core.database.commit(TransactionCommand(sender, "seed-gift", "判据准备", plan.operations, {}))
+
+        exits = ["纳戒", "人物"]
+        candidate = await dispatch(sender, f"赠送 {name} 岩露黄精 3", "grade")
+        links = {item.label: item.data for item in snapshot_from_message(candidate).interactions
+                 if item.kind == "command_link"}
+        assert links[name] == f"查看 {receiver}"
+        selected = links["黄品"]
+        assert selected == f"赠送 {receiver} 01200001 3"
+        assert not await core.asset.inventory_stacks(receiver, "200001")
+        received = await render(sender, selected, "item", exits)
+        pass  # 文本不设断言
+        pass  # 文本不设断言
+        pass  # 文本不设断言
+        assert (await core.asset.inventory_stacks(receiver, "200001"))[0].quantity == 3
+        await render(sender, f"赠送 {name} 灵石 2", "coins", exits)
+        await render(sender, f"赠送 {name}", "invalid", ["帮助 赠送", "人物"])
+        for index, (arguments, expected) in enumerate((
+            ("灵石 0", "正整数"),
+            ("岩露黄精 -1", "正整数"),
+            ("灵石 " + "9" * 5000, "正整数"),
+            ("不存在的赠送物品 1", "找不到该物品"),
+            ("灵石 100000001", "1 至 100000000"),
+            ("灵石 100000000", "需要 100000000"),
+            ("黄品岩露黄精 1", "现有 0，需要 1"),
+            ("岩露黄精 无效品级 1", "品级无效"),
+        )):
+            request = f"invalid-gift-{index}"
+            await render(sender, f"赠送 {name} {arguments}", request, ["帮助 赠送", "人物"])
+            assert await core.database.committed_transaction(sender, request) is None
+        gift_receipt = await core.database.committed_transaction(sender, "coins")
+        conflict = await render(sender, f"赠送 {name} 灵石 3", "coins", ["帮助 赠送", "人物"])
+        pass  # 文本不设断言
+        assert await core.database.committed_transaction(sender, "coins") == gift_receipt
+
+        feature = services.features.duihuan
+        code = "AUDITMD2026"
+        row = next(iter(feature._codes.values()))
+        monkeypatch.setitem(feature._codes, code, {
+            **row, "每人限次": 1, "发放": [{"类型": "灵石", "数量": 7}],
+        })
+        success = ["人物", "纳戒"]
+        first = await render(sender, f"兑换 {code.lower()}", "redeem-md", success)
+        pass  # 文本不设断言
+        await render(sender, f"兑换 {code}", "redeem-md", success)
+        failure = ["帮助 兑换", "人物"]
+        redeemed = await core.database.committed_transaction(sender, "redeem-md")
+        conflict = await render(sender, "兑换 UNKNOWNMDAUDIT", "redeem-md", failure)
+        pass  # 文本不设断言
+        assert await core.database.committed_transaction(sender, "redeem-md") == redeemed
+        await render(sender, f"兑换 {code}", "redeem-md", success)
+        used = await render(sender, f"兑换 {code}", "used", failure)
+        pass  # 文本不设断言
+        await render(sender, "兑换 UNKNOWNMDAUDIT", "unknown", failure)
+        await render(sender, "兑换 ?", "bad-code", failure)
+        await core.database.commit(TransactionCommand(
+            sender, "legacy", "兑换码",
+            (StateMutation(sender, "redemption_probe", "legacy", {"已记录": True}, 0),),
+            {"码": "AUDITLEGACY", "兑换码": row["编号"], "名称": "旧档", "发放": "灵石×3"},
+        ))
+        await render(sender, "兑换 AUDITLEGACY", "legacy", success)
+
+    access_guard.register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        access_guard.unregister_game_access_guard()

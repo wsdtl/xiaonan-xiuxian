@@ -1,12 +1,9 @@
 """QQ 回复管理器。
 
-业务层通过统一 manager.send(...) 回复消息；QQ 驱动器在这里把业务
-返回值转换成 QQ OpenAPI 可发送的载荷，并根据当前事件上下文选择
-私聊或群聊接口。
+QQ 驱动器将公共消息对象转换为 OpenAPI 载荷，并按回复目标选择私聊或群聊接口。
 """
 
 import asyncio
-import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
@@ -14,11 +11,15 @@ from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from typing import Any
+from weakref import WeakValueDictionary
 
 from launch.log import C, logger
 from launch.message_events import emit_message_event, event_from_outgoing
+from ..identity import resolve_openid_by_internal_id, resolve_openid_by_qq
+from message import coerce_message
 
 from ..context import (
+    CONVERSATION_GROUP,
     MENTION_DEFAULT,
     MENTION_NONE,
     MENTION_SENDER,
@@ -55,13 +56,14 @@ class QqQueuedReply:
     request_id: object | None = None
     qq_uin: str = ""
     qq_group_id: str = ""
+    internal_id: str = ""
 
 
 class QqReplyManager:
     """按当前 QQ 事件上下文发送私聊或群聊回复。
 
     业务层只传入 message；QQ 真正发消息还需要知道本次
-    webhook 是 C2C 还是群事件，以及原始 message_id/event_id。handler
+    事件是 C2C 还是群事件，以及原始 message_id/event_id。handler
     处理事件前会把 QqMessageEvent 放进 current_event，回复器从这里
     取 QQ 私有上下文，再调用对应 OpenAPI。
     """
@@ -75,6 +77,10 @@ class QqReplyManager:
         self._send_tasks: set[asyncio.Task] = set()
         self._warmup_task: asyncio.Task | None = None
         self._send_executor: ThreadPoolExecutor | None = None
+        self._msg_seq: dict[tuple[str, str], int] = {}
+        self._target_locks: WeakValueDictionary[tuple[str, str], asyncio.Lock] = (
+            WeakValueDictionary()
+        )
 
     async def start(self) -> None:
         """启动 QQ 回复发送队列，并在后台预热 access token。
@@ -179,6 +185,11 @@ class QqReplyManager:
         推导回复目标和关联用户。
         """
 
+        payload = message.message if isinstance(message, SendRequest) else message
+        if coerce_message(payload) is None:
+            raise TypeError(
+                "QQ 驱动器只接受公共消息对象"
+            )
         request = self._normalize_request(message, is_log, request_id)
         target = self._send_target_from_request(request)
         if target is None:
@@ -198,6 +209,7 @@ class QqReplyManager:
             request_id=request.request_id,
             qq_uin=context.qq_uin if context is not None else "",
             qq_group_id=context.qq_group_id if context is not None else "",
+            internal_id=context.game_user_id if context is not None else "",
         )
 
         queue = self._send_queue
@@ -257,6 +269,28 @@ class QqReplyManager:
 
         explicit_target = request.target
         if explicit_target is not None and explicit_target.adapter == "qq":
+            if request.options.proactive:
+                if explicit_target.internal_id:
+                    openid = resolve_openid_by_internal_id(
+                        explicit_target.internal_id
+                    )
+                    if not openid:
+                        return None
+                    if explicit_target.conversation_type == CONVERSATION_GROUP:
+                        if not explicit_target.delivery_target_id:
+                            return None
+                        return QqSendTarget.group(
+                            explicit_target.delivery_target_id,
+                            platform_user_id=openid,
+                        )
+                    return QqSendTarget.private(openid)
+                # 兼容旧调用方：没有 internal_id 时才使用显式平台目标。
+                if explicit_target.conversation_type == CONVERSATION_GROUP:
+                    return QqSendTarget.group(
+                        explicit_target.delivery_target_id,
+                        platform_user_id=explicit_target.platform_user_id,
+                    )
+                return QqSendTarget.private(explicit_target.platform_user_id)
             driver_target = explicit_target.driver_target
             if isinstance(driver_target, QqSendTarget):
                 return driver_target
@@ -322,15 +356,46 @@ class QqReplyManager:
             )
 
     async def _send_direct(self, item: QqQueuedReply) -> bool:
-        """执行一次 QQ 回复发送，供队列 worker 和兜底路径共用。"""
+        """执行一次 QQ 回复发送；同一会话串行，保证图片/倒计时/结算顺序。"""
 
         try:
-            payload = await self._run_sync(
-                self._send_sync,
-                item.message,
-                item.target,
-                item.options,
-            )
+            async with self._target_lock(item.target):
+                payload = await self._run_sync(
+                    self._send_sync,
+                    item.message,
+                    item.target,
+                    item.options,
+                    self._next_msg_seq(item.target),
+                )
+                if not payload:
+                    return False
+
+                emit_message_event(
+                    event_from_outgoing(
+                        adapter="qq",
+                        official_bot_key="qq",
+                        transport="qq",
+                        game_user_id=item.internal_id or item.qq_uin or item.platform_user_id,
+                        platform_user_id=item.platform_user_id,
+                        request_id=item.request_id
+                        or item.target.event_id
+                        or item.target.message_id,
+                        delivery_target_id=item.target.group_openid,
+                        message_id=item.target.message_id,
+                        occurred_at=time.time(),
+                        message=item.message,
+                    )
+                )
+
+                if item.is_log:
+                    logger.opt(colors=True).debug(
+                        C.join(
+                            C.ok("QQ 回复已发送"),
+                            *self._reply_log_parts(item),
+                            C.kv("msg_type", payload.get("msg_type") or "-"),
+                        )
+                    )
+                return True
         except Exception as exc:  # noqa: BLE001 - QQ 客户端错误统一转换为发送失败
             logger.opt(colors=True, exception=exc).warning(
                 C.join(
@@ -340,35 +405,30 @@ class QqReplyManager:
             )
             return False
 
-        if not payload:
-            return False
+    def _target_lock(self, target: QqSendTarget) -> asyncio.Lock:
+        """同一 QQ 会话共用一把发送锁，避免多 worker 打乱图片/正文顺序。"""
 
-        emit_message_event(
-            event_from_outgoing(
-                adapter="qq",
-                official_bot_key="qq",
-                transport="qq",
-                game_user_id=item.qq_uin or item.platform_user_id,
-                platform_user_id=item.platform_user_id,
-                request_id=item.request_id
-                or item.target.event_id
-                or item.target.message_id,
-                delivery_target_id=item.target.group_openid,
-                message_id=item.target.message_id,
-                occurred_at=time.time(),
-                message=item.message,
-            )
-        )
+        destination = target.group_openid if target.is_group else target.platform_user_id
+        key = (target.conversation_type, destination)
+        # 持锁与等锁的协程保留强引用，发送结束后空闲锁自然释放。
+        lock = self._target_locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._target_locks[key] = lock
+        return lock
 
-        if item.is_log:
-            logger.opt(colors=True).debug(
-                C.join(
-                    C.ok("QQ 回复已发送"),
-                    *self._reply_log_parts(item),
-                    C.kv("msg_type", payload.get("msg_type") or "-"),
-                )
-            )
-        return True
+    def _next_msg_seq(self, target: QqSendTarget) -> int:
+        """同一 msg_id 的被动回复序号；QQ 要求多次回复逐条递增。"""
+
+        message_id = str(target.message_id or "").strip()
+        if not message_id:
+            return 0
+        key = (str(target.group_openid or target.platform_user_id), message_id)
+        sequence = self._msg_seq.get(key, 0) + 1
+        self._msg_seq[key] = sequence
+        if len(self._msg_seq) > 2000:
+            self._msg_seq.pop(next(iter(self._msg_seq)))
+        return sequence
 
     async def _run_sync(self, func, *args):
         """在 QQ 发送专用线程池里运行同步 OpenAPI 调用。
@@ -388,6 +448,7 @@ class QqReplyManager:
         message: object,
         target: QqMessageEvent | QqSendTarget,
         options: SendOptions | None = None,
+        msg_seq: int = 0,
     ) -> dict:
         """在线程中执行 QQ OpenAPI 调用，避免阻塞 async 事件循环。"""
 
@@ -400,6 +461,8 @@ class QqReplyManager:
         payload = QqReplyManager._message_payload(message, send_target, options)
         if not payload:
             return {}
+        if msg_seq and send_target.message_id:
+            payload["msg_seq"] = msg_seq
 
         if send_target.is_group:
             client.send_group_payload(
@@ -436,24 +499,11 @@ class QqReplyManager:
     def _message_payload(
         message: object, target: QqSendTarget, options: SendOptions
     ) -> dict:
-        """把业务返回值转换成 QQ OpenAPI 消息载荷。
+        """将公共消息投影为 QQ OpenAPI 载荷，再应用称呼选项。"""
 
-        QQ 驱动器内部协议使用 kind 字段表达官方发送能力。业务组件
-        当前只使用 markdown/image，驱动器本身仍覆盖 text/ark/embed/media/raw。
-        """
-
-        message = render_qq_message(message)
-        if isinstance(message, dict):
-            return QqReplyManager._apply_mention(
-                QqReplyManager._payload_from_kind(message, target),
-                target,
-                options,
-            )
-
-        content = QqReplyManager._message_text(message)
-        return QqReplyManager._apply_mention(
-            QqReplyManager._text_payload(content), target, options
-        )
+        projected = render_qq_message(message)
+        payload = QqReplyManager._payload_from_kind(projected, target)
+        return QqReplyManager._apply_mention(payload, target, options)
 
     @staticmethod
     def _payload_from_kind(message: dict, target: QqSendTarget) -> dict:
@@ -461,15 +511,11 @@ class QqReplyManager:
 
         kind = str(message.get("kind") or "").strip().lower()
         if not kind:
-            if "msg_type" in message:
-                return dict(message)
             raise ValueError("QQ 回复协议缺少 kind 字段")
 
         if kind == "text":
             return QqReplyManager._with_common_fields(
-                QqReplyManager._text_payload(
-                    QqReplyManager._message_text(message.get("content"))
-                ),
+                QqReplyManager._text_payload(message.get("content", "")),
                 message,
             )
         if kind == "markdown":
@@ -485,21 +531,8 @@ class QqReplyManager:
             )
         if kind == "media":
             return QqReplyManager._with_common_fields(
-                QqReplyManager._media_payload(message), message
+                QqReplyManager._media_payload(message, target), message
             )
-        if kind == "ark":
-            return QqReplyManager._with_common_fields(
-                QqReplyManager._ark_payload(message), message
-            )
-        if kind == "embed":
-            return QqReplyManager._with_common_fields(
-                QqReplyManager._embed_payload(message), message
-            )
-        if kind == "raw":
-            raw_payload = message.get("payload")
-            if not isinstance(raw_payload, dict):
-                raise ValueError("QQ raw 回复缺少 payload 对象")
-            return dict(raw_payload)
         raise ValueError(f"QQ 回复协议 kind 不支持：{kind }")
 
     @staticmethod
@@ -511,9 +544,17 @@ class QqReplyManager:
             if isinstance(message.get("markdown"), dict)
             else {}
         )
-        content = str(message.get("content") or markdown.get("content") or "").strip()
+        content = str(message.get("content") or markdown.get("content") or "")
         if content:
             markdown["content"] = content
+        keyboard = message.get("keyboard")
+        if QqReplyManager._has_keyboard_buttons(keyboard):
+            keyboard = validate_keyboard(keyboard)
+            if not markdown:
+                # 纯按钮消息仍要有 Markdown 载荷。
+                markdown["content"] = " "
+        else:
+            keyboard = None
         if not markdown:
             return {}
 
@@ -524,9 +565,8 @@ class QqReplyManager:
             "msg_type": 2,
             "markdown": markdown,
         }
-        keyboard = message.get("keyboard")
-        if QqReplyManager._has_keyboard_buttons(keyboard):
-            payload["keyboard"] = validate_keyboard(keyboard)
+        if keyboard is not None:
+            payload["keyboard"] = keyboard
         return payload
 
     @staticmethod
@@ -549,51 +589,81 @@ class QqReplyManager:
             file_info = client.upload_c2c_image(target.platform_user_id, image_bytes)
 
         return {
-            "content": str(content or " "),
+            "content": str(content or ""),
             "msg_type": 7,
             "media": {"file_info": file_info},
         }
 
     @staticmethod
-    def _media_payload(message: dict) -> dict:
-        """生成 QQ 富媒体 payload。"""
+    def _media_payload(message: dict, target: QqSendTarget | None = None) -> dict:
+        """生成 QQ 富媒体 payload。
+
+        media 有两种写法：
+        - {"file_info": ...}：调用方已经上传，直接发送；
+        - {"data": bytes, "kind": "video|audio|file", "name": ...}：由这里按
+          当前会话上传到 /files，拿到 file_info 再发送。
+        两者同时存在时以 file_info 为准，避免重复上传。
+        """
 
         media = message.get("media")
         if isinstance(media, str):
             media = {"file_info": media}
         if not isinstance(media, dict) or not media:
             return {}
+
+        file_info = str(media.get("file_info") or "").strip()
+        if file_info:
+            media_obj = dict(media)
+        elif media.get("data") is not None:
+            media_obj = QqReplyManager._upload_media(media, target)
+        else:
+            media_obj = dict(media)
         return {
             "content": str(message.get("content") or " "),
             "msg_type": 7,
-            "media": dict(media),
+            "media": media_obj,
         }
 
     @staticmethod
-    def _ark_payload(message: dict) -> dict:
-        """生成 QQ Ark payload。"""
+    def _upload_media(media: dict, target: QqSendTarget | None) -> dict:
+        """把 media.data 上传成当前会话的 file_info，返回 media 对象。"""
 
-        ark = message.get("ark")
-        if not isinstance(ark, dict) or not ark:
-            return {}
-        return {
-            "content": str(message.get("content") or " "),
-            "msg_type": 3,
-            "ark": dict(ark),
-        }
+        if target is None:
+            raise ValueError("QQ 媒体消息缺少发送目标，无法上传")
+        data = QqReplyManager._read_media_bytes(media.get("data"))
+        if not data:
+            raise ValueError("QQ 媒体消息内容为空")
+        kind = str(media.get("kind") or "").strip().lower()
+        if not kind:
+            raise ValueError("QQ 媒体消息缺少 kind（video/audio/file）")
+        name = str(media.get("name") or "").strip()
+        if target.is_group:
+            file_info = QqReplyManager._call_media_upload(
+                client.upload_group_media,
+                target.group_openid,
+                data,
+                kind,
+                name,
+            )
+        else:
+            file_info = QqReplyManager._call_media_upload(
+                client.upload_c2c_media,
+                target.platform_user_id,
+                data,
+                kind,
+                name,
+            )
+        return {"file_info": file_info}
 
     @staticmethod
-    def _embed_payload(message: dict) -> dict:
-        """生成 QQ Embed payload。"""
+    def _call_media_upload(
+        upload, target_id: str, data: bytes, kind: str, name: str
+    ) -> str:
+        """调用 client 的媒体上传入口；没有文件名时保持三参数调用。"""
 
-        embed = message.get("embed")
-        if not isinstance(embed, dict) or not embed:
-            return {}
-        return {
-            "content": str(message.get("content") or " "),
-            "msg_type": 4,
-            "embed": dict(embed),
-        }
+        if name:
+            return upload(target_id, data, kind, name=name)
+        return upload(target_id, data, kind)
 
     @staticmethod
     def _with_common_fields(payload: dict, message: dict) -> dict:
@@ -671,39 +741,38 @@ class QqReplyManager:
             return value
         if value.startswith("@"):
             return value
-        return f"<@{value .strip ().lstrip ('!')}>"
+        candidate = value.strip().lstrip("!")
+        if candidate.isdigit():
+            openid = resolve_openid_by_qq(candidate)
+            if openid:
+                return f"<@{openid}>"
+            # 没有可信 openid 时不发 QQ 不认的死芯片，退化为纯文本。
+            return f"@{candidate}"
+        return f"<@{candidate}>"
 
     @staticmethod
     def _prepend_mention(mention_text: str, content: str) -> str:
         """把 at 放在正文开头，避免重复添加。"""
 
-        text = str(content or "").strip()
-        if not text:
+        text = str(content or "")
+        if not text.strip():
             return mention_text
-        if text.startswith(mention_text):
+        if text.lstrip().startswith(mention_text):
             return text
             # 正文以 markdown 控制符开头时（`>` 引用、`#` 标题、`-`/`1.` 列表、`|` 表格、
             # `*` 加粗——人物头就是加粗开头），称呼不能贴上去——一贴，控制符就不在行首了，
             # 整张卡的版式会散（宗门那张卡就是这样）；加粗开头时贴上去也会把 at 和人物头挤在同一行。
             # 这种时候称呼单独占一行；其余情况紧贴（帮助那张卡的正例样子）。
-        if text[0] in ">#|-`*" or (text[0].isdigit() and "." in text[:3]):
+        if text[0].isspace() or text[0] in ">#|-`*" or (text[0].isdigit() and "." in text[:3]):
             return f"{mention_text }\n{text }"
             # 其余情况紧贴（帮助那张卡的正例样子）。
         return f"{mention_text }{text }"
 
     @staticmethod
-    def _message_text(message: object) -> str:
-        """把非 markdown 回复整理成普通文本。"""
+    def _read_media_bytes(message: object) -> bytes:
+        """读取媒体二进制，支持 bytes、BytesIO、Path 和类文件对象。"""
 
-        if isinstance(message, dict):
-            if "content" in message:
-                return str(message.get("content") or "").strip()
-            return json.dumps(message, ensure_ascii=False, default=str)
-        if isinstance(message, (list, tuple)):
-            return "\n".join(str(item) for item in message if str(item).strip()).strip()
-        if message is None:
-            return ""
-        return str(message).strip()
+        return QqReplyManager._read_image_bytes(message)
 
     @staticmethod
     def _read_image_bytes(message: object) -> bytes:

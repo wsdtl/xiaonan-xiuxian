@@ -14,10 +14,10 @@ import random
 import pytest
 
 
-from game.core.combat.models import BattleContext, Fighter
+from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter
 
 
-COVERS = ('game/core/combat/',)
+COVERS = ('plugins/xiuxian/game/core/combat/',)
 
 
 ALWAYS = False

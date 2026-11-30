@@ -1,0 +1,23 @@
+[
+  {
+    "编号": "cangjing.previous",
+    "条件": "有上一页",
+    "命令": "藏经阁 {上一页}",
+    "样式": "secondary",
+    "行为": "callback"
+  },
+  {
+    "编号": "cangjing.next",
+    "条件": "有下一页",
+    "命令": "藏经阁 {下一页}",
+    "样式": "secondary",
+    "行为": "callback"
+  },
+  {
+    "编号": "cangjing.cave",
+    "条件": "",
+    "命令": "位置",
+    "样式": "secondary",
+    "行为": "callback"
+  }
+]

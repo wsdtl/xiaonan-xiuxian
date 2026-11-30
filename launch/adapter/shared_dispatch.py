@@ -20,8 +20,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from message import send
+
 from .command_guard import CommandGuardContext, run_command_guards
 from .context import (
+    MENTION_NONE,
     MessageContext,
     reset_current_message_context,
     set_current_message_context,
@@ -50,6 +53,13 @@ class MessageDispatchMixin:
             return func
 
         return wrapper
+
+    @staticmethod
+    def _plugin_matches(matched: list[Any], target: str) -> list[Any]:
+        return [
+            item for item in matched
+            if not (owner := item.rule.metadata.get("plugin")) or owner == target
+        ]
 
     @staticmethod
     def _execution_plan(matched: list[Any]) -> list[Any]:
@@ -104,7 +114,7 @@ class MessageDispatchMixin:
             if not decision.blocked:
                 return False
             if decision.reply is not None:
-                await manager.send(decision.reply)
+                await send(decision.reply, mention=MENTION_NONE)
             return True
         finally:
             reset_current_message_context(context_token)
