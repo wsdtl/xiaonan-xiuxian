@@ -1,5 +1,6 @@
 // 全境舆图：地势、道路、地点与检索。数据来自 /world-map/data，颜色来自平台主题。
-export function mount() {
+export function mount(host, ctx) {
+  const $ = (id) => host.querySelector("#" + id);
   const SVG_NS = "http://www.w3.org/2000/svg";
   const MAP_SIZE = 1000;
   const MIN_VIEW_SIZE = 155;
@@ -44,7 +45,7 @@ export function mount() {
     throw new Error("主题缺少地图颜色：" + value);
   }
   readThemeColors();
-  const root = document.getElementById("atlasRoot");
+  const root = $("atlasRoot");
   const state = {
     data: null,
     view: { x: 0, y: 0, size: MAP_SIZE },
@@ -114,7 +115,7 @@ export function mount() {
   }
 
   async function loadMap() {
-    const response = await fetch(`${window.location.pathname.replace(/\/+$/, "")}/data`, {
+    const response = await fetch(ctx.path + "/data", {
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     });
@@ -287,48 +288,48 @@ export function mount() {
       atlasShell: root,
       atlasHeader: root.querySelector(".atlas-header"),
       atlasControls: root.querySelector(".atlas-controls"),
-      worldName: document.getElementById("worldName"),
-      mapTitle: document.getElementById("mapTitle"),
-      mapDescription: document.getElementById("mapDescription"),
-      mapScale: document.getElementById("mapScale"),
-      mapExtent: document.getElementById("mapExtent"),
-      altitudeExtent: document.getElementById("altitudeExtent"),
-      locationSearch: document.getElementById("locationSearch"),
-      locationOptions: document.getElementById("locationOptions"),
-      regionSelect: document.getElementById("regionSelect"),
-      roadToggle: document.getElementById("roadToggle"),
-      terrainToggle: document.getElementById("terrainToggle"),
-      mapFrame: document.getElementById("mapFrame"),
-      map: document.getElementById("worldMap"),
-      mapCamera: document.getElementById("mapCamera"),
-      terrainCanvas: document.getElementById("terrainCanvas"),
-      roadMap: document.getElementById("roadMap"),
-      presentationCanvas: document.getElementById("presentationCanvas"),
-      roads: document.getElementById("roads"),
-      terrainLabels: document.getElementById("terrainLabels"),
-      regionLabels: document.getElementById("regionLabels"),
-      locations: document.getElementById("locations"),
-      mapLoading: document.getElementById("mapLoading"),
-      zoomIn: document.getElementById("zoomIn"),
-      zoomOut: document.getElementById("zoomOut"),
-      resetView: document.getElementById("resetView"),
+      worldName: $("worldName"),
+      mapTitle: $("mapTitle"),
+      mapDescription: $("mapDescription"),
+      mapScale: $("mapScale"),
+      mapExtent: $("mapExtent"),
+      altitudeExtent: $("altitudeExtent"),
+      locationSearch: $("locationSearch"),
+      locationOptions: $("locationOptions"),
+      regionSelect: $("regionSelect"),
+      roadToggle: $("roadToggle"),
+      terrainToggle: $("terrainToggle"),
+      mapFrame: $("mapFrame"),
+      map: $("worldMap"),
+      mapCamera: $("mapCamera"),
+      terrainCanvas: $("terrainCanvas"),
+      roadMap: $("roadMap"),
+      presentationCanvas: $("presentationCanvas"),
+      roads: $("roads"),
+      terrainLabels: $("terrainLabels"),
+      regionLabels: $("regionLabels"),
+      locations: $("locations"),
+      mapLoading: $("mapLoading"),
+      zoomIn: $("zoomIn"),
+      zoomOut: $("zoomOut"),
+      resetView: $("resetView"),
       zoomControls: root.querySelector(".zoom-controls"),
       compass: root.querySelector(".compass"),
       mapKey: root.querySelector(".map-key"),
-      categoryKey: document.getElementById("categoryKey"),
-      closeDetail: document.getElementById("closeDetail"),
-      altitudeMin: document.getElementById("altitudeMin"),
-      altitudeMax: document.getElementById("altitudeMax"),
-      detailRegion: document.getElementById("detailRegion"),
-      detailName: document.getElementById("detailName"),
-      detailType: document.getElementById("detailType"),
-      detailDescription: document.getElementById("detailDescription"),
-      detailCoordinate: document.getElementById("detailCoordinate"),
-      detailAltitude: document.getElementById("detailAltitude"),
-      detailTerrain: document.getElementById("detailTerrain"),
-      detailTitle: document.getElementById("featureTitle"),
-      detailFunctions: document.getElementById("detailFunctions"),
-      placeDetail: document.getElementById("placeDetail"),
+      categoryKey: $("categoryKey"),
+      closeDetail: $("closeDetail"),
+      altitudeMin: $("altitudeMin"),
+      altitudeMax: $("altitudeMax"),
+      detailRegion: $("detailRegion"),
+      detailName: $("detailName"),
+      detailType: $("detailType"),
+      detailDescription: $("detailDescription"),
+      detailCoordinate: $("detailCoordinate"),
+      detailAltitude: $("detailAltitude"),
+      detailTerrain: $("detailTerrain"),
+      detailTitle: $("featureTitle"),
+      detailFunctions: $("detailFunctions"),
+      placeDetail: $("placeDetail"),
     };
   }
 

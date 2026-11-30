@@ -91,7 +91,13 @@ def test_accept_replays_without_simulation(services,monkeypatch):
         battle = await core.database.get_shared_entity("宗门战", challenge.war_id)
         assert battle is not None and battle.value["状态"] == "战斗中"
         assert "战报" not in battle.value
-        assert await services.features.zhanbao.view(challenge.war_id) is not None
+        view = await services.features.zhanbao.view(challenge.war_id)
+        assert view is not None
+        assert all(
+            event["text"]
+            for event in view["events"]
+            if event["type"] != "status_sync"
+        )
         with sqlite3.connect(game_config.runtime_log.path) as temporary:
             temporary.execute("DELETE FROM log_temporary_state WHERE state_type = ? AND game_user_id = ?", ("sect_war_invitation", challenge.war_id))
             temporary.execute("DELETE FROM log_temporary_requests WHERE game_user_id = ? AND request_id = ?", (users[0], "challenge"))

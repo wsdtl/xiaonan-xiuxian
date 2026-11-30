@@ -365,7 +365,13 @@ def build_animation_view(
         paced[key] = value
 
     timeline: list[dict[str, Any]] = [
-        {"t": 0, "seq": 0, "turn": 0, "type": "battle_start"}
+        {
+            "t": 0,
+            "seq": 0,
+            "turn": 0,
+            "type": "battle_start",
+            "text": catalog.kind_label("战斗开始"),
+        }
     ]
     seq = 1
     last_t = 0
@@ -699,6 +705,11 @@ def build_animation_view(
             left_count = sum(1 for unit in units if unit["side"] == "left")
             right_count = sum(1 for unit in units if unit["side"] == "right")
             title = f"{left_count } 对 {right_count }"
+    for event in timeline:
+        if event["type"] == "status_sync":
+            continue
+        if not str(event.get("text") or "").strip():
+            raise ValueError(f"战报事件缺少后台文本:{event.get('type')}")
     return {
         "schema": catalog.animation_schema,
         "version": catalog.animation_version,

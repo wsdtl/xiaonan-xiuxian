@@ -1,6 +1,6 @@
 // 战报：文本与动画两种看法，共用一份 game.battle_animation 载荷。
-export function mount() {
-  const root = document.getElementById("reportRoot");
+export function mount(host, ctx) {
+  const root = host.querySelector("#reportRoot");
   const initialMode = new URLSearchParams(location.search).get("mode") === "animation" ? "animation" : "text";
   const state = { mode: initialMode, payload: null, playing: false, speed: 1, t: 0, duration: 1, frame: 0, last: 0, cursor: 0, units: new Map(), formations: new Map(), env: null, floatStacks: new Map(), rayQueue: [], rayTimer: 0 };
   // 胜负、资源与动作的名称都来自载荷 labels（战报.json），页面不写死。
@@ -26,19 +26,6 @@ export function mount() {
   }
   function unitById(id) { return state.unitIndex.get(id); }
   function formationById(id) { return state.formationIndex.get(id); }
-  function unitName(id) {
-    const u = unitById(id);
-    return u ? u.name : id;
-  }
-  function formationName(id) {
-    const f = formationById(id);
-    return f ? f.name : id;
-  }
-  function targetName(id) {
-    if (id === "environment") return "环境";
-    if (id && id.indexOf("formation:") === 0) return formationName(id);
-    return unitName(id);
-  }
   function resourceLabel(key) { return labels().resources[key] || key; }
 
   function icon(name) {
@@ -98,7 +85,7 @@ export function mount() {
       return;
     }
     try {
-      const base = location.pathname.replace(/\/+$/, "");
+      const base = ctx.path;
       const response = await fetch(base + "/data?view=animation", { cache: "no-store", headers: { Accept: "application/json" } });
       if (!response.ok) {
         const body = await response.json().catch(function () { return null; });
@@ -153,7 +140,7 @@ export function mount() {
   }
 
   function renderMode() {
-    const main = document.getElementById("reportMain");
+    const main = root.querySelector("#reportMain");
     if (!main) return;
     main.textContent = "";
     root.classList.toggle("is-animation", state.mode === "animation");
@@ -223,105 +210,7 @@ export function mount() {
 
   function formatText(event) {
     const frag = document.createDocumentFragment();
-    function add(text, cls) {
-      const span = el("span", cls || "", text);
-      frag.appendChild(span);
-    }
-    function bold(text) { add(text, "gold"); }
-    if (event.text) { add(event.text); return frag; }
-    if (event.type === "battle_start") { bold("战斗开始"); return frag; }
-    if (event.type === "battle_end") { bold("战斗结束 · " + resultLabel(event.winner)); return frag; }
-    if (event.type === "action") {
-      bold(unitName(event.actor));
-      add(" 施放 ");
-      bold(event.skill || "普通攻击");
-      add("（" + (labels().actions[event.animation] || labels().actions.other || "") + "）");
-      if (event.targets && event.targets.length) add(" → " + event.targets.map(targetName).join("、"), "muted");
-      return frag;
-    }
-    if (event.type === "damage") {
-      bold(unitName(event.source));
-      add(" 对 ");
-      bold(targetName(event.target));
-      add(" 造成 ");
-      add(num(event.value) + " 点" + resourceLabel(event.resource) + "伤害", event.resource === "soul" ? "soul" : "dmg");
-      if (event.shield_absorbed) add("（护盾吸收 " + num(event.shield_absorbed) + "）", "muted");
-      if (event.crit) add(" 暴击", "dmg");
-      if (event.blocked) add(" 格挡", "muted");
-      return frag;
-    }
-    if (event.type === "heal") {
-      bold(targetName(event.target));
-      add(" 恢复 " + num(event.value) + " 点" + resourceLabel(event.resource), "heal");
-      return frag;
-    }
-    if (event.type === "shield") {
-      bold(targetName(event.target));
-      add(" 获得 " + num(event.value) + " 点护盾", "heal");
-      return frag;
-    }
-    if (event.type === "resource") {
-      bold(targetName(event.target));
-      add(" " + resourceLabel(event.resource) + " 变化 " + num(event.delta), "muted");
-      return frag;
-    }
-    if (event.type === "status_add") {
-      bold(targetName(event.target));
-      add(" 获得状态 ");
-      bold(event.name);
-      add(" ×" + event.stacks, "muted");
-      return frag;
-    }
-    if (event.type === "status_remove") {
-      bold(targetName(event.target));
-      add(" 失去状态 ");
-      bold(event.name);
-      return frag;
-    }
-    if (event.type === "status_stack") {
-      bold(targetName(event.target));
-      add(" 状态 ");
-      bold(event.name);
-      add(" 变为 " + event.stacks + " 层", "muted");
-      return frag;
-    }
-    if (event.type === "miss") {
-      bold(unitName(event.source));
-      add(" 的攻击被 ");
-      bold(targetName(event.target));
-      add(" 闪避", "muted");
-      return frag;
-    }
-    if (event.type === "unit_down") {
-      bold(targetName(event.target));
-      add(" 倒下", "dmg");
-      return frag;
-    }
-    if (event.type === "revive") {
-      bold(targetName(event.target));
-      add(" 复苏", "heal");
-      return frag;
-    }
-    if (event.type === "formation_cast") { bold("阵法「" + formationName(event.formation) + "」展开"); return frag; }
-    if (event.type === "formation_turn") { bold("阵法「" + formationName(event.formation) + "」轮转"); return frag; }
-    if (event.type === "formation_impact") {
-      bold("阵法「" + formationName(event.source) + "」冲击 ");
-      bold(targetName(event.target));
-      add("，承载/伤害 " + num(event.value), "dmg");
-      return frag;
-    }
-    if (event.type === "formation_break") { bold("阵法「" + formationName(event.formation) + "」崩解", "dmg"); return frag; }
-    if (event.type === "environment_charge") {
-      bold("环境承伤 " + num(event.value));
-      add("，累计 " + num(event.accumulated) + "（" + num(ratio(event.ratio)) + "%）", "muted");
-      return frag;
-    }
-    if (event.type === "environment_stage") {
-      bold("环境变化 " + (event.from || "?") + " → " + (event.to || "?"));
-      add("，承伤 " + num(event.damage_ratio) + "%", "muted");
-      return frag;
-    }
-    add(event.type, "muted");
+    frag.append(document.createTextNode(event.text || event.kind || event.type));
     return frag;
   }
 
