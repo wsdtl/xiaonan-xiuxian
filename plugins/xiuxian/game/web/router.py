@@ -1,7 +1,7 @@
 """修仙插件的公开 HTTP 路由装配。"""
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse
 
 from .assembly import router as assembly_router
 from .baike import router as baike_router
@@ -44,36 +44,6 @@ def info_page(request: Request) -> HTMLResponse:
 @router.get(page_path("battle"), response_class=HTMLResponse, include_in_schema=False)
 def battle_index(request: Request) -> HTMLResponse:
     return plugin_page(request, "battle", "battle_index", layout="page", module="battle-report/index-form.js")
-
-
-_STATIC_INGRESS = {
-    "/static/page/battle.html": "battle",
-    "/static/page/visibility.html": "visibility",
-    "/static/battle-report/index.html": "battle",
-    "/static/tool/baike/index.html": "baike",
-    "/static/tool/butian/index.html": "butian",
-    "/static/tool/info/index.html": "info",
-    "/static/tool/jiaoyi/index.html": "jiaoyi",
-    "/static/tool/lianzhen/index.html": "lianzhen",
-    "/static/tool/lingbao/index.html": "lingbao",
-    "/static/tool/lingtian/index.html": "lingtian",
-    "/static/tool/tongquetai/index.html": "tongquetai",
-    "/static/tool/wanzhen/index.html": "wanzhen",
-    "/static/tool/zhuangpei/index.html": "assembly",
-    "/static/world-map/index.html": "world_map",
-}
-
-
-def legacy_static_entry(request: Request) -> RedirectResponse:
-    _, _, asset = request.url.path.partition("/static/")
-    target = page_path(_STATIC_INGRESS[f"/static/{asset}"])
-    if request.url.query:
-        target += f"?{request.url.query}"
-    return RedirectResponse(target)
-
-
-for old_path in _STATIC_INGRESS:
-    router.add_api_route(old_path, legacy_static_entry, methods=["GET", "HEAD"], include_in_schema=False)
 
 
 __all__ = ["router"]

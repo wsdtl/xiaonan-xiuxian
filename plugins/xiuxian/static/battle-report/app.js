@@ -537,7 +537,7 @@ export function mount() {
   }
 
   function avatarAssetUrl(asset) {
-    return "/static/battle-report/avatars/" + String(asset || "").split("/").map(encodeURIComponent).join("/");
+    return "/g/xiuxian/static/battle-report/avatars/" + String(asset || "").split("/").map(encodeURIComponent).join("/");
   }
 
   function makeUnitCard(unit) {

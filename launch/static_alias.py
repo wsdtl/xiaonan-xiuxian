@@ -1,8 +1,8 @@
-"""旧游戏静态路径到组件静态目录的兼容别名。
+"""游戏图片的公开地址 `/static/images/...` 到组件静态目录的别名。
 
 组件模式下，游戏资源归 `/g/<plugin>/static/`，平台只保留 `/static/platform/`。
-迁移期旧数据与旧页面仍写 `/static/images/...`、`/static/tool/...` 等，这里在
-ASGI 层按显式清单改写路径；不猜测目录，也不碰平台路径。
+正式数据与聊天消息里的图片地址写作 `static/images/...`（发给 QQ 的公开链接），这里在
+ASGI 层改写到组件目录；页面脚本与样式一律直接用 `/g/<plugin>/static/`，不走别名。
 
 旧单游戏模式不启用：`main.create_app` 只在组件模式下挂载本中间件，中间件自身
 也以 `plugin_mode()` 作为默认开关。
@@ -15,17 +15,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 COMPONENT_KEY = "xiuxian"
 
-#: 迁移期仍需旧 `/static/<subdir>/...` 入口的游戏静态目录。
-#: 平台目录 `platform` 故意不在表内。
-GAME_STATIC_DIRS = frozenset(
-    {
-        "images",
-        "tool",
-        "battle-report",
-        "world-map",
-        "character",
-    }
-)
+#: 经 `/static/<subdir>/...` 公开的游戏静态目录：只有图片。平台目录 `platform` 故意不在表内。
+GAME_STATIC_DIRS = frozenset({"images"})
 
 
 def rewrite_static_path(path: str, *, plugin: str = COMPONENT_KEY) -> str | None:

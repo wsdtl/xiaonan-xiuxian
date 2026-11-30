@@ -105,8 +105,6 @@ async def check():
                 continue
             module = f"/g/xiuxian/static/{assets}/app.js"
             assert f'data-module="{module}"'.encode() in body or module.encode() in body, path
-            status, headers, _ = await get(f"{prefix}/static/{assets}/index.html")
-            assert status == 307 and headers[b"location"] == f"/{path.split('/')[0]}".encode()
 
 asyncio.run(check())
 """

@@ -9,7 +9,7 @@
   GET  /admin       主人后台壳（require_owner）
 
 平台只承接自己的后台入口：
-  GET /admin/console（平台消息监测）、/admin/identity。
+  GET /admin/console（平台消息监测）。
 游戏页面/路由由组件注册，api 不依赖游戏层或辅助路由。
 """
 
@@ -228,13 +228,6 @@ def admin_page(
     """主人后台壳；未登录由 require_owner 303 到登录页。"""
 
     return _html(render_admin_page(session))
-
-
-@router.get("/admin/identity", include_in_schema=False)
-def identity_entry() -> RedirectResponse:
-    """旧入口：身份管理页由辅助路由提供，地址是 /assist-router。"""
-
-    return RedirectResponse("/assist-router", status_code=307)
 
 
 from .monitor import router as monitor_router
