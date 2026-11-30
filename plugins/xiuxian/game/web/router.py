@@ -53,7 +53,6 @@ _STATIC_INGRESS = {
     "/static/tool/baike/index.html": "baike",
     "/static/tool/butian/index.html": "butian",
     "/static/tool/info/index.html": "info",
-    "/static/tool/info/index.html": "info",
     "/static/tool/jiaoyi/index.html": "jiaoyi",
     "/static/tool/lianzhen/index.html": "lianzhen",
     "/static/tool/lingbao/index.html": "lingbao",

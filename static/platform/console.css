@@ -1,71 +1,53 @@
-.platform-console {
-  display: grid;
-  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
-  gap: 12px;
-  min-height: max(100dvh, 32rem);
-  height: 100dvh;
-  max-width: 960px;
-  margin: auto;
-  padding: 16px;
-}
-.platform-console header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.platform-console h1 { margin: 0; font-size: 22px; }
-.platform-console label { display: block; }
-.platform-console select { max-width: 100%; }
-.platform-console .stream-controls > label { min-width: 0; }
-.platform-console .stream-controls {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-.platform-console #records {
+/* 平台聊天台：消息流水与发送框。颜色只用平台主题变量。 */
+[data-page="console"] .pc { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 14px; height: calc(100dvh - var(--header-h) - 120px); min-height: 32rem; }
+[data-page="console"] .pc .xn-head { margin: 0; }
+[data-page="console"] .pc .xn-bar { margin: 0; }
+[data-page="console"] .pc-records {
   overflow-y: auto;
-  list-style: none;
   margin: 0;
-  padding: 12px;
-  border: 1px solid #d4ddd8;
-  background: #fff;
+  padding: 14px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface-1);
 }
-.platform-console #records > li {
+[data-page="console"] .pc-records > li {
   width: fit-content;
-  max-width: min(86%, 640px);
-  margin-bottom: 8px;
-  padding: 7px 10px;
-  border-radius: 7px;
-  background: #edf1f4;
-  color: #24312b;
+  max-width: min(86%, 680px);
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius) var(--radius) var(--radius) 4px;
+  background: var(--surface-2);
+  color: var(--text);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.platform-console #records > li.outgoing { margin-left: auto; background: #e1f0e7; }
-.platform-console small { color: #4c6358; }
-.platform-console #records a { color: #155e49; text-decoration: underline; }
-.platform-console #records a:hover { color: #103f34; }
-.platform-console #records :is(a, button, summary):focus-visible {
-  outline: 2px solid #155e49;
-  outline-offset: 2px;
+[data-page="console"] .pc-records > li.outgoing { margin-left: auto; border-color: var(--accent-line); border-radius: var(--radius) var(--radius) 4px var(--radius); background: var(--accent-soft); }
+[data-page="console"] .pc-records small { display: block; margin-bottom: 2px; color: var(--text-3); font-size: 12px; }
+[data-page="console"] .pc-records a { color: var(--accent); text-decoration: underline; }
+[data-page="console"] .message-markdown { white-space: normal; }
+[data-page="console"] .message-markdown :is(p, blockquote, h3, h4, h5, h6) { margin: 4px 0; }
+[data-page="console"] .message-markdown :is(h3, h4, h5, h6) { color: var(--gold); font-size: 15px; }
+[data-page="console"] .message-markdown :is(ul, ol) { margin: 4px 0; padding-inline-start: 1.4em; }
+[data-page="console"] .message-markdown code { padding: 0 4px; border-radius: 4px; background: var(--surface-3); }
+[data-page="console"] .pc-records blockquote { margin-inline: 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--gold); color: var(--text-2); }
+[data-page="console"] .pc-records img { display: block; max-width: 100%; max-height: 360px; margin-top: 6px; border-radius: var(--radius-s); object-fit: contain; }
+[data-page="console"] .pc-records details { margin-top: 4px; color: var(--text-3); font-size: 12px; }
+[data-page="console"] .pc-records summary { cursor: pointer; }
+[data-page="console"] .message-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+[data-page="console"] .pc-records button {
+  padding: 3px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
 }
-.platform-console .message-markdown { white-space: normal; }
-.platform-console .message-markdown :is(p, blockquote, h3, h4, h5, h6) { margin: 4px 0; }
-.platform-console .message-markdown :is(ul, ol) { margin: 4px 0; padding-inline-start: 1.4em; }
-.platform-console blockquote { border-inline-start: 2px solid #8ca79a; padding-inline-start: 8px; }
-.platform-console img { display: block; max-width: 100%; max-height: 360px; object-fit: contain; }
-.platform-console details { margin-top: 4px; font-size: 12px; }
-.platform-console summary { cursor: pointer; }
-.platform-console .message-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-.platform-console form { display: grid; gap: 8px; min-width: 0; }
-.platform-console textarea { width: 100%; resize: vertical; max-height: 7rem; }
-.platform-console button { justify-self: start; }
-.platform-console output { min-height: 1.25em; overflow-wrap: anywhere; }
-.platform-console [hidden] { display: none; }
+[data-page="console"] .pc-records button:hover { background: var(--accent-soft); }
+[data-page="console"] .pc-composer { display: grid; gap: 10px; }
+[data-page="console"] .pc-composer + .pc-composer, [data-page="console"] .pc .xn-panel { margin-top: 0; }
+[data-page="console"] .pc-composer .xn-textarea { max-height: 7rem; }
+[data-page="console"] output { min-height: 1.25em; overflow-wrap: anywhere; }
+@media (max-width: 560px) { [data-page="console"] .pc { height: auto; } [data-page="console"] .pc-records { max-height: 60dvh; } }

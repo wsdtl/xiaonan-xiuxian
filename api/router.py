@@ -29,11 +29,9 @@ from .auth import (
     session_payload,
 )
 from .deps import current_session, require_csrf, require_owner
-from .pages import registry
 from .shell import (
     PAGE_HEADERS,
     render_admin_page,
-    render_entry_page,
     render_login_page,
     render_public_portal,
 )
@@ -232,24 +230,11 @@ def admin_page(
     return _html(render_admin_page(session))
 
 
-@router.get("/admin/identity", response_class=HTMLResponse, include_in_schema=False)
-def identity_entry(
-    session: PlatformSession = Depends(require_owner),
-) -> HTMLResponse:
-    """身份管理的受保护导航入口。"""
+@router.get("/admin/identity", include_in_schema=False)
+def identity_entry() -> RedirectResponse:
+    """旧入口：身份管理页由辅助路由提供，地址是 /assist-router。"""
 
-    spec = registry.get("identity")
-    if spec is None:
-        raise HTTPException(status_code=404, detail="identity 入口未注册")
-    return _html(
-        render_entry_page(
-            session,
-            spec,
-            description="辅助路由的用户、群与异常绑定查询入口。",
-            target_path="/assist-router",
-            target_label="打开身份管理",
-        )
-    )
+    return RedirectResponse("/assist-router", status_code=307)
 
 
 from .monitor import router as monitor_router

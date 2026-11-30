@@ -20,7 +20,10 @@ from .auth import (
 )
 from .deps import require_csrf, require_owner
 from .monitor_presentation import image_type, image_url, markdown_html, safe_url
-from .shell import PAGE_HEADERS
+from launch.paths import static_url
+
+from .pages import PageSpec, registry
+from .shell import PAGE_HEADERS, render_page
 
 router = APIRouter()
 
@@ -105,26 +108,31 @@ def _record_json(record: MonitorRecord) -> dict[str, Any]:
 
 def _page(session: PlatformSession) -> str:
     actor = _first_owner()
-    token = html.escape(session.csrf_token)
-    return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="csrf-token" content="{token}">
-<title>平台聊天台</title><link rel="stylesheet" href="/static/platform/shell.css">
-<link rel="stylesheet" href="/static/platform/console.css">
-<script src="/static/platform/console.js" defer></script></head>
-<body><main class="platform-console">
-<header><h1>平台聊天台</h1><a href="/admin">后台首页</a></header>
-<div class="stream-controls"><label>消息来源 <select id="filter"><option value="">全部</option><option value="qq">QQ</option>
-<option value="local">本地</option></select></label>
-<output id="refresh-status" aria-live="polite">正在读取消息流水</output></div>
-<ol id="records" aria-label="消息流水"></ol>
-<form id="composer">
-<label>发送方式 <select id="mode"><option value="local">本地 · {html.escape(actor or "未配置主人")}</option>
-<option value="qq">QQ 机器人</option></select></label>
-<label id="contact-field" hidden>QQ 会话 <select id="contact"></select></label>
-<label for="content">消息</label><textarea id="content" rows="2" maxlength="4000" required></textarea>
-<button type="submit">发送</button><output id="result" aria-live="polite"></output>
-</form></main></body></html>"""
+    body = f"""<div class="pc">
+<header class="xn-head"><p class="xn-eyebrow">后台 · 平台</p><h1 class="xn-title">平台聊天台</h1></header>
+<section class="xn-bar">
+<label class="xn-field"><span>消息来源</span><select class="xn-select" id="filter"><option value="">全部</option><option value="qq">QQ</option><option value="local">本地</option></select></label>
+<output class="xn-note" id="refresh-status" aria-live="polite">正在读取消息流水</output>
+</section>
+<ol class="pc-records" id="records" aria-label="消息流水"></ol>
+<form class="xn-panel pc-composer" id="composer">
+<div class="xn-row">
+<label class="xn-field"><span>发送方式</span><select class="xn-select" id="mode"><option value="local">本地 · {html.escape(actor or "未配置主人")}</option><option value="qq">QQ 机器人</option></select></label>
+<label class="xn-field" id="contact-field" hidden><span>QQ 会话</span><select class="xn-select" id="contact"></select></label>
+</div>
+<label class="xn-field is-block"><span class="xn-field-label">消息</span><textarea class="xn-textarea" id="content" rows="2" maxlength="4000" required></textarea></label>
+<div class="xn-row"><button class="xn-btn is-primary" type="submit">发送</button><output class="xn-note" id="result" aria-live="polite"></output></div>
+</form>
+</div>"""
+    spec = registry.get("console") or PageSpec("console", "平台聊天台", "/admin/console", access="owner")
+    return render_page(
+        spec,
+        body=body,
+        session=session,
+        layout="wide",
+        stylesheets=(static_url("platform", "console.css"),),
+        scripts=(static_url("platform", "console.js"),),
+    )
 
 
 @router.get("/admin/console", response_class=HTMLResponse, include_in_schema=False)

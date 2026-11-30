@@ -1,0 +1,6 @@
+/* 身份管理：表格页。颜色只用平台主题变量。 */
+[data-page="identity"] .id-search { margin-bottom: 12px; }
+[data-page="identity"] .id-search .xn-input { flex: 1 1 320px; max-width: 480px; }
+[data-page="identity"] .xn-table td { white-space: nowrap; }
+[data-page="identity"] .xn-table td:last-child { white-space: normal; }
+[data-page="identity"] .xn-status:empty { display: none; }

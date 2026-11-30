@@ -325,31 +325,6 @@ def render_admin_page(session: PlatformSession) -> str:
     )
 
 
-def render_entry_page(
-    session: PlatformSession,
-    spec: PageSpec,
-    *,
-    description: str,
-    target_path: str = "",
-    target_label: str = "",
-) -> str:
-    """主人入口页：说明并指向具体后台。"""
-
-    target = (
-        f'<a class="xn-btn is-primary" href="{_e(target_path)}">{_e(target_label or "打开入口")}</a>'
-        if target_path
-        else ""
-    )
-    body = (
-        '<div class="xn-center"><section class="xn-panel">'
-        f'<p class="xn-eyebrow">后台 · {_e(spec.menu_group)}</p><h1 class="xn-title">{_e(spec.title)}</h1>'
-        f'<p class="xn-lede">{_e(description)}</p>'
-        f'<div class="xn-hero-actions">{target}<a class="xn-btn" href="/admin">返回后台</a></div>'
-        "</section></div>"
-    )
-    return render_page(spec, body=body, session=session)
-
-
 def render_public_plugin_page(
     page: PageSpec,
     *,
@@ -411,7 +386,6 @@ __all__ = [
     "SHELL_JS",
     "page_headers",
     "render_admin_page",
-    "render_entry_page",
     "render_login_page",
     "render_page",
     "render_plugin_page",

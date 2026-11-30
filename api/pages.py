@@ -180,7 +180,7 @@ def grouped_pages(
 BUILTIN_PAGES: tuple[PageSpec, ...] = (
     PageSpec("home", "首页", "/", access="public", audience="所有访客", menu_group="门户", menu_label="首页"),
     PageSpec("console", "平台聊天台", "/admin/console", access="owner", audience="主人", menu_group="后台", menu_label="平台聊天台"),
-    PageSpec("identity", "身份管理", "/admin/identity", access="owner", audience="主人", menu_group="后台", menu_label="身份管理"),
+    PageSpec("identity", "身份管理", "/assist-router", access="owner", audience="主人", menu_group="后台", menu_label="身份管理"),
 )
 
 

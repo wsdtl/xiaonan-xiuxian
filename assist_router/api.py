@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import HTMLResponse
 
 from api import PlatformSession, require_csrf, require_owner
+from api.shell import PAGE_HEADERS
 
 from .service import AssistRouterService
 from .web import page_html
@@ -23,8 +24,8 @@ router = APIRouter(
 def bind(service: AssistRouterService) -> None:
     @router.get("", response_class=HTMLResponse)
     @router.get("/", response_class=HTMLResponse)
-    def page() -> str:
-        return page_html()
+    def page(session: PlatformSession = Depends(require_owner)) -> HTMLResponse:
+        return HTMLResponse(page_html(session), headers=dict(PAGE_HEADERS))
 
     @router.get("/users/resolve")
     def resolve_user(
