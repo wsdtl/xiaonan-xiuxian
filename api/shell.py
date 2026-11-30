@@ -91,6 +91,7 @@ def _nav(session: PlatformSession | None, current: str) -> str:
         parts.append(
             f'<div class="{" ".join(classes)}">'
             f'<button class="xn-nav-trigger" type="button" aria-expanded="false">{_e(name)}</button>'
+            f'<span class="xn-nav-group-label">{_e(name)}</span>'
             f'<div class="xn-nav-menu">{links}</div></div>'
         )
     return "".join(parts)

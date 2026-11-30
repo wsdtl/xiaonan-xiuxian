@@ -283,6 +283,7 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
         "plugins/xiuxian/game/core/combat/presentation.py",
         "plugins/xiuxian/game/core/innate_treasure/presentation.py",
         "plugins/xiuxian/game/cmd/行动/roster.py",
+        "api/middleware.py",
         "plugins/xiuxian/game/web/shell.py",
         "plugins/xiuxian/game/cmd/site.py",
         "plugins/xiuxian/game/cmd/修行/先天灵宝/site.py",

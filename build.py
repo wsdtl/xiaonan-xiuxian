@@ -102,6 +102,7 @@ RETIRED_FILES = (
     "plugins/xiuxian/game/core/combat/presentation.py",
     "plugins/xiuxian/game/core/innate_treasure/presentation.py",
     "plugins/xiuxian/game/cmd/行动/roster.py",
+    "api/middleware.py",
     "plugins/xiuxian/game/web/shell.py",
     "plugins/xiuxian/data/玩法/关系/道侣结交/展示/规则/文本.json",
     "plugins/xiuxian/data/玩法/宗门/宗门事务/展示/产出通用.json",
