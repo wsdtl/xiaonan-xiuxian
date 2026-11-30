@@ -5,7 +5,7 @@
 能不能读某个人的数据，由全局的「网页资源」开关说话。
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from launch import logger
 
@@ -13,17 +13,17 @@ from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.features.zongmen_shengchan import SectProductionFeatureError
 from plugins.xiuxian.game.features.zongmen_shengchan import ProductionFailure
-from plugins.xiuxian.game.paths import static_path
-from plugins.xiuxian.game.web.pages import page_path
+from .pages import page_path
 
-from plugins.xiuxian.game.web.responses import (
-    static_html,
+from .responses import (
+    tool_page,
     PAGE_HEADERS,
     failure,
     page_text,
     select_public_scope,
 )
-from ..production_md_reply import terrain_command, viewed_values
+from plugins.xiuxian.game.features.zongmen_shengchan.terrain_text import terrain_command, terrain_name
+from plugins.xiuxian.game.presentation import format_duration
 
 router = APIRouter(prefix=page_path("lingtian"))
 
@@ -33,8 +33,8 @@ _TEXT_KEYS = (*_LABELS, *_NOTICES, "范围未公开", "查询失败")
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
-async def lingtian_page() -> HTMLResponse:
-    return static_html(static_path("tool", "lingtian", "index.html"))
+def lingtian_page(request: Request) -> HTMLResponse:
+    return tool_page(request, "lingtian", "lingtian", common_script=True)
 
 
 @router.get("/data")
@@ -74,7 +74,6 @@ async def lingtian_data(scope: str = "") -> JSONResponse:
     }
     try:
         view = await feature.view("灵田", game_user_id)
-        fields = viewed_values(view, plain_text=True)
         usual = ["灵田"]
         if view.can_collect:
             if view.started:
@@ -91,9 +90,9 @@ async def lingtian_data(scope: str = "") -> JSONResponse:
         }
         value["terrain"] = view.terrain
         value["started"] = view.started
-        value["period"] = fields["周期"]
+        value["period"] = format_duration(view.facility.period_seconds)
         value["terrain_kind"] = "灵植" if view.facility.kind == "灵田" else "灵矿"
-        value["terrain_label"] = fields["已选地形"]
+        value["terrain_label"] = terrain_name(view.terrain)
     except LocationMissingError:
         value["notice"] = "location_missing"
     except (ProductionFailure, SectProductionFeatureError):

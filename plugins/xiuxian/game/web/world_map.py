@@ -4,23 +4,26 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.paths import static_path
-from plugins.xiuxian.game.web.pages import page_path
+from .pages import page_path
 
-from plugins.xiuxian.game.web.responses import PAGE_HEADERS, static_html
+from .responses import PAGE_HEADERS, plugin_page
 
 
 router = APIRouter(prefix=page_path("world_map"))
-INDEX_HTML = static_path("world-map", "index.html")
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
-async def world_map_page() -> HTMLResponse:
-    return static_html(INDEX_HTML, image_sources=("data:",))
+def world_map_page(request: Request) -> HTMLResponse:
+    return plugin_page(
+        request, "world_map", "world_map",
+        stylesheets=("world-map/style.css",),
+        modules=("world-map/app.js",),
+        image_sources=("data:",),
+    )
 
 
 @router.get("/data", response_class=JSONResponse)

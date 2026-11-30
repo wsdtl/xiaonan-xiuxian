@@ -6,7 +6,6 @@ from plugins.xiuxian.game.features.butian import ButianConflictError, ButianErro
 
 from ...command import GameCommand
 from . import reply
-from .site import router
 from ...message_dispatch import send_player_markdown
 from launch.adapter import MessageContext
 from message.md_templates import markdown_literal
@@ -46,6 +45,3 @@ async def correct_breakthrough(
         )
         return
     await send_player_markdown(reply.result_values(result), exit_key="补天-成功")
-
-
-__all__ = ["router"]

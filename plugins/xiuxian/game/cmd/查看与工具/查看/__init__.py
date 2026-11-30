@@ -13,7 +13,6 @@ from ...actions import position_actions
 from ...command import GameCommand
 from ...companion_page import send_companion_page
 from . import md_reply
-from .site import router
 from ...character_overview import overview_values
 from ...message_dispatch import send_player_markdown
 
@@ -144,6 +143,3 @@ async def _send_definition(result: ItemInspectionResult) -> None:
         actions=(md_reply.baike_action(result.detail.item_id),),
         use_exit_fallback=result.detail.section not in md_reply.NAVIGABLE_DEFINITION_SECTIONS,
     )
-
-
-__all__ = ["router"]

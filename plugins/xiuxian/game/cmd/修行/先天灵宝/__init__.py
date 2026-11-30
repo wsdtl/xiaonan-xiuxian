@@ -8,7 +8,6 @@ from plugins.xiuxian.game.features.xiantian_lingbao import InnateTreasureFeature
 
 from ...command import GameCommand
 from . import md_reply
-from .site import router
 from ...message_dispatch import send_player_markdown
 
 
@@ -66,6 +65,3 @@ async def show_innate_treasure_catalog(message: str) -> None:
         if values["其他失败"]:
             logger.exception("灵宝谱查询失败")
         await send_player_markdown(values, exit_key="灵宝谱-失败")
-
-
-__all__ = ["router"]

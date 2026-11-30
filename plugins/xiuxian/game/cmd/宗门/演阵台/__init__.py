@@ -4,7 +4,6 @@ from launch.adapter import MessageContext
 
 from ...command import GameCommand
 from .. import refining_reply
-from .site import router  # noqa: F401 - 供包级路由发现
 
 
 @GameCommand.command(

@@ -49,7 +49,7 @@ from plugins.xiuxian.game.features.xigen import XigenError, XigenConflictError
 
 
 from plugins.xiuxian.game.features.butian import ButianError, ButianConflictError
-from plugins.xiuxian.game.cmd.特殊地点.裂天原.site import butian_data
+from plugins.xiuxian.game.web.butian import butian_data
 
 
 from plugins.xiuxian.game.features.renwu_peiyang import CharacterBreakthroughRequest

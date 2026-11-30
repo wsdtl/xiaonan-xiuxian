@@ -80,26 +80,39 @@ def _html_headers(image_sources: tuple[str, ...] = ()) -> dict[str, str]:
     }
 
 
-def static_html(path: Path, *, image_sources: tuple[str, ...] = ()) -> HTMLResponse:
-    """按统一的缓存、同源及防嵌入策略下发插件静态页。"""
-
-    return HTMLResponse(path.read_text(encoding="utf-8"), headers=_html_headers(image_sources))
-
-
-def tool_page(request: Request, key: str, assets: str, *, common_script: bool = False) -> HTMLResponse:
-    body = Path(__file__).with_name(f"{key}.html").read_text(encoding="utf-8")
+def plugin_page(
+    request: Request,
+    key: str,
+    template: str,
+    *,
+    stylesheets: tuple[str, ...] = (),
+    scripts: tuple[str, ...] = (),
+    modules: tuple[str, ...] = (),
+    image_sources: tuple[str, ...] = (),
+) -> HTMLResponse:
     page = page_spec(key)
     prefix = f"/g/{page.plugin}"
-    app = prefix + static_url("tool", assets, "app.js")
+    body = Path(__file__).with_name(f"{template}.html").read_text(encoding="utf-8")
     document = render_public_plugin_page(
         page,
         body=body,
         session=current_session(request),
-        stylesheets=(prefix + static_url("tool", assets, "style.css"),),
-        scripts=(prefix + static_url("common.js"), app) if common_script else (),
+        stylesheets=tuple(prefix + static_url(path) for path in stylesheets),
+        scripts=tuple(prefix + static_url(path) for path in scripts),
+        modules=tuple(prefix + static_url(path) for path in modules),
+    )
+    return HTMLResponse(document, headers=_html_headers(image_sources))
+
+
+def tool_page(request: Request, key: str, assets: str, *, common_script: bool = False) -> HTMLResponse:
+    directory = f"tool/{assets}"
+    app = f"{directory}/app.js"
+    return plugin_page(
+        request, key, key,
+        stylesheets=(f"{directory}/style.css",),
+        scripts=("common.js", app) if common_script else (),
         modules=() if common_script else (app,),
     )
-    return HTMLResponse(document, headers=_html_headers())
 
 
 def failure(message: str, status: int = 400) -> JSONResponse:
@@ -113,6 +126,6 @@ __all__ = [
     "failure",
     "page_text",
     "select_public_scope",
-    "static_html",
+    "plugin_page",
     "tool_page",
 ]

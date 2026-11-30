@@ -28,7 +28,7 @@ from message.md_templates import MarkdownTemplateError
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.cmd import access_guard
 from plugins.xiuxian.game.cmd.宗门.万珍殿.reply import page_values
-from plugins.xiuxian.game.cmd.宗门.万珍殿.site import _effect_view, wanzhen_data
+from plugins.xiuxian.game.web.wanzhen import _effect_view, wanzhen_data
 from plugins.xiuxian.game.md_branch import render_branch
 
 

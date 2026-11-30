@@ -33,7 +33,8 @@ plugins/xiuxian/templates/ Markdown 分支模板
 database/                     平台身份库与备份（不进版本库）
 plugins/xiuxian/game/core/     跨玩法公共微服务
 plugins/xiuxian/game/features/ 具体玩法微服务
-plugins/xiuxian/game/cmd/      命令、按钮与 HTTP 触发
+plugins/xiuxian/game/cmd/      聊天命令、按钮与消息回执
+plugins/xiuxian/game/web/      公开页面、HTTP 路由与数据响应
 plugins/xiuxian/game/startup/  启动契约
 plugins/xiuxian/game/app.py    唯一组合根
 launch/        Local、QQ、HTTP、生命周期与统一身份端口

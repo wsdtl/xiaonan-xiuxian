@@ -31,7 +31,7 @@ from message.md_templates import MarkdownTemplateError
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.cmd import access_guard, message_dispatch
 from plugins.xiuxian.game.cmd.宗门 import refining_reply
-from plugins.xiuxian.game.cmd.宗门.演阵台 import site as formation_site
+from plugins.xiuxian.game.web import lianzhen as formation_site
 from plugins.xiuxian.game.config import ensure_test_database
 from plugins.xiuxian.game.md_branch import render_branch
 
@@ -53,7 +53,7 @@ from plugins.xiuxian.game.core.sect_facilities import SectFacilityError
 
 COVERS = ('plugins/xiuxian/game/core/sect_facilities/', 'plugins/xiuxian/game/core/sect_assets/', 'plugins/xiuxian/game/core/asset/', 'plugins/xiuxian/game/core/database/',
     "plugins/xiuxian/game/features/zongmen_sheshi/",
-    "plugins/xiuxian/game/cmd/宗门/演阵台/site.py",
+    "plugins/xiuxian/game/web/lianzhen.py",
     "plugins/xiuxian/data/玩法/宗门/演阵台/展示/网页文案/演阵台.json",
     "plugins/xiuxian/game/cmd/宗门/refining_reply.py",
     "plugins/xiuxian/templates/宗门炼制-页面.md",

@@ -11,7 +11,6 @@ from ...command import GameCommand
 from ...actions import navigation_button_label
 from ...message_dispatch import send_player_markdown
 from .md_reply import location_links
-from .site import router
 
 
 @GameCommand.command(
@@ -73,6 +72,3 @@ async def show_world_map(message: str) -> None:
         exit_key="地图-总览",
         use_exit_fallback=True,
     )
-
-
-__all__ = ["router"]

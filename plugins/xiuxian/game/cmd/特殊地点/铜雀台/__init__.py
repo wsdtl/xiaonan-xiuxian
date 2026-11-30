@@ -18,7 +18,6 @@ from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
 from .md_reply import preview_actions, preview_values, settlement_values
 from plugins.xiuxian.game.features.tongquetai import SeizeFailure, SeizeUnknown
-from .site import router
 
 
 @GameCommand.command(
@@ -66,6 +65,3 @@ async def transfer_cultivation(
         )
         return
     await send_player_markdown(settlement_values(value), exit_key="夺元-结算")
-
-
-__all__ = ["router"]

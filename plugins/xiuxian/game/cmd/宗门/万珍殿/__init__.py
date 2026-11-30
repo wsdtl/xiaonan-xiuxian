@@ -14,7 +14,6 @@ from ...actions import dungeon_page_actions
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
 from . import reply
-from .site import router
 
 
 @GameCommand.command(
@@ -59,6 +58,3 @@ async def show_wanzhen(
         )
     elif entry.transfer is not None:
         await send_player_markdown(reply.transferred_values(entry.transfer), exit_key="万珍殿-流转")
-
-
-__all__ = ["router"]

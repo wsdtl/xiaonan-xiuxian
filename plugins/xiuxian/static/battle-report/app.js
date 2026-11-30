@@ -22,8 +22,8 @@ function ratio(value) {
   const n = Number(value) || 0;
   return Math.max(0, Math.min(100, n <= 1 ? n * 100 : n));
 }
-function unitById(id) { return state.payload.units.find(function (u) { return u.id === id; }); }
-function formationById(id) { return state.payload.formations.find(function (f) { return f.id === id; }); }
+function unitById(id) { return state.unitIndex.get(id); }
+function formationById(id) { return state.formationIndex.get(id); }
 function unitName(id) {
   const u = unitById(id);
   return u ? u.name : id;
@@ -77,6 +77,8 @@ function mountPayload(payload) {
     throw new Error("战报数据版本不匹配");
   }
   state.payload = payload;
+  state.unitIndex = new Map(payload.units.map(unit => [unit.id, unit]));
+  state.formationIndex = new Map(payload.formations.map(formation => [formation.id, formation]));
   state.duration = Math.max(1000, Number(payload.battle.duration) || 1000);
   renderShell();
   if (new URLSearchParams(location.search).get("play") === "1") {
@@ -154,7 +156,11 @@ function renderMode() {
   main.textContent = "";
   root.classList.toggle("is-animation", state.mode === "animation");
   if (state.mode === "text") {
-    state.playing = false;
+    pause();
+    if (state.rayTimer) clearTimeout(state.rayTimer);
+    state.rayTimer = 0;
+    state.rayQueue.length = 0;
+    state.ui = null;
     main.appendChild(renderText());
   } else {
     main.appendChild(renderAnimation());
@@ -395,10 +401,15 @@ function renderAnimation() {
   controls.appendChild(clock);
   wrap.appendChild(controls);
 
-  state.ui = { stage: stage, left: left, right: right, centerBadge: center.querySelector(".turn-badge"), envBar: envBar.querySelector("i"), envStage: envLine.querySelector(".env-stage"), fill: fill, clock: clock, play: play, rayLayer: rays };
+  state.ui = { stage: stage, left: left, right: right, centerBadge: center.querySelector(".turn-badge"), envBar: envBar.querySelector("i"), envStage: envLine.querySelector(".env-stage"), fill: fill, clock: clock, play: play, rayLayer: rays, revision: 0 };
   buildUnits();
-  resetVisual();
-  updateControls();
+  state.ui.unitCards = new Map(Array.from(stage.querySelectorAll("[data-unit]"), card => [card.dataset.unit, card]));
+  state.ui.formationCards = new Map(Array.from(stage.querySelectorAll("[data-formation]"), card => [card.dataset.formation, card]));
+  if (state.t || state.cursor) seek(state.t);
+  else {
+    resetVisual();
+    updateControls();
+  }
   play.addEventListener("click", function () { state.playing ? pause() : playLoop(); });
   reset.addEventListener("click", function () { pause(); resetVisual(); state.t = 0; state.cursor = 0; updateControls(); setPlayIcon(false); });
   progress.addEventListener("click", function (event) {
@@ -573,11 +584,20 @@ function makeUnitCard(unit) {
   return card;
 }
 
-function resetVisual() {
+function resetVisual(paint = true) {
   if (!state.ui) return;
+  state.ui.revision++;
   state.floatStacks.clear();
+  state.ui.activeCard?.classList.remove("active");
+  state.ui.activeCard = null;
+  state.ui.unitCards.forEach(card => {
+    clearTimeout(card.castTimer);
+    card.classList.remove("hurt", "casting");
+    card.querySelector(".unit-cast").textContent = "";
+  });
   const fx = state.ui.stage.querySelector(".fx-layer");
   if (fx) fx.textContent = "";
+  state.ui.stage.querySelector(".banner-layer").replaceChildren();
   state.rayQueue.length = 0;
   if (state.rayTimer) { clearTimeout(state.rayTimer); state.rayTimer = 0; }
   if (state.ui.rayLayer) state.ui.rayLayer.textContent = "";
@@ -590,7 +610,7 @@ function resetVisual() {
   });
   state.payload.formations.forEach(function (formation) {
     state.formations.set(formation.id, { capacity: formation.start_capacity, start: formation.start_capacity, broken: false });
-    const card = state.ui.stage.querySelector('[data-formation="' + formation.id + '"]');
+    const card = state.ui.formationCards.get(formation.id);
     if (card) {
       card.classList.remove("broken");
       const fill = card.querySelector(".formation-bar i");
@@ -599,17 +619,21 @@ function resetVisual() {
       if (value) value.textContent = num(formation.start_capacity);
     }
   });
-  state.units.forEach(function (value, id) { paintUnit(id); });
+  if (paint) paintUnits();
   const env = state.payload.environment;
   if (state.ui.envBar) state.ui.envBar.style.width = env ? ratio(env.initial_damage_ratio || 0) + "%" : "0%";
   if (state.ui.envStage) state.ui.envStage.textContent = env ? (env.initial_stage || env.stage) : "";
   if (state.ui.centerBadge) state.ui.centerBadge.textContent = "0";
 }
 
+function paintUnits() {
+  for (const id of state.units.keys()) paintUnit(id);
+}
+
 function paintUnit(id) {
   const unit = unitById(id);
   const value = state.units.get(id);
-  const card = state.ui.stage.querySelector('[data-unit="' + id + '"]');
+  const card = state.ui.unitCards.get(id);
   if (!unit || !value || !card) return;
   card.classList.toggle("dead", value.dead);
   const fate = card.querySelector(".unit-fate");
@@ -632,14 +656,14 @@ function paintUnit(id) {
   }
 }
 
-function setResource(id, resource, value) {
+function setResource(id, resource, value, silent) {
   const unit = state.units.get(id);
   if (!unit) return;
   unit[resource] = Math.max(0, Number(value) || 0);
   if (resource === "health" || resource === "soul") {
     unit.dead = unit.health <= 0 || unit.soul <= 0;
   }
-  paintUnit(id);
+  if (!silent) paintUnit(id);
 }
 
 function floatOn(target, text, kind) {
@@ -664,29 +688,30 @@ function floatOn(target, text, kind) {
 
 function formationOwnerCard(formationId) {
   if (!state.ui || !state.payload) return null;
-  const formation = state.payload.formations.find(function (value) { return value.id === formationId; });
+  const formation = formationById(formationId);
   if (!formation || !formation.owner_group) return null;
   const owner = state.payload.units.find(function (unit) { return unit.kind === "player" && unit.group === formation.owner_group; });
-  return owner ? state.ui.stage.querySelector('[data-unit="' + owner.id + '"]') : null;
+  return owner ? state.ui.unitCards.get(owner.id) : null;
 }
 
 function rayElement(id) {
   if (!id || id === "system") return null;
   if (id === "environment") return state.ui.stage.querySelector(".env-layer");
-  if (id.indexOf("formation:") === 0) return state.ui.stage.querySelector('[data-formation="' + id + '"]');
-  return state.ui.stage.querySelector('[data-unit="' + id + '"]');
+  if (id.indexOf("formation:") === 0) return state.ui.formationCards.get(id);
+  return state.ui.unitCards.get(id);
 }
 
 function showCast(id, text) {
   if (!state.ui) return;
   state.ui.stage.querySelectorAll(".unit-cast").forEach(function (node) { node.textContent = ""; node.parentElement.classList.remove("casting"); });
-  const card = state.ui.stage.querySelector('[data-unit="' + id + '"]');
+  const card = state.ui.unitCards.get(id);
   if (!card) return;
   const label = card.querySelector(".unit-cast");
   if (!label) return;
   label.textContent = text;
   card.classList.add("casting");
-  setTimeout(function () { label.textContent = ""; card.classList.remove("casting"); }, 2400);
+  clearTimeout(card.castTimer);
+  card.castTimer = setTimeout(function () { label.textContent = ""; card.classList.remove("casting"); }, 2400);
 }
 
 const MOTION_KINDS = ["attack", "aoe", "combo", "drain", "heal", "shield", "buff", "debuff", "control", "item", "other", "hit", "soul-hit", "status", "miss", "down"];
@@ -702,7 +727,7 @@ function playMotion(node, kind) {
 
 function playUnitMotion(id, kind) {
   if (!state.ui) return;
-  const card = state.ui.stage.querySelector('[data-unit="' + id + '"]');
+  const card = state.ui.unitCards.get(id);
   if (!card) return;
   const avatar = card.querySelector(".avatar");
   if (avatar) playMotion(avatar, kind);
@@ -774,20 +799,25 @@ function applyEvent(event, silent) {
     const owner = state.units.get(event.target);
     if (owner) {
       owner.statuses = event.statuses_after.map(function (s) { return Object.assign({}, s); });
-      paintUnit(event.target);
+      if (!silent) paintUnit(event.target);
     }
   }
   if (event.type === "resource") {
-    setResource(event.target, event.resource, event.after);
+    setResource(event.target, event.resource, event.after, silent);
     return;
   }
   if (event.type === "action") {
-    const card = state.ui.stage.querySelector('[data-unit="' + event.actor + '"]');
-    state.ui.stage.querySelectorAll(".unit-card").forEach(function (n) { n.classList.remove("active"); });
-    if (card) card.classList.add("active");
+    const card = state.ui.unitCards.get(event.actor);
+    state.ui.activeCard?.classList.remove("active");
+    state.ui.activeCard = card;
+    card?.classList.add("active");
     if (!silent) {
+      const ui = state.ui;
+      const visualRevision = ui.revision;
       (event.targets || []).forEach(function (target, index) {
-        setTimeout(function () { flashTarget(target, event.animation); }, Math.min(index, 12) * Math.max(10, 90 / Math.max(1, state.speed)));
+        setTimeout(function () {
+          if (state.ui === ui && ui.revision === visualRevision) flashTarget(target, event.animation);
+        }, Math.min(index, 12) * Math.max(10, 90 / Math.max(1, state.speed)));
       });
       showCast(event.actor, event.skill || "行动");
     }
@@ -800,14 +830,14 @@ function applyEvent(event, silent) {
     if (!silent) playUnitMotion(event.target, event.resource === "soul" ? "soul-hit" : "hit");
     if (event.shield_absorbed) {
       const unit = state.units.get(target);
-      if (unit) setResource(target, "shield", unit.shield - Number(event.shield_absorbed || 0));
+      if (unit) setResource(target, "shield", unit.shield - Number(event.shield_absorbed || 0), silent);
     }
     const unit = state.units.get(target);
     if (!unit) return;
     const after = Number.isFinite(Number(event.after)) ? Number(event.after) : unit[event.resource] - Number(event.value || 0);
-    setResource(target, event.resource || "health", after);
-    const card = state.ui.stage.querySelector('[data-unit="' + target + '"]');
-    if (card) {
+    setResource(target, event.resource || "health", after, silent);
+    const card = state.ui.unitCards.get(target);
+    if (card && !silent) {
       card.classList.remove("hurt");
       card.classList.add("hurt");
     }
@@ -818,7 +848,7 @@ function applyEvent(event, silent) {
     if (!silent) {
       drawRay(event.source, event.target, "miss");
       playUnitMotion(event.target, "miss");
-      const card = state.ui.stage.querySelector('[data-unit="' + event.target + '"]');
+      const card = state.ui.unitCards.get(event.target);
       floatOn(card, "闪避", "miss");
     }
     return;
@@ -830,21 +860,18 @@ function applyEvent(event, silent) {
     if (!unit) return;
     const resource = event.type === "shield" ? "shield" : (event.resource || "health");
     const after = event.type === "revive" ? Number(event.value || 0) : (Number.isFinite(Number(event.after)) ? Number(event.after) : unit[resource] + Number(event.value || 0));
-    setResource(event.target, resource, after);
+    setResource(event.target, resource, after, silent);
     if (event.type === "revive") {
       if (Number.isFinite(Number(event.soul))) {
-        setResource(event.target, "soul", Number(event.soul));
+        setResource(event.target, "soul", Number(event.soul), silent);
       }
       if (Number.isFinite(Number(event.spirit))) {
-        setResource(event.target, "spirit", Number(event.spirit));
+        setResource(event.target, "spirit", Number(event.spirit), silent);
       }
       unit.dead = false;
-      if (state.ui) {
-        const card = state.ui.stage.querySelector('[data-unit="' + event.target + '"]');
-        if (card) card.classList.remove("dead");
-      }
+      if (!silent) paintUnit(event.target);
     }
-    const card = state.ui.stage.querySelector('[data-unit="' + event.target + '"]');
+    const card = state.ui.unitCards.get(event.target);
     if (!silent) floatOn(card, "+" + num(event.value), resource === "shield" ? "shield" : "heal");
     return;
   }
@@ -856,21 +883,20 @@ function applyEvent(event, silent) {
     const unit = state.units.get(event.target);
     if (!unit) return;
     if (!silent) {
-      const card = state.ui.stage.querySelector('[data-unit="' + event.target + '"]');
+      const card = state.ui.unitCards.get(event.target);
       floatOn(card, event.name + (event.type === "status_remove" ? " 消散" : ""), "status");
     }
     return;
   }
   if (event.type === "unit_down") {
     const unit = state.units.get(event.target);
-    if (unit) { unit.dead = true; setResource(event.target, "spirit", 0); }
-    paintUnit(event.target);
-    const card = state.ui.stage.querySelector('[data-unit="' + event.target + '"]');
+    if (unit) { unit.dead = true; setResource(event.target, "spirit", 0, silent); }
+    const card = state.ui.unitCards.get(event.target);
     if (!silent) { playUnitMotion(event.target, "down"); floatOn(card, "倒下", "down"); }
     return;
   }
   if (event.type === "formation_cast" || event.type === "formation_turn" || event.type === "formation_break") {
-    const card = state.ui.stage.querySelector('[data-formation="' + event.formation + '"]');
+    const card = state.ui.formationCards.get(event.formation);
     if (event.type === "formation_break") {
       const value = state.formations.get(event.formation);
       if (value) { value.capacity = 0; value.broken = true; }
@@ -896,7 +922,7 @@ function applyEvent(event, silent) {
     if (value) {
       value.capacity = Math.max(0, Number(event.after) || value.capacity - Number(event.value || 0));
       if (value.capacity <= 0) value.broken = true;
-      const card = state.ui.stage.querySelector('[data-formation="' + event.target + '"]');
+      const card = state.ui.formationCards.get(event.target);
       if (card) {
         const fill = card.querySelector(".formation-bar i");
         if (fill) setFormationFill(fill, Math.max(0, value.capacity) / Math.max(1, Number(value.start) || 1) * 100);
@@ -907,7 +933,7 @@ function applyEvent(event, silent) {
     } else if (event.target) {
       applyEvent({ type: "damage", target: event.target, resource: event.resource || "health", value: event.value, before: event.before, after: event.after, shield_absorbed: 0 }, silent);
       if (Number.isFinite(Number(event.soul_after))) {
-        setResource(event.target, "soul", Number(event.soul_after));
+        setResource(event.target, "soul", Number(event.soul_after), silent);
       }
     }
     return;
@@ -940,7 +966,7 @@ function processDue() {
 }
 
 function playLoop() {
-  if (state.playing) return;
+  if (!state.ui || state.playing) return;
   state.playing = true;
   setPlayIcon(true);
   state.last = performance.now();
@@ -960,24 +986,24 @@ function tick(now) {
   if (state.t >= state.duration) state.t = state.duration;
   processDue();
   updateControls();
-  if (state.t >= state.duration) {
+  if (!state.playing || state.t >= state.duration) {
     pause();
     return;
   }
   state.frame = requestAnimationFrame(tick);
 }
 function seek(t) {
+  if (!state.ui) return;
   pause();
   state.t = Math.max(0, Math.min(state.duration, t));
-  resetVisual();
+  resetVisual(false);
   state.cursor = 0;
   const target = state.t;
-  state.t = 0;
   while (state.cursor < state.payload.events.length && Number(state.payload.events[state.cursor].t) <= target) {
     applyEvent(state.payload.events[state.cursor], true);
     state.cursor += 1;
   }
-  state.t = target;
+  paintUnits();
   updateControls();
 }
 function updateControls() {

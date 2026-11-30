@@ -22,7 +22,7 @@ def setup() -> None:
 
     # 组合根、页面和命令由组件自己安装。
     import plugins.xiuxian.game.app  # noqa: F401
-    import plugins.xiuxian.game.web.pages  # noqa: F401 - 注册页面
+    import plugins.xiuxian.game.cmd  # noqa: F401 - 注册聊天命令
     from plugins.xiuxian.game.web.router import router as game_router
     globals()["_game_router"] = game_router
 

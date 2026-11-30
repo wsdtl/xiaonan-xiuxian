@@ -25,7 +25,7 @@ import pytest
 
 
 from plugins.xiuxian.game import app
-from plugins.xiuxian.game.cmd.宗门.灵田.site import lingtian_data
+from plugins.xiuxian.game.web.lingtian import lingtian_data
 from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
 
 
@@ -42,7 +42,7 @@ COVERS = (
     "plugins/xiuxian/game/core/sect_production/",
     "plugins/xiuxian/game/core/asset/",
     "plugins/xiuxian/game/core/database/",
-    "plugins/xiuxian/game/cmd/宗门/灵田/site.py",
+    "plugins/xiuxian/game/web/lingtian.py",
     "plugins/xiuxian/data/玩法/宗门/灵田/展示/网页文案/灵田.json",
     "plugins/xiuxian/game/cmd/宗门/production_md_reply.py",
     "plugins/xiuxian/game/features/zongmen_shengchan/service.py",

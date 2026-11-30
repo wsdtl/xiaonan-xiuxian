@@ -5,7 +5,7 @@
 能不能读某个人的数据，由全局的「网页资源」开关说话。
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from launch import logger
 
@@ -13,18 +13,16 @@ from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.features.tongquetai import TongquetaiError
 from plugins.xiuxian.game.features.tongquetai import SeizeFailure
-from plugins.xiuxian.game.paths import static_path
-from plugins.xiuxian.game.web.pages import page_path
+from .pages import page_path
 
-from plugins.xiuxian.game.web.responses import (
-    static_html,
+from .responses import (
+    tool_page,
     PAGE_HEADERS,
     failure,
     page_text,
     select_public_scope,
 )
 
-from .md_reply import preview_actions
 
 router = APIRouter(prefix=page_path("tongquetai"))
 
@@ -62,8 +60,8 @@ def _preview_view(value: object) -> dict[str, object]:
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
-async def tongquetai_page() -> HTMLResponse:
-    return static_html(static_path("tool", "tongquetai", "index.html"))
+def tongquetai_page(request: Request) -> HTMLResponse:
+    return tool_page(request, "tongquetai", "tongquetai", common_script=True)
 
 
 @router.get("/data")
@@ -98,8 +96,8 @@ async def tongquetai_data(scope: str = "") -> JSONResponse:
         preview = await feature.preview(game_user_id)
         body["preview"] = _preview_view(preview)
         body["modes"] = [
-            {"名称": action.label, "命令": action.data}
-            for action in preview_actions(feature, preview)
+            {"名称": str(action["标签"]), "命令": str(action["命令"])}
+            for action in feature.actions(has_medicine=preview.has_medicine)
         ]
     except LocationMissingError:
         body["notice"] = "location_missing"

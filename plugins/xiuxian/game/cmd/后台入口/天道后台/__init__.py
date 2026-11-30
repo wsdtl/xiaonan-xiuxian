@@ -10,7 +10,6 @@ from ...command import GameCommand
 from ...actions import navigation_button_label
 from ...message_dispatch import send_player_markdown
 
-router = None
 
 
 @GameCommand.fullmatch(
@@ -25,6 +24,3 @@ async def heavenly_dao_console() -> None:
         actions=(SendAction("heavenly_dao_console.open", navigation_button_label("后台"), url, behavior="link"),),
         use_exit_fallback=True,
     )
-
-
-__all__ = ["router"]

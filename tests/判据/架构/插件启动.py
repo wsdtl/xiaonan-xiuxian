@@ -19,8 +19,7 @@ COVERS = (
     "plugins/xiuxian/game/app.py",
     "plugins/xiuxian/game/cmd/command.py", "plugins/xiuxian/game/cmd/__init__.py",
     "plugins/xiuxian/game/web/router.py", "plugins/xiuxian/game/web/pages.py",
-    "plugins/xiuxian/game/web/jiaoyi.py", "plugins/xiuxian/game/web/assembly.py",
-    "plugins/xiuxian/game/web/jiaoyi.html", "plugins/xiuxian/game/web/assembly.html",
+    "plugins/xiuxian/game/web/",
     "api/pages.py", "api/middleware.py", "api/shell.py",
 )
 ROOT = Path(__file__).resolve().parents[3]
@@ -55,10 +54,6 @@ assert all(rule.metadata["plugin"] == "status" for rule in LocalEventHandler.com
 assert all("plugin" not in rule.metadata for rule in LocalEventHandler.command_rules["bq"])
 if "xiuxian" in keys:
     assert all(rule.metadata["plugin"] == "xiuxian" for rule in LocalEventHandler.fullmatch_rules["人物"])
-    from importlib import import_module
-    for name in ("查看与工具.地图", "查看与工具.查看", "战斗.战报"):
-        site = import_module(f"plugins.xiuxian.game.cmd.{name}.site")
-        assert site.INDEX_HTML.is_file(), site.INDEX_HTML
 
 async def get(path):
     messages = []
@@ -84,22 +79,31 @@ async def check():
         assert status == 200, (keys, asset)
         assert headers[b"cache-control"] == b"no-cache"
         assert (await get("/g/xiuxian/static/platform/" + asset))[0] == 404
-    for url in ("/world-map", "/g/xiuxian/world-map"):
-        assert (await get(url))[0] == (200 if "xiuxian" in keys else 404)
+    pages = {
+        "assembly": "tool/zhuangpei", "baike": "tool/baike", "battle/demo": "battle-report",
+        "butian": "tool/butian", "jiaoyi": "tool/jiaoyi", "lianzhen": "tool/lianzhen",
+        "lingbao": "tool/lingbao", "lingtian": "tool/lingtian", "tongquetai": "tool/tongquetai",
+        "wanzhen": "tool/wanzhen", "world-map": "world-map",
+        "battle": "", "visibility": "",
+    }
     for prefix in ("", "/g/xiuxian"):
-        for path, assets in (("jiaoyi", "jiaoyi"), ("assembly", "zhuangpei")):
+        for path, assets in pages.items():
             status, headers, body = await get(f"{prefix}/{path}")
             assert status == (200 if "xiuxian" in keys else 404)
             if status != 200:
                 continue
-            assert body.count(b'id="main"') == 1 and body.count(b'id="app"') == 1
+            assert body.count(b'id="main"') == 1 and body.count(b"<!doctype html>") == 1
             assert headers[b"cache-control"] == b"no-store"
             assert b"frame-ancestors 'none'" in headers[b"content-security-policy"]
+            if b"/static/common.js" in body:
+                assert (await get("/g/xiuxian/static/common.js"))[0] == 200
+            if not assets:
+                continue
             for filename in ("style.css", "app.js"):
-                url = f"/g/xiuxian/static/tool/{assets}/{filename}"
+                url = f"/g/xiuxian/static/{assets}/{filename}"
                 assert url.encode() in body and (await get(url))[0] == 200
-            status, headers, _ = await get(f"{prefix}/static/tool/{assets}/index.html")
-            assert status == 307 and headers[b"location"] == f"/{path}".encode()
+            status, headers, _ = await get(f"{prefix}/static/{assets}/index.html")
+            assert status == 307 and headers[b"location"] == f"/{path.split('/')[0]}".encode()
 
 asyncio.run(check())
 """
@@ -279,6 +283,26 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
         "plugins/xiuxian/game/cmd/行动/roster.py",
         "plugins/xiuxian/game/web/shell.py",
         "plugins/xiuxian/game/cmd/site.py",
+        "plugins/xiuxian/game/cmd/修行/先天灵宝/site.py",
+        "plugins/xiuxian/static/tool/lingbao/index.html",
+        "plugins/xiuxian/game/cmd/宗门/万珍殿/site.py",
+        "plugins/xiuxian/static/tool/wanzhen/index.html",
+        "plugins/xiuxian/game/cmd/宗门/演阵台/site.py",
+        "plugins/xiuxian/static/tool/lianzhen/index.html",
+        "plugins/xiuxian/game/cmd/宗门/灵田/site.py",
+        "plugins/xiuxian/static/tool/lingtian/index.html",
+        "plugins/xiuxian/game/cmd/特殊地点/裂天原/site.py",
+        "plugins/xiuxian/static/tool/butian/index.html",
+        "plugins/xiuxian/game/cmd/特殊地点/铜雀台/site.py",
+        "plugins/xiuxian/static/tool/tongquetai/index.html",
+        "plugins/xiuxian/game/cmd/查看与工具/查看/site.py",
+        "plugins/xiuxian/static/tool/baike/index.html",
+        "plugins/xiuxian/game/cmd/查看与工具/地图/site.py",
+        "plugins/xiuxian/static/world-map/index.html",
+        "plugins/xiuxian/game/cmd/战斗/战报/site.py",
+        "plugins/xiuxian/static/battle-report/index.html",
+        "plugins/xiuxian/static/page/visibility.html",
+        "plugins/xiuxian/static/page/battle.html",
         "plugins/xiuxian/game/cmd/行动/交易/site.py",
         "plugins/xiuxian/game/cmd/查看与工具/装配台/site.py",
         "plugins/xiuxian/static/tool/jiaoyi/index.html",

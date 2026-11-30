@@ -5,7 +5,7 @@
 能不能读某个人的数据，由全局的「网页资源」开关说话。
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from launch import logger
 
@@ -14,11 +14,10 @@ from plugins.xiuxian.game.core.innate_treasure import InnateTreasureEffect
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.item_reference import ItemRef, format_item_ref
 from plugins.xiuxian.game.features.zongmen_wanzhen import SectAssetFailure, WanzhenFailure, WanzhenFeatureError
-from plugins.xiuxian.game.paths import static_path
-from plugins.xiuxian.game.web.pages import page_path
+from .pages import page_path
 
-from plugins.xiuxian.game.web.responses import (
-    static_html,
+from .responses import (
+    tool_page,
     PAGE_HEADERS,
     failure,
     page_text,
@@ -33,8 +32,8 @@ _PAGE_TEXT_KEYS = (*_PAGE_LABELS, *_PAGE_NOTICES, "范围未公开", "查询失�
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
-async def wanzhen_page() -> HTMLResponse:
-    return static_html(static_path("tool", "wanzhen", "index.html"))
+def wanzhen_page(request: Request) -> HTMLResponse:
+    return tool_page(request, "wanzhen", "wanzhen", common_script=True)
 
 
 def _effect_view(effect: InnateTreasureEffect | None) -> dict[str, object] | None:

@@ -13,20 +13,18 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Request, Query
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.zhanbao import BattleReportViewError
-from plugins.xiuxian.game.paths import static_path
-from plugins.xiuxian.game.web.pages import page_path
+from .pages import page_path
 
-from plugins.xiuxian.game.web.responses import PAGE_HEADERS, page_text, static_html
+from .responses import PAGE_HEADERS, page_text, plugin_page
 
 
 router = APIRouter(prefix=page_path("battle"))
-INDEX_HTML = static_path("battle-report", "index.html")
 
 
 # 战报编号只占一段路径；数据与页面分别使用当前编号。
@@ -53,8 +51,13 @@ async def battle_report_data(
 
 
 @router.get("/{report_id}", response_class=HTMLResponse, include_in_schema=False)
-async def battle_report_page() -> HTMLResponse:
-    return static_html(INDEX_HTML, image_sources=("data:", "https://q.qlogo.cn", "https://*.qlogo.cn"))
+def battle_report_page(request: Request) -> HTMLResponse:
+    return plugin_page(
+        request, "battle", "battle",
+        stylesheets=("battle-report/style.css",),
+        modules=("battle-report/app.js",),
+        image_sources=("data:", "https://q.qlogo.cn", "https://*.qlogo.cn"),
+    )
 
 
 __all__ = ["router"]

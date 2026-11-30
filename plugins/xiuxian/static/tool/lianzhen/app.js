@@ -5,6 +5,9 @@ let UI = {};
 let SCOPE = '';
 let FORMATIONS = [];
 let requestVersion = 0;
+let previewVersion = 0;
+let canPreview = false;
+const inputs = ['formation', 'grade', 'shoubao', 'lingkuang', 'lingzhi'];
 const REMEMBER = 'lianzhen.scope';
 
 function say(text) { $('status').textContent = text || ''; }
@@ -25,13 +28,21 @@ function showDetail() {
   $('detail').textContent = hit && Array.isArray(hit.detail) ? hit.detail.join('、') : (hit && hit.detail ? hit.detail : '');
 }
 
+function clearPreview() {
+  previewVersion++;
+  $('result').replaceChildren();
+  if ($('result-dialog').open) $('result-dialog').close();
+  $('calc').disabled = !canPreview;
+}
+
 async function load(scope) {
   const version = ++requestVersion;
-  $('calc').disabled = true;
-  $('result').innerHTML = '';
+  canPreview = false;
+  clearPreview();
+  FORMATIONS = [];
   $('notice').textContent = '';
   $('detail').textContent = '';
-  if ($('result-dialog').open) $('result-dialog').close();
+  for (const id of inputs) $(id).disabled = true;
   fill($('formation'), []);
   fill($('grade'), []);
   say('读取中…');
@@ -50,22 +61,25 @@ async function load(scope) {
   $('calc').textContent = UI['算一算'] || '';
   fill($('scope'), data.scopes || []);
   $('scope').disabled = !(data.scopes || []).length;
-  if (data.scope) { $('scope').value = data.scope; SCOPE = data.scope; }
-  $('scope').onchange = () => { localStorage.setItem(REMEMBER, $('scope').value); SCOPE = $('scope').value; load(SCOPE); };
+  SCOPE = data.scope || '';
+  if (SCOPE) $('scope').value = SCOPE;
   if (!(data.scopes || []).length) { $('notice').textContent = XN_TEXT.noPublic || ''; say(''); return; }
   FORMATIONS = data.formations || [];
   fill($('formation'), FORMATIONS);
   fill($('grade'), (data.grades || []).map((g) => ({ id: g, name: g })));
-  $('formation').onchange = showDetail;
   showDetail();
-  $('calc').disabled = !data.can_preview || !FORMATIONS.length || !data.grades.length;
+  canPreview = Boolean(data.can_preview && FORMATIONS.length && data.grades?.length);
+  for (const id of inputs) $(id).disabled = !canPreview;
+  $('calc').disabled = !canPreview;
   $('notice').textContent = XN_TEXT.notice(data.notice);
   say('');
 }
 
 async function calc() {
   if ($('calc').disabled) return;
-  const version = ++requestVersion;
+  clearPreview();
+  const version = previewVersion;
+  $('calc').disabled = true;
   const params = new URLSearchParams({
     scope: SCOPE,
     identifier: $('formation').value,
@@ -77,11 +91,13 @@ async function calc() {
   say('算中…');
   try {
     const data = await (await fetch(PAGE_PATH + '/preview?' + params)).json();
-    if (version !== requestVersion) return;
+    if (version !== previewVersion) return;
     say('');
     render(data);
   } catch (error) {
-    if (version === requestVersion) say('读不到数据：' + error);
+    if (version === previewVersion) say('读不到数据：' + error);
+  } finally {
+    if (version === previewVersion) $('calc').disabled = !canPreview;
   }
 }
 
@@ -183,6 +199,18 @@ function openSheet() {
   if (!$('result-dialog').open) $('result-dialog').showModal();
 }
 
+for (const id of inputs) {
+  $(id).addEventListener('input', () => {
+    clearPreview();
+    if (id === 'formation') showDetail();
+    say('');
+  });
+}
+$('scope').onchange = () => {
+  const scope = $('scope').value;
+  localStorage.setItem(REMEMBER, scope);
+  load(scope);
+};
 $('calc').onclick = calc;
 $('refresh').onclick = () => load($('scope').value);
 // 原生 <dialog> 点遮罩不会关：点在 dialog 本身（而不是内容）上才算点到遮罩。

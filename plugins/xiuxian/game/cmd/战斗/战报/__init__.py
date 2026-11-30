@@ -1,4 +1,4 @@
-"""战报通用命令：查看我的最近未过期战报（页面仍由 .site 提供 router）。"""
+"""战报通用命令：查看我的最近未过期战报。"""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from plugins.xiuxian.game.app import current_game_services
 
 from ...command import GameCommand
 from . import md_reply
-from .site import router
 from ...message_dispatch import send_player_markdown
 
 
@@ -31,6 +30,3 @@ async def show_my_reports_page(game_user_id: str) -> None:
         md_reply.report_values(sections, section_limit=feature.section_limit),
         exit_key="战报-列表",
     )
-
-
-__all__ = ["router"]

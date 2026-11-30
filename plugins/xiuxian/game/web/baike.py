@@ -8,26 +8,27 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.paths import static_path
-from plugins.xiuxian.game.web.pages import page_path
+from .pages import page_path
 
-from plugins.xiuxian.game.web.responses import PAGE_HEADERS, static_html
+from .responses import PAGE_HEADERS, plugin_page
 
 
 router = APIRouter(prefix=page_path("baike"))
-INDEX_HTML: Path = static_path("tool", "baike", "index.html")
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
-async def baike_page() -> HTMLResponse:
-    return static_html(INDEX_HTML, image_sources=("data:",))
+def baike_page(request: Request) -> HTMLResponse:
+    return plugin_page(
+        request, "baike", "baike",
+        stylesheets=("tool/baike/style.css",),
+        scripts=("tool/baike/app.js",),
+        image_sources=("data:",),
+    )
 
 @router.get("/data", response_class=JSONResponse)
 async def baike_data(prefix: str = "", q: str = "", id: str = "") -> JSONResponse:

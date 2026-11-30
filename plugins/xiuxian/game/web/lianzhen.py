@@ -1,23 +1,22 @@
 """按网页公开范围提供演阵台目录与只读预览；查询失败走工具错误。"""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from launch import logger
 
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.core.sect_facilities import SectFormationPreview
-from plugins.xiuxian.game.paths import static_path
-from plugins.xiuxian.game.web.pages import page_path
+from .pages import page_path
 
-from plugins.xiuxian.game.web.responses import (
-    static_html,
+from .responses import (
+    tool_page,
     PAGE_HEADERS,
     failure,
     page_text,
     select_public_scope,
 )
-from ...presentation import formation_stat_values
+from plugins.xiuxian.game.presentation import formation_stat_values
 
 router = APIRouter(prefix=page_path("lianzhen"))
 
@@ -29,8 +28,8 @@ _TEXT_KEYS = (
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
-async def lianzhen_page() -> HTMLResponse:
-    return static_html(static_path("tool", "lianzhen", "index.html"))
+def lianzhen_page(request: Request) -> HTMLResponse:
+    return tool_page(request, "lianzhen", "lianzhen", common_script=True)
 
 
 @router.get("/data")
