@@ -1,162 +1,128 @@
-'use strict';
-const PAGE_PATH = location.pathname.replace(/\/+$/, "");
-const $ = (id) => document.getElementById(id);
-let UI = {};
-let CATEGORY = '';
-let PAGE = 1;
-let loadVersion = 0;
-const REMEMBER = 'jiaoyi.scope';
+// 货架：挑一件商品，给出与聊天一致的购买命令。买不买得起由聊天命令判定。
+import { byId, el, fill } from "../../lib/dom.js";
+import { TEXT, noticeText } from "../../lib/text.js";
+import { applyUi, createLatest, createScopePicker, getJson, renderPager, showCommand, status } from "../../lib/tool.js";
 
-function say(text) { $('status').textContent = text || ''; }
+export function mount(root, ctx) {
+  const $ = (id) => byId(root, id);
+  const latest = createLatest();
+  const state = { ui: {}, category: "", page: 1 };
+  const picker = createScopePicker($("scope"), {
+    storageKey: "jiaoyi.scope",
+    params: ctx.params,
+    onChange: (scope) => {
+      state.page = 1;
+      clear();
+      load(scope, state.category, 1);
+    },
+  });
 
-function commandBox(line) {
-  const box = document.createElement('div');
-  box.className = 'cmd';
-  // 这一句是后端下发的说明（「把这条发进聊天即可」）：页面不自己凑。
-  const label = document.createElement('span');
-  label.className = 'cmd-label';
-  label.textContent = UI['命令'] || '';
-  const text = document.createElement('code');
-  text.className = 'cmd-text';
-  text.textContent = line;
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.className = 'copy';
-  copy.textContent = '复制';
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(line); copy.textContent = '已复制'; }
-    catch (error) { copy.textContent = '请手动复制'; }
-  };
-  box.append(label, text, copy);
-  return box;
-}
-
-function show(line) {
-  const host = $('command');
-  host.innerHTML = '';
-  if (line) host.append(commandBox(line));
-}
-
-function changeScope(scope) {
-  localStorage.setItem(REMEMBER, scope);
-  PAGE = 1;
-  $('overview').textContent = '';
-  $('overview').hidden = true;
-  $('notice').textContent = '';
-  $('tabs').replaceChildren();
-  $('pager').textContent = '';
-  $('prev').disabled = true;
-  $('next').disabled = true;
-  return load(scope);
-}
-
-async function load(scope, category = CATEGORY, page = PAGE) {
-  const version = ++loadVersion;
-  say('读取中…');
-  $('shelf').replaceChildren();
-  show('');
-  const params = new URLSearchParams({ page: String(page) });
-  if (category) params.set('category', category);
-  if (scope) params.set('scope', scope);
-  let data;
-  try {
-    data = await (await fetch(PAGE_PATH + '/data?' + params)).json();
-  } catch (error) {
-    if (version === loadVersion) say('读不到数据：' + error);
-    return;
+  function clear() {
+    $("overview").hidden = true;
+    fill($("notice"));
+    fill($("tabs"));
+    fill($("shelf"));
+    showCommand($("command"), "");
+    renderPager(pager(), { page: 1, total: 0 });
   }
-  if (version !== loadVersion) return;
-  if (data.error) { say(data.error); return; }
-  renderPage(data);
-  say('');
-}
 
-function renderPage(data) {
-  UI = data.ui || {};
-  const categories = data.categories || [];
-  CATEGORY = data.category || (categories.includes(CATEGORY) ? CATEGORY : (categories[0] || ''));
-  $('title').textContent = UI['标题'] || '';
-  $('intro').textContent = UI['说明'] || '';
-  $('label-shelf').textContent = UI['货架'] || '';
-  $('label-scope').textContent = UI['挑人'] || '';
-  $('tabs-label').textContent = UI['类别'] || '';
-  const overview = data.overview || {};
-  const money = overview.spirit_stones;
-  const summary = [];
-  if (overview.location_name) summary.push(String(overview.location_name));
-  if (money !== undefined && money !== null) summary.push((UI['货币'] || '') + ' ' + money);
-  $('overview').textContent = summary.join(' · ');
-  $('overview').hidden = !summary.length;
-  $('prev').textContent = UI['上一页'] || '';
-  $('next').textContent = UI['下一页'] || '';
-  const sheet = data.page;
-  const totalPages = sheet ? sheet.total_pages : 0;
-  PAGE = sheet ? sheet.page : 1;
-  $('pager').textContent = sheet ? UI['页码'] + ' ' + PAGE + ' / ' + totalPages : '';
-  $('prev').disabled = !sheet || PAGE <= 1;
-  $('next').disabled = !sheet || PAGE >= totalPages;
-  const select = $('scope');
-  const scopes = data.scopes || [];
-  select.innerHTML = '';
-  for (const item of scopes) {
-    const option = document.createElement('option');
-    option.value = item.id;
-    option.textContent = item.name;
-    select.append(option);
+  function pager() {
+    return { prev: $("prev"), next: $("next"), text: $("pager") };
   }
-  select.disabled = !scopes.length;
-  if (data.scope) select.value = data.scope;
-  select.onchange = () => changeScope(select.value);
-  const tabs = $('tabs');
-  tabs.innerHTML = '';
-  for (const name of data.categories || []) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'tab' + (name === CATEGORY ? ' on' : '');
-    button.textContent = name;
-    button.onclick = () => load(select.value, name, 1);
-    tabs.append(button);
-  }
-  if (!scopes.length) {
-    $('notice').textContent = XN_TEXT.noPublic || '';
-    $('shelf').replaceChildren();
-    show('');
-    return;
-  }
-  $('notice').textContent = XN_TEXT.notice(data.notice);
-  renderShelf(sheet?.products || [], !data.notice);
-}
 
-function renderShelf(items, showEmpty) {
-  const host = $('shelf');
-  host.innerHTML = '';
-  if (!items.length) {
-    const empty = document.createElement('p');
-    empty.className = 'empty';
-    empty.textContent = UI['空'] || '';
-    if (showEmpty) host.append(empty);
-    show('');
-    return;
+  async function load(scope, category = state.category, page = state.page) {
+    const ticket = latest.next();
+    status($("status"), TEXT.loading);
+    fill($("shelf"));
+    showCommand($("command"), "");
+    const query = new URLSearchParams({ page: String(page) });
+    if (category) query.set("category", category);
+    if (scope) query.set("scope", scope);
+    let data;
+    try {
+      data = await getJson(ctx.path + "/data?" + query);
+    } catch (error) {
+      if (latest.is(ticket)) status($("status"), TEXT.readFailed(error));
+      return;
+    }
+    if (!latest.is(ticket)) return;
+    if (data.error) {
+      status($("status"), data.error);
+      return;
+    }
+    render(data);
+    status($("status"));
   }
-  for (const row of items) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'item';
-    const name = document.createElement('span');
-    name.className = 'item-name';
-    name.textContent = row.name;
-    const meta = document.createElement('span');
-    meta.className = 'item-meta';
-    meta.textContent = [row.content_id, row.grade_name, row.unit_price + ' ' + UI['货币']].join(' · ');
-    button.append(name, meta);
-    button.onclick = () => show(row.purchase_command);
-    host.append(button);
-  }
-  show(items[0].purchase_command);
-}
 
-$('refresh').onclick = () => load($('scope').value);
-$('prev').onclick = () => load($('scope').value, CATEGORY, Math.max(1, PAGE - 1));
-$('next').onclick = () => load($('scope').value, CATEGORY, PAGE + 1);
-const FROM_URL = new URLSearchParams(location.search).get('scope');
-load(FROM_URL || localStorage.getItem(REMEMBER) || '');
+  function render(data) {
+    const ui = (state.ui = data.ui || {});
+    applyUi(root, ui);
+    picker.render(data.scopes, data.scope);
+    const categories = data.categories || [];
+    state.category = data.category || "";
+    fill(
+      $("tabs"),
+      categories.map((name) =>
+        el("button", {
+          class: "xn-tab" + (name === state.category ? " is-on" : ""),
+          text: name,
+          attrs: { type: "button", "aria-pressed": String(name === state.category) },
+          on: { click: () => load(picker.value, name, 1) },
+        }),
+      ),
+    );
+    if (!(data.scopes || []).length) {
+      $("notice").textContent = TEXT.noPublic;
+      return;
+    }
+    $("notice").textContent = noticeText(data.notice);
+    const overview = data.overview || {};
+    const summary = [];
+    if (overview.location_name) summary.push(String(overview.location_name));
+    if (overview.spirit_stones !== undefined && overview.spirit_stones !== null) {
+      summary.push((ui["货币"] || "") + " " + overview.spirit_stones);
+    }
+    $("overview").textContent = summary.join(" · ");
+    $("overview").hidden = !summary.length;
+    const sheet = data.page;
+    state.page = sheet ? sheet.page : 1;
+    renderPager(pager(), {
+      page: state.page,
+      total: sheet ? sheet.total_pages : 0,
+      label: ui["页码"] || "",
+      prevLabel: ui["上一页"],
+      nextLabel: ui["下一页"],
+    });
+    renderShelf(sheet ? sheet.products || [] : [], !data.notice);
+  }
+
+  function renderShelf(items, showEmpty) {
+    const label = state.ui["命令"] || "";
+    if (!items.length) {
+      fill($("shelf"), showEmpty ? el("p", { class: "xn-empty", text: state.ui["空"] || "" }) : null);
+      return;
+    }
+    const buttons = items.map((row) =>
+      el(
+        "button",
+        { class: "xn-item", attrs: { type: "button" } },
+        el("span", { class: "xn-item-name", text: row.name }),
+        el("span", { class: "xn-item-meta", text: [row.content_id, row.grade_name, row.unit_price + " " + (state.ui["货币"] || "")].join(" · ") }),
+      ),
+    );
+    buttons.forEach((button, index) =>
+      button.addEventListener("click", () => {
+        buttons.forEach((other) => other.classList.toggle("is-on", other === button));
+        showCommand($("command"), items[index].purchase_command, label, { sticky: true });
+      }),
+    );
+    fill($("shelf"), buttons);
+    buttons[0].classList.add("is-on");
+    showCommand($("command"), items[0].purchase_command, label, { sticky: true });
+  }
+
+  $("refresh").addEventListener("click", () => load(picker.value));
+  $("prev").addEventListener("click", () => load(picker.value, state.category, Math.max(1, state.page - 1)));
+  $("next").addEventListener("click", () => load(picker.value, state.category, state.page + 1));
+  load(picker.initial);
+}

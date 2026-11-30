@@ -61,7 +61,7 @@ def _preview_view(value: object) -> dict[str, object]:
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
 def tongquetai_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "tongquetai", "tongquetai", common_script=True)
+    return tool_page(request, "tongquetai", "tongquetai")
 
 
 @router.get("/data")

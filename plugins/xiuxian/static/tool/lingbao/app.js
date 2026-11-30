@@ -1,213 +1,137 @@
-'use strict';
-const PAGE_PATH = location.pathname.replace(/\/+$/, "");
-const $ = (id) => document.getElementById(id);
-let UI = {};
-let OWNED = [];
-let MODE = 'owned';
-let PAGE = 1;
-let loadVersion = 0;
-const REMEMBER = 'lingbao.scope';
+// 灵宝谱：看自己的先天灵宝或全谱，点开一件给出执掌命令。
+import { byId, el, fill } from "../../lib/dom.js";
+import { TEXT } from "../../lib/text.js";
+import { applyUi, bindSheet, commandBox, createLatest, createScopePicker, fieldList, getJson, renderPager, status } from "../../lib/tool.js";
 
-function say(text) { $('status').textContent = text || ''; }
+const name = (item) => (item ? String(item["名称"] || "") : "");
+const idOf = (item) => (item ? String(item["编号"] || "") : "");
+const effectText = (effect) => (effect ? String(effect["节点"] || "") + ":" + String(effect["能力"] || "") : "");
 
-function name(item) { return item ? String(item['名称'] || '') : ''; }
-function idOf(item) { return item ? String(item['编号'] || '') : ''; }
+export function mount(root, ctx) {
+  const $ = (id) => byId(root, id);
+  const latest = createLatest();
+  const sheet = bindSheet($("detail-dialog"));
+  const state = { ui: {}, owned: [], mode: ctx.params.get("view") === "all" ? "all" : "owned", page: 1 };
+  const picker = createScopePicker($("scope"), {
+    storageKey: "lingbao.scope",
+    params: ctx.params,
+    onChange: (scope) => load(scope, state.mode, 1),
+  });
+  const pager = () => ({ prev: $("prev"), next: $("next"), text: $("page-text") });
 
-async function load(scope, mode, page) {
-  const version = ++loadVersion;
-  if (mode) MODE = mode;
-  if (page) PAGE = page;
-  OWNED = [];
-  if ($('detail-dialog').open) $('detail-dialog').close();
-  for (const id of ['active', 'vault', 'notice', 'page-text', 'owned', 'detail', 'detail-title']) {
-    $(id).replaceChildren();
-  }
-  $('prev').disabled = $('next').disabled = true;
-  say('读取中…');
-  const params = new URLSearchParams({ page: String(PAGE) });
-  if (scope) params.set('scope', scope);
-  if (MODE === 'all') params.set('view', 'all');
-  let data;
-  try {
-    data = await (await fetch(PAGE_PATH + '/data?' + params)).json();
-  } catch (error) {
-    if (version === loadVersion) say('读不到数据：' + error);
-    return;
-  }
-  if (version !== loadVersion) return;
-  if (data.error) { say(data.error); return; }
-  UI = data.ui || {};
-  OWNED = data.owned || [];
-  PAGE = Number(data.page || 1);
-  $('title').textContent = UI['标题'] || '';
-  $('intro').textContent = UI['说明'] || '';
-  $('label-scope').textContent = UI['挑人'] || '';
-  $('label-active').textContent = UI['当前'] || '';
-  // 两个档位：自己的灵宝谱 与 全谱（词都来自数据）。
-  $('label-owned').textContent = MODE === 'all' ? (UI['谱标题'] || '') : (UI['自备'] || '');
-  $('vault').textContent = MODE === 'all' && data.total !== undefined ? '世界共有 ' + data.total + ' 件先天灵宝' : '';
-  const ownMode = MODE !== 'all';
-  $('label-active').hidden = !ownMode;
-  $('active').hidden = !ownMode;
-  $('active').textContent = data.active ? name(data.active) + ' · ' + (UI['权柄'] || '') + ' ' + String(data.active['权柄'] || '') : (UI['没有当前'] || '');
-  const select = $('scope');
-  const scopes = data.scopes || [];
-  select.innerHTML = '';
-  for (const item of scopes) {
-    const option = document.createElement('option');
-    option.value = item.id;
-    option.textContent = item.name;
-    select.append(option);
-  }
-  select.disabled = !scopes.length;
-  if (data.scope) select.value = data.scope;
-  select.onchange = () => { localStorage.setItem(REMEMBER, select.value); load(select.value, MODE, 1); };
-  renderTabs();
-  const noticeText = data.notice === 'page_out_of_range'
-    ? '页码超出范围，请输入 1 至 ' + data.page_count + '。'
-    : data.notice === 'query_failed'
-      ? '暂时无法读取灵宝谱，请稍后再试。'
-      : '';
-  $('notice').textContent = scopes.length ? noticeText : (XN_TEXT.noPublic || '');
-  $('page-text').textContent = data.page && data.page_count ? '第' + data.page + '/' + data.page_count + '页' : '';
-  $('prev').disabled = PAGE <= 1;
-  $('next').disabled = PAGE >= Number(data.page_count || 1);
-  render(scopes.length > 0 && !data.notice);
-  openFromUrl();
-  say('');
-}
-
-// `?id=540001` 直接摊开那一件的详情（与百科的 ?id= 同一套深链）。
-function openFromUrl() {
-  const wanted = new URLSearchParams(location.search).get('id');
-  if (!wanted) return;
-  const hit = OWNED.find((item) => idOf(item) === wanted);
-  if (hit) show(hit);
-}
-
-function renderTabs() {
-  const host = $('tabs');
-  host.innerHTML = '';
-  const rows = [
-    { mode: 'owned', label: UI['自备'] || '' },
-    { mode: 'all', label: UI['谱标题'] || '' },
-  ];
-  for (const row of rows) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'tab' + (row.mode === MODE ? ' on' : '');
-    button.textContent = row.label;
-    button.onclick = () => load($('scope').value, row.mode, 1);
-    host.append(button);
-  }
-}
-
-function render(showEmpty) {
-  const host = $('owned');
-  host.innerHTML = '';
-  if (!OWNED.length) {
-    const empty = document.createElement('p');
-    empty.className = 'empty';
-    empty.textContent = '灵宝谱里还没有先天灵宝。';
-    if (showEmpty) host.append(empty);
-    return;
-  }
-  for (const item of OWNED) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'item';
-    const label = document.createElement('span');
-    label.className = 'item-name';
-    label.textContent = name(item);
-    const meta = document.createElement('span');
-    meta.className = 'item-meta';
-    meta.textContent = idOf(item);
-    const power = document.createElement('span');
-    power.className = 'item-power';
-    power.textContent = (UI['权柄'] || '') + ' ' + String(item['权柄'] || '');
-    button.append(label, meta, power);
-    if (MODE === 'all') {
-      const gain = document.createElement('span');
-      gain.className = 'item-gain';
-      gain.textContent = (UI['谱行加成'] || '') + ' ' + String(item['加成方向'] || '');
-      button.append(gain);
+  async function load(scope, mode = state.mode, page = state.page) {
+    const ticket = latest.next();
+    state.mode = mode;
+    state.page = page;
+    state.owned = [];
+    sheet.close();
+    ["active", "vault", "notice", "owned", "detail", "detail-title"].forEach((id) => fill($(id)));
+    renderPager(pager(), { page: 1, total: 0 });
+    status($("status"), TEXT.loading);
+    const query = new URLSearchParams({ page: String(page) });
+    if (scope) query.set("scope", scope);
+    if (mode === "all") query.set("view", "all");
+    let data;
+    try {
+      data = await getJson(ctx.path + "/data?" + query);
+    } catch (error) {
+      if (latest.is(ticket)) status($("status"), TEXT.readFailed(error));
+      return;
     }
-    button.onclick = () => show(item);
-    host.append(button);
+    if (!latest.is(ticket)) return;
+    if (data.error) {
+      status($("status"), data.error);
+      return;
+    }
+    render(data);
+    status($("status"));
   }
-}
 
-function row(key, value) {
-  const term = document.createElement('dt');
-  term.className = 'field-key';
-  term.textContent = key;
-  const text = document.createElement('dd');
-  text.className = 'field-value';
-  text.textContent = value;
-  return [term, text];
-}
-
-function effectText(effect) {
-  return effect ? String(effect['节点'] || '') + ':' + String(effect['能力'] || '') : '';
-}
-
-function rowsFor(item) {
-  return [
-    ['编号', idOf(item)],
-    [UI['权柄'] || '', String(item['权柄'] || '')],
-    [UI['效果'] || '', effectText(item['效果'])],
-  ];
-}
-
-function show(item) {
-  $('detail-title').textContent = name(item);
-  const host = $('detail');
-  host.innerHTML = '';
-  const list = document.createElement('dl');
-  list.className = 'fields';
-  for (const [key, value] of rowsFor(item)) {
-    list.append(...row(key, value));
+  function render(data) {
+    const ui = (state.ui = data.ui || {});
+    applyUi(root, ui);
+    state.owned = data.owned || [];
+    state.page = Number(data.page || 1);
+    const own = state.mode !== "all";
+    $("label-owned").textContent = own ? ui["自备"] || "" : ui["谱标题"] || "";
+    $("vault").textContent = !own && data.total !== undefined ? "世界共有 " + data.total + " 件先天灵宝" : "";
+    $("current").hidden = !own;
+    $("active").textContent = data.active
+      ? name(data.active) + " · " + (ui["权柄"] || "") + " " + String(data.active["权柄"] || "")
+      : ui["没有当前"] || "";
+    picker.render(data.scopes, data.scope);
+    renderTabs();
+    const scopes = data.scopes || [];
+    const notice =
+      data.notice === "page_out_of_range"
+        ? "页码超出范围，请输入 1 至 " + data.page_count + "。"
+        : data.notice === "query_failed"
+          ? "暂时无法读取灵宝谱，请稍后再试。"
+          : "";
+    $("notice").textContent = scopes.length ? notice : TEXT.noPublic;
+    renderPager(pager(), { page: state.page, total: Number(data.page_count || 0) });
+    renderOwned(scopes.length > 0 && !data.notice);
+    const wanted = ctx.params.get("id");
+    const hit = wanted && state.owned.find((item) => idOf(item) === wanted);
+    if (hit) show(hit);
   }
-  host.append(list);
-  if (item['说明']) {
-    const text = document.createElement('p');
-    text.className = 'lore';
-    text.textContent = String(item['说明']);
-    host.append(text);
+
+  function renderTabs() {
+    const rows = [
+      { mode: "owned", label: state.ui["自备"] || "" },
+      { mode: "all", label: state.ui["谱标题"] || "" },
+    ];
+    fill(
+      $("tabs"),
+      rows.map((row) =>
+        el("button", {
+          class: "xn-tab" + (row.mode === state.mode ? " is-on" : ""),
+          text: row.label,
+          attrs: { type: "button", "aria-pressed": String(row.mode === state.mode) },
+          on: { click: () => load(picker.value, row.mode, 1) },
+        }),
+      ),
+    );
   }
-  if (item['执掌命令']) host.append(commandBox(item['执掌命令']));
-  if (!$('detail-dialog').open) $('detail-dialog').showModal();
-}
 
-function commandBox(line) {
-  const box = document.createElement('div');
-  box.className = 'cmd';
-  const label = document.createElement('span');
-  label.className = 'cmd-label';
-  label.textContent = UI['命令'] || '';
-  const text = document.createElement('code');
-  text.className = 'cmd-text';
-  text.textContent = line;
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.className = 'copy';
-  copy.textContent = '复制';
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(line); copy.textContent = '已复制'; }
-    catch (error) { copy.textContent = '请手动复制'; }
-  };
-  box.append(label, text, copy);
-  return box;
-}
+  function renderOwned(showEmpty) {
+    if (!state.owned.length) {
+      fill($("owned"), showEmpty ? el("p", { class: "xn-empty", text: "灵宝谱里还没有先天灵宝。" }) : null);
+      return;
+    }
+    const ui = state.ui;
+    fill(
+      $("owned"),
+      state.owned.map((item) =>
+        el(
+          "button",
+          { class: "xn-item", attrs: { type: "button" }, on: { click: () => show(item) } },
+          el("span", { class: "xn-item-name", text: name(item) }),
+          el("span", { class: "xn-item-meta", text: idOf(item) + " · " + (ui["权柄"] || "") + " " + String(item["权柄"] || "") }),
+          state.mode === "all" ? el("span", { class: "xn-item-body", text: (ui["谱行加成"] || "") + " " + String(item["加成方向"] || "") }) : null,
+        ),
+      ),
+    );
+  }
 
-$('refresh').onclick = () => load($('scope').value, MODE, PAGE);
-$('prev').onclick = () => load($('scope').value, MODE, Math.max(1, PAGE - 1));
-$('next').onclick = () => load($('scope').value, MODE, PAGE + 1);
-// 原生 <dialog> 点遮罩不会关：点在 dialog 本身（而不是内容）上才算点到遮罩。
-$('detail-dialog').addEventListener('click', (event) => {
-  if (event.target === $('detail-dialog')) $('detail-dialog').close();
-});
-const FROM_URL = new URLSearchParams(location.search);
-// 两个档位都支持深链：?view=all 直接开全谱。
-const MODE_URL = FROM_URL.get('view') === 'all' ? 'all' : 'owned';
-load(FROM_URL.get('scope') || localStorage.getItem(REMEMBER) || '', MODE_URL, 1);
+  function show(item) {
+    const ui = state.ui;
+    $("detail-title").textContent = name(item);
+    fill(
+      $("detail"),
+      fieldList([
+        ["编号", idOf(item)],
+        [ui["权柄"] || "", String(item["权柄"] || "")],
+        [ui["效果"] || "", effectText(item["效果"])],
+      ]),
+      item["说明"] ? el("p", { class: "xn-lore", text: String(item["说明"]) }) : null,
+      item["执掌命令"] ? commandBox(item["执掌命令"], ui["命令"] || "") : null,
+    );
+    sheet.open();
+  }
+
+  $("refresh").addEventListener("click", () => load(picker.value, state.mode, state.page));
+  $("prev").addEventListener("click", () => load(picker.value, state.mode, Math.max(1, state.page - 1)));
+  $("next").addEventListener("click", () => load(picker.value, state.mode, state.page + 1));
+  load(picker.initial, state.mode, 1);
+}

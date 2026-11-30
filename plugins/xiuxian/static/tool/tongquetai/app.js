@@ -1,138 +1,85 @@
-'use strict';
-const $ = (id) => document.getElementById(id);
-let UI = {};
-let PREVIEW = null;
-const REMEMBER = 'page.scope';
+// 铜雀台：预览夺元结果，挑一种归流方式，给出命令。预览的结构与用词都由后台给。
+import { byId, el, fill } from "../../lib/dom.js";
+import { TEXT, noticeText } from "../../lib/text.js";
+import { applyUi, createLatest, createScopePicker, fieldList, getJson, showCommand, status } from "../../lib/tool.js";
 
-function say(text) { $('status').textContent = text || ''; }
+export function mount(root, ctx) {
+  const $ = (id) => byId(root, id);
+  const latest = createLatest();
+  let ui = {};
+  const picker = createScopePicker($("scope"), { storageKey: "tongquetai.scope", params: ctx.params, onChange: (scope) => load(scope) });
 
-function commandBox(line) {
-  const box = document.createElement('div');
-  box.className = 'cmd';
-  const label = document.createElement('span');
-  label.className = 'cmd-label';
-  label.textContent = UI['命令'] || '';
-  const text = document.createElement('code');
-  text.className = 'cmd-text';
-  text.textContent = line;
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.className = 'copy';
-  copy.textContent = '复制';
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(line); copy.textContent = '已复制'; }
-    catch (error) { copy.textContent = '请手动复制'; }
-  };
-  box.append(label, text, copy);
-  return box;
-}
-
-function cell(name, meta) {
-  const box = document.createElement('div');
-  box.className = 'cell';
-  const head = document.createElement('span');
-  head.className = 'cell-name';
-  head.textContent = name;
-  box.append(head);
-  if (meta || meta === 0) {
-    const tail = document.createElement('span');
-    tail.className = 'cell-meta';
-    tail.textContent = String(meta);
-    box.append(tail);
+  async function load(scope) {
+    const ticket = latest.next();
+    ["preview", "medicine", "modes", "command", "notice"].forEach((id) => fill($(id)));
+    status($("status"), TEXT.loading);
+    let data;
+    try {
+      data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+    } catch (error) {
+      if (latest.is(ticket)) status($("status"), TEXT.readFailed(error));
+      return;
+    }
+    if (!latest.is(ticket)) return;
+    if (data.error) {
+      status($("status"), data.error);
+      return;
+    }
+    ui = data.ui || {};
+    applyUi(root, ui);
+    picker.render(data.scopes, data.scope);
+    status($("status"));
+    if (!(data.scopes || []).length) {
+      $("notice").textContent = TEXT.noPublic;
+      return;
+    }
+    $("notice").textContent = noticeText(data.notice);
+    renderPreview(data.preview || null);
+    renderModes(data.modes || []);
   }
-  return box;
-}
 
-let loadVersion = 0;
-
-async function load(scope) {
-  const version = ++loadVersion;
-  PREVIEW = null;
-  renderPreview();
-  renderModes([]);
-  $('notice').textContent = '';
-  say('读取中…');
-  const url = location.pathname + '/data' + (scope ? '?scope=' + encodeURIComponent(scope) : '');
-  let data;
-  try { data = await (await fetch(url)).json(); } catch (error) { if (version === loadVersion) say('读不到数据：' + error); return; }
-  if (version !== loadVersion) return;
-  if (data.error) { say(data.error); return; }
-  UI = data.ui || {};
-  PREVIEW = data.preview || null;
-  document.title = (UI['标题'] || document.title) + ' · 晓楠修仙';
-  $('title').textContent = UI['标题'] || $('title').textContent;
-  $('intro').textContent = UI['说明'] || '';
-  $('label-scope').textContent = UI['挑人'] || '';
-  $('label-preview').textContent = UI['地点'] || '';
-  $('label-modes').textContent = UI['模式'] || '';
-  const select = $('scope');
-  const scopes = data.scopes || [];
-  select.innerHTML = '';
-  for (const item of scopes) {
-    const option = document.createElement('option');
-    option.value = item.id;
-    option.textContent = item.name;
-    select.append(option);
+  function renderPreview(preview) {
+    if (!preview) return;
+    const blocks = [fieldList([
+      [ui["地点"] || "", preview["地点"]],
+      [ui["道侣"] || "", preview["道侣"]],
+      [ui["层级"] || "", preview["层级"]],
+      [ui["丹药"] || "", preview["丹药"]],
+    ])];
+    for (const mode of ["护契", "离契"]) {
+      const outcome = preview[mode];
+      if (!outcome) continue;
+      blocks.push(el("h3", { class: "xn-subtitle", text: ui[mode] || mode }));
+      blocks.push(fieldList([
+        [ui["给"] || "", outcome["给"]],
+        [ui["收"] || "", outcome["收"]],
+        [ui["弃"] || "", outcome["弃"]],
+      ]));
+    }
+    fill($("preview"), blocks);
+    const ready = Boolean(preview["丹药齐备"]);
+    $("medicine").className = "xn-note " + (ready ? "is-ok" : "is-danger");
+    $("medicine").textContent = ready
+      ? "纳戒中有守真定契丹，可保全好感与同行关系。"
+      : "纳戒中没有守真定契丹，只能以七成修为离契夺元。";
   }
-  select.disabled = !scopes.length;
-  if (data.scope) select.value = data.scope;
-  select.onchange = () => { localStorage.setItem(REMEMBER, select.value); load(select.value); };
-  if (!scopes.length) { $('notice').textContent = XN_TEXT.noPublic || ''; $('preview').innerHTML = ''; $('modes').innerHTML = ''; $('command').innerHTML = ''; $('medicine').textContent = ''; say(''); return; }
-  $('notice').textContent = XN_TEXT.notice(data.notice);
-  renderPreview();
-  renderModes(data.modes);
-  say('');
-}
 
-// 预览的形状由后端给（地点／道侣／层级／丹药／修为／护契／离契）：这里只按数据里的词排出来。
-function renderPreview() {
-  const host = $('preview');
-  host.innerHTML = '';
-  $('medicine').textContent = '';
-  // 核心没给预览时什么都不印：理由由上面的提示说，不替核心猜。
-  if (!PREVIEW) return;
-  host.append(cell(UI['地点'] || '', PREVIEW['地点']));
-  host.append(cell(UI['道侣'] || '', PREVIEW['道侣']));
-  host.append(cell(UI['层级'] || '', PREVIEW['层级']));
-  host.append(cell(UI['丹药'] || '', PREVIEW['丹药']));
-  $('medicine').textContent = PREVIEW['丹药齐备']
-    ? '纳戒中有守真定契丹,可保全好感与同行关系.'
-    : '纳戒中没有守真定契丹,只能以七成修为离契夺元.';
-  $('medicine').classList.toggle('medicine-missing', !PREVIEW['丹药齐备']);
-  for (const mode of ['护契', '离契']) {
-    const outcome = PREVIEW[mode];
-    if (!outcome) continue;
-    const title = document.createElement('p');
-    title.className = 'blocks-title';
-    title.textContent = UI[mode] || mode;
-    host.append(title);
-    host.append(cell(UI['给'] || '', outcome['给']));
-    host.append(cell(UI['收'] || '', outcome['收']));
-    host.append(cell(UI['弃'] || '', outcome['弃']));
+  function renderModes(items) {
+    const buttons = items.map((action) =>
+      el("button", { class: "xn-tab", text: action["名称"], attrs: { type: "button", "aria-pressed": "false" } }),
+    );
+    buttons.forEach((button, index) =>
+      button.addEventListener("click", () => choose(buttons, index, items[index]["命令"])),
+    );
+    fill($("modes"), buttons);
+    if (items.length) choose(buttons, 0, items[0]["命令"]);
   }
-}
 
-function renderModes(items) {
-  const host = $('modes');
-  host.innerHTML = '';
-  for (const action of items) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'mode';
-    button.textContent = action['名称'];
-    button.onclick = () => show(action['命令']);
-    host.append(button);
+  function choose(buttons, index, line) {
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
+    showCommand($("command"), line, ui["命令"] || "", { sticky: true });
   }
-  $('command').innerHTML = '';
-  if (items.length) show(items[0]['命令']);
-}
 
-function show(line) {
-  const host = $('command');
-  host.innerHTML = '';
-  host.append(commandBox(line));
+  $("refresh").addEventListener("click", () => load(picker.value));
+  load(picker.initial);
 }
-
-$('refresh').onclick = () => load($('scope').value);
-const FROM_URL = new URLSearchParams(location.search).get('scope');
-load(FROM_URL || localStorage.getItem(REMEMBER) || '');

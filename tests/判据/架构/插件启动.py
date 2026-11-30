@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 CHECK = r"""
 import asyncio
+import re
 import sys
 from launch.config import config
 from main import create_app
@@ -95,13 +96,15 @@ async def check():
             assert body.count(b'id="main"') == 1 and body.count(b"<!doctype html>") == 1
             assert headers[b"cache-control"] == b"no-store"
             assert b"frame-ancestors 'none'" in headers[b"content-security-policy"]
-            if b"/static/common.js" in body:
-                assert (await get("/g/xiuxian/static/common.js"))[0] == 200
+            for asset in ("theme.css", "ui.css", "shell.css", "theme.js", "shell.js"):
+                assert f"/static/platform/{asset}".encode() in body, (path, asset)
+            # 页面引用的插件资源（模块、样式、脚本）必须都能取到。
+            for url in sorted(set(re.findall(rb'(/g/xiuxian/static/[^"\']+)', body))):
+                assert (await get(url.decode()))[0] == 200, (path, url)
             if not assets:
                 continue
-            for filename in ("style.css", "app.js"):
-                url = f"/g/xiuxian/static/{assets}/{filename}"
-                assert url.encode() in body and (await get(url))[0] == 200
+            module = f"/g/xiuxian/static/{assets}/app.js"
+            assert f'data-module="{module}"'.encode() in body or module.encode() in body, path
             status, headers, _ = await get(f"{prefix}/static/{assets}/index.html")
             assert status == 307 and headers[b"location"] == f"/{path.split('/')[0]}".encode()
 

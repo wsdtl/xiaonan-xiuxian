@@ -1,30 +1,31 @@
-<main id="app">
-<header><p class="eyebrow">晓楠修仙 / 宗门洞天</p><h1 id="title">演阵台</h1><p id="intro">正在读取…</p></header>
-<p id="status" role="status" aria-live="polite"></p>
-<section class="bar" aria-label="挑自己">
-<label><span id="label-scope">挑自己</span><select id="scope" disabled></select></label>
-<button id="refresh" type="button">刷新</button>
-<p id="notice"></p>
+<header class="xn-head">
+  <p class="xn-eyebrow">晓楠修仙 / 宗门洞天</p>
+  <h1 class="xn-title" data-ui="标题">演阵台</h1>
+  <p class="xn-lede" data-ui="说明"></p>
+</header>
+<p class="xn-status" id="status" role="status" aria-live="polite"></p>
+<section class="xn-bar" aria-label="挑自己">
+  <label class="xn-field"><span data-ui="挑人">挑自己</span><select class="xn-select" id="scope" disabled></select></label>
+  <button class="xn-btn" id="refresh" type="button">刷新</button>
+  <p class="xn-note is-gold" id="notice"></p>
 </section>
-<section class="panel">
-<div class="row">
-<label><span id="label-formation">阵法</span><select id="formation" disabled></select></label>
-<label><span id="label-grade">品级</span><select id="grade" disabled></select></label>
-</div>
-<p id="detail" class="detail"></p>
-<div class="row">
-<p id="label-triple" class="triple-label"></p>
-<input id="shoubao" type="number" disabled min="0" step="1" value="0" aria-label="兽宝">
-<input id="lingkuang" type="number" disabled min="0" step="1" value="0" aria-label="灵矿">
-<input id="lingzhi" type="number" disabled min="0" step="1" value="0" aria-label="灵植">
-<button id="calc" type="button" disabled>算一算</button>
-</div>
+<section class="xn-panel">
+  <div class="xn-row">
+    <label class="xn-field"><span data-ui="阵法">阵法</span><select class="xn-select" id="formation" disabled></select></label>
+    <label class="xn-field"><span data-ui="品级">品级</span><select class="xn-select" id="grade" disabled></select></label>
+  </div>
+  <p class="xn-note" id="detail"></p>
+  <div class="xn-row">
+    <span class="xn-field-label" data-ui="三相"></span>
+    <label class="xn-field"><span>兽宝</span><input class="xn-input" id="shoubao" type="number" disabled min="0" step="1" value="0"></label>
+    <label class="xn-field"><span>灵矿</span><input class="xn-input" id="lingkuang" type="number" disabled min="0" step="1" value="0"></label>
+    <label class="xn-field"><span>灵植</span><input class="xn-input" id="lingzhi" type="number" disabled min="0" step="1" value="0"></label>
+    <span class="xn-spacer"></span>
+    <button class="xn-btn is-primary" id="calc" type="button" data-ui="算一算" disabled>算一算</button>
+  </div>
 </section>
-</main>
-<dialog id="result-dialog" class="sheet" aria-label="演算结果">
-<form method="dialog" class="sheet-close">
-<button type="submit" aria-label="关闭结果">✕</button>
-</form>
-<h2 id="result-title" class="sheet-title"></h2>
-<div id="result"></div>
+<dialog class="xn-sheet" id="result-dialog" aria-labelledby="result-title">
+  <form class="xn-sheet-close" method="dialog"><button class="xn-btn" type="submit" aria-label="关闭结果">✕</button></form>
+  <h2 class="xn-sheet-title" id="result-title"></h2>
+  <div id="result"></div>
 </dialog>

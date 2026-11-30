@@ -1,128 +1,92 @@
-'use strict';
-const PAGE_PATH = location.pathname.replace(/\/+$/, "");
-const $ = (id) => document.getElementById(id);
-let UI = {};
-let loadVersion = 0;
-const REMEMBER = 'lingtian.scope';
-
-function say(text) { $('status').textContent = text || ''; }
+// 宗门灵田：挑一处地形，给出切换灵田地形的命令；常用命令原样列出。
+import { byId, el, fill } from "../../lib/dom.js";
+import { TEXT, noticeText } from "../../lib/text.js";
+import { applyUi, commandBox, createLatest, createScopePicker, getJson, showCommand, status } from "../../lib/tool.js";
 
 function durationText(period) {
-  const minutes = Number((period || {})['分钟'] || 0);
-  const seconds = Number((period || {})['秒'] || 0);
-  if (minutes) return seconds ? minutes + '分' + seconds + '秒' : minutes + '分钟';
-  return seconds + '秒';
+  const minutes = Number((period || {})["分钟"] || 0);
+  const seconds = Number((period || {})["秒"] || 0);
+  if (minutes) return seconds ? minutes + "分" + seconds + "秒" : minutes + "分钟";
+  return seconds + "秒";
 }
 
-function commandBox(line, withLabel) {
-  const box = document.createElement('div');
-  box.className = 'cmd';
-  if (withLabel) {
-    const label = document.createElement('span');
-    label.className = 'cmd-label';
-    label.textContent = UI['命令'] || '';
-    box.append(label);
-  }
-  const text = document.createElement('code');
-  text.className = 'cmd-text';
-  text.textContent = line;
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.className = 'copy';
-  copy.textContent = '复制';
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(line); copy.textContent = '已复制'; }
-    catch (error) { copy.textContent = '请手动复制'; }
-  };
-  box.append(text, copy);
-  return box;
-}
+export function mount(root, ctx) {
+  const $ = (id) => byId(root, id);
+  const latest = createLatest();
+  let ui = {};
+  const picker = createScopePicker($("scope"), { storageKey: "lingtian.scope", params: ctx.params, onChange: (scope) => load(scope) });
 
-async function load(scope) {
-  const version = ++loadVersion;
-  for (const id of ['notice', 'state', 'terrain-text', 'hint', 'usual', 'terrains', 'command']) {
-    $(id).replaceChildren();
-  }
-  say('读取中…');
-  const url = PAGE_PATH + '/data' + (scope ? '?scope=' + encodeURIComponent(scope) : '');
-  let data;
-  try {
-    data = await (await fetch(url)).json();
-  } catch (error) {
-    if (version === loadVersion) say('读不到数据：' + error);
-    return;
-  }
-  if (version !== loadVersion) return;
-  if (data.error) { say(data.error); return; }
-  UI = data.ui || {};
-  $('title').textContent = UI['标题'] || '';
-  $('intro').textContent = UI['说明'] || '';
-  $('label-scope').textContent = UI['挑人'] || '';
-  $('label-terrain').textContent = UI['地形'] || '';
-  $('label-usual').textContent = UI['常用'] || '';
-  $('state').textContent = data.started === undefined ? ''
-    : data.started
-      ? '第一轮已经开始孕育，' + durationText(data.period) + '后成熟。'
-      : '尚未开启,宗主可以引动第一轮灵机.';
-  const terrainKind = data.terrain_kind || '';
-  const terrainText = data.terrain
-    ? String(data.terrain_label || '') + terrainKind
-    : '未选,从全部' + terrainKind + '随机';
-  $('terrain-text').textContent = data.terrain_kind === undefined ? '' : (UI['当前地形'] || '') + '：' + terrainText;
-  $('hint').textContent = '可选地形共 ' + (data.terrains || []).length + ' 处。选定后只产该地形的' + terrainKind + '，品级仍随机。';
-  const select = $('scope');
-  const scopes = data.scopes || [];
-  select.innerHTML = '';
-  for (const item of scopes) {
-    const option = document.createElement('option');
-    option.value = item.id;
-    option.textContent = item.name;
-    select.append(option);
-  }
-  select.disabled = !scopes.length;
-  if (data.scope) select.value = data.scope;
-  select.onchange = () => { localStorage.setItem(REMEMBER, select.value); load(select.value); };
-  for (const line of data.usual || []) $('usual').append(commandBox(line, false));
-  if (!scopes.length) { $('notice').textContent = XN_TEXT.noPublic || ''; say(''); return; }
-  $('notice').textContent = XN_TEXT.notice(data.notice);
-  const terrains = data.terrains || [];
-  if (!terrains.length) {
-    const empty = document.createElement('p');
-    empty.className = 'empty';
-    empty.textContent = UI['未选'] || '';
-    $('terrains').append(empty);
-  }
-  for (const name of terrains) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'item';
-    const label = document.createElement('span');
-    label.className = 'item-name';
-    label.textContent = name;
-    button.append(label);
-    // 选中地形用数据里的「当前地形」这个词，不再写死「（当前）」。
-    if (name === data.terrain) {
-      const mark = document.createElement('span');
-      mark.className = 'item-mark';
-      mark.textContent = UI['当前地形'] || '';
-      button.append(mark);
+  async function load(scope) {
+    const ticket = latest.next();
+    ["notice", "state", "terrain-text", "hint", "usual", "terrains", "command"].forEach((id) => fill($(id)));
+    status($("status"), TEXT.loading);
+    let data;
+    try {
+      data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+    } catch (error) {
+      if (latest.is(ticket)) status($("status"), TEXT.readFailed(error));
+      return;
     }
-    const command = data.terrain_commands?.[name];
-    button.disabled = !command;
-    if (command) button.onclick = () => show(command);
-    $('terrains').append(button);
+    if (!latest.is(ticket)) return;
+    if (data.error) {
+      status($("status"), data.error);
+      return;
+    }
+    render(data);
+    status($("status"));
   }
-  const command = data.terrain_commands?.[terrains[0]];
-  if (command) show(command);
-  say('');
-}
 
-function show(line) {
-  const host = $('command');
-  host.innerHTML = '';
-  host.append(commandBox(line, true));
-}
+  function render(data) {
+    ui = data.ui || {};
+    applyUi(root, ui);
+    picker.render(data.scopes, data.scope);
+    $("state").textContent =
+      data.started === undefined
+        ? ""
+        : data.started
+          ? "第一轮已经开始孕育，" + durationText(data.period) + "后成熟。"
+          : "尚未开启，宗主可以引动第一轮灵机。";
+    const kind = data.terrain_kind || "";
+    const current = data.terrain ? String(data.terrain_label || "") + kind : "未选，从全部" + kind + "随机";
+    $("terrain-text").textContent = data.terrain_kind === undefined ? "" : (ui["当前地形"] || "") + "：" + current;
+    const terrains = data.terrains || [];
+    $("hint").textContent = "可选地形共 " + terrains.length + " 处。选定后只产该地形的" + kind + "，品级仍随机。";
+    fill($("usual"), (data.usual || []).map((line) => commandBox(line)));
+    if (!(data.scopes || []).length) {
+      $("notice").textContent = TEXT.noPublic;
+      return;
+    }
+    $("notice").textContent = noticeText(data.notice);
+    if (!terrains.length) {
+      fill($("terrains"), el("p", { class: "xn-empty", text: ui["未选"] || "" }));
+      return;
+    }
+    const commands = data.terrain_commands || {};
+    const buttons = terrains.map((name) => {
+      const command = commands[name];
+      return el(
+        "button",
+        { class: "xn-item", attrs: { type: "button", disabled: !command } },
+        el("span", { class: "xn-item-name", text: name }),
+        name === data.terrain ? el("span", { class: "xn-badge", text: ui["当前地形"] || "" }) : null,
+      );
+    });
+    buttons.forEach((button, index) => {
+      const command = commands[terrains[index]];
+      if (!command) return;
+      button.addEventListener("click", () => {
+        buttons.forEach((other) => other.classList.toggle("is-on", other === button));
+        showCommand($("command"), command, ui["命令"] || "", { sticky: true });
+      });
+    });
+    fill($("terrains"), buttons);
+    const first = commands[terrains[0]];
+    if (first) {
+      buttons[0].classList.add("is-on");
+      showCommand($("command"), first, ui["命令"] || "", { sticky: true });
+    }
+  }
 
-$('refresh').onclick = () => load($('scope').value);
-const FROM_URL = new URLSearchParams(location.search).get('scope');
-load(FROM_URL || localStorage.getItem(REMEMBER) || '');
+  $("refresh").addEventListener("click", () => load(picker.value));
+  load(picker.initial);
+}

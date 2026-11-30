@@ -33,7 +33,7 @@ _TEXT_KEYS = (
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
 def butian_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "butian", "butian", common_script=True)
+    return tool_page(request, "butian", "butian")
 
 
 @router.get("/data")

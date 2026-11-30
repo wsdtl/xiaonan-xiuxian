@@ -1,22 +1,23 @@
-<main id="app">
-<header><p class="eyebrow">晓楠修仙 / 就地交易</p><h1 id="title">货架</h1><p id="intro">正在读取…</p></header>
-<p id="status" role="status" aria-live="polite"></p>
-<section class="bar" aria-label="挑自己">
-<label><span id="label-scope">挑自己</span><select id="scope"></select></label>
-<button id="refresh" type="button">刷新</button>
-<span id="tabs-label" class="tab-label"></span>
-<span id="tabs"></span>
-<p id="notice"></p>
+<header class="xn-head">
+  <p class="xn-eyebrow">晓楠修仙 / 就地交易</p>
+  <h1 class="xn-title" data-ui="标题">货架</h1>
+  <p class="xn-lede" data-ui="说明"></p>
+</header>
+<p class="xn-status" id="status" role="status" aria-live="polite"></p>
+<section class="xn-bar" aria-label="挑自己">
+  <label class="xn-field"><span data-ui="挑人">挑自己</span><select class="xn-select" id="scope" disabled></select></label>
+  <button class="xn-btn" id="refresh" type="button">刷新</button>
+  <span class="xn-tabs"><span class="xn-tabs-label" data-ui="类别"></span><span class="xn-tabs" id="tabs"></span></span>
+  <p class="xn-note is-gold" id="notice"></p>
 </section>
-<section class="panel">
-<h2 id="label-shelf">货架</h2>
-<p id="overview" class="overview"></p>
-<div id="command"></div>
-<div id="shelf"></div>
-<div class="row">
-<button id="prev" type="button">上一页</button>
-<span id="pager"></span>
-<button id="next" type="button">下一页</button>
-</div>
+<section class="xn-panel">
+  <h2 class="xn-panel-title" data-ui="货架">货架</h2>
+  <p class="xn-note" id="overview" hidden></p>
+  <div id="command"></div>
+  <div class="xn-list" id="shelf"></div>
+  <nav class="xn-pager" aria-label="翻页">
+    <button class="xn-btn" id="prev" type="button" disabled>上一页</button>
+    <span class="xn-pager-text" id="pager"></span>
+    <button class="xn-btn" id="next" type="button" disabled>下一页</button>
+  </nav>
 </section>
-</main>

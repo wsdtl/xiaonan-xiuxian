@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from plugins.xiuxian.game.app import current_game_services
 from .pages import page_path
 
-from .responses import PAGE_HEADERS, plugin_page
+from .responses import PAGE_HEADERS, tool_page
 
 
 router = APIRouter(prefix=page_path("baike"))
@@ -23,12 +23,7 @@ router = APIRouter(prefix=page_path("baike"))
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
 def baike_page(request: Request) -> HTMLResponse:
-    return plugin_page(
-        request, "baike", "baike",
-        stylesheets=("tool/baike/style.css",),
-        scripts=("tool/baike/app.js",),
-        image_sources=("data:",),
-    )
+    return tool_page(request, "baike", "baike", stylesheet=True, layout="wide")
 
 @router.get("/data", response_class=JSONResponse)
 async def baike_data(prefix: str = "", q: str = "", id: str = "") -> JSONResponse:

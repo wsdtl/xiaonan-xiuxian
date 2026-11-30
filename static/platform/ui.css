@@ -73,7 +73,7 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
   box-shadow: var(--shadow);
 }
 .xn-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
-.xn-row + .xn-row { margin-top: 12px; }
+.xn-row ~ .xn-row { margin-top: 12px; }
 .xn-spacer { flex: 1 1 auto; }
 
 /* ---------- 表单控件 ---------- */
@@ -173,6 +173,9 @@ button.xn-item:hover, a.xn-item:hover { transform: translateX(3px); border-color
 .xn-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .xn-dl dt { color: var(--text-3); }
 .xn-dl dd { margin: 0; overflow-wrap: anywhere; }
+.xn-dl.is-boxed { padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.xn-dl.is-boxed dt { color: var(--gold); letter-spacing: 0.1em; }
+.xn-lore { margin-top: 14px; color: var(--text-2); }
 .xn-table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 .xn-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .xn-table th, .xn-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -190,6 +193,11 @@ button.xn-item:hover, a.xn-item:hover { transform: translateX(3px); border-color
   font-size: 12px;
   letter-spacing: 0.08em;
 }
+.xn-badge.is-ok { border-color: currentColor; color: var(--ok); }
+.xn-badge.is-warn { border-color: currentColor; color: var(--warn); }
+.xn-badge.is-danger { border-color: currentColor; color: var(--danger); }
+.xn-badge.is-gold { border-color: currentColor; color: var(--gold); }
+.xn-subtitle { margin: 16px 0 8px; color: var(--gold); font-family: var(--font-title); font-size: 15px; letter-spacing: 0.24em; }
 .xn-grade {
   display: inline-flex;
   align-items: center;
@@ -209,6 +217,9 @@ button.xn-item:hover, a.xn-item:hover { transform: translateX(3px); border-color
 .xn-grade.is-g5 { color: var(--g5); box-shadow: var(--g5-glow); }
 
 /* ---------- 提示 ---------- */
+.xn-callout { padding: 10px 14px; border-left: 2px solid var(--accent); border-radius: 0 var(--radius) var(--radius) 0; background: var(--accent-soft); color: var(--text); }
+.xn-callout:empty, .xn-note:empty { display: none; }
+.xn-stack { display: grid; gap: 10px; }
 .xn-empty { padding: 18px 4px; color: var(--text-3); }
 .xn-note { color: var(--text-2); font-size: 13.5px; }
 .xn-note.is-ok { color: var(--ok); }
@@ -234,7 +245,11 @@ button.xn-item:hover, a.xn-item:hover { transform: translateX(3px); border-color
   box-shadow: var(--shadow-2);
 }
 .xn-sheet::backdrop { background: var(--scrim); backdrop-filter: blur(4px); }
-.xn-sheet-close { position: sticky; top: 0; float: right; margin: -8px -8px 0 8px; }
+.xn-sheet[open] { animation: xn-sheet-in var(--slow) var(--ease); }
+@keyframes xn-sheet-in { from { opacity: 0; transform: translateY(12px) scale(0.99); } to { opacity: 1; transform: none; } }
+.xn-sheet-close { position: sticky; top: 0; z-index: 1; float: right; margin: -8px -8px 0 8px; }
+.xn-sheet-close .xn-btn { width: 34px; height: 34px; padding: 0; background: var(--surface-1); }
+.xn-sheet .xn-cmd { margin-top: 18px; }
 .xn-sheet-title { margin: 0 0 14px; color: var(--gold); font-size: 18px; letter-spacing: 0.2em; }
 
 /* ---------- 卡片网格（门户、后台入口） ---------- */

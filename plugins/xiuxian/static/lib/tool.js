@@ -1,0 +1,150 @@
+// 工具页公共能力：取数、只认最新请求、挑人、命令框、翻页。
+// 工具页只负责“挑”，挑完给出要发进聊天的命令原文；执行与校验都在聊天命令里。
+import { el, fill } from "./dom.js";
+import { TEXT } from "./text.js";
+
+/** GET JSON。网络失败抛错；HTTP 失败时返回体里的 error/detail 作为错误信息。 */
+export async function getJson(url) {
+  const response = await fetch(url, { credentials: "same-origin" });
+  let data = {};
+  try {
+    data = await response.json();
+  } catch (_error) {
+    data = {};
+  }
+  if (!response.ok && !data.error) {
+    throw new Error(data.detail || data["错误"] || TEXT.requestFailed + "（" + response.status + "）");
+  }
+  return data;
+}
+
+/** POST JSON，带平台 CSRF（有会话时）。 */
+export async function postJson(url, payload, csrf = "") {
+  const headers = { "Content-Type": "application/json" };
+  if (csrf) headers["X-CSRF-Token"] = csrf;
+  const response = await fetch(url, { method: "POST", credentials: "same-origin", headers, body: JSON.stringify(payload) });
+  let data = {};
+  try {
+    data = await response.json();
+  } catch (_error) {
+    data = {};
+  }
+  if (!response.ok) throw new Error(data.error || data.detail || TEXT.requestFailed);
+  return data;
+}
+
+/** 只认最新一次请求：const ticket = latest.next(); ... if (!latest.is(ticket)) return; */
+export function createLatest() {
+  let current = 0;
+  return {
+    next: () => ++current,
+    is: (ticket) => ticket === current,
+  };
+}
+
+/**
+ * 挑人：公开角色下拉框。初始值取 ?scope=，其次取浏览器记住的选择。
+ * render(scopes, selected) 刷新选项；onChange(scope) 在用户切换时调用。
+ */
+export function createScopePicker(select, { storageKey, params, onChange }) {
+  const remembered = () => {
+    try {
+      return localStorage.getItem(storageKey) || "";
+    } catch (_error) {
+      return "";
+    }
+  };
+  const initial = (params && params.get("scope")) || remembered();
+  select.addEventListener("change", () => {
+    try {
+      localStorage.setItem(storageKey, select.value);
+    } catch (_error) {
+      /* 隐私模式不记忆 */
+    }
+    onChange(select.value);
+  });
+  return {
+    initial,
+    get value() {
+      return select.value;
+    },
+    render(scopes, selected) {
+      fill(select, (scopes || []).map((item) => el("option", { text: item.name, attrs: { value: item.id } })));
+      select.disabled = !(scopes || []).length;
+      if (selected) select.value = selected;
+    },
+  };
+}
+
+/** 命令框：说明 + 命令原文 + 复制按钮。 */
+export function commandBox(line, label = "", { sticky = false } = {}) {
+  const copy = el("button", { class: "xn-btn is-small", text: TEXT.copy, attrs: { type: "button" } });
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(line);
+      copy.textContent = TEXT.copied;
+    } catch (_error) {
+      copy.textContent = TEXT.copyManually;
+    }
+  });
+  return el(
+    "div",
+    { class: "xn-cmd" + (sticky ? " is-sticky" : "") },
+    label ? el("span", { class: "xn-cmd-label", text: label }) : null,
+    el("code", { class: "xn-cmd-text", text: line }),
+    copy,
+  );
+}
+
+/** 在 host 里显示（或清空）一条命令。 */
+export function showCommand(host, line, label = "", options = {}) {
+  fill(host, line ? commandBox(line, label, options) : null);
+}
+
+/** 翻页：按钮文字、页码文字与可用状态。 */
+export function renderPager({ prev, next, text }, { page, total, label = "", prevLabel = "", nextLabel = "" }) {
+  const has = Boolean(total);
+  if (prevLabel) prev.textContent = prevLabel;
+  if (nextLabel) next.textContent = nextLabel;
+  text.textContent = has ? (label ? label + " " : "") + page + " / " + total : "";
+  prev.disabled = !has || page <= 1;
+  next.disabled = !has || page >= total;
+}
+
+/** 状态行：空字符串时隐藏。 */
+export function status(node, message = "") {
+  node.textContent = message || "";
+}
+
+/** 把后台 ui 文案写进 [data-ui] 节点；缺键时保持原文。 */
+export function applyUi(root, ui) {
+  root.querySelectorAll("[data-ui]").forEach((node) => {
+    const value = ui[node.dataset.ui];
+    if (value !== undefined && value !== null && value !== "") node.textContent = String(value);
+  });
+}
+
+/** 弹层：原生 <dialog>，点遮罩关闭。返回 open/close。 */
+export function bindSheet(dialog) {
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  return {
+    open() {
+      if (!dialog.open) dialog.showModal();
+    },
+    close() {
+      if (dialog.open) dialog.close();
+    },
+  };
+}
+
+/** 键值列表：rows = [[键, 值], ...]，空值跳过。 */
+export function fieldList(rows, { boxed = true } = {}) {
+  const list = el("dl", { class: "xn-dl" + (boxed ? " is-boxed" : "") });
+  for (const [key, value] of rows) {
+    if (value === undefined || value === null || value === "") continue;
+    list.append(el("dt", { text: key }), el("dd", { text: value }));
+  }
+  return list;
+}

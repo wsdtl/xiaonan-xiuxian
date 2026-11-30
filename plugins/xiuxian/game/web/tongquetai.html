@@ -1,17 +1,19 @@
-<main id="app">
-<header><p class="eyebrow">晓楠修仙 / 铜雀台</p><h1 id="title">夺元</h1><p id="intro">正在读取…</p></header>
-<p id="status" role="status" aria-live="polite"></p>
-<section class="bar" aria-label="挑自己">
-<label><span id="label-scope">挑自己</span><select id="scope"></select></label>
-<button id="refresh" type="button">刷新</button>
-<p id="notice"></p>
+<header class="xn-head">
+  <p class="xn-eyebrow">晓楠修仙 / 铜雀台</p>
+  <h1 class="xn-title" data-ui="标题">夺元</h1>
+  <p class="xn-lede" data-ui="说明"></p>
+</header>
+<p class="xn-status" id="status" role="status" aria-live="polite"></p>
+<section class="xn-bar" aria-label="挑自己">
+  <label class="xn-field"><span data-ui="挑人">挑自己</span><select class="xn-select" id="scope" disabled></select></label>
+  <button class="xn-btn" id="refresh" type="button">刷新</button>
+  <p class="xn-note is-gold" id="notice"></p>
 </section>
-<section class="panel">
-<h2 id="label-preview">地点</h2>
-<div id="preview"></div>
-<p id="medicine" class="medicine"></p>
-<div id="command"></div>
-<h2 id="label-modes">两种归流方式</h2>
-<div id="modes"></div>
+<section class="xn-panel">
+  <h2 class="xn-panel-title" data-ui="地点">地点</h2>
+  <div class="xn-stack" id="preview"></div>
+  <p class="xn-note" id="medicine"></p>
+  <div id="command"></div>
+  <h2 class="xn-panel-title" data-ui="模式">两种归流方式</h2>
+  <div class="xn-tabs" id="modes"></div>
 </section>
-</main>

@@ -34,7 +34,7 @@ _TEXT_KEYS = (*_LABELS, *_NOTICES, "范围未公开", "查询失败")
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
 def lingtian_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "lingtian", "lingtian", common_script=True)
+    return tool_page(request, "lingtian", "lingtian")
 
 
 @router.get("/data")

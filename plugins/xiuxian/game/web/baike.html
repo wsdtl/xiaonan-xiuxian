@@ -1,28 +1,26 @@
-<header class="topbar">
-    <div class="brand">
-      <span class="brand-mark">晓楠</span>
-      <h1 class="brand-title">百科</h1>
+<div class="bk">
+  <header class="bk-top">
+    <div>
+      <p class="xn-eyebrow">晓楠修仙 / 万物名录</p>
+      <h1 class="xn-title">百科</h1>
     </div>
-    <div class="search-wrap">
-      <input id="query" class="search" type="search" placeholder="输入编号或完整名称，回车检索">
-    </div>
+    <label class="bk-search"><span class="xn-field-label">检索</span><input class="xn-input" id="query" type="search" placeholder="输入编号或完整名称，回车检索"></label>
   </header>
-  <main class="app">
-    <nav class="sidebar">
-      <p class="sidebar-title">编号前缀</p>
-      <ul id="prefixes" class="prefixes"></ul>
+  <div class="bk-body">
+    <nav class="bk-side" aria-label="编号前缀">
+      <p class="xn-tabs-label">编号前缀</p>
+      <ul class="bk-prefixes" id="prefixes"></ul>
     </nav>
-    <section class="content" id="content">
-      <div id="crumb" class="crumb"></div>
-      <p id="status" class="status">正在载入…</p>
-      <ol id="entries" class="entries"></ol>
-      <nav id="pager" class="pager"></nav>
-      <article id="overview" class="detail"></article>
+    <section class="bk-content" id="content">
+      <p class="bk-crumb" id="crumb"></p>
+      <p class="xn-status" id="status" role="status" aria-live="polite">读取中…</p>
+      <ol class="bk-entries" id="entries"></ol>
+      <nav class="xn-pager" id="pager" aria-label="翻页"></nav>
+      <article class="bk-detail" id="overview"></article>
     </section>
-  </main>
-  <dialog id="detail-dialog" class="sheet" aria-label="词条详情">
-    <form method="dialog" class="sheet-close">
-      <button type="submit" aria-label="关闭详情">✕</button>
-    </form>
-    <article id="detail" class="detail"></article>
-  </dialog>
+  </div>
+</div>
+<dialog class="xn-sheet bk-sheet" id="detail-dialog" aria-label="词条详情">
+  <form class="xn-sheet-close" method="dialog"><button class="xn-btn" type="submit" aria-label="关闭详情">✕</button></form>
+  <article class="bk-detail" id="detail"></article>
+</dialog>

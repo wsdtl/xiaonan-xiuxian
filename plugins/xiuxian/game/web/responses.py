@@ -94,14 +94,24 @@ def plugin_page(
     return HTMLResponse(document, headers=page_headers(image_sources))
 
 
-def tool_page(request: Request, key: str, assets: str, *, common_script: bool = False) -> HTMLResponse:
+def tool_page(
+    request: Request,
+    key: str,
+    assets: str,
+    *,
+    stylesheet: bool = False,
+    layout: Layout = "page",
+    image_sources: tuple[str, ...] = (),
+) -> HTMLResponse:
+    """工具页：正文片段 + tool/<assets>/app.js 页面模块，可选本页样式。"""
+
     directory = f"tool/{assets}"
-    app = f"{directory}/app.js"
     return plugin_page(
         request, key, key,
-        stylesheets=(f"{directory}/style.css",),
-        scripts=("common.js", app) if common_script else (),
-        modules=() if common_script else (app,),
+        layout=layout,
+        stylesheets=(f"{directory}/style.css",) if stylesheet else (),
+        module=f"{directory}/app.js",
+        image_sources=image_sources,
     )
 
 

@@ -26,7 +26,7 @@ _PAGE_TEXT_KEYS = (*_PAGE_LABELS, "范围未公开", "无商城", "查询失败"
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
 def jiaoyi_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "jiaoyi", "jiaoyi", common_script=True)
+    return tool_page(request, "jiaoyi", "jiaoyi")
 
 
 @router.get("/data")

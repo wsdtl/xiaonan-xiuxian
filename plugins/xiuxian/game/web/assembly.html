@@ -1,34 +1,41 @@
-<main id="app">
-<header><p class="eyebrow">晓楠修仙 / 修行构筑</p><h1>装配台</h1><p id="intro">正在读取装配台…</p></header>
-<p id="status" role="status" aria-live="polite"></p>
-<section class="scope-bar" aria-label="清单范围">
-<label>候选清单<select id="scope" disabled><option value="all">全池</option></select></label>
-<button id="refresh" type="button">刷新清单</button>
-<button id="load-current" type="button" disabled>以此人当前装配填入方案</button>
-<p id="scope-info"></p><p id="public-help"></p>
+<header class="xn-head">
+  <p class="xn-eyebrow">晓楠修仙 / 修行构筑</p>
+  <h1 class="xn-title">装配台</h1>
+  <p class="xn-lede" id="intro">正在读取装配台…</p>
+</header>
+<p class="xn-status" id="status" role="status" aria-live="polite"></p>
+<section class="xn-bar" aria-label="清单范围">
+  <label class="xn-field"><span>候选清单</span><select class="xn-select" id="scope" disabled><option value="all">全池</option></select></label>
+  <button class="xn-btn" id="refresh" type="button">刷新清单</button>
+  <button class="xn-btn is-soft" id="load-current" type="button" disabled>以此人当前装配填入方案</button>
+  <p class="xn-note zp-wide" id="scope-info"></p>
+  <p class="xn-note is-gold zp-wide" id="public-help"></p>
 </section>
-<div class="workspace">
-<section class="catalog" aria-labelledby="catalog-title">
-<h2 id="catalog-title">候选内容</h2>
-<div class="filters">
-<label>类别<select id="section"></select></label>
-<label>品级<select id="grade"><option value="">全部品级</option></select></label>
-<label class="search">查找<input id="search" type="search" placeholder="名称、编号或说明"></label>
+<div class="zp-workspace">
+  <section class="xn-panel zp-catalog" aria-labelledby="catalog-title">
+    <h2 class="xn-panel-title" id="catalog-title">候选内容</h2>
+    <div class="xn-row">
+      <label class="xn-field"><span>类别</span><select class="xn-select" id="section"></select></label>
+      <label class="xn-field"><span>品级</span><select class="xn-select" id="grade"><option value="">全部品级</option></select></label>
+      <label class="xn-field zp-search"><span>查找</span><input class="xn-input" id="search" type="search" placeholder="名称、编号或说明"></label>
+    </div>
+    <p class="xn-callout zp-hint" id="target-hint"></p>
+    <div class="zp-candidates" id="candidates"></div>
+    <nav class="xn-pager" aria-label="翻页"><button class="xn-btn" id="prev" type="button">上一页</button><span class="xn-pager-text" id="count"></span><button class="xn-btn" id="next" type="button">下一页</button></nav>
+  </section>
+  <section class="xn-panel zp-scheme" aria-labelledby="scheme-title">
+    <div class="xn-row"><h2 class="xn-panel-title" id="scheme-title">整套方案</h2><span class="xn-spacer"></span><button class="xn-btn is-small is-danger" id="reset" type="button">清空方案</button></div>
+    <p class="xn-note">先点选槽位，再从左侧填入。空槽在导入时会清除原装配。</p>
+    <div id="slots"></div>
+    <button class="xn-btn is-primary zp-generate" id="generate" type="button" disabled>生成装配码</button>
+    <label class="xn-field is-block zp-code"><span class="xn-field-label">装配码</span><textarea class="xn-textarea" id="code-output" rows="3" readonly placeholder="生成后在这里显示"></textarea></label>
+    <div class="xn-row"><button class="xn-btn" id="copy-code" type="button" disabled>复制装配码</button><button class="xn-btn is-soft" id="copy-command" type="button" disabled>复制聊天导入命令</button></div>
+    <details class="zp-open"><summary>载入已有装配码</summary>
+      <label class="xn-field is-block zp-code"><span class="xn-field-label">粘贴装配码</span><textarea class="xn-textarea" id="code-input" rows="3" placeholder="ZP1.…"></textarea></label>
+      <button class="xn-btn" id="open-code" type="button">载入到方案</button>
+    </details>
+    <p class="xn-note" id="import-help"></p>
+    <p class="xn-note" id="cost-help"></p>
+  </section>
 </div>
-<p id="target-hint"></p>
-<div id="candidates"></div>
-<div class="pager"><button id="prev" type="button">上一页</button><span id="count"></span><button id="next" type="button">下一页</button></div>
-</section>
-<section class="scheme" aria-labelledby="scheme-title">
-<div class="section-head"><h2 id="scheme-title">整套方案</h2><button id="reset" type="button">清空方案</button></div>
-<p>先点选槽位，再从左侧填入。空槽在导入时会清除原装配。</p>
-<div id="slots"></div>
-<button id="generate" class="primary" type="button" disabled>生成装配码</button>
-<label class="code-label">装配码<textarea id="code-output" rows="3" readonly placeholder="生成后在这里显示"></textarea></label>
-<div class="actions"><button id="copy-code" type="button" disabled>复制装配码</button><button id="copy-command" type="button" disabled>复制聊天导入命令</button></div>
-<details><summary>载入已有装配码</summary><label class="code-label">粘贴装配码<textarea id="code-input" rows="3" placeholder="ZP1.…"></textarea></label><button id="open-code" type="button">载入到方案</button></details>
-<p id="import-help"></p><p id="cost-help"></p>
-</section>
-</div>
-<footer>方案只保留在当前页面；刷新或关闭页面前，请生成并复制装配码。</footer>
-</main>
+<p class="xn-note zp-foot">方案只保留在当前页面；刷新或关闭页面前，请生成并复制装配码。</p>

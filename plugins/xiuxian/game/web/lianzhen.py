@@ -29,7 +29,7 @@ _TEXT_KEYS = (
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
 def lianzhen_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "lianzhen", "lianzhen", common_script=True)
+    return tool_page(request, "lianzhen", "lianzhen")
 
 
 @router.get("/data")

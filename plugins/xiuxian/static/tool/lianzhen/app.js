@@ -1,221 +1,170 @@
-'use strict';
-const PAGE_PATH = location.pathname.replace(/\/+$/, "");
-const $ = (id) => document.getElementById(id);
-let UI = {};
-let SCOPE = '';
-let FORMATIONS = [];
-let requestVersion = 0;
-let previewVersion = 0;
-let canPreview = false;
-const inputs = ['formation', 'grade', 'shoubao', 'lingkuang', 'lingzhi'];
-const REMEMBER = 'lianzhen.scope';
+// 演阵台：挑阵法、品级与三相投入，请核心演算一次，给出炼阵命令。
+// 切换任一参数立即收起旧结果，只展示当前参数对应的结果与命令。
+import { byId, el, fill } from "../../lib/dom.js";
+import { TEXT, noticeText } from "../../lib/text.js";
+import { applyUi, bindSheet, commandBox, createLatest, fieldList, getJson, status } from "../../lib/tool.js";
 
-function say(text) { $('status').textContent = text || ''; }
+const INPUTS = ["formation", "grade", "shoubao", "lingkuang", "lingzhi"];
 
-function fill(select, rows, label) {
-  select.innerHTML = '';
-  for (const row of rows) {
-    const option = document.createElement('option');
-    option.value = row.id;
-    option.textContent = label ? label(row) : row.name;
-    select.append(option);
-  }
-}
-
-// 选中阵法的说明来自核心（`SectFacilityEntry.detail`）：页面只照印，不自己写。
-function showDetail() {
-  const hit = FORMATIONS.find((row) => row.id === $('formation').value);
-  $('detail').textContent = hit && Array.isArray(hit.detail) ? hit.detail.join('、') : (hit && hit.detail ? hit.detail : '');
-}
-
-function clearPreview() {
-  previewVersion++;
-  $('result').replaceChildren();
-  if ($('result-dialog').open) $('result-dialog').close();
-  $('calc').disabled = !canPreview;
-}
-
-async function load(scope) {
-  const version = ++requestVersion;
-  canPreview = false;
-  clearPreview();
-  FORMATIONS = [];
-  $('notice').textContent = '';
-  $('detail').textContent = '';
-  for (const id of inputs) $(id).disabled = true;
-  fill($('formation'), []);
-  fill($('grade'), []);
-  say('读取中…');
-  const url = PAGE_PATH + '/data' + (scope ? '?scope=' + encodeURIComponent(scope) : '');
-  let data;
-  try { data = await (await fetch(url)).json(); } catch (error) { if (version === requestVersion) say('读不到数据：' + error); return; }
-  if (version !== requestVersion) return;
-  if (data.error) { say(data.error === 'no_public' ? XN_TEXT.noPublic : data.error); return; }
-  UI = data.ui || {};
-  $('title').textContent = UI['标题'] || '';
-  $('intro').textContent = UI['说明'] || '';
-  $('label-scope').textContent = UI['挑人'] || '';
-  $('label-formation').textContent = UI['阵法'] || '';
-  $('label-grade').textContent = UI['品级'] || '';
-  $('label-triple').textContent = UI['三相'] || '';
-  $('calc').textContent = UI['算一算'] || '';
-  fill($('scope'), data.scopes || []);
-  $('scope').disabled = !(data.scopes || []).length;
-  SCOPE = data.scope || '';
-  if (SCOPE) $('scope').value = SCOPE;
-  if (!(data.scopes || []).length) { $('notice').textContent = XN_TEXT.noPublic || ''; say(''); return; }
-  FORMATIONS = data.formations || [];
-  fill($('formation'), FORMATIONS);
-  fill($('grade'), (data.grades || []).map((g) => ({ id: g, name: g })));
-  showDetail();
-  canPreview = Boolean(data.can_preview && FORMATIONS.length && data.grades?.length);
-  for (const id of inputs) $(id).disabled = !canPreview;
-  $('calc').disabled = !canPreview;
-  $('notice').textContent = XN_TEXT.notice(data.notice);
-  say('');
-}
-
-async function calc() {
-  if ($('calc').disabled) return;
-  clearPreview();
-  const version = previewVersion;
-  $('calc').disabled = true;
-  const params = new URLSearchParams({
-    scope: SCOPE,
-    identifier: $('formation').value,
-    grade: $('grade').value,
-    shoubao: $('shoubao').value || '0',
-    lingkuang: $('lingkuang').value || '0',
-    lingzhi: $('lingzhi').value || '0',
-  });
-  say('算中…');
+export function mount(root, ctx) {
+  const $ = (id) => byId(root, id);
+  const loads = createLatest();
+  const previews = createLatest();
+  const sheet = bindSheet($("result-dialog"));
+  const state = { ui: {}, scope: "", formations: [], canPreview: false };
+  const storageKey = "lianzhen.scope";
+  let initial = ctx.params.get("scope") || "";
   try {
-    const data = await (await fetch(PAGE_PATH + '/preview?' + params)).json();
-    if (version !== previewVersion) return;
-    say('');
-    render(data);
-  } catch (error) {
-    if (version === previewVersion) say('读不到数据：' + error);
-  } finally {
-    if (version === previewVersion) $('calc').disabled = !canPreview;
+    initial = initial || localStorage.getItem(storageKey) || "";
+  } catch (_error) {
+    /* 隐私模式 */
   }
-}
 
-function addText(host, className, text) {
-  const line = document.createElement('p');
-  line.className = className;
-  line.textContent = text;
-  host.append(line);
-}
+  const options = (select, rows) => fill(select, rows.map((row) => el("option", { text: row.name, attrs: { value: row.id } })));
 
-function commandBox(line) {
-  const box = document.createElement('div');
-  box.className = 'cmd';
-  const label = document.createElement('span');
-  label.className = 'cmd-label';
-  label.textContent = UI['命令'] || '';
-  const text = document.createElement('code');
-  text.className = 'cmd-text';
-  text.textContent = line;
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.className = 'copy';
-  copy.textContent = '复制';
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(line); copy.textContent = '已复制'; }
-    catch (error) { copy.textContent = '请手动复制'; }
-  };
-  box.append(label, text, copy);
-  return box;
-}
-
-function renderFields(host, view) {
-  const rows = [...(view['字段'] || [])];
-  rows.push(
-    { '键': UI['节点'] || '', '值': String(view['节点']) + ' 位 ｜ 传导：' + String(view['传导']) },
-    { '键': UI['辅材倍数'] || '', '值': (view['辅材'] || []).map((x) => x['名称'] + ' ×' + x['倍率']).join(',') || '无' },
-    { '键': UI['身份'] || '', '值': String(view['身份'] || '') },
-  );
-  const list = document.createElement('dl');
-  list.className = 'preview';
-  for (const row of rows) {
-    const term = document.createElement('dt');
-    term.className = 'field-key';
-    term.textContent = row['键'];
-    const value = document.createElement('dd');
-    value.className = 'field-value';
-    const raw = row['值'];
-    value.textContent = Array.isArray(raw) ? (raw.join(', ') || '-') : String(raw);
-    list.append(term, value);
+  function showDetail() {
+    const hit = state.formations.find((row) => row.id === $("formation").value);
+    $("detail").textContent = hit ? (Array.isArray(hit.detail) ? hit.detail.join("、") : hit.detail || "") : "";
   }
-  host.append(list);
-}
 
-function renderMaterials(host, view) {
-  const rows = view['材料'] || [];
-  if (!rows.length) return;
-  const title = document.createElement('h3');
-  title.className = 'refs-title';
-  title.textContent = '材料';
-  const list = document.createElement('ul');
-  list.className = 'materials';
-  for (const row of rows) {
-    const item = document.createElement('li');
-    item.className = 'material';
-    const name = document.createElement('span');
-    name.className = 'material-name';
-    name.textContent = (row['品级'] || '') + (row['名称'] || '');
-    const meta = document.createElement('span');
-    meta.className = 'material-meta';
-    meta.textContent = [row['类别'], row['编号'], '×' + row['数量']].filter(Boolean).join(' · ');
-    item.append(name, meta);
-    list.append(item);
+  function clearPreview() {
+    previews.next();
+    fill($("result"));
+    sheet.close();
+    $("calc").disabled = !state.canPreview;
   }
-  host.append(title, list);
-}
 
-function render(data) {
-  const host = $('result');
-  host.innerHTML = '';
-  $('result-title').textContent = UI['结果'] || '';
-  if (data.error) {
-    addText(host, 'reason', data.error);
-  } else {
-    if (data.notice) addText(host, 'reason', XN_TEXT.notice(data.notice));
-    const view = data.preview;
-    if (view) {
-      $('result-title').textContent = view['标题'] || UI['结果'] || '';
-      renderFields(host, view);
-      renderMaterials(host, view);
-      if (typeof view['消耗'] === 'number') addText(host, 'cost', (UI['消耗'] || '') + ' ' + view['消耗']);
-      addText(host, 'destiny', '成品归入万珍殿，按实付记宗门贡献。');
+  async function load(scope) {
+    const ticket = loads.next();
+    state.canPreview = false;
+    state.formations = [];
+    clearPreview();
+    fill($("notice"));
+    fill($("detail"));
+    INPUTS.forEach((id) => ($(id).disabled = true));
+    options($("formation"), []);
+    options($("grade"), []);
+    status($("status"), TEXT.loading);
+    let data;
+    try {
+      data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+    } catch (error) {
+      if (loads.is(ticket)) status($("status"), TEXT.readFailed(error));
+      return;
+    }
+    if (!loads.is(ticket)) return;
+    if (data.error) {
+      status($("status"), data.error === "no_public" ? TEXT.noPublic : data.error);
+      return;
+    }
+    state.ui = data.ui || {};
+    applyUi(root, state.ui);
+    const scopes = data.scopes || [];
+    options($("scope"), scopes);
+    $("scope").disabled = !scopes.length;
+    state.scope = data.scope || "";
+    if (state.scope) $("scope").value = state.scope;
+    status($("status"));
+    if (!scopes.length) {
+      $("notice").textContent = TEXT.noPublic;
+      return;
+    }
+    state.formations = data.formations || [];
+    options($("formation"), state.formations);
+    options($("grade"), (data.grades || []).map((grade) => ({ id: grade, name: grade })));
+    showDetail();
+    state.canPreview = Boolean(data.can_preview && state.formations.length && (data.grades || []).length);
+    INPUTS.forEach((id) => ($(id).disabled = !state.canPreview));
+    $("calc").disabled = !state.canPreview;
+    $("notice").textContent = noticeText(data.notice);
+  }
+
+  async function calc() {
+    if ($("calc").disabled) return;
+    clearPreview();
+    const ticket = previews.next();
+    $("calc").disabled = true;
+    const query = new URLSearchParams({
+      scope: state.scope,
+      identifier: $("formation").value,
+      grade: $("grade").value,
+      shoubao: $("shoubao").value || "0",
+      lingkuang: $("lingkuang").value || "0",
+      lingzhi: $("lingzhi").value || "0",
+    });
+    status($("status"), TEXT.computing);
+    try {
+      const data = await getJson(ctx.path + "/preview?" + query);
+      if (!previews.is(ticket)) return;
+      status($("status"));
+      render(data);
+    } catch (error) {
+      if (previews.is(ticket)) status($("status"), TEXT.readFailed(error));
+    } finally {
+      if (previews.is(ticket)) $("calc").disabled = !state.canPreview;
     }
   }
-  if (data.command) host.append(commandBox(data.command));
-  openSheet();
-}
 
-function openSheet() {
-  if (!$('result-dialog').open) $('result-dialog').showModal();
-}
+  function render(data) {
+    const ui = state.ui;
+    const parts = [];
+    $("result-title").textContent = ui["结果"] || "";
+    if (data.error) parts.push(el("p", { class: "xn-note is-danger", text: data.error }));
+    else {
+      if (data.notice) parts.push(el("p", { class: "xn-note is-danger", text: noticeText(data.notice) }));
+      const view = data.preview;
+      if (view) {
+        $("result-title").textContent = view["标题"] || ui["结果"] || "";
+        const rows = (view["字段"] || []).map((row) => [row["键"], Array.isArray(row["值"]) ? row["值"].join(", ") || "-" : String(row["值"])]);
+        rows.push(
+          [ui["节点"] || "", String(view["节点"]) + " 位 ｜ 传导：" + String(view["传导"])],
+          [ui["辅材倍数"] || "", (view["辅材"] || []).map((x) => x["名称"] + " ×" + x["倍率"]).join("，") || "无"],
+          [ui["身份"] || "", String(view["身份"] || "")],
+        );
+        parts.push(fieldList(rows));
+        const materials = view["材料"] || [];
+        if (materials.length) {
+          parts.push(el("h3", { class: "xn-subtitle", text: "材料" }));
+          parts.push(
+            el(
+              "div",
+              { class: "xn-list" },
+              materials.map((row) =>
+                el(
+                  "div",
+                  { class: "xn-item" },
+                  el("span", { class: "xn-item-name", text: (row["品级"] || "") + (row["名称"] || "") }),
+                  el("span", { class: "xn-item-meta", text: [row["类别"], row["编号"], "×" + row["数量"]].filter(Boolean).join(" · ") }),
+                ),
+              ),
+            ),
+          );
+        }
+        if (typeof view["消耗"] === "number") parts.push(el("p", { class: "xn-note is-gold xn-lore", text: (ui["消耗"] || "") + " " + view["消耗"] }));
+        parts.push(el("p", { class: "xn-note", text: "成品归入万珍殿，按实付记宗门贡献。" }));
+      }
+    }
+    if (data.command) parts.push(commandBox(data.command, ui["命令"] || ""));
+    fill($("result"), parts);
+    sheet.open();
+  }
 
-for (const id of inputs) {
-  $(id).addEventListener('input', () => {
-    clearPreview();
-    if (id === 'formation') showDetail();
-    say('');
+  INPUTS.forEach((id) =>
+    $(id).addEventListener("input", () => {
+      clearPreview();
+      if (id === "formation") showDetail();
+      status($("status"));
+    }),
+  );
+  $("scope").addEventListener("change", () => {
+    try {
+      localStorage.setItem(storageKey, $("scope").value);
+    } catch (_error) {
+      /* 隐私模式 */
+    }
+    load($("scope").value);
   });
+  $("calc").addEventListener("click", calc);
+  $("refresh").addEventListener("click", () => load($("scope").value));
+  load(initial);
 }
-$('scope').onchange = () => {
-  const scope = $('scope').value;
-  localStorage.setItem(REMEMBER, scope);
-  load(scope);
-};
-$('calc').onclick = calc;
-$('refresh').onclick = () => load($('scope').value);
-// 原生 <dialog> 点遮罩不会关：点在 dialog 本身（而不是内容）上才算点到遮罩。
-$('result-dialog').addEventListener('click', (event) => {
-  if (event.target === $('result-dialog')) $('result-dialog').close();
-});
-const FROM_URL = new URLSearchParams(location.search).get('scope');
-load(FROM_URL || localStorage.getItem(REMEMBER) || '');

@@ -28,7 +28,7 @@ _PAGE_TEXT_KEYS = (*_PAGE_LABELS, "范围未公开")
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
 def lingbao_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "lingbao", "lingbao", common_script=True)
+    return tool_page(request, "lingbao", "lingbao")
 
 
 def _treasure_view(item: InnateTreasure, *, can_equip: bool = False) -> dict[str, str]:
