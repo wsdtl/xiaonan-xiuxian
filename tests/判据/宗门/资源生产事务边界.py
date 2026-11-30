@@ -26,6 +26,8 @@ import pytest
 
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.web.lingtian import lingtian_data
+# 用例要经聊天派发「灵田 选地形」：显式导入命令模块完成注册，不依赖其他判据先导入。
+from plugins.xiuxian.game.cmd.宗门 import 灵田  # noqa: F401
 from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
 
 

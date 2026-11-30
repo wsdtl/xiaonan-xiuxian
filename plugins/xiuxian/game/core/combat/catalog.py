@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from dataclasses import dataclass
 from typing import Any
 
-_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+#: 主题色是平台主题变量名（static/platform/theme.css 的 `--<名>`），不是具体色值。
+_THEME_COLOR = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 #: `_derived` 的「没缓存」哨兵：缓存里可能合法地存 `None`。
 _MISSING = object()
 
@@ -149,16 +150,13 @@ class BattleReportCatalog:
     @property
     def system(self) -> Mapping[str, Any]:
         value = _require_mapping(self.visual, "系统")
-        return {"name": value["名称"], "color": value["颜色"]}
-
-    @property
-    def foreground(self) -> str:
-        return str(self.visual["前景色"])
+        return {"name": value["名称"], "color": value["主题色"]}
 
     @property
     def participant_colors(self) -> tuple[str, ...]:
+        """参战者主题色：平台主题变量名（不含 `--`），页面按 `var(--名)` 取色，随深浅主题切换。"""
         return tuple(
-            str(value) for value in _require_sequence(self.visual, "参战者颜色")
+            str(value) for value in _require_sequence(self.visual, "参战者主题色")
         )
 
     @property
@@ -166,7 +164,7 @@ class BattleReportCatalog:
         return {
             str(resource_id): {
                 "label": definition["名称"],
-                "color": definition["颜色"],
+                "color": definition["主题色"],
                 "tone": definition["色调"],
                 "presentation": definition["呈现"],
             }
@@ -181,7 +179,7 @@ class BattleReportCatalog:
                 {
                     "id": definition["标识"],
                     "label": definition["名称"],
-                    "color": definition["颜色"],
+                    "color": definition["主题色"],
                     "tone": definition["色调"],
                     "priority": int(definition["优先级"]),
                     "measure": str(definition["计量"]),
@@ -477,13 +475,13 @@ class BattleReportCatalog:
             raise ValueError("战报展示版本必须是正整数")
         if not self.game_name.strip():
             raise ValueError("战报配置缺少游戏名称")
-        if not _COLOR.fullmatch(self.foreground):
-            raise ValueError("战报前景色必须是六位十六进制颜色")
         if not self.participant_colors:
-            raise ValueError("战报至少需要一种参战者颜色")
-        for color in (*self.participant_colors, str(self.system["color"])):
-            if not _COLOR.fullmatch(color):
-                raise ValueError(f"战报颜色不合法:{color }")
+            raise ValueError("战报至少需要一种参战者主题色")
+        colors = (*self.participant_colors, str(self.system["color"]))
+        colors += tuple(str(value["color"]) for value in self.category_definitions)
+        for color in colors:
+            if not _THEME_COLOR.fullmatch(color):
+                raise ValueError(f"战报主题色不合法:{color }")
         category_ids = [
             str(value.get("id") or "") for value in self.category_definitions
         ]
@@ -510,8 +508,8 @@ class BattleReportCatalog:
             definition = _require_mapping(self.resources, resource_id)
             if not str(definition.get("label") or "").strip():
                 raise ValueError(f"战报资源缺少名称:{resource_id }")
-            if not _COLOR.fullmatch(str(definition.get("color") or "")):
-                raise ValueError(f"战报资源颜色不合法:{resource_id }")
+            if not _THEME_COLOR.fullmatch(str(definition.get("color") or "")):
+                raise ValueError(f"战报资源主题色不合法:{resource_id }")
         ui = _require_mapping(self.presentation, "界面")
         for key in ("文案", "模式", "快照", "默认模式", "默认筛选", "默认快照"):
             if key not in ui:

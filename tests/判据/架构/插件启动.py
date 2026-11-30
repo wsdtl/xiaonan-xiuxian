@@ -560,3 +560,22 @@ def test_failed_plugin_setup_removes_registrations(monkeypatch, tmp_path):
     assert (OnEvent.connect_list, OnEvent.disconnect_list, Scheduler.jobs) == baseline
     with pytest.raises(RuntimeError, match="重启"):
         runtime.load(remove_pages=unregister_component)
+
+
+def test_battle_theme_colors_exist_in_both_themes():
+    """战报.json 只写主题色名；每个名字在深浅两套主题里都要有对应变量。"""
+
+    import re
+
+    theme = (ROOT / "static" / "platform" / "theme.css").read_text(encoding="utf-8")
+    light_at = theme.index('[data-theme="light"]')
+    blocks = (theme[:light_at], theme[light_at:])
+    data = json.loads((ROOT / "plugins/xiuxian/data/战斗/展示/战报.json").read_text(encoding="utf-8-sig"))
+    visual = data["视觉"]
+    names = {*visual["参战者主题色"], visual["系统"]["主题色"]}
+    names |= {value["主题色"] for value in visual["资源"].values()}
+    names |= {value["主题色"] for value in data["标准化"]["分类"]}
+    assert not re.search(r"#[0-9a-fA-F]{6}", json.dumps(visual))
+    for name in sorted(names):
+        for block in blocks:
+            assert re.search(rf"--{re.escape(name)}\s*:", block), name
