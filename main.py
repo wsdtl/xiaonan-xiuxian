@@ -8,7 +8,6 @@ import uvicorn
 from fastapi import FastAPI
 from loguru import logger
 
-from api.middleware import LegacyPageShellMiddleware
 from api.pages import unregister_component
 from launch import (
     LOGGING_CONFIG,
@@ -72,7 +71,6 @@ def create_app() -> FastAPI:
     )
     plugin_runtime.load(remove_pages=unregister_component)
     FastAPIAllowed(app)
-    app.add_middleware(LegacyPageShellMiddleware)
     app.add_middleware(StaticAliasMiddleware, enabled=True)
     FastAPIIncludeRouter(app)
     plugin_runtime.mount(app)

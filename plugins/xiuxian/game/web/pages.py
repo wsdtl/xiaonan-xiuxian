@@ -8,19 +8,19 @@ from api import PageSpec, register_page
 from launch.paths import public_url
 
 _SPECS = (
-    PageSpec("baike", "百科", "/baike", plugin="xiuxian", menu_group="资料", explicit_shell=True),
-    PageSpec("world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料", explicit_shell=True),
-    PageSpec("battle", "战报", "/battle", plugin="xiuxian", menu_group="资料", explicit_shell=True),
-    PageSpec("info", "玩法说明", "/info", plugin="xiuxian", menu_group="资料", explicit_shell=True),
-    PageSpec("assembly", "装配台", "/assembly", plugin="xiuxian", menu_group="工坊", explicit_shell=True),
-    PageSpec("visibility", "网页资源开关", "/visibility", plugin="xiuxian", menu_group="工坊", explicit_shell=True),
-    PageSpec("lingbao", "灵宝", "/lingbao", plugin="xiuxian", menu_group="洞天", explicit_shell=True),
-    PageSpec("wanzhen", "万珍殿", "/wanzhen", plugin="xiuxian", menu_group="洞天", explicit_shell=True),
-    PageSpec("lianzhen", "演阵台", "/lianzhen", plugin="xiuxian", menu_group="洞天", explicit_shell=True),
-    PageSpec("lingtian", "灵田", "/lingtian", plugin="xiuxian", menu_group="洞天", explicit_shell=True),
-    PageSpec("butian", "补天", "/butian", plugin="xiuxian", menu_group="洞天", explicit_shell=True),
-    PageSpec("tongquetai", "铜雀台", "/tongquetai", plugin="xiuxian", menu_group="洞天", explicit_shell=True),
-    PageSpec("jiaoyi", "交易", "/jiaoyi", plugin="xiuxian", menu_group="坊市", explicit_shell=True),
+    PageSpec("baike", "百科", "/baike", plugin="xiuxian", menu_group="资料"),
+    PageSpec("world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料"),
+    PageSpec("battle", "战报", "/battle", plugin="xiuxian", menu_group="资料"),
+    PageSpec("info", "玩法说明", "/info", plugin="xiuxian", menu_group="资料"),
+    PageSpec("assembly", "装配台", "/assembly", plugin="xiuxian", menu_group="工坊"),
+    PageSpec("visibility", "网页资源开关", "/visibility", plugin="xiuxian", menu_group="工坊"),
+    PageSpec("lingbao", "灵宝", "/lingbao", plugin="xiuxian", menu_group="洞天"),
+    PageSpec("wanzhen", "万珍殿", "/wanzhen", plugin="xiuxian", menu_group="洞天"),
+    PageSpec("lianzhen", "演阵台", "/lianzhen", plugin="xiuxian", menu_group="洞天"),
+    PageSpec("lingtian", "灵田", "/lingtian", plugin="xiuxian", menu_group="洞天"),
+    PageSpec("butian", "补天", "/butian", plugin="xiuxian", menu_group="洞天"),
+    PageSpec("tongquetai", "铜雀台", "/tongquetai", plugin="xiuxian", menu_group="洞天"),
+    PageSpec("jiaoyi", "交易", "/jiaoyi", plugin="xiuxian", menu_group="坊市"),
 )
 
 

@@ -20,7 +20,7 @@ COVERS = (
     "plugins/xiuxian/game/cmd/command.py", "plugins/xiuxian/game/cmd/__init__.py",
     "plugins/xiuxian/game/web/router.py", "plugins/xiuxian/game/web/pages.py",
     "plugins/xiuxian/game/web/",
-    "api/pages.py", "api/middleware.py", "api/shell.py",
+    "api/pages.py", "api/shell.py",
 )
 ROOT = Path(__file__).resolve().parents[3]
 

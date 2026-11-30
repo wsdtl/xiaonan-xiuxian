@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import html
-import re
 from collections.abc import Sequence
 from typing import Literal
 
@@ -350,35 +349,6 @@ def render_public_plugin_page(
     )
 
 
-_TITLE_RE = re.compile(r"<title[^>]*>.*?</title>", re.I | re.S)
-_HEAD_RE = re.compile(r"<head[^>]*>(.*?)</head>", re.I | re.S)
-_BODY_RE = re.compile(r"<body[^>]*>(.*?)</body>", re.I | re.S)
-_STYLESHEET_RE = re.compile(r"<link[^>]+rel=[\"']stylesheet[\"'][^>]*href=[\"']([^\"']+)[\"']", re.I)
-
-
-def render_plugin_page(
-    *,
-    title: str,
-    document: str,
-    page_key: str = "",
-    session: PlatformSession | None = None,
-) -> str:
-    """为沿用整页 HTML 的插件装配平台框架（旧接入方式）。"""
-
-    head = _HEAD_RE.search(document)
-    stylesheets = tuple(_STYLESHEET_RE.findall(head.group(1))) if head is not None else ()
-    body_match = _BODY_RE.search(document)
-    body = body_match.group(1) if body_match is not None else document
-    return _document(
-        title=title,
-        body=body,
-        session=session,
-        page_key=page_key,
-        layout="bare",
-        stylesheets=stylesheets,
-    )
-
-
 __all__ = [
     "CSP",
     "PAGE_HEADERS",
@@ -388,7 +358,6 @@ __all__ = [
     "render_admin_page",
     "render_login_page",
     "render_page",
-    "render_plugin_page",
     "render_public_plugin_page",
     "render_public_portal",
 ]

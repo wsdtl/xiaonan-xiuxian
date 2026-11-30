@@ -373,3 +373,16 @@
   [data-page="battle"] .report-shell.is-animation .report-header{padding-bottom:2px}
   [data-page="battle"] .report-shell.is-animation .center-column{display:none!important}
 }
+
+/* 阵法旗：颜色取阵营色与金色，随主题切换。 */
+[data-page="battle"] .flag-svg { --flag-tone: var(--side-a); }
+[data-page="battle"] .flag-svg.is-right { --flag-tone: var(--side-b); }
+[data-page="battle"] .flag-svg .flag-stop-a { stop-color: var(--flag-tone); stop-opacity: 0.72; }
+[data-page="battle"] .flag-svg .flag-stop-b { stop-color: var(--flag-tone); }
+[data-page="battle"] .flag-svg .flag-stop-c { stop-color: var(--flag-tone); stop-opacity: 0.82; }
+[data-page="battle"] .flag-svg .flag-gold-stroke { stroke: var(--gold); }
+[data-page="battle"] .flag-svg .flag-gold-fill { fill: var(--gold); }
+[data-page="battle"] .flag-svg .flag-ink-stroke { stroke: var(--text); }
+[data-page="battle"] .flag-svg .flag-ink-fill { fill: var(--text); }
+[data-page="battle"] .flag-svg .flag-tone-fill { fill: var(--flag-tone); }
+[data-page="battle"] .flag-svg .flag-tone-stroke { stroke: var(--flag-tone); }

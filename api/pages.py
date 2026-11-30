@@ -33,8 +33,6 @@ class PageSpec:
     menu_label: str = ""
     #: 页面归属：platform 或游戏组件 key；平台不因注册而托管组件页面。
     plugin: str = "platform"
-    #: 页面处理器显式装配平台壳时，跳过旧文档包装。
-    explicit_shell: bool = False
 
     def __post_init__(self) -> None:
         key = str(self.key or "").strip()

@@ -491,21 +491,22 @@ export function mount() {
   }
 
   function flagSvg(side) {
-    // 旗色取主题阵营色（--side-a 青方 / --side-b 朱方），旗杆与饰件取金色。
-    const tone = side !== "right" ? "var(--side-a)" : "var(--side-b)";
-    const id = "cloth" + (side !== "right" ? "b" : "r");
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 54" aria-hidden="true">' +
+    // 旗色由样式表给：.flag-svg.is-left 取 --side-a（左方），.is-right 取 --side-b（右方）；旗杆与饰件取金色。
+    // 不写内联 style：CSP 的 style-src 只允许同源样式表。
+    const right = side === "right";
+    const id = "cloth" + (right ? "r" : "b");
+    return '<svg class="flag-svg ' + (right ? "is-right" : "is-left") + '" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 54" aria-hidden="true">' +
       '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1">' +
-      '<stop offset="0" style="stop-color:' + tone + ';stop-opacity:.72"/><stop offset="0.55" style="stop-color:' + tone + '"/><stop offset="1" style="stop-color:' + tone + ';stop-opacity:.82"/>' +
+      '<stop class="flag-stop-a" offset="0"/><stop class="flag-stop-b" offset="0.55"/><stop class="flag-stop-c" offset="1"/>' +
       '</linearGradient></defs>' +
-      '<path d="M7 3V51" style="stroke:var(--gold)" stroke-width="2.4" stroke-linecap="round"/>' +
-      '<circle cx="7" cy="3" r="2.6" style="fill:var(--gold)"/>' +
-      '<path d="M9 7 L30 11 L25 25 L9 29 Z" fill="url(#' + id + ')" style="stroke:var(--gold)" stroke-width="1.1"/>' +
-      '<path d="M13 13 L24 15 L21 23 L13 25 Z" fill="none" style="stroke:var(--text)" stroke-width="1" opacity="0.6"/>' +
-      '<path d="M7 34 L15 36 L13 43 L7 41 Z" style="fill:' + tone + '" opacity="0.95"/>' +
-      '<path d="M7 46 l5 -2 v5 l-5 2 z" style="fill:var(--gold)" opacity="0.85"/>' +
-      '<circle cx="24" cy="18" r="1.2" style="fill:var(--text)" opacity="0.8"/>' +
-      '<path d="M7 3V51" style="stroke:' + tone + '" stroke-width="0.8" opacity="0.45"/>' +
+      '<path class="flag-gold-stroke" d="M7 3V51" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<circle class="flag-gold-fill" cx="7" cy="3" r="2.6"/>' +
+      '<path class="flag-gold-stroke" d="M9 7 L30 11 L25 25 L9 29 Z" fill="url(#' + id + ')" stroke-width="1.1"/>' +
+      '<path class="flag-ink-stroke" d="M13 13 L24 15 L21 23 L13 25 Z" fill="none" stroke-width="1" opacity="0.6"/>' +
+      '<path class="flag-tone-fill" d="M7 34 L15 36 L13 43 L7 41 Z" opacity="0.95"/>' +
+      '<path class="flag-gold-fill" d="M7 46 l5 -2 v5 l-5 2 z" opacity="0.85"/>' +
+      '<circle class="flag-ink-fill" cx="24" cy="18" r="1.2" opacity="0.8"/>' +
+      '<path class="flag-tone-stroke" d="M7 3V51" stroke-width="0.8" opacity="0.45"/>' +
       '</svg>';
   }
 
