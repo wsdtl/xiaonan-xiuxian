@@ -16,6 +16,7 @@ from threading import Barrier
 import pytest
 
 
+from plugins.xiuxian.game.core.combat.damage import DamageEngine
 from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter, RuntimeCombatantSnapshot
 
 
@@ -57,6 +58,7 @@ def test_parallel_battles_keep_their_own_damage_multiplier(services, monkeypatch
     left = RuntimeCombatantSnapshot("left", "left", attributes)
     right = RuntimeCombatantSnapshot("right", "right", attributes)
     base = float(engine.catalog.damage_rules.get("输出倍率", 100)) / 100
+    multipliers = iter((50, 150))
 
     def deal_damage(context, _action_limit):
         synchronize.wait()
@@ -65,17 +67,23 @@ def test_parallel_battles_keep_their_own_damage_multiplier(services, monkeypatch
             ignore_defense=True, can_critical=False, can_block=False,
         )
 
-    def simulate(pace_percent):
+    def make_damage():
+        rules = dict(engine.catalog.damage_rules)
+        rules["输出倍率"] = base * next(multipliers)
+        return DamageEngine(rules, engine.catalog.attributes)
+
+    def simulate():
         return engine.simulate_teams(
             left=(left,), right=(right,), medicine_definitions={},
             medicine_selection_strategy="", seed=1, action_limit=1,
-            pace_percent=pace_percent,
         ).right.health
 
+    monkeypatch.setattr(engine, "_battle_damage", make_damage)
     monkeypatch.setattr(engine, "_run_action_loop", deal_damage)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert list(pool.map(simulate, (50, 150))) == pytest.approx(
-            [1000 - 50 * base, 1000 - 150 * base]
+        battles = [pool.submit(simulate) for _ in range(2)]
+        assert sorted(battle.result() for battle in battles) == pytest.approx(
+            [1000 - 150 * base, 1000 - 50 * base]
         )
 
 

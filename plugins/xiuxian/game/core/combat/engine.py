@@ -278,14 +278,9 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         action_limit: int,
         field: PreparedCombatField | None = None,
         formations: tuple[PreparedFormation, ...] = (),
-        pace_percent: float | None = None,
         event_capture_filter: frozenset[str] | None = None,
     ) -> CombatResult:
-        """跑一场。
-
-        `pace_percent` 是**给判据用的节奏钉子**：传了就按这个百分比定输出倍率，不看地形、
-        也不看无相曲线——标准探针要固定节奏，免得以后调地势把观测带偏。正式对局不传。
-        """
+        """跑一场。"""
 
         if not left or not right:
             raise ValueError("战斗双方都必须至少有一名参战者")
@@ -307,7 +302,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             right=right_fighters[0],
             medicine_definitions=medicine_definitions,
             medicine_selection_strategy=medicine_selection_strategy,
-            damage=self._battle_damage(pace_percent=pace_percent),
+            damage=self._battle_damage(),
             field=runtime_field,
             left_team=left_fighters,
             right_team=right_fighters,
@@ -469,16 +464,9 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             for member in members:
                 member.inventory = shared
 
-    def _battle_damage(self, pace_percent: float | None = None) -> DamageEngine:
-        """使用固定伤害规则；可选倍率仅供测试工具控制场景。"""
-
+    def _battle_damage(self) -> DamageEngine:
         rules = dict(self.catalog.damage_rules)
-        # **输出倍率 = `伤害.json` 里那一个数，直接、固定，不乘任何东西。**
-        # `pace_percent` 只留给**判据/工具**钉死节奏用（正式战斗永不传，见 `simulate_teams`）。
-        base = float(rules.get("输出倍率", 100))
-        rules["输出倍率"] = (
-            base if pace_percent is None else base * float(pace_percent) / 100.0
-        )
+        rules["输出倍率"] = float(rules.get("输出倍率", 100))
         return DamageEngine(rules, self.catalog.attributes)
 
     def _build_field(

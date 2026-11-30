@@ -1,6 +1,8 @@
 """判据 架构｜从正式应用入口验证插件装配及平台静态资源归属。"""
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -84,6 +86,73 @@ asyncio.run(check())
 """
 
 
+RELEASE_CHECK = r"""
+import asyncio
+from pathlib import Path
+
+from launch.config import config
+
+root = Path.cwd()
+temporary = root / "_输出" / "临时"
+assert config.base_dir == root
+assert not config.get("QQ_BOT_APP_ID") and not config.get("QQ_BOT_SECRET")
+config.custom.update(
+    ASSIST_ROUTER_DB=str(temporary / "assist_router.db"),
+    DATABASE_PATH=str(temporary / "game.db"),
+    RUNTIME_LOG_DATABASE_PATH=str(temporary / "runtime_log.db"),
+    PLUGINS_ENABLED='["xiuxian","status"]',
+)
+
+from assist_router import service
+from launch.adapter import dispatch_local_message
+from launch.adapter.qq_protocol.render import render_qq_message
+from main import create_app
+from message import render_local_message
+
+app = create_app()
+from plugins.xiuxian.game.app import current_game_services
+from plugins.xiuxian.game.paths import reset_current
+
+reset_current()
+
+
+async def reply(command):
+    result = await dispatch_local_message(game_user_id="deploy-check", raw_message=command)
+    assert result.matched and len(result.replies) == 1, command
+    return result.replies[0].message
+
+
+async def check():
+    async with app.router.lifespan_context(app):
+        assert service.started
+        assert (temporary / "assist_router.db").is_file()
+        assert (root / "launch" / "runtime" / "server.lock").is_file()
+        services = current_game_services()
+        assert services.core.database.path == temporary / "game.db"
+        assert (temporary / "runtime_log.db").is_file()
+        config.custom["DEFAULT_PLUGIN"] = "status"
+        assert render_qq_message(await reply("status"))["kind"] == "text"
+        config.custom["DEFAULT_PLUGIN"] = "xiuxian"
+        message = await reply("帮助")
+        local = render_local_message(message)
+        qq = render_qq_message(message)
+        assert local.kind == "markdown"
+        assert local.content == qq["markdown"]["content"]
+        assert [action.data for action in local.actions] == [
+            button["action"]["data"]
+            for row in qq["keyboard"]["content"]["rows"]
+            for button in row["buttons"]
+        ]
+        assert local.actions
+        assert not (root / "database").exists()
+        assert not (root / "plugins" / "xiuxian" / "database").exists()
+    assert not service.started
+
+
+asyncio.run(check())
+"""
+
+
 @pytest.mark.parametrize(
     "keys", (
         '[]', '["status"]', '["xiuxian"]', '["xiuxian","status"]',
@@ -102,24 +171,6 @@ def test_real_app_uses_plugin_allowlist(keys):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_release_rejects_broken_template_before_replacing_existing_build(monkeypatch, tmp_path):
-    import build
-
-    release = tmp_path / "BUILD"
-    release.mkdir()
-    keep = release / "previous-release.txt"
-    keep.write_text("previous release", encoding="utf-8")
-    templates = tmp_path / "plugins" / "xiuxian" / "templates"
-    templates.mkdir(parents=True)
-    (templates / "网页片段.md").write_text("{{ include _缺失 }}", encoding="utf-8")
-    monkeypatch.setattr(build, "ROOT", tmp_path)
-    monkeypatch.setattr(build, "BUILD", release)
-
-    with pytest.raises(SystemExit, match=r"打包模板校验失败 .*网页片段\.md.*_缺失"):
-        build.pack(with_tools=False, with_tests=False, with_docs=False)
-    assert keep.read_text(encoding="utf-8") == "previous release"
-
-
 @pytest.mark.parametrize("copied", (None, "内容被截断"))
 def test_release_rejects_missing_or_changed_packaged_template(monkeypatch, tmp_path, copied):
     import build
@@ -130,11 +181,15 @@ def test_release_rejects_missing_or_changed_packaged_template(monkeypatch, tmp_p
     source.write_text("# 人物", encoding="utf-8")
     release = tmp_path / "BUILD"
 
-    def copy_plugins(name, with_docs):
+    release.mkdir()
+    previous = release / "构建信息.json"
+    previous.write_text("旧发布包", encoding="utf-8")
+
+    def copy_plugins(destination, name, with_docs):
         assert name == "plugins"
         if copied is None:
             return 0
-        target = release / template
+        target = destination / template
         target.parent.mkdir(parents=True)
         target.write_text(copied, encoding="utf-8")
         return 1
@@ -142,11 +197,34 @@ def test_release_rejects_missing_or_changed_packaged_template(monkeypatch, tmp_p
     monkeypatch.setattr(build, "ROOT", tmp_path)
     monkeypatch.setattr(build, "BUILD", release)
     monkeypatch.setattr(build, "BODY", ("plugins",))
-    monkeypatch.setattr(build, "_check_release_images", lambda: None)
     monkeypatch.setattr(build, "_copytree", copy_plugins)
     with pytest.raises(SystemExit, match=r"打包模板与源码不一致：.*人物\.md"):
         build.pack(with_tools=False, with_tests=False, with_docs=False)
-    assert not (release / "构建信息.json").exists()
+    assert previous.read_text(encoding="utf-8") == "旧发布包"
+    assert not (release / template).exists()
+
+
+def test_release_restores_previous_package_when_promotion_fails(monkeypatch, tmp_path):
+    import build
+
+    release = tmp_path / "BUILD"
+    release.mkdir()
+    previous = release / "构建信息.json"
+    previous.write_text("旧发布包", encoding="utf-8")
+    monkeypatch.setattr(build, "BUILD", release)
+    monkeypatch.setattr(build, "BODY", ())
+    monkeypatch.setattr(build, "_assemble_package", lambda *args: {})
+    rename = Path.rename
+
+    def fail_promotion(path, target):
+        if path.name == "package" and target == release:
+            raise OSError("发布目录被占用")
+        return rename(path, target)
+
+    monkeypatch.setattr(Path, "rename", fail_promotion)
+    with pytest.raises(OSError, match="发布目录被占用"):
+        build.pack(with_tools=False, with_tests=False, with_docs=False)
+    assert previous.read_text(encoding="utf-8") == "旧发布包"
 
 
 def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
@@ -222,7 +300,52 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
     assert packaged_markdown.keys() == expected_templates.keys()
     for path, content in expected_templates.items():
         assert packaged_markdown[path] == content, path
-    build.self_check()
+    _verify_release_resources(release)
+    _check_release_lifespan(release, tmp_path / "install")
+
+
+def _verify_release_resources(release: Path) -> None:
+    from message import PluginTemplates
+
+    for plugin in (release / "plugins").iterdir():
+        if plugin.is_dir():
+            PluginTemplates(plugin).validate_all()
+
+    plugin = release / "plugins" / "xiuxian"
+    active_images = {
+        f"static/images/active/{name}.png"
+        for name in ("闭关", "采药", "采矿", "探险", "切磋", "宗门战")
+    }
+    required = set(active_images)
+    for path in (plugin / "data").rglob("*.json"):
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        picture = data.get("图片") if isinstance(data, dict) else None
+        if isinstance(picture, str) and picture.startswith("static/images/"):
+            required.add(picture)
+    missing = sorted(name for name in required if not (plugin / name).is_file())
+    assert not missing, f"发布包缺少图片：{missing}"
+    expected = bytes.fromhex("89504e470d0a1a0a0000000d494844520000010000000100")
+    for name in sorted(active_images):
+        with (plugin / name).open("rb") as image:
+            assert image.read(len(expected)) == expected, name
+
+
+def _check_release_lifespan(release: Path, install: Path) -> None:
+    shutil.copytree(release, install)
+    shutil.copy2(install / ".env.example", install / ".env")
+    result = subprocess.run(
+        [sys.executable, "-E", "-X", "utf8", "-c", RELEASE_CHECK],
+        cwd=install,
+        env={
+            **os.environ,
+            "GAME_TEST_MODE": "1",
+            **dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(install.parent)),
+        },
+        capture_output=True,
+        encoding="utf-8",
+        timeout=300,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_plugin_selection_precedes_block_in_both_drivers(monkeypatch):

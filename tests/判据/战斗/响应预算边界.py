@@ -9,15 +9,19 @@
 
 
 import random
+from collections.abc import Iterable, Mapping
 
 
 import pytest
 
 
+from plugins.xiuxian.game.core.combat.capabilities import CapabilityDeclaration
 from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter
+from plugins.xiuxian.game.core.combat.response_contract import ResponseContractError
 
 
-COVERS = ('plugins/xiuxian/game/core/combat/',)
+COVERS = ('plugins/xiuxian/game/core/combat/', 'plugins/xiuxian/data/战斗/内容/功法/',
+          'plugins/xiuxian/data/战斗/内容/真意/')
 
 
 ALWAYS = False
@@ -92,3 +96,133 @@ def test_listener_exception_restores_execution_context_and_releases_trigger_stac
     assert context.current_ability == "outer" and context.current_build_instance == "outer-instance"
     assert context.current_element_composition == {"火": 100}
     assert context.current_response_id == 55 and context.current_response_entry == "outer-entry"
+
+
+def _check_explicit_contract(
+    node: Mapping[str, object], declaration: CapabilityDeclaration, path: str
+) -> None:
+    """卡牌显式写了九项字段时，必须与来源/类型推导一致。"""
+
+    explicit_source = node.get("来源")
+    if explicit_source is not None and str(explicit_source) != declaration.source:
+        raise ResponseContractError(f"{path}:来源声明与所在数据不一致")
+    explicit_type = node.get("类型")
+    if explicit_type is not None and str(explicit_type) != declaration.type:
+        raise ResponseContractError(f"{path}:类型声明与能力结构不一致")
+    explicit_extreme = node.get("极")
+    if explicit_extreme is not None and str(explicit_extreme) != declaration.extreme:
+        raise ResponseContractError(f"{path}:极声明不一致")
+    chain = node.get("入链")
+    if chain is not None:
+        if not isinstance(chain, Mapping):
+            raise ResponseContractError(f"{path}:入链必须是对象")
+        if bool(chain.get("自身可响应")) != declaration.self_respondable:
+            raise ResponseContractError(f"{path}:自身可响应声明不一致")
+        if str(chain.get("结算结构") or "") != declaration.chain_structure:
+            raise ResponseContractError(f"{path}:结算结构声明不一致")
+    cost = node.get("代价时点")
+    if cost is not None and str(cost) != declaration.cost_timing:
+        raise ResponseContractError(f"{path}:代价时点声明不一致")
+    target = node.get("目标时点")
+    if target is not None and str(target) != declaration.target_timing:
+        raise ResponseContractError(f"{path}:目标时点声明不一致")
+    death = node.get("死亡处理")
+    if death is not None and str(death) != declaration.death_handling:
+        raise ResponseContractError(f"{path}:死亡处理声明不一致")
+    limits = node.get("次数")
+    if limits is not None:
+        if not isinstance(limits, Mapping):
+            raise ResponseContractError(f"{path}:次数必须是对象")
+        if any(key not in ("每链", "每回合", "每场") for key in limits):
+            raise ResponseContractError(f"{path}:次数键非法")
+        if any(
+            not isinstance(value, int) or isinstance(value, bool) or value < 1
+            for value in limits.values()
+        ):
+            raise ResponseContractError(f"{path}:次数必须是正整数")
+
+
+def _capability_for(
+    section: str, node: Mapping[str, object], path: str
+) -> CapabilityDeclaration | None:
+    ability = node.get("能力")
+    extreme = str(node.get("极") or "普通")
+    response_id = node.get("响应ID")
+    if section == "功法" and ability == "主动技能":
+        normal = extreme == "普通"
+        declaration = CapabilityDeclaration(
+            source="功法",
+            type="主动",
+            extreme=extreme,
+            self_respondable=normal,
+            chain_structure="主动开链" if normal else "直接结算",
+            response_id=response_id if normal else None,
+            cost_timing="发动时",
+            target_timing="发动时",
+            death_handling="已入链继续",
+        )
+        _check_explicit_contract(node, declaration, path)
+        return declaration
+    if section == "功法" and ability == "监听事件":
+        declaration = CapabilityDeclaration(
+            source="功法",
+            type="应对",
+            extreme=extreme,
+            self_respondable=True,
+            chain_structure="另开链",
+            response_id=response_id,
+            cost_timing="发动时",
+            target_timing="发动时",
+            death_handling="已入链继续",
+        )
+        _check_explicit_contract(node, declaration, path)
+        return declaration
+    if section == "真意" and ability == "监听事件":
+        declaration = CapabilityDeclaration(
+            source="真意",
+            type="应式",
+            extreme=extreme,
+            self_respondable=True,
+            chain_structure="插入当前链",
+            response_id=response_id,
+            cost_timing="发动时",
+            target_timing="发动时",
+            death_handling="已入链继续",
+        )
+        _check_explicit_contract(node, declaration, path)
+        return declaration
+    return None
+
+
+def _walk_capabilities(
+    value: object, section: str, path: str, counts: dict[str, int]
+) -> None:
+    if isinstance(value, Mapping):
+        declaration = _capability_for(section, value, path)
+        if declaration is not None:
+            counts[declaration.type] += 1
+        for key, child in value.items():
+            _walk_capabilities(child, section, f"{path}.{key}", counts)
+    elif isinstance(value, (list, tuple)):
+        for index, child in enumerate(value):
+            _walk_capabilities(child, section, f"{path}[{index}]", counts)
+
+
+def audit_capability_declarations(entities: Iterable[object]) -> dict[str, int]:
+    """按九项契约检查功法/真意的类型、极和响应结构。"""
+
+    counts = {"主动": 0, "应对": 0, "应式": 0}
+    for entity in entities:
+        section = str(getattr(entity, "section", ""))
+        if section not in {"功法", "真意"}:
+            continue
+        value = getattr(entity, "value", None)
+        source = getattr(entity, "source_file", "") or getattr(entity, "entity_id", "")
+        if value is None:
+            continue
+        _walk_capabilities(value, section, str(source), counts)
+    return counts
+
+
+def test_formal_cards_declare_consistent_response_contracts(data_service):
+    audit_capability_declarations(data_service.numbered_entities())

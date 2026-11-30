@@ -37,10 +37,7 @@ from .models import (
 )
 from .report import RuntimeBattleReportParticipant, build_battle_report
 from .boundaries import audit_source_boundaries
-from .response_contract import (
-    audit_capability_declarations,
-    audit_response_contract,
-)
+from .response_contract import audit_response_contract
 
 
 # 展示包生成仍需这些过程事件；业务结算的额外轨迹不扩充展示战报。
@@ -182,7 +179,6 @@ class CombatService:
         build_counts = validate_builds(self._data, load_build_contracts(self._data))
         validate_build_templates(self._data)
         audit_response_contract(self._data.numbered_entities())
-        audit_capability_declarations(self._data.numbered_entities())
         audit_source_boundaries(
             self._data.numbered_entities(),
             self._data.dataset("战斗规则").get("战斗能力边界") or {},
