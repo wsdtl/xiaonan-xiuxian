@@ -3,14 +3,14 @@
 from datetime import datetime
 
 from message.md_templates import markdown_literal
-from plugins.xiuxian.game.features.caiyao import (
+from plugins.xiuxian.game.features._gathering import (
     GatheredItem,
     GatheringFeature,
     GatheringProgress,
     GatheringSettlement,
     GatheringStarted,
 )
-from ...presentation import format_duration, item_reference, span_seconds
+from ..presentation import format_duration, item_reference, span_seconds
 
 
 def _item_values(feature: GatheringFeature, item: GatheredItem) -> dict[str, object]:

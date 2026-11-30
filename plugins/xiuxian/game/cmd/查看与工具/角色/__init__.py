@@ -16,7 +16,8 @@ from plugins.xiuxian.game.features.daolv_peiyang import CompanionCultivationFeat
 
 from ...command import GameCommand
 from ...companion_page import send_companion_page
-from .md_reply import created_values, overview_values
+from ...character_overview import overview_values
+from .md_reply import created_values
 from ...message_dispatch import send_player_markdown
 from launch.adapter import MessageContext
 
@@ -56,7 +57,7 @@ async def create_character(
         await send_player_markdown({}, exit_key="创建人物-格式错误")
         return
     except InvalidCreateCharacterError as exc:
-        from plugins.xiuxian.game.features.chuangjian_renwu.failures import CharacterFailure, CreationUnknown
+        from plugins.xiuxian.game.features.chuangjian_renwu import CharacterFailure, CreationUnknown
 
         failure = exc if isinstance(exc, CharacterFailure) else CreationUnknown()
         if isinstance(failure, CreationUnknown):

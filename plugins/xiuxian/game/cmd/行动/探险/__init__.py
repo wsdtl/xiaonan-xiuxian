@@ -13,7 +13,7 @@ from plugins.xiuxian.game.features.tanxian import (
     ExplorationSettlement,
     ExplorationStarted,
 )
-from plugins.xiuxian.game.features.tanxian.failures import ExplorationUnknown
+from plugins.xiuxian.game.features.tanxian import ExplorationUnknown
 
 from ...access_guard import is_hosting
 from ...battle_flow import run_active_battle
@@ -36,7 +36,7 @@ async def _render(
     try:
         if exiting:
             entry = await feature.exit(game_user_id, request_id)
-        elif hosting and not await services.core.hosting.authorize_execution(
+        elif hosting and not await services.features.tuoguan.authorize_execution(
             game_user_id=game_user_id, request_id=request_id, activity="探险", phase="start",
         ):
             entry = await feature.progress_or_replay(game_user_id, request_id)

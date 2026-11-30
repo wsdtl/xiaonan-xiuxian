@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ...command import GameCommand
 from launch.adapter import MessageContext
-from . import gathering
+from .. import gathering
 
 #: 主动触发的开场表情：占位图，换图只改这一个路径。
 STICKER = "static/images/active/采药.png"

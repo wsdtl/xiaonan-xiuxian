@@ -15,7 +15,11 @@ from .contracts import (
 )
 from .service import CharacterCultivationFeature
 
+from .failures import WeaponFailure, WeaponUnknown
+
 __all__ = [
+    "WeaponFailure",
+    "WeaponUnknown",
     "BreakthroughCandidate",
     "BreakthroughOffer",
     "CharacterBreakthroughRequest",

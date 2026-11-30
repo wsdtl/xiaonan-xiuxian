@@ -9,7 +9,11 @@ from .contracts import (
 )
 from .service import GrowthService
 
+from .contracts import base_attribute_names, resolve_base_attribute_growth
+
 __all__ = [
+    "base_attribute_names",
+    "resolve_base_attribute_growth",
     "ExperienceAdvance",
     "GrowthError",
     "GrowthService",

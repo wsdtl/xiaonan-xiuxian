@@ -9,7 +9,10 @@ from .failures import (
     DuelUnknown,
 )
 
+from .failures import TargetMissing
+
 __all__ = [
+    "TargetMissing",
     "DuelFailure",
     "DuelUnknown",
     "DuelChallenge",

@@ -46,8 +46,9 @@ from plugins.xiuxian.game.core.world import LocationQuery
 from launch.adapter import dispatch_local_message
 
 
-COVERS = ('plugins/xiuxian/game/core/retreat/', 'plugins/xiuxian/game/core/gathering/', 'plugins/xiuxian/game/core/asset/', 'plugins/xiuxian/game/core/database/', 'plugins/xiuxian/game/features/maintenance/', 'plugins/xiuxian/game/features/biguan/', 'plugins/xiuxian/game/cmd/行动/闭关/', 'plugins/xiuxian/game/cmd/行动/采药/gathering.py', 'plugins/xiuxian/game/features/caiyao/service.py',
-    "plugins/xiuxian/game/cmd/行动/采药/reply.py",
+COVERS = ('plugins/xiuxian/game/core/retreat/', 'plugins/xiuxian/game/core/gathering/', 'plugins/xiuxian/game/core/asset/', 'plugins/xiuxian/game/core/database/', 'plugins/xiuxian/game/features/maintenance/', 'plugins/xiuxian/game/features/biguan/', 'plugins/xiuxian/game/cmd/行动/闭关/', 'plugins/xiuxian/game/cmd/行动/gathering.py', 'plugins/xiuxian/game/features/caiyao/service.py',
+    "plugins/xiuxian/game/cmd/行动/gathering_reply.py",
+    "plugins/xiuxian/game/features/_gathering/",
     "plugins/xiuxian/templates/采集-结束.md",
 )
 
@@ -254,7 +255,7 @@ def test_legacy_gathering_settlement_can_be_replayed(services):
             replace(user_summary, assisting_companion_id="", treasure_ratio=None,
                     treasure_activation=replace(user_summary.treasure_activation, summary=old_summary)),
         ))
-        from plugins.xiuxian.game.cmd.行动.采药.reply import settlement_values
+        from plugins.xiuxian.game.cmd.行动.gathering_reply import settlement_values
         from plugins.xiuxian.game.md_branch import render_branch
 
         text = render_branch("采集-结束", settlement_values(services.features.caiyao, replay))

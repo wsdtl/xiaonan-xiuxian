@@ -15,7 +15,7 @@ from plugins.xiuxian.game.core.sect_war import (
     SectWarService,
     SectWarView,
 )
-from plugins.xiuxian.game.core.sect_war.failures import SectChanged
+from plugins.xiuxian.game.core.sect_war import SectChanged
 from plugins.xiuxian.game.features.presentation import project_buttons
 
 

@@ -14,7 +14,7 @@ from ...command import GameCommand
 from ...companion_page import send_companion_page
 from . import md_reply
 from .site import router
-from ..角色.md_reply import overview_values
+from ...character_overview import overview_values
 from ...message_dispatch import send_player_markdown
 
 
@@ -47,7 +47,7 @@ async def inspect_entity(game_user_id: str, message: str) -> None:
             await send_player_markdown({}, exit_key="存档-位置缺失")
             return
         except CharacterOverviewError:
-            from plugins.xiuxian.game.features.chakan_juese.failures import ViewUnavailable
+            from plugins.xiuxian.game.features.chakan_juese import ViewUnavailable
             await send_player_markdown({"原因": ViewUnavailable().text()}, exit_key="查看-失败")
             return
         race = features.zhongzu.find(overview.character.race)

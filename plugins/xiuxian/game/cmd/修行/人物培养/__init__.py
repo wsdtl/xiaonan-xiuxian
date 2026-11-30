@@ -31,7 +31,7 @@ async def _send_weapon_failure(
     error: CharacterCultivationFeatureError | CharacterCultivationConflictError,
     context: MessageContext,
 ) -> None:
-    from plugins.xiuxian.game.features.renwu_peiyang.failures import WeaponFailure, WeaponUnknown
+    from plugins.xiuxian.game.features.renwu_peiyang import WeaponFailure, WeaponUnknown
 
     failure = error if isinstance(error, WeaponFailure) else WeaponUnknown()
     if isinstance(failure, WeaponUnknown):

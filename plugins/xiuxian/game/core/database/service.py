@@ -22,6 +22,7 @@ from .contracts import (
     StateSnapshot,
     TransactionCommand,
     TransactionReceipt,
+    TransactionLogWriter,
     TransactionValidator,
 )
 from .storage import SQLiteStateStore
@@ -58,8 +59,12 @@ class DatabaseService:
     """为所有玩法提供异步状态读取和原子事务提交。"""
 
     def __init__(self, path: str | Path, *, busy_timeout_ms: int = 5000,
-                 temporary_path: str | Path | None = None) -> None:
-        self._store = SQLiteStateStore(path, busy_timeout_ms=busy_timeout_ms, temporary_path=temporary_path)
+                 temporary_path: str | Path | None = None,
+                 log_writer: TransactionLogWriter | None = None) -> None:
+        self._store = SQLiteStateStore(
+            path, busy_timeout_ms=busy_timeout_ms, temporary_path=temporary_path,
+            log_writer=log_writer,
+        )
         self._initialized = False
         self._transaction_planner = None
         self._transaction_validator: TransactionValidator | None = None

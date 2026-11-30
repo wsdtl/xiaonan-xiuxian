@@ -7,11 +7,15 @@
 
 from __future__ import annotations
 
-from launch import OnEvent, logger
+from launch import logger
 from launch.log import C
 
-from plugins.xiuxian.game.core.database import TransactionCommand
-from plugins.xiuxian.game.core.player_state import STATE_TYPE, StateTransitionCommand
+from plugins.xiuxian.game.core.database import DatabaseService, TransactionCommand
+from plugins.xiuxian.game.core.player_state import (
+    STATE_TYPE,
+    PlayerStateService,
+    StateTransitionCommand,
+)
 
 #: 四个主动活动的行为状态；与 data/玩法/行动/*/规则/*.json 的“行为状态”一致。
 _ACTIVE_BEHAVIOR_IDS = frozenset({"520010", "520011", "520004", "520003"})
@@ -21,15 +25,11 @@ _IDLE_BEHAVIOR_ID = "520001"
 _HOSTING_CONTROL_ID = "520009"
 
 
-@OnEvent.connect(priority=900)
-async def recover_orphaned_active_actions() -> None:
+async def recover_orphaned_active_actions(
+    database: DatabaseService, player_state: PlayerStateService
+) -> None:
     """把重启后遗留的非托管主动行为退回空闲。"""
 
-    from plugins.xiuxian.game.app import current_game_services
-
-    services = current_game_services()
-    database = services.core.database
-    player_state = services.core.player_state
     snapshots = await database.scan_state_types((STATE_TYPE,))
     user_ids = tuple({snapshot.address.game_user_id for snapshot in snapshots})
     if not user_ids:

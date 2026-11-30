@@ -7,7 +7,10 @@ from .failures import (
     SectWarUnknown,
 )
 
+from .failures import SectChanged
+
 __all__ = [
+    "SectChanged",
     "SectWarFailure",
     "SectWarUnknown",
     "SectWarError",

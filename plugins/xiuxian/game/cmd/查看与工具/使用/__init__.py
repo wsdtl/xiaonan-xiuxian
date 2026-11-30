@@ -8,7 +8,7 @@ from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.presentation import ItemRefError
 from plugins.xiuxian.game.features.shiyong import UseError
-from plugins.xiuxian.game.features.shiyong.failures import UseSyntax
+from plugins.xiuxian.game.features.shiyong import UseSyntax
 
 from ...branching import branch_values
 from ...command import GameCommand
@@ -95,7 +95,7 @@ def _redirect_values(kind: str) -> dict[str, bool]:
 
 
 def _failure_values(error: UseError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.shiyong.failures import UseFailure, UseUnknown
+    from plugins.xiuxian.game.features.shiyong import UseFailure, UseUnknown
 
     failure = error if isinstance(error, UseFailure) else UseUnknown()
     return {"原因": failure.text(), "其他失败": isinstance(failure, UseUnknown)}

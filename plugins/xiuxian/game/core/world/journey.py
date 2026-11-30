@@ -14,7 +14,7 @@ from plugins.xiuxian.game.core.data import (
     require_mapping,
     positive_int,
 )
-from plugins.xiuxian.game.core.data.fields import positive_number
+from plugins.xiuxian.game.core.data import positive_number
 
 from .contracts import (
     JourneyMetrics,

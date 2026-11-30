@@ -26,7 +26,7 @@ from ...message_dispatch import (
 from ...system_dispatch import send_system_message
 from ..timing import wait_until
 from . import reply
-from plugins.xiuxian.game.features.biguan.failures import RetreatFailure, RetreatUnknown
+from plugins.xiuxian.game.features.biguan import RetreatFailure, RetreatUnknown
 
 #: 主动闭关的开场表情：占位图，换图只改这一个路径。
 STICKER = "static/images/active/闭关.png"
@@ -103,7 +103,7 @@ async def _render(
         request_id = message_context.request_id
         if exiting:
             entry = await feature.exit(game_user_id, request_id)
-        elif hosting and not await services.core.hosting.authorize_execution(
+        elif hosting and not await services.features.tuoguan.authorize_execution(
             game_user_id=game_user_id, request_id=request_id, activity="闭关", phase="start",
         ):
             entry = await feature.progress_or_replay(game_user_id, request_id)

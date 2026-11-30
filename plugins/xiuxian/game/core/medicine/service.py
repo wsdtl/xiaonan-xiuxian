@@ -25,7 +25,7 @@ from .contracts import (
     RecoveryMedicineStack,
 )
 from plugins.xiuxian.game.core.data import boolean, number
-from plugins.xiuxian.game.core.data.fields import clean_number
+from plugins.xiuxian.game.core.data import clean_number
 
 
 class MedicineService:

@@ -17,7 +17,7 @@ from launch.adapter import MessageContext
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
 from .md_reply import preview_actions, preview_values, settlement_values
-from plugins.xiuxian.game.features.tongquetai.failures import SeizeFailure, SeizeUnknown
+from plugins.xiuxian.game.features.tongquetai import SeizeFailure, SeizeUnknown
 from .site import router
 
 

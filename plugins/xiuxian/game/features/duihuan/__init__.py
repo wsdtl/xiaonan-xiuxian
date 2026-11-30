@@ -1,4 +1,9 @@
 from .contracts import DuihuanConflictError, DuihuanError, DuihuanResult
 from .service import DuihuanFeature
 
-__all__ = ['DuihuanConflictError', 'DuihuanError', 'DuihuanFeature', 'DuihuanResult']
+from .failures import ExchangeFailure, ExchangeUnknown
+
+__all__ = [
+    "ExchangeFailure",
+    "ExchangeUnknown",
+'DuihuanConflictError', 'DuihuanError', 'DuihuanFeature', 'DuihuanResult']

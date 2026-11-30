@@ -136,6 +136,9 @@ class StoredSpatialFacts:
     valid_space: bool
 
 
+TransactionLogWriter = Callable[[str, str, str, str, str, str, str], None]
+
+
 SpatialFactsReader = Callable[[tuple[str, ...]], tuple[StoredSpatialFacts, ...]]
 TransactionValidator = Callable[
     [TransactionCommand, tuple[DatabaseMutation, ...], SpatialFactsReader, bool], None

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.tongquetai import TongquetaiFeature, TongquetaiPreview, TongquetaiSettlement
-from plugins.xiuxian.game.features.tongquetai.contracts import SeveredTreasure
+from plugins.xiuxian.game.features.tongquetai import SeveredTreasure
 from message import SendAction
 
 

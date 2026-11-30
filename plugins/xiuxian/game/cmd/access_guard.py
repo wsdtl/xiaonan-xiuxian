@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from launch import C, logger
-
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.core.player_state import StateGuardFailure, StateGuardFailureKind
+from plugins.xiuxian.game.features import _command_access
+from plugins.xiuxian.game.features._command_access import StateGuardFailure, StateGuardFailureKind
 from launch.adapter import (
     CommandGuardContext,
     CommandGuardDecision,
@@ -22,29 +21,8 @@ GAME_GUARD_PRIORITY = 1000
 SPACE_GUARD_NAME = "plugins.xiuxian.game.space"
 
 
-def _hosting_from_snapshot(snapshot: object) -> bool:
-    """快照里「控制」槽为「托管中」即为托管；没有快照按非托管。
-
-    畸形快照照常抛 KeyError / AttributeError：准入守卫靠外层异常路径失败即拒绝，
-    需要「读不到按非托管」的调用方用 is_hosting。
-    """
-
-    if snapshot is None:
-        return False
-    return snapshot.states["控制"].name == "托管中"
-
-
 async def is_hosting(game_user_id: str) -> bool:
-    """读玩家状态快照判断是否托管中；读不到状态按非托管。"""
-
-    try:
-        snapshot = await current_game_services().core.player_state.current(game_user_id)
-    except Exception:  # noqa: BLE001 - 读不到状态就按非托管处理
-        return False
-    try:
-        return _hosting_from_snapshot(snapshot)
-    except (KeyError, AttributeError):
-        return False
+    return await _command_access.is_hosting(current_game_services().core.player_state, game_user_id)
 
 
 async def game_access_guard(context: CommandGuardContext) -> CommandGuardDecision:
@@ -58,57 +36,19 @@ async def game_access_guard(context: CommandGuardContext) -> CommandGuardDecisio
     game_user_id = context.message_context.game_user_id
     services = current_game_services()
     request_id = getattr(context.message_context, "request_id", "")
-    if rule_name != "始终可用" and request_id:
-        try:
-            committed = await services.core.database.committed_transaction(game_user_id, request_id)
-        except Exception as error:
-            logger.opt(exception=error).warning("读取原请求事实失败,拒绝执行")
-            return _block_fixed("检查失败")
-        if committed is not None:
-            # 只跳过当前准入；业务入口仍须核验原操作、目标和参数，不能重新执行。
-            return CommandGuardDecision.allow()
-    hosting_metadata = metadata.get("hosting")
-    snapshot = None
-    if isinstance(hosting_metadata, dict):
-        try:
-            snapshot = await services.core.player_state.current(game_user_id)
-        except Exception as error:
-            logger.opt(colors=True, exception=error).warning(
-                C.warn("读取玩家状态失败,跳过托管检查") + f" user_id={game_user_id}"
-            )
-    try:
-        if isinstance(hosting_metadata, dict) and _hosting_from_snapshot(snapshot):
-            phase = str(hosting_metadata.get("phase") or "")
-            activity = str(hosting_metadata.get("activity") or "")
-            allowed = await services.core.hosting.authorize_execution(
-                game_user_id=game_user_id,
-                request_id=context.message_context.request_id,
-                activity=activity,
-                phase=phase,
-            )
-            # 托管计划自己发起的步骤放行；玩家手动发“开始/进度”命令时，
-            # 只有当前行为已经在该活动里才允许——那是查进度，不是另起一局。
-            # 手动“结束”仍只允许计划发起，避免绕过托管提前结算。
-            viewing = (
-                phase == "start"
-                and services.core.hosting.matches_activity_state(
-                    activity, snapshot.states["行为"].state_id
-                )
-            )
-            if allowed or viewing:
-                return CommandGuardDecision.allow()
-            return _block_fixed("托管限制")
-        result = await services.core.player_state.authorize(game_user_id, rule_name)
-    except Exception as error:  # noqa: BLE001 - guard failures must fail closed
-        # 失败即拒绝是对的，但不能像以前那样把异常吞掉：库里一旦读不出状态，服务端
-        # 日志里必须留下原文，否则只能看到一句「请稍后重试」而查不到真正原因。
-        logger.opt(colors=True, exception=error).warning(
-            C.warn("状态守卫失败,按失败即拒绝处理")
-            + f" user_id={game_user_id } rule={rule_name }"
-        )
-        return _block_fixed("检查失败")
+    result = await _command_access.authorize_command(
+        services.core.database,
+        services.core.player_state,
+        services.core.hosting,
+        game_user_id=game_user_id,
+        request_id=request_id,
+        rule_name=rule_name,
+        hosting_metadata=metadata.get("hosting"),
+    )
     if result.allowed:
         return CommandGuardDecision.allow()
+    if result.fixed:
+        return _block_fixed(result.reason)
     return CommandGuardDecision.block(
         _blocked_message(result.failures),
         reason=result.reason,

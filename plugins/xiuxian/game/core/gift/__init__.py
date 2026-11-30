@@ -9,7 +9,14 @@ from .failures import (
     GiftUnknown,
 )
 
+from .failures import CharacterMissing, GiftSyntax, InvalidQuantity, ItemAmbiguous, ItemMissing
+
 __all__ = [
+    "CharacterMissing",
+    "GiftSyntax",
+    "InvalidQuantity",
+    "ItemAmbiguous",
+    "ItemMissing",
     "GiftFailure",
     "GiftUnknown",
     "GiftError",

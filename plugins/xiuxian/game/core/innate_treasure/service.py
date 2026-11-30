@@ -13,7 +13,7 @@ from plugins.xiuxian.game.core.data import (
     nonempty_text,
     positive_int,
 )
-from plugins.xiuxian.game.core.data.fields import positive_number
+from plugins.xiuxian.game.core.data import positive_number
 from plugins.xiuxian.game.core.database import DatabaseService, StateAddress, StateMutation
 from plugins.xiuxian.game.core.item_catalog import MATERIAL_CATEGORY_SET
 

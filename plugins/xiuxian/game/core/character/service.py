@@ -37,7 +37,7 @@ from plugins.xiuxian.game.core.combat import (
 from plugins.xiuxian.game.core.combat import final_speed
 from plugins.xiuxian.game.core.combat import treatment_multiplier
 from plugins.xiuxian.game.core.combat import CombatLoadout, SlotRef
-from plugins.xiuxian.game.core.combat.elements import root_elements
+from plugins.xiuxian.game.core.combat import root_elements
 from plugins.xiuxian.game.core.combat import StandingBaseSources
 from plugins.xiuxian.game.core.data import (
     JsonDataError,
@@ -52,7 +52,7 @@ from plugins.xiuxian.game.core.data import (
     bounded_number,
     resource_caps,
 )
-from plugins.xiuxian.game.core.data.fields import (
+from plugins.xiuxian.game.core.data import (
     clean_number,
     five_elements,
     number,
@@ -63,8 +63,7 @@ from plugins.xiuxian.game.core.forging import ForgingError, ForgingService
 from plugins.xiuxian.game.core.growth import GrowthError, GrowthService
 from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.medicine import PreparedBattleMedicine
-from plugins.xiuxian.game.core.medicine.contracts import from_payload, medicine_resource, to_payload
-from plugins.xiuxian.game.core.medicine.service import breakthrough_medicine
+from plugins.xiuxian.game.core.medicine import breakthrough_medicine, from_payload, medicine_resource, to_payload
 from plugins.xiuxian.game.core.player_state import PlayerStateService
 
 if TYPE_CHECKING:

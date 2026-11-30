@@ -9,9 +9,8 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database.battle_report import (
+from .battle_report import (
     BattleReportSink,
-    runtime_log_database_path,
 )
 
 import base64
@@ -248,5 +247,4 @@ __all__ = [
     "BattleReportSink",
     "BattleReportStore",
     "KINDS",
-    "runtime_log_database_path",
 ]

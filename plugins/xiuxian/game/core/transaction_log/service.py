@@ -11,16 +11,8 @@ RECEIPT_TTL_SECONDS = 7 * 24 * 3600
 """展示流水保留7天；请求事实由存档库独立保留最近 66 条、24 小时。"""
 
 
-def log_db_path() -> pathlib.Path:
-    """事务流水与消息流水、战报同库（路径的单一来源在 battle_report）。"""
-
-    from plugins.xiuxian.game.core.database import runtime_log_database_path
-
-    return pathlib.Path(runtime_log_database_path())
-
-
-def log_connection(*, initialize: bool = False) -> sqlite3.Connection:
-    connection = sqlite3.connect(log_db_path())
+def _connect(path: pathlib.Path, *, initialize: bool = False) -> sqlite3.Connection:
+    connection = sqlite3.connect(path)
     if not initialize:
         return connection
     connection.execute("""
@@ -96,19 +88,20 @@ class TransactionLogService:
     存档事务完成后追加展示流水；流水故障不影响资产与请求事实。
     """
 
-    def __init__(self) -> None:
+    def __init__(self, path: pathlib.Path | str) -> None:
+        self._path = pathlib.Path(path)
         self._status: TransactionLogStatus | None = None
 
     def initialize(self) -> TransactionLogStatus:
         if self._status is not None:
             raise RuntimeError("事务流水微服务已经初始化")
-        connection = log_connection(initialize=True)
+        connection = _connect(self._path, initialize=True)
         try:
             connection.commit()
         finally:
             connection.close()
         self._status = TransactionLogStatus(
-            str(log_db_path()), "log_committed_transactions"
+            str(self._path), "log_committed_transactions"
         )
         return self._status
 
@@ -118,36 +111,37 @@ class TransactionLogService:
         return self._status
 
     def prune_expired(self, *, now: float | None = None, batch_size: int = 5000) -> int:
-        return prune_expired(now=now, batch_size=batch_size)
+        return _prune_expired(self._path, now=now, batch_size=batch_size)
 
 
-def write_record(
-    scope,
-    transaction_id,
-    game_user_id,
-    request_id,
-    business_type,
-    changes_json,
-    committed_at,
-) -> None:
-    connection = log_connection()
-    try:
-        write_record_on(
-            connection,
-            scope,
-            transaction_id,
-            game_user_id,
-            request_id,
-            business_type,
-            changes_json,
-            committed_at,
-        )
-        connection.commit()
-    finally:
-        connection.close()
+    def write_record(
+        self,
+        scope,
+        transaction_id,
+        game_user_id,
+        request_id,
+        business_type,
+        changes_json,
+        committed_at,
+    ) -> None:
+        connection = _connect(self._path)
+        try:
+            write_record_on(
+                connection,
+                scope,
+                transaction_id,
+                game_user_id,
+                request_id,
+                business_type,
+                changes_json,
+                committed_at,
+            )
+            connection.commit()
+        finally:
+            connection.close()
 
 
-def prune_expired(*, now: float | None = None, batch_size: int = 5000) -> int:
+def _prune_expired(path: pathlib.Path, *, now: float | None = None, batch_size: int = 5000) -> int:
     """全库删过期展示流水，按批提交；返回删掉的条数。
 
     这里不按 scope 过滤，任何来源的过期行都删；有效行（expires_at > now）不动。
@@ -156,7 +150,7 @@ def prune_expired(*, now: float | None = None, batch_size: int = 5000) -> int:
     timestamp = time.time() if now is None else float(now)
     if batch_size < 1:
         raise ValueError("batch_size 必须是正整数")
-    connection = log_connection()
+    connection = _connect(path)
     removed = 0
     try:
         # SQLite 的 DELETE ... LIMIT 受编译选项影响，用 rowid 子查询最稳。
@@ -181,5 +175,4 @@ def prune_expired(*, now: float | None = None, batch_size: int = 5000) -> int:
 
 __all__ = [
     "RECEIPT_TTL_SECONDS", "TransactionLogService", "TransactionLogStatus",
-    "log_connection", "log_db_path", "prune_expired", "write_record",
 ]

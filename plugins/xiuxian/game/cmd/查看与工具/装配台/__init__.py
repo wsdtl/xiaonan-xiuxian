@@ -59,7 +59,7 @@ async def my_assembly(game_user_id: str) -> None:
     except ZhuangpeiFeatureError as exc:
         if exc.reason != "未创建":
             logger.exception("装配读取失败: 用户 {}", game_user_id)
-        from plugins.xiuxian.game.features.zhuangpei.failures import NotCreated, ReadUnknown
+        from plugins.xiuxian.game.features.zhuangpei import NotCreated, ReadUnknown
         await send_player_markdown(
             {"原因": (NotCreated() if exc.reason == "未创建" else ReadUnknown()).text()},
             exit_key="我的装配-失败",
@@ -92,7 +92,7 @@ async def import_assembly(
             exit_key="导入装配-成功",
         )
     except ZhuangpeiFeatureError as exc:
-        from plugins.xiuxian.game.features.zhuangpei.failures import AssemblyRequestConflict, CodeInvalid, EntryInvalid, ImportFormat, ImportUnknown
+        from plugins.xiuxian.game.features.zhuangpei import AssemblyRequestConflict, CodeInvalid, EntryInvalid, ImportFormat, ImportUnknown
 
         if isinstance(exc, AssemblyCodeError):
             failure = CodeInvalid()

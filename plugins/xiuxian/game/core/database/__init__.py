@@ -25,8 +25,13 @@ from .contracts import (
     TransactionCommand,
     TransactionReceipt,
 )
-from .battle_report import runtime_log_database_path
-from .battle_report_store import BattleReportStore
+from .battle_report_store import (
+    BattleReportExpiredError,
+    BattleReportRow,
+    BattleReportStore,
+    BattleReportSummary,
+)
+from .backup import backup_database, start_backup
 from .service import DatabaseService, replay_after_race
 from .storage import open_request_connections, read_saved_spatial_facts
 
@@ -61,7 +66,10 @@ __all__ = [
     "TransactionReceipt",
     "open_request_connections",
     "read_saved_spatial_facts",
-    "runtime_log_database_path",
     "BattleReportStore",
-    "MESSAGE_RETENTION_SECONDS",
+    "BattleReportExpiredError",
+    "BattleReportRow",
+    "BattleReportSummary",
+    "backup_database",
+    "start_backup",
 ]

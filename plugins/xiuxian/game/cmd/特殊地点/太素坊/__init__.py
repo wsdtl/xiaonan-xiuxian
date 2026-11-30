@@ -17,7 +17,7 @@ async def _send_failure(
     error: YixingError | FanbenError | YixingConflictError | FanbenConflictError,
     context: MessageContext,
 ) -> None:
-    from plugins.xiuxian.game.features.yixing.failures import ShapeFailure, ShapeUnknown
+    from plugins.xiuxian.game.features.yixing import ShapeFailure, ShapeUnknown
 
     if isinstance(error, ShapeFailure):
         failure = error

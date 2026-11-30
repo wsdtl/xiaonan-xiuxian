@@ -45,7 +45,7 @@ from .contracts import (
 from .contracts import (
     StatusResult,
 )
-from .elements import generate_five_elements
+from .elements import generate_five_elements, root_elements
 from .builds import BUILD_SECTIONS
 from .builds import BuildContractError
 from .builds import load_build_contracts
@@ -112,6 +112,7 @@ __all__ = [
     "StatusResult",
     "prepare_weapon_momentum",
     "generate_five_elements",
+    "root_elements",
     "load_build_contracts",
     "card_display_sections",
     "card_lines",

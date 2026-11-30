@@ -58,7 +58,7 @@ def view_values(view: InnateTreasureView) -> dict[str, object]:
 
 
 def failure_values(error: InnateTreasureFeatureError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.xiantian_lingbao.failures import TreasureFailure, TreasureUnknown
+    from plugins.xiuxian.game.features.xiantian_lingbao import TreasureFailure, TreasureUnknown
 
     failure = error if isinstance(error, TreasureFailure) else TreasureUnknown()
     return {"原因": failure.text()}

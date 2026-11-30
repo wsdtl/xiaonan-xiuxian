@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from plugins.xiuxian.game.failure import Failure
 from .contracts import JiezhiError
-from plugins.xiuxian.game.features.jiezhi import JiezhiError
+from .contracts import JiezhiError
 
 
 class SpaceFailure(JiezhiError, Failure):

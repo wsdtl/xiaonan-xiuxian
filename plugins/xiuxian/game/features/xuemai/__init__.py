@@ -9,7 +9,11 @@ from .contracts import (
 )
 from .service import XuemaiFeature
 
+from .failures import BloodlineFailure, SuccessionUnknown
+
 __all__ = [
+    "BloodlineFailure",
+    "SuccessionUnknown",
     "GenealogyEntry",
     "GenealogyQueryError",
     "GenealogyView",

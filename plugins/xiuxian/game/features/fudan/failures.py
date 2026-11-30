@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.features.fudan.contracts import AutoMedicineSettingError
+from .contracts import AutoMedicineSettingError
 from plugins.xiuxian.game.failure import Failure
 
 

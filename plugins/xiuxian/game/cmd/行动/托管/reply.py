@@ -48,7 +48,7 @@ def result_values(value: HostingResult, game_user_id: str) -> dict[str, object]:
 
 
 def error_values(error: object, *, activity_limit: int | None = None) -> dict[str, object]:
-    from plugins.xiuxian.game.features.tuoguan.failures import HostingFailure, HostingUnknown
+    from plugins.xiuxian.game.features.tuoguan import HostingFailure, HostingUnknown
 
     failure = error if isinstance(error, HostingFailure) else HostingUnknown()
     return {"原因": failure.text()}

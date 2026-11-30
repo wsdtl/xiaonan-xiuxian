@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from plugins.xiuxian.game.core.asset import AssetService
 from plugins.xiuxian.game.core.character import CharacterService, CharacterStateError
 from plugins.xiuxian.game.core.gift import GiftResult, GiftSendCommand, GiftService
-from plugins.xiuxian.game.core.gift.failures import (
+from plugins.xiuxian.game.core.gift import (
     CharacterMissing, GiftSyntax, GiftUnknown, InvalidQuantity, ItemAmbiguous, ItemMissing,
 )
 from plugins.xiuxian.game.core.item_catalog import (

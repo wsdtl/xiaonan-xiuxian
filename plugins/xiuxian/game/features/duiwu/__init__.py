@@ -10,7 +10,11 @@ from .contracts import (
 )
 from .service import TeamFeature
 
+from .failures import TeamChanged, TeamFailure
+
 __all__ = [
+    "TeamChanged",
+    "TeamFailure",
     "TeamAction",
     "TeamFeature",
     "TeamFeatureError",

@@ -1,7 +1,7 @@
 """切磋命令使用的领域入口。"""
 
 from plugins.xiuxian.game.core.character import CharacterService
-from plugins.xiuxian.game.core.duel.failures import TargetMissing
+from plugins.xiuxian.game.core.duel import TargetMissing
 from plugins.xiuxian.game.core.duel import (
     DuelChallenge,
     DuelResult,

@@ -4,4 +4,15 @@ from .codec import AssemblyCodeError, decode, encode
 from .contracts import ZhuangpeiFeatureError, ZhuangpeiResult
 from .service import ZhuangpeiFeature
 
-__all__ = ["AssemblyCodeError", "ZhuangpeiFeature", "ZhuangpeiFeatureError", "ZhuangpeiResult", "decode", "encode"]
+from .failures import AssemblyFailure, AssemblyRequestConflict, CodeInvalid, EntryInvalid, ImportFormat, ImportUnknown, NotCreated, ReadUnknown
+
+__all__ = [
+    "AssemblyFailure",
+    "AssemblyRequestConflict",
+    "CodeInvalid",
+    "EntryInvalid",
+    "ImportFormat",
+    "ImportUnknown",
+    "NotCreated",
+    "ReadUnknown",
+"AssemblyCodeError", "ZhuangpeiFeature", "ZhuangpeiFeatureError", "ZhuangpeiResult", "decode", "encode"]

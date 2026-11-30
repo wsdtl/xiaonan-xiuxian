@@ -13,7 +13,7 @@ from typing import Any, Protocol
 
 from plugins.xiuxian.game.core.combat import CombatService
 from plugins.xiuxian.game.core.data import JsonDataService, positive_int
-from plugins.xiuxian.game.core.database.battle_report_store import (
+from plugins.xiuxian.game.core.database import (
     BattleReportExpiredError,
     BattleReportRow,
     BattleReportSummary,

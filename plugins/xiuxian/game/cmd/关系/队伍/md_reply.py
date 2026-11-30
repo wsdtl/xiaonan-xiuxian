@@ -41,7 +41,7 @@ def operation_values(result: TeamOperationResult) -> dict[str, object]:
 
 
 def failure_values(error: object) -> dict[str, object]:
-    from plugins.xiuxian.game.features.duiwu.failures import TeamFailure, TeamChanged
+    from plugins.xiuxian.game.features.duiwu import TeamFailure, TeamChanged
 
     failure = error if isinstance(error, TeamFailure) else TeamChanged()
     return {"原因": failure.text()}

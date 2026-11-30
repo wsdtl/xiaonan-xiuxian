@@ -6,13 +6,15 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.features.zhuangpei import AssemblyCodeError, ZhuangpeiFeatureError
-from plugins.xiuxian.game.features.zhuangpei.failures import AssemblyFailure
+from plugins.xiuxian.game.features.zhuangpei import (
+    AssemblyCodeError,
+    AssemblyFailure,
+    ZhuangpeiFeatureError,
+)
 from plugins.xiuxian.game.paths import static_path
 from plugins.xiuxian.game.web.pages import page_path
 
 from ...site import PAGE_HEADERS, failure, page_text, static_html
-from plugins.xiuxian.game.core.combat.card_text import card_lines
 
 router = APIRouter(prefix=page_path("assembly"))
 
@@ -70,10 +72,8 @@ async def assembly_scheme(request: Request) -> JSONResponse:
 async def assembly_content(section: str, content_id: str, grade: str = "") -> JSONResponse:
     feature = current_game_services().features.zhuangpei
     try:
-        detail = feature.detail(section, content_id, grade)
-        lines = card_lines(detail.pop("card_sections"), show_observer=False)
-        multiplier = detail.pop("grade_multiplier")
-        return JSONResponse({**detail, "lines": lines, "grade_multiplier": float(multiplier) if multiplier is not None else None}, headers=PAGE_HEADERS)
+        detail = feature.content_page(section, content_id, grade)
+        return JSONResponse(detail, headers=PAGE_HEADERS)
     except ZhuangpeiFeatureError as exc:
         return _rejection(exc)
 

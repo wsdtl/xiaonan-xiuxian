@@ -1,6 +1,9 @@
-"""采药玩法微服务；同一套采集链路也供采矿按 KIND 复用。"""
+"""采药玩法公共入口。"""
 
-from .contracts import (
+from .._gathering import (
+    GatheringFailure,
+    GatheringFeature,
+    GatheringUnknown,
     GatheredItem,
     GatheringEntry,
     GatheringFeatureError,
@@ -10,9 +13,11 @@ from .contracts import (
     GatheringUserSummary,
     HerbGatheringFeatureError,
 )
-from .service import GatheringFeature, HerbGatheringFeature
+from .service import HerbGatheringFeature
 
 __all__ = [
+    "GatheringFailure",
+    "GatheringUnknown",
     "GatheredItem",
     "GatheringEntry",
     "GatheringFeature",

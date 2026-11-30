@@ -40,7 +40,7 @@ async def reroll_elements(
             exit_key="洗根-成功",
         )
     except (XigenError, XigenConflictError) as exc:
-        from plugins.xiuxian.game.features.xigen.failures import WashFailure, WashUnknown
+        from plugins.xiuxian.game.features.xigen import WashFailure, WashUnknown
 
         failure = exc if isinstance(exc, WashFailure) else WashUnknown()
         if isinstance(failure, WashUnknown):

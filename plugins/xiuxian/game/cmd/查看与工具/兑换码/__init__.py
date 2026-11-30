@@ -50,7 +50,7 @@ async def redeem_code(
             exit_key="兑换-成功",
         )
     except (DuihuanError, DuihuanConflictError) as exc:
-        from plugins.xiuxian.game.features.duihuan.failures import ExchangeFailure, ExchangeUnknown
+        from plugins.xiuxian.game.features.duihuan import ExchangeFailure, ExchangeUnknown
 
         failure = exc if isinstance(exc, ExchangeFailure) else ExchangeUnknown()
         if isinstance(failure, ExchangeUnknown):

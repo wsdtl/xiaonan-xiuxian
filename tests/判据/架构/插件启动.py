@@ -14,6 +14,7 @@ COVERS = (
     "launch/adapter/qq_protocol/processor.py", "launch/adapter/qq_protocol/rules.py",
     "launch/adapter/registry.py",
     "plugins/xiuxian/__init__.py", "plugins/xiuxian/game/paths.py",
+    "plugins/xiuxian/game/app.py", "plugins/xiuxian/game/startup/active_recovery.py",
     "plugins/xiuxian/game/cmd/command.py",
 )
 ROOT = Path(__file__).resolve().parents[3]

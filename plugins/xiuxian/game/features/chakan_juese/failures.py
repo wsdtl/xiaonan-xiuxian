@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from plugins.xiuxian.game.failure import Failure
-from plugins.xiuxian.game.features.chakan_juese import CharacterOverviewError
+from .contracts import CharacterOverviewError
 
 
 class ViewUnavailable(CharacterOverviewError, Failure):

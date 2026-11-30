@@ -96,7 +96,7 @@ def page_values(view: NajiePage) -> dict[str, object]:
 
 
 def failure_values(error: NajieQueryError | NajieStateError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.najie.failures import AssetUnavailable, NajieFailure
+    from plugins.xiuxian.game.features.najie import AssetUnavailable, NajieFailure
 
     if isinstance(error, NajieFailure):
         return {"原因": error.text()}

@@ -11,7 +11,11 @@ from .contracts import (
 )
 from .service import RetreatFeature
 
+from .failures import RetreatFailure, RetreatUnknown
+
 __all__ = [
+    "RetreatFailure",
+    "RetreatUnknown",
     "RetreatEntry",
     "RetreatFeature",
     "RetreatFeatureError",

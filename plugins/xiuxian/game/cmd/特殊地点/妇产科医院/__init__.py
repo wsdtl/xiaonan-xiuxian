@@ -14,7 +14,7 @@ from ...message_dispatch import send_player_markdown
 
 
 async def _send_failure(branch: str, error: HunpeiError, context: MessageContext) -> None:
-    from plugins.xiuxian.game.features.hunpei.failures import BirthFailure, BirthUnknown
+    from plugins.xiuxian.game.features.hunpei import BirthFailure, BirthUnknown
 
     failure = error if isinstance(error, BirthFailure) else BirthUnknown()
     if isinstance(failure, BirthUnknown):

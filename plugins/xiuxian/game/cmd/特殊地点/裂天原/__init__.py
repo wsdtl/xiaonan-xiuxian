@@ -35,7 +35,7 @@ async def correct_breakthrough(
             game_user_id, message_context.request_id, message
         )
     except Exception as exc:
-        from plugins.xiuxian.game.features.butian.failures import MendFailure, MendUnknown
+        from plugins.xiuxian.game.features.butian import MendFailure, MendUnknown
 
         failure = exc if isinstance(exc, MendFailure) else MendUnknown()
         if isinstance(failure, MendUnknown):

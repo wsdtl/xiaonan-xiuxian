@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.gift.contracts import GiftError
+from .contracts import GiftError
 from plugins.xiuxian.game.failure import Failure
 
 

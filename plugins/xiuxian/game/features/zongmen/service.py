@@ -39,48 +39,8 @@ from plugins.xiuxian.game.core.sect_progress import SectProgressService
 from plugins.xiuxian.game.core.database import StateMutation
 from plugins.xiuxian.game.core.world import WorldService
 
+from .._sect_access import load_profiles
 from .presentation import actions, load_presentation
-
-
-async def load_profiles(
-    character: CharacterService,
-    user_ids: tuple[str, ...],
-    error: type[Exception],
-) -> tuple[CharacterPublicProfile, ...]:
-    """批量读取公开档案；数量对不上说明宗门成员已经变化。"""
-
-    profiles = await character.public_profiles(user_ids)
-    if len(profiles) != len(user_ids):
-        raise error("sect_changed")
-    return profiles
-
-
-async def require_cave(
-    sect: SectService,
-    location: LocationService,
-    game_user_id: str,
-    *,
-    error: type[Exception],
-    facility: str,
-    error_kinds: bool = False,
-) -> None:
-    """要求已入宗且当前位于本宗芥子空间。"""
-
-    member = await sect.membership(game_user_id)
-    if member is None:
-        if error_kinds:
-            raise error(kind="未入宗门")
-        raise error("尚未加入宗门")
-    current_sect = await sect.sect(member.sect_id)
-    current = await location.current(game_user_id)
-    if (
-        current_sect is None
-        or current.space_type != "芥子空间"
-        or current.space_id != current_sect.space_id
-    ):
-        if error_kinds:
-            raise error(kind="园区限制")
-        raise error(f"只有在本宗芥子空间才能使用{facility}")
 
 
 class SectFeature:

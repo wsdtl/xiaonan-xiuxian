@@ -13,7 +13,12 @@ from .contracts import (
 )
 from .service import UseGatewayFeature
 
+from .failures import UseFailure, UseSyntax, UseUnknown
+
 __all__ = [
+    "UseFailure",
+    "UseSyntax",
+    "UseUnknown",
     "UseAction",
     "UseChoiceError",
     "UseDescription",

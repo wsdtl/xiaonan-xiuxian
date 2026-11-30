@@ -23,7 +23,7 @@ from ...presentation import (
 
 
 def failure_values(error: ExplorationFeatureError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.tanxian.failures import ExplorationFailure, ExplorationUnknown
+    from plugins.xiuxian.game.features.tanxian import ExplorationFailure, ExplorationUnknown
 
     failure = error if isinstance(error, ExplorationFailure) else ExplorationUnknown()
     return {"原因": failure.text()}

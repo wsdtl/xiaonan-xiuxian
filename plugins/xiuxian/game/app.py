@@ -35,7 +35,7 @@ from .core.combat import CombatService
 from .core.companion import CompanionService
 from .core.cultivation_transfer import CultivationTransferService
 from .core.data import JsonDataService, positive_int
-from .core.database import DatabaseService
+from .core.database import BattleReportStore, DatabaseService
 from .core.save_integrity import SaveIntegrityService
 from .core.duel import DuelService
 from .core.enemy import EnemyService
@@ -120,7 +120,7 @@ from .features.zongmen_zhan import SectWarFeature
 from .features.xuemai import XuemaiFeature
 from .features.hunpei import HunpeiFeature
 from .startup import validate_startup_contracts
-from .startup.active_recovery import recover_orphaned_active_actions  # noqa: F401
+from .startup.active_recovery import recover_orphaned_active_actions
 
 
 @dataclass(frozen=True)
@@ -308,10 +308,12 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
             C.kv("cycle_seconds", astral_status.cycle_seconds),
         )
     )
+    transaction_log = TransactionLogService(runtime_log_path)
     database = DatabaseService(
         database_path,
         busy_timeout_ms=game_config.database.busy_timeout_ms,
         temporary_path=runtime_log_path,
+        log_writer=transaction_log.write_record,
     )
     database_status = database.initialize()
     logger.opt(colors=True).success(
@@ -326,7 +328,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     save_integrity.initialize()
     if os.environ.get("GAME_TEST_MODE") != "1":
         try:
-            from .core.database.backup import backup_database, start_backup
+            from .core.database import backup_database, start_backup
 
             start_backup(database.path, validate=save_integrity.accept_backup)
             backup_database(database.path, validate=save_integrity.accept_backup)
@@ -604,14 +606,9 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         )
     )
     # 战报是**非资产数据**：登记进非资产库（同一个 runtime_log 库与清理任务）。
-    from plugins.xiuxian.game.core.database import (
-        BattleReportStore,
-        runtime_log_database_path,
-    )
-
     maintenance_rules = data.dataset("维护规则").get("维护")
     battle_reports = BattleReportStore(
-        runtime_log_database_path(),
+        runtime_log_path,
         retention_seconds=positive_int(
             maintenance_rules.get("战报保留秒数"), "维护.战报保留秒数"
         ),
@@ -733,7 +730,6 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
             C.kv("modes", len(gathering_status.modes)),
         )
     )
-    transaction_log = TransactionLogService()
     transaction_log.initialize()
     logger.opt(colors=True).success(C.ok("事务流水核心微服务已启动"))
     auto_travel = AutoTravelService(
@@ -911,7 +907,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     zongmen_shengchan = SectProductionFeature(sect_production)
     zongmen_zhan = SectWarFeature(data, sect_war)
     zongmen_zhan.initialize()
-    tuoguan = HostingFeature(data, hosting)
+    tuoguan = HostingFeature(data, hosting, database, character, injury, medicine)
     tuoguan.initialize()
     weizhi = PositionFeature(
         data,
@@ -943,7 +939,8 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     xuemai = XuemaiFeature(character, database, bloodline, player_state)
     xuemai.initialize()
     hunpei = HunpeiFeature(
-        data, character, companion, database, bloodline, asset, location, player_state, world
+        data, character, companion, database, bloodline, asset, location, player_state, world,
+        runtime_log_path=runtime_log_path,
     )
     hunpei.initialize()
     renwu_peiyang = CharacterCultivationFeature(
@@ -1132,6 +1129,12 @@ def initialize_game_services() -> None:
         raise
     _services = services
     _save_integrity_log_id = log_id
+
+
+@OnEvent.connect(priority=900)
+async def recover_active_actions() -> None:
+    core = current_game_services().core
+    await recover_orphaned_active_actions(core.database, core.player_state)
 
 
 @Scheduler.job("interval", minutes=30, id="xiuxian_history_retention")

@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core import transaction_log
-
-
 import base64
 import hashlib
 import json
@@ -23,6 +20,7 @@ from plugins.xiuxian.game.core.data import freeze_json
 
 from .contracts import (
     StorageCounts,
+    TransactionLogWriter,
     CommittedTransaction,
     DatabaseError,
     IdempotencyConflictError,
@@ -448,7 +446,8 @@ class SQLiteStateStore:
     """玩家状态、位置与幂等事务的 SQLite 仓储。"""
 
     def __init__(self, path: Path | str, *, busy_timeout_ms: int = 5000,
-                 temporary_path: Path | str | None = None) -> None:
+                 temporary_path: Path | str | None = None,
+                 log_writer: TransactionLogWriter | None = None) -> None:
         self.path = Path(path)
         self.temporary_path = Path(temporary_path) if temporary_path is not None else self.path.with_name("runtime_log.db")
         if self.path.resolve() == self.temporary_path.resolve():
@@ -456,6 +455,7 @@ class SQLiteStateStore:
         self._temporary_state_types = frozenset()
         self._temporary_business_types = frozenset()
         self.busy_timeout_ms = max(1, int(busy_timeout_ms))
+        self._log_writer = log_writer
         self._write_lock = RLock()
         self._initialized = False
 
@@ -1187,14 +1187,16 @@ class SQLiteStateStore:
                 connection.execute("ROLLBACK")
                 raise
         # 展示流水不参与资产的成功判定。失败不能把已提交请求伪装成未成功。
-        try:
-            transaction_log.write_record(
-                self._receipt_scope(), transaction_id, command.game_user_id,
-                command.request_id, command.business_type, packed, committed_at,
-            )
-        except Exception:
-            from launch.log import logger
-            logger.exception("事务已提交，展示流水写入失败：{}", transaction_id)
+        if self._log_writer is not None:
+            try:
+                self._log_writer(
+                    self._receipt_scope(), transaction_id, command.game_user_id,
+                    command.request_id, command.business_type, packed, committed_at,
+                )
+            except Exception:
+                from launch.log import logger
+
+                logger.exception("事务已提交，展示流水写入失败：{}", transaction_id)
         return TransactionReceipt(
             transaction_id=transaction_id,
             game_user_id=command.game_user_id,

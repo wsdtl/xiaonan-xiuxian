@@ -10,7 +10,7 @@ from plugins.xiuxian.game.core.character import (
     CharacterNotFoundError,
     CharacterStateError,
 )
-from plugins.xiuxian.game.core.combat import CombatService, card_display_sections
+from plugins.xiuxian.game.core.combat import CombatService, card_display_sections, card_lines
 from plugins.xiuxian.game.core.data import JsonDataService, JsonDataError
 from plugins.xiuxian.game.core.database import (
     DatabaseService,
@@ -200,6 +200,16 @@ class ZhuangpeiFeature:
             "grade_name": rank.name if rank else "",
             "grade_multiplier": rank.ability_multiplier if rank else None,
             "card_sections": sections,
+        }
+
+    def content_page(self, section: str, content_id: str, grade: str = "") -> dict:
+        detail = self.detail(section, content_id, grade)
+        lines = card_lines(detail.pop("card_sections"), show_observer=False)
+        multiplier = detail.pop("grade_multiplier")
+        return {
+            **detail,
+            "lines": lines,
+            "grade_multiplier": float(multiplier) if multiplier is not None else None,
         }
 
     async def current(self, game_user_id: str) -> ZhuangpeiResult:

@@ -31,7 +31,7 @@ from plugins.xiuxian.game.features.presentation import (
     project_dungeon_buttons,
     require_mapping,
 )
-from plugins.xiuxian.game.features.zongmen.service import require_cave
+from .._sect_access import require_cave
 
 from .contracts import (
     WanzhenAction,
@@ -311,8 +311,6 @@ class WanzhenFeature:
             self._location,
             game_user_id,
             error=WanzhenFeatureError,
-            facility="万珍殿",
-            error_kinds=True,
         )
         normalized = str(category or "全部").strip()
         allowed = ("全部", *(name for name, _sub in self._categories))

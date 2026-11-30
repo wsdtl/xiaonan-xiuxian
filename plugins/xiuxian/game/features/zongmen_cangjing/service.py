@@ -28,7 +28,7 @@ from plugins.xiuxian.game.features.presentation import (
     project_dungeon_buttons,
     require_mapping,
 )
-from plugins.xiuxian.game.features.zongmen.service import require_cave
+from .._sect_access import require_cave
 
 from .failures import (
     LibraryRequestConflict, LibraryStateChanged, LibraryUnknown, TechniqueLookup,
@@ -168,7 +168,7 @@ class CangjingFeature:
         try:
             await require_cave(
                 self._sect, self._location, game_user_id,
-                error=CangjingFeatureError, facility="藏经阁", error_kinds=True,
+                error=CangjingFeatureError,
             )
         except LocationError as exc:
             raise LibraryUnknown() from exc

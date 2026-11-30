@@ -7,7 +7,10 @@ from .contracts import (
 )
 from .service import CharacterOverviewFeature
 
+from .failures import ViewUnavailable
+
 __all__ = [
+    "ViewUnavailable",
     "CharacterOverviewError",
     "CharacterOverviewFeature",
     "CharacterOverviewMissingError",

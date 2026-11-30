@@ -10,7 +10,11 @@ from .contracts import (
 )
 from .service import ExplorationFeature
 
+from .failures import ExplorationFailure, ExplorationUnknown
+
 __all__ = [
+    "ExplorationFailure",
+    "ExplorationUnknown",
     "ExplorationEntry",
     "ExplorationFeature",
     "ExplorationFeatureError",

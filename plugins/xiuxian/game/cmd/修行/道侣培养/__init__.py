@@ -95,7 +95,7 @@ async def use_on_companion(
                 use_exit_fallback=True,
             )
     except DaolvShiyongError as exc:
-        from plugins.xiuxian.game.features.daolv_shiyong.failures import CompanionUseFailure, CompanionUseUnknown
+        from plugins.xiuxian.game.features.daolv_shiyong import CompanionUseFailure, CompanionUseUnknown
 
         failure = exc if isinstance(exc, CompanionUseFailure) else CompanionUseUnknown()
         if isinstance(failure, CompanionUseUnknown):

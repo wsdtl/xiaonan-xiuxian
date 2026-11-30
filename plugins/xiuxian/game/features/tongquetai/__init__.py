@@ -10,7 +10,13 @@ from .contracts import (
 )
 from .service import TongquetaiFeature
 
+from .contracts import SeveredTreasure
+from .failures import SeizeFailure, SeizeUnknown
+
 __all__ = [
+    "SeizeFailure",
+    "SeizeUnknown",
+    "SeveredTreasure",
     "TongquetaiConflictError",
     "TongquetaiError",
     "TongquetaiFeature",

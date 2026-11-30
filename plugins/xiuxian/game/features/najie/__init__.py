@@ -13,7 +13,11 @@ from .contracts import (
 )
 from .service import NajieFeature
 
+from .failures import AssetUnavailable, NajieFailure
+
 __all__ = [
+    "AssetUnavailable",
+    "NajieFailure",
     "NajieCategorySummary",
     "NajieEntry",
     "NajieFeature",

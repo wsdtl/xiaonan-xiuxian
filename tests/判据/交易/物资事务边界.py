@@ -188,9 +188,14 @@ def test_overlapping_purchase_request_never_delivers_twice(services, monkeypatch
 def test_request_fact_and_assets_are_atomic_across_failure_and_restart(tmp_path, monkeypatch):
     from plugins.xiuxian.game.core.database.storage import SQLiteStateStore
     from plugins.xiuxian.game.core.database import StateAddress
-    from plugins.xiuxian.game.core import transaction_log
     from plugins.xiuxian.game.core.database import storage
-    store = SQLiteStateStore(tmp_path / "atomic.db")
+    log_attempts = []
+
+    def fail_log(*args):
+        log_attempts.append(args)
+        raise OSError("展示流水失败")
+
+    store = SQLiteStateStore(tmp_path / "atomic.db", log_writer=fail_log)
     store.initialize()
     command = TransactionCommand("atomic", "same", "原子提交",
         (StateMutation("atomic", "audit", "main", {"count": 1}, 0),), {"count": 1})
@@ -203,21 +208,17 @@ def test_request_fact_and_assets_are_atomic_across_failure_and_restart(tmp_path,
     assert store.get(StateAddress("atomic", "audit", "main")) is None
     assert store.committed_transaction("atomic", "same") is None
     monkeypatch.setattr(storage, "_write_request_on", original)
-    def fail_log(*args):
-        raise OSError("展示流水失败")
-    monkeypatch.setattr(transaction_log, "write_record", fail_log)
     assert not store.commit(command).replayed
-    reopened = SQLiteStateStore(tmp_path / "atomic.db")
+    reopened = SQLiteStateStore(tmp_path / "atomic.db", log_writer=fail_log)
     reopened.initialize()
     assert reopened.commit(command).replayed
     assert reopened.get(StateAddress("atomic", "audit", "main")).value["count"] == 1
     assert reopened.committed_transaction("atomic", "same").payload["count"] == 1
+    assert len(log_attempts) == 1
 
 
-def test_request_retention_is_latest_sixty_six_per_owner(tmp_path, monkeypatch):
+def test_request_retention_is_latest_sixty_six_per_owner(tmp_path):
     from plugins.xiuxian.game.core.database.storage import SQLiteStateStore
-    from plugins.xiuxian.game.core import transaction_log
-    monkeypatch.setattr(transaction_log, "write_record", lambda *args: None)
     store = SQLiteStateStore(tmp_path / "retention.db")
     store.initialize()
     for owner, count in (("one", 67), ("two", 1)):
@@ -236,8 +237,6 @@ def test_request_retention_expires_after_24_hours(tmp_path, monkeypatch):
     from datetime import datetime, timedelta, timezone
     from plugins.xiuxian.game.core.database import storage
     from plugins.xiuxian.game.core.database.storage import SQLiteStateStore
-    from plugins.xiuxian.game.core import transaction_log
-    monkeypatch.setattr(transaction_log, "write_record", lambda *args: None)
     store = SQLiteStateStore(tmp_path / "ttl.db")
     store.initialize()
     original = storage._now

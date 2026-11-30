@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import asyncio
 import random
 import time
@@ -29,7 +31,6 @@ from plugins.xiuxian.game.core.database import (
     StateConflictError,
     IdempotencyConflictError,
     TransactionCommand,
-    runtime_log_database_path,
     replay_after_race,
 )
 from plugins.xiuxian.game.core.location import LocationError, LocationService
@@ -84,6 +85,8 @@ class HunpeiFeature:
         location: LocationService,
         player_state: PlayerStateService,
         world: WorldService,
+        *,
+        runtime_log_path: Path,
     ) -> None:
         self._data = data
         self._character = character
@@ -96,7 +99,7 @@ class HunpeiFeature:
         self._player_state = player_state
         self._world = world
         #: 求子请求的日志库存储（非资产；过期即失效）；住本玩法内部，不由组合根代建。
-        self._requests = BirthRequestStore(runtime_log_database_path())
+        self._requests = BirthRequestStore(runtime_log_path)
         self._initialized = False
         self._limit = 0
         self._ask_seconds = 0

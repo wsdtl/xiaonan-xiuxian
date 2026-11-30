@@ -68,7 +68,7 @@ def plan_values(result: CraftingPlan | MaterialPlanView) -> dict[str, object]:
 
 
 def error_values(error: ShengjieError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.shengjie.failures import UpgradeFailure, UpgradeUnknown
+    from plugins.xiuxian.game.features.shengjie import UpgradeFailure, UpgradeUnknown
 
     if isinstance(error, UpgradeFailure):
         return {"原因": error.text()}

@@ -18,7 +18,11 @@ from .contracts import (
 from .service import InnateTreasureFeature
 from .contracts import InnateTreasure
 
+from .failures import TreasureFailure, TreasureUnknown
+
 __all__ = [
+    "TreasureFailure",
+    "TreasureUnknown",
     "InnateTreasureEquipRequest",
     "InnateTreasureEquipResult",
     "InnateTreasureFeature",
