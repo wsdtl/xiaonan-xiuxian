@@ -6,13 +6,18 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from api.deps import current_session
+from api.shell import render_public_plugin_page
+from launch.paths import static_url
 from message.md_templates import MarkdownTemplateError
 
 from plugins.xiuxian.game.app import current_game_services
+from plugins.xiuxian.game.features.wangye import WangyeScope
 
-from ..features.wangye import WangyeScope
+from .pages import page_spec
 
 
 def page_text(page: str, keys: tuple[str, ...]) -> Callable[[str], str]:
@@ -55,12 +60,11 @@ def select_public_scope(
     choices = [{"id": f"user:{item.game_user_id}", "name": item.name} for item in published]
     return PublicScope(selected, user, choices)
 
-#: 只读看板统一的基础响应头：不发缓存、按内容嗅探。
+#: 只读看板统一的基础响应头：不发缓存、禁止内容嗅探。
 PAGE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
-def static_html(path: Path, *, image_sources: tuple[str, ...] = ()) -> HTMLResponse:
-    """按统一的缓存、同源及防嵌入策略下发插件静态页。"""
 
+def _html_headers(image_sources: tuple[str, ...] = ()) -> dict[str, str]:
     directives = ["default-src 'self'"]
     if image_sources:
         directives.append("img-src 'self' " + " ".join(image_sources))
@@ -68,12 +72,34 @@ def static_html(path: Path, *, image_sources: tuple[str, ...] = ()) -> HTMLRespo
         "style-src 'self'", "script-src 'self'", "connect-src 'self'",
         "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'",
     ))
-    return HTMLResponse(path.read_text(encoding="utf-8"), headers={
+    return {
         **PAGE_HEADERS,
         "Content-Security-Policy": "; ".join(directives),
         "Referrer-Policy": "no-referrer",
         "X-Frame-Options": "DENY",
-    })
+    }
+
+
+def static_html(path: Path, *, image_sources: tuple[str, ...] = ()) -> HTMLResponse:
+    """按统一的缓存、同源及防嵌入策略下发插件静态页。"""
+
+    return HTMLResponse(path.read_text(encoding="utf-8"), headers=_html_headers(image_sources))
+
+
+def tool_page(request: Request, key: str, assets: str, *, common_script: bool = False) -> HTMLResponse:
+    body = Path(__file__).with_name(f"{key}.html").read_text(encoding="utf-8")
+    page = page_spec(key)
+    prefix = f"/g/{page.plugin}"
+    app = prefix + static_url("tool", assets, "app.js")
+    document = render_public_plugin_page(
+        page,
+        body=body,
+        session=current_session(request),
+        stylesheets=(prefix + static_url("tool", assets, "style.css"),),
+        scripts=(prefix + static_url("common.js"), app) if common_script else (),
+        modules=() if common_script else (app,),
+    )
+    return HTMLResponse(document, headers=_html_headers())
 
 
 def failure(message: str, status: int = 400) -> JSONResponse:
@@ -88,4 +114,5 @@ __all__ = [
     "page_text",
     "select_public_scope",
     "static_html",
+    "tool_page",
 ]

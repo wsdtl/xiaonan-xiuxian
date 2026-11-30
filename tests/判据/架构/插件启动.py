@@ -17,7 +17,11 @@ COVERS = (
     "launch/adapter/registry.py",
     "plugins/xiuxian/__init__.py", "plugins/xiuxian/game/paths.py",
     "plugins/xiuxian/game/app.py",
-    "plugins/xiuxian/game/cmd/command.py",
+    "plugins/xiuxian/game/cmd/command.py", "plugins/xiuxian/game/cmd/__init__.py",
+    "plugins/xiuxian/game/web/router.py", "plugins/xiuxian/game/web/pages.py",
+    "plugins/xiuxian/game/web/jiaoyi.py", "plugins/xiuxian/game/web/assembly.py",
+    "plugins/xiuxian/game/web/jiaoyi.html", "plugins/xiuxian/game/web/assembly.html",
+    "api/pages.py", "api/middleware.py", "api/shell.py",
 )
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -70,17 +74,32 @@ async def get(path):
         "client": ("127.0.0.1", 51000), "server": ("testserver", 80),
     }, receive, send)
     start = messages[0]
-    return start["status"], dict(start["headers"])
+    body = b"".join(item.get("body", b"") for item in messages[1:])
+    return start["status"], dict(start["headers"]), body
 
 async def check():
     assert (await get("/"))[0] == 200
     for asset in ("shell.css", "shell.js"):
-        status, headers = await get("/static/platform/" + asset)
+        status, headers, _ = await get("/static/platform/" + asset)
         assert status == 200, (keys, asset)
         assert headers[b"cache-control"] == b"no-cache"
         assert (await get("/g/xiuxian/static/platform/" + asset))[0] == 404
     for url in ("/world-map", "/g/xiuxian/world-map"):
         assert (await get(url))[0] == (200 if "xiuxian" in keys else 404)
+    for prefix in ("", "/g/xiuxian"):
+        for path, assets in (("jiaoyi", "jiaoyi"), ("assembly", "zhuangpei")):
+            status, headers, body = await get(f"{prefix}/{path}")
+            assert status == (200 if "xiuxian" in keys else 404)
+            if status != 200:
+                continue
+            assert body.count(b'id="main"') == 1 and body.count(b'id="app"') == 1
+            assert headers[b"cache-control"] == b"no-store"
+            assert b"frame-ancestors 'none'" in headers[b"content-security-policy"]
+            for filename in ("style.css", "app.js"):
+                url = f"/g/xiuxian/static/tool/{assets}/{filename}"
+                assert url.encode() in body and (await get(url))[0] == 200
+            status, headers, _ = await get(f"{prefix}/static/tool/{assets}/index.html")
+            assert status == 307 and headers[b"location"] == f"/{path}".encode()
 
 asyncio.run(check())
 """
@@ -259,6 +278,11 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
         "plugins/xiuxian/game/core/innate_treasure/presentation.py",
         "plugins/xiuxian/game/cmd/行动/roster.py",
         "plugins/xiuxian/game/web/shell.py",
+        "plugins/xiuxian/game/cmd/site.py",
+        "plugins/xiuxian/game/cmd/行动/交易/site.py",
+        "plugins/xiuxian/game/cmd/查看与工具/装配台/site.py",
+        "plugins/xiuxian/static/tool/jiaoyi/index.html",
+        "plugins/xiuxian/static/tool/zhuangpei/index.html",
         "plugins/xiuxian/data/玩法/关系/道侣结交/展示/规则/文本.json",
         "plugins/xiuxian/data/玩法/宗门/宗门事务/展示/产出通用.json",
         "plugins/xiuxian/data/基础/展示/文本.json",

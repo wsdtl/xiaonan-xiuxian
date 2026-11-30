@@ -11,7 +11,7 @@ _SPECS = (
     PageSpec("baike", "百科", "/baike", plugin="xiuxian", menu_group="资料"),
     PageSpec("world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料"),
     PageSpec("battle", "战报", "/battle", plugin="xiuxian", menu_group="资料"),
-    PageSpec("assembly", "装配台", "/assembly", plugin="xiuxian", menu_group="工坊"),
+    PageSpec("assembly", "装配台", "/assembly", plugin="xiuxian", menu_group="工坊", explicit_shell=True),
     PageSpec("visibility", "网页资源开关", "/visibility", plugin="xiuxian", menu_group="工坊"),
     PageSpec("lingbao", "灵宝", "/lingbao", plugin="xiuxian", menu_group="洞天"),
     PageSpec("wanzhen", "万珍殿", "/wanzhen", plugin="xiuxian", menu_group="洞天"),
@@ -19,15 +19,19 @@ _SPECS = (
     PageSpec("lingtian", "灵田", "/lingtian", plugin="xiuxian", menu_group="洞天"),
     PageSpec("butian", "补天", "/butian", plugin="xiuxian", menu_group="洞天"),
     PageSpec("tongquetai", "铜雀台", "/tongquetai", plugin="xiuxian", menu_group="洞天"),
-    PageSpec("jiaoyi", "交易", "/jiaoyi", plugin="xiuxian", menu_group="坊市"),
+    PageSpec("jiaoyi", "交易", "/jiaoyi", plugin="xiuxian", menu_group="坊市", explicit_shell=True),
 )
 
 
 _PAGES_BY_KEY = {spec.key: spec for spec in _SPECS}
 
 
+def page_spec(key: str) -> PageSpec:
+    return _PAGES_BY_KEY[key]
+
+
 def page_path(key: str) -> str:
-    return _PAGES_BY_KEY[key].path
+    return page_spec(key).path
 
 
 def public_page_url(key: str, *parts: object) -> str:
@@ -50,4 +54,4 @@ def register_pages() -> None:
 register_pages()
 
 
-__all__ = ["battle_report_url", "page_path", "public_page_url", "register_pages"]
+__all__ = ["battle_report_url", "page_path", "page_spec", "public_page_url", "register_pages"]

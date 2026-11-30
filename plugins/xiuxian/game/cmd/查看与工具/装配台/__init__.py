@@ -10,7 +10,6 @@ from message import SendAction
 
 from ...command import GameCommand
 from .md_reply import scheme_values
-from .site import router
 from ...actions import navigation_button_label
 from ...message_dispatch import send_player_markdown
 
@@ -109,6 +108,3 @@ async def import_assembly(
             {"原因": failure.text()},
             exit_key="导入装配-失败",
         )
-
-
-__all__ = ["router"]

@@ -22,7 +22,7 @@ from plugins.xiuxian.game.features.zhanbao import BattleReportViewError
 from plugins.xiuxian.game.paths import static_path
 from plugins.xiuxian.game.web.pages import page_path
 
-from ...site import PAGE_HEADERS, page_text, static_html
+from plugins.xiuxian.game.web.responses import PAGE_HEADERS, page_text, static_html
 
 
 router = APIRouter(prefix=page_path("battle"))

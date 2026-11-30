@@ -5,26 +5,18 @@
 能不能读某个人的数据，由全局的「网页资源」开关说话。
 """
 
-from launch import logger
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.features.jiaoyi import TradeError
-from plugins.xiuxian.game.paths import static_path
-from plugins.xiuxian.game.web.pages import page_path
+from plugins.xiuxian.game.features.jiaoyi.purchase_text import purchase_command
+from plugins.xiuxian.game.navigation_labels import page_button_label
 
-from ...actions import page_button_label
-from ...site import (
-    PAGE_HEADERS,
-    failure,
-    page_text,
-    select_public_scope,
-    static_html,
-)
-
-from .md_reply import purchase_command
+from .pages import page_path
+from .responses import PAGE_HEADERS, failure, page_text, select_public_scope, tool_page
 
 router = APIRouter(prefix=page_path("jiaoyi"))
 
@@ -33,8 +25,8 @@ _PAGE_TEXT_KEYS = (*_PAGE_LABELS, "范围未公开", "无商城", "查询失败"
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
-async def jiaoyi_page() -> HTMLResponse:
-    return static_html(static_path("tool", "jiaoyi", "index.html"))
+def jiaoyi_page(request: Request) -> HTMLResponse:
+    return tool_page(request, "jiaoyi", "jiaoyi", common_script=True)
 
 
 @router.get("/data")

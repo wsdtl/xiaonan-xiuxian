@@ -11,10 +11,8 @@ from plugins.xiuxian.game.features.zhuangpei import (
     AssemblyFailure,
     ZhuangpeiFeatureError,
 )
-from plugins.xiuxian.game.paths import static_path
-from plugins.xiuxian.game.web.pages import page_path
-
-from ...site import PAGE_HEADERS, failure, page_text, static_html
+from .pages import page_path
+from .responses import PAGE_HEADERS, failure, page_text, tool_page
 
 router = APIRouter(prefix=page_path("assembly"))
 
@@ -29,8 +27,8 @@ _PAGE_TEXT_KEYS = (
 
 
 @router.get("", response_class=HTMLResponse, include_in_schema=False)
-async def assembly_page() -> HTMLResponse:
-    return static_html(static_path("tool", "zhuangpei", "index.html"))
+def assembly_page(request: Request) -> HTMLResponse:
+    return tool_page(request, "assembly", "zhuangpei")
 
 
 @router.get("/data")

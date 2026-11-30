@@ -85,7 +85,7 @@ COVERS = (
     "plugins/xiuxian/templates/装备武器-页面.md",
     "plugins/xiuxian/game/cmd/查看与工具/装配台/__init__.py",
     "plugins/xiuxian/game/cmd/查看与工具/装配台/md_reply.py",
-    "plugins/xiuxian/game/cmd/查看与工具/装配台/site.py",
+    "plugins/xiuxian/game/web/assembly.py",
     "plugins/xiuxian/data/玩法/查看与工具/装配台/展示/网页文案/装配台.json",
     "plugins/xiuxian/templates/装配台-页面.md",
     "plugins/xiuxian/templates/我的装配-页面.md",
@@ -297,7 +297,7 @@ def test_registered_admission_is_atomic_and_old_requests_replay(services, monkey
 
 def test_assembly_web_uses_stable_public_error_messages(services, monkeypatch):
     from plugins.xiuxian.game import app
-    from plugins.xiuxian.game.cmd.查看与工具.装配台.site import (
+    from plugins.xiuxian.game.web.assembly import (
         assembly_content, assembly_data, assembly_scheme,
     )
 

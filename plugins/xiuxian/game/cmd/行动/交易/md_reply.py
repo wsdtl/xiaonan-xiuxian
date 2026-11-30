@@ -9,6 +9,7 @@ from launch.paths import public_url
 from plugins.xiuxian.game.features.jiaoyi import (
     TradeError, TradeFailure, TradeOverview, TradePage, TradeProduct, TradePurchaseResult, TradeUnknown,
 )
+from plugins.xiuxian.game.features.jiaoyi.purchase_text import purchase_reference
 from plugins.xiuxian.game.item_reference import ItemRef, format_item_ref
 
 
@@ -46,11 +47,6 @@ def _view_reference(product: TradeProduct) -> str:
     return format_item_ref(ItemRef(item=product.content_id, grade=grade))
 
 
-def purchase_command(product: TradeProduct) -> str:
-    reference = format_item_ref(ItemRef(item=product.content_id, grade=product.grade_id))
-    return f"购买 {reference}"
-
-
 def page_values(result: TradePage) -> dict[str, object]:
     return {
         "地点": markdown_literal(result.location_name),
@@ -65,7 +61,7 @@ def page_values(result: TradePage) -> dict[str, object]:
                 "名称": markdown_literal(product.name),
                 "单价": product.unit_price,
                 "查看引用": _view_reference(product),
-                "购买引用": format_item_ref(ItemRef(item=product.content_id, grade=product.grade_id)),
+                "购买引用": purchase_reference(product),
             }
             for index, product in enumerate(
                 result.products,
@@ -116,6 +112,5 @@ __all__ = [
     "overview_values",
     "page_actions",
     "page_values",
-    "purchase_command",
     "purchased_values",
 ]

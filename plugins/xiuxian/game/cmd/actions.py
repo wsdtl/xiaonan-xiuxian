@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from typing import Protocol, TypeVar
 
 from message.contracts import ActionCall, SendAction
 
 from ..features.weizhi import PositionAction
-
+from ..navigation_labels import navigation_button_label, page_button_label
 
 
 class CommandAction(Protocol):
@@ -82,25 +82,6 @@ def action_calls(values: Iterable[CommandAction]) -> dict[str, ActionCall]:
     }
 
 
-def _navigation_data() -> Mapping[str, object]:
-    from ..app import current_game_services
-
-    data = current_game_services().core.data.dataset("导航规则").get("导航")
-    if not isinstance(data, Mapping):
-        raise RuntimeError("基础/定义/导航.json 缺少导航数据")
-    return data
-
-
-def page_button_label(*, previous: bool) -> str:
-    """渲染聊天分页按钮的标签。"""
-
-    pages = _navigation_data().get("分页")
-    if not isinstance(pages, Mapping):
-        raise RuntimeError("基础/定义/导航.json 缺分页数据")
-    key = "上一页" if previous else "下一页"
-    return str(pages[key])
-
-
 def pagination_actions(
     action_prefix: str, command: str, page: int, page_count: int, *, style: str = "primary",
 ) -> tuple[SendAction, ...]:
@@ -115,15 +96,6 @@ def pagination_actions(
         )
         if 1 <= target <= page_count
     )
-
-
-def navigation_button_label(key: str) -> str:
-    """各组件共用的导航标签。"""
-
-    labels = _navigation_data().get("导航")
-    if not isinstance(labels, Mapping):
-        raise RuntimeError("基础/定义/导航.json 缺导航标签")
-    return str(labels[key])
 
 
 __all__ = [

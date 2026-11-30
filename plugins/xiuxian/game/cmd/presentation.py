@@ -1,6 +1,6 @@
 """命令回复共用的轻量展示格式。
 
-只管**消息**：看板页面的响应头与 JSON 失败回执住在 game/cmd/site.py，
+只管**消息**：看板页面的响应头与 JSON 失败回执住在 game/web/responses.py，
 这样任何 reply.py 导入本模块时都不会被拖上 fastapi。
 """
 

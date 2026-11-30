@@ -32,7 +32,7 @@ class LegacyPageShellMiddleware(BaseHTTPMiddleware):
             return response
 
         page = _page_for(request.url.path)
-        if page is None or page.access != "public" or page.plugin == "platform":
+        if page is None or page.access != "public" or page.plugin == "platform" or page.explicit_shell:
             return response
 
         chunks = [chunk async for chunk in response.body_iterator]

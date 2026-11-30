@@ -16,7 +16,7 @@ from plugins.xiuxian.game.features.tongquetai import SeizeFailure
 from plugins.xiuxian.game.paths import static_path
 from plugins.xiuxian.game.web.pages import page_path
 
-from ...site import (
+from plugins.xiuxian.game.web.responses import (
     static_html,
     PAGE_HEADERS,
     failure,

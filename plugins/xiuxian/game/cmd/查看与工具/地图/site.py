@@ -11,7 +11,7 @@ from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.paths import static_path
 from plugins.xiuxian.game.web.pages import page_path
 
-from ...site import PAGE_HEADERS, static_html
+from plugins.xiuxian.game.web.responses import PAGE_HEADERS, static_html
 
 
 router = APIRouter(prefix=page_path("world_map"))

@@ -1,4 +1,4 @@
-"""命令与 HTTP 展示入口聚合。"""
+"""命令注册与尚未迁移的网页路由发现。"""
 
 from __future__ import annotations
 
@@ -8,8 +8,6 @@ from pkgutil import walk_packages
 
 from fastapi import APIRouter
 
-from plugins.xiuxian.game.web import pages as _web_pages  # noqa: F401 - 注册组件页面
-from plugins.xiuxian.game.web.router import router as _web_router
 
 def _load_plugin_routers() -> APIRouter:
     router = APIRouter()
@@ -32,7 +30,6 @@ def _load_plugin_routers() -> APIRouter:
 
 
 router = _load_plugin_routers()
-router.include_router(_web_router)
 
 
 __all__ = ["router"]

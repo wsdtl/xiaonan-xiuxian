@@ -17,7 +17,6 @@ from .md_reply import (
     page_values,
     purchased_values,
 )
-from .site import router
 from ...message_dispatch import send_player_markdown
 from launch.adapter import MessageContext
 
@@ -128,6 +127,3 @@ async def purchase_trade(
             failure_values(exc, purchase=True),
             exit_key="购买-失败",
         )
-
-
-__all__ = ["router"]

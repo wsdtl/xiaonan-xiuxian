@@ -328,6 +328,31 @@ def render_entry_page(
     )
 
 
+def render_public_plugin_page(
+    page: PageSpec,
+    *,
+    body: str,
+    session: PlatformSession | None,
+    stylesheets: tuple[str, ...] = (),
+    scripts: tuple[str, ...] = (),
+    modules: tuple[str, ...] = (),
+) -> str:
+    """把组件正文和同源资源装入公开平台壳。"""
+
+    head = "".join(f'<link rel="stylesheet" href="{_e(url)}">\n' for url in stylesheets)
+    body += "".join(f'<script src="{_e(url)}" defer></script>\n' for url in scripts)
+    body += "".join(f'<script src="{_e(url)}" type="module"></script>\n' for url in modules)
+    return _shell(
+        title=f"{config.project.name} · {page.title}",
+        body=body,
+        session=session,
+        context="public",
+        page_key=page.key,
+        extra_head=head,
+        embedded_document=True,
+    )
+
+
 _TITLE_RE = re.compile(r"<title[^>]*>.*?</title>", re.I | re.S)
 _HEAD_RE = re.compile(r"<head[^>]*>(.*?)</head>", re.I | re.S)
 _BODY_RE = re.compile(r"<body[^>]*>(.*?)</body>", re.I | re.S)
@@ -366,5 +391,6 @@ __all__ = [
     "render_entry_page",
     "render_plugin_page",
     "render_login_page",
+    "render_public_plugin_page",
     "render_public_portal",
 ]
