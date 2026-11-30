@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from plugins.xiuxian.game.core.activity_shared import (
+    ActivityRetention,
     parse_time,
     participants,
     utc,
@@ -82,6 +83,10 @@ LATEST_STATE = "gathering_latest"
 PITY_STATE = "gathering_pity"
 SETTLEMENT_STATE = "gathering_settlement"
 KINDS = ("采药", "采矿")
+
+ACTIVITY_RETENTION = ActivityRetention(
+    (SESSION_STATE, SETTLEMENT_STATE), tuple((LATEST_STATE, kind) for kind in KINDS), "采集编号",
+)
 
 
 @dataclass(frozen=True)

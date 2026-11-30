@@ -37,6 +37,19 @@ function show(line) {
   if (line) host.append(commandBox(line));
 }
 
+function changeScope(scope) {
+  localStorage.setItem(REMEMBER, scope);
+  PAGE = 1;
+  $('overview').textContent = '';
+  $('overview').hidden = true;
+  $('notice').textContent = '';
+  $('tabs').replaceChildren();
+  $('pager').textContent = '';
+  $('prev').disabled = true;
+  $('next').disabled = true;
+  return load(scope);
+}
+
 async function load(scope, category = CATEGORY, page = PAGE) {
   const version = ++loadVersion;
   say('读取中…');
@@ -93,7 +106,7 @@ function renderPage(data) {
   }
   select.disabled = !scopes.length;
   if (data.scope) select.value = data.scope;
-  select.onchange = () => { localStorage.setItem(REMEMBER, select.value); load(select.value, CATEGORY, 1); };
+  select.onchange = () => changeScope(select.value);
   const tabs = $('tabs');
   tabs.innerHTML = '';
   for (const name of data.categories || []) {

@@ -8,27 +8,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from plugins.xiuxian.game.core.activity_shared import ActivityRetention
 from plugins.xiuxian.game.core.data import JsonDataService, positive_int
 from plugins.xiuxian.game.core.database import (
     BattleReportStore,
     DatabaseService,
     StateMutation,
     StateConflictError,
+    StateSnapshot,
     TransactionCommand,
 )
+from plugins.xiuxian.game.core.player_state import STATE_KEY, STATE_TYPE
 from plugins.xiuxian.game.core.transaction_log import RECEIPT_TTL_SECONDS, TransactionLogService
-
-ACTIVITY_TYPES = (
-    "gathering_session",
-    "gathering_settlement",
-    "retreat_session",
-    "retreat_settlement",
-    "exploration_session",
-    "exploration_settlement",
-    "exploration_battle",
-)
-
-
 
 @dataclass(frozen=True)
 class MaintenanceReport:
@@ -48,14 +39,15 @@ class MaintenanceFeature:
         database: DatabaseService,
         transaction_log: TransactionLogService,
         battle_reports: BattleReportStore,
+        activities: tuple[ActivityRetention, ...],
     ) -> None:
         self._data = data
         self._database = database
         self._transaction_log = transaction_log
         self._battle_reports = battle_reports
+        self._activities = activities
         self._initialized = False
         self._activity_key_threshold = 0
-        self._battle_max_rows = 0
 
     def initialize(self) -> None:
         if self._initialized:
@@ -66,7 +58,6 @@ class MaintenanceFeature:
         if not isinstance(rules, Mapping):
             raise RuntimeError("基础/定义/维护.json 缺少维护数据")
         self._activity_key_threshold = positive_int(rules.get("活动键阈值"), "维护.活动键阈值")
-        self._battle_max_rows = positive_int(rules.get("战报最大行数"), "维护.战报最大行数")
         self._initialized = True
 
     async def run_due(self) -> MaintenanceReport:
@@ -79,7 +70,6 @@ class MaintenanceFeature:
         await asyncio.to_thread(
             self._battle_reports.cleanup,
             now_timestamp=now,
-            max_rows=self._battle_max_rows,
         )
         temporary = await self._database.prune_temporary(
             before=datetime.fromtimestamp(now - RECEIPT_TTL_SECONDS, timezone.utc))
@@ -87,17 +77,25 @@ class MaintenanceFeature:
         return MaintenanceReport(receipts=receipts, activity_keys=activity, temporary_records=temporary)
 
     async def _prune_activity(self) -> int:
-        values = await self._database.scan_state_types((*ACTIVITY_TYPES,
-            "retreat_latest", "exploration_latest", "gathering_latest", "player_state"))
-        snapshots: dict[str, list] = {}
+        owners = {
+            record_type: activity
+            for activity in self._activities
+            for record_type in activity.record_types
+        }
+        pointer_addresses = tuple(
+            address for activity in self._activities for address in activity.latest_keys
+        ) + ((STATE_TYPE, STATE_KEY),)
+        state_types = tuple(dict.fromkeys((*owners, *(kind for kind, _ in pointer_addresses))))
+        values = await self._database.scan_state_types(state_types)
+        snapshots: dict[str, list[StateSnapshot]] = {}
         for value in values:
             snapshots.setdefault(value.address.game_user_id, []).append(value)
-        total = sum(1 for value in values if value.address.state_type in ACTIVITY_TYPES)
+        total = sum(value.address.state_type in owners for value in values)
         if total <= self._activity_key_threshold:
             return 0
         protected_ids: set[str] = set()
         guards = []
-        reference_fields = {"采集编号", "闭关编号", "探险编号"}
+        reference_fields = {activity.reference_field for activity in self._activities}
         def protect(value):
             if isinstance(value, Mapping):
                 for key, child in value.items():
@@ -108,9 +106,6 @@ class MaintenanceFeature:
             elif isinstance(value, (tuple, list)):
                 for child in value:
                     protect(child)
-        pointer_addresses = (("retreat_latest", "main"), ("exploration_latest", "main"),
-                             ("gathering_latest", "采药"), ("gathering_latest", "采矿"),
-                             ("player_state", "main"))
         for game_user_id, values in snapshots.items():
             by_key = {(v.address.state_type, v.address.state_key): v for v in values}
             for kind, key in pointer_addresses:
@@ -125,9 +120,10 @@ class MaintenanceFeature:
         for values in snapshots.values():
             for value in values:
                 kind, key = value.address.state_type, value.address.state_key
-                if kind not in ACTIVITY_TYPES:
+                owner = owners.get(kind)
+                if owner is None:
                     continue
-                session_id = key.split(":", 1)[0] if kind == "exploration_battle" else key
+                session_id = owner.session_id(kind, key)
                 if session_id not in protected_ids:
                     deletes.append(StateMutation(value.address.game_user_id, kind, key,
                                                  None, value.version))

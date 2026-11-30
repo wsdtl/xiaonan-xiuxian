@@ -65,9 +65,7 @@ def _affection_number(value: Decimal) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-def gift_values(
-    result: CompanionGiftResult, *, invitation_affection: Decimal,
-) -> dict[str, object]:
+def gift_values(result: CompanionGiftResult) -> dict[str, object]:
     definition = result.view.definition
     reward = None
     if result.first_full:
@@ -98,7 +96,7 @@ def gift_values(
         "喜好倍率": _affection_number(result.preference_multiplier),
         "实际好感": _affection_number(result.affection_gain),
         "当前好感": _affection_number(result.affection_after),
-        "邀约门槛": _affection_number(invitation_affection),
+        "邀约门槛": _affection_number(result.view.invitation_affection),
         "回礼": reward,
         "灵宝": {
             "名称": markdown_literal(activation.name),

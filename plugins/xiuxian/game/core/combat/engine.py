@@ -7,6 +7,8 @@ from plugins.xiuxian.game.core.data import resource_cap_attribute
 
 from .models import (
     EventFrame,
+    ListenerCandidate,
+    ListenerEntry,
     ActionIntent,
     BattleContext,
     CombatCatalog,
@@ -30,7 +32,7 @@ from functools import partial
 import math
 import random
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from .contracts import (
@@ -168,7 +170,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         for entry in self.catalog.timing.get("来源层级") or ():
             source_layers.setdefault(str(entry.get("来源") or ""), int(entry["序位"]))
         self._source_layers = source_layers
-        self.damage = DamageEngine(self.catalog.damage_rules, self.catalog.attributes)
+        self._default_damage = DamageEngine(self.catalog.damage_rules, self.catalog.attributes)
         self._ability_handlers: dict[str, Callable[..., bool]] = {
             "顺序执行": self._ability_sequence,
             "条件执行": self._ability_conditional,
@@ -298,7 +300,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         self._share_inventories(left_fighters)
         self._share_inventories(right_fighters)
         runtime_field = self._build_field(field, (*left_fighters, *right_fighters))
-        self.damage = self._battle_damage(pace_percent=pace_percent)
         runtime_formations = [self.formation_mechanism.build(value) for value in formations]
         context = BattleContext(
             rng=random.Random(int(seed)),
@@ -306,6 +307,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             right=right_fighters[0],
             medicine_definitions=medicine_definitions,
             medicine_selection_strategy=medicine_selection_strategy,
+            damage=self._battle_damage(pace_percent=pace_percent),
             field=runtime_field,
             left_team=left_fighters,
             right_team=right_fighters,
@@ -909,24 +911,24 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             set(),
         )
         pairs = [
-            (index, raw)
-            for index, raw in enumerate(
+            (index, listener)
+            for index, listener in enumerate(
                 self._compiled_listeners(context).get("应对发动后", ())
             )
-            if len(raw) >= 19 and str(raw[18]) == "真意"
+            if listener.source_category == "真意"
         ]
         if not pairs:
             return frame, ()
         return frame, self._event_response_entries(context, frame, pairs)
 
     def _run_reaction_listeners(
-        self, context: BattleContext, frame: EventFrame, pairs: Any
+        self, context: BattleContext, frame: EventFrame, pairs: Sequence[ListenerCandidate]
     ) -> None:
         """功法类型=应对：条件满足时各自另开一条链，不并入当前事件链。"""
 
-        ordered: list[tuple[int, Any]] = []
+        ordered: list[tuple[int, ListenerCandidate]] = []
         for pair in pairs:
-            node = pair[1][6] if len(pair[1]) > 6 else {}
+            node = pair[1].node
             try:
                 response_id = int(node.get("响应ID") or 99999)
             except (TypeError, ValueError):
@@ -1015,12 +1017,12 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         context: BattleContext,
         frame: EventFrame,
         owner: Fighter,
-        raw: Any,
+        listener: ListenerEntry,
     ) -> None:
         """战丹：一次性触发，效果不可响应，结果窗口可响应。"""
 
-        activation = raw[13]
-        status_name = str(raw[4])
+        activation = listener.activation_key
+        status_name = listener.source_ability
         for status in tuple(owner.statuses):
             if status.name != status_name:
                 continue
@@ -1046,16 +1048,16 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             previous_composition = context.current_element_composition
             previous_window = context.current_chain_window
             context.current_chain_window = "战丹"
-            context.current_ability = raw[4]
-            context.current_build_instance = raw[5]
-            context.current_element_composition = dict(raw[7])
+            context.current_ability = listener.source_ability
+            context.current_build_instance = listener.build_instance
+            context.current_element_composition = dict(listener.element_composition)
             context.trigger_stack.add(activation)
             try:
                 self._run_effects(
                     context,
                     owner,
                     frame.target,
-                    raw[11],
+                    listener.effects,
                     1.0,
                     event_amount=frame.amount,
                     event_values=frame.facts,
@@ -1091,18 +1093,16 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         context.listener_budget_version += 1
 
     def _run_internal_listeners(
-        self, context: BattleContext, frame: EventFrame, pairs: Any
+        self, context: BattleContext, frame: EventFrame, pairs: Sequence[ListenerCandidate]
     ) -> None:
         """物品/状态/战场环境的链外触发：事件链后直接执行，不进入响应链。"""
 
-        for _position, raw in pairs:
-            if len(raw) < 20:
-                continue
-            source_category = str(raw[18])
+        for _position, listener in pairs:
+            source_category = listener.source_category
             if source_category in CHAIN_SOURCE_CATEGORIES:
                 continue
-            node = raw[6]
-            owner = raw[1]
+            node = listener.node
+            owner = listener.owner
             if not owner.alive:
                 continue
             parties = {
@@ -1112,10 +1112,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             }
             if not self._listener_relation_matches(owner, node, parties):
                 continue
-            activation = raw[13]
+            activation = listener.activation_key
             if not self._listener_interval_available(context, node, activation):
                 continue
-            conditions = raw[8]
+            conditions = listener.conditions
             if conditions and not self._conditions_allow(
                 context,
                 owner,
@@ -1126,8 +1126,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 tuple(frame.tags),
             ):
                 continue
-            per_action = raw[9]
-            per_battle = raw[10]
+            per_action = listener.action_limit
+            per_battle = listener.battle_limit
             if per_action and context.trigger_counts.get(activation, 0) >= per_action:
                 self._note_trigger_miss(context, node, activation, "每回合次数已满")
                 continue
@@ -1145,22 +1145,22 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             )
             self._count_listener_interval(context, node, activation)
             if source_category == "战丹":
-                self._run_war_pill_effect(context, frame, owner, raw)
+                self._run_war_pill_effect(context, frame, owner, listener)
                 continue
             previous_ability = context.current_ability
             previous_instance = context.current_build_instance
             previous_composition = context.current_element_composition
-            context.current_ability = raw[4]
-            context.current_build_instance = raw[5]
-            context.current_element_composition = dict(raw[7])
+            context.current_ability = listener.source_ability
+            context.current_build_instance = listener.build_instance
+            context.current_element_composition = dict(listener.element_composition)
             context.trigger_stack.add(activation)
             try:
                 self._run_effects(
                     context,
                     owner,
                     frame.target,
-                    raw[11],
-                    float(raw[20]) if len(raw) > 20 else 1.0,
+                    listener.effects,
+                    listener.power_multiplier,
                     event_amount=frame.amount,
                     event_values=frame.facts,
                     tags=tuple(frame.tags),
@@ -1171,10 +1171,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 context.current_build_instance = previous_instance
                 context.current_element_composition = previous_composition
 
-    def _admit_listener(self, context: BattleContext, raw: tuple,
+    def _admit_listener(self, context: BattleContext, listener: ListenerEntry,
                         source_id: str, eligible: Callable[[], bool]) -> bool:
         """候选合法入链后才占发动名额；后续取消/失效不返还。"""
-        node, activation = raw[6], raw[13]
+        node, activation = listener.node, listener.activation_key
         if not eligible():
             self._note_trigger_miss(context, node, activation, context.skip_reason or "准入条件失效")
             context.skip_reason = ""
@@ -1183,10 +1183,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             return False
         source_key = (activation, source_id)
         checks = (
-            (raw[9], context.trigger_counts.get(activation, 0), "每回合次数已满"),
-            (raw[10], context.battle_trigger_counts.get(activation, 0), "每场次数已满"),
-            (raw[15] if len(raw) > 15 else 1, context.response_chain_counts.get(activation, 0), "同一根链次数已满"),
-            (raw[17] if len(raw) > 17 else 0, context.response_chain_source_counts.get(source_key, 0), "同源根链次数已满"),
+            (listener.action_limit, context.trigger_counts.get(activation, 0), "每回合次数已满"),
+            (listener.battle_limit, context.battle_trigger_counts.get(activation, 0), "每场次数已满"),
+            (listener.chain_limit, context.response_chain_counts.get(activation, 0), "同一根链次数已满"),
+            (listener.source_chain_limit, context.response_chain_source_counts.get(source_key, 0), "同源根链次数已满"),
         )
         for limit, used, reason in checks:
             if limit and used >= limit:
@@ -1343,11 +1343,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
 
         kind = frame.kind
         pairs = [
-            (index, raw)
-            for index, raw in enumerate(self._compiled_listeners(context).get(kind, ()))
-            if len(raw) >= 19
-            and str(raw[18]) in CHAIN_SOURCE_CATEGORIES
-            and not (len(raw) >= 20 and str(raw[19]) == "应对")
+            (index, listener)
+            for index, listener in enumerate(self._compiled_listeners(context).get(kind, ()))
+            if listener.source_category in CHAIN_SOURCE_CATEGORIES
+            and listener.technique_type != "应对"
         ]
         if not pairs:
             return ()
@@ -1410,25 +1409,23 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         return True
 
     def _event_response_entries(
-        self, context: BattleContext, frame: EventFrame, pairs: Any
+        self, context: BattleContext, frame: EventFrame, pairs: Sequence[ListenerCandidate]
     ) -> tuple[ResponseEntry, ...]:
         """事件窗口：在事件结算体内先跑带响应ID的应式。"""
 
         entries: list[ResponseEntry] = []
         seen: set[str] = set()
         parties = {"来源": frame.source, "承受者": frame.target, "行动者": frame.source}
-        for _position, raw in pairs:
-            if len(raw) < 15:
-                continue
-            node = raw[6]
+        for _position, listener in pairs:
+            node = listener.node
             response_id = node.get("响应ID")
             if (
                 response_id is None
                 or str(node.get("响应方式") or "结果窗口") != "事件窗口"
             ):
                 continue
-            owner = raw[1]
-            activation = raw[13]
+            owner = listener.owner
+            activation = listener.activation_key
             if not owner.alive:
                 self._note_trigger_miss(context, node, activation, "持有者已死亡")
                 continue
@@ -1440,20 +1437,20 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if not self._listener_interval_available(context, node, activation):
                 continue
             allowed, conditions = self._sample_response_conditions(
-                context, owner, frame.target, raw[8], frame.amount,
+                context, owner, frame.target, listener.conditions, frame.amount,
                 frame.facts, tuple(frame.tags),
             )
             if not allowed:
                 self._note_trigger_miss(context, node, activation, "条件不满足")
                 continue
-            chain_limit = int(raw[15] if len(raw) > 15 else 1)
+            chain_limit = listener.chain_limit
             if (
                 chain_limit
                 and context.response_chain_counts.get(activation, 0) >= chain_limit
             ):
                 self._note_trigger_miss(context, node, activation, "同一连锁次数已满")
                 continue
-            source_limit = int(raw[17] if len(raw) > 17 else 0)
+            source_limit = listener.source_chain_limit
             source_key = (activation, frame.source.id)
             if (
                 source_limit
@@ -1462,8 +1459,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             ):
                 self._note_trigger_miss(context, node, activation, "同源连链次数已满")
                 continue
-            per_action = raw[9]
-            per_battle = raw[10]
+            per_action = listener.action_limit
+            per_battle = listener.battle_limit
             if per_action and context.trigger_counts.get(activation, 0) >= per_action:
                 self._note_trigger_miss(context, node, activation, "每回合次数已满")
                 continue
@@ -1477,10 +1474,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if not 1 <= response_id <= 99999:
                 continue
             seen.add(activation)
-            effects = raw[11]
-            source_ability = raw[4]
-            build_instance = raw[5]
-            composition = raw[7]
+            effects = listener.effects
+            source_ability = listener.source_ability
+            build_instance = listener.build_instance
+            composition = listener.element_composition
 
             def resolve(
                 *,
@@ -1491,7 +1488,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 build_instance=build_instance,
                 composition=composition,
                 response_id=response_id,
-                power_multiplier=float(raw[20]) if len(raw) > 20 else 1.0,
+                power_multiplier=listener.power_multiplier,
             ) -> None:
                 previous_ability = context.current_ability
                 previous_instance = context.current_build_instance
@@ -1531,7 +1528,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                                stable_conditions, use_chain_state=False)
             entry = ResponseEntry(
                 entry_id=f"事件:{frame.kind}:{activation}:{response_id}",
-                on_activate=partial(self._admit_listener, context, raw, frame.source.id, eligible),
+                on_activate=partial(self._admit_listener, context, listener, frame.source.id, eligible),
                 tail_available=eligible,
                 owner_id=owner.id,
                 response_id=response_id,
@@ -1539,8 +1536,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 seals_chain=bool(node.get("封链"))
                 or (
                     str(node.get("极") or "普通") == "极"
-                    and len(raw) > 18
-                    and str(raw[18]) == "真意"
+                    and listener.source_category == "真意"
                 ),
                 available=partial(
                     self._event_entry_available, context, owner, frame, node, conditions
@@ -1549,8 +1545,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             )
             if (
                 str(node.get("极") or "普通") == "极"
-                and len(raw) > 18
-                and str(raw[18]) == "功法"
+                and listener.source_category == "功法"
             ):
                 self._defer_extreme_response(context, entry)
             else:
@@ -1578,11 +1573,11 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             tags = tuple(str(value) for value in facts.get("事件标签") or ())
             for kind in result.get("事件类型") or ():
                 parties = {"来源": source, "承受者": target, "行动者": source}
-                for raw in self._compiled_listeners(context).get(str(kind), ()):
-                    owner = raw[1]
+                for listener in self._compiled_listeners(context).get(str(kind), ()):
+                    owner = listener.owner
                     if not owner.alive:
                         continue
-                    node = raw[6]
+                    node = listener.node
                     response_id = node.get("响应ID")
                     if (
                         response_id is None
@@ -1591,28 +1586,28 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         continue
                     # 链外来源只在事件当刻执行；它们若也声明结果窗口，会与内部触发
                     # 各跑一次。结果窗口只收进链的功法/真意。
-                    if len(raw) < 20 or str(raw[18]) not in CHAIN_SOURCE_CATEGORIES:
+                    if listener.source_category not in CHAIN_SOURCE_CATEGORIES:
                         continue
                     if not self._listener_relation_matches(owner, node, parties):
                         continue
-                    activation = raw[13]
+                    activation = listener.activation_key
                     if activation in seen:
                         continue
                     if not self._listener_interval_available(context, node, activation):
                         continue
                     allowed, conditions = self._sample_response_conditions(
-                        context, owner, target, raw[8], amount, facts, tags
+                        context, owner, target, listener.conditions, amount, facts, tags
                     )
                     if not allowed:
                         continue
-                    chain_limit = int(raw[15] if len(raw) > 15 else 1)
+                    chain_limit = listener.chain_limit
                     if (
                         chain_limit
                         and context.response_chain_counts.get(activation, 0)
                         >= chain_limit
                     ):
                         continue
-                    source_limit = int(raw[17] if len(raw) > 17 else 0)
+                    source_limit = listener.source_chain_limit
                     source_key = (activation, source.id)
                     if (
                         source_limit
@@ -1620,8 +1615,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         >= source_limit
                     ):
                         continue
-                    per_action = raw[9]
-                    per_battle = raw[10]
+                    per_action = listener.action_limit
+                    per_battle = listener.battle_limit
                     if (
                         per_action
                         and context.trigger_counts.get(activation, 0) >= per_action
@@ -1637,10 +1632,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     if not 1 <= response_id <= 99999:
                         continue
                     seen.add(activation)
-                    effects = raw[11]
-                    source_ability = raw[4]
-                    build_instance = raw[5]
-                    composition = raw[7]
+                    effects = listener.effects
+                    source_ability = listener.source_ability
+                    build_instance = listener.build_instance
+                    composition = listener.element_composition
 
                     def resolve(
                         *,
@@ -1656,7 +1651,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         composition=composition,
                         response_id=response_id,
                         kind=kind,
-                        power_multiplier=float(raw[20]) if len(raw) > 20 else 1.0,
+                        power_multiplier=listener.power_multiplier,
                     ) -> None:
                         previous_ability = context.current_ability
                         previous_instance = context.current_build_instance
@@ -1696,7 +1691,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         target, node, stable_conditions, facts, amount, tags, use_chain_state=False)
                     entry = ResponseEntry(
                         entry_id=f"{activation}:{kind}:{response_id}",
-                        on_activate=partial(self._admit_listener, context, raw, source.id, eligible),
+                        on_activate=partial(self._admit_listener, context, listener, source.id, eligible),
                         tail_available=eligible,
                         owner_id=owner.id,
                         response_id=response_id,
@@ -1704,8 +1699,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                         seals_chain=bool(node.get("封链"))
                         or (
                             str(node.get("极") or "普通") == "极"
-                            and len(raw) > 18
-                            and str(raw[18]) == "真意"
+                            and listener.source_category == "真意"
                         ),
                         available=partial(
                             self._result_entry_available,
@@ -1723,8 +1717,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     )
                     if (
                         str(node.get("极") or "普通") == "极"
-                        and len(raw) > 18
-                        and str(raw[18]) == "功法"
+                        and listener.source_category == "功法"
                     ):
                         self._defer_extreme_response(context, entry)
                     else:
@@ -3284,7 +3277,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 tags=tags,
             )
             tags = tuple(judgement.tags)
-        resolution = self.damage.resolve(
+        damage = context.damage if context.damage is not None else self._default_damage
+        resolution = damage.resolve(
             DamageRequest(
                 amount=max(0.0, float(amount)),
                 label=label,
@@ -3335,7 +3329,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         tags = tuple(pre.tags)
         target = pre.target
         target_was_alive = target.alive
-        resolution = self.damage.with_limited_damage(
+        resolution = damage.with_limited_damage(
             resolution, 0 if pre.cancelled else pre.amount, target
         )
         if resolution.defeated:
@@ -3350,12 +3344,12 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             )
             target = fatal.target
             target_was_alive = target.alive
-            resolution = self.damage.with_limited_damage(resolution, fatal.amount, target)
+            resolution = damage.with_limited_damage(resolution, fatal.amount, target)
             if fatal.cancelled:
                 keep_key = (
                     "保留神魂" if resolution.request.resource == "神魂" else "保留血气"
                 )
-                resolution = self.damage.with_minimum_resource(
+                resolution = damage.with_minimum_resource(
                     resolution, float(fatal.facts.get(keep_key, 1))
                 )
         target.shield = resolution.shield_after

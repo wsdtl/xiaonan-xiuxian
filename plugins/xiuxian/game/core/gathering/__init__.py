@@ -15,9 +15,10 @@ from .contracts import (
     GatheringStatus,
     GatheringUserSummary,
 )
-from .service import GatheringService
+from .service import ACTIVITY_RETENTION, GatheringService
 
 __all__ = [
+    "ACTIVITY_RETENTION",
     "GatheredItem",
     "GatheringConflictError",
     "GatheringError",

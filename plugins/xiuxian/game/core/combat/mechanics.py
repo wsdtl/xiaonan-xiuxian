@@ -13,6 +13,8 @@ from .models import (
     BattleContext,
     EventFrame,
     Fighter,
+    ListenerCandidate,
+    ListenerEntry,
     Skill,
     StatusState,
     ModifierMap,
@@ -105,50 +107,10 @@ _TARGET_SELECTOR_BARE_KEYS = frozenset({"能力", "范围"})
 #: 用 `itemgetter` 而不是 lambda：键就是条目元组的第 0 项，C 层取法省掉一层 Python 帧。
 _POSITION = itemgetter(0)
 
-#: 监听条目的**字段布局唯一出处**（`_ListenerSink.add` 按这个次序造，`_dispatch_event` 按同一
-#: 次序解包读）。加新字段（比如把解析好的 `RuleNode`、预计算的名额上限带下去）**一律追加在末尾**，
-#: 不许插队——第 0 项是**排序键里的位次**，插队会静默改结算先后；读处用解包而不是下标，插队比
-#: 追加更容易漏改一处。长度与次序由 `_validate_listener_entries` 在**每次真重建后逐条核**，
-#: 核不过就抛错（宁可当场报错，不许静默错位）。
-_LISTENER_ENTRY_FIELDS = (
-    "位次",
-    "持有者",
-    "触发编号",
-    "名额键",
-    "来源能力",
-    "构筑实例",
-    "节点",
-    "元素构成",
-    "条件",
-    "行动上限",
-    "战斗上限",
-    "效果",
-    "条件确定性",
-    "激活键",
-    "响应等级",
-    "根链上限",
-    "结算阶段",
-    "同源根链上限",
-    "来源类别",
-    "功法类型",
-    "威力倍率",
-)
-_LISTENER_ENTRY_LEN = len(_LISTENER_ENTRY_FIELDS)
+_LISTENER_SORT_KEY = attrgetter("sort_key")
 
 
-def _validate_listener_entries(ordered: Mapping[str, tuple]) -> None:
-    """每次真重建后逐条核监听条目的长度：布局一处定义、一处校验（规矩 ⑥）。"""
-
-    for event_name, entries in ordered.items():
-        for entry in entries:
-            if len(entry) != _LISTENER_ENTRY_LEN:
-                raise ValueError(
-                    f"监听条目布局不合:事件 {event_name } 上有 {len (entry )} 个字段,"
-                    f"应为 {_LISTENER_ENTRY_LEN }({_LISTENER_ENTRY_FIELDS })"
-                )
-
-
-class _CandidateList(list):
+class _CandidateList(list[ListenerCandidate]):
     """`_listeners_for` 交出来的候选表，额外记住「这份是在哪一版监听表上按关系判定筛过的」。
 
     派发循环拿到它以后，只要监听表版本没变就不用再逐候选问一遍关系（`已筛`）；
@@ -165,14 +127,14 @@ class _CandidateList(list):
     __slots__ = ("filtered_version", "uncapped", "count_stamp")
 
     def __init__(
-        self, values: Iterable[tuple[int, Any]] = (), *, filtered_version: int
+        self, values: Iterable[ListenerCandidate] = (), *, filtered_version: int
     ) -> None:
         super().__init__(values)
         self.filtered_version = filtered_version
         self.uncapped = None
         self.count_stamp = None
 
-    def available(self, context: BattleContext) -> list[tuple[int, Any]]:
+    def available(self, context: BattleContext) -> list[ListenerCandidate]:
         # 短表也可能在名额耗尽后被重复派发数千次；同样缓存耗尽结果，
         # 让空候选直接返回，不再反复进事件栈和逐条检查名额。
         if not self:
@@ -213,17 +175,17 @@ class _CandidateList(list):
             pair
             for pair in values
             if (
-                not pair[1][12]
+                not pair[1].deterministic
                 or not (
-                    pair[1][9]
-                    and counts.get(pair[1][13], 0) >= pair[1][9]
-                    or pair[1][10]
-                    and battle_counts.get(pair[1][13], 0) >= pair[1][10]
+                    pair[1].action_limit
+                    and counts.get(pair[1].activation_key, 0) >= pair[1].action_limit
+                    or pair[1].battle_limit
+                    and battle_counts.get(pair[1].activation_key, 0) >= pair[1].battle_limit
                 )
             )
             and not (
-                (limit := int((pair[1][6] or {}).get("自身行动间隔最多触发", 0) or 0))
-                and support_counts.get(pair[1][13], 0) >= limit
+                (limit := int((pair[1].node or {}).get("自身行动间隔最多触发", 0) or 0))
+                and support_counts.get(pair[1].activation_key, 0) >= limit
             )
         ]
         if len(uncapped) != len(values):
@@ -259,7 +221,7 @@ class _ListenerSink:
             if participant_order_fallback is None
             else participant_order_fallback
         )
-        self.grouped: dict[str, list[tuple[Any, ...]]] = {}
+        self.grouped: dict[str, list[ListenerEntry]] = {}
 
     def add(
         self,
@@ -313,29 +275,26 @@ class _ListenerSink:
             (int(ability_order), int(effect_order)),
             activation_id,
         )
+        conditions = node.get("条件") or ()
         self.grouped.setdefault(event_name, []).append(
-            (
-                key,
-                owner,
-                activation_id,
-                activation_budget,
-                str(source_ability),
-                str(build_instance),
-                node,
-                dict(element_composition or {"无相": 100}),
-                node.get("条件") or (),
-                int(node.get("每次全场主行动最多触发", 0) or 0),
-                int(node.get("每场战斗最多触发", 0) or 0),
-                node.get("效果") or (),
-                self.engine._listener_conditions_deterministic(node.get("条件") or ()),
-                (owner.id, activation_budget),
-                3,
-                int(node.get("每条根链最多触发", 1) or 0),
-                "",
-                int(node.get("同一事件来源每条根链最多触发", 0) or 0),
-                str(source_category),
-                str(technique_type),
-                float(power_multiplier),
+            ListenerEntry(
+                sort_key=key,
+                owner=owner,
+                source_ability=str(source_ability),
+                build_instance=str(build_instance),
+                node=node,
+                element_composition=dict(element_composition or {"无相": 100}),
+                conditions=conditions,
+                action_limit=int(node.get("每次全场主行动最多触发", 0) or 0),
+                battle_limit=int(node.get("每场战斗最多触发", 0) or 0),
+                effects=node.get("效果") or (),
+                deterministic=self.engine._listener_conditions_deterministic(conditions),
+                activation_key=(owner.id, activation_budget),
+                chain_limit=int(node.get("每条根链最多触发", 1) or 0),
+                source_chain_limit=int(node.get("同一事件来源每条根链最多触发", 0) or 0),
+                source_category=str(source_category),
+                technique_type=str(technique_type),
+                power_multiplier=float(power_multiplier),
             )
         )
 
@@ -1194,7 +1153,7 @@ class AbilityRuntime(ChainRuntime):
         if status.listeners:
             context.mark_listener_index_dirty()
 
-    def _compiled_listeners(self, context: BattleContext) -> dict[str, tuple]:
+    def _compiled_listeners(self, context: BattleContext) -> dict[str, tuple[ListenerEntry, ...]]:
         """Compile listeners by event for the current structural battle state.
 
         除了「事件 → 监听列表」那张排好序的表，还建一张**分桶表**：按
@@ -1220,7 +1179,7 @@ class AbilityRuntime(ChainRuntime):
         self._collect_field_listeners(context, sink)
         self._collect_rule_listeners(context, sink)
         ordered = {
-            event_name: tuple(sorted(values, key=lambda item: item[0]))
+            event_name: tuple(sorted(values, key=_LISTENER_SORT_KEY))
             for event_name, values in sink.grouped.items()
         }
         membership = tuple(
@@ -1245,9 +1204,6 @@ class AbilityRuntime(ChainRuntime):
                     unchanged.add(kind)
         context.listener_membership = membership
         context.listener_index = ordered
-        # 布局一处定义、重建后逐条核（规矩 ⑥）：新加的字段若只加在造的一侧、忘了读的一侧，
-        # 这里就会当场抛错，而不是静默按错位的下标读下去。
-        _validate_listener_entries(ordered)
         # 兜底再推一格：真正换表也算一次作废（作废点一律走 `mark_listener_index_dirty`，
         # 这里只是防「有人直接置脏」——多推一格只慢不错）。
         context.listener_table_version += 1
@@ -1281,11 +1237,11 @@ class AbilityRuntime(ChainRuntime):
             context.listener_buckets[event_name] = ()
             return ()
         sides = tuple(dict.fromkeys(fighter.side for fighter in context.fighters))
-        grouped: dict[tuple[str, str], dict[Any, list[tuple[int, Any]]]] = {}
+        grouped: dict[tuple[str, str], dict[Any, list[ListenerCandidate]]] = {}
         # 自身取法以持有者编号分组；全给监听在分组完成后按原始顺序追加。
-        self_full: dict[tuple[str, str], list[tuple[int, Any]]] = {}
+        self_full: dict[tuple[str, str], list[ListenerCandidate]] = {}
         for position, entry in enumerate(entries):
-            node = entry[6]
+            node = entry.node
             role = str(node.get("观察角色") or "来源")
             relation = str(node.get("阵营关系") or "自身")
             key = (role, relation)
@@ -1302,7 +1258,7 @@ class AbilityRuntime(ChainRuntime):
                     slot = {None: []}
                 grouped[key] = slot
             pair = (position, entry)
-            owner = entry[1]
+            owner = entry.owner
             if relation == "自身":
                 self_full[key].append(pair)
                 slot.setdefault(owner.id, []).append(pair)
@@ -1378,7 +1334,7 @@ class AbilityRuntime(ChainRuntime):
         kind: str,
         frame: EventFrame,
         parties: Mapping[str, Fighter] | None = None,
-    ) -> list[tuple[int, Any]]:
+    ) -> list[ListenerCandidate]:
         """这一条事件**真正需要问**的监听，带位次、顺序与整张排序表逐条一致。
 
         候选只按「阵营关系」收：自身 → 当事人一个；任意己方 / 其他己方 → 同侧那几位；
@@ -1478,10 +1434,10 @@ class AbilityRuntime(ChainRuntime):
 
     def _collect_listener_groups(
         self, buckets: object, parties: Mapping[str, Fighter] | None
-    ) -> tuple[list[list[tuple[int, Any]]], bool]:
+    ) -> tuple[list[list[ListenerCandidate]], bool]:
         """按阵营关系收候选桶，返回（分组表, 关系是否都认得）。"""
 
-        groups: list[list[tuple[int, Any]]] = []
+        groups: list[list[ListenerCandidate]] = []
         relations_known = True
 
         for role, relation, by_key in buckets:
@@ -1507,9 +1463,9 @@ class AbilityRuntime(ChainRuntime):
                 }:
                     relations_known = False
                 elif relation == "自身":
-                    hits = [pair for pair in hits if pair[1][1] is who]
+                    hits = [pair for pair in hits if pair[1].owner is who]
                 elif relation == "其他己方":
-                    hits = [pair for pair in hits if pair[1][1] is not who]
+                    hits = [pair for pair in hits if pair[1].owner is not who]
                 groups.append(hits)
 
         return groups, relations_known
@@ -1596,7 +1552,7 @@ class AbilityRuntime(ChainRuntime):
 
     def _passive_listener_entries(
         self, context: BattleContext, owner: Fighter
-    ) -> Mapping[str, tuple]:
+    ) -> Mapping[str, tuple[ListenerEntry, ...]]:
         """修士**被动**那一段编译好的监听条目（纯静态段，按持有者缓存在场上）。
 
         为什么这一段是纯静态的：每一条只由两样东西决定，而这两样在一场战斗里都不再变——
@@ -1644,7 +1600,11 @@ class AbilityRuntime(ChainRuntime):
             index = _ListenerSink.PARTICIPANT_ORDER_INDEX
             entries = {
                 event_name: tuple(
-                    (entry[0][:index] + (order,) + entry[0][index + 1 :],) + entry[1:]
+                    entry._replace(
+                        sort_key=entry.sort_key[:index]
+                        + (order,)
+                        + entry.sort_key[index + 1 :],
+                    )
                     for entry in values
                 )
                 for event_name, values in cached[3].items()
@@ -1927,55 +1887,26 @@ class AbilityRuntime(ChainRuntime):
         context.event_stack.append(frame)
         context.event_depth += 1
         try:
-            if (
+            suppress_responses = (
                 context.suppress_pre_chain_kind
                 and frame.kind == context.suppress_pre_chain_kind
-            ):
+            )
+            response_pairs = []
+            if suppress_responses:
                 context.suppress_pre_chain_kind = ""
-                response_pairs = []
-                reaction_pairs = [
-                    pair
-                    for pair in pairs
-                    if len(pair[1]) >= 20 and str(pair[1][19]) == "应对"
-                ]
-                war_pairs = [
-                    pair
-                    for pair in pairs
-                    if len(pair[1]) >= 19 and str(pair[1][18]) == "战丹"
-                ]
-                internal_pairs = [
-                    pair
-                    for pair in pairs
-                    if len(pair[1]) >= 19
-                    and str(pair[1][18]) not in {"功法", "真意", "战丹"}
-                ]
             else:
-                reaction_pairs = [
-                    pair
-                    for pair in pairs
-                    if len(pair[1]) >= 20 and str(pair[1][19]) == "应对"
-                ]
                 response_pairs = [
                     pair
                     for pair in pairs
-                    if not (len(pair[1]) >= 20 and str(pair[1][19]) == "应对")
-                    and (
-                        len(pair[1]) < 19
-                        or str(pair[1][18]) in CHAIN_SOURCE_CATEGORIES
-                    )
+                    if pair[1].technique_type != "应对"
+                    and pair[1].source_category in CHAIN_SOURCE_CATEGORIES
                 ]
-                war_pairs = [
-                    pair
-                    for pair in pairs
-                    if len(pair[1]) >= 19 and str(pair[1][18]) == "战丹"
-                ]
-                internal_pairs = [
-                    pair
-                    for pair in pairs
-                    if len(pair[1]) >= 19
-                    and str(pair[1][18]) not in {"功法", "真意", "战丹"}
-                ]
-            war_pairs = list(war_pairs)
+            reaction_pairs = [pair for pair in pairs if pair[1].technique_type == "应对"]
+            war_pairs = [pair for pair in pairs if pair[1].source_category == "战丹"]
+            internal_pairs = [
+                pair for pair in pairs
+                if pair[1].source_category not in {"功法", "真意", "战丹"}
+            ]
             context.rng.shuffle(war_pairs)
             self._run_internal_listeners(context, frame, war_pairs)
             event_entries = self._event_response_entries(context, frame, response_pairs)

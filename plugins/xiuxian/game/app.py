@@ -40,9 +40,11 @@ from .core.save_integrity import SaveIntegrityService
 from .core.duel import DuelService
 from .core.enemy import EnemyService
 from .core.exploration import ExplorationService
+from .core.exploration import ACTIVITY_RETENTION as EXPLORATION_RETENTION
 from .core.forging import ForgingService
 from .core.formation import FormationService
 from .core.gathering import GatheringService
+from .core.gathering import ACTIVITY_RETENTION as GATHERING_RETENTION
 from .core.gift import GiftService
 from .core.growth import GrowthService
 from .core.hosting import HostingService
@@ -55,6 +57,7 @@ from .core.player_state import PlayerStateService
 from .core.pool import PoolService
 from .core.promotion import PromotionService
 from .core.retreat import RetreatService
+from .core.retreat import ACTIVITY_RETENTION as RETREAT_RETENTION
 from .core.sect import SectService
 from .core.sect_assets import SectAssetService
 from .core.sect_facilities import SectFacilityService
@@ -236,9 +239,12 @@ class GameServices:
     features: FeatureServices
 
 
-def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
-    """按依赖顺序创建微服务；JSON 数据服务永远最先初始化。"""
+def _log_service_ready(title: str, *details: str) -> None:
+    message = C.ok(title)
+    logger.opt(colors=True).success(C.join(message, *details) if details else message)
 
+
+def _storage_paths() -> tuple[Path, Path]:
     # 测试模式绝不允许连正式存档：忘改路径的脚本在这里就停，而不是写坏库。
     runtime_paths = current() if is_configured() else None
     database_path = (
@@ -251,62 +257,57 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     )
     ensure_test_database(database_path, label="资产库")
     ensure_test_database(runtime_log_path, label="非资产库")
+    return database_path, runtime_log_path
+
+
+def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
+    """按依赖顺序创建微服务；JSON 数据服务永远最先初始化。"""
+
+    database_path, runtime_log_path = _storage_paths()
 
     data = JsonDataService(data_dir or current().data_dir)
     status = data.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("JSON 数据微服务已启动"),
-            C.kv("documents", status.document_count),
-            C.kv("entities", status.entity_count),
-            C.kv("pools", status.pool_count),
-        )
+    _log_service_ready(
+        "JSON 数据微服务已启动",
+        C.kv("documents", status.document_count),
+        C.kv("entities", status.entity_count),
+        C.kv("pools", status.pool_count),
     )
     item_catalog = ItemCatalogService(data)
     item_status = item_catalog.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("物品查询核心微服务已启动"),
-            C.kv("items", item_status.item_count),
-            C.kv("categories", len(item_status.category_counts)),
-        )
+    _log_service_ready(
+        "物品查询核心微服务已启动",
+        C.kv("items", item_status.item_count),
+        C.kv("categories", len(item_status.category_counts)),
     )
     pool = PoolService(data)
     pool_status = pool.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("资源池微服务已启动"),
-            C.kv("modes", len(pool_status.modes)),
-        )
+    _log_service_ready(
+        "资源池微服务已启动",
+        C.kv("modes", len(pool_status.modes)),
     )
     growth = GrowthService(data)
     growth_status = growth.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("角色成长核心微服务已启动"),
-            C.kv("realms", growth_status.realm_count),
-            C.kv("max_level", growth_status.maximum_level),
-        )
+    _log_service_ready(
+        "角色成长核心微服务已启动",
+        C.kv("realms", growth_status.realm_count),
+        C.kv("max_level", growth_status.maximum_level),
     )
     world = WorldService(data)
     world_status = world.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("世界地点服务已启动"),
-            C.kv("locations", world_status.location_count),
-            C.kv("regions", world_status.region_count),
-            C.kv("roads", world_status.road_count),
-            C.kv("terrain_cells", world_status.terrain_cell_count),
-        )
+    _log_service_ready(
+        "世界地点服务已启动",
+        C.kv("locations", world_status.location_count),
+        C.kv("regions", world_status.region_count),
+        C.kv("roads", world_status.road_count),
+        C.kv("terrain_cells", world_status.terrain_cell_count),
     )
     astral = AstralService(data)
     astral_status = astral.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("航道环境核心微服务已启动"),
-            C.kv("phases", astral_status.phase_count),
-            C.kv("cycle_seconds", astral_status.cycle_seconds),
-        )
+    _log_service_ready(
+        "航道环境核心微服务已启动",
+        C.kv("phases", astral_status.phase_count),
+        C.kv("cycle_seconds", astral_status.cycle_seconds),
     )
     transaction_log = TransactionLogService(runtime_log_path)
     database = DatabaseService(
@@ -316,13 +317,11 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         log_writer=transaction_log.write_record,
     )
     database_status = database.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("核心数据库微服务已启动"),
-            C.kv("states", database_status.state_count),
-            C.kv("locations", database_status.location_count),
-            C.kv("transactions", database_status.transaction_count),
-        )
+    _log_service_ready(
+        "核心数据库微服务已启动",
+        C.kv("states", database_status.state_count),
+        C.kv("locations", database_status.location_count),
+        C.kv("transactions", database_status.transaction_count),
     )
     save_integrity = SaveIntegrityService(database)
     save_integrity.initialize()
@@ -338,163 +337,131 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
             )
     bloodline = BloodlineService(data, database)
     bloodline_status = bloodline.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("血脉核心微服务已启动"),
-            C.kv("bloodlines", bloodline_status.bloodline_count),
-        )
+    _log_service_ready(
+        "血脉核心微服务已启动",
+        C.kv("bloodlines", bloodline_status.bloodline_count),
     )
     innate_treasure = InnateTreasureService(data, database)
     innate_treasure_status = innate_treasure.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("先天灵宝核心微服务已启动"),
-            C.kv("treasures", innate_treasure_status.treasure_count),
-            C.kv("slots", innate_treasure_status.slot_count),
-        )
+    _log_service_ready(
+        "先天灵宝核心微服务已启动",
+        C.kv("treasures", innate_treasure_status.treasure_count),
+        C.kv("slots", innate_treasure_status.slot_count),
     )
     activity = ActivityLifecycleService()
     activity.initialize()
-    logger.opt(colors=True).success(C.ok("异步玩法生命周期核心已启动"))
+    _log_service_ready("异步玩法生命周期核心已启动")
     player_state = PlayerStateService(data, database)
     player_state_status = player_state.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("人物状态核心微服务已启动"),
-            C.kv("statuses", player_state_status.state_count),
-            C.kv("guard_rules", player_state_status.guard_rule_count),
-        )
+    _log_service_ready(
+        "人物状态核心微服务已启动",
+        C.kv("statuses", player_state_status.state_count),
+        C.kv("guard_rules", player_state_status.guard_rule_count),
     )
     team = TeamService(data, database, player_state)
     team_status = team.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("队伍核心微服务已启动"),
-            C.kv("maximum_players", team_status.maximum_players),
-            C.kv("invitation_seconds", team_status.invitation_seconds),
-        )
+    _log_service_ready(
+        "队伍核心微服务已启动",
+        C.kv("maximum_players", team_status.maximum_players),
+        C.kv("invitation_seconds", team_status.invitation_seconds),
     )
     location = LocationService(data, database, world)
     location_status = location.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("玩家位置核心微服务已启动"),
-            C.kv("players", location_status.player_count),
-            C.kv("radius", location_status.nearby_radius_meters),
-            C.kv("page_size", location_status.nearby_page_size),
-        )
+    _log_service_ready(
+        "玩家位置核心微服务已启动",
+        C.kv("players", location_status.player_count),
+        C.kv("radius", location_status.nearby_radius_meters),
+        C.kv("page_size", location_status.nearby_page_size),
     )
     asset = AssetService(data, database)
     asset_status = asset.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("玩家资产核心微服务已启动"),
-            C.kv("categories", asset_status.category_count),
-            C.kv("subcategories", asset_status.subcategory_count),
-            C.kv("page_limit", asset_status.page_limit),
-        )
+    _log_service_ready(
+        "玩家资产核心微服务已启动",
+        C.kv("categories", asset_status.category_count),
+        C.kv("subcategories", asset_status.subcategory_count),
+        C.kv("page_limit", asset_status.page_limit),
     )
     promotion = PromotionService(data, asset)
     promotion_status = promotion.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("升阶核心微服务已启动"),
-            C.kv("categories", len(promotion_status.allowed_categories)),
-            C.kv("batch_limit", promotion_status.batch_limit),
-        )
+    _log_service_ready(
+        "升阶核心微服务已启动",
+        C.kv("categories", len(promotion_status.allowed_categories)),
+        C.kv("batch_limit", promotion_status.batch_limit),
     )
     forging = ForgingService(data, database, asset, world, location, innate_treasure)
     forging_status = forging.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("炼器核心微服务已启动"),
-            C.kv("laws", forging_status.law_count),
-            C.kv("facilities", forging_status.facility_count),
-        )
+    _log_service_ready(
+        "炼器核心微服务已启动",
+        C.kv("laws", forging_status.law_count),
+        C.kv("facilities", forging_status.facility_count),
     )
     sect = SectService(data, database, player_state, location)
     sect_status = sect.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("宗门核心微服务已启动"),
-            C.kv("maximum_followers", sect_status.maximum_followers),
-            C.kv("invitation_seconds", sect_status.invitation_seconds),
-        )
+    _log_service_ready(
+        "宗门核心微服务已启动",
+        C.kv("maximum_followers", sect_status.maximum_followers),
+        C.kv("invitation_seconds", sect_status.invitation_seconds),
     )
     sect_library = SectLibraryService(data, database, sect, asset, growth)
     sect_library_status = sect_library.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("藏经阁核心微服务已启动"),
-            C.kv("initialized", sect_library_status.initialized),
-        )
+    _log_service_ready(
+        "藏经阁核心微服务已启动",
+        C.kv("initialized", sect_library_status.initialized),
     )
     action_group = ActionGroupService(data, team, sect, player_state)
     action_group.initialize()
-    logger.opt(colors=True).success(C.ok("行动组核心微服务已启动"))
+    _log_service_ready("行动组核心微服务已启动")
     hosting = HostingService(data, database, player_state, action_group)
     hosting.initialize()
-    logger.opt(colors=True).success(C.ok("托管核心微服务已启动"))
+    _log_service_ready("托管核心微服务已启动")
     medicine = MedicineService(data, asset)
     medicine_status = medicine.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("丹药核心微服务已启动"),
-            C.kv("recovery", medicine_status.recovery_count),
-            C.kv("battle", medicine_status.battle_count),
-            C.kv("special", medicine_status.special_count),
-        )
+    _log_service_ready(
+        "丹药核心微服务已启动",
+        C.kv("recovery", medicine_status.recovery_count),
+        C.kv("battle", medicine_status.battle_count),
+        C.kv("special", medicine_status.special_count),
     )
     cultivation_transfer = CultivationTransferService(data, growth, world)
     transfer_status = cultivation_transfer.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("修为转移核心微服务已启动"),
-            C.kv("function", transfer_status.location_function),
-            C.kv("medicine", transfer_status.medicine_id),
-        )
+    _log_service_ready(
+        "修为转移核心微服务已启动",
+        C.kv("function", transfer_status.location_function),
+        C.kv("medicine", transfer_status.medicine_id),
     )
     alchemy = AlchemyService(data, database, asset, world, location, innate_treasure)
     alchemy_status = alchemy.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("炼丹核心微服务已启动"),
-            C.kv("recipes", alchemy_status.recipe_count),
-            C.kv("medicines", alchemy_status.medicine_count),
-            C.kv("facilities", alchemy_status.facility_count),
-        )
+    _log_service_ready(
+        "炼丹核心微服务已启动",
+        C.kv("recipes", alchemy_status.recipe_count),
+        C.kv("medicines", alchemy_status.medicine_count),
+        C.kv("facilities", alchemy_status.facility_count),
     )
     formation = FormationService(
         data, database, asset, world, location, innate_treasure
     )
     formation_status = formation.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("阵法核心微服务已启动"),
-            C.kv("formations", formation_status.formation_count),
-            C.kv("facilities", formation_status.facility_count),
-        )
+    _log_service_ready(
+        "阵法核心微服务已启动",
+        C.kv("formations", formation_status.formation_count),
+        C.kv("facilities", formation_status.facility_count),
     )
     combat = CombatService(data, formation, bloodline)
     combat_status = combat.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("战斗核心微服务已启动"),
-            C.kv("builds", combat_status.build_count),
-            C.kv("abilities", combat_status.ability_count),
-            C.kv("events", combat_status.event_count),
-            C.kv("environments", combat_status.environment_count),
-            C.kv("formations", combat_status.formation_count),
-        )
+    _log_service_ready(
+        "战斗核心微服务已启动",
+        C.kv("builds", combat_status.build_count),
+        C.kv("abilities", combat_status.ability_count),
+        C.kv("events", combat_status.event_count),
+        C.kv("environments", combat_status.environment_count),
+        C.kv("formations", combat_status.formation_count),
     )
     companion = CompanionService(data, database, growth, forging, bloodline, world)
     companion_status = companion.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("世界道侣核心微服务已启动"),
-            C.kv("companions", companion_status.companion_count),
-            C.kv("locations", companion_status.location_count),
-        )
+    _log_service_ready(
+        "世界道侣核心微服务已启动",
+        C.kv("companions", companion_status.companion_count),
+        C.kv("locations", companion_status.location_count),
     )
     character = CharacterService(
         data,
@@ -512,44 +479,36 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         player_state.validate_transaction(command, read)
         return character.plan_training_day(command, read)
     database.set_transaction_planner(plan_transaction)
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("角色核心微服务已启动"),
-            C.kv("role", character_service_status.role_name),
-            C.kv("genders", character_service_status.gender_count),
-            C.kv("initial_items", character_service_status.initial_item_count),
-        )
+    _log_service_ready(
+        "角色核心微服务已启动",
+        C.kv("role", character_service_status.role_name),
+        C.kv("genders", character_service_status.gender_count),
+        C.kv("initial_items", character_service_status.initial_item_count),
     )
     visibility = VisibilityService(database, character)
     visibility.initialize()
-    logger.opt(colors=True).success(C.ok("网页可见性核心微服务已启动"))
+    _log_service_ready("网页可见性核心微服务已启动")
 
     injury = InjuryService(data, database)
     injury_status = injury.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("长期伤势核心微服务已启动"),
-            C.kv("external", injury_status.external_count),
-            C.kv("self_generated", injury_status.self_generated_count),
-        )
+    _log_service_ready(
+        "长期伤势核心微服务已启动",
+        C.kv("external", injury_status.external_count),
+        C.kv("self_generated", injury_status.self_generated_count),
     )
     sect_progress = SectProgressService(data, sect, character)
     sect_progress_status = sect_progress.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("宗门贡献等级核心微服务已启动"),
-            C.kv("maximum_level", sect_progress_status.maximum_level),
-        )
+    _log_service_ready(
+        "宗门贡献等级核心微服务已启动",
+        C.kv("maximum_level", sect_progress_status.maximum_level),
     )
     sect_assets = SectAssetService(
         data, database, sect, asset, character, innate_treasure, location, player_state
     )
     sect_assets_status = sect_assets.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("宗门公共资产核心微服务已启动"),
-            C.kv("products", len(sect_assets_status.product_categories)),
-        )
+    _log_service_ready(
+        "宗门公共资产核心微服务已启动",
+        C.kv("products", len(sect_assets_status.product_categories)),
     )
     sect_facilities = SectFacilityService(
         data,
@@ -565,11 +524,9 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         player_state,
     )
     sect_facilities_status = sect_facilities.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("炼制核心微服务已启动"),
-            C.kv("facilities", len(sect_facilities_status.facilities)),
-        )
+    _log_service_ready(
+        "炼制核心微服务已启动",
+        C.kv("facilities", len(sect_facilities_status.facilities)),
     )
     sect_production = SectProductionService(
         data,
@@ -583,27 +540,21 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         player_state,
     )
     sect_production_status = sect_production.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("宗门资源生产核心微服务已启动"),
-            C.kv("facilities", len(sect_production_status.facilities)),
-        )
+    _log_service_ready(
+        "宗门资源生产核心微服务已启动",
+        C.kv("facilities", len(sect_production_status.facilities)),
     )
     trade = TradeService(data, database, world, location, character, asset)
     trade_status = trade.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("地点交易核心微服务已启动"),
-            C.kv("shops", trade_status.shop_count),
-        )
+    _log_service_ready(
+        "地点交易核心微服务已启动",
+        C.kv("shops", trade_status.shop_count),
     )
     enemy = EnemyService(data, pool, growth, asset, forging, bloodline)
     enemy_status = enemy.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("敌人实例核心微服务已启动"),
-            C.kv("enemies", enemy_status.enemy_count),
-        )
+    _log_service_ready(
+        "敌人实例核心微服务已启动",
+        C.kv("enemies", enemy_status.enemy_count),
     )
     # 战报是**非资产数据**：登记进非资产库（同一个 runtime_log 库与清理任务）。
     maintenance_rules = data.dataset("维护规则").get("维护")
@@ -630,10 +581,10 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         battle_reports=battle_reports,
     )
     duel.initialize()
-    logger.opt(colors=True).success(C.ok("切磋核心微服务已启动"))
+    _log_service_ready("切磋核心微服务已启动")
     gift = GiftService(data, database, location, character, asset, item_catalog)
     gift.initialize()
-    logger.opt(colors=True).success(C.ok("赠送核心微服务已启动"))
+    _log_service_ready("赠送核心微服务已启动")
     exploration = ExplorationService(
         data,
         database,
@@ -653,12 +604,10 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         battle_reports,
     )
     exploration_status = exploration.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("普通探险核心微服务已启动"),
-            C.kv("seconds_per_battle", exploration_status.seconds_per_battle),
-            C.kv("maximum_battles", exploration_status.maximum_battles),
-        )
+    _log_service_ready(
+        "普通探险核心微服务已启动",
+        C.kv("seconds_per_battle", exploration_status.seconds_per_battle),
+        C.kv("maximum_battles", exploration_status.maximum_battles),
     )
     sect_war = SectWarService(
         data,
@@ -679,11 +628,9 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         battle_reports,
     )
     sect_war_status = sect_war.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("宗门战核心微服务已启动"),
-            C.kv("seconds", sect_war_status.seconds),
-        )
+    _log_service_ready(
+        "宗门战核心微服务已启动",
+        C.kv("seconds", sect_war_status.seconds),
     )
     retreat = RetreatService(
         data,
@@ -701,12 +648,10 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         astral=astral,
     )
     retreat_status = retreat.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("闭关核心微服务已启动"),
-            C.kv("unit_seconds", retreat_status.unit_seconds),
-            C.kv("maximum_units", retreat_status.maximum_units),
-        )
+    _log_service_ready(
+        "闭关核心微服务已启动",
+        C.kv("unit_seconds", retreat_status.unit_seconds),
+        C.kv("maximum_units", retreat_status.maximum_units),
     )
     gathering = GatheringService(
         data,
@@ -724,18 +669,16 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         astral=astral,
     )
     gathering_status = gathering.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("采集核心微服务已启动"),
-            C.kv("modes", len(gathering_status.modes)),
-        )
+    _log_service_ready(
+        "采集核心微服务已启动",
+        C.kv("modes", len(gathering_status.modes)),
     )
     transaction_log.initialize()
-    logger.opt(colors=True).success(C.ok("事务流水核心微服务已启动"))
+    _log_service_ready("事务流水核心微服务已启动")
     auto_travel = AutoTravelService(
         data, world, location, character, player_state, action_group
     )
-    logger.opt(colors=True).success(C.ok("自动寻路核心微服务已启动"))
+    _log_service_ready("自动寻路核心微服务已启动")
     core = CoreServices(
         data=data,
         bloodline=bloodline,
@@ -784,11 +727,9 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     )
     create_character = CreateCharacterFeature(data, world, character)
     birthplace = create_character.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("创建人物玩法微服务已启动"),
-            C.kv("birthplace", birthplace),
-        )
+    _log_service_ready(
+        "创建人物玩法微服务已启动",
+        C.kv("birthplace", birthplace),
     )
     chakan_wupin = ItemInspectionFeature(
         item_catalog, combat, asset, data, character, formation, bloodline, medicine
@@ -809,13 +750,11 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     chakan_juese.initialize()
     ditu = WorldMapFeature(world, astral)
     map_overview = ditu.initialize()
-    logger.opt(colors=True).success(
-        C.join(
-            C.ok("公开地图玩法微服务已启动"),
-            C.kv("regions", map_overview.region_count),
-            C.kv("locations", map_overview.location_count),
-            C.kv("roads", map_overview.road_count),
-        )
+    _log_service_ready(
+        "公开地图玩法微服务已启动",
+        C.kv("regions", map_overview.region_count),
+        C.kv("locations", map_overview.location_count),
+        C.kv("roads", map_overview.road_count),
     )
     zhongzu = ZhongzuFeature(data, character)
     zhongzu.initialize()
@@ -879,6 +818,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         world,
         player_state,
         sect_progress,
+        sect_assets=sect_assets,
     )
     zongmen.initialize()
     zongmen_tongxing = SectFollowFeature(
@@ -1008,7 +948,8 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     )
     shiyong.initialize()
     maintenance = MaintenanceFeature(
-        data, database, transaction_log, battle_reports
+        data, database, transaction_log, battle_reports,
+        (RETREAT_RETENTION, EXPLORATION_RETENTION, GATHERING_RETENTION),
     )
     maintenance.initialize()
     features = FeatureServices(

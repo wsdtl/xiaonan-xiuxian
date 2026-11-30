@@ -557,9 +557,10 @@ class CompanionInteractionFeature:
         first_gender_allowed = (
             bool(relation.first_invited_at) or profile.gender != definition.gender
         )
+        invitation_affection = self._companion.rules().invitation_affection
         can_invite = (
             accessible
-            and relation.current_affection >= self._companion.rules().invitation_affection
+            and relation.current_affection >= invitation_affection
             and active is None
             and first_gender_allowed
         )
@@ -573,6 +574,7 @@ class CompanionInteractionFeature:
             relation.version > 0,
             is_active,
             can_invite,
+            invitation_affection,
         )
 
     async def roster(self, game_user_id: str) -> tuple[CompanionRosterView, ...]:

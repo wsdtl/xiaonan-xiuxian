@@ -18,7 +18,7 @@ _OPERATIONS = (
     "解散",
 )
 def page_values(
-    page: SectPage, operation: SectOperationResult | None = None, *, contribution_divisor: int,
+    page: SectPage, operation: SectOperationResult | None = None,
 ) -> dict[str, object]:
     member_groups = []
     for role in ("宗主", "长老", "弟子"):
@@ -49,7 +49,7 @@ def page_values(
         "等级": page.sect_level,
         "最高等级": page.maximum_sect_level,
         "总贡献": page.total_contribution,
-        "炼制贡献除数": contribution_divisor,
+        "炼制贡献除数": page.craft_contribution_divisor,
         "有下级": page.remaining_contribution is not None,
         "还需贡献": page.remaining_contribution,
         "有倍率": page.production_multiplier != 1 or page.facility_cost_multiplier != 1,

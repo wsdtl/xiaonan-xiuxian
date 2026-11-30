@@ -160,14 +160,16 @@ def open_request_connections() -> Callable[[], None]:
     return close
 
 
-_RECEIPT_LIMIT_PER_USER = 66
-"""每个玩家最多保留最近 66 条请求事实，与资产在同一事务提交。"""
+_PERMANENT_RECEIPT_LIMIT = 66
+_TEMPORARY_RECEIPT_LIMIT = 100
 
-_RECEIPT_TTL = timedelta(hours=24)
-"""请求事实的保留时长；与条数上限先到者为准。"""
+_PERMANENT_RECEIPT_RETENTION = timedelta(hours=24)
+"""当前玩家提交新的永久请求时使用的回执清理窗口。"""
 
 _PACK_PREFIX = "gz:"
-_REQUEST_TABLES = ("main.committed_requests", "runtime.log_temporary_requests")
+_PERMANENT_REQUEST_TABLE = "main.committed_requests"
+_TEMPORARY_REQUEST_TABLE = "runtime.log_temporary_requests"
+_REQUEST_TABLES = (_PERMANENT_REQUEST_TABLE, _TEMPORARY_REQUEST_TABLE)
 
 
 class _StateConnection(sqlite3.Connection):
@@ -193,9 +195,9 @@ def _read_request_on(connection, game_user_id: str, request_id: str):
 
 
 def _write_request_on(connection, transaction_id, command, changes_json, committed_at):
-    table = ("runtime.log_temporary_requests"
-             if command.business_type in connection.temporary_business_types
-             else "main.committed_requests")
+    temporary = command.business_type in connection.temporary_business_types
+    table = _TEMPORARY_REQUEST_TABLE if temporary else _PERMANENT_REQUEST_TABLE
+    limit = _TEMPORARY_RECEIPT_LIMIT if temporary else _PERMANENT_RECEIPT_LIMIT
     connection.execute(
         f"INSERT INTO {table} "
         "(transaction_id, game_user_id, request_id, business_type, changes_json, committed_at) "
@@ -208,12 +210,12 @@ def _write_request_on(connection, transaction_id, command, changes_json, committ
         f"DELETE FROM {table} WHERE game_user_id = ? AND rowid IN "
         f"(SELECT rowid FROM {table} WHERE game_user_id = ? "
         "ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
-        (command.game_user_id, command.game_user_id, _RECEIPT_LIMIT_PER_USER),
+        (command.game_user_id, command.game_user_id, limit),
     )
-    # 时间上限与条数上限双限：条数按活跃度滚动，时间负责清掉不活跃玩家的旧回执。
-    if table == "main.committed_requests":
+    # 保留记录仍用于回放与意图核验。仅在写入新永久请求时清理本玩家旧记录。
+    if not temporary:
         cutoff = (
-            datetime.fromisoformat(committed_at) - _RECEIPT_TTL
+            datetime.fromisoformat(committed_at) - _PERMANENT_RECEIPT_RETENTION
         ).isoformat(timespec="microseconds")
         connection.execute(
             f"DELETE FROM {table} WHERE game_user_id = ? AND committed_at < ?",

@@ -45,7 +45,6 @@ async def sect_command(
 ) -> None:
     services = current_game_services()
     feature = services.features.zongmen
-    rules = services.core.data.dataset("宗门创造规则")["宗门"]
     try:
         entry = await feature.enter(game_user_id, message_context.request_id, message)
     except (SectFailure, SectFeatureError) as exc:
@@ -54,12 +53,11 @@ async def sect_command(
             exit_key="宗门-失败",
         )
         return
-    contribution_divisor = rules["贡献"]["来源"]["炼制"]["贡献除数"]
     if entry.kind == "format":
         await send_player_markdown({}, exit_key="宗门-格式错误")
     elif entry.kind == "page" and entry.page is not None:
         await send_player_markdown(
-            reply.page_values(entry.page, contribution_divisor=contribution_divisor),
+            reply.page_values(entry.page),
             exit_key="宗门-页面",
             calls=action_calls(feature.page_actions(entry.page.page)),
             use_exit_fallback=True,
@@ -87,7 +85,7 @@ async def sect_command(
                 await _send_plaza(space, view)
                 return
         await send_player_markdown(
-            reply.page_values(operation.page, operation, contribution_divisor=contribution_divisor),
+            reply.page_values(operation.page, operation),
             exit_key="宗门-页面",
         )
 

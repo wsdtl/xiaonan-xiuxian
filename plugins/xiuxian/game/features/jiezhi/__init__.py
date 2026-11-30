@@ -5,9 +5,11 @@ from .contracts import (
     SpaceAction,
     SpaceBuilding,
     SpaceDefinition,
+    SpaceDenial,
     SpaceEntryResult,
     SpaceView,
 )
+from .failures import failure_for as space_failure
 from .service import JiezhiFeature, SPACE_TYPE
 
 __all__ = [
@@ -17,6 +19,8 @@ __all__ = [
     "SpaceAction",
     "SpaceBuilding",
     "SpaceDefinition",
+    "SpaceDenial",
     "SpaceEntryResult",
     "SpaceView",
+    "space_failure",
 ]

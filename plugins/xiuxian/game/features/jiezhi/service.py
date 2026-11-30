@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import asdict, replace
 
+from launch import logger
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, nonempty_text, require_mapping
 from plugins.xiuxian.game.core.database import DatabaseService, StateMutation, SharedMemberMutation, StateConflictError, IdempotencyConflictError, TransactionCommand
 from plugins.xiuxian.game.core.location import (
     LocationConflictError,
+    LocationMissingError,
     LocationService,
     SpaceChangeCommand,
 )
@@ -22,14 +24,19 @@ from .failures import (
     FellowsChanged, LeaveFailed, MemberNoPermission, NoSpace, NotMember, OtherSectSpace, SpaceMissing, SpaceRequestConflict, SpaceUnknown,
 )
 from .contracts import (
+    JiezhiError,
     SpaceAction,
     SpaceBuilding,
     SpaceDefinition,
+    SpaceDenial,
     SpaceEntryResult,
     SpaceView,
 )
 
 SPACE_TYPE = "芥子空间"
+_SECT_MANAGEMENT = frozenset({
+    "创建", "邀请", "拒绝", "逐出", "任命长老", "罢免长老", "转让", "解散",
+})
 
 
 class JiezhiFeature:
@@ -114,6 +121,34 @@ class JiezhiFeature:
             and current.space_type == SPACE_TYPE
             and current.space_id == sect.space_id
         )
+
+    async def authorize_command_space(
+        self, game_user_id: str, request_id: str, *, policy: str, operation: str
+    ) -> SpaceDenial | None:
+        try:
+            if request_id and await self._database.committed_transaction(game_user_id, request_id) is not None:
+                # 业务入口仍须核验原意图。回放不触发新的移动。
+                return None
+            current = await self.current(game_user_id)
+            if policy == "地表":
+                return None if current.space_type == "地表" else SpaceDenial("not_surface")
+            if policy == "宗门根" and operation in _SECT_MANAGEMENT:
+                return None
+            if current.space_type != "地表":
+                if not await self.in_own_space(game_user_id):
+                    return SpaceDenial("not_own_space")
+                return None
+            await self.enter(game_user_id, f"{request_id}:space")
+        except LocationMissingError:
+            return SpaceDenial("missing_location")
+        except JiezhiError as exc:
+            if policy == "宗门根" and exc.code in {"未入宗门", "无空间"}:
+                return None
+            return SpaceDenial("enter_failed", exc)
+        except Exception:
+            logger.exception("宗门空间路由失败，账号={}，请求={}，策略={}", game_user_id, request_id, policy)
+            return SpaceDenial("enter_failed")
+        return None
 
     async def view(self, game_user_id: str) -> SpaceView:
         member = await self._sect.membership(game_user_id)

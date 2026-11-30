@@ -15,9 +15,10 @@ from .contracts import (
     RetreatStatus,
     RetreatUserSummary,
 )
-from .service import RetreatService
+from .service import ACTIVITY_RETENTION, RetreatService
 
 __all__ = [
+    "ACTIVITY_RETENTION",
     "RetreatCharacterSummary",
     "RetreatConflictError",
     "RetreatError",

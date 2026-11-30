@@ -2,7 +2,21 @@
 
 from message.md_templates import markdown_literal
 
-from plugins.xiuxian.game.features.jiezhi import SpaceEntryResult, SpaceView
+from plugins.xiuxian.game.features.jiezhi import JiezhiError, SpaceEntryResult, SpaceView, space_failure
+
+
+_FAILURE_CODES = (
+    "未入宗门", "无空间", "他宗空间", "队员无权限", "空间不存在",
+    "离开失败", "同行忙碌", "同行变化", "请求冲突", "其他失败",
+)
+
+
+def failure_values(error: JiezhiError | None = None) -> dict[str, object]:
+    failure = space_failure(error)
+    return {
+        "原因": markdown_literal(failure.text()),
+        **{code: failure.code == code for code in _FAILURE_CODES},
+    }
 
 
 def plaza_values(view: SpaceView) -> dict[str, object]:

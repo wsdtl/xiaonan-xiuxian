@@ -86,15 +86,14 @@ async def converse_companion(game_user_id: str, message: str) -> None:
 async def gift_companion(
     game_user_id: str, message: str, message_context: MessageContext
 ) -> None:
-    services = current_game_services()
-    feature = services.features.daolv_jiejiao
+    feature = current_game_services().features.daolv_jiejiao
     try:
         result = await feature.gift_from_text(
             game_user_id, message_context.request_id, message
         )
         actions = feature.actions("赠礼", result.view)
         await send_player_markdown(
-            md_reply.gift_values(result, invitation_affection=services.core.companion.rules().invitation_affection),
+            md_reply.gift_values(result),
             exit_key="赠予-成功",
             calls=action_calls(actions),
             use_exit_fallback=True,

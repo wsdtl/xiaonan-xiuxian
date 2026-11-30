@@ -163,7 +163,7 @@ class BattleReportStore(RetentionTableStore):
             )
         # 战报存储按自身的有效期与条数策略回收记录。
         # 顺手做：删掉过期的，再按条数上限裁掉最旧的——不依赖谁来起定时。
-        self.cleanup(now_timestamp=time.time(), max_rows=self.max_rows)
+        self.cleanup(now_timestamp=time.time())
         return BattleReportRow(identifier, kind, "\n".join(names), str(finished_at),
                                float(finished_timestamp), str(report_json), expires_at)
 
@@ -208,7 +208,8 @@ class BattleReportStore(RetentionTableStore):
             ).fetchall()
         return [BattleReportSummary(*row) for row in rows]
 
-    def cleanup(self, *, now_timestamp: float, max_rows: int) -> None:
+    def cleanup(self, *, now_timestamp: float, max_rows: int | None = None) -> None:
+        limit = self.max_rows if max_rows is None else max(1, int(max_rows))
         with self._lock, self._connect() as connection:
             connection.execute(
                 "DELETE FROM log_battle_reports WHERE expires_at <= ?",
@@ -222,7 +223,7 @@ class BattleReportStore(RetentionTableStore):
                     ORDER BY finished_timestamp DESC LIMIT -1 OFFSET ?
                 )
                 """,
-                (max(1, int(max_rows)),),
+                (limit,),
             )
             connection.execute("PRAGMA optimize")
             if int(connection.execute("PRAGMA auto_vacuum").fetchone()[0]) == 2:

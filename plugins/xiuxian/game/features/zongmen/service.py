@@ -36,6 +36,7 @@ from plugins.xiuxian.game.core.sect import (
     TargetNotFound,
 )
 from plugins.xiuxian.game.core.sect_progress import SectProgressService
+from plugins.xiuxian.game.core.sect_assets import SectAssetService
 from plugins.xiuxian.game.core.database import StateMutation
 from plugins.xiuxian.game.core.world import WorldService
 
@@ -53,6 +54,8 @@ class SectFeature:
         world: WorldService,
         player_state: PlayerStateService,
         progress: SectProgressService | None = None,
+        *,
+        sect_assets: SectAssetService,
     ) -> None:
         self._data = data
         self._sect = sect
@@ -61,6 +64,7 @@ class SectFeature:
         self._world = world
         self._player_state = player_state
         self._progress = progress
+        self._sect_assets = sect_assets
         self._buttons = None
 
     def initialize(self) -> None:
@@ -132,6 +136,7 @@ class SectFeature:
             facility_cost_multiplier=(
                 progress.facility_cost_multiplier if progress else 1.0
             ),
+            craft_contribution_divisor=self._sect_assets.craft_contribution_divisor,
         )
 
     async def enter(

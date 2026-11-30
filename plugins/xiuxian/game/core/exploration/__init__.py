@@ -15,9 +15,10 @@ from .contracts import (
     ExplorationStatus,
     ExplorationUserSummary,
 )
-from .service import ExplorationService
+from .service import ACTIVITY_RETENTION, ExplorationService
 
 __all__ = [
+    "ACTIVITY_RETENTION",
     "ExplorationCharacterSummary",
     "ExplorationConflictError",
     "ExplorationError",

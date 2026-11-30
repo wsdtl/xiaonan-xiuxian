@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 
 class JiezhiError(ValueError):
@@ -11,6 +12,12 @@ class JiezhiError(ValueError):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+@dataclass(frozen=True)
+class SpaceDenial:
+    reason: Literal["not_surface", "not_own_space", "missing_location", "enter_failed"]
+    error: JiezhiError | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +69,7 @@ __all__ = [
     "SpaceAction",
     "SpaceBuilding",
     "SpaceDefinition",
+    "SpaceDenial",
     "SpaceEntryResult",
     "SpaceView",
 ]

@@ -217,11 +217,14 @@ def test_request_fact_and_assets_are_atomic_across_failure_and_restart(tmp_path,
     assert len(log_attempts) == 1
 
 
-def test_request_retention_is_latest_sixty_six_per_owner(tmp_path):
+@pytest.mark.parametrize(("temporary", "limit"), [(False, 66), (True, 100)])
+def test_request_retention_is_scoped_by_storage_and_owner(tmp_path, temporary, limit):
     from plugins.xiuxian.game.core.database.storage import SQLiteStateStore
     store = SQLiteStateStore(tmp_path / "retention.db")
     store.initialize()
-    for owner, count in (("one", 67), ("two", 1)):
+    if temporary:
+        store.register_temporary(business_types=("保留边界",))
+    for owner, count in (("one", limit + 1), ("two", 1)):
         for i in range(count):
             store.commit(TransactionCommand(owner, str(i), "保留边界",
                 (StateMutation(owner, "audit", "main", {"i": i}, i),), {"i": i}))
@@ -229,11 +232,11 @@ def test_request_retention_is_latest_sixty_six_per_owner(tmp_path):
     reopened.initialize()
     assert reopened.committed_transaction("one", "0") is None
     assert reopened.committed_transaction("one", "1") is not None
-    assert reopened.committed_transaction("one", "66") is not None
+    assert reopened.committed_transaction("one", str(limit)) is not None
     assert reopened.committed_transaction("two", "0") is not None
 
 
-def test_request_retention_expires_after_24_hours(tmp_path, monkeypatch):
+def test_old_request_replays_until_pruned_by_a_new_permanent_commit(tmp_path, monkeypatch):
     from datetime import datetime, timedelta, timezone
     from plugins.xiuxian.game.core.database import storage
     from plugins.xiuxian.game.core.database.storage import SQLiteStateStore
@@ -242,9 +245,12 @@ def test_request_retention_expires_after_24_hours(tmp_path, monkeypatch):
     original = storage._now
     old = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="microseconds")
     monkeypatch.setattr(storage, "_now", lambda: old)
-    store.commit(TransactionCommand("ttl", "old", "保留边界",
-        (StateMutation("ttl", "audit", "a", {"i": 1}, 0),), {"i": 1}))
+    original_command = TransactionCommand("ttl", "old", "保留边界",
+        (StateMutation("ttl", "audit", "a", {"i": 1}, 0),), {"i": 1})
+    store.commit(original_command)
     monkeypatch.setattr(storage, "_now", original)
+    assert store.committed_transaction("ttl", "old") is not None
+    assert store.commit(original_command).replayed
     store.commit(TransactionCommand("ttl", "new", "保留边界",
         (StateMutation("ttl", "audit", "b", {"i": 2}, 0),), {"i": 2}))
     assert store.committed_transaction("ttl", "old") is None

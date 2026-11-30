@@ -20,6 +20,7 @@ from plugins.xiuxian.game.core.activity import (
     ActivityLifecycleService,
 )
 from plugins.xiuxian.game.core.activity_shared import (
+    ActivityRetention,
     parse_time,
     participants,
     utc,
@@ -107,6 +108,11 @@ BATTLE_STATE = "exploration_battle"
 LATEST_STATE = "exploration_latest"
 SETTLEMENT_STATE = "exploration_settlement"
 LATEST_KEY = "main"
+
+ACTIVITY_RETENTION = ActivityRetention(
+    (SESSION_STATE, SETTLEMENT_STATE, BATTLE_STATE), ((LATEST_STATE, LATEST_KEY),), "探险编号",
+    child_record_types=(BATTLE_STATE,),
+)
 
 
 class ExplorationService:

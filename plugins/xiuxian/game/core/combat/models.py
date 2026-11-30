@@ -11,13 +11,14 @@ import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
 import dataclasses
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from plugins.xiuxian.game.core.formation import FormationNodeRules
 from .elements import default_five_elements
 from .loadout import CombatLoadout
 
 if TYPE_CHECKING:
+    from .damage import DamageEngine
     from .engine import BattleEngine
 
 from .contracts import BattleEvent, CombatMedicineSpec, CombatMomentumSpec
@@ -973,16 +974,29 @@ def attribute_ratio(
     return value / 100.0
 
 
-ListenerEntry = tuple[
-    tuple[Any, ...],
-    Fighter,
-    str,
-    str,
-    str,
-    Mapping[str, Any],
-    Mapping[str, float],
-    Mapping[str, Any],
-]
+class ListenerEntry(NamedTuple):
+    """一次战斗内已编译的监听声明与名额键。"""
+
+    sort_key: tuple[Any, ...]
+    owner: Fighter
+    source_ability: str
+    build_instance: str
+    node: Mapping[str, Any]
+    element_composition: Mapping[str, float]
+    conditions: Sequence[Mapping[str, Any]]
+    action_limit: int
+    battle_limit: int
+    effects: Sequence[Mapping[str, Any]]
+    deterministic: bool
+    activation_key: tuple[str, str]
+    chain_limit: int
+    source_chain_limit: int
+    source_category: str
+    technique_type: str
+    power_multiplier: float
+
+
+ListenerCandidate = tuple[int, ListenerEntry]
 
 
 @dataclass(slots=True)
@@ -1180,6 +1194,7 @@ class BattleContext(RuntimeExtensions):
     #: 玩家回合序号；一个回合可含多次主动行为。
     turn_number: int = 0
     engine: BattleEngine | None = None
+    damage: DamageEngine | None = dataclasses.field(default=None, kw_only=True, repr=False)
     #: 键是（修士 id, 词条, 监听声明）；键长不固定，所以用变长元组。
     #: 追加攻击也往这里记账，它用的是（来源 id, "追加攻击"）。
     trigger_counts: dict[tuple[str, ...], int] = dataclasses.field(default_factory=dict)

@@ -50,6 +50,7 @@ class CompanionView:
     has_relation: bool
     is_active: bool
     can_invite: bool
+    invitation_affection: Decimal
 
 
 @dataclass(frozen=True)

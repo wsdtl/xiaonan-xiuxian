@@ -1,6 +1,6 @@
-"""活动服务共用的参与用户、UTC 归一与时间解析。
+"""活动服务共用的保留契约、参与用户校验与时间解析。
 
-只放多个服务都会用、且语义由参数显式声明的小事：参与者校验、UTC 归一（`utc`）、
+只放多个服务都会用、且语义由参数显式声明的共用工具：参与者校验、UTC 归一（`utc`）、
 ISO 时间解析（`parse_time`）。先天灵宝载荷归 core.innate_treasure，数组校验归 core.data，
 展示文案归 features。
 """
@@ -8,10 +8,24 @@ ISO 时间解析（`parse_time`）。先天灵宝载荷归 core.innate_treasure�
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import TypeVar
 
 ErrorT = TypeVar("ErrorT", bound=Exception)
+
+
+@dataclass(frozen=True)
+class ActivityRetention:
+    """活动所属记录、最近指针和存档引用字段。"""
+
+    record_types: tuple[str, ...]
+    latest_keys: tuple[tuple[str, str], ...]
+    reference_field: str
+    child_record_types: tuple[str, ...] = ()
+
+    def session_id(self, record_type: str, state_key: str) -> str:
+        return state_key.partition(":")[0] if record_type in self.child_record_types else state_key
 
 
 def participants(

@@ -9,12 +9,14 @@
 
 
 import random
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 
 import pytest
 
 
-from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter
+from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter, RuntimeCombatantSnapshot
 
 
 COVERS = ('plugins/xiuxian/game/core/combat/', 'plugins/xiuxian/data/战斗/定义/事件.json')
@@ -46,6 +48,35 @@ def test_percent_reduction_is_independent_multiplier(services, reduction, expect
     target.attributes["伤害减免"] = reduction
     result = engine._apply_damage(context, actor, target, 100, can_critical=False, can_block=False)
     assert result.health_damage == pytest.approx(expected)
+
+
+def test_parallel_battles_keep_their_own_damage_multiplier(services, monkeypatch):
+    engine = services.core.combat._require_engine()
+    synchronize = Barrier(2, timeout=5)
+    attributes = {"血气上限": 1000, "神魂上限": 1000, "精神上限": 1000}
+    left = RuntimeCombatantSnapshot("left", "left", attributes)
+    right = RuntimeCombatantSnapshot("right", "right", attributes)
+    base = float(engine.catalog.damage_rules.get("输出倍率", 100)) / 100
+
+    def deal_damage(context, _action_limit):
+        synchronize.wait()
+        engine._apply_damage(
+            context, context.left, context.right, 100,
+            ignore_defense=True, can_critical=False, can_block=False,
+        )
+
+    def simulate(pace_percent):
+        return engine.simulate_teams(
+            left=(left,), right=(right,), medicine_definitions={},
+            medicine_selection_strategy="", seed=1, action_limit=1,
+            pace_percent=pace_percent,
+        ).right.health
+
+    monkeypatch.setattr(engine, "_run_action_loop", deal_damage)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(simulate, (50, 150))) == pytest.approx(
+            [1000 - 50 * base, 1000 - 150 * base]
+        )
 
 
 @pytest.mark.parametrize("resource,field,attribute", [("血气", "health", "吸血率"),

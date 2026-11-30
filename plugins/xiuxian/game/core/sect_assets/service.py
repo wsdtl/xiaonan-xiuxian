@@ -157,6 +157,11 @@ class SectAssetService:
     def status(self) -> SectAssetStatus:
         return SectAssetStatus(self._initialized, self._products)
 
+    @property
+    def craft_contribution_divisor(self) -> int:
+        self._require_initialized()
+        return self._contribution_divisor
+
     async def wanzhen(self, game_user_id: str) -> SectAssetVault:
         member = await self._member(game_user_id)
         return await self._vault(member.sect_id, "万珍殿")

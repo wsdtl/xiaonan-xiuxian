@@ -21,6 +21,7 @@ from plugins.xiuxian.game.core.activity import (
     ActivityLifecycleService,
 )
 from plugins.xiuxian.game.core.activity_shared import (
+    ActivityRetention,
     parse_time,
     participants,
     utc,
@@ -85,6 +86,10 @@ SESSION_STATE = "retreat_session"
 LATEST_STATE = "retreat_latest"
 SETTLEMENT_STATE = "retreat_settlement"
 LATEST_KEY = "main"
+
+ACTIVITY_RETENTION = ActivityRetention(
+    (SESSION_STATE, SETTLEMENT_STATE), ((LATEST_STATE, LATEST_KEY),), "闭关编号",
+)
 
 
 @dataclass(frozen=True)
