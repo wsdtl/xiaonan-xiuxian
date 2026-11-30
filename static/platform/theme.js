@@ -7,13 +7,19 @@
   var root = document.documentElement;
   var query = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
 
-  function mode() {
+  var currentMode = "system";
+
+  function normalizeMode(value) {
+    return value === "dark" || value === "light" ? value : "system";
+  }
+
+  function syncFromStorage() {
     try {
-      var value = window.localStorage.getItem(KEY);
-      return value === "dark" || value === "light" ? value : "system";
+      currentMode = normalizeMode(window.localStorage.getItem(KEY));
     } catch (_error) {
-      return "system";
+      // Keep this page's selection when storage is unavailable.
     }
+    apply();
   }
 
   function resolve(value) {
@@ -22,7 +28,7 @@
   }
 
   function apply() {
-    var current = mode();
+    var current = currentMode;
     var theme = resolve(current);
     var changed = root.getAttribute("data-theme") !== theme;
     root.setAttribute("data-theme", theme);
@@ -37,9 +43,10 @@
     get theme() { return root.getAttribute("data-theme"); },
     get mode() { return root.getAttribute("data-theme-mode"); },
     set: function (value) {
+      currentMode = normalizeMode(value);
       try {
-        if (value === "dark" || value === "light") window.localStorage.setItem(KEY, value);
-        else window.localStorage.removeItem(KEY);
+        if (currentMode === "system") window.localStorage.removeItem(KEY);
+        else window.localStorage.setItem(KEY, currentMode);
       } catch (_error) {
         /* 隐私模式下无法记忆，仍然切换本页 */
       }
@@ -48,10 +55,10 @@
   };
 
   if (query) {
-    var onSystem = function () { if (mode() === "system") apply(); };
+    var onSystem = function () { if (currentMode === "system") apply(); };
     if (query.addEventListener) query.addEventListener("change", onSystem);
     else if (query.addListener) query.addListener(onSystem);
   }
-  window.addEventListener("storage", function (event) { if (event.key === KEY) apply(); });
-  apply();
+  window.addEventListener("storage", function (event) { if (event.key === KEY) syncFromStorage(); });
+  syncFromStorage();
 })();

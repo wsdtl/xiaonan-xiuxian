@@ -75,6 +75,7 @@ async def get(path):
 
 async def check():
     assert (await get("/"))[0] == 200
+    assert (await get("/g/xiuxian/static/tool/info/index.html"))[0] == 404
     for asset in ("shell.css", "shell.js"):
         status, headers, _ = await get("/static/platform/" + asset)
         assert status == 200, (keys, asset)
@@ -298,6 +299,7 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
         "plugins/xiuxian/static/tool/tongquetai/index.html",
         "plugins/xiuxian/game/cmd/查看与工具/查看/site.py",
         "plugins/xiuxian/static/tool/baike/index.html",
+        "plugins/xiuxian/static/tool/info/index.html",
         "plugins/xiuxian/game/cmd/查看与工具/地图/site.py",
         "plugins/xiuxian/static/world-map/index.html",
         "plugins/xiuxian/game/cmd/战斗/战报/site.py",
@@ -389,7 +391,15 @@ def _verify_release_resources(release: Path) -> None:
 
 
 def _check_release_lifespan(release: Path, install: Path) -> None:
-    shutil.copytree(release, install)
+    old_info = install / "plugins/xiuxian/static/tool/info/index.html"
+    old_info.parent.mkdir(parents=True)
+    old_info.write_text("<!doctype html><title>Legacy info</title>", encoding="utf-8")
+    shutil.copytree(release, install, dirs_exist_ok=True)
+    assert old_info.is_file()
+    manifest = json.loads((release / "构建信息.json").read_text(encoding="utf-8"))
+    for name in manifest["覆盖更新时移除的旧文件"]:
+        (install / name).unlink(missing_ok=True)
+    assert not old_info.exists()
     shutil.copy2(install / ".env.example", install / ".env")
     result = subprocess.run(
         [sys.executable, "-E", "-X", "utf8", "-c", RELEASE_CHECK],

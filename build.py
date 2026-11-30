@@ -75,6 +75,7 @@ RETIRED_FILES = (
     "plugins/xiuxian/static/tool/tongquetai/index.html",
     "plugins/xiuxian/game/cmd/查看与工具/查看/site.py",
     "plugins/xiuxian/static/tool/baike/index.html",
+    "plugins/xiuxian/static/tool/info/index.html",
     "plugins/xiuxian/game/cmd/查看与工具/地图/site.py",
     "plugins/xiuxian/static/world-map/index.html",
     "plugins/xiuxian/game/cmd/战斗/战报/site.py",
