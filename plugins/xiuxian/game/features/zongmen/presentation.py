@@ -5,9 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService
-from plugins.xiuxian.game.features.presentation import (
-    project_buttons,
-)
+from plugins.xiuxian.game.features.button_definitions import project_buttons
 
 from .contracts import SectAction
 

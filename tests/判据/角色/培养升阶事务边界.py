@@ -63,6 +63,8 @@ COVERS = (
     "plugins/xiuxian/game/features/shengjie/",
     "plugins/xiuxian/game/features/zhuangpei/",
     "plugins/xiuxian/game/cmd/access_guard.py",
+    "plugins/xiuxian/game/features/command_admission.py",
+    "plugins/xiuxian/game/features/breakthrough_failures.py",
     "plugins/xiuxian/templates/守卫-状态拒绝.md",
     "plugins/xiuxian/game/core/player_state/",
     "plugins/xiuxian/game/features/chuangjian_renwu/",

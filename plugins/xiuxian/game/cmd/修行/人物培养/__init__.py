@@ -11,7 +11,7 @@ from plugins.xiuxian.game.features.renwu_peiyang import (
 )
 
 from ...command import GameCommand
-from plugins.xiuxian.game.features.peiyang_failures import BreakthroughFailure
+from plugins.xiuxian.game.features.breakthrough_failures import BreakthroughFailure
 from ...breakthrough_reply import send_rejection, success_values
 from ...message_dispatch import send_player_markdown
 from launch.adapter import MessageContext

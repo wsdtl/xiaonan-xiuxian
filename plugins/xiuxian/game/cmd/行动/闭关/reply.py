@@ -8,7 +8,7 @@ from plugins.xiuxian.game.features.biguan import (
     RetreatSettlement,
     RetreatStarted,
 )
-from plugins.xiuxian.game.features.panel import ResourcePanel
+from plugins.xiuxian.game.features.character_panel import ResourcePanel
 
 from ...character_overview import resource_values
 from ...presentation import (

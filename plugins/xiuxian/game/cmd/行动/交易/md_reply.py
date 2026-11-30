@@ -9,7 +9,7 @@ from launch.paths import public_url
 from plugins.xiuxian.game.features.jiaoyi import (
     TradeError, TradeFailure, TradeOverview, TradePage, TradeProduct, TradePurchaseResult, TradeUnknown,
 )
-from plugins.xiuxian.game.features.presentation import ItemRef, format_item_ref
+from plugins.xiuxian.game.item_reference import ItemRef, format_item_ref
 
 
 from ...actions import navigation_button_label, pagination_actions

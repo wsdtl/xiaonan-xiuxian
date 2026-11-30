@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from message.md_templates import markdown_literal
-from plugins.xiuxian.game.features.presentation import ItemRef, format_item_ref
+from plugins.xiuxian.game.item_reference import ItemRef, format_item_ref
 
 if TYPE_CHECKING:
     from plugins.xiuxian.game.core.formation import FormationAssessment, FormationPreview

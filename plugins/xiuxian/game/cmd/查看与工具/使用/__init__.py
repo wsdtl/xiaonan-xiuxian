@@ -6,7 +6,7 @@ from __future__ import annotations
 from launch import logger
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.features.presentation import ItemRefError
+from plugins.xiuxian.game.item_reference import ItemRefError
 from plugins.xiuxian.game.features.shiyong import UseError
 from plugins.xiuxian.game.features.shiyong import UseSyntax
 

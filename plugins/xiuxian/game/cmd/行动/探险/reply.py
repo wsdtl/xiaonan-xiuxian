@@ -4,7 +4,7 @@ from collections import Counter
 
 from plugins.xiuxian.game.web.pages import battle_report_url
 from message.md_templates import markdown_literal
-from plugins.xiuxian.game.features.panel import ResourcePanel
+from plugins.xiuxian.game.features.character_panel import ResourcePanel
 from plugins.xiuxian.game.features.tanxian import (
     ExplorationFeature,
     ExplorationFeatureError,

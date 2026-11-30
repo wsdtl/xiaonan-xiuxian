@@ -16,7 +16,7 @@ from plugins.xiuxian.game.core.item_catalog import ItemCatalogService, ItemNameA
 from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 
-from plugins.xiuxian.game.features.presentation import parse_item_ref
+from plugins.xiuxian.game.item_reference import parse_item_ref
 
 from .failures import (
     AmbiguousItem, ExtraPosition, ExtraTarget, GradeMissing, InvalidSelection, InvalidSlot, InvalidTarget, MissingPosition, MissingTarget, UnsupportedCategory, UnknownItem, UseSyntax, UseUnknown,

@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from string import Formatter
 
 from plugins.xiuxian.game.core.data import JsonDataError, strict_text
-from plugins.xiuxian.game.features.presentation import button_command, require_mapping
+from plugins.xiuxian.game.features.button_definitions import button_command
+from plugins.xiuxian.game.core.data import require_mapping
 
 from .contracts import CompanionAction
 

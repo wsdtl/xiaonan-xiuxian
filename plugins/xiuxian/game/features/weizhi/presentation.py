@@ -8,7 +8,8 @@ from string import Formatter
 from types import MappingProxyType
 
 from plugins.xiuxian.game.core.data import JsonDataError, positive_int, strict_text
-from plugins.xiuxian.game.features.presentation import button_command, require_mapping
+from plugins.xiuxian.game.features.button_definitions import button_command
+from plugins.xiuxian.game.core.data import require_mapping
 
 from .contracts import PositionAction
 

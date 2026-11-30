@@ -37,7 +37,7 @@ from plugins.xiuxian.game.core.item_catalog import (
     weapon_display,
 )
 from plugins.xiuxian.game.core.medicine import MedicineService
-from plugins.xiuxian.game.features.presentation import button_command
+from plugins.xiuxian.game.features.button_definitions import button_command
 
 from .contracts import (
     BaikeCatalog,

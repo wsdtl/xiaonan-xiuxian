@@ -16,7 +16,7 @@ from plugins.xiuxian.game.core.sect_war import (
     SectWarView,
 )
 from plugins.xiuxian.game.core.sect_war import SectChanged
-from plugins.xiuxian.game.features.presentation import project_buttons
+from plugins.xiuxian.game.features.button_definitions import project_buttons
 
 
 @dataclass(frozen=True)

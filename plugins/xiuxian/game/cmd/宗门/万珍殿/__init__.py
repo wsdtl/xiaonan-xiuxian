@@ -5,7 +5,7 @@ from __future__ import annotations
 from launch import logger
 from launch.adapter import MessageContext
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.features.presentation import ItemRefError
+from plugins.xiuxian.game.item_reference import ItemRefError
 from plugins.xiuxian.game.features.zongmen_wanzhen import (
     SectAssetFailure, WanzhenFailure, WanzhenFeatureError, WanzhenUnknown,
 )

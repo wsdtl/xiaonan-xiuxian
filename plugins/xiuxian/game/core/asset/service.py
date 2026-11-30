@@ -29,7 +29,7 @@ from plugins.xiuxian.game.core.database import (
 
 from plugins.xiuxian.game.core.item_catalog import MATERIAL_CATEGORIES, MATERIAL_CATEGORY_SET
 
-from .ref import ItemRef, format_item_ref, parse_item_ref
+from ...item_reference import ItemRef, format_item_ref, parse_item_ref
 from .contracts import (
     CultivationOwnershipMissingError,
     LawReserveMissingError,

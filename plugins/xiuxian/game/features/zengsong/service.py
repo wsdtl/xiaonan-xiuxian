@@ -15,7 +15,7 @@ from plugins.xiuxian.game.core.item_catalog import (
     ItemNotFoundError,
 )
 from plugins.xiuxian.game.core.location import LocationError
-from plugins.xiuxian.game.features.presentation import ItemRefError, parse_item_ref
+from plugins.xiuxian.game.item_reference import ItemRefError, parse_item_ref
 
 
 @dataclass(frozen=True)

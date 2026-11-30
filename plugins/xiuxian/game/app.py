@@ -71,6 +71,7 @@ from .core.visibility import VisibilityService
 from .core.world import WorldService
 from .core.astral import AstralService
 from .core.auto_travel import AutoTravelService
+from .features.command_admission import CommandAdmission
 from .features.biguan import RetreatFeature
 from .features.butian import ButianFeature
 from .features.buzhen import FormationArmFeature
@@ -237,6 +238,7 @@ class GameServices:
 
     core: CoreServices
     features: FeatureServices
+    command_admission: CommandAdmission
 
 
 def _log_service_ready(title: str, *details: str) -> None:
@@ -1003,7 +1005,11 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         shengjie=shengjie,
         shiyong=shiyong,
     )
-    return GameServices(core=core, features=features)
+    return GameServices(
+        core=core,
+        features=features,
+        command_admission=CommandAdmission(database, player_state, hosting),
+    )
 
 
 _services: GameServices | None = None

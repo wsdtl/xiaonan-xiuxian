@@ -37,7 +37,7 @@ from plugins.xiuxian.game.core.innate_treasure import (
 )
 from plugins.xiuxian.game.core.item_catalog import ItemCatalogError, ItemCatalogService
 from plugins.xiuxian.game.core.medicine import MedicineError, MedicineService
-from plugins.xiuxian.game.features.presentation import require_mapping
+from plugins.xiuxian.game.core.data import require_mapping
 
 from .failures import (
     GiftSelf, KeepWeapon, MissingWeapon, StateLimited, TargetMissing, WeaponAmbiguous, WeaponUnknown,
@@ -56,7 +56,7 @@ from .contracts import (
     WeaponGiftResult,
     CharacterUseTarget,
 )
-from plugins.xiuxian.game.features.peiyang_failures import FormatError, BreakthroughRequestConflict, MedicineMissing, MedicineNotInRing
+from plugins.xiuxian.game.features.breakthrough_failures import FormatError, BreakthroughRequestConflict, MedicineMissing, MedicineNotInRing
 
 
 class CharacterCultivationFeature:

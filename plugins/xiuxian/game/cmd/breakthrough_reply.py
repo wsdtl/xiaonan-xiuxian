@@ -45,7 +45,7 @@ async def send_rejection(
         branch = "道侣突破-候选" if command == "道侣突破" else "突破-候选"
         values = {"拒绝": None, **_candidate_values(offer)}
     else:
-        from plugins.xiuxian.game.features.peiyang_failures import BreakthroughFailure, BreakthroughUnknown
+        from plugins.xiuxian.game.features.breakthrough_failures import BreakthroughFailure, BreakthroughUnknown
 
         failure = error if isinstance(error, BreakthroughFailure) else BreakthroughUnknown()
         if isinstance(failure, BreakthroughUnknown):

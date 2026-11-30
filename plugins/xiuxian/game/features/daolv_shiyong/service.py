@@ -142,7 +142,7 @@ class DaolvShiyongFeature:
 
 
 def _parse_ref(value: str):
-    from plugins.xiuxian.game.features.presentation import parse_item_ref
+    from plugins.xiuxian.game.item_reference import parse_item_ref
 
     try:
         return parse_item_ref(value)

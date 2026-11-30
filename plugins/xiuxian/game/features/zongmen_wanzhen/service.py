@@ -25,13 +25,10 @@ from plugins.xiuxian.game.core.player_state import PlayerStateService
 from plugins.xiuxian.game.core.sect import SectService
 from plugins.xiuxian.game.core.sect_assets import (DonateProductRequest, GrantProductRequest, SectAssetEntry, SectAssetError, SectAssetService)
 
-from plugins.xiuxian.game.features.presentation import (
-    ItemRefError,
-    parse_item_ref,
-    project_dungeon_buttons,
-    require_mapping,
-)
-from .._sect_access import require_cave
+from plugins.xiuxian.game.item_reference import ItemRefError, parse_item_ref
+from plugins.xiuxian.game.features.sect_facility_buttons import project_dungeon_buttons
+from plugins.xiuxian.game.core.data import require_mapping
+from ..sect_access import require_cave
 
 from .contracts import (
     WanzhenAction,

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.features import _command_access
-from plugins.xiuxian.game.features._command_access import StateGuardFailure, StateGuardFailureKind
+from plugins.xiuxian.game.features.command_admission import StateGuardFailure, StateGuardFailureKind
 from launch.adapter import (
     CommandGuardContext,
     CommandGuardDecision,
@@ -22,7 +21,7 @@ SPACE_GUARD_NAME = "plugins.xiuxian.game.space"
 
 
 async def is_hosting(game_user_id: str) -> bool:
-    return await _command_access.is_hosting(current_game_services().core.player_state, game_user_id)
+    return await current_game_services().command_admission.is_hosting(game_user_id)
 
 
 async def game_access_guard(context: CommandGuardContext) -> CommandGuardDecision:
@@ -36,10 +35,7 @@ async def game_access_guard(context: CommandGuardContext) -> CommandGuardDecisio
     game_user_id = context.message_context.game_user_id
     services = current_game_services()
     request_id = getattr(context.message_context, "request_id", "")
-    result = await _command_access.authorize_command(
-        services.core.database,
-        services.core.player_state,
-        services.core.hosting,
+    result = await services.command_admission.authorize_command(
         game_user_id=game_user_id,
         request_id=request_id,
         rule_name=rule_name,

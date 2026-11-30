@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.chakan_juese import CharacterOverviewResult
-from plugins.xiuxian.game.features.panel import CharacterPanel, ResourcePanel
+from plugins.xiuxian.game.features.character_panel import CharacterPanel, ResourcePanel
 
 from .presentation import display_number, item_reference, race_values
 

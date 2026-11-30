@@ -40,7 +40,7 @@ from plugins.xiuxian.game.core.sect_assets import SectAssetService
 from plugins.xiuxian.game.core.database import StateMutation
 from plugins.xiuxian.game.core.world import WorldService
 
-from .._sect_access import load_profiles
+from ..sect_access import load_profiles
 from .presentation import actions, load_presentation
 
 

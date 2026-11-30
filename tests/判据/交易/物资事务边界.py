@@ -47,6 +47,7 @@ COVERS = (
     "plugins/xiuxian/game/core/character/",
     "plugins/xiuxian/game/core/database/",
     "plugins/xiuxian/game/core/asset/",
+    "plugins/xiuxian/game/item_reference.py",
     "plugins/xiuxian/game/core/transaction_log/",
     "plugins/xiuxian/game/features/duihuan/",
     "plugins/xiuxian/game/cmd/查看与工具/兑换码/__init__.py",

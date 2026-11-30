@@ -9,7 +9,7 @@ from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.biguan import (
     RetreatFeature, RetreatFeatureError, RetreatStarted,
 )
-from plugins.xiuxian.game.features.panel import ResourcePanel
+from plugins.xiuxian.game.features.character_panel import ResourcePanel
 from launch import logger
 from launch.adapter import MessageContext, ReplyTarget
 from plugins.xiuxian.game.paths import current

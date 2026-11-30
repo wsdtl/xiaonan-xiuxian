@@ -6,7 +6,7 @@ from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.features.jiaoyi import CategoryMissing, PurchaseSyntax, TradeError, TradePurchaseCommand
 
-from plugins.xiuxian.game.features.presentation import parse_item_and_grade
+from .purchase_input import parse_item_and_grade
 
 from ...command import GameCommand
 from .md_reply import (

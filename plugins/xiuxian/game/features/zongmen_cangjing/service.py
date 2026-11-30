@@ -24,11 +24,9 @@ from plugins.xiuxian.game.core.location import LocationError, LocationService
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
 from plugins.xiuxian.game.core.database import LocationMutation
 from plugins.xiuxian.game.core.sect import SectService
-from plugins.xiuxian.game.features.presentation import (
-    project_dungeon_buttons,
-    require_mapping,
-)
-from .._sect_access import require_cave
+from plugins.xiuxian.game.features.sect_facility_buttons import project_dungeon_buttons
+from plugins.xiuxian.game.core.data import require_mapping
+from ..sect_access import require_cave
 
 from .failures import (
     LibraryRequestConflict, LibraryStateChanged, LibraryUnknown, TechniqueLookup,

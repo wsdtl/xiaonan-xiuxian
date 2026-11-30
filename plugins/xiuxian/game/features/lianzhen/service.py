@@ -17,7 +17,7 @@ from .contracts import FormationCraftFeatureError, FormationEntry, FormationRequ
 
 from plugins.xiuxian.game.core.asset import AssetService, InventoryChangeError, ItemRefError
 from plugins.xiuxian.game.core.item_catalog import MATERIAL_CATEGORIES
-from plugins.xiuxian.game.features.presentation import parse_item_ref
+from plugins.xiuxian.game.item_reference import parse_item_ref
 
 _Result = TypeVar("_Result")
 

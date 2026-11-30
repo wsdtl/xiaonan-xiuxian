@@ -16,7 +16,7 @@ from plugins.xiuxian.game.core.alchemy import (
 )
 
 
-from plugins.xiuxian.game.features.presentation import parse_item_ref
+from plugins.xiuxian.game.item_reference import parse_item_ref
 
 from .contracts import AlchemyEntry, AlchemyFeatureError
 

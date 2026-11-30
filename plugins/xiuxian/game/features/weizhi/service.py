@@ -20,9 +20,9 @@ from plugins.xiuxian.game.core.player_state import PlayerStateService
 from plugins.xiuxian.game.core.sect import SectService
 from plugins.xiuxian.game.core.team import TeamService
 from plugins.xiuxian.game.core.world import LocationQuery, LocationView, WorldService
-from plugins.xiuxian.game.features.panel import CharacterPanel
-from plugins.xiuxian.game.features.panel import character_panel as build_character_panel
-from plugins.xiuxian.game.features.presentation import require_mapping
+from plugins.xiuxian.game.features.character_panel import CharacterPanel
+from plugins.xiuxian.game.features.character_panel import character_panel as build_character_panel
+from plugins.xiuxian.game.core.data import require_mapping
 
 from .contracts import (
     StatusView,

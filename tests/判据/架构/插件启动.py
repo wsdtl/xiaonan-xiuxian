@@ -242,6 +242,12 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
         for name in ("位置", "天道后台", "查看-命中", "演阵台-页面", "网页资源关闭-成功")
     } <= retired_templates
     assert set(retired) - retired_templates == {
+        "plugins/xiuxian/game/core/asset/ref.py",
+        "plugins/xiuxian/game/features/_command_access.py",
+        "plugins/xiuxian/game/features/_sect_access.py",
+        "plugins/xiuxian/game/features/panel.py",
+        "plugins/xiuxian/game/features/peiyang_failures.py",
+        "plugins/xiuxian/game/features/presentation.py",
         "assist_router/templates/绑定-回执.md",
         "message/registry.py",
         "message/namespaces.py",

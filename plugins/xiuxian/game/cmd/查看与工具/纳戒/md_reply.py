@@ -14,7 +14,7 @@ from plugins.xiuxian.game.features.najie import (
     NajieQueryError,
     NajieStateError,
 )
-from plugins.xiuxian.game.features.presentation import ItemRef, format_item_ref
+from plugins.xiuxian.game.item_reference import ItemRef, format_item_ref
 
 
 def home_values(view: NajieHome) -> dict[str, object]:

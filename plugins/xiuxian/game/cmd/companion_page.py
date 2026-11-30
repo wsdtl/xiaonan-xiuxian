@@ -9,7 +9,7 @@ from plugins.xiuxian.game.features.daolv_peiyang import (
     CompanionCultivationFeatureError,
     CompanionCultivationView,
 )
-from plugins.xiuxian.game.features.panel import CharacterPanel
+from plugins.xiuxian.game.features.character_panel import CharacterPanel
 from plugins.xiuxian.game.features.weizhi import CompanionView
 
 from .presentation import item_reference, race_values

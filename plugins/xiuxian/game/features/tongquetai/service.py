@@ -41,7 +41,7 @@ from plugins.xiuxian.game.core.innate_treasure import (
 from plugins.xiuxian.game.core.location import LocationError, LocationMissingError, LocationService
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
-from plugins.xiuxian.game.features.presentation import button_command
+from plugins.xiuxian.game.features.button_definitions import button_command
 
 from .failures import (
     FormatError, MissingMedicine, NoCompanion, PlaceLimited, SeizeRequestConflict, StateChanged, StateLimited,

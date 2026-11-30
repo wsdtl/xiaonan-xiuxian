@@ -35,7 +35,7 @@ COVERS = (
     "plugins/xiuxian/game/core/hosting/",
     "plugins/xiuxian/data/玩法/行动/托管/规则/托管.json",
     "plugins/xiuxian/game/cmd/access_guard.py",
-    "plugins/xiuxian/game/features/_command_access.py",
+    "plugins/xiuxian/game/features/command_admission.py",
     "plugins/xiuxian/game/cmd/行动/gathering.py",
     "plugins/xiuxian/game/cmd/行动/gathering_reply.py",
     "plugins/xiuxian/game/features/_gathering/",

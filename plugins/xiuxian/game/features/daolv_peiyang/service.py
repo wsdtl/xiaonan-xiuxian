@@ -31,7 +31,7 @@ from plugins.xiuxian.game.core.database import (
 from plugins.xiuxian.game.core.forging import ForgingService
 from plugins.xiuxian.game.core.growth import GrowthService, GrowthError
 from plugins.xiuxian.game.core.medicine import MedicineService
-from plugins.xiuxian.game.features.presentation import require_mapping
+from plugins.xiuxian.game.core.data import require_mapping
 
 from .contracts import (
     CompanionBreakthroughCandidate,
@@ -46,7 +46,7 @@ from .contracts import (
     CompanionLawSlot,
     CompanionLawResult,
 )
-from plugins.xiuxian.game.features.peiyang_failures import FormatError, BreakthroughRequestConflict, MedicineMissing, MedicineNotInRing, WrongMedicine
+from plugins.xiuxian.game.features.breakthrough_failures import FormatError, BreakthroughRequestConflict, MedicineMissing, MedicineNotInRing, WrongMedicine
 
 
 class CompanionCultivationFeature:

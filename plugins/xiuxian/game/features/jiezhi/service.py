@@ -18,7 +18,7 @@ from plugins.xiuxian.game.core.sect import SectService, SectError
 from plugins.xiuxian.game.core.action_group import ActionGroupService, ActionGroupError
 from plugins.xiuxian.game.core.team import TeamConflictError, TeamService
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
-from plugins.xiuxian.game.features.presentation import button_command
+from plugins.xiuxian.game.features.button_definitions import button_command
 
 from .failures import (
     FellowsChanged, LeaveFailed, MemberNoPermission, NoSpace, NotMember, OtherSectSpace, SpaceMissing, SpaceRequestConflict, SpaceUnknown,

@@ -27,6 +27,7 @@ import pathlib
 import shutil
 import subprocess
 import tempfile
+import time
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -59,6 +60,12 @@ RUNTIME_SUFFIXES = (".lock", ".db", ".db-wal", ".db-shm", ".bak")
 
 # 覆盖更新时由部署人员核对并移除的旧文件。
 RETIRED_FILES = (
+    "plugins/xiuxian/game/core/asset/ref.py",
+    "plugins/xiuxian/game/features/_command_access.py",
+    "plugins/xiuxian/game/features/_sect_access.py",
+    "plugins/xiuxian/game/features/panel.py",
+    "plugins/xiuxian/game/features/peiyang_failures.py",
+    "plugins/xiuxian/game/features/presentation.py",
     "assist_router/templates/绑定-回执.md",
     "message/registry.py",
     "message/namespaces.py",
@@ -187,6 +194,18 @@ def _template_files() -> tuple[pathlib.Path, ...]:
     )
 
 
+def _rename_package(source: pathlib.Path, target: pathlib.Path) -> None:
+    """给 Windows 上短暂占用发布文件的扫描进程留出释放时间。"""
+
+    try:
+        source.rename(target)
+    except PermissionError as error:
+        if getattr(error, "winerror", None) not in {5, 32}:
+            raise
+        time.sleep(0.5)
+        source.rename(target)
+
+
 def pack(with_tools: bool, with_tests: bool, with_docs: bool) -> dict:
     missing = [name for name in BODY if not (ROOT / name).exists()]
     if missing:
@@ -200,12 +219,12 @@ def pack(with_tools: bool, with_tests: bool, with_docs: bool) -> dict:
         candidate.mkdir()
         info = _assemble_package(candidate, templates, with_tools, with_tests, with_docs)
         if BUILD.exists():
-            BUILD.rename(previous)
+            _rename_package(BUILD, previous)
         try:
-            candidate.rename(BUILD)
+            _rename_package(candidate, BUILD)
         except OSError:
             if previous.exists():
-                previous.rename(BUILD)
+                _rename_package(previous, BUILD)
             raise
     except BaseException:
         if previous.exists():

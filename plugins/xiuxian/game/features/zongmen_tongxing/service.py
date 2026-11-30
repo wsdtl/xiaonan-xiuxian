@@ -20,7 +20,7 @@ from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.player_state import PlayerStateService
 from plugins.xiuxian.game.core.sect import SectConflictError, SectService
 from plugins.xiuxian.game.core.team import TeamService
-from .._sect_access import load_profiles
+from ..sect_access import load_profiles
 
 from .presentation import actions, load_buttons
 
