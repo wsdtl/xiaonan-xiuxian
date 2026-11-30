@@ -1,5 +1,5 @@
-const PAGE_PATH = location.pathname.replace(/\/+$/, "");
 "use strict";
+const PAGE_PATH = location.pathname.replace(/\/+$/, "");
 
 const PAGE_SIZE = 100;
 

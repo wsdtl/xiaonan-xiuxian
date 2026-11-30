@@ -1,5 +1,5 @@
-const PAGE_PATH = location.pathname.replace(/\/+$/, "");
 'use strict';
+const PAGE_PATH = location.pathname.replace(/\/+$/, "");
 const $ = (id) => document.getElementById(id);
 let UI = {};
 let loadVersion = 0;
