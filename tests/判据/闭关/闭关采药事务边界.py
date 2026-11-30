@@ -49,6 +49,7 @@ from launch.adapter import dispatch_local_message
 COVERS = ('plugins/xiuxian/game/core/retreat/', 'plugins/xiuxian/game/core/gathering/', 'plugins/xiuxian/game/core/asset/', 'plugins/xiuxian/game/core/database/', 'plugins/xiuxian/game/features/maintenance/', 'plugins/xiuxian/game/features/biguan/', 'plugins/xiuxian/game/cmd/行动/闭关/', 'plugins/xiuxian/game/cmd/行动/gathering.py', 'plugins/xiuxian/game/features/caiyao/service.py',
     "plugins/xiuxian/game/cmd/行动/gathering_reply.py",
     "plugins/xiuxian/game/features/_gathering/",
+    "plugins/xiuxian/game/features/activity_recovery.py",
     "plugins/xiuxian/templates/采集-结束.md",
 )
 
@@ -273,6 +274,48 @@ def test_legacy_gathering_settlement_can_be_replayed(services):
 
 async def _states(core, users):
     return tuple([await core.database.list_for_user(owner) for owner in users])
+
+
+def test_startup_recovers_active_gathering_without_releasing_hosted_activity(services, monkeypatch):
+    monkeypatch.setattr(app, "_services", services)
+    register_game_access_guard()
+    try:
+        async def run():
+            core = services.core
+            active, hosted = await _prepare(services, "采药", companion=False)
+            await _start(core, "采药", _command("采药", (active,)))
+            plan = await core.hosting.start(hosted, "host-start", ("采药", "采药"), now=START)
+            execution = await core.hosting.claim_execution(plan.session_id, now=START)
+            result = await dispatch_local_message(
+                game_user_id=hosted, raw_message=execution.command, event_id=execution.request_id,
+            )
+            assert result.matched and await core.hosting.verify_execution(execution)
+            await core.hosting.complete_execution(execution, success=True, now=START)
+            active_before = await core.player_state.current(active)
+            hosted_before = await core.player_state.current(hosted)
+            behavior_id = core.gathering.mode_status("采药").state_id
+            assert active_before.states["行为"].state_id == hosted_before.states["行为"].state_id == behavior_id
+            expected = await core.player_state.plan_finish_behavior(active, snapshot=active_before)
+            plan_before = await core.hosting.current(hosted)
+            addresses_before = await _states(core, (active, hosted))
+
+            await app.recover_active_actions()
+
+            active_after = await core.player_state.current(active)
+            assert active_after.states["行为"].state_id == expected.current_state_id
+            assert await core.player_state.current(hosted) == hosted_before
+            assert await core.hosting.current(hosted) == plan_before
+            addresses_after = await _states(core, (active, hosted))
+            assert addresses_after[1] == addresses_before[1]
+            assert tuple(row for row in addresses_after[0] if row.address.state_type != "player_state") == tuple(
+                row for row in addresses_before[0] if row.address.state_type != "player_state"
+            )
+            await app.recover_active_actions()
+            assert await _states(core, (active, hosted)) == addresses_after
+
+        asyncio.run(run())
+    finally:
+        unregister_game_access_guard()
 
 
 def _business(kind, phase):

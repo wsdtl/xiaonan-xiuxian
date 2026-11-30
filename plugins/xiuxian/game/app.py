@@ -115,8 +115,7 @@ from .features.zongmen_shengchan import SectProductionFeature
 from .features.zongmen_sheshi import SectFacilityFeature
 from .features.zongmen_tongxing import SectFollowFeature
 from .features.zongmen_wanzhen import WanzhenFeature
-from .startup.daolv_use_ports import build_daolv_use_ports
-from .startup.use_ports import build_use_ports
+from .use_adapters import CompanionUseAdapter, build_use_ports
 from .features.zhuangpei import ZhuangpeiFeature
 from .features.shengjie import ShengjieFeature
 from .features.shiyong import UseGatewayFeature
@@ -124,7 +123,7 @@ from .features.zongmen_zhan import SectWarFeature
 from .features.xuemai import XuemaiFeature
 from .features.hunpei import HunpeiFeature
 from .startup import validate_startup_contracts
-from .startup.active_recovery import recover_orphaned_active_actions
+from .features.activity_recovery import recover_orphaned_active_actions
 
 
 @dataclass(frozen=True)
@@ -918,7 +917,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     )
     daolv_peiyang.initialize()
     daolv_shiyong = DaolvShiyongFeature(
-        data, item_catalog, build_daolv_use_ports(fudan, daolv_peiyang)
+        data, item_catalog, CompanionUseAdapter(fudan, daolv_peiyang)
     )
     daolv_shiyong.initialize()
     duiwu = TeamFeature(data, team, character, location, player_state)
@@ -1081,7 +1080,17 @@ def initialize_game_services() -> None:
 @OnEvent.connect(priority=900)
 async def recover_active_actions() -> None:
     core = current_game_services().core
-    await recover_orphaned_active_actions(core.database, core.player_state)
+    active_behavior_ids = frozenset((
+        core.retreat.behavior_state_id,
+        core.exploration.behavior_state_id,
+        *(mode.state_id for mode in core.gathering.status().modes),
+    ))
+    await recover_orphaned_active_actions(
+        core.database,
+        core.player_state,
+        active_behavior_ids=active_behavior_ids,
+        hosting_control_id=core.hosting.status().control_states["托管中"],
+    )
 
 
 @Scheduler.job("interval", minutes=30, id="xiuxian_history_retention")

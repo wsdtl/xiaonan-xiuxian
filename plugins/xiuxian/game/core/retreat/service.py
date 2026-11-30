@@ -266,6 +266,11 @@ class RetreatService:
         self._initialized = True
         return self.status()
 
+    @property
+    def behavior_state_id(self) -> str:
+        """当前玩法规则装载的行为状态编号。"""
+        return self._state_id
+
     def status(self) -> RetreatStatus:
         technique = self._insight_probabilities.get("功法", 0.0)
         intent = self._insight_probabilities.get("真意", 0.0)

@@ -16,7 +16,7 @@ COVERS = (
     "launch/adapter/qq_protocol/processor.py", "launch/adapter/qq_protocol/rules.py",
     "launch/adapter/registry.py",
     "plugins/xiuxian/__init__.py", "plugins/xiuxian/game/paths.py",
-    "plugins/xiuxian/game/app.py", "plugins/xiuxian/game/startup/active_recovery.py",
+    "plugins/xiuxian/game/app.py",
     "plugins/xiuxian/game/cmd/command.py",
 )
 ROOT = Path(__file__).resolve().parents[3]
@@ -242,6 +242,9 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
         for name in ("位置", "天道后台", "查看-命中", "演阵台-页面", "网页资源关闭-成功")
     } <= retired_templates
     assert set(retired) - retired_templates == {
+        "plugins/xiuxian/game/startup/active_recovery.py",
+        "plugins/xiuxian/game/startup/daolv_use_ports.py",
+        "plugins/xiuxian/game/startup/use_ports.py",
         "plugins/xiuxian/game/core/asset/ref.py",
         "plugins/xiuxian/game/features/_command_access.py",
         "plugins/xiuxian/game/features/_sect_access.py",

@@ -1,15 +1,34 @@
-"""组合根的使用端口适配：把各 feature 接到统一使用网关上。"""
+"""组合根为人物与道侣使用网关装配的玩法适配器。"""
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import dataclass
 
-from plugins.xiuxian.game.core.asset import ItemRef, format_item_ref
+from .item_reference import ItemRef, format_item_ref
 from plugins.xiuxian.game.core.formation import FormationChoiceError
 
-from plugins.xiuxian.game.features.fudan import MedicineFeatureConflictError, MedicineFeatureError, MedicineUseRequest
-from plugins.xiuxian.game.features.renwu_peiyang import CharacterCultivationConflictError, CharacterCultivationFeatureError
-from plugins.xiuxian.game.features.shiyong import (
+from .features.buzhen import FormationArmFeature
+from .features.daolv_peiyang import (
+    CompanionCultivationConflictError,
+    CompanionCultivationFeature,
+    CompanionCultivationFeatureError,
+    CompanionLawRequest,
+    CompanionLawResult,
+)
+from .features.daolv_shiyong import DaolvShiyongError
+from .features.fudan import (
+    MedicineFeature,
+    MedicineFeatureConflictError,
+    MedicineFeatureError,
+    MedicineUseRequest,
+    MedicineUseResult,
+)
+from .features.renwu_peiyang import (
+    CharacterCultivationConflictError,
+    CharacterCultivationFeature,
+    CharacterCultivationFeatureError,
+)
+from .features.shiyong import (
     UseAction,
     UseChoiceError,
     UseDescription,
@@ -18,14 +37,14 @@ from plugins.xiuxian.game.features.shiyong import (
     UsePort,
     UseRequest,
 )
-from plugins.xiuxian.game.features.xiantian_lingbao import InnateTreasureEquipRequest
+from .features.xiantian_lingbao import InnateTreasureEquipRequest, InnateTreasureFeature
 
 
 def build_use_ports(
-    renwu_peiyang: Any,
-    xiantian_lingbao: Any,
-    fudan: Any,
-    buzhen: Any,
+    renwu_peiyang: CharacterCultivationFeature,
+    xiantian_lingbao: InnateTreasureFeature,
+    fudan: MedicineFeature,
+    buzhen: FormationArmFeature,
 ) -> dict[str, UsePort]:
     async def cultivation_target(request: UseRequest):
         try:
@@ -128,4 +147,34 @@ def build_use_ports(
     }
 
 
-__all__ = ["build_use_ports"]
+@dataclass(frozen=True)
+class CompanionUseAdapter:
+    fudan: MedicineFeature
+    daolv_peiyang: CompanionCultivationFeature
+
+    async def medicine(
+        self, game_user_id: str, request_id: str, medicine: str, grade: str
+    ) -> MedicineUseResult:
+        try:
+            return await self.fudan.use(
+                MedicineUseRequest(game_user_id, request_id, "道侣", medicine, grade)
+            )
+        except MedicineFeatureError as exc:
+            raise DaolvShiyongError(str(exc), code=exc.code) from exc
+        except MedicineFeatureConflictError as exc:
+            raise DaolvShiyongError(str(exc), code="conflict") from exc
+
+    async def law(
+        self, game_user_id: str, request_id: str, law: str, slot: int
+    ) -> CompanionLawResult:
+        try:
+            return await self.daolv_peiyang.forge_law(
+                CompanionLawRequest(game_user_id, request_id, law, slot)
+            )
+        except CompanionCultivationFeatureError as exc:
+            raise DaolvShiyongError(str(exc), code=exc.code) from exc
+        except CompanionCultivationConflictError as exc:
+            raise DaolvShiyongError(str(exc), code="conflict") from exc
+
+
+__all__ = ["CompanionUseAdapter", "build_use_ports"]

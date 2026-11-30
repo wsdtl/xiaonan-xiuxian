@@ -60,6 +60,9 @@ RUNTIME_SUFFIXES = (".lock", ".db", ".db-wal", ".db-shm", ".bak")
 
 # 覆盖更新时由部署人员核对并移除的旧文件。
 RETIRED_FILES = (
+    "plugins/xiuxian/game/startup/active_recovery.py",
+    "plugins/xiuxian/game/startup/daolv_use_ports.py",
+    "plugins/xiuxian/game/startup/use_ports.py",
     "plugins/xiuxian/game/core/asset/ref.py",
     "plugins/xiuxian/game/features/_command_access.py",
     "plugins/xiuxian/game/features/_sect_access.py",
