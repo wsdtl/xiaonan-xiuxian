@@ -1,119 +1,62 @@
-:root {
-  color-scheme: light;
-  /* 舆图不是工具页：暖纸底 + 玉色，冷调地形像铺在案上的图。 */
-  --page: #f7f5ef;
-  --paper: #f7f5ef;
-  --map-paper: #aec0b6;
-  --surface: rgba(255, 255, 255, 0.94);
-  --surface-strong: #ffffff;
-  --ink: #1d2a25;
-  --muted: #5c6b64;
-  --line: rgba(19, 66, 53, 0.14);
-  --line-strong: rgba(19, 66, 53, 0.26);
-  --r-sm: 8px;
-  --r: 12px;
-  --r-lg: 18px;
-  --sh-1: 0 1px 2px rgba(29, 42, 37, .06), 0 1px 3px rgba(29, 42, 37, .04);
-  --sh-2: 0 2px 6px rgba(29, 42, 37, .07), 0 8px 24px rgba(29, 42, 37, .09);
-  --sheen: 0 0 0 1px rgba(255, 255, 255, .6) inset;
-  --t: 190ms cubic-bezier(.2, .7, .3, 1);
-  --category-0: #39745e;
-  --category-1: #95573d;
-  --category-2: #41697a;
-  --category-3: #75643f;
-  --category-4: #5f557c;
-  --category-5: #447276;
-  --accent: #95573d;
-  --gold: #a77b31;
-  --focus: #1e6a55;
-  --jade: #1e6a55;
-  --jade-deep: #134235;
-  --danger: #963c35;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-html,
-body {
-  width: 100%;
-  height: 100%;
-  min-width: 320px;
-  min-height: 0;
-  margin: 0;
-  overflow: hidden;
-}
-
-body {
-  color: var(--ink);
-  background: var(--page);
-  font-family: system-ui, "Microsoft YaHei", sans-serif;
-  letter-spacing: 0;
-  overscroll-behavior: none;
-}
-
-button,
-input,
-select {
+/* 全境舆图：地形、道路、地点与图例的颜色全部取平台主题的 --map-* 变量，深浅主题各成一图。
+   页面样式只作用在 [data-page="world_map"] 内。 */
+[data-page="world_map"] button,
+[data-page="world_map"] input,
+[data-page="world_map"] select {
   font: inherit;
 }
 
-button,
-select {
+[data-page="world_map"] button,
+[data-page="world_map"] select {
   cursor: pointer;
 }
 
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
+[data-page="world_map"] button:focus-visible,
+[data-page="world_map"] input:focus-visible,
+[data-page="world_map"] select:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
-.atlas-shell,
-.map-stage,
-.map-frame {
+[data-page="world_map"] .atlas-shell,
+[data-page="world_map"] .map-stage,
+[data-page="world_map"] .map-frame {
   width: 100%;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--header-h));
+  height: calc(100dvh - var(--header-h));
   min-height: 0;
 }
 
-.atlas-shell {
+[data-page="world_map"] .atlas-shell {
   overflow: hidden;
 }
 
-.map-stage {
+[data-page="world_map"] .map-stage {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background: var(--page);
+  background: var(--bg);
 }
 
-.map-frame {
+[data-page="world_map"] .map-frame {
   position: relative;
   overflow: hidden;
-  background: var(--map-paper);
+  background: var(--map-sea);
   touch-action: none;
 }
 
-.map-frame::after {
+[data-page="world_map"] .map-frame::after {
   position: absolute;
   inset: 0;
   z-index: 4;
   content: "";
   pointer-events: none;
   background:
-    linear-gradient(128deg, rgba(255, 255, 255, 0.1), transparent 34%),
-    linear-gradient(0deg, rgba(29, 52, 41, 0.065), transparent 24%);
+    linear-gradient(128deg, var(--map-sheen), transparent 34%),
+    linear-gradient(0deg, var(--map-shade), transparent 24%);
 }
 
-.map-atmosphere {
+[data-page="world_map"] .map-atmosphere {
   position: absolute;
   inset: 0;
   z-index: 5;
@@ -123,48 +66,48 @@ select:focus-visible {
   opacity: 1;
 }
 
-.map-atmosphere > span {
+[data-page="world_map"] .map-atmosphere > span {
   position: absolute;
   inset: -24%;
   display: block;
   will-change: transform;
 }
 
-.mist-layer-a {
+[data-page="world_map"] .mist-layer-a {
   background: repeating-linear-gradient(
     166deg,
     transparent 0 14%,
-    rgba(247, 251, 248, 0.1) 18%,
-    rgba(233, 243, 238, 0.045) 22%,
+    var(--map-mist) 18%,
+    var(--map-mist) 22%,
     transparent 29%
   );
   opacity: 0.72;
   animation: mist-drift-a 34s ease-in-out infinite alternate;
 }
 
-.mist-layer-b {
+[data-page="world_map"] .mist-layer-b {
   background: repeating-linear-gradient(
     18deg,
     transparent 0 19%,
-    rgba(228, 239, 235, 0.07) 24%,
+    var(--map-mist) 24%,
     transparent 31%
   );
   opacity: 0.5;
   animation: mist-drift-b 46s ease-in-out infinite alternate;
 }
 
-.celestial-sheen {
+[data-page="world_map"] .celestial-sheen {
   background: linear-gradient(
     112deg,
     transparent 22%,
-    rgba(255, 247, 218, 0.08) 39%,
+    var(--map-sheen) 39%,
     transparent 55%
   );
   opacity: 0.64;
   animation: celestial-drift 24s ease-in-out infinite alternate;
 }
 
-.map-camera {
+[data-page="world_map"] .map-camera {
   position: absolute;
   z-index: 1;
   overflow: hidden;
@@ -176,7 +119,7 @@ select:focus-visible {
   will-change: transform;
 }
 
-.world-map {
+[data-page="world_map"] .world-map {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -192,7 +135,7 @@ select:focus-visible {
   backface-visibility: hidden;
 }
 
-.terrain-canvas {
+[data-page="world_map"] .terrain-canvas {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -205,57 +148,57 @@ select:focus-visible {
   backface-visibility: hidden;
 }
 
-.road-map,
-.presentation-canvas {
+[data-page="world_map"] .road-map,
+[data-page="world_map"] .presentation-canvas {
   position: absolute;
   display: block;
   pointer-events: none;
   backface-visibility: hidden;
 }
 
-.road-map {
+[data-page="world_map"] .road-map {
   z-index: 2;
   overflow: hidden;
   shape-rendering: auto;
 }
 
-.presentation-canvas {
+[data-page="world_map"] .presentation-canvas {
   inset: 0;
   z-index: 3;
   width: 100%;
   height: 100%;
 }
 
-.world-map.is-dragging {
+[data-page="world_map"] .world-map.is-dragging {
   cursor: grabbing;
 }
 
 /* Geography is one complete SVG scene. It never enters a per-viewport paint
    pipeline, and fixed layers never animate into a second visual state. */
-#mapContent,
-#mapContent *,
-.road-map,
-.road-map * {
+[data-page="world_map"] #mapContent,
+[data-page="world_map"] #mapContent *,
+[data-page="world_map"] .road-map,
+[data-page="world_map"] .road-map * {
   animation: none !important;
   transition: none !important;
 }
 
-#roads,
-#terrainLabels,
-#regionLabels {
+[data-page="world_map"] #roads,
+[data-page="world_map"] #terrainLabels,
+[data-page="world_map"] #regionLabels {
   pointer-events: none;
 }
 
-.terrain-label,
-.region-label,
-.location-label,
-.marker-ring,
-.marker-core {
+[data-page="world_map"] .terrain-label,
+[data-page="world_map"] .region-label,
+[data-page="world_map"] .location-label,
+[data-page="world_map"] .marker-ring,
+[data-page="world_map"] .marker-core {
   opacity: 0 !important;
   pointer-events: none;
 }
 
-.road {
+[data-page="world_map"] .road {
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -263,237 +206,237 @@ select:focus-visible {
   pointer-events: none;
 }
 
-.roads {
+[data-page="world_map"] .roads {
   opacity: 0.98;
   visibility: visible;
 }
 
-.roads.is-hidden {
+[data-page="world_map"] .roads.is-hidden {
   opacity: 0;
   visibility: hidden;
 }
 
-.road-casing-layer {
+[data-page="world_map"] .road-casing-layer {
   opacity: 0.92;
   pointer-events: none;
 }
 
-.road-casing-layer .road {
-  stroke: rgba(239, 241, 225, 0.82);
+[data-page="world_map"] .road-casing-layer .road {
+  stroke: var(--map-road-casing);
   stroke-width: 4.8;
 }
 
-.road-casing-layer[data-road-style="0"] .road,
-.road-casing-layer[data-road-style="4"] .road {
+[data-page="world_map"] .road-casing-layer[data-road-style="0"] .road,
+[data-page="world_map"] .road-casing-layer[data-road-style="4"] .road {
   stroke-width: 5.8;
 }
 
-.road-casing-layer[data-road-style="3"] .road {
-  stroke: rgba(222, 242, 239, 0.86);
+[data-page="world_map"] .road-casing-layer[data-road-style="3"] .road {
+  stroke: var(--map-road-casing);
   stroke-width: 5.2;
 }
 
-.road-casing-layer[data-road-style="1"] .road,
-.road-casing-layer[data-road-style="5"] .road {
+[data-page="world_map"] .road-casing-layer[data-road-style="1"] .road,
+[data-page="world_map"] .road-casing-layer[data-road-style="5"] .road {
   stroke-width: 4.2;
 }
 
-.road-base-layer[data-road-style="0"] .road {
-  stroke: rgba(82, 48, 24, 0.94);
+[data-page="world_map"] .road-base-layer[data-road-style="0"] .road {
+  stroke: var(--map-road-0);
   stroke-width: 3.15;
 }
 
-.road-base-layer[data-road-style="1"] .road {
-  stroke: rgba(73, 83, 43, 0.86);
+[data-page="world_map"] .road-base-layer[data-road-style="1"] .road {
+  stroke: var(--map-road-1);
   stroke-width: 2.2;
 }
 
-.road-base-layer[data-road-style="2"] .road {
-  stroke: rgba(68, 63, 58, 0.9);
+[data-page="world_map"] .road-base-layer[data-road-style="2"] .road {
+  stroke: var(--map-road-2);
   stroke-width: 2.4;
   stroke-dasharray: 5 2.5;
 }
 
-.road-base-layer[data-road-style="3"] .road {
-  stroke: rgba(25, 95, 116, 0.94);
+[data-page="world_map"] .road-base-layer[data-road-style="3"] .road {
+  stroke: var(--map-road-3);
   stroke-width: 2.8;
 }
 
-.road-base-layer[data-road-style="4"] .road {
-  stroke: rgba(130, 45, 31, 0.96);
+[data-page="world_map"] .road-base-layer[data-road-style="4"] .road {
+  stroke: var(--map-road-4);
   stroke-width: 3.3;
 }
 
-.road-base-layer[data-road-style="5"] .road {
-  stroke: rgba(65, 58, 44, 0.76);
+[data-page="world_map"] .road-base-layer[data-road-style="5"] .road {
+  stroke: var(--map-road-5);
   stroke-width: 2;
   stroke-dasharray: 2 4.5;
 }
 
-.road-base-layer[data-road-style="6"] .road {
-  stroke: rgba(101, 61, 32, 0.92);
+[data-page="world_map"] .road-base-layer[data-road-style="6"] .road {
+  stroke: var(--map-road-6);
   stroke-width: 2.4;
   stroke-dasharray: 5.5 3;
 }
 
-.road-effect-layer {
+[data-page="world_map"] .road-effect-layer {
   opacity: 0.72;
 }
 
-.road-effect-layer .road {
+[data-page="world_map"] .road-effect-layer .road {
   stroke-width: 1.4;
 }
 
-.road-effect-layer[data-road-style="0"] .road {
-  stroke: rgba(255, 222, 144, 0.98);
+[data-page="world_map"] .road-effect-layer[data-road-style="0"] .road {
+  stroke: var(--map-road-glow-0);
   stroke-width: 1.65;
   stroke-dasharray: 2 11;
 }
 
-.road-effect-layer[data-road-style="1"] .road {
-  stroke: rgba(235, 232, 137, 0.94);
+[data-page="world_map"] .road-effect-layer[data-road-style="1"] .road {
+  stroke: var(--map-road-glow-1);
   stroke-width: 1.35;
   stroke-dasharray: 1 14;
 }
 
-.road-effect-layer[data-road-style="2"] .road {
-  stroke: rgba(236, 241, 232, 0.96);
+[data-page="world_map"] .road-effect-layer[data-road-style="2"] .road {
+  stroke: var(--map-road-glow-2);
   stroke-width: 1.45;
   stroke-dasharray: 5 9;
 }
 
-.road-effect-layer[data-road-style="3"] .road {
-  stroke: rgba(112, 231, 239, 0.98);
+[data-page="world_map"] .road-effect-layer[data-road-style="3"] .road {
+  stroke: var(--map-road-glow-3);
   stroke-width: 1.75;
   stroke-dasharray: 8 6;
 }
 
-.road-effect-layer[data-road-style="4"] .road {
-  stroke: rgba(255, 135, 94, 1);
+[data-page="world_map"] .road-effect-layer[data-road-style="4"] .road {
+  stroke: var(--map-road-glow-4);
   stroke-width: 1.8;
   stroke-dasharray: 1 7;
 }
 
-.road-effect-layer[data-road-style="5"] {
+[data-page="world_map"] .road-effect-layer[data-road-style="5"] {
   opacity: 0.54;
 }
 
-.road-effect-layer[data-road-style="5"] .road {
-  stroke: rgba(240, 235, 193, 0.9);
+[data-page="world_map"] .road-effect-layer[data-road-style="5"] .road {
+  stroke: var(--map-road-glow-5);
   stroke-width: 1.3;
   stroke-dasharray: 1 15;
 }
 
-.road-effect-layer[data-road-style="6"] .road {
-  stroke: rgba(255, 188, 91, 0.98);
+[data-page="world_map"] .road-effect-layer[data-road-style="6"] .road {
+  stroke: var(--map-road-glow-6);
   stroke-width: 1.7;
   stroke-dasharray: 2 6;
 }
 
-.road-map.zoom-overview .road-effect-layer {
+[data-page="world_map"] .road-map.zoom-overview .road-effect-layer {
   opacity: 0.64;
 }
 
-.road-map.zoom-region .road-effect-layer {
+[data-page="world_map"] .road-map.zoom-region .road-effect-layer {
   opacity: 0.82;
 }
 
-.road-map.zoom-local .road-effect-layer,
-.road-map.zoom-detail .road-effect-layer {
+[data-page="world_map"] .road-map.zoom-local .road-effect-layer,
+[data-page="world_map"] .road-map.zoom-detail .road-effect-layer {
   opacity: 1;
 }
 
-.road-map.zoom-overview .road-effect-layer[data-road-style="5"] {
+[data-page="world_map"] .road-map.zoom-overview .road-effect-layer[data-road-style="5"] {
   opacity: 0.42;
 }
 
-.road-map.zoom-region .road-effect-layer[data-road-style="5"] {
+[data-page="world_map"] .road-map.zoom-region .road-effect-layer[data-road-style="5"] {
   opacity: 0.62;
 }
 
-.road-map.zoom-local .road-effect-layer[data-road-style="5"],
-.road-map.zoom-detail .road-effect-layer[data-road-style="5"] {
+[data-page="world_map"] .road-map.zoom-local .road-effect-layer[data-road-style="5"],
+[data-page="world_map"] .road-map.zoom-detail .road-effect-layer[data-road-style="5"] {
   opacity: 0.8;
 }
 
-.terrain-label,
-.region-label,
-.location-label {
+[data-page="world_map"] .terrain-label,
+[data-page="world_map"] .region-label,
+[data-page="world_map"] .location-label {
   display: none;
   visibility: hidden;
-  stroke: rgba(240, 245, 241, 0.78);
+  stroke: var(--map-label-halo);
   text-anchor: middle;
   pointer-events: none;
 }
 
-.terrain-labels {
+[data-page="world_map"] .terrain-labels {
   display: inline;
 }
 
-.terrain-labels.is-hidden {
+[data-page="world_map"] .terrain-labels.is-hidden {
   display: none;
 }
 
-.terrain-label[data-collision-hidden="true"],
-.region-label[data-collision-hidden="true"],
-.location-label[data-collision-hidden="true"] {
+[data-page="world_map"] .terrain-label[data-collision-hidden="true"],
+[data-page="world_map"] .region-label[data-collision-hidden="true"],
+[data-page="world_map"] .location-label[data-collision-hidden="true"] {
   display: none !important;
 }
 
-.terrain-label {
-  fill: #46524b;
+[data-page="world_map"] .terrain-label {
+  fill: var(--map-label-terrain);
   font-weight: 500;
 }
 
-.world-map.zoom-region .terrain-label[data-prominence="major"] {
+[data-page="world_map"] .world-map.zoom-region .terrain-label[data-prominence="major"] {
   display: inline;
 }
 
-.world-map.zoom-local .terrain-label {
+[data-page="world_map"] .world-map.zoom-local .terrain-label {
   display: inline;
 }
 
-.region-label {
-  fill: #2d3932;
+[data-page="world_map"] .region-label {
+  fill: var(--map-label-region);
   font-family: "STKaiti", "KaiTi", serif;
   font-weight: 700;
 }
 
-.world-map.zoom-overview .region-label,
-.world-map.zoom-region .region-label {
+[data-page="world_map"] .world-map.zoom-overview .region-label,
+[data-page="world_map"] .world-map.zoom-region .region-label {
   display: inline;
 }
 
-.location {
+[data-page="world_map"] .location {
   display: none;
   outline: none;
   pointer-events: none;
 }
 
-.world-map.zoom-region .location,
-.world-map.zoom-local .location,
-.world-map.zoom-detail .location,
-.location.is-selected {
+[data-page="world_map"] .world-map.zoom-region .location,
+[data-page="world_map"] .world-map.zoom-local .location,
+[data-page="world_map"] .world-map.zoom-detail .location,
+[data-page="world_map"] .location.is-selected {
   display: inline;
 }
 
-.location .marker-ring {
-  fill: rgba(255, 255, 255, 0.92);
-  stroke: #25332c;
+[data-page="world_map"] .location .marker-ring {
+  fill: var(--map-marker-ring);
+  stroke: var(--map-marker-edge);
   stroke-width: 1.35;
   vector-effect: non-scaling-stroke;
   visibility: hidden;
 }
 
-.location .marker-core {
-  fill: var(--category-0);
-  stroke: rgba(255, 255, 255, 0.94);
+[data-page="world_map"] .location .marker-core {
+  fill: var(--map-region-1);
+  stroke: var(--map-marker-ring);
   stroke-width: 1.1;
   vector-effect: non-scaling-stroke;
   visibility: hidden;
 }
 
-.location-hit {
+[data-page="world_map"] .location-hit {
   fill: transparent;
   stroke: none;
   visibility: visible;
@@ -501,48 +444,48 @@ select:focus-visible {
   cursor: pointer;
 }
 
-.location[data-category-style="1"] .marker-core {
-  fill: var(--category-1);
+[data-page="world_map"] .location[data-category-style="1"] .marker-core {
+  fill: var(--map-region-2);
 }
 
-.location[data-category-style="2"] .marker-core {
-  fill: var(--category-2);
+[data-page="world_map"] .location[data-category-style="2"] .marker-core {
+  fill: var(--map-region-3);
 }
 
-.location[data-category-style="3"] .marker-core {
-  fill: var(--category-3);
+[data-page="world_map"] .location[data-category-style="3"] .marker-core {
+  fill: var(--map-region-4);
 }
 
-.location[data-category-style="4"] .marker-core {
-  fill: var(--category-4);
+[data-page="world_map"] .location[data-category-style="4"] .marker-core {
+  fill: var(--map-region-5);
 }
 
-.location[data-category-style="5"] .marker-core {
-  fill: var(--category-5);
+[data-page="world_map"] .location[data-category-style="5"] .marker-core {
+  fill: var(--map-region-6);
 }
 
-.location[data-birthplace="true"] .marker-ring {
-  fill: #fff1c7;
-  stroke: #9b6a1e;
+[data-page="world_map"] .location[data-birthplace="true"] .marker-ring {
+  fill: var(--map-marker-home);
+  stroke: var(--map-marker-home-edge);
   stroke-width: 2.4;
 }
 
-.location.is-selected .marker-ring,
-.location:focus-visible .marker-ring {
-  fill: #fff4d8;
-  stroke: #a56e18;
+[data-page="world_map"] .location.is-selected .marker-ring,
+[data-page="world_map"] .location:focus-visible .marker-ring {
+  fill: var(--map-marker-pick);
+  stroke: var(--map-marker-home-edge);
   stroke-width: 3;
 }
 
-.location-label {
-  fill: #202923;
+[data-page="world_map"] .location-label {
+  fill: var(--map-label);
   font-weight: 700;
 }
 
-.world-map.zoom-region .location-label,
-.world-map.zoom-local .location-label,
-.world-map.zoom-detail .location-label,
-.location.is-selected .location-label {
+[data-page="world_map"] .world-map.zoom-region .location-label,
+[data-page="world_map"] .world-map.zoom-local .location-label,
+[data-page="world_map"] .world-map.zoom-detail .location-label,
+[data-page="world_map"] .location.is-selected .location-label {
   display: inline;
 }
 
@@ -576,38 +519,38 @@ select:focus-visible {
   }
 }
 
-.map-loading {
+[data-page="world_map"] .map-loading {
   position: absolute;
   inset: 0;
   z-index: 30;
   display: grid;
   place-items: center;
   padding: 20px;
-  color: #33413a;
-  background: rgba(231, 236, 232, 0.9);
+  color: var(--text);
+  background: var(--surface-1);
   font-size: 14px;
   text-align: center;
 }
 
-.map-loading.is-error {
+[data-page="world_map"] .map-loading.is-error {
   color: var(--danger);
 }
 
-.atlas-header {
+[data-page="world_map"] .atlas-header {
   position: absolute;
   top: 15px;
   left: 19px;
   z-index: 10;
   max-width: min(380px, calc(100% - 40px));
   pointer-events: none;
-  text-shadow: 0 1px 2px rgba(245, 248, 242, 0.94);
+  text-shadow: 0 1px 2px var(--map-label-halo);
 }
 
-.atlas-title {
+[data-page="world_map"] .atlas-title {
   min-width: 0;
 }
 
-.atlas-title > span {
+[data-page="world_map"] .atlas-title > span {
   display: block;
   margin-bottom: 1px;
   color: var(--accent);
@@ -615,7 +558,7 @@ select:focus-visible {
   font-weight: 700;
 }
 
-.atlas-title h1 {
+[data-page="world_map"] .atlas-title h1 {
   margin: 0;
   overflow: hidden;
   font-family: "STKaiti", "KaiTi", "Microsoft YaHei", serif;
@@ -626,23 +569,23 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-.atlas-facts {
+[data-page="world_map"] .atlas-facts {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 11px;
   margin-top: 4px;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
-.atlas-facts span + span::before {
+[data-page="world_map"] .atlas-facts span + span::before {
   content: "·";
   margin-right: 11px;
-  color: var(--line-strong);
+  color: var(--line-2);
 }
 
-.atlas-controls {
+[data-page="world_map"] .atlas-controls {
   position: absolute;
   top: 8px;
   left: 50%;
@@ -653,128 +596,128 @@ select:focus-visible {
   gap: 6px;
   width: min(500px, calc(100% - 440px));
   padding: 5px 6px;
-  border: 1px solid rgba(69, 81, 73, 0.36);
+  border: 1px solid var(--line-2);
   border-radius: 5px;
-  background: var(--surface);
-  box-shadow: 0 4px 14px rgba(31, 39, 34, 0.12);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
   transform: translateX(-50%);
 }
 
-.search-control,
-.select-control {
+[data-page="world_map"] .search-control,
+[data-page="world_map"] .select-control {
   min-width: 0;
   display: grid;
   gap: 2px;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 10px;
 }
 
-.search-control input,
-.select-control select {
+[data-page="world_map"] .search-control input,
+[data-page="world_map"] .select-control select {
   width: 100%;
   min-height: 27px;
   padding: 4px 6px;
   border: 1px solid var(--line);
   border-radius: 3px;
-  color: var(--ink);
-  background: var(--surface-strong);
+  color: var(--text);
+  background: var(--surface-2);
 }
 
-.search-control input:focus,
-.select-control select:focus {
+[data-page="world_map"] .search-control input:focus,
+[data-page="world_map"] .select-control select:focus {
   border-color: var(--focus);
-  box-shadow: 0 0 0 2px rgba(31, 102, 80, 0.13);
+  box-shadow: 0 0 0 3px var(--accent-soft);
   outline: none;
 }
 
-.layer-controls {
+[data-page="world_map"] .layer-controls {
   display: flex;
   align-items: center;
   gap: 7px;
   min-height: 27px;
 }
 
-.switch-control {
+[data-page="world_map"] .switch-control {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 10px;
   white-space: nowrap;
 }
 
-.switch-control input {
+[data-page="world_map"] .switch-control input {
   width: 14px;
   height: 14px;
   margin: 0;
   accent-color: var(--focus);
 }
 
-.zoom-controls {
+[data-page="world_map"] .zoom-controls {
   position: absolute;
   top: 72px;
   right: 19px;
   z-index: 12;
   display: grid;
   overflow: hidden;
-  border: 1px solid rgba(69, 81, 73, 0.42);
+  border: 1px solid var(--line-2);
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 4px 14px rgba(31, 39, 34, 0.12);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
 }
 
-.atlas-shell.has-detail .zoom-controls {
+[data-page="world_map"] .atlas-shell.has-detail .zoom-controls {
   right: 371px;
 }
 
-.zoom-controls button {
+[data-page="world_map"] .zoom-controls button {
   width: 34px;
   height: 32px;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid rgba(69, 81, 73, 0.2);
-  color: #27332d;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
   background: transparent;
   font-size: 18px;
   line-height: 1;
 }
 
-.zoom-controls button:last-child {
+[data-page="world_map"] .zoom-controls button:last-child {
   border-bottom: 0;
   font-size: 16px;
 }
 
-.zoom-controls button:hover,
-.zoom-controls button:focus-visible {
-  color: #fff;
+[data-page="world_map"] .zoom-controls button:hover,
+[data-page="world_map"] .zoom-controls button:focus-visible {
+  color: var(--accent);
   background: var(--focus);
 }
 
-.compass {
+[data-page="world_map"] .compass {
   position: absolute;
   top: 100px;
   left: 20px;
   z-index: 8;
   display: grid;
   justify-items: center;
-  color: #25332c;
+  color: var(--text);
   font-family: "STKaiti", "KaiTi", serif;
   font-size: 13px;
   font-weight: 700;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 2px var(--map-label-halo);
   pointer-events: none;
 }
 
-.compass i {
+[data-page="world_map"] .compass i {
   width: 0;
   height: 0;
   margin-top: 2px;
   border-right: 6px solid transparent;
-  border-bottom: 19px solid #923f2c;
+  border-bottom: 19px solid var(--accent);
   border-left: 6px solid transparent;
 }
 
-.map-key {
+[data-page="world_map"] .map-key {
   position: absolute;
   right: 18px;
   bottom: 14px;
@@ -784,79 +727,75 @@ select:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 16px;
-  color: #3f4b44;
+  color: var(--text-2);
   font-size: 11px;
-  text-shadow: 0 1px 2px rgba(245, 248, 242, 0.95);
+  text-shadow: 0 1px 2px var(--map-label-halo);
   pointer-events: none;
 }
 
-.category-key,
-.altitude-key {
+[data-page="world_map"] .category-key,
+[data-page="world_map"] .altitude-key {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.category-key span {
+[data-page="world_map"] .category-key span {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   white-space: nowrap;
 }
 
-.category-key i {
+[data-page="world_map"] .category-key i {
   width: 17px;
   height: 5px;
   display: inline-block;
   border-radius: 1px;
 }
 
-.category-key i[data-category-style="0"] {
-  background: var(--category-0);
+[data-page="world_map"] .category-key i[data-category-style="0"] {
+  background: var(--map-region-1);
 }
 
-.category-key i[data-category-style="1"] {
-  background: var(--category-1);
+[data-page="world_map"] .category-key i[data-category-style="1"] {
+  background: var(--map-region-2);
 }
 
-.category-key i[data-category-style="2"] {
-  background: var(--category-2);
+[data-page="world_map"] .category-key i[data-category-style="2"] {
+  background: var(--map-region-3);
 }
 
-.category-key i[data-category-style="3"] {
-  background: var(--category-3);
+[data-page="world_map"] .category-key i[data-category-style="3"] {
+  background: var(--map-region-4);
 }
 
-.category-key i[data-category-style="4"] {
-  background: var(--category-4);
+[data-page="world_map"] .category-key i[data-category-style="4"] {
+  background: var(--map-region-5);
 }
 
-.category-key i[data-category-style="5"] {
-  background: var(--category-5);
+[data-page="world_map"] .category-key i[data-category-style="5"] {
+  background: var(--map-region-6);
 }
 
-.altitude-key {
+[data-page="world_map"] .altitude-key {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.altitude-key i {
+[data-page="world_map"] .altitude-key i {
   width: 110px;
   height: 6px;
   display: block;
-  border: 1px solid rgba(75, 84, 78, 0.35);
+  border: 1px solid var(--line-2);
   background: linear-gradient(
     90deg,
-    #2f7f91,
-    #5f966e,
-    #a79a63,
-    #8d7767,
-    #dce2df
+    var(--map-sea), var(--map-hill), var(--map-plain), var(--map-high), var(--map-peak)
   );
 }
 
-.place-detail {
+[data-page="world_map"] .place-detail {
   position: absolute;
   top: 88px;
   right: 19px;
@@ -865,15 +804,15 @@ select:focus-visible {
   max-height: calc(100% - 166px);
   overflow: auto;
   padding: 17px 19px 18px;
-  border: 1px solid rgba(69, 81, 73, 0.38);
+  border: 1px solid var(--line-2);
   border-left: 3px solid var(--focus);
   border-radius: 5px;
-  background: rgba(248, 250, 247, 0.97);
-  box-shadow: 0 9px 28px rgba(31, 39, 34, 0.18);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-2);
   scrollbar-width: thin;
 }
 
-.detail-close {
+[data-page="world_map"] .detail-close {
   position: absolute;
   top: 7px;
   right: 9px;
@@ -881,18 +820,18 @@ select:focus-visible {
   height: 25px;
   padding: 0;
   border: 0;
-  color: var(--muted);
+  color: var(--text-2);
   background: transparent;
   font-size: 21px;
   line-height: 1;
 }
 
-.detail-close:hover,
-.detail-close:focus-visible {
-  color: var(--ink);
+[data-page="world_map"] .detail-close:hover,
+[data-page="world_map"] .detail-close:focus-visible {
+  color: var(--text);
 }
 
-.detail-heading > span {
+[data-page="world_map"] .detail-heading > span {
   display: block;
   margin-bottom: 3px;
   color: var(--accent);
@@ -900,7 +839,7 @@ select:focus-visible {
   font-weight: 700;
 }
 
-.detail-heading h2 {
+[data-page="world_map"] .detail-heading h2 {
   margin: 0;
   overflow-wrap: anywhere;
   font-family: "STKaiti", "KaiTi", "Microsoft YaHei", serif;
@@ -909,25 +848,25 @@ select:focus-visible {
   line-height: 1.22;
 }
 
-.detail-heading p {
+[data-page="world_map"] .detail-heading p {
   margin: 4px 0 0;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 11px;
 }
 
-.detail-description {
+[data-page="world_map"] .detail-description {
   margin: 15px 0;
-  color: #354039;
+  color: var(--text-2);
   font-size: 13px;
   line-height: 1.65;
 }
 
-.detail-facts {
+[data-page="world_map"] .detail-facts {
   margin: 0;
   border-top: 1px solid var(--line);
 }
 
-.detail-facts > div {
+[data-page="world_map"] .detail-facts > div {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
   gap: 10px;
@@ -935,12 +874,12 @@ select:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 
-.detail-facts dt {
-  color: var(--muted);
+[data-page="world_map"] .detail-facts dt {
+  color: var(--text-2);
   font-size: 11px;
 }
 
-.detail-facts dd {
+[data-page="world_map"] .detail-facts dd {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
@@ -948,55 +887,54 @@ select:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.detail-functions {
+[data-page="world_map"] .detail-functions {
   margin-top: 15px;
 }
 
-.detail-functions h3 {
+[data-page="world_map"] .detail-functions h3 {
   margin: 0 0 7px;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 11px;
   font-weight: 600;
 }
 
-#detailFunctions {
+[data-page="world_map"] #detailFunctions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-#detailFunctions span {
+[data-page="world_map"] #detailFunctions span {
   padding: 3px 7px;
-  border: 1px solid #a8b7ae;
+  border: 1px solid var(--line-2);
   border-radius: 3px;
-  color: #315b49;
-  background: rgba(255, 255, 255, 0.55);
+  color: var(--accent);
+  background: var(--surface-2);
   font-size: 11px;
 }
 
-#detailFunctions span[data-kind="boundary"] {
-  color: #74391f;
-  border-color: #c5a18f;
+[data-page="world_map"] #detailFunctions span[data-kind="boundary"] {
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 /* ------------------------------------------------------------------
    外壳精修：舆图那一块（地形、道路、标签）一个字没动，只重做叠在上面的
    框——页眉、控件、缩放、图例、详情面板。配色与圆角/阴影/缓动对齐装配台，
    四个页面因此共用同一套视觉语言，但各自保留自己的骨架。 */
-
 /* 舆图那一片地形是冷调青绿，页底是暖纸：给图块收圆角加投影，
    交界就从「没对齐」变成「一张图铺在案上」。 */
-.map-frame {
-  border-radius: var(--r-lg);
-  box-shadow: var(--sh-2);
+[data-page="world_map"] .map-frame {
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-2);
 }
 
-.map-loading {
+[data-page="world_map"] .map-loading {
   letter-spacing: .18em;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 13px;
 }
-.map-loading::after {
+[data-page="world_map"] .map-loading::after {
   content: ;
   display: block;
   width: 42px;
@@ -1007,135 +945,135 @@ select:focus-visible {
   animation: loading-sweep 1.4s ease-in-out infinite;
 }
 
-.atlas-header,
-.atlas-controls,
-.zoom-controls,
-.map-key,
-.place-detail {
-  box-shadow: var(--sh-2);
+[data-page="world_map"] .atlas-header,
+[data-page="world_map"] .atlas-controls,
+[data-page="world_map"] .zoom-controls,
+[data-page="world_map"] .map-key,
+[data-page="world_map"] .place-detail {
+  box-shadow: var(--shadow-2);
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: var(--radius);
   backdrop-filter: blur(10px) saturate(1.1);
 }
 
-.atlas-header {
+[data-page="world_map"] .atlas-header {
   padding: 16px 20px 15px;
-  background: var(--surface);
+  background: var(--surface-1);
 }
-.atlas-title > span {
+[data-page="world_map"] .atlas-title > span {
   letter-spacing: .22em;
-  color: var(--muted);
+  color: var(--text-2);
 }
-.atlas-title h1 {
+[data-page="world_map"] .atlas-title h1 {
   letter-spacing: .09em;
   font-weight: 800;
-  color: var(--ink);
+  color: var(--text);
 }
-.atlas-facts {
-  color: var(--muted);
+[data-page="world_map"] .atlas-facts {
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
 
-.atlas-controls {
+[data-page="world_map"] .atlas-controls {
   padding: 12px 14px;
-  background: var(--surface);
+  background: var(--surface-1);
 }
-.search-control input,
-.select-control select {
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--surface-strong);
-  transition: border-color var(--t), box-shadow var(--t), background var(--t);
+[data-page="world_map"] .search-control input,
+[data-page="world_map"] .select-control select {
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease), background var(--fast) var(--ease);
 }
-.search-control input:hover,
-.select-control select:hover {
+[data-page="world_map"] .search-control input:hover,
+[data-page="world_map"] .select-control select:hover {
   border-color: var(--focus);
 }
-.search-control input:focus,
-.select-control select:focus {
+[data-page="world_map"] .search-control input:focus,
+[data-page="world_map"] .select-control select:focus {
   border-color: var(--focus);
-  box-shadow: 0 0 0 3px rgba(30, 106, 85, .16);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.switch-control {
-  color: var(--muted);
+[data-page="world_map"] .switch-control {
+  color: var(--text-2);
 }
-.switch-control input {
+[data-page="world_map"] .switch-control input {
   accent-color: var(--focus);
 }
 
-.zoom-controls {
+[data-page="world_map"] .zoom-controls {
   overflow: hidden;
-  background: var(--surface);
+  background: var(--surface-1);
 }
-.zoom-controls button {
-  color: var(--ink);
+[data-page="world_map"] .zoom-controls button {
+  color: var(--text);
   background: transparent;
   border: 0;
-  transition: background var(--t), color var(--t), transform var(--t);
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease);
 }
-.zoom-controls button:hover,
-.zoom-controls button:focus-visible {
+[data-page="world_map"] .zoom-controls button:hover,
+[data-page="world_map"] .zoom-controls button:focus-visible {
   color: var(--focus);
-  background: rgba(30, 106, 85, .1);
+  background: var(--hover);
 }
-.zoom-controls button:active {
+[data-page="world_map"] .zoom-controls button:active {
   transform: scale(.94);
 }
 
 /* 页眉内边距加大之后卡片正好压住「北」字，把指南针让到卡片下面
    （窄屏那两档的 top 在各自的媒体查询里，仍然优先）。 */
-.compass {
+[data-page="world_map"] .compass {
   top: 126px;
   color: var(--focus);
-  text-shadow: 0 1px 2px rgba(255, 255, 255, .8);
+  text-shadow: 0 1px 2px var(--map-label-halo);
 }
 
-.map-key {
+[data-page="world_map"] .map-key {
   padding: 10px 14px;
-  background: var(--surface);
-  color: var(--muted);
-  transition: opacity var(--t), transform var(--t);
+  background: var(--surface-1);
+  color: var(--text-2);
+  transition: opacity var(--fast) var(--ease), transform var(--fast) var(--ease);
 }
-.category-key i {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, .7);
+[data-page="world_map"] .category-key i {
+  box-shadow: 0 0 0 1px var(--line-2);
 }
-.altitude-key i {
+[data-page="world_map"] .altitude-key i {
   border-radius: 999px;
 }
 
-.place-detail {
+[data-page="world_map"] .place-detail {
   padding: 20px 20px 18px;
-  background: var(--surface);
+  background: var(--surface-1);
   animation: detail-in 260ms cubic-bezier(.2, .7, .3, 1) both;
 }
-.detail-close {
+[data-page="world_map"] .detail-close {
   border-radius: 999px;
-  transition: background var(--t), color var(--t), transform var(--t);
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease);
 }
-.detail-close:hover,
-.detail-close:focus-visible {
-  background: rgba(30, 106, 85, .12);
+[data-page="world_map"] .detail-close:hover,
+[data-page="world_map"] .detail-close:focus-visible {
+  background: var(--hover);
   transform: rotate(90deg);
 }
-.detail-heading h2 {
+[data-page="world_map"] .detail-heading h2 {
   letter-spacing: .05em;
-  color: var(--ink);
+  color: var(--text);
 }
-.detail-heading > span {
+[data-page="world_map"] .detail-heading > span {
   letter-spacing: .18em;
 }
-.detail-facts > div {
+[data-page="world_map"] .detail-facts > div {
   border-bottom: 1px dashed var(--line);
 }
-.detail-facts dt {
-  color: var(--muted);
+[data-page="world_map"] .detail-facts dt {
+  color: var(--text-2);
 }
-.detail-facts dd {
+[data-page="world_map"] .detail-facts dd {
   font-variant-numeric: tabular-nums;
 }
-#detailFunctions span {
+[data-page="world_map"] #detailFunctions span {
   border-radius: 999px;
-  transition: background var(--t), border-color var(--t);
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
 }
 
 @keyframes loading-sweep {
@@ -1148,38 +1086,47 @@ select:focus-visible {
 }
 
 @media (max-width: 1080px) {
-  .atlas-controls {
+  [data-page="world_map"] .atlas-controls {
     width: min(480px, calc(100% - 340px));
     grid-template-columns: minmax(140px, 1fr) minmax(100px, 120px) auto;
   }
 
-  .atlas-facts {
+  [data-page="world_map"] .atlas-facts {
     max-width: 330px;
   }
 }
 
 @media (max-width: 780px) {
-  .atlas-header {
+  [data-page="world_map"] .atlas-header {
     top: 9px;
     left: 12px;
     max-width: calc(100% - 24px);
   }
 
-  .atlas-title h1 {
+  [data-page="world_map"] .atlas-title h1 {
     font-size: 21px;
   }
 
-  .atlas-facts {
+  /* 窄屏：页眉卡片只留标题，尺度信息让给检索条，避免两张卡片叠在一起。 */
+  [data-page="world_map"] .atlas-header {
+    padding: 8px 14px;
+  }
+
+  [data-page="world_map"] .atlas-facts {
+    display: none;
+  }
+
+  [data-page="world_map"] .atlas-facts {
     max-width: 270px;
     gap: 3px 7px;
     font-size: 10px;
   }
 
-  .atlas-facts span + span::before {
+  [data-page="world_map"] .atlas-facts span + span::before {
     margin-right: 7px;
   }
 
-  .atlas-controls {
+  [data-page="world_map"] .atlas-controls {
     top: 68px;
     right: 10px;
     left: 10px;
@@ -1190,27 +1137,27 @@ select:focus-visible {
     transform: none;
   }
 
-  .layer-controls {
+  [data-page="world_map"] .layer-controls {
     grid-column: 1 / -1;
     justify-content: flex-end;
     min-height: 24px;
   }
 
-  .zoom-controls {
+  [data-page="world_map"] .zoom-controls {
     top: 160px;
     right: 10px;
   }
 
-  .atlas-shell.has-detail .zoom-controls {
+  [data-page="world_map"] .atlas-shell.has-detail .zoom-controls {
     right: 10px;
   }
 
-  .compass {
+  [data-page="world_map"] .compass {
     top: 166px;
     left: 13px;
   }
 
-  .map-key {
+  [data-page="world_map"] .map-key {
     right: 10px;
     bottom: 9px;
     left: 10px;
@@ -1218,15 +1165,15 @@ select:focus-visible {
     font-size: 10px;
   }
 
-  .altitude-key {
+  [data-page="world_map"] .altitude-key {
     margin-left: 0;
   }
 
-  .altitude-key i {
+  [data-page="world_map"] .altitude-key i {
     width: 75px;
   }
 
-  .place-detail {
+  [data-page="world_map"] .place-detail {
     top: auto;
     right: 9px;
     bottom: 9px;
@@ -1235,53 +1182,53 @@ select:focus-visible {
     max-height: 42dvh;
     padding: 13px 15px 14px;
     border-top: 3px solid var(--focus);
-    border-left: 1px solid rgba(69, 81, 73, 0.38);
+    border-left: 1px solid var(--line-2);
   }
 
-  .atlas-shell.has-detail .map-key {
+  [data-page="world_map"] .atlas-shell.has-detail .map-key {
     opacity: 0;
   }
 }
 
 @media (max-width: 420px) {
-  .atlas-facts {
+  [data-page="world_map"] .atlas-facts {
     max-width: 235px;
   }
 
-  .atlas-controls {
+  [data-page="world_map"] .atlas-controls {
     top: 84px;
     grid-template-columns: minmax(0, 1fr) 104px;
   }
 
-  .search-control,
-  .select-control,
-  .switch-control {
+  [data-page="world_map"] .search-control,
+[data-page="world_map"] .select-control,
+[data-page="world_map"] .switch-control {
     font-size: 10px;
   }
 
-  .search-control input,
-  .select-control select {
+  [data-page="world_map"] .search-control input,
+[data-page="world_map"] .select-control select {
     min-height: 29px;
     padding: 4px 6px;
   }
 
-  .zoom-controls {
+  [data-page="world_map"] .zoom-controls {
     top: 184px;
   }
 
-  .compass {
+  [data-page="world_map"] .compass {
     top: 190px;
   }
 
-  .category-key {
+  [data-page="world_map"] .category-key {
     gap: 7px;
   }
 
-  .detail-heading h2 {
+  [data-page="world_map"] .detail-heading h2 {
     font-size: 22px;
   }
 
-  .detail-description {
+  [data-page="world_map"] .detail-description {
     margin: 10px 0;
     display: -webkit-box;
     overflow: hidden;
@@ -1291,9 +1238,9 @@ select:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  [data-page="world_map"] *,
+[data-page="world_map"] *::before,
+[data-page="world_map"] *::after {
     animation: none !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;

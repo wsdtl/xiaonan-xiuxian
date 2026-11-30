@@ -1,6 +1,5 @@
-(function () {
-  "use strict";
-
+// 全境舆图：地势、道路、地点与检索。数据来自 /world-map/data，颜色来自平台主题。
+export function mount() {
   const SVG_NS = "http://www.w3.org/2000/svg";
   const MAP_SIZE = 1000;
   const MIN_VIEW_SIZE = 155;
@@ -15,14 +14,36 @@
   const RELIEF_LIGHT_LENGTH = Math.sqrt(
     (-0.58) ** 2 + (-0.62) ** 2 + 0.53 ** 2,
   );
-  // 六个类别色以 CSS 变量为唯一出处：以前 JS 里另抄了一份，改样式时地图不跟。
-  const CATEGORY_TINT_COLORS = Object.freeze(
-    Array.from({ length: CATEGORY_STYLE_COUNT }, (_, index) =>
-      getComputedStyle(document.documentElement)
-        .getPropertyValue(`--category-${index}`)
-        .trim(),
-    ),
-  );
+  // 颜色只认平台主题的 --map-* 变量：地形色阶、区域色、选中光晕随深浅主题切换。
+  let CATEGORY_TINT_COLORS = [];
+  let MAP_COLORS = {};
+  function readThemeColors() {
+    const style = getComputedStyle(document.documentElement);
+    const token = (name) => style.getPropertyValue(name).trim();
+    CATEGORY_TINT_COLORS = Array.from({ length: CATEGORY_STYLE_COUNT }, (_, index) =>
+      token(`--map-region-${index + 1}`),
+    );
+    MAP_COLORS = {
+      seaDeep: rgbOf(token("--map-sea-deep")),
+      sea: rgbOf(token("--map-sea")),
+      shallow: rgbOf(token("--map-shallow")),
+      coast: rgbOf(token("--map-coast")),
+      plain: rgbOf(token("--map-plain")),
+      hill: rgbOf(token("--map-hill")),
+      mountain: rgbOf(token("--map-mountain")),
+      high: rgbOf(token("--map-high")),
+      peak: rgbOf(token("--map-peak")),
+      glow: token("--map-marker-glow"),
+    };
+  }
+  function rgbOf(value) {
+    const hex = /^#([0-9a-f]{6})$/i.exec(value);
+    if (hex) return [0, 2, 4].map((at) => parseInt(hex[1].slice(at, at + 2), 16));
+    const rgb = /rgba?\(([^)]+)\)/i.exec(value);
+    if (rgb) return rgb[1].split(",").slice(0, 3).map((part) => Number.parseFloat(part));
+    throw new Error("主题缺少地图颜色：" + value);
+  }
+  readThemeColors();
   const root = document.getElementById("atlasRoot");
   const state = {
     data: null,
@@ -82,6 +103,11 @@
       renderMap();
       showWorld(false);
       nodes.mapLoading.hidden = true;
+      window.addEventListener("xn:themechange", () => {
+        readThemeColors();
+        drawRelief(state.data);
+        refreshLabelLayout(true);
+      });
     } catch (error) {
       renderError(error instanceof Error ? error.message : String(error));
     }
@@ -403,22 +429,20 @@
     const [minimum, maximum] = data.altitude_range;
     const slopeDivisor = Math.max(1, data.cell_size_meters * 2);
     const reliefDivisor = Math.max(1, data.cell_size_meters * 0.08);
+    // 海拔分段是地势口径；颜色来自主题（青绿山水 / 夜色两套）。
+    const colors = MAP_COLORS;
     const colorStops = [
-      [minimum, [22, 57, 74]],
-      [-12000, [35, 84, 103]],
-      [-4200, [49, 119, 139]],
-      [-1800, [58, 129, 145]],
-      [-500, [76, 142, 149]],
-      [0, [88, 149, 148]],
-      [700, [96, 152, 138]],
-      [1800, [106, 154, 125]],
-      [3500, [130, 157, 113]],
-      [6500, [169, 160, 115]],
-      [10000, [162, 146, 127]],
-      [15000, [139, 143, 142]],
-      [21000, [190, 198, 196]],
-      [maximum, [231, 235, 232]],
-    ];
+      [minimum, colors.seaDeep],
+      [-4200, colors.sea],
+      [-500, colors.shallow],
+      [0, colors.coast],
+      [700, colors.plain],
+      [3500, colors.hill],
+      [10000, colors.mountain],
+      [15000, colors.high],
+      [21000, colors.high],
+      [maximum, colors.peak],
+    ].filter((stop, index, stops) => index === 0 || stop[0] > stops[index - 1][0]);
 
     for (let screenY = 0; screenY < source.height; screenY += 1) {
       const sourceY = screenY / sourceScale;
@@ -1138,7 +1162,7 @@
 
     context.save();
     if (element.classList.contains("is-selected")) {
-      context.shadowColor = "rgba(255, 230, 156, 0.82)";
+      context.shadowColor = MAP_COLORS.glow;
       context.shadowBlur = 7;
     }
     context.beginPath();
@@ -1965,4 +1989,4 @@
   }
 
   init();
-})();
+}

@@ -21,6 +21,7 @@
   --header-bg: rgba(18,14,11,.86);
   --scrim: rgba(8,6,4,.62);
   --hover: rgba(242,232,218,.05);
+  --shade: #000000;
   --g5-glow: 0 0 14px rgba(242,201,92,.35);
   /* 文字 */
   --text: #f2e8da;
@@ -85,6 +86,31 @@
   --map-label-halo: rgba(18,14,11,.85);
   --map-marker: #e9c46a;
   --map-marker-ring: rgba(18,14,11,.9);
+  --map-road-casing: rgba(18,14,11,.78);
+  --map-road-0: rgba(196,140,82,.92);
+  --map-road-1: rgba(160,170,96,.86);
+  --map-road-2: rgba(170,160,150,.88);
+  --map-road-3: rgba(90,169,224,.92);
+  --map-road-4: rgba(232,96,79,.94);
+  --map-road-5: rgba(150,136,110,.78);
+  --map-road-6: rgba(214,150,86,.9);
+  --map-road-glow-0: rgba(255,214,140,.95);
+  --map-road-glow-1: rgba(226,230,140,.9);
+  --map-road-glow-2: rgba(236,232,222,.9);
+  --map-road-glow-3: rgba(140,220,240,.95);
+  --map-road-glow-4: rgba(255,150,110,.98);
+  --map-road-glow-5: rgba(230,220,180,.85);
+  --map-road-glow-6: rgba(255,190,100,.95);
+  --map-label-terrain: #c2ae97;
+  --map-label-region: #e9c46a;
+  --map-marker-edge: #f2e8da;
+  --map-marker-home: #e9c46a;
+  --map-marker-home-edge: #f2a46b;
+  --map-marker-pick: #f2a46b;
+  --map-marker-glow: rgba(242,164,107,.85);
+  --map-mist: rgba(242,232,218,.035);
+  --map-sheen: rgba(233,196,106,.05);
+  --map-shade: rgba(0,0,0,.18);
 }
 [data-theme="light"] {
   color-scheme: light;
@@ -105,6 +131,7 @@
   --header-bg: rgba(244,237,224,.88);
   --scrim: rgba(42,33,25,.38);
   --hover: rgba(58,42,25,.05);
+  --shade: #50371a;
   --g5-glow: 0 0 14px rgba(135,89,5,.28);
   /* 文字 */
   --text: #2a2119;
@@ -169,6 +196,31 @@
   --map-label-halo: rgba(251,247,239,.9);
   --map-marker: #b23b2a;
   --map-marker-ring: rgba(251,247,239,.95);
+  --map-road-casing: rgba(251,247,239,.82);
+  --map-road-0: rgba(82,48,24,.94);
+  --map-road-1: rgba(73,83,43,.86);
+  --map-road-2: rgba(68,63,58,.9);
+  --map-road-3: rgba(25,95,116,.94);
+  --map-road-4: rgba(130,45,31,.96);
+  --map-road-5: rgba(65,58,44,.76);
+  --map-road-6: rgba(101,61,32,.92);
+  --map-road-glow-0: rgba(255,222,144,.98);
+  --map-road-glow-1: rgba(235,232,137,.94);
+  --map-road-glow-2: rgba(236,241,232,.96);
+  --map-road-glow-3: rgba(112,231,239,.98);
+  --map-road-glow-4: rgba(255,135,94,1);
+  --map-road-glow-5: rgba(240,235,193,.9);
+  --map-road-glow-6: rgba(255,188,91,.98);
+  --map-label-terrain: #4f4437;
+  --map-label-region: #5f3d12;
+  --map-marker-edge: #2a2119;
+  --map-marker-home: #fff1c7;
+  --map-marker-home-edge: #9b6a1e;
+  --map-marker-pick: #fff4d8;
+  --map-marker-glow: rgba(178,59,42,.55);
+  --map-mist: rgba(255,253,248,.10);
+  --map-sheen: rgba(255,247,218,.10);
+  --map-shade: rgba(58,42,25,.07);
 }
 :root {
   --font-title: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;

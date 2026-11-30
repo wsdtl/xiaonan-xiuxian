@@ -144,7 +144,7 @@ class WorldService:
             raise JsonDataError(f"世界出生地不存在:{birthplace or '<空>'}")
         self._roads = self._map_roads(world)
         self._map_view = WorldMapView(
-            schema="plugins.xiuxian.game.world_map.presentation",
+            schema="game.world_map.presentation",
             version=2,
             name=world_name,
             description=str(world.get("说明") or "").strip(),

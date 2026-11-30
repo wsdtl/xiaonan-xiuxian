@@ -54,8 +54,9 @@ async def battle_report_data(
 def battle_report_page(request: Request) -> HTMLResponse:
     return plugin_page(
         request, "battle", "battle",
+        layout="full",
         stylesheets=("battle-report/style.css",),
-        modules=("battle-report/app.js",),
+        module="battle-report/app.js",
         image_sources=("data:", "https://q.qlogo.cn", "https://*.qlogo.cn"),
     )
 

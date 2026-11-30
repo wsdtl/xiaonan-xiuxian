@@ -20,9 +20,9 @@ router = APIRouter(prefix=page_path("world_map"))
 def world_map_page(request: Request) -> HTMLResponse:
     return plugin_page(
         request, "world_map", "world_map",
+        layout="full",
         stylesheets=("world-map/style.css",),
-        modules=("world-map/app.js",),
-        image_sources=("data:",),
+        module="world-map/app.js",
     )
 
 
