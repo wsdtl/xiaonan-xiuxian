@@ -2,7 +2,7 @@
 import { TEXT, fillText } from "../lib/text.js";
 export function mount(host, ctx) {
   const root = host.querySelector("#reportRoot");
-  const initialMode = new URLSearchParams(location.search).get("mode") === "animation" ? "animation" : "text";
+  const initialMode = ctx.params.get("mode") === "animation" ? "animation" : "text";
   const state = { mode: initialMode, payload: null, playing: false, speed: 1, t: 0, duration: 1, frame: 0, last: 0, cursor: 0, units: new Map(), formations: new Map(), env: null, floatStacks: new Map(), rayQueue: [], rayTimer: 0 };
   // 胜负、资源与动作的名称都来自载荷 labels（战报.json），页面不写死。
   const labels = () => (state.payload && state.payload.labels) || { results: {}, actions: {}, resources: {} };
@@ -71,10 +71,10 @@ export function mount(host, ctx) {
     state.formationIndex = new Map(payload.formations.map(formation => [formation.id, formation]));
     state.duration = Math.max(1000, Number(payload.battle.duration) || 1000);
     renderShell();
-    if (new URLSearchParams(location.search).get("play") === "1") {
+    if (ctx.params.get("play") === "1") {
       setTimeout(function () { if (!state.playing) playLoop(); }, 120);
     }
-    const seekValue = Number(new URLSearchParams(location.search).get("seek"));
+    const seekValue = Number(ctx.params.get("seek"));
     if (Number.isFinite(seekValue) && seekValue > 0) {
       setTimeout(function () { seek(seekValue); }, 180);
     }
