@@ -23,11 +23,17 @@
   }
 
   async function request(path, payload) {
-    const response = await fetch(base + path, payload ? {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
-      body: JSON.stringify(payload),
-    } : {});
+    const options = payload
+      ? {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": token,
+          },
+          body: JSON.stringify(payload),
+        }
+      : {};
+    const response = await fetch(base + path, options);
     if (response.status === 401) {
       leaving = true;
       location.replace("/login?next=" + encodeURIComponent(base));
@@ -145,6 +151,22 @@
     if (follow) records.scrollTop = records.scrollHeight;
   }
 
+  function renderContacts(contacts) {
+    const selected = contact.value;
+    const options = [new Option("选择 QQ 会话", "")];
+    for (const item of contacts) {
+      options.push(new Option(item.kind + " · " + item.label + " · " + item.id, item.id));
+    }
+    const changed = options.length !== contact.options.length || options.some(
+      (option, index) => option.value !== contact.options[index]?.value
+        || option.text !== contact.options[index]?.text
+    );
+    if (changed) {
+      contact.replaceChildren(...options);
+      contact.value = options.some((option) => option.value === selected) ? selected : "";
+    }
+  }
+
   async function refresh() {
     window.clearTimeout(refreshTimer);
     const version = ++refreshVersion;
@@ -155,19 +177,7 @@
       setRefreshStatus(data.records.length ? "" : "当前来源暂无消息");
       rows = data.records;
       render();
-      const selected = contact.value;
-      const options = [new Option("选择 QQ 会话", "")];
-      for (const item of data.contacts) {
-        options.push(new Option(item.kind + " · " + item.label + " · " + item.id, item.id));
-      }
-      const changed = options.length !== contact.options.length || options.some(
-        (option, index) => option.value !== contact.options[index]?.value
-          || option.text !== contact.options[index]?.text
-      );
-      if (changed) {
-        contact.replaceChildren(...options);
-        contact.value = options.some((option) => option.value === selected) ? selected : "";
-      }
+      renderContacts(data.contacts);
     } catch {
       if (version === refreshVersion && !leaving) {
         setRefreshStatus("消息流水暂时不可用");

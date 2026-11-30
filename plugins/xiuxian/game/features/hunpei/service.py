@@ -37,7 +37,7 @@ from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerSta
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 
 from .failures import (
-    BothLifeLimited, BothPlaceLimited, BirthRequestConflict, BirthStateChanged, BirthStateLimited, BirthUnknown, CannotChooseSelf, CompanionLifeShort, ExistingRequest, GenderLimited, GenealogyFull, MissingTarget, NoBirthMedicine, NoCompanion, NoRequest, NotCreated, PlaceLimited, RequestExpired, RequestHandled, RequestOwner, RequestProcessing, SelfLifeShort, TargetAway, TargetLifeShort, TargetPlaceLimited, TraitLimit,
+    BirthRequestConflict, BirthStateChanged, BirthStateLimited, BirthUnknown, CannotChooseSelf, ExistingRequest, GenealogyFull, MissingTarget, NoBirthMedicine, NoCompanion, NoRequest, NotCreated, RequestExpired, RequestHandled, RequestOwner, RequestProcessing, TargetAway,
 )
 from .contracts import (
     BirthAsk,

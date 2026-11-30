@@ -28,7 +28,7 @@ from launch.adapter import MessageContext
                 "宗门同行 解散",
             ),
             "order": 37,
-        
+
             "text": "同行成员随宗主共同去, 探险, 闭关, 采药和采矿;加入要求宗主已召集, 与宗主同处, 本人不在队伍中,同行上限 15 人"},
     },
 )

@@ -23,7 +23,6 @@ from .models import (
     same_definition,
 )
 
-import bisect
 import copy
 import math
 from itertools import chain, filterfalse

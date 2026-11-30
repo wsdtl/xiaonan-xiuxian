@@ -19,7 +19,7 @@ from ...message_dispatch import send_player_markdown
             "category": "查看与工具",
             "usage": ("灵石",),
             "order": 6,
-        
+
             "text": "只读查询,不消耗或改变任何资产"},
     },
 )
@@ -51,7 +51,7 @@ async def show_spirit_stone(game_user_id: str) -> None:
             "category": "查看与工具",
             "usage": ("状态",),
             "order": 7,
-        
+
             "text": "只读查询,不改变任何状态"},
     },
 )

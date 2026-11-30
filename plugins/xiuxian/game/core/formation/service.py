@@ -27,9 +27,7 @@ from plugins.xiuxian.game.core.data import (
     require_mapping,
     nonnegative_int,
     positive_int,
-    positive_int,
     sequence,
-    speech,
     strict_text,
 )
 from plugins.xiuxian.game.core.database import (
@@ -1229,12 +1227,9 @@ class FormationService:
                 payload.get("阵藏现数量"), "炼阵事务.阵藏现数量"
             )
             activation = _payload_activation(payload.get("先天灵宝"))
-            modifiers = {
-                str(key): payload_text(value, f"炼阵事务.灵宝效果.{key }")
-                for key, value in require_mapping(
-                    payload.get("灵宝效果"), "炼阵事务.灵宝效果"
-                ).items()
-            }
+            effects = require_mapping(payload.get("灵宝效果"), "炼阵事务.灵宝效果")
+            for key, value in effects.items():
+                payload_text(value, f"炼阵事务.灵宝效果.{key}")
         except (KeyError, TypeError, ValueError) as exc:
             raise FormationConflictError("已提交炼阵事务无法还原") from exc
         try:

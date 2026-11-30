@@ -42,8 +42,6 @@ from plugins.xiuxian.game.core.data import (
     number_prefixes,
     require_mapping,
     positive_int,
-    positive_int,
-    speech,
 )
 from plugins.xiuxian.game.core.database import (
     DatabaseService,
@@ -74,7 +72,7 @@ from .contracts import (
     AlchemyTreasure,
     AlchemyStatus,
 )
-from plugins.xiuxian.game.core.data import sequence, strict_text, strict_text
+from plugins.xiuxian.game.core.data import sequence, strict_text
 from plugins.xiuxian.game.core.promotion import MaterialRequirement
 
 

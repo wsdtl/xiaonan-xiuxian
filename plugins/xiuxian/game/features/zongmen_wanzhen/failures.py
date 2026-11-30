@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from plugins.xiuxian.game.failure import Failure
-from plugins.xiuxian.game.features.presentation import ItemRefError
 
 
 class WanzhenFailure(Failure):

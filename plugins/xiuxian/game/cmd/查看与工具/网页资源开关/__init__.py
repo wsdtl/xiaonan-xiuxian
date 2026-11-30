@@ -45,7 +45,7 @@ async def _set_web_public(
             "category": "查看与工具",
             "usage": ("网页资源公开",),
             "order": 82,
-        
+
             "text": "只改一个开关,不动任何资产"},
     },
     allow_long=True,
@@ -67,7 +67,7 @@ async def web_public_on(
             "category": "查看与工具",
             "usage": ("网页资源关闭",),
             "order": 83,
-        
+
             "text": "只改一个开关,不动任何资产"},
     },
     allow_long=True,
@@ -89,7 +89,7 @@ async def web_public_off(
             "category": "查看与工具",
             "usage": ("网页工具",),
             "order": 84,
-        
+
             "text": "只读;开关由网页资源公开/关闭修改"},
     },
     allow_long=True,

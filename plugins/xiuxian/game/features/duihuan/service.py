@@ -33,7 +33,7 @@ from plugins.xiuxian.game.core.database import (
 from plugins.xiuxian.game.core.item_catalog import ItemCatalogError, ItemCatalogService
 from plugins.xiuxian.game.core.pool import PoolService
 
-from .contracts import DuihuanConflictError, DuihuanError, DuihuanGrant, DuihuanResult
+from .contracts import DuihuanGrant, DuihuanResult
 from .failures import CodeUnavailable, ExchangeRequestConflict, ExchangeStateChanged, ExchangeSyntax, ExchangeUnknown
 
 BUSINESS = "兑换码"

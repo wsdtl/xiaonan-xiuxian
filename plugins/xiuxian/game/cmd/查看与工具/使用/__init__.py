@@ -32,7 +32,7 @@ from launch.adapter import MessageContext
                 "使用 黄品叠翠盘根阵",
             ),
             "order": 15,
-        
+
             "text": "按使用档案执行;阵法入槽可替换旧阵,正式战一次性消耗,切磋不消耗"},
     },
 )

@@ -14,7 +14,7 @@ from plugins.xiuxian.game.core.hosting import (
 from plugins.xiuxian.game.core.data import JsonDataService, resource_caps
 from plugins.xiuxian.game.core.injury import PLAYER_KEY
 
-from .contracts import HostingFeatureError, HostingResult
+from .contracts import HostingResult
 from .failures import (
     AlreadyHosting, CancelConflict, ExecutionConflict, FellowshipConflict, FellowsChanged, FollowerCannotCancel, HostingFailure, HostingUnknown, InvalidUnits, NotEnoughUnits, NotHosting, NotLeader, NotLeaderResume, NotPaused, ParticipantBusy, TooFewActivities, TooManyActivities, UnknownActivity,
 )

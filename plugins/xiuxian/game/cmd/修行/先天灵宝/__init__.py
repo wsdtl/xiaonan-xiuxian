@@ -21,7 +21,7 @@ from ...message_dispatch import send_player_markdown
             "category": "修行",
             "usage": ("先天灵宝", "先天灵宝 页码"),
             "order": 50,
-        
+
             "text": "只读查询,不改变灵宝槽"},
     },
 )
@@ -49,7 +49,7 @@ async def show_innate_treasures(game_user_id: str, message: str) -> None:
             "category": "修行",
             "usage": ("灵宝谱", "灵宝谱 页码"),
             "order": 55,
-        
+
             "text": "只读查询,不改变灵宝槽"},
     },
 )

@@ -34,7 +34,7 @@ from launch.adapter import MessageContext
                 "道侣突破 丹药编号或名称",
             ),
             "order": 60,
-        
+
             "text": "不指定丹药不消耗物品;指定时消耗共享纳戒中最低品级的一枚对应突破丹并获得永久属性;须当前同行道侣已满级且该境界还没突破过"},
     },
 )
@@ -69,7 +69,7 @@ async def breakthrough_companion(
             "category": "修行",
             "usage": ("道侣使用 小还丹", "道侣使用 青苔石乳 2"),
             "order": 72,
-        
+
             "text": "恢复丹/战丹从共享纳戒消耗;器律覆入道侣武器孔位"},
     },
 )

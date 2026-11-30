@@ -24,7 +24,7 @@ from .site import router
             "category": "查看与工具",
             "usage": ("地图", "地图 州名"),
             "order": 11,
-        
+
             "text": "只读展示,不改变人物位置或世界状态"},
     },
 )

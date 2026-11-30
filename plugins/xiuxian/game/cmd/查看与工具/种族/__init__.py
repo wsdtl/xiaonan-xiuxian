@@ -21,7 +21,7 @@ from ...message_dispatch import send_player_markdown
             "category": "查看与工具",
             "usage": ("种族", "种族 龙族", "种族 页码", "种族 编号", "种族 名字"),
             "order": 23,
-        
+
             "text": "只读查询,不改变人物, 战斗或世界状态"},
     },
 )

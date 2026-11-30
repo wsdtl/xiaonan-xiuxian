@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from plugins.xiuxian.game.failure import Failure
+
 from .contracts import NajieQueryError
-from plugins.xiuxian.game.features.najie import NajieQueryError, NajieStateError
 
 
 class NajieFailure(NajieQueryError, Failure):

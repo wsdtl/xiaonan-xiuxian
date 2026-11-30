@@ -36,7 +36,7 @@ from launch.adapter import MessageContext
                 "当地商城 类别 页码",
             ),
             "order": 55,
-        
+
             "text": "只读查询,不消耗灵石"},
     },
 )
@@ -89,7 +89,7 @@ async def inspect_trade(game_user_id: str, message: str) -> None:
             "category": "行动",
             "usage": ("购买 01710001", "购买 01710001 3", "购买 <品级><物品> [数量]"),
             "order": 56,
-        
+
             "text": "扣除灵石,把商品存入对应资产;单次最多买 50 个"},
     },
 )

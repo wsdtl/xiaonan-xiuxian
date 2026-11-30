@@ -17,7 +17,6 @@ from plugins.xiuxian.game.core.database import (
     LocationMutation,
     StateConflictError,
     IdempotencyConflictError,
-    StateMutation,
     TransactionCommand,
 )
 from plugins.xiuxian.game.core.world import JourneyQuery, LocationQuery, WorldService

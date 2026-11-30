@@ -7,7 +7,6 @@ from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.innate_treasure import InnateTreasure
 from plugins.xiuxian.game.features.xiantian_lingbao import InnateTreasureFeatureError
-from plugins.xiuxian.game.md_branch import render_branch
 from plugins.xiuxian.game.paths import static_path
 from plugins.xiuxian.game.web.pages import page_path
 

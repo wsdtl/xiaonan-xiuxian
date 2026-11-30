@@ -44,7 +44,7 @@ from .contracts import (
     SectSnapshot,
 )
 from .failures import (
-    ActorBusy, AlreadyMember, CannotInviteSelf, CannotRemoveLeader, CannotTransferSelf, ElderMustBeRemovedFirst, EntranceOccupied, InvitationExpired, InvitationMissing, LeaderCannotLeave, NameInvalid, NameOccupied, NotAtPark, NotInCave, NotLeader, NotMember, NotOfficer, NotSameLocation, NotSurface, PendingInvitationExists, SectChanged, StorageNotEmpty, TargetAlreadyMember, TargetAmbiguous, TargetBusy, TargetMissing, TargetNotDisciple, TargetNotElder, TargetNotFound, TargetNotMember,
+    ActorBusy, AlreadyMember, CannotInviteSelf, CannotRemoveLeader, CannotTransferSelf, ElderMustBeRemovedFirst, InvitationExpired, InvitationMissing, LeaderCannotLeave, NameInvalid, NameOccupied, NotLeader, NotMember, NotOfficer, PendingInvitationExists, SectChanged, StorageNotEmpty, TargetAlreadyMember, TargetNotDisciple, TargetNotElder, TargetNotMember,
 )
 
 ENTITY_TYPE = "宗门"
@@ -399,7 +399,7 @@ class SectService:
             SharedConstraintError,
             StateConflictError,
             IdempotencyConflictError,
-        ) as exc:
+        ):
             raise SectChanged()
         return SectFollowSnapshot(
             member.sect_id, member.game_user_id, (member.game_user_id,), 1
@@ -451,7 +451,7 @@ class SectService:
             SharedConstraintError,
             StateConflictError,
             IdempotencyConflictError,
-        ) as exc:
+        ):
             raise SectChanged()
         return SectFollowSnapshot(
             group.sect_id, group.leader_user_id, members, group.version + 1
@@ -519,7 +519,7 @@ class SectService:
             SharedConstraintError,
             StateConflictError,
             IdempotencyConflictError,
-        ) as exc:
+        ):
             raise SectChanged()
 
     async def _remove_follow_member(
@@ -560,7 +560,7 @@ class SectService:
             SharedConstraintError,
             StateConflictError,
             IdempotencyConflictError,
-        ) as exc:
+        ):
             raise SectChanged()
 
     async def plan_space_access(self, leader: str, participants: tuple[str, ...]):
@@ -686,7 +686,7 @@ class SectService:
         for user in dict.fromkeys(users):
             try:
                 checks = await self._player_state.plan_guard(user, self._follow_guard_rule)
-            except PlayerStateConflictError as exc:
+            except PlayerStateConflictError:
                 raise ActorBusy()
             for check in checks:
                 matching = next((item for item in guarded if isinstance(item, StateMutation)
@@ -766,9 +766,9 @@ class SectService:
                     {"宗门编号": sect_id, "名称": normalized_name},
                 )
             )
-        except SharedConstraintError as exc:
+        except SharedConstraintError:
             raise NameOccupied()
-        except (StateConflictError, IdempotencyConflictError) as exc:
+        except (StateConflictError, IdempotencyConflictError):
             raise SectChanged()
         return SectSnapshot(
             sect_id, normalized_name, user, space_id, space_name, anchor_xy, 1
@@ -827,7 +827,7 @@ class SectService:
                     {"宗门编号": sect.sect_id, "目标": target},
                 )
             )
-        except (StateConflictError, IdempotencyConflictError) as exc:
+        except (StateConflictError, IdempotencyConflictError):
             raise SectChanged()
         return SectInvitation(
             sect.sect_id,
@@ -885,7 +885,7 @@ class SectService:
             SharedConstraintError,
             StateConflictError,
             IdempotencyConflictError,
-        ) as exc:
+        ):
             raise SectChanged()
         return sect
 
@@ -909,7 +909,7 @@ class SectService:
                     {"宗门编号": invitation.sect_id, "邀请者": invitation.inviter_user_id},
                 )
             )
-        except (StateConflictError, IdempotencyConflictError) as exc:
+        except (StateConflictError, IdempotencyConflictError):
             raise SectChanged()
 
     @_replayable
@@ -1022,7 +1022,7 @@ class SectService:
             SharedConstraintError,
             StateConflictError,
             IdempotencyConflictError,
-        ) as exc:
+        ):
             raise SectChanged()
         return SectSnapshot(
             sect_record.entity_id,
@@ -1072,7 +1072,7 @@ class SectService:
             SharedConstraintError,
             StateConflictError,
             IdempotencyConflictError,
-        ) as exc:
+        ):
             raise SectChanged()
         return SectMember(
             member.sect_id,
@@ -1148,7 +1148,7 @@ class SectService:
             SharedConstraintError,
             StateConflictError,
             IdempotencyConflictError,
-        ) as exc:
+        ):
             raise SectChanged()
 
     async def _commit_member_delete(
@@ -1214,7 +1214,7 @@ class SectService:
             SharedConstraintError,
             StateConflictError,
             IdempotencyConflictError,
-        ) as exc:
+        ):
             raise SectChanged()
 
     async def _follow_delete_operations(

@@ -31,7 +31,7 @@ from .site import router
             "category": "特殊地点",
             "usage": ("夺元", "夺元 护契", "夺元 离契"),
             "order": 60,
-        
+
             "text": "护契消耗守真定契丹;离契使好感归零并解除同行"},
     },
 )

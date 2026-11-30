@@ -41,7 +41,6 @@ async def send_rejection(
     game_user_id: str, request_id: str,
     offer: BreakthroughOffer | CompanionBreakthroughOffer | None,
 ) -> None:
-    preview = offer.preview if offer is not None else None
     if offer is not None and offer.preview.can_breakthrough:
         branch = "道侣突破-候选" if command == "道侣突破" else "突破-候选"
         values = {"拒绝": None, **_candidate_values(offer)}

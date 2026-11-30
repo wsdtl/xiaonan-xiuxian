@@ -20,7 +20,7 @@ from ...message_dispatch import send_player_markdown
             "category": "查看与工具",
             "usage": ("位置",),
             "order": 21,
-        
+
             "text": "只查看,不会改变人物状态"},
     },
 )
@@ -48,7 +48,7 @@ async def show_position(game_user_id: str) -> None:
             "category": "查看与工具",
             "usage": ("附近", "附近 地点", "附近 修士"),
             "order": 30,
-        
+
             "text": "只查看,不会改变人物状态"},
     },
 )

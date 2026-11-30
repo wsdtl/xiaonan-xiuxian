@@ -29,7 +29,7 @@ from launch.adapter import MessageContext
                 "赠送 玩家 <品级><物品> 数量",
             ),
             "order": 83,
-        
+
             "text": "一次扣清, 一次到账,不留下半途状态;单次数量上限 100000000"},
     },
 )

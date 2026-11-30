@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import asdict, replace
 
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, nonempty_text, require_mapping
@@ -19,10 +19,9 @@ from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 from plugins.xiuxian.game.features.presentation import button_command
 
 from .failures import (
-    FellowsBusy, FellowsChanged, LeaveFailed, MemberNoPermission, NoSpace, NotMember, OtherSectSpace, SpaceMissing, SpaceRequestConflict, SpaceUnknown,
+    FellowsChanged, LeaveFailed, MemberNoPermission, NoSpace, NotMember, OtherSectSpace, SpaceMissing, SpaceRequestConflict, SpaceUnknown,
 )
 from .contracts import (
-    JiezhiError,
     SpaceAction,
     SpaceBuilding,
     SpaceDefinition,
@@ -217,7 +216,6 @@ class JiezhiFeature:
                 return replay
             raise FellowsChanged() from exc
         except ActionGroupError as exc:
-            code = "同行忙碌" if exc.code == "member_busy" else "队员无权限" if exc.code == "member_cannot_start" else "同行变化"
             raise SpaceUnknown() from exc
         except SectError as exc:
             raise NotMember() if exc.code == "not_member" else FellowsChanged() from exc

@@ -40,7 +40,7 @@ from plugins.xiuxian.game.core.medicine import MedicineError, MedicineService
 from plugins.xiuxian.game.features.presentation import require_mapping
 
 from .failures import (
-    GiftSelf, KeepWeapon, MissingWeapon, StateLimited, TargetMissing, WeaponAmbiguous, WeaponRequestConflict, WeaponStateChanged, WeaponUnknown,
+    GiftSelf, KeepWeapon, MissingWeapon, StateLimited, TargetMissing, WeaponAmbiguous, WeaponUnknown,
 )
 from .contracts import (
     BreakthroughCandidate,
@@ -56,7 +56,7 @@ from .contracts import (
     WeaponGiftResult,
     CharacterUseTarget,
 )
-from plugins.xiuxian.game.features.peiyang_failures import FormatError, BreakthroughRequestConflict, BreakthroughStateChanged, MedicineMissing, MedicineNotInRing, WrongMedicine
+from plugins.xiuxian.game.features.peiyang_failures import FormatError, BreakthroughRequestConflict, MedicineMissing, MedicineNotInRing
 
 
 class CharacterCultivationFeature:

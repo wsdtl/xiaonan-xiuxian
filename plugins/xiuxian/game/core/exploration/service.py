@@ -33,7 +33,6 @@ from plugins.xiuxian.game.core.asset import (
 )
 from plugins.xiuxian.game.core.character import CharacterService
 from plugins.xiuxian.game.core.combat import (
-    CombatantResult,
     CombatantSpec,
     CombatFieldSpec,
     CombatFormationSpec,

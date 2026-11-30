@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import random
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -29,10 +28,7 @@ from plugins.xiuxian.game.core.data import (
     JsonDataService,
     base_resource_names,
     require_mapping,
-    require_mapping,
     nonnegative_int,
-    nonnegative_int,
-    positive_int,
     positive_int,
     nonempty_text,
     bounded_number,
@@ -74,13 +70,10 @@ from .contracts import (
     CompanionCultivationResetPlan,
     CompanionDefinition,
     CompanionDialogue,
-    CompanionFarewellError,
     CompanionFarewellPlan,
-    CompanionGiftError,
     CompanionGiftPlan,
     CompanionGrowthPlan,
     CompanionInstance,
-    CompanionInvitationError,
     CompanionInvitationPlan,
     CompanionLawPlan,
     CompanionMedicineSettingPlan,
@@ -99,7 +92,7 @@ from .contracts import (
 from .failures import (
     AgainInvitationGenderMismatch, CompanionRejected, FarewellTargetMismatch, FirstInvitationGenderMismatch, GiftGradeInvalid, GiftQuantity, InvitationAffectionLow, NoCompanion, OtherCompanionActive,
 )
-from plugins.xiuxian.game.core.data import boolean, boolean, strict_text
+from plugins.xiuxian.game.core.data import boolean, strict_text
 
 RELATION_STATE = "companion_relation"
 ACTIVE_STATE = "companion_active"
@@ -1939,7 +1932,6 @@ class CompanionService:
             self._data.entity("丹药", reward.item_id)
         if reward.grade_id not in grade_ids:
             raise JsonDataError(f"道侣 {companion_id } 使用未知回礼品级")
-        attributes: dict[str, object] = {}
         build_id = strict_text(value.get("构筑"), f"道侣 {companion_id }.构筑")
         template = require_mapping(
             self._data.entity("构筑", build_id),

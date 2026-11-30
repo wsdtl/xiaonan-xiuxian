@@ -177,7 +177,7 @@ async def _render(
             "category": "行动",
             "usage": ("闭关",),
             "order": 33,
-        
+
             "text": "空闲时开始;进行中只查看进度;已出关后再发开新一轮"},
     },
 )
@@ -196,7 +196,7 @@ async def retreat(game_user_id: str, message_context: MessageContext) -> None:
             "category": "行动",
             "usage": ("出关",),
             "order": 34,
-        
+
             "text": "立即结算当前进行中的闭关;已结束后不重放旧总结"},
     },
 )

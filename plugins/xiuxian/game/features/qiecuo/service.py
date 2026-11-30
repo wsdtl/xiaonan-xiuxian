@@ -4,7 +4,6 @@ from plugins.xiuxian.game.core.character import CharacterService
 from plugins.xiuxian.game.core.duel.failures import TargetMissing
 from plugins.xiuxian.game.core.duel import (
     DuelChallenge,
-    DuelError,
     DuelResult,
     DuelService,
     DuelStartCommand,

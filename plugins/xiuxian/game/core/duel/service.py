@@ -22,7 +22,6 @@ from plugins.xiuxian.game.core.combat import (
     CombatService,
 )
 
-import asyncio
 import hashlib
 import json
 import time

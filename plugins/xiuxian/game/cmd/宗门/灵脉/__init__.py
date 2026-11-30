@@ -23,7 +23,7 @@ from launch.adapter import MessageContext
                 "灵脉 清地形",
             ),
             "order": 84,
-        
+
             "text": "只有宗主可以查看, 开启, 收取与选地形;收取时按完整生产轮次把灵石与灵矿直接发给宗主"},
     },
 )

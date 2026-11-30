@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from launch.adapter import MessageContext
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.tuoguan import HostingFeatureError
 
 from ...command import GameCommand
-from . import reply, runtime
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
+from . import reply, runtime
 
 
 @GameCommand.command(
@@ -20,7 +20,7 @@ from launch.adapter import MessageContext
             "category": "行动",
             "usage": ("托管", "托管 探险 闭关", "托管 采药 采矿"),
             "order": 42,
-        
+
             "text": "队长或宗主统一托管当前同行;每5分钟一个单位,按血气/神魂/精神与伤势自适应选择闭关,探险或采集,每批最多 10 个单位,最多托管 24 项,单次最长 24 小时"},
     },
 )
@@ -30,16 +30,17 @@ async def hosting_command(
     feature = current_game_services().features.tuoguan
     try:
         activities = tuple(str(message or "").split())
-        value = (
-            await feature.start(game_user_id, message_context.request_id, activities)
-            if activities
-            else await feature.current(game_user_id)
-        )
+        if activities:
+            value = await feature.start(game_user_id, message_context.request_id, activities)
+            exit_key = "托管-开启"
+        else:
+            value = await feature.current(game_user_id)
+            exit_key = "托管"
         if value.action == "开启" and value.session is not None:
             await runtime.schedule_active_plan(value.session)
         await send_player_markdown(
             reply.result_values(value, game_user_id),
-            exit_key="托管-开启" if activities else "托管",
+            exit_key=exit_key,
         )
     except HostingFeatureError as exc:
         await send_player_markdown(
@@ -57,7 +58,7 @@ async def hosting_command(
             "category": "行动",
             "usage": ("继续托管",),
             "order": 43,
-        
+
             "text": "从暂停的当前步骤重新执行,不跳过失败活动"},
     },
 )
@@ -89,7 +90,7 @@ async def resume_hosting(
             "category": "行动",
             "usage": ("取消托管",),
             "order": 44,
-        
+
             "text": "结束当前活动并恢复自主;领队会统一取消当前托管会话"},
     },
 )

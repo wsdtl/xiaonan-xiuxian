@@ -22,7 +22,7 @@ from message.md_templates import markdown_literal
             "category": "特殊地点",
             "usage": ("补天 人物 炼气 聚血丹", "补天 道侣 炼气 聚血丹"),
             "order": 71,
-        
+
             "text": "消耗九霄补天丹并记录补正来源"},
     },
 )

@@ -7,7 +7,6 @@ from dataclasses import replace
 
 from plugins.xiuxian.game.core.alchemy import AlchemyService
 from plugins.xiuxian.game.core.asset import (
-    AssetEntry,
     AssetService,
     AssetStateError,
     InventoryAdjustment,

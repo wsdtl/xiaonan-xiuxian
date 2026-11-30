@@ -25,7 +25,7 @@ from launch.adapter import MessageContext
                 "灵田 清地形",
             ),
             "order": 83,
-        
+
             "text": "只有宗主可以查看, 开启, 收取与选地形;选定地形后只产该地形的灵植,收取时按完整生产轮次直接发给宗主"},
     },
 )

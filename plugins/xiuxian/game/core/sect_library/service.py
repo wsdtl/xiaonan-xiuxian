@@ -13,7 +13,6 @@ from plugins.xiuxian.game.core.data import (
     require_mapping,
     positive_int,
     strict_text,
-    nonempty_text,
     sequence,
 )
 from plugins.xiuxian.game.core.database import (

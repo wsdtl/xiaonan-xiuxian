@@ -20,7 +20,7 @@ from ...message_dispatch import send_player_markdown
             "category": "战斗",
             "usage": ("战报",),
             "order": 10,
-        
+
             "text": "只查看,不会改变任何状态"},
     },
 )

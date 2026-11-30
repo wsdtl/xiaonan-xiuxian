@@ -41,7 +41,7 @@ async def _send_failure(
             "category": "特殊地点",
             "usage": ("易形",),
             "order": 72,
-        
+
             "text": "消耗一枚两仪易形丹;已有道侣关系保持不变"},
     },
 )
@@ -73,7 +73,7 @@ async def change_gender(
             "category": "特殊地点",
             "usage": ("化形 人族", "化形 <族名>"),
             "order": 73,
-        
+
             "text": "消耗一枚万化易形丹;修行, 构筑与道侣关系保持不变"},
     },
 )

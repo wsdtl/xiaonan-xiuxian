@@ -15,7 +15,6 @@ from .contracts import (
     InnateTreasureEquipRequest,
     InnateTreasureEquipResult,
     InnateTreasureFeatureConflictError,
-    InnateTreasureFeatureError,
     InnateTreasureView,
 )
 

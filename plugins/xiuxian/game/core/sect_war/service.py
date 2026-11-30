@@ -32,7 +32,7 @@ from plugins.xiuxian.game.core.database import (
 from plugins.xiuxian.game.core.sect import SectMember, SectService
 from plugins.xiuxian.game.core.innate_treasure import InnateTreasureService
 
-from plugins.xiuxian.game.core.injury import InjuryState, PLAYER_KEY, InjuryService, companion_subject
+from plugins.xiuxian.game.core.injury import PLAYER_KEY, InjuryService, companion_subject
 
 import hashlib
 import json

@@ -169,6 +169,7 @@ _RECEIPT_TTL = timedelta(hours=24)
 """请求事实的保留时长；与条数上限先到者为准。"""
 
 _PACK_PREFIX = "gz:"
+_REQUEST_TABLES = ("main.committed_requests", "runtime.log_temporary_requests")
 
 
 class _StateConnection(sqlite3.Connection):
@@ -178,13 +179,9 @@ class _StateConnection(sqlite3.Connection):
     temporary_business_types: frozenset[str] = frozenset()
 
 
-def _request_tables(connection):
-    return ("main.committed_requests", "runtime.log_temporary_requests")
-
-
 def _read_request_on(connection, game_user_id: str, request_id: str):
     found = None
-    for table in _request_tables(connection):
+    for table in _REQUEST_TABLES:
         row = connection.execute(
             f"SELECT transaction_id, business_type, changes_json, committed_at "
             f"FROM {table} WHERE game_user_id = ? AND request_id = ?",
@@ -1069,7 +1066,7 @@ class SQLiteStateStore:
         self._require_initialized()
         rows = []
         with self._connect(reusable=True) as connection:
-            for table in _request_tables(connection):
+            for table in _REQUEST_TABLES:
                 query = f"SELECT changes_json FROM {table}"
                 parameters = ()
                 if game_user_id is not None:
@@ -1092,9 +1089,8 @@ class SQLiteStateStore:
         payload = stored.get("payload")
         if not isinstance(payload, dict):
             raise DatabaseError("已提交事务缺少对象载荷")
-        command = TransactionCommand(game_user_id, request_id, str(row[1]), (), {})
         return CommittedTransaction(
-            _receipt_from_row(command, row, replayed=True), freeze_json(payload)
+            _replayed_receipt(game_user_id, request_id, row, stored), freeze_json(payload)
         )
 
     def commit(
@@ -1117,7 +1113,9 @@ class SQLiteStateStore:
                     if stored.get("command") != fingerprint:
                         raise IdempotencyConflictError("request_id 已提交过不同事务")
                     connection.execute("COMMIT")
-                    return _receipt_from_row(command, existing, replayed=True)
+                    return _replayed_receipt(
+                        command.game_user_id, command.request_id, existing, stored
+                    )
 
                 operations = command.operations
                 def read_spatial_facts(users: tuple[str, ...]) -> tuple[StoredSpatialFacts, ...]:
@@ -1645,13 +1643,12 @@ def _snapshot(
     return StateSnapshot(address, freeze_json(value), int(version), str(updated_at))
 
 
-def _receipt_from_row(
-    command: TransactionCommand,
+def _replayed_receipt(
+    game_user_id: str,
+    request_id: str,
     row: sqlite3.Row | tuple[object, ...],
-    *,
-    replayed: bool,
+    stored: Mapping[str, object],
 ) -> TransactionReceipt:
-    stored = json.loads(_unpack_json(row[2]))
     changes = tuple(
         MutationChange(
             str(change.get("scope", "player_state")),
@@ -1666,11 +1663,11 @@ def _receipt_from_row(
     )
     return TransactionReceipt(
         transaction_id=str(row[0]),
-        game_user_id=command.game_user_id,
-        request_id=command.request_id,
+        game_user_id=game_user_id,
+        request_id=request_id,
         business_type=str(row[1]),
         committed_at=str(row[3]),
-        replayed=replayed,
+        replayed=True,
         changes=changes,
     )
 

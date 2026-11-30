@@ -20,7 +20,7 @@ from . import md_reply
             "category": "查看与工具",
             "usage": ("帮助", "帮助 分类", "帮助 命令"),
             "order": 0,
-        
+
             "text": "只读,什么也不改动"},
     },
 )

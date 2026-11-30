@@ -23,6 +23,7 @@ from plugins.xiuxian.game.core.activity_shared import (
     utc,
 )
 from plugins.xiuxian.game.core.asset import AssetService, InventoryAdjustment
+from plugins.xiuxian.game.core.astral import AstralService
 from plugins.xiuxian.game.core.character import CharacterService
 from plugins.xiuxian.game.core.companion import CompanionService
 from plugins.xiuxian.game.core.data import (

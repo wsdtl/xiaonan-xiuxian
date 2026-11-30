@@ -21,7 +21,7 @@ from launch.adapter import MessageContext
             "category": "关系",
             "usage": ("道侣",),
             "order": 10,
-        
+
             "text": "只查看,不会改变关系或同行状态"},
     },
 )
@@ -47,7 +47,7 @@ async def companion_roster(game_user_id: str) -> None:
             "category": "关系",
             "usage": ("交谈 李洛克", "交谈 编号或名称"),
             "order": 20,
-        
+
             "text": "只读交谈,不增加好感"},
     },
 )
@@ -79,7 +79,7 @@ async def converse_companion(game_user_id: str, message: str) -> None:
                 "赠予 道侣 <品级><灵植> [数量]",
             ),
             "order": 30,
-        
+
             "text": "消耗灵植并增加好感,首次圆满时发放一次回礼"},
     },
 )
@@ -112,7 +112,7 @@ async def gift_companion(
             "category": "关系",
             "usage": ("邀约 李洛克", "邀约 编号或名称"),
             "order": 40,
-        
+
             "text": "占用唯一同行道侣位,首次邀约会固定个人资质与实力波动"},
     },
 )
@@ -145,7 +145,7 @@ async def invite_companion(
             "category": "关系",
             "usage": ("暂别 李洛克", "暂别 编号或名称"),
             "order": 50,
-        
+
             "text": "清除同行位,保留好感, 赠礼历史与个人实例"},
     },
 )

@@ -20,7 +20,7 @@ from launch.adapter import MessageContext
             "category": "特殊地点",
             "usage": ("洗根",),
             "order": 74,
-        
+
             "text": "消耗一枚灵根重铸丹;修行, 构筑, 种族与道侣关系保持不变"},
     },
 )

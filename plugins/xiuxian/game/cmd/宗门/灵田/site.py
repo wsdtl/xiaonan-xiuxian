@@ -13,7 +13,6 @@ from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.features.zongmen_shengchan import SectProductionFeatureError
 from plugins.xiuxian.game.features.zongmen_shengchan import ProductionFailure
-from plugins.xiuxian.game.md_branch import render_branch
 from plugins.xiuxian.game.paths import static_path
 from plugins.xiuxian.game.web.pages import page_path
 

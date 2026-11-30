@@ -258,40 +258,7 @@ def pack(with_tools: bool, with_tests: bool, with_docs: bool) -> dict:
     if with_tests:
         if (ROOT / "tests").exists():
             file_count += _copytree("tests", with_docs)
-    for path in templates:
-        packaged = BUILD / path
-        if not packaged.is_file() or packaged.read_bytes() != (ROOT / path).read_bytes():
-            raise SystemExit(f"打包模板与源码不一致：{path.as_posix()}")
-    # 安全断言：运行期目录一个都不许进包。
-    leaked = [name for name in KEEP_OUT if (BUILD / name).exists()]
-    if leaked:
-        raise SystemExit(f"打包出错：运行期目录进了 BUILD：{leaked}")
-    leaked_state = [part for part in RUNTIME_STATE if (BUILD / part).exists()]
-    if leaked_state:
-        raise SystemExit(f"打包出错：包内运行期状态进了 BUILD：{leaked_state}")
-    dirty_files = [
-        path.relative_to(BUILD).as_posix()
-        for path in BUILD.rglob("*")
-        if path.is_file() and path.name.endswith(RUNTIME_SUFFIXES)
-    ]
-    if dirty_files:
-        raise SystemExit(f"打包出错：BUILD 里出现运行期文件（锁/库/备份）：{dirty_files[:5]}")
-    for name in (
-        "main.py",
-        "plugins/xiuxian/game/app.py",
-        "plugins/xiuxian/data/基础/读取规则.json",
-        "static/platform/shell.css",
-        "static/platform/shell.js",
-    ):
-        if not (BUILD / name).exists():
-            raise SystemExit(f"打包出错：缺关键文件 {name}")
-    retired = [name for name in (*RETIRED_FILES, *RETIRED_DIRECTORIES) if (BUILD / name).exists()]
-    if retired:
-        raise SystemExit(f"打包出错：已退役文件仍在发布包中：{retired}")
-    linefeed_fixed = _normalize_shell_scripts()
-    for path in BUILD.rglob("*.sh"):
-        if b"\r" in path.read_bytes():
-            raise SystemExit(f"打包出错：{path.relative_to(BUILD)} 仍含 CR，Linux 下会跑不起来")
+    _validate_packed_files(templates)
     total_bytes = sum(path.stat().st_size for path in BUILD.rglob("*") if path.is_file())
     info = {
         "打包时间": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -322,6 +289,43 @@ def pack(with_tools: bool, with_tests: bool, with_docs: bool) -> dict:
     if missing:
         raise SystemExit(f"打包出错：仓库里找不到 {missing}")
     return info
+
+
+def _validate_packed_files(templates: tuple[pathlib.Path, ...]) -> None:
+    for path in templates:
+        packaged = BUILD / path
+        if not packaged.is_file() or packaged.read_bytes() != (ROOT / path).read_bytes():
+            raise SystemExit(f"打包模板与源码不一致：{path.as_posix()}")
+    # 安全断言：运行期目录一个都不许进包。
+    leaked = [name for name in KEEP_OUT if (BUILD / name).exists()]
+    if leaked:
+        raise SystemExit(f"打包出错：运行期目录进了 BUILD：{leaked}")
+    leaked_state = [part for part in RUNTIME_STATE if (BUILD / part).exists()]
+    if leaked_state:
+        raise SystemExit(f"打包出错：包内运行期状态进了 BUILD：{leaked_state}")
+    dirty_files = [
+        path.relative_to(BUILD).as_posix()
+        for path in BUILD.rglob("*")
+        if path.is_file() and path.name.endswith(RUNTIME_SUFFIXES)
+    ]
+    if dirty_files:
+        raise SystemExit(f"打包出错：BUILD 里出现运行期文件（锁/库/备份）：{dirty_files[:5]}")
+    for name in (
+        "main.py",
+        "plugins/xiuxian/game/app.py",
+        "plugins/xiuxian/data/基础/读取规则.json",
+        "static/platform/shell.css",
+        "static/platform/shell.js",
+    ):
+        if not (BUILD / name).exists():
+            raise SystemExit(f"打包出错：缺关键文件 {name}")
+    retired = [name for name in (*RETIRED_FILES, *RETIRED_DIRECTORIES) if (BUILD / name).exists()]
+    if retired:
+        raise SystemExit(f"打包出错：已退役文件仍在发布包中：{retired}")
+    _normalize_shell_scripts()
+    for path in BUILD.rglob("*.sh"):
+        if b"\r" in path.read_bytes():
+            raise SystemExit(f"打包出错：{path.relative_to(BUILD)} 仍含 CR，Linux 下会跑不起来")
 
 
 def _normalize_shell_scripts() -> int:

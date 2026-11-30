@@ -55,7 +55,7 @@ async def _send_weapon_failure(
                 "突破 丹药编号或名称",
             ),
             "order": 32,
-        
+
             "text": "不指定丹药不消耗物品;指定时消耗纳戒中最低品级的一枚对应突破丹并获得永久属性;须当前境界已满级且该境界还没突破过"},
     },
 )
@@ -90,7 +90,7 @@ async def breakthrough_character(
             "category": "修行",
             "usage": ("装备武器", "装备武器 武器uid或编号"),
             "order": 33,
-        
+
             "text": "只切换武器实例,不改变等级, 器阶与器律"},
     },
 )
@@ -143,7 +143,7 @@ def _weapon_values(row: Mapping[str, object], equipped: str = "") -> dict[str, o
             "category": "修行",
             "usage": ("赠送武器 目标姓名 武器uid或编号",),
             "order": 34,
-        
+
             "text": "武器等级, 器阶, 器律一起转移;当前装备被转走时自动换下一把"},
     },
 )

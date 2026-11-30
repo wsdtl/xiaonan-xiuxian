@@ -34,9 +34,9 @@ from plugins.xiuxian.game.core.medicine import MedicineError, MedicineService
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 
-from .contracts import ButianConflictError, ButianError, ButianResult
+from .contracts import ButianError, ButianResult
 from .failures import (
-    AlreadyCorrected, FormatError, InvalidTarget, MedicineMissing, MendRequestConflict, MendUnknown, MissingMedicine, MissingNode, MissingRealm, NoCompanion, NotPureBreakthrough, PlaceLimited, RealmMismatch, SourceMismatch, StateChanged,
+    FormatError, InvalidTarget, MedicineMissing, MendRequestConflict, MendUnknown, MissingMedicine, MissingRealm, NoCompanion, PlaceLimited, RealmMismatch, SourceMismatch, StateChanged,
 )
 
 

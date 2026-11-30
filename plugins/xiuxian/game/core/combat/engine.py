@@ -29,7 +29,6 @@ from dataclasses import replace
 from functools import partial
 import math
 import random
-import re
 import sys
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -39,7 +38,6 @@ from .contracts import (
     CombatantResult,
     CombatFieldResult,
     CombatMedicineSpec,
-    CombatFormationResult,
     CombatResult,
     StatusResult,
 )
@@ -47,7 +45,7 @@ from .damage import DamageEngine, DamageRequest, DamageResolution
 from .attribute_pipeline import awaken_percentage, treatment_multiplier
 from .derivation import DerivationPipeline, DerivationRule
 from .elements import neutral_element, root_elements
-from .formation_mechanism import FORMATION_TARGET_POLICIES, FormationMechanism
+from .formation_mechanism import FormationMechanism
 from .foundation import RESOURCE_FIELDS
 from .effective import EffectiveLimits
 from .fixed_rules import FixedDamageRule, TargetPriority
@@ -1579,7 +1577,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             amount = float(facts.get("实际伤害") or facts.get("实际数值") or 0.0)
             tags = tuple(str(value) for value in facts.get("事件标签") or ())
             for kind in result.get("事件类型") or ():
-                frame = EventFrame(str(kind), source, target, facts, set(tags))
                 parties = {"来源": source, "承受者": target, "行动者": source}
                 for raw in self._compiled_listeners(context).get(str(kind), ()):
                     owner = raw[1]

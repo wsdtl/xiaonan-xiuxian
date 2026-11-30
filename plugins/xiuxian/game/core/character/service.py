@@ -15,11 +15,10 @@ from plugins.xiuxian.game.core.database import (
     StateMutation,
     TransactionCommand,
 )
-from plugins.xiuxian.game.core.asset import AssetGrade, AssetService, AssetStateError
+from plugins.xiuxian.game.core.asset import AssetService, AssetStateError
 from plugins.xiuxian.game.core.growth import UnitResources
 from plugins.xiuxian.game.core.asset import ItemRefError, parse_item_ref
 
-import copy
 import math
 import random
 import re
@@ -45,15 +44,10 @@ from plugins.xiuxian.game.core.data import (
     JsonDataService,
     base_resource_names,
     require_mapping,
-    require_mapping,
-    materialize,
     nonnegative_int,
     positive_int,
-    positive_int,
-    boolean,
     boolean,
     sequence,
-    strict_text,
     strict_text,
     bounded_number,
     resource_caps,
@@ -935,7 +929,7 @@ class CharacterService:
         grown = self._growth.cultivator_attribute_growth(
             cultivator_advance.levels_gained
         )
-        profile = await self.profile(normalized_user_id)
+        await self.profile(normalized_user_id)
         character["属性"] = _add_numbers(
             _state_mapping(character.get("属性"), "人物.属性"),
             grown,

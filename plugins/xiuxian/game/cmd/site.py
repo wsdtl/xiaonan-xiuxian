@@ -13,7 +13,6 @@ from message.md_templates import MarkdownTemplateError
 from plugins.xiuxian.game.app import current_game_services
 
 from ..features.wangye import WangyeScope
-from ..md_branch import render_branch
 
 
 def page_text(page: str, keys: tuple[str, ...]) -> Callable[[str], str]:

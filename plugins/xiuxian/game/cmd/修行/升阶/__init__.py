@@ -24,7 +24,7 @@ from launch.adapter import MessageContext
                 "升阶 黄品岩露黄精 天品 3",
             ),
             "order": 70,
-        
+
             "text": "消耗目标品级灵石,改变物品品级"},
     },
 )
@@ -59,7 +59,7 @@ async def upgrade(
                 "升阶方案 兽宝 澄波闻灵骨 天品 1",
             ),
             "order": 71,
-        
+
             "text": "只读,不消耗材料与灵石"},
     },
 )

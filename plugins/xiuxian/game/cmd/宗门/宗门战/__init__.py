@@ -106,7 +106,7 @@ async def _view(game_user_id: str, message_context: MessageContext, raw: str) ->
                 "宗门战 撤回",
             ),
             "order": 1,
-        
+
             "text": "无押注;接受后立即开战;胜负只记战报,系统不代管玩家间赔偿"},
     },
 )

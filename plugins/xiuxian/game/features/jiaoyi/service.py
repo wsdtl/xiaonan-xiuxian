@@ -6,7 +6,6 @@ from collections.abc import Awaitable
 from typing import TypeVar
 
 from plugins.xiuxian.game.core.trade import (
-    TradeError,
     TradeOverview,
     TradePage,
     TradePurchaseCommand,

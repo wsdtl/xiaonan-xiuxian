@@ -287,7 +287,7 @@ def _frontmatter(text: str) -> tuple[dict[str, Any], str]:
 
 @dataclass(frozen=True)
 class TemplateAction:
-    """统一动作：id 唯一，place 决定正文链接还是底部按钮。"""
+    """模板配置区声明的底部动作。"""
 
     id: str
     label: str
@@ -507,10 +507,19 @@ class MarkdownTemplate:
             if self.actions:
                 raise MarkdownTemplateError(f"基础消息模板不能声明 actions：{self.path.name}")
             return _render(self._nodes, values), ()
-        resolved_sources = sources or {}
-        resolved_calls = calls or {}
+        actions = self._select_actions(values, sources or {}, calls or {}, use_exit_fallback)
+        return _render(self._nodes, values), actions
+
+    def _select_actions(
+        self,
+        values: Mapping[str, Any],
+        sources: Mapping[str, tuple[SendAction, ...]],
+        calls: Mapping[str, ActionCall],
+        use_exit_fallback: bool,
+    ) -> tuple[SendAction, ...]:
+        # 先解析上下文动作，备用导航取决于实际生成的动作。
         context_actions = {
-            index: self._render_action(action, values, resolved_sources, resolved_calls)
+            index: self._render_action(action, values, sources, calls)
             for index, action in enumerate(self.actions)
             if action.when == "always" and (action.call or action.source in {"actions", "values"})
         }
@@ -528,10 +537,8 @@ class MarkdownTemplate:
             if index in context_actions:
                 selected.extend(context_actions[index])
             else:
-                selected.extend(self._render_action(action, values, resolved_sources, resolved_calls))
-
-        rendered = _render(self._nodes, values)
-        return rendered, tuple(selected)
+                selected.extend(self._render_action(action, values, sources, calls))
+        return tuple(selected)
 
     def _render_action(
         self,

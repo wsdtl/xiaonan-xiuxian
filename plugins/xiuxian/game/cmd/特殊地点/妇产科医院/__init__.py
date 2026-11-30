@@ -35,7 +35,7 @@ async def _send_failure(branch: str, error: HunpeiError, context: MessageContext
             "category": "特殊地点",
             "usage": ("生育",),
             "order": 25,
-        
+
             "text": "消耗生育丹并记本代胎次;新生儿入族谱,血脉按新生儿 DNA 匹配"},
     },
 )
@@ -63,7 +63,7 @@ async def birth(game_user_id: str, message_context: MessageContext) -> None:
                 "求子 拒绝 [编号]",
             ),
             "order": 26,
-        
+
             "text": "同意时消耗求方的生育丹并按求方胎次计;双方都必须在妇产科医院;孩子只进求方族谱,被求者不留记录"},
     },
 )

@@ -33,7 +33,7 @@ def _map_actions() -> tuple[SendAction, ...]:
             "category": "行动",
             "usage": ("去 地点名", "去 x y"),
             "order": 10,
-        
+
             "text": "立即改变人物位置,不产生行路等待时间;跟随者不能发起"},
     },
 )

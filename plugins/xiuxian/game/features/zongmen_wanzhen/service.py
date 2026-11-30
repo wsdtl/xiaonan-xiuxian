@@ -43,7 +43,7 @@ from .contracts import (
     WanzhenTransferResult,
 )
 from .failures import (
-    CategoryInvalid, ClaimFormat, DonateFormat, EntryAmbiguous, FormationAmbiguous, FormationMissing, IssueFormat, ItemFormat, LawAmbiguous, MedicineMissing, MemberAmbiguous, NotMember, PageInvalid, QueryFormat, QuantityInvalid,
+    CategoryInvalid, ClaimFormat, DonateFormat, EntryAmbiguous, FormationAmbiguous, FormationMissing, IssueFormat, LawAmbiguous, MedicineMissing, MemberAmbiguous, NotMember, QueryFormat,
 )
 from plugins.xiuxian.game.core.sect_assets import SectAssetFailure
 
@@ -192,7 +192,7 @@ class WanzhenFeature:
                 return await self._enter_grant(game_user_id, request_id, rest, spec)
             if head == "领取":
                 return await self._enter_claim(game_user_id, request_id, rest, spec)
-        except (WanzhenFeatureError, ItemRefError) as exc:
+        except (WanzhenFeatureError, ItemRefError):
             if head in {"捐入", "发放", "领取"}:
                 try:
                     replay = await self._assets.replay_transfer(game_user_id, request_id, spec)

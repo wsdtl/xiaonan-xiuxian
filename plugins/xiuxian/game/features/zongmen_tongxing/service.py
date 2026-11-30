@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .failures import (
-    ActorBusy, CannotRemoveLeader, FellowshipConflict, FollowFull, FollowNotStarted, FollowUnknown, LeaderCannotLeave, NotFollowing, NotLeader, NotMember, NotSameLocation, TargetAmbiguous, TargetMissing, TargetNotFound, TargetNotFollowing,
+    ActorBusy, FellowshipConflict, FollowNotStarted, FollowUnknown, NotFollowing, NotMember, NotSameLocation, TargetAmbiguous, TargetMissing, TargetNotFound, TargetNotFollowing,
 )
 from .contracts import (
     SectFollowAction,

@@ -39,7 +39,7 @@ async def _send_entry(
             "category": "炼制",
             "usage": ("炼器", "炼器 青苔石乳", "炼器 青苔石乳 2"),
             "order": 61,
-        
+
             "text": "写完整器律且唯一, 材料足时消耗材料并开炉;缺材料或多解只回预览"},
     },
 )
@@ -62,7 +62,7 @@ async def forging_root(game_user_id: str, message: str, message_context: Message
             "category": "炼制",
             "usage": ("炼器目录", "炼器目录 法器", "炼器目录 青苔石乳"),
             "order": 62,
-        
+
             "text": "目录列表只读;单条详情才查这一条的材料,不直接消耗"},
     },
 )

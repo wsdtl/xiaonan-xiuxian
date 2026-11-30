@@ -10,7 +10,6 @@ from plugins.xiuxian.game.core.data import (
     ContractSet,
     JsonDataService,
     base_resource_names,
-    boolean,
     materialize,
     require_mapping,
     strict_text,

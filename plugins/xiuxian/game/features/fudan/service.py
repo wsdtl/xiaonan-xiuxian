@@ -37,7 +37,6 @@ from .contracts import (
     RecoveryTreasure,
     AutoMedicineRequest,
     AutoMedicineResult,
-    AutoMedicineSettingError,
     MedicineFeatureConflictError,
     MedicineFeatureError,
     MedicineUseRequest,

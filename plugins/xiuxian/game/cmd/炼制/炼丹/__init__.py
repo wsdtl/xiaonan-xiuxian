@@ -43,7 +43,7 @@ async def _send_entry(entry: AlchemyEntry, *, catalog: bool = False) -> None:
             "category": "炼制",
             "usage": ("炼丹", "炼丹 黄品清心散", "炼丹 黄品清心散 3"),
             "order": 63,
-        
+
             "text": "写成品级和丹名且唯一, 材料足时消耗材料并成丹;缺材料或多解只回预览"},
     },
 )
@@ -73,7 +73,7 @@ async def alchemy_root(
                 "炼丹目录 黄品清心散",
             ),
             "order": 64,
-        
+
             "text": "目录列表只读;单条详情才查这一条的材料,不直接消耗"},
     },
 )

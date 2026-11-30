@@ -37,15 +37,11 @@ from plugins.xiuxian.game.core.crafting import (
     request_text,
 )
 from plugins.xiuxian.game.core.data import (
-    ContractSet,
     JsonDataError,
     JsonDataService,
     require_mapping,
     nonnegative_int,
-    nonnegative_int,
     positive_int,
-    positive_int,
-    speech,
 )
 from plugins.xiuxian.game.core.database import (
     DatabaseService,
@@ -57,8 +53,7 @@ from plugins.xiuxian.game.core.innate_treasure import (
     InnateTreasureService,
 )
 from plugins.xiuxian.game.core.location import LocationService
-from plugins.xiuxian.game.core.world import LocationQuery, WorldService
-from plugins.xiuxian.game.core.world import WORLD_CONTRACT_DATASET, WORLD_CONTRACT_PATH
+from plugins.xiuxian.game.core.world import WorldService
 
 from .contracts import (
     ForgingAssessment,
@@ -82,9 +77,7 @@ from .contracts import (
 from plugins.xiuxian.game.core.data import (
     boolean,
     number,
-    number,
     sequence,
-    strict_text,
     strict_text,
 )
 from plugins.xiuxian.game.core.promotion import MaterialRequirement

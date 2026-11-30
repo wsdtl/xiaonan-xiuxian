@@ -7,7 +7,6 @@ from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.core.sect_facilities import SectFormationPreview
-from plugins.xiuxian.game.features.zongmen_sheshi import SectFacilityFeatureError
 from plugins.xiuxian.game.paths import static_path
 from plugins.xiuxian.game.web.pages import page_path
 
@@ -116,7 +115,7 @@ async def lianzhen_preview(
         value = await feature.preview("炼阵", game_user_id, identifier, grade, investments)
     except LocationMissingError:
         return JSONResponse({"notice": "location_missing"}, headers=PAGE_HEADERS)
-    except Exception as exc:
+    except Exception:
         logger.exception("演阵台预览查询失败: 用户 {}", game_user_id)
         return failure(text("查询失败"))
     assessment = value.assessment

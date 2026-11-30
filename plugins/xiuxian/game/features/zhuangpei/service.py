@@ -25,7 +25,7 @@ from .codec import SECTIONS, decode, encode, normalize
 from .contracts import Build, ZhuangpeiFeatureError, ZhuangpeiResult
 from .failures import (
     CategoryInvalid, EntryMissing, GradeInvalid,
-    AssemblyRequestConflict, CodeInvalid, DuplicateEntry, EntryInvalid, ImportFormat, ImportUnknown, NotCreated, NotHeld, NotPublic, SlotExceeded, StateChanged, StateLimited, VersionUnsupported,
+    AssemblyRequestConflict, DuplicateEntry, EntryInvalid, ImportFormat, ImportUnknown, NotCreated, NotPublic, SlotExceeded,
 )
 
 IMPORT = "装配台整套导入"

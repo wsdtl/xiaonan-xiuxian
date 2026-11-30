@@ -1,10 +1,8 @@
 """芥子空间回执与宗门广场的 Markdown 字段。"""
 
 from message.md_templates import markdown_literal
-from plugins.xiuxian.game.features.jiezhi import SpaceAction
 
-from ..actions import navigation_button_label
-from plugins.xiuxian.game.features.jiezhi import JiezhiError, SpaceEntryResult, SpaceView
+from plugins.xiuxian.game.features.jiezhi import SpaceEntryResult, SpaceView
 
 
 def plaza_values(view: SpaceView) -> dict[str, object]:

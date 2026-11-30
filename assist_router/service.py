@@ -7,7 +7,6 @@ NapCat 自动配对已停用；现在只维护 internal_id、QQ 号与 openid �
 from __future__ import annotations
 
 import asyncio
-import time
 
 from launch import C, logger
 from launch.message_events import (

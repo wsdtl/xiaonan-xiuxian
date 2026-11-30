@@ -8,7 +8,6 @@ from plugins.xiuxian.game.core.data import (
     JsonDataError,
     JsonDataService,
     require_mapping,
-    sequence,
     strict_text,
 )
 

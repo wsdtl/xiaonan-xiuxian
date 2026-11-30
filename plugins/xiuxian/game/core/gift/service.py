@@ -32,7 +32,7 @@ from plugins.xiuxian.game.core.location import LocationService
 
 from .contracts import GiftError, GiftResult, GiftSendCommand
 from .failures import (
-    CategoryForbidden, CharacterMissing, DifferentPlaces, GiftAssetChanged, GiftRequestConflict, GiftSelf, GiftSyntax, GiftUnknown, GradeInvalid, GradeMissing, InvalidQuantity, ItemAmbiguous, ItemMissing, ItemShort, QuantityLimit, StonesShort, TargetAmbiguous, TargetMissing,
+    CategoryForbidden, CharacterMissing, DifferentPlaces, GiftAssetChanged, GiftRequestConflict, GiftSelf, GiftSyntax, GiftUnknown, GradeInvalid, GradeMissing, InvalidQuantity, ItemMissing, ItemShort, QuantityLimit, StonesShort, TargetAmbiguous, TargetMissing,
 )
 
 

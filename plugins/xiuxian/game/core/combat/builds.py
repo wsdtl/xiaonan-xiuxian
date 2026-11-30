@@ -172,7 +172,7 @@ def validate_build_templates(data: JsonDataService) -> int:
                 raise BuildContractError(f"{path}.{category}存在重复编号")
             for card_id in ids:
                 try:
-                    card = data.entity(category, card_id)
+                    data.entity(category, card_id)
                 except JsonDataError as exc:
                     raise BuildContractError(
                         f"{path}.{category}引用不存在:{card_id}"

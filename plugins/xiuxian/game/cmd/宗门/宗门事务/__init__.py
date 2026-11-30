@@ -36,7 +36,7 @@ from launch.adapter import MessageContext
                 "宗门 解散",
             ),
             "order": 36,
-        
+
             "text": "创建宗门须在地表任意位置;邀请 600 秒内有效;加入宗门用[加入宗门],退出宗门用[退出宗门];进入/离开芥子空间用[进入宗门][离开宗门]"},
     },
 )
@@ -132,7 +132,7 @@ async def _send_plaza(feature, view) -> None:
             "category": "宗门",
             "usage": ("进入宗门", "入宗"),
             "order": 37,
-        
+
             "text": "本宗成员单人进入;队伍/同行只能由队长/宗主带队进入"},
     },
 )
@@ -172,7 +172,7 @@ async def _space_leave(game_user_id: str, message_context: MessageContext) -> No
             "category": "宗门",
             "usage": ("离开宗门", "离宗"),
             "order": 38,
-        
+
             "text": "回自己进入前的地表位置;不是退出宗门"},
     },
 )
@@ -192,7 +192,7 @@ async def leave_sect_space(
             "category": "宗门",
             "usage": ("加入宗门",),
             "order": 39,
-        
+
             "text": "接受后自动进入本宗宗门广场;与[进入宗门]不同"},
     },
 )
@@ -253,7 +253,7 @@ async def join_sect(
             "category": "宗门",
             "usage": ("退出宗门",),
             "order": 40,
-        
+
             "text": "成员退出与离开本宗芥子空间同一事务提交;宗主须先转让或解散"},
     },
 )

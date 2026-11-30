@@ -36,7 +36,7 @@ from launch.adapter import MessageContext
                 "创建人物 随机",
             ),
             "order": 10,
-        
+
             "text": "每个账号只能创建一个人物;姓名须 2-12 个汉字, 字母或数字,种族可省略(默认人族)"},
     },
 )
@@ -85,7 +85,7 @@ async def create_character(
             "category": "查看与工具",
             "usage": ("人物", "角色", "我的存档", "存档"),
             "order": 20,
-        
+
             "text": "只查看,不会改变人物状态"},
     },
 )
@@ -119,7 +119,7 @@ async def show_character(game_user_id: str) -> None:
             "category": "查看与工具",
             "usage": ("道侣存档",),
             "order": 22,
-        
+
             "text": "只查看,不会改变人物或道侣状态"},
     },
 )

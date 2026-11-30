@@ -52,7 +52,7 @@ async def _send_failure(error: Exception, request_id: str) -> None:
                 "切磋 撤回",
             ),
             "order": 80,
-        
+
             "text": "发送切磋邀约(300 秒内有效,一个玩家同时只能有一条);接受后立即开战,不改变正式资源;目标名与[接受/拒绝/撤回]同名时请改用玩家编号"},
     },
 )

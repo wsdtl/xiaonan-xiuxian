@@ -36,7 +36,7 @@ async def _send_entry(entry: FormationEntry) -> None:
             "category": "炼制",
             "usage": ("炼阵", "炼阵 黄品叠翠盘根阵", "炼阵 圣品叠翠盘根阵 100 200 300"),
             "order": 65,
-        
+
             "text": "写完整阵法且三相材料足时消耗材料并收入阵藏;缺材料只回预览"},
     },
 )
@@ -59,7 +59,7 @@ async def formation_root(game_user_id: str, message: str, message_context: Messa
             "category": "炼制",
             "usage": ("炼阵目录", "炼阵目录 2", "炼阵目录 黄品叠翠盘根阵"),
             "order": 66,
-        
+
             "text": "目录列表只读;单条详情才查这一条的三相材料,不直接消耗"},
     },
 )

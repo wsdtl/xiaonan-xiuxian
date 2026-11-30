@@ -25,7 +25,7 @@ _SUBCOMMANDS = ("族谱",)
             "category": "修行",
             "usage": ("血脉 族谱", "血脉 族谱 名字或编号"),
             "order": 30,
-        
+
             "text": "只读族谱,不改动任何记录"},
     },
 )
@@ -78,7 +78,7 @@ async def xuemai(game_user_id: str, message: str) -> None:
             "category": "修行",
             "usage": ("传位 新生儿编号", "传位 新生儿名字"),
             "order": 31,
-        
+
             "text": "旧壳记入族谱并标已传位;境界等级属性构筑纳戒都不变,血脉按新生儿 DNA 重算"},
     },
 )

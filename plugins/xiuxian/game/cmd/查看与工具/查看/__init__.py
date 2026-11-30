@@ -27,7 +27,7 @@ from ...message_dispatch import send_player_markdown
             "category": "查看与工具",
             "usage": ("查看 清心散", "查看 编号", "查看 名称"),
             "order": 12,
-        
+
             "text": "只读查询,不改变人物, 背包或世界状态"},
     },
 )
@@ -106,26 +106,33 @@ async def inspect_entity(game_user_id: str, message: str) -> None:
             )
             return
     if result.candidates:
-        await send_player_markdown(
-            {
-                "查询": markdown_literal(result.query),
-                "候选列表": [
-                    {
-                        "序号": index,
-                        "分类": markdown_literal(candidate.section),
-                        "名称": markdown_literal(candidate.name),
-                        "编号": markdown_literal(candidate.item_id),
-                        "查看目标": candidate.item_id,
-                    }
-                    for index, candidate in enumerate(result.candidates, start=1)
-                ],
-            },
-            exit_key="查看-候选",
-        )
+        await _send_candidates(result)
     elif detail is None:
-        await send_player_markdown({"查询": markdown_literal(result.query)}, exit_key="查看-未找到")
+        await send_player_markdown(
+            {"查询": markdown_literal(result.query)},
+            exit_key="查看-未找到",
+        )
     else:
         await _send_definition(result)
+
+
+async def _send_candidates(result: ItemInspectionResult) -> None:
+    await send_player_markdown(
+        {
+            "查询": markdown_literal(result.query),
+            "候选列表": [
+                {
+                    "序号": index,
+                    "分类": markdown_literal(candidate.section),
+                    "名称": markdown_literal(candidate.name),
+                    "编号": markdown_literal(candidate.item_id),
+                    "查看目标": candidate.item_id,
+                }
+                for index, candidate in enumerate(result.candidates, start=1)
+            ],
+        },
+        exit_key="查看-候选",
+    )
 
 
 async def _send_definition(result: ItemInspectionResult) -> None:

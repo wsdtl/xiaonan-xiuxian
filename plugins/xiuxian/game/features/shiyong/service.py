@@ -19,7 +19,7 @@ from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 from plugins.xiuxian.game.features.presentation import parse_item_ref
 
 from .failures import (
-    AmbiguousItem, ExtraPosition, ExtraTarget, GradeMissing, InvalidGrade, InvalidSelection, InvalidSlot, InvalidTarget, MissingPosition, MissingTarget, NoLaw, NoMedicine, NoSlot, ResourceFull, UnsupportedCategory, UnknownItem, UseRequestConflict, UseSyntax, UseUnknown,
+    AmbiguousItem, ExtraPosition, ExtraTarget, GradeMissing, InvalidSelection, InvalidSlot, InvalidTarget, MissingPosition, MissingTarget, UnsupportedCategory, UnknownItem, UseSyntax, UseUnknown,
 )
 from .contracts import (
     UseChoiceError,

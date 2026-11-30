@@ -19,7 +19,7 @@ from ...message_dispatch import send_player_markdown
             "category": "查看与工具",
             "usage": ("纳戒", "纳戒 分类", "纳戒 分类 页码"),
             "order": 5,
-        
+
             "text": "只读查询,不消耗, 装配或改变任何玩家资产"},
     },
 )

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from message.md_templates import markdown_literal
 from message import SendAction
-from launch import logger
 from launch.paths import public_url
 from plugins.xiuxian.game.features.jiaoyi import (
     TradeError, TradeFailure, TradeOverview, TradePage, TradeProduct, TradePurchaseResult, TradeUnknown,

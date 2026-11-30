@@ -200,16 +200,12 @@ class HostingService:
 
     async def _start_plan(
         self,
-        game_user_id: str,
-        request_id: str,
-        activities: Sequence[object],
+        normalized_user: str,
+        normalized_request: str,
+        sequence: tuple[str, ...],
         *,
         now: datetime | None = None,
     ) -> HostingSession:
-        self._require_initialized()
-        normalized_user = nonempty_text(game_user_id, "game_user_id")
-        normalized_request = nonempty_text(request_id, "request_id")
-        sequence = self.normalize_activities(activities)
         committed = await self._database.committed_transaction(
             normalized_user, normalized_request
         )
@@ -374,10 +370,9 @@ class HostingService:
                 raise HostingError("request_conflict") from None
             return _session_from_payload(committed.payload)
 
-    async def _cancel_plan(self, game_user_id: str, request_id: str) -> HostingSession:
-        self._require_initialized()
-        normalized_user = nonempty_text(game_user_id, "game_user_id")
-        normalized_request = nonempty_text(request_id, "request_id")
+    async def _cancel_plan(
+        self, normalized_user: str, normalized_request: str
+    ) -> HostingSession:
         # 取消可能与本地驱动器认领/完成同一时间发生。每次冲突都重新读取
         # 计划和参与者状态，最多短重试三次；不持有进程锁，避免阻塞其他玩家。
         for attempt in range(3):
@@ -401,25 +396,8 @@ class HostingService:
             session = _session_from_value(record.value)
             if normalized_user != session.leader_user_id:
                 raise HostingError("member_cannot_cancel")
-            finished = materialize(record.value)
-            finished.update(
-                {
-                    "运行状态": "已取消",
-                    "下次触发时间": None,
-                    "当前命令": None,
-                    "当前请求": None,
-                    "当前批活动": None,
-                    "当前批单位": 0,
-                    "最近错误": None,
-                    "最近提示": "托管已经取消，进行中的活动已经结束。",
-                }
-            )
-            operations = await self._release_operations(session)
-            operations.extend(await self._latest_operations(session, finished))
-            operations.append(
-                SharedEntityMutation(
-                    PLAN_ENTITY_TYPE, session.session_id, None, record.version
-                )
+            finished, operations = await self._plan_termination(
+                record, session, "已取消", "托管已经取消，进行中的活动已经结束。"
             )
             try:
                 await self._database.commit(
@@ -427,7 +405,7 @@ class HostingService:
                         game_user_id=normalized_user,
                         request_id=normalized_request,
                         business_type="托管:取消",
-                        operations=tuple(operations),
+                        operations=operations,
                         payload={"计划": finished},
                     )
                 )
@@ -456,11 +434,8 @@ class HostingService:
             return _session_from_payload(committed.payload)
 
     async def _resume_plan(
-        self, game_user_id: str, request_id: str, *, now: datetime | None = None
+        self, normalized_user: str, normalized_request: str, *, now: datetime | None = None
     ) -> HostingSession:
-        self._require_initialized()
-        normalized_user = nonempty_text(game_user_id, "game_user_id")
-        normalized_request = nonempty_text(request_id, "request_id")
         committed = await self._database.committed_transaction(
             normalized_user, normalized_request
         )
@@ -1302,10 +1277,29 @@ class HostingService:
         *,
         request_id: str | None = None,
     ) -> HostingSession:
+        finished, operations = await self._plan_termination(record, session, "已到期", message)
+        await self._database.commit(
+            TransactionCommand(
+                session.leader_user_id,
+                request_id or f"expire-{session.session_id}",
+                "托管:到期",
+                operations,
+                {"计划": finished, "提示": message},
+            )
+        )
+        return _session_from_value(finished)
+
+    async def _plan_termination(
+        self,
+        record: SharedEntityRecord,
+        session: HostingSession,
+        status: str,
+        message: str,
+    ):
         finished = materialize(record.value)
         finished.update(
             {
-                "运行状态": "已到期",
+                "运行状态": status,
                 "下次触发时间": None,
                 "当前命令": None,
                 "当前请求": None,
@@ -1322,16 +1316,7 @@ class HostingService:
                 PLAN_ENTITY_TYPE, session.session_id, None, record.version
             )
         )
-        await self._database.commit(
-            TransactionCommand(
-                session.leader_user_id,
-                request_id or f"expire-{session .session_id }",
-                "托管:到期",
-                tuple(operations),
-                {"计划": finished, "提示": message},
-            )
-        )
-        return _session_from_value(finished)
+        return finished, tuple(operations)
 
     def _execution_from_value(
         self, value: Mapping[str, object], current: datetime
@@ -1377,6 +1362,20 @@ def _session_from_payload(payload: Mapping[str, object]) -> HostingSession:
     return _session_from_value(require_mapping(raw, "托管事务.计划"))
 
 
+def _read_remaining_activities(
+    raw: object, activities: tuple[str, ...], current_index: int,
+) -> dict[str, int]:
+    if raw is None:
+        return _activity_counts(activities[current_index:])
+    remaining = dict.fromkeys(activities, 0)
+    for raw_name, count in require_mapping(raw, "托管计划.剩余活动").items():
+        name = str(raw_name or "").strip()
+        if name not in remaining:
+            raise HostingError("transaction_invalid")
+        remaining[name] = nonnegative_int(count, f"托管计划.剩余活动.{name}")
+    return remaining
+
+
 def _session_from_value(value: Mapping[str, object]) -> HostingSession:
     activities = _strings(value.get("活动顺序"), "托管计划.活动顺序")
     current_index = nonnegative_int(value.get("当前序号"), "托管计划.当前序号")
@@ -1400,20 +1399,9 @@ def _session_from_value(value: Mapping[str, object]) -> HostingSession:
         if raw_next
         else None
     )
-    raw_remaining = value.get("剩余活动")
-    if raw_remaining is None:
-        remaining_activities = _activity_counts(activities[current_index:])
-    else:
-        remaining_activities = {name: 0 for name in activities}
-        for raw_name, raw_count in require_mapping(
-            raw_remaining, "托管计划.剩余活动"
-        ).items():
-            name = str(raw_name or "").strip()
-            if name not in remaining_activities:
-                raise HostingError("transaction_invalid")
-            remaining_activities[name] = nonnegative_int(
-                raw_count, f"托管计划.剩余活动.{name}"
-            )
+    remaining_activities = _read_remaining_activities(
+        value.get("剩余活动"), activities, current_index,
+    )
     batch_activity = str(value.get("当前批活动") or "").strip()
     if batch_activity and batch_activity not in activities:
         raise HostingError("transaction_invalid")

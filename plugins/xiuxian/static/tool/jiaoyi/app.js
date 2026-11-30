@@ -2,7 +2,6 @@ const PAGE_PATH = location.pathname.replace(/\/+$/, "");
 'use strict';
 const $ = (id) => document.getElementById(id);
 let UI = {};
-let ITEMS = [];
 let CATEGORY = '';
 let PAGE = 1;
 let loadVersion = 0;
@@ -55,10 +54,14 @@ async function load(scope, category = CATEGORY, page = PAGE) {
   }
   if (version !== loadVersion) return;
   if (data.error) { say(data.error); return; }
+  renderPage(data);
+  say('');
+}
+
+function renderPage(data) {
   UI = data.ui || {};
   const categories = data.categories || [];
   CATEGORY = data.category || (categories.includes(CATEGORY) ? CATEGORY : (categories[0] || ''));
-  ITEMS = (data.page && data.page.products) || [];
   $('title').textContent = UI['标题'] || '';
   $('intro').textContent = UI['说明'] || '';
   $('label-shelf').textContent = UI['货架'] || '';
@@ -101,16 +104,20 @@ async function load(scope, category = CATEGORY, page = PAGE) {
     button.onclick = () => load(select.value, name, 1);
     tabs.append(button);
   }
-  if (!scopes.length) { $('notice').textContent = XN_TEXT.noPublic || ''; $('shelf').innerHTML = ''; show(''); say(''); return; }
+  if (!scopes.length) {
+    $('notice').textContent = XN_TEXT.noPublic || '';
+    $('shelf').replaceChildren();
+    show('');
+    return;
+  }
   $('notice').textContent = XN_TEXT.notice(data.notice);
-  renderShelf(!data.notice);
-  say('');
+  renderShelf(sheet?.products || [], !data.notice);
 }
 
-function renderShelf(showEmpty) {
+function renderShelf(items, showEmpty) {
   const host = $('shelf');
   host.innerHTML = '';
-  if (!ITEMS.length) {
+  if (!items.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
     empty.textContent = UI['空'] || '';
@@ -118,7 +125,7 @@ function renderShelf(showEmpty) {
     show('');
     return;
   }
-  for (const row of ITEMS) {
+  for (const row of items) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'item';
@@ -132,7 +139,7 @@ function renderShelf(showEmpty) {
     button.onclick = () => show(row.purchase_command);
     host.append(button);
   }
-  show(ITEMS[0].purchase_command);
+  show(items[0].purchase_command);
 }
 
 $('refresh').onclick = () => load($('scope').value);

@@ -8,9 +8,6 @@ from typing import Protocol
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, require_mapping, sequence, strict_text
 from plugins.xiuxian.game.core.item_catalog import ItemCatalogService, ItemNameAmbiguousError, ItemNotFoundError
 
-from .failures import (
-    ItemAmbiguous, CompanionUseRequestConflict, CompanionUseUnknown, ExtraGrade, InvalidGrade, InvalidSlot, ItemMissing, NoCompanion, NoLaw, NoMedicine, ResourceFull, Syntax, Unsupported,
-)
 from .contracts import (
     DaolvShiyongError,
     DaolvShiyongResult,

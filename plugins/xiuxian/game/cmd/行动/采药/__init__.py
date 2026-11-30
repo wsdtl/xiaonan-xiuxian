@@ -27,7 +27,7 @@ _BINDING = gathering.GatheringCommandBinding(
             "category": "行动",
             "usage": ("采药",),
             "order": 36,
-        
+
             "text": "空闲时开始采药;进行中查看进度;已结算后再次开始新采药"},
     },
 )
@@ -46,7 +46,7 @@ async def herb_root(game_user_id: str, message_context: MessageContext) -> None:
             "category": "行动",
             "usage": ("结束采药",),
             "order": 37,
-        
+
             "text": "立即结算当前进行中的采药;已结束后不重放旧总结"},
     },
 )

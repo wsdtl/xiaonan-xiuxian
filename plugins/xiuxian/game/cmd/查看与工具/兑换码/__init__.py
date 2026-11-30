@@ -22,7 +22,7 @@ from launch.adapter import MessageContext
                 "兑换 <码>",
             ),
             "order": 80,
-        
+
             "text": "每个码每人限次(数据里定);码是 3-32 位大写字母数字,不区分大小写,允许首尾空白"},
     },
 )

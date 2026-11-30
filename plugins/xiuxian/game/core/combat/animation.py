@@ -391,7 +391,6 @@ def build_animation_view(
         for event_index, event in enumerate(turn_events):
             kind = _display_text(event.get("kind"))
             values = _details(event)
-            source_id = _display_text((event.get("source") or {}).get("id"))
             target_combatant_id = _display_text((event.get("target") or {}).get("id"))
             item: dict[str, Any] | None = None
             if kind == "阵法展开":

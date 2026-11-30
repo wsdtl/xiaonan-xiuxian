@@ -46,7 +46,7 @@ from .contracts import (
     CompanionLawSlot,
     CompanionLawResult,
 )
-from plugins.xiuxian.game.features.peiyang_failures import FormatError, BreakthroughRequestConflict, BreakthroughStateChanged, MedicineMissing, MedicineNotInRing, WrongMedicine
+from plugins.xiuxian.game.features.peiyang_failures import FormatError, BreakthroughRequestConflict, MedicineMissing, MedicineNotInRing, WrongMedicine
 
 
 class CompanionCultivationFeature:

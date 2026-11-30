@@ -24,7 +24,7 @@ from ...message_dispatch import send_player_markdown
             "category": "查看与工具",
             "usage": ("装配台",),
             "order": 70,
-        
+
             "text": "只读"},
     },
 )
@@ -45,7 +45,7 @@ async def assembly() -> None:
             "category": "查看与工具",
             "usage": ("我的装配",),
             "order": 71,
-        
+
             "text": "只读"},
     },
 )
@@ -75,7 +75,7 @@ async def my_assembly(game_user_id: str) -> None:
             "category": "查看与工具",
             "usage": ("导入装配 装配码",),
             "order": 72,
-        
+
             "text": "按道藏持有内容和品级替换整套装配,空槽清除原装配,同一请求编号绑定同一份装配码"},
     },
 )

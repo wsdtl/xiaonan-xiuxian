@@ -60,7 +60,7 @@ async def _setting(
                 "自动用药 开或关",
             ),
             "order": 100,
-        
+
             "text": "只改变人物开关,不影响道侣"},
     },
 )
@@ -87,7 +87,7 @@ async def set_character_automatic(
                 "道侣自动用药 开或关",
             ),
             "order": 110,
-        
+
             "text": "只改变当前同行道侣开关,不影响人物"},
     },
 )
