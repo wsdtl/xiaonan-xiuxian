@@ -11,6 +11,7 @@ _SPECS = (
     PageSpec("baike", "百科", "/baike", plugin="xiuxian", menu_group="资料", explicit_shell=True),
     PageSpec("world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料", explicit_shell=True),
     PageSpec("battle", "战报", "/battle", plugin="xiuxian", menu_group="资料", explicit_shell=True),
+    PageSpec("info", "玩法说明", "/info", plugin="xiuxian", menu_group="资料", explicit_shell=True),
     PageSpec("assembly", "装配台", "/assembly", plugin="xiuxian", menu_group="工坊", explicit_shell=True),
     PageSpec("visibility", "网页资源开关", "/visibility", plugin="xiuxian", menu_group="工坊", explicit_shell=True),
     PageSpec("lingbao", "灵宝", "/lingbao", plugin="xiuxian", menu_group="洞天", explicit_shell=True),

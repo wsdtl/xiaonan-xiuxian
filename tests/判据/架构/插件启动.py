@@ -84,7 +84,7 @@ async def check():
         "assembly": "tool/zhuangpei", "baike": "tool/baike", "battle/demo": "battle-report",
         "butian": "tool/butian", "jiaoyi": "tool/jiaoyi", "lianzhen": "tool/lianzhen",
         "lingbao": "tool/lingbao", "lingtian": "tool/lingtian", "tongquetai": "tool/tongquetai",
-        "wanzhen": "tool/wanzhen", "world-map": "world-map",
+        "wanzhen": "tool/wanzhen", "world-map": "world-map", "info": "tool/info",
         "battle": "", "visibility": "",
     }
     for prefix in ("", "/g/xiuxian"):

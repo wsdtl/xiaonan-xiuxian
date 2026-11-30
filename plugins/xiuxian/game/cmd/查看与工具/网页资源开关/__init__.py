@@ -101,7 +101,7 @@ async def web_tools(game_user_id: str) -> None:
         {
             "已公开": enabled,
             "百科链接": public_page_url("baike"),
-            "说明帮助链接": public_url("static/tool/info/index.html"),
+            "说明帮助链接": public_url("info"),
             "装配台链接": public_page_url("assembly"),
             "灵宝谱链接": public_page_url("lingbao"),
             "演阵台链接": public_page_url("lianzhen"),

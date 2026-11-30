@@ -51,7 +51,7 @@ async def send_help(
         }
         values["可介绍"] = True
         calls["help.intro"] = ActionCall(
-            "help-info", public_url("static/tool/info/index.html"), behavior="link", style="primary",
+            "help-info", public_url("info"), behavior="link", style="primary",
         )
     elif normalized in categories:
         entries = help_registry.in_category(normalized)

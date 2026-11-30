@@ -1,36 +1,34 @@
-// 进度条、顶栏收缩、入场、导航高亮 —— 不含任何图片与外部依赖。
-(function () {
-  var bar = document.querySelector('.progress i');
-  var top = document.querySelector('.top');
-  var links = Array.prototype.slice.call(document.querySelectorAll('.nav a'));
-  var sections = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+// 玩法说明：入场渐显与页内导航高亮。无图片、无外部依赖。
+export function mount(root) {
+  const links = [...root.querySelectorAll(".in-nav a")];
+  const sections = links.map((link) => root.querySelector(link.getAttribute("href")));
+  const reveals = [...root.querySelectorAll("[data-reveal]")];
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("is-in");
+        observer.unobserve(entry.target);
+      }
+    },
+    { rootMargin: "0px 0px -12% 0px", threshold: 0.08 },
+  );
+  reveals.forEach((node) => observer.observe(node));
+  // 渐进增强：观察器没回调时 1.2 秒后一律显示，内容不被脚本扣住。
+  const fallback = setTimeout(() => reveals.forEach((node) => node.classList.add("is-in")), 1200);
 
   function onScroll() {
-    var h = document.documentElement;
-    var max = h.scrollHeight - h.clientHeight;
-    var y = h.scrollTop || document.body.scrollTop;
-    if (bar) { bar.style.width = (max > 0 ? (y / max) * 100 : 0) + '%'; }
-    if (top) { top.classList.toggle('small', y > 40); }
-    var best = -1;
-    sections.forEach(function (s, i) {
-      if (s && s.getBoundingClientRect().top <= 140) { best = i; }
+    let best = -1;
+    sections.forEach((section, index) => {
+      if (section && section.getBoundingClientRect().top <= 160) best = index;
     });
-    links.forEach(function (a, i) { a.classList.toggle('on', i === best); });
+    links.forEach((link, index) => link.classList.toggle("is-on", index === best));
   }
-
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) {
-      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
-    });
-  }, { rootMargin: '0px 0px -12% 0px', threshold: 0.08 });
-
-  document.querySelectorAll('[data-reveal]').forEach(function (el) { io.observe(el); });
-  // 兜底：无论观察器是否回调，1.2 秒后一律显示（渐进增强，不让内容被 JS 扣住）
-  setTimeout(function () {
-    document.querySelectorAll('[data-reveal]').forEach(function (el) { el.classList.add('in'); });
-  }, 1200);
-
-  window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', onScroll);
+  window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
-})();
+  return () => {
+    clearTimeout(fallback);
+    observer.disconnect();
+    window.removeEventListener("scroll", onScroll);
+  };
+}
