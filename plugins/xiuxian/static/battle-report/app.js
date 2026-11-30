@@ -1,4 +1,5 @@
 // 战报：文本与动画两种看法，共用一份 game.battle_animation 载荷。
+import { TEXT, fillText } from "../lib/text.js";
 export function mount(host, ctx) {
   const root = host.querySelector("#reportRoot");
   const initialMode = new URLSearchParams(location.search).get("mode") === "animation" ? "animation" : "text";
@@ -49,21 +50,21 @@ export function mount(host, ctx) {
   function setPlayIcon(playing) {
     if (!state.ui || !state.ui.play) return;
     state.ui.play.innerHTML = icon(playing ? "pause" : "play");
-    state.ui.play.setAttribute("aria-label", playing ? "暂停" : "播放");
-    state.ui.play.title = playing ? "暂停" : "播放";
+    state.ui.play.setAttribute("aria-label", playing ? TEXT.battlePause : TEXT.battlePlay);
+    state.ui.play.title = playing ? TEXT.battlePause : TEXT.battlePlay;
   }
 
   function showLoadError(error) {
     root.textContent = "";
     const box = el("section", "error-state");
-    box.appendChild(el("p", "", "战报读取失败：" + error.message));
-    box.appendChild(el("p", "", "请返回上一页重试。"));
+    box.appendChild(el("p", "", TEXT.battleReadFailed + error.message));
+    box.appendChild(el("p", "", TEXT.battleRetry));
     root.appendChild(box);
   }
 
   function mountPayload(payload) {
     if (!payload || payload.schema !== "game.battle_animation" || payload.version !== 1) {
-      throw new Error("战报数据版本不匹配");
+      throw new Error(TEXT.battleVersionMismatch);
     }
     state.payload = payload;
     state.unitIndex = new Map(payload.units.map(unit => [unit.id, unit]));
@@ -103,18 +104,18 @@ export function mount(host, ctx) {
     root.setAttribute("aria-busy", "false");
     const header = el("header", "report-header");
     const title = el("div", "report-title");
-    title.appendChild(el("h1", "", state.payload.battle.title || "战斗记录"));
+    title.appendChild(el("h1", "", state.payload.battle.title || TEXT.battleDefaultTitle));
     const sub = el("p", "report-sub");
-    sub.appendChild(el("span", "", "场景 "));
-    sub.lastChild.appendChild(el("b", "", state.payload.battle.scene || "未知"));
-    sub.appendChild(el("span", "", "结果 "));
+    sub.appendChild(el("span", "", TEXT.battleScene));
+    sub.lastChild.appendChild(el("b", "", state.payload.battle.scene || TEXT.battleUnknown));
+    sub.appendChild(el("span", "", TEXT.battleResult));
     sub.lastChild.appendChild(el("b", "", resultLabel(state.payload.battle.result)));
-    sub.appendChild(el("span", "", "行动 "));
+    sub.appendChild(el("span", "", TEXT.battleActions));
     sub.lastChild.appendChild(el("b", "", String(state.payload.battle.actions || 0)));
     title.appendChild(sub);
     header.appendChild(title);
     const modes = el("div", "mode-switch");
-    [["text", "文本"], ["animation", "动画"]].forEach(function (row) {
+    [[ "text", TEXT.battleText ], [ "animation", TEXT.battleAnimation ]].forEach(function (row) {
       const button = el("button", "", row[1]);
       button.type = "button";
       button.setAttribute("aria-pressed", String(state.mode === row[0]));
@@ -159,14 +160,14 @@ export function mount(host, ctx) {
   function renderText() {
     const wrap = el("section", "text-report");
     if (!state.payload.events.length) {
-      wrap.appendChild(el("p", "text-empty", "这场战斗没有留下可读事件。"));
+      wrap.appendChild(el("p", "text-empty", TEXT.battleEmpty));
       return wrap;
     }
     const events = state.payload.events.filter(function (event) { return event.type !== "status_sync"; });
     const pageSize = 250;
     let cursor = 0;
     let lastTurn = null;
-    const more = el("button", "text-more", "加载更多");
+    const more = el("button", "text-more", TEXT.battleLoadMore);
     more.type = "button";
     function appendPage() {
       const end = Math.min(cursor + pageSize, events.length);
@@ -175,7 +176,7 @@ export function mount(host, ctx) {
         const event = events[cursor];
         if (event.turn !== lastTurn) {
           lastTurn = event.turn;
-          fragment.appendChild(el("h2", "text-turn", event.turn ? "第 " + event.turn + " 次行动" : "开场"));
+          fragment.appendChild(el("h2", "text-turn", event.turn ? fillText(TEXT.battleTurn, { turn: event.turn }) : TEXT.battleOpening));
         }
         const line = el("div", "text-line");
         line.appendChild(el("span", "text-time", sec(event.t)));
@@ -185,7 +186,7 @@ export function mount(host, ctx) {
         fragment.appendChild(line);
       }
       wrap.insertBefore(fragment, more);
-      more.textContent = cursor < events.length ? "加载更多 · 已显示 " + cursor + " / " + events.length : "已全部展开";
+      more.textContent = cursor < events.length ? fillText(TEXT.battleLoadMoreProgress, { shown: cursor, total: events.length }) : TEXT.battleAllExpanded;
       more.disabled = cursor >= events.length;
       more.classList.toggle("is-done", cursor >= events.length);
     }
@@ -221,13 +222,13 @@ export function mount(host, ctx) {
     const env = el("div", "env-layer");
     env.id = "envLayer";
     const envLine = el("div", "env-line");
-    envLine.appendChild(el("span", "env-name", state.payload.environment ? state.payload.environment.name : "无环境"));
+    envLine.appendChild(el("span", "env-name", state.payload.environment ? state.payload.environment.name : TEXT.battleNoEnv));
     const envBar = el("div", "env-bar");
     envBar.appendChild(el("i"));
     envLine.appendChild(envBar);
     envLine.appendChild(el("span", "env-stage", state.payload.environment ? state.payload.environment.stage : ""));
     const legend = el("div", "vital-legend");
-    [["health", "血"], ["soul", "魂"], ["spirit", "神"], ["shield", "盾"]].forEach(function (item) {
+    [[ "health", TEXT.battleHealthShort ], [ "soul", TEXT.battleSoulShort ], [ "spirit", TEXT.battleSpiritShort ], [ "shield", TEXT.battleShieldShort ]].forEach(function (item) {
       const row = el("span", "vital-legend-item");
       row.appendChild(el("i", "vital-legend-dot " + item[0]));
       row.appendChild(el("span", "", item[1]));
@@ -240,11 +241,11 @@ export function mount(host, ctx) {
     const grid = el("div", "battle-grid");
     const left = el("div", "side-column left");
     const right = el("div", "side-column right");
-    left.appendChild(el("div", "side-title", "左方"));
-    right.appendChild(el("div", "side-title", "右方"));
+    left.appendChild(el("div", "side-title", TEXT.battleLeft));
+    right.appendChild(el("div", "side-title", TEXT.battleRight));
     const center = el("div", "center-column");
     center.appendChild(el("div", "turn-badge", "0"));
-    center.appendChild(el("div", "center-hint", "行动"));
+    center.appendChild(el("div", "center-hint", TEXT.battleAction));
     grid.appendChild(left);
     grid.appendChild(center);
     grid.appendChild(right);
@@ -264,9 +265,9 @@ export function mount(host, ctx) {
     wrap.appendChild(stage);
 
     const controls = el("div", "control-bar");
-    const play = iconButton("play", "播放");
+    const play = iconButton("play", TEXT.battlePlay);
     play.id = "playButton";
-    const reset = iconButton("replay", "重播");
+    const reset = iconButton("replay", TEXT.battleReplay);
     reset.id = "replayButton";
     const speedGroup = el("div", "speed-group");
     [1, 2, 3, 4, 16].forEach(function (value) {
@@ -402,7 +403,7 @@ export function mount(host, ctx) {
   function makeFormationNode(formation) {
     const flag = el("div", "unit-flag");
     flag.dataset.formation = formation.id;
-    flag.title = formation.name + "｜承载 " + num(formation.start_capacity);
+    flag.title = formation.name + TEXT.battleCapacity + num(formation.start_capacity);
     const art = el("div", "flag-art");
     art.innerHTML = flagSvg(formation.side);
     flag.appendChild(art);
@@ -527,7 +528,7 @@ export function mount(host, ctx) {
     if (!unit || !value || !card) return;
     card.classList.toggle("dead", value.dead);
     const fate = card.querySelector(".unit-fate");
-    if (fate) fate.textContent = value.dead ? "阵亡" : "";
+    if (fate) fate.textContent = value.dead ? TEXT.battleDead : "";
     ["health", "soul", "spirit", "shield"].forEach(function (resource) {
       const row = card.querySelector(".bar." + resource);
       if (!row) return;
@@ -682,7 +683,7 @@ export function mount(host, ctx) {
 
   function applyEvent(event, silent) {
     if (["status_add", "status_remove", "status_stack", "status_sync"].includes(event.type) && !Array.isArray(event.statuses_after)) {
-      throw new Error("状态事件缺少完整状态快照");
+      throw new Error(TEXT.battleStatusSnapshotMissing);
     }
     if (!state.ui) return;
     if (Array.isArray(event.statuses_after)) {
@@ -709,7 +710,7 @@ export function mount(host, ctx) {
             if (state.ui === ui && ui.revision === visualRevision) flashTarget(target, event.animation);
           }, Math.min(index, 12) * Math.max(10, 90 / Math.max(1, state.speed)));
         });
-        showCast(event.actor, event.skill || "行动");
+        showCast(event.actor, event.skill || TEXT.battleAction);
       }
       if (state.ui.centerBadge) state.ui.centerBadge.textContent = String(event.turn || 0);
       return;
@@ -739,7 +740,7 @@ export function mount(host, ctx) {
         drawRay(event.source, event.target, "miss");
         playUnitMotion(event.target, "miss");
         const card = state.ui.unitCards.get(event.target);
-        floatOn(card, "闪避", "miss");
+        floatOn(card, TEXT.battleMiss, "miss");
       }
       return;
     }
@@ -774,7 +775,7 @@ export function mount(host, ctx) {
       if (!unit) return;
       if (!silent) {
         const card = state.ui.unitCards.get(event.target);
-        floatOn(card, event.name + (event.type === "status_remove" ? " 消散" : ""), "status");
+        floatOn(card, event.name + (event.type === "status_remove" ? " " + TEXT.battleDispel : ""), "status");
       }
       return;
     }
@@ -782,7 +783,7 @@ export function mount(host, ctx) {
       const unit = state.units.get(event.target);
       if (unit) { unit.dead = true; setResource(event.target, "spirit", 0, silent); }
       const card = state.ui.unitCards.get(event.target);
-      if (!silent) { playUnitMotion(event.target, "down"); floatOn(card, "倒下", "down"); }
+      if (!silent) { playUnitMotion(event.target, "down"); floatOn(card, TEXT.battleDown, "down"); }
       return;
     }
     if (event.type === "formation_cast" || event.type === "formation_turn" || event.type === "formation_break") {
@@ -801,7 +802,7 @@ export function mount(host, ctx) {
         if (card) card.classList.remove("broken");
       }
       if (!silent) {
-        const label = event.type === "formation_break" ? "阵破" : (event.type === "formation_turn" ? "阵转" : "阵起");
+        const label = event.type === "formation_break" ? TEXT.battleFormationBreak : (event.type === "formation_turn" ? TEXT.battleFormationTurn : TEXT.battleFormationCast);
         floatOn(formationOwnerCard(event.formation) || card, label, event.type === "formation_break" ? "dmg" : "shield");
       }
       return;
@@ -833,14 +834,14 @@ export function mount(host, ctx) {
       if (!env) return;
       if (event.type === "environment_stage") {
         if (state.ui.envStage) state.ui.envStage.textContent = event.to || env.stage;
-        if (!silent) showBanner("地势 " + (event.to || "变化"), "round");
+        if (!silent) showBanner(TEXT.battleTerrain + (event.to || TEXT.battleChange), "round");
       }
       const current = event.type === "environment_charge" ? Number(event.ratio) : Number(event.damage_ratio);
       if (state.ui.envBar) state.ui.envBar.style.width = ratio(current) + "%";
       return;
     }
     if (event.type === "battle_end") {
-      if (!silent) showBanner("战斗结束 · " + resultLabel(event.winner), "end");
+      if (!silent) showBanner(TEXT.battleEnd + resultLabel(event.winner), "end");
       pause();
       return;
     }

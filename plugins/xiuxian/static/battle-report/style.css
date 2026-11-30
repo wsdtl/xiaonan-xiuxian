@@ -1,5 +1,6 @@
 /* 战报：单位、阵法、事件与动画。颜色由 [data-page="battle"] 内的别名映射到平台主题（阵营、资源、事件色随深浅切换）。
-   含 color-mix 的声明前保留原值作兜底，旧内核浏览器按原深色显示。 */
+   含 color-mix 的声明前保留原值作兜底，旧内核浏览器按原深色显示。
+   布局断点仍沿用旧页面的 !important 覆盖；改版式时整块替换并做双主题截图对比，不要逐条追加。 */
 [data-page="battle"] {
   --ds-bg: var(--bg); --ds-bg-2: var(--bg-2); --ds-panel: var(--surface-1); --ds-panel-2: var(--surface-2);
   --ds-line: var(--line-2); --ds-line-soft: var(--line); --ds-text: var(--text); --ds-text-2: var(--text-2); --ds-muted: var(--text-2);
@@ -15,7 +16,7 @@
   --radius-sm: var(--radius-s); --radius-md: var(--radius); --radius-lg: var(--radius-l);
   --shadow-1: var(--shadow); --shadow-gold: 0 0 18px var(--accent-soft);
 }
-[data-page="battle"] *{box-sizing:border-box}[data-page="battle"] html,[data-page="battle"] button{font:inherit;cursor:pointer}
+[data-page="battle"] *{box-sizing:border-box}[data-page="battle"] button{font:inherit;cursor:pointer}
 [data-page="battle"] .report-shell{width:100%;max-width:none;min-height:calc(100vh - var(--header-h));margin:0 auto;padding:12px 18px 24px;display:flex;flex-direction:column}[data-page="battle"] .report-main{flex:1;display:flex;flex-direction:column;min-height:0}[data-page="battle"] .animation{flex:1;min-height:0}[data-page="battle"] .battle-stage{flex:1;min-height:calc(100vh - 230px)}[data-page="battle"] .battle-grid{height:100%}[data-page="battle"] .side-column{height:100%}[data-page="battle"] .unit-grid{flex:1;justify-content:space-evenly}[data-page="battle"] .loading-state,[data-page="battle"] .error-state{min-height:60vh;display:grid;place-items:center;color:var(--muted)}[data-page="battle"] .error-state{color:var(--accent-strong);text-align:center;line-height:1.8}
 [data-page="battle"] .report-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:8px 2px 16px;border-bottom:1px solid var(--line)}[data-page="battle"] .report-title h1{margin:0;font-family:KaiTi,STKaiti,serif;font-size:clamp(20px,3.2vw,30px);letter-spacing:2px;color:var(--gold);font-weight:600}[data-page="battle"] .report-sub{margin:7px 0 0;color:var(--muted);font-size:13px;display:flex;gap:12px;flex-wrap:wrap}[data-page="battle"] .report-sub b{color:var(--text);font-weight:500}
 [data-page="battle"] .mode-switch{display:flex;gap:6px;flex:0 0 auto}[data-page="battle"] .mode-switch button,[data-page="battle"] .control-bar button,[data-page="battle"] .speed-group button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:8px;padding:7px 13px;transition:.16s ease}[data-page="battle"] .mode-switch button[aria-pressed="true"],[data-page="battle"] .speed-group button[aria-pressed="true"]{border-color:var(--gold);color:var(--bg);background:var(--gold)}
