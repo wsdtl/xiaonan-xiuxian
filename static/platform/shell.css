@@ -209,3 +209,6 @@
   .xn-theme button { width: 26px; }
   .xn-tools { gap: 8px; }
 }
+@media (max-width: 380px) {
+  .xn-brand-name { display: none; }
+}

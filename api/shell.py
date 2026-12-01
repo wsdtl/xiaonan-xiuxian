@@ -166,7 +166,7 @@ def _document(
         '  <a class="xn-skip" href="#main">跳到正文</a>\n'
         '  <header class="xn-header">\n'
         '    <div class="xn-header-inner">\n'
-        f'      <a class="xn-brand" href="/"><span class="xn-brand-seal" aria-hidden="true">{_e(brand[:1])}</span>'
+        f'      <a class="xn-brand" href="/" aria-label="{_e(brand)}"><span class="xn-brand-seal" aria-hidden="true">{_e(brand[:1])}</span>'
         f'<span class="xn-brand-name">{_e(brand)}</span></a>\n'
         f'      <nav class="xn-nav" id="xn-nav" aria-label="站内导航">{_nav(session, page_key)}</nav>\n'
         f'      <div class="xn-tools">{_theme_switch()}<div class="xn-session">{_session(session, login_page=login_page)}</div></div>\n'
