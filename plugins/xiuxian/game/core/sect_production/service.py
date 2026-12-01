@@ -41,6 +41,7 @@ from plugins.xiuxian.game.core.pool import PoolService
 from plugins.xiuxian.game.core.sect_assets import SectAssetError, SectAssetService
 from plugins.xiuxian.game.core.sect_progress import SectProgressService
 from plugins.xiuxian.game.core.scaled_quantity import scaled_quantity
+from plugins.xiuxian.game.core.time_units import elapsed_units
 
 from .contracts import (
     SectProductionError,
@@ -203,7 +204,9 @@ class SectProductionService:
                 last = _time(value["上次结算时间"], f"{kind}.上次结算时间")
                 sequence = _nonnegative_int(value["结算序号"], f"{kind}.结算序号")
                 old_terrain = _selected_terrain(value, facility)
-                elapsed = max(0, int((current - last).total_seconds() // facility.period_seconds))
+                elapsed = elapsed_units(
+                    int((current - last).total_seconds()), facility.period_seconds
+                )
                 cycles = min(facility.catch_up_limit, elapsed)
                 if cycles:
                     multiplier = (await self._progress.snapshot(member.sect_id)).production_multiplier

@@ -37,6 +37,7 @@ from plugins.xiuxian.game.core.database import StateAddress, StateMutation, Tran
 from plugins.xiuxian.game.core.gathering import GatheringConflictError, GatheringError, GatheringStartCommand
 from plugins.xiuxian.game.core.gathering import service as gathering_service
 from plugins.xiuxian.game.core.gathering.plan import completed_units, plan_drop_hits, scaled_quantity
+from plugins.xiuxian.game.core.time_units import elapsed_units
 from plugins.xiuxian.game.core.location import LocationMoveCommand
 
 
@@ -51,6 +52,8 @@ from random import Random
 
 
 def test_gathering_completed_units_is_bounded() -> None:
+    assert elapsed_units(299, 300) == 0
+    assert elapsed_units(300, 300) == 1
     assert completed_units(0, 300, 10) == 0
     assert completed_units(299, 300, 10) == 0
     assert completed_units(300, 300, 10) == 1
