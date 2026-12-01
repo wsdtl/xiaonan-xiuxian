@@ -40,6 +40,7 @@ from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerSta
 from plugins.xiuxian.game.core.pool import PoolService
 from plugins.xiuxian.game.core.sect_assets import SectAssetError, SectAssetService
 from plugins.xiuxian.game.core.sect_progress import SectProgressService
+from plugins.xiuxian.game.core.scaled_quantity import scaled_quantity
 
 from .contracts import (
     SectProductionError,
@@ -374,20 +375,20 @@ class SectProductionService:
             seed = _seed(self._rule_version, sect_id, facility.kind, cycle)
             rng = random.Random(seed)
             if facility.kind == "灵脉":
-                stones += _scaled_quantity(
+                stones += scaled_quantity(
                     rng.randint(*facility.primary_range) * facility.base_multiplier,
                     multiplier,
                     rng,
                 )
                 category = "灵矿"
-                quantity = _scaled_quantity(
+                quantity = scaled_quantity(
                     rng.randint(*facility.material_range) * facility.base_multiplier,
                     multiplier,
                     rng,
                 )
             else:
                 category = "灵植"
-                quantity = _scaled_quantity(
+                quantity = scaled_quantity(
                     rng.randint(*facility.material_range) * facility.base_multiplier,
                     multiplier,
                     rng,
@@ -554,15 +555,6 @@ def _positive_float(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
         raise JsonDataError(f"{label }必须是正数")
     return float(value)
-
-
-def _scaled_quantity(value: float, multiplier: float, source: random.Random) -> int:
-    scaled = float(value) * multiplier
-    quantity = int(scaled)
-    fraction = scaled - quantity
-    if fraction and source.random() < fraction:
-        quantity += 1
-    return quantity
 
 
 def _range(value: object, label: str) -> tuple[int, int]:
