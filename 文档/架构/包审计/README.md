@@ -9,6 +9,7 @@
 | core/asset | [asset.md](asset.md) |
 | core/growth | [growth.md](growth.md) |
 | core/activity | [activity.md](activity.md) |
+| core/astral | [astral.md](astral.md) |
 | core/bloodline | [bloodline.md](bloodline.md) |
 | core/gift | [gift.md](gift.md) |
 | core/innate_treasure | [innate_treasure.md](innate_treasure.md) |
