@@ -169,6 +169,10 @@
 
   async function refresh() {
     window.clearTimeout(refreshTimer);
+    if (document.hidden) {
+      refreshTimer = window.setTimeout(refresh, 2000);
+      return;
+    }
     const version = ++refreshVersion;
     try {
       const source = filter.value;
@@ -183,7 +187,7 @@
         setRefreshStatus("消息流水暂时不可用");
       }
     } finally {
-      if (version === refreshVersion && !leaving) {
+      if (version === refreshVersion && !leaving && !document.hidden) {
         refreshTimer = window.setTimeout(refresh, 2000);
       }
     }
@@ -230,6 +234,9 @@
     } finally {
       if (!leaving) sendButton.disabled = false;
     }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refresh();
   });
   refresh();
 })();
