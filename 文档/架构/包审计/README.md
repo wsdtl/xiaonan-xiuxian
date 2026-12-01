@@ -48,6 +48,9 @@
 | core/trade | [trade.md](trade.md) |
 | core/location | [location.md](location.md) |
 | core/visibility | [visibility.md](visibility.md) |
+| features/tanxian | [tanxian.md](tanxian.md) |
+| features/biguan | [biguan.md](biguan.md) |
+| features/caiyao | [caiyao.md](caiyao.md) |
 | features/zhuangpei | [zhuangpei.md](zhuangpei.md) |
 | features/jiaoyi | [jiaoyi.md](jiaoyi.md) |
 | features/zongmen_sheshi | [zongmen_sheshi.md](zongmen_sheshi.md) |
