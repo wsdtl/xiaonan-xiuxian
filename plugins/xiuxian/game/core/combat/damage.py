@@ -24,6 +24,8 @@ class DamageRequest:
     can_critical: bool = True
     can_block: bool = True
     bypass_shield: bool = False
+    #: 五行等来源的增伤百分点；与最终增伤相加，不单独乘区。
+    element_bonus: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -461,10 +463,12 @@ class DamageEngine:
         公式入口为 attribute_pipeline.total_damage_bonus / damage_after_bonus。
         """
 
+        element_bonus = float(request.element_bonus)
         if request.defense_rule == "真实":
-            return 1.0, after_defense
+            multiplier = 1.0 + element_bonus / 100.0
+            return multiplier, after_defense * multiplier
         bonus = total_damage_bonus(
-            (self._percent(source, "伤害加成") - 1.0) * 100.0
+            (self._percent(source, "伤害加成") - 1.0) * 100.0 + element_bonus
         )
         reduction = min(
             self._percent(target, "伤害减免"),

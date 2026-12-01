@@ -2814,7 +2814,7 @@ class AbilityRuntime(ChainRuntime):
                 context, source, destination, effect, kwargs
             )
             for plugin, resource in plugins:
-                amount = plugin * target_multiplier * element_multiplier
+                amount = plugin * target_multiplier
                 if (
                     source.current_skill
                     and str(effect.get("伤害形式") or "直接") == "直接"
@@ -2832,6 +2832,7 @@ class AbilityRuntime(ChainRuntime):
                     can_miss=bool(effect.get("能否闪避", False)),
                     can_critical=bool(effect.get("能否暴击", True)),
                     can_block=bool(effect.get("能否格挡", True)),
+                    element_bonus=(element_multiplier - 1.0) * 100.0,
                     lifesteal_ratio=float(effect.get("吸血比例", 0) or 0) / 100.0,
                     tags=tuple(str(value) for value in effect.get("事件标签") or ()),
                     element_facts=(
