@@ -79,12 +79,15 @@ export function createScopePicker(select, { storageKey, params, onChange }) {
 /** 命令框：说明 + 命令原文 + 复制按钮。 */
 export function commandBox(line, label = "", { sticky = false } = {}) {
   const copy = el("button", { class: "xn-btn is-small", text: TEXT.copy, attrs: { type: "button" } });
+  const live = el("span", { class: "xn-visually-hidden", attrs: { role: "status", "aria-live": "polite" } });
   copy.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(line);
       copy.textContent = TEXT.copied;
+      live.textContent = TEXT.copied;
     } catch (_error) {
       copy.textContent = TEXT.copyManually;
+      live.textContent = TEXT.copyManually;
     }
   });
   return el(
@@ -93,6 +96,7 @@ export function commandBox(line, label = "", { sticky = false } = {}) {
     label ? el("span", { class: "xn-cmd-label", text: label }) : null,
     el("code", { class: "xn-cmd-text", text: line }),
     copy,
+    live,
   );
 }
 

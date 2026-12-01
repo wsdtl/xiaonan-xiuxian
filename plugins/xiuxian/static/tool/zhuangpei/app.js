@@ -3,6 +3,12 @@ import { TEXT, fillText } from "../../lib/text.js";
 
 export function mount(root, ctx) {
   const $ = (id) => root.querySelector("#" + id);
+  const help = root.querySelector(".zp-help");
+  if (help) {
+    const summary = help.querySelector("summary");
+    if (summary) summary.textContent = TEXT.zpHelpTitle;
+    if (window.matchMedia && window.matchMedia("(max-width: 560px)").matches) help.open = false;
+  }
   let sections = [];
   let page = null, allLimits = {}, draft = {};
   let target = {section: "", index: 0}, offset = 0, revision = 0, scopeRequest = 0, codeRequest = 0;

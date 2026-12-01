@@ -535,6 +535,8 @@
 [data-page="world_map"] .map-loading.is-error {
   color: var(--danger);
 }
+[data-page="world_map"] .map-error { display: grid; justify-items: center; gap: 12px; max-width: 480px; }
+[data-page="world_map"] .map-error p { margin: 0; line-height: 1.7; }
 
 [data-page="world_map"] .atlas-header {
   position: absolute;

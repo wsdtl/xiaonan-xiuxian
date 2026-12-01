@@ -89,6 +89,8 @@ export const TEXT = Object.freeze({
   zpEmptyRange: "此范围没有符合条件的内容。可调整筛选或选择全池。",
   zpAllScope: "全池",
   wmThemeMissing: "主题缺少地图颜色：",
+  wmRetry: "重新加载",
+  zpHelpTitle: "范围与公开说明",
   wmAtlas: "全境舆图",
   wmPlace: "地点",
   wmRegion: "区域",

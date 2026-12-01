@@ -23,6 +23,7 @@ code, kbd, pre { font-family: var(--font-mono); }
 img { max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 [hidden] { display: none !important; }
+.xn-visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---------- 页面容器与标题 ---------- */
 .xn-page {

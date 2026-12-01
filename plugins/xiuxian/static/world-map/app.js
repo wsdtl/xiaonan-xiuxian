@@ -80,6 +80,7 @@ export function mount(host, ctx) {
   };
 
   let nodes = null;
+  let themeBound = false;
 
   async function init() {
     try {
@@ -106,11 +107,14 @@ export function mount(host, ctx) {
       renderMap();
       showWorld(false);
       nodes.mapLoading.hidden = true;
-      window.addEventListener("xn:themechange", () => {
-        readThemeColors();
-        drawRelief(state.data);
-        refreshLabelLayout(true);
-      });
+      if (!themeBound) {
+        themeBound = true;
+        window.addEventListener("xn:themechange", () => {
+          readThemeColors();
+          drawRelief(state.data);
+          refreshLabelLayout(true);
+        });
+      }
     } catch (error) {
       renderError(error instanceof Error ? error.message : String(error));
     }
@@ -178,7 +182,20 @@ export function mount(host, ctx) {
     const error = document.createElement("section");
     error.className = "map-loading is-error";
     error.setAttribute("role", "alert");
-    error.textContent = message || TEXT.wmUnavailable;
+    const box = document.createElement("div");
+    box.className = "map-error";
+    const text = document.createElement("p");
+    text.textContent = message || TEXT.wmUnavailable;
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "xn-btn is-soft";
+    retry.textContent = TEXT.wmRetry;
+    retry.addEventListener("click", () => {
+      root.replaceChildren();
+      init();
+    });
+    box.append(text, retry);
+    error.appendChild(box);
     root.appendChild(error);
   }
 
