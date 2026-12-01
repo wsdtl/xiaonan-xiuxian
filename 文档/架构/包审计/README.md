@@ -56,6 +56,9 @@
 | features/weizhi | [weizhi.md](weizhi.md) |
 | features/xinglu | [xinglu.md](xinglu.md) |
 | features/zongmen | [zongmen.md](zongmen.md) |
+| features/zongmen_cangjing | [zongmen_cangjing.md](zongmen_cangjing.md) |
+| features/zongmen_shengchan | [zongmen_shengchan.md](zongmen_shengchan.md) |
+| features/zongmen_wanzhen | [zongmen_wanzhen.md](zongmen_wanzhen.md) |
 | features/caikuang | [caikuang.md](caikuang.md) |
 | features/qiecuo | [qiecuo.md](qiecuo.md) |
 | features/duiwu | [duiwu.md](duiwu.md) |
