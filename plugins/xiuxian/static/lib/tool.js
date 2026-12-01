@@ -41,6 +41,27 @@ export function publicScopesUrl() {
   return moduleUrl.origin + (index >= 0 ? moduleUrl.pathname.slice(0, index) : "") + "/public-scopes";
 }
 
+/** 公开范围下拉：保留失效范围作为禁用项，避免自动切到另一个玩家。 */
+export function renderScopeOptions(select, scopes, { selected = "", revoked = null } = {}) {
+  const items = (scopes || []).map((item) => {
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent = item.name;
+    return option;
+  });
+  if (revoked && !(scopes || []).some((item) => item.id === revoked.id)) {
+    const option = document.createElement("option");
+    option.value = "__revoked__";
+    option.textContent = revoked.name + (TEXT.zpScopeClosed || "（公开已关闭）");
+    option.disabled = true;
+    items.unshift(option);
+    selected = "__revoked__";
+  }
+  select.replaceChildren(...items);
+  select.disabled = !(scopes || []).length;
+  if (selected) select.value = selected;
+}
+
 /**
  * 公开范围监听：页面可见时轮询 scopes，交给页面决定如何保留本地状态。
  * 返回的 check/start/stop 可用于手动触发和生命周期清理。

@@ -1,7 +1,7 @@
 // 货架：挑一件商品，给出与聊天一致的购买命令。买不买得起由聊天命令判定。
 import { byId, el, fill } from "../../lib/dom.js";
-import { TEXT, noticeText } from "../../lib/text.js";
-import { applyUi, createLatest, createScopePicker, getJson, renderPager, showCommand, status } from "../../lib/tool.js";
+import { TEXT, fillText, noticeText } from "../../lib/text.js";
+import { applyUi, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderPager, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
 
 export function mount(root, ctx) {
   const $ = (id) => byId(root, id);
@@ -30,7 +30,56 @@ export function mount(root, ctx) {
     return { prev: $("prev"), next: $("next"), text: $("pager") };
   }
 
+  let revokedScope = null;
+  function setScopeAlert(message) {
+    const box = $("scope-alert"), text = $("scope-alert-text");
+    if (!box || !text) return;
+    text.textContent = message || "";
+    box.hidden = !message;
+  }
+  function hideScopeData(name, scopes) {
+    $("overview").hidden = true;
+    fill($("notice"));
+    fill($("shelf"));
+    showCommand($("command"), "");
+    renderPager(pager(), { page: 1, total: 0 });
+    $("tabs").querySelectorAll("button").forEach((button) => { button.disabled = true; });
+    state.page = 1;
+    setScopeAlert(fillText(TEXT.scopeClosed, { name }));
+    status($("status"), TEXT.scopeSelectOther);
+    renderScopeOptions($("scope"), scopes, { revoked: revokedScope });
+  }
+
+  const scopeWatch = createScopeWatch({
+    url: publicScopesUrl(),
+    getScope: () => picker.value,
+    onChange: async (scopes) => {
+      if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
+        const name = revokedScope.name;
+        const restored = revokedScope.id;
+        revokedScope = null;
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
+        renderScopeOptions($("scope"), scopes, { selected: restored });
+        return;
+      }
+      if (picker.value && picker.value !== "__revoked__" && !scopes.some((item) => item.id === picker.value)) {
+        const selected = [...$("scope").options].find((item) => item.value === picker.value);
+        const name = (selected ? selected.textContent : picker.value).trim();
+        revokedScope = { id: picker.value, name };
+        hideScopeData(name, scopes);
+      }
+    },
+  });
+
   async function load(scope, category = state.category, page = state.page) {
+    if (scope === "__revoked__") {
+      status($("status"), TEXT.scopeSelectOther);
+      return;
+    }
+    if (scope) {
+      revokedScope = null;
+      setScopeAlert("");
+    }
     const ticket = latest.next();
     status($("status"), TEXT.loading);
     fill($("shelf"));
@@ -131,4 +180,5 @@ export function mount(root, ctx) {
   $("prev").addEventListener("click", () => goPage(Math.max(1, state.page - 1)));
   $("next").addEventListener("click", () => goPage(state.page + 1));
   load(picker.initial);
+  scopeWatch.start();
 }

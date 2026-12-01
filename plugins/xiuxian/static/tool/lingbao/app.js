@@ -1,7 +1,7 @@
 // 灵宝谱：看自己的先天灵宝或全谱，点开一件给出执掌命令。
 import { byId, el, fill } from "../../lib/dom.js";
 import { TEXT, fillText } from "../../lib/text.js";
-import { applyUi, bindSheet, commandBox, createLatest, createScopePicker, fieldList, getJson, renderPager, status } from "../../lib/tool.js";
+import { applyUi, bindSheet, commandBox, createLatest, createScopePicker, createScopeWatch, fieldList, getJson, publicScopesUrl, renderPager, renderScopeOptions, status } from "../../lib/tool.js";
 
 const name = (item) => (item ? String(item.name || "") : "");
 const idOf = (item) => (item ? String(item.id || "") : "");
@@ -18,8 +18,57 @@ export function mount(root, ctx) {
     onChange: (scope) => load(scope, state.mode, 1),
   });
   const pager = () => ({ prev: $("prev"), next: $("next"), text: $("page-text") });
+  let revokedScope = null;
+
+  function setScopeAlert(message) {
+    const box = $("scope-alert"), text = $("scope-alert-text");
+    if (!box || !text) return;
+    text.textContent = message || "";
+    box.hidden = !message;
+  }
+
+  function hideScopeData(name, scopes) {
+    sheet.close();
+    state.owned = [];
+    state.page = 1;
+    ["active", "vault", "notice", "owned", "detail", "detail-title"].forEach((id) => fill($(id)));
+    renderPager(pager(), { page: 1, total: 0 });
+    $("tabs").querySelectorAll("button").forEach((button) => { button.disabled = true; });
+    setScopeAlert(fillText(TEXT.scopeClosed, { name }));
+    status($("status"), TEXT.scopeSelectOther);
+    renderScopeOptions($("scope"), scopes, { revoked: revokedScope });
+  }
+
+  const scopeWatch = createScopeWatch({
+    url: publicScopesUrl(),
+    getScope: () => picker.value,
+    onChange: async (scopes) => {
+      if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
+        const name = revokedScope.name;
+        const restored = revokedScope.id;
+        revokedScope = null;
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
+        renderScopeOptions($("scope"), scopes, { selected: restored });
+        return;
+      }
+      if (picker.value && picker.value !== "__revoked__" && !scopes.some((item) => item.id === picker.value)) {
+        const selected = [...$("scope").options].find((item) => item.value === picker.value);
+        const name = (selected ? selected.textContent : picker.value).trim();
+        revokedScope = { id: picker.value, name };
+        hideScopeData(name, scopes);
+      }
+    },
+  });
 
   async function load(scope, mode = state.mode, page = state.page) {
+    if (scope === "__revoked__") {
+      status($("status"), TEXT.scopeSelectOther);
+      return;
+    }
+    if (scope) {
+      revokedScope = null;
+      setScopeAlert("");
+    }
     const ticket = latest.next();
     state.mode = mode;
     state.page = page;
@@ -142,4 +191,5 @@ export function mount(root, ctx) {
   $("prev").addEventListener("click", () => goPage(Math.max(1, state.page - 1)));
   $("next").addEventListener("click", () => goPage(state.page + 1));
   load(picker.initial, state.mode, 1);
+  scopeWatch.start();
 }
