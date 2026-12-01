@@ -2,7 +2,7 @@
 
 域：架构
 规则来源：文档/架构/代码边界地图.md、微服务边界规范.md。
-判什么：静态 import 不得越过包/层边界；现行例外单独列出，不静默放进规则。
+判什么：静态 import 不得越过包/层边界；命令层只能读核心包公开的类型/错误/展示原语。
 不判什么：运行期动态导入、函数内部调用、事件/调度出口的语义。
 覆盖：COVERS 声明扫描的包。
 """
@@ -27,6 +27,11 @@ ALWAYS = True
 
 ROOT = Path(__file__).resolve().parents[3]
 SCAN_DIRS = tuple(ROOT / item for item in COVERS)
+CORE_IMPL_MODULES = frozenset({
+    "engine", "models", "runtime", "schema", "selection", "loading", "files",
+    "service", "storage", "repository", "repositories",
+})
+CORE_SERVICE_NAMES = ("Service", "Engine", "Repository")
 
 # 现行例外：当前为零；新增必须先改文档和规则，不能静默放行。
 KNOWN_EXCEPTIONS: set[tuple[str, str]] = set()
@@ -103,3 +108,25 @@ def test_import_direction_boundaries():
 def test_known_exceptions_are_empty():
     # 例外不是通行证；新增必须先改文档再改规则。
     assert not KNOWN_EXCEPTIONS
+
+
+def test_cmd_only_imports_core_public_types_and_errors():
+    bad: list[str] = []
+    for path in (ROOT / "plugins/xiuxian/game/cmd").rglob("*.py"):
+        if "__pycache__" in path.parts:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            target = node.module or ""
+            if not target.startswith("plugins.xiuxian.game.core"):
+                continue
+            segments = target.split(".")
+            if any(segment in CORE_IMPL_MODULES for segment in segments):
+                bad.append(f"{path.relative_to(ROOT)} -> {target}")
+                continue
+            for alias in node.names:
+                if alias.name.endswith(CORE_SERVICE_NAMES):
+                    bad.append(f"{path.relative_to(ROOT)} -> {target}.{alias.name}")
+    assert bad == [], "cmd 只能读核心公开类型/错误，不得导入服务实现：" + ", ".join(bad)
