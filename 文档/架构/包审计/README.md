@@ -5,7 +5,9 @@
 | 包 | 审计文档 |
 | --- | --- |
 | core/database | [database.md](database.md) |
+| core/character | [character.md](character.md) |
 | core/data | [data.md](data.md) |
+| core/sect | [sect.md](sect.md) |
 | core/location | [location.md](location.md) |
 | core/visibility | [visibility.md](visibility.md) |
 | features/wangye | [wangye.md](wangye.md) |
