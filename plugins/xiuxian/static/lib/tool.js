@@ -33,6 +33,50 @@ export async function postJson(url, payload, csrf = "") {
   return data;
 }
 
+/** 由页面模块地址推导插件根路径，再拼出公开范围接口。 */
+export function publicScopesUrl() {
+  const moduleUrl = new URL(import.meta.url);
+  const marker = "/static/";
+  const index = moduleUrl.pathname.indexOf(marker);
+  return moduleUrl.origin + (index >= 0 ? moduleUrl.pathname.slice(0, index) : "") + "/public-scopes";
+}
+
+/**
+ * 公开范围监听：页面可见时轮询 scopes，交给页面决定如何保留本地状态。
+ * 返回的 check/start/stop 可用于手动触发和生命周期清理。
+ */
+export function createScopeWatch({ url, getScope, onChange, interval = 5000 }) {
+  let timer = 0;
+  let busy = false;
+  async function check() {
+    if (busy || document.hidden) return;
+    const scope = getScope();
+    if (!scope) return;
+    busy = true;
+    try {
+      const data = await getJson(url);
+      const scopes = data.scopes || [];
+      await onChange(scopes, scope);
+    } catch (_error) {
+      /* 网络暂断时保留当前页面，下一轮再试 */
+    } finally {
+      busy = false;
+    }
+  }
+  function start() {
+    if (timer) return;
+    timer = window.setInterval(check, interval);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) check();
+    });
+  }
+  function stop() {
+    window.clearInterval(timer);
+    timer = 0;
+  }
+  return { check, start, stop };
+}
+
 /** 只认最新一次请求：const ticket = latest.next(); ... if (!latest.is(ticket)) return; */
 export function createLatest() {
   let current = 0;

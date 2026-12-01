@@ -1,5 +1,6 @@
 // 装配台：编辑临时方案，生成或解析装配码。资格与资产消耗在聊天导入时由服务端决定。
 import { TEXT, fillText } from "../../lib/text.js";
+import { createScopeWatch, publicScopesUrl } from "../../lib/tool.js";
 
 export function mount(root, ctx) {
   const $ = (id) => root.querySelector("#" + id);
@@ -17,8 +18,6 @@ export function mount(root, ctx) {
   const key = (s, entry) => [s, entry.编号, entry.品级].join(":");
   const status = (message, error = false) => { $("status").textContent = message; $("status").className = "xn-status" + (error ? " is-error" : ""); };
   let revokedScope = null;
-  let scopeWatchTimer = 0;
-  let scopeWatchBusy = false;
   function setScopeAlert(message) {
     const box = $("scope-alert"), text = $("scope-alert-text");
     if (!box || !text) return;
@@ -33,13 +32,11 @@ export function mount(root, ctx) {
     setScopeAlert(fillText(TEXT.zpScopeRevoked, { name }));
     await loadScope("all", { preserve: true });
   }
-  async function checkScopes() {
-    if (scopeWatchBusy || document.hidden || !page) return;
-    scopeWatchBusy = true;
-    try {
-      const data = await request(ctx.path + "/scopes");
+  const scopeWatch = createScopeWatch({
+    url: publicScopesUrl(),
+    getScope: () => (page ? page.scope : ""),
+    onChange: async (scopes) => {
       if (!page) return;
-      const scopes = data.scopes || [];
       if (revokedScope && scopes.some(item => item.id === revokedScope.id)) {
         const name = revokedScope.name;
         revokedScope = null;
@@ -48,12 +45,8 @@ export function mount(root, ctx) {
       if (page.scope !== "all" && !scopes.some(item => item.id === page.scope)) {
         await handleScopeRevoked(page.scope);
       }
-    } catch (_error) {
-      /* 网络暂断时保留当前页面，下一轮再试 */
-    } finally {
-      scopeWatchBusy = false;
-    }
-  }
+    },
+  });
   function element(tag, text, className) {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -323,9 +316,6 @@ export function mount(root, ctx) {
   $("copy-code").onclick = () => copy(false);
   $("copy-command").onclick = () => copy(true);
   loadScope("all");
-  scopeWatchTimer = window.setInterval(checkScopes, 5000);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) checkScopes();
-  });
+  scopeWatch.start();
 
 }

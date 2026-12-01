@@ -1,7 +1,7 @@
 """修仙插件的公开 HTTP 路由装配。"""
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from .assembly import router as assembly_router
 from .astral import router as astral_router
@@ -31,6 +31,17 @@ router.include_router(lingtian_router)
 router.include_router(tongquetai_router)
 router.include_router(wanzhen_router)
 router.include_router(world_map_router)
+
+
+@router.get("/public-scopes", response_class=JSONResponse)
+async def public_scopes() -> JSONResponse:
+    from plugins.xiuxian.game.app import current_game_services
+
+    scopes = await current_game_services().features.wangye.scopes()
+    return JSONResponse(
+        {"scopes": [{"id": "user:" + item.game_user_id, "name": item.name} for item in scopes]},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get(page_path("visibility"), response_class=HTMLResponse, include_in_schema=False)

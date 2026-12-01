@@ -32,15 +32,6 @@ def assembly_page(request: Request) -> HTMLResponse:
     return tool_page(request, "assembly", "zhuangpei", stylesheet=True, layout="wide")
 
 
-@router.get("/scopes")
-async def assembly_scopes() -> JSONResponse:
-    feature = current_game_services().features.zhuangpei
-    try:
-        return JSONResponse({"scopes": await feature.scopes()}, headers=PAGE_HEADERS)
-    except ZhuangpeiFeatureError as exc:
-        return _rejection(exc)
-
-
 @router.get("/data")
 async def assembly_data(scope: str = "all") -> JSONResponse:
     text = _TEXT
