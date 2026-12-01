@@ -317,7 +317,7 @@ def test_assembly_web_uses_stable_public_error_messages(services, monkeypatch):
         assert catalog.status_code == 200
         catalog_data = json.loads(catalog.body)
         ui = catalog_data["ui"]
-        assert set(ui) == {"说明", "公开说明", "导入说明", "消耗说明"}
+        assert set(ui) == {"说明", "公开说明", "导入说明", "消耗说明", "全池说明", "槽位说明"}
         pass  # 文本不设断言
         pass  # 文本不设断言
         pass  # 文本不设断言

@@ -1,4 +1,6 @@
 // 全境舆图：地势、道路、地点与检索。数据来自 /world-map/data，颜色来自平台主题。
+import { TEXT, fillText } from "../lib/text.js";
+
 export function mount(host, ctx) {
   const $ = (id) => host.querySelector("#" + id);
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -42,7 +44,7 @@ export function mount(host, ctx) {
     if (hex) return [0, 2, 4].map((at) => parseInt(hex[1].slice(at, at + 2), 16));
     const rgb = /rgba?\(([^)]+)\)/i.exec(value);
     if (rgb) return rgb[1].split(",").slice(0, 3).map((part) => Number.parseFloat(part));
-    throw new Error("主题缺少地图颜色：" + value);
+    throw new Error(TEXT.wmThemeMissing + value);
   }
   readThemeColors();
   const root = $("atlasRoot");
@@ -119,7 +121,7 @@ export function mount(host, ctx) {
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     });
-    if (!response.ok) throw new Error(`地图数据读取失败 (${response.status})`);
+    if (!response.ok) throw new Error(fillText(TEXT.wmReadFailed, { status: response.status }));
     return response.json();
   }
 
@@ -133,29 +135,29 @@ export function mount(host, ctx) {
       "locations",
       "roads",
     ];
-    if (!data || typeof data !== "object") throw new Error("地图数据格式无效");
+    if (!data || typeof data !== "object") throw new Error(TEXT.wmInvalid);
     if (data.schema !== "game.world_map.presentation" || data.version !== 2) {
-      throw new Error("地图展示协议暂不支持");
+      throw new Error(TEXT.wmProtocol);
     }
     if (typeof data.altitude_unit !== "string" || !data.altitude_unit) {
-      throw new Error("地图数据缺少 altitude_unit");
+      throw new Error(TEXT.wmMissingAltitudeUnit);
     }
     METERS_UNIT = data.altitude_unit;
     requiredArrays.forEach((field) => {
-      if (!Array.isArray(data[field])) throw new Error(`地图数据缺少 ${field}`);
+      if (!Array.isArray(data[field])) throw new Error(fillText(TEXT.wmMissingField, { field }));
     });
     if (data.bounds.length !== 4 || data.altitude_range.length !== 2) {
-      throw new Error("地图坐标或海拔边界无效");
+      throw new Error(TEXT.wmBadBounds);
     }
     const width = data.bounds[1] - data.bounds[0] + 1;
     const height = data.bounds[3] - data.bounds[2] + 1;
     if (width < 1 || height < 1 || data.surface.length !== height) {
-      throw new Error("地图高度场尺寸无效");
+      throw new Error(TEXT.wmBadSize);
     }
     if (
       data.surface.some((row) => !Array.isArray(row) || row.length !== width)
     ) {
-      throw new Error("地图高度场行宽不一致");
+      throw new Error(TEXT.wmBadRows);
     }
     [...data.regions, ...data.terrain_zones].forEach((domain) => {
       if (
@@ -166,7 +168,7 @@ export function mount(host, ctx) {
         !Array.isArray(domain.coordinate_bands) ||
         domain.coordinate_bands.length === 0
       ) {
-        throw new Error(`地图坐标域无效：${domain.name || "未命名"}`);
+        throw new Error(fillText(TEXT.wmDomainInvalid, { name: domain.name || TEXT.wmUnnamed }));
       }
     });
   }
@@ -176,13 +178,13 @@ export function mount(host, ctx) {
     const error = document.createElement("section");
     error.className = "map-loading is-error";
     error.setAttribute("role", "alert");
-    error.textContent = message || "全境舆图暂时无法展开";
+    error.textContent = message || TEXT.wmUnavailable;
     root.appendChild(error);
   }
 
   function renderShell() {
     root.innerHTML = `
-      <section class="map-stage" aria-label="全境地图">
+      <section class="map-stage" aria-label="${TEXT.wmAllMap}">
         <div class="map-frame" id="mapFrame">
           <div class="map-camera" id="mapCamera">
             <canvas id="terrainCanvas" class="terrain-canvas" width="1000" height="1000" aria-hidden="true"></canvas>
@@ -207,51 +209,51 @@ export function mount(host, ctx) {
             <span class="celestial-sheen"></span>
           </div>
 
-          <div class="map-loading" id="mapLoading" role="status">正在绘制全境地势</div>
+          <div class="map-loading" id="mapLoading" role="status">${TEXT.wmDrawing}</div>
 
           <header class="atlas-header">
             <div class="atlas-title">
-              <span>全境舆图</span>
+              <span>${TEXT.wmAtlas}</span>
               <h1 id="worldName"></h1>
             </div>
-            <div class="atlas-facts" aria-label="地图尺度">
+            <div class="atlas-facts" aria-label="${TEXT.wmScale}">
               <span id="mapScale"></span>
               <span id="mapExtent"></span>
               <span id="altitudeExtent"></span>
             </div>
           </header>
 
-          <div class="atlas-controls" aria-label="地图检索与图层">
+          <div class="atlas-controls" aria-label="${TEXT.wmFilter}">
             <label class="search-control" for="locationSearch">
-              <span>地点</span>
-              <input id="locationSearch" type="search" list="locationOptions" placeholder="查找地点" autocomplete="off">
+              <span>${TEXT.wmPlace}</span>
+              <input id="locationSearch" type="search" list="locationOptions" placeholder="${TEXT.wmFind}" autocomplete="off">
               <datalist id="locationOptions"></datalist>
             </label>
             <label class="select-control" for="regionSelect">
-              <span>区域</span>
-              <select id="regionSelect"><option value="">全境</option></select>
+              <span>${TEXT.wmRegion}</span>
+              <select id="regionSelect"><option value="">${TEXT.wmAll}</option></select>
             </label>
-            <div class="layer-controls" aria-label="地图图层">
+            <div class="layer-controls" aria-label="${TEXT.wmLayers}">
               <label class="switch-control" for="roadToggle">
                 <input id="roadToggle" type="checkbox" checked>
-                <span>道路</span>
+                <span>${TEXT.wmRoads}</span>
               </label>
               <label class="switch-control" for="terrainToggle">
                 <input id="terrainToggle" type="checkbox" checked>
-                <span>地形名</span>
+                <span>${TEXT.wmTerrainNames}</span>
               </label>
             </div>
           </div>
 
-          <div class="zoom-controls" aria-label="地图缩放">
-            <button type="button" id="zoomIn" aria-label="放大地图">+</button>
-            <button type="button" id="zoomOut" aria-label="缩小地图">−</button>
-            <button type="button" id="resetView" aria-label="回到全境">⌂</button>
+          <div class="zoom-controls" aria-label="${TEXT.wmZoom}">
+            <button type="button" id="zoomIn" aria-label="${TEXT.wmZoomIn}">+</button>
+            <button type="button" id="zoomOut" aria-label="${TEXT.wmZoomOut}">−</button>
+            <button type="button" id="resetView" aria-label="${TEXT.wmReset}">⌂</button>
           </div>
 
-          <div class="compass" aria-label="北方在上"><span>北</span><i aria-hidden="true"></i></div>
+          <div class="compass" aria-label="${TEXT.wmNorth}"><span>${TEXT.wmNorthShort}</span><i aria-hidden="true"></i></div>
 
-          <div class="map-key" aria-label="地图图例">
+          <div class="map-key" aria-label="${TEXT.wmLegend}">
             <div class="category-key" id="categoryKey"></div>
             <div class="altitude-key">
               <span id="altitudeMin"></span>
@@ -261,7 +263,7 @@ export function mount(host, ctx) {
           </div>
 
           <aside class="place-detail" id="placeDetail" aria-live="polite" hidden>
-            <button class="detail-close" type="button" id="closeDetail" aria-label="关闭地点详情">×</button>
+            <button class="detail-close" type="button" id="closeDetail" aria-label="${TEXT.wmClose}">×</button>
             <div class="detail-heading">
               <span id="detailRegion"></span>
               <h2 id="detailName"></h2>
@@ -394,14 +396,14 @@ export function mount(host, ctx) {
     const height = yMax - yMin + 1;
     const kilometers = data.cell_size_meters / 1000;
     nodes.worldName.textContent = data.name;
-    nodes.mapScale.textContent = `每格 ${formatNumber(kilometers)} 公里`;
-    nodes.mapExtent.textContent = `全境 ${width} × ${height}`;
-    nodes.altitudeExtent.textContent = `海拔 ${formatMeters(data.altitude_range[0])} 至 ${formatMeters(data.altitude_range[1])}`;
+    nodes.mapScale.textContent = fillText(TEXT.wmCellKm, { km: formatNumber(kilometers) });
+    nodes.mapExtent.textContent = fillText(TEXT.wmExtent, { width, height });
+    nodes.altitudeExtent.textContent = fillText(TEXT.wmAltitude, { min: formatMeters(data.altitude_range[0]), max: formatMeters(data.altitude_range[1]) });
     nodes.altitudeMin.textContent = formatMeters(data.altitude_range[0]);
     nodes.altitudeMax.textContent = formatMeters(data.altitude_range[1]);
-    nodes.mapTitle.textContent = `${data.name}全境地图`;
+    nodes.mapTitle.textContent = fillText(TEXT.wmMapTitle, { name: data.name });
     nodes.mapDescription.textContent = data.description;
-    document.title = `${data.name} · 全境舆图`;
+    document.title = fillText(TEXT.wmPageTitle, { name: data.name });
 
     drawRelief(data);
     renderTerrainLabels();
@@ -831,7 +833,7 @@ export function mount(host, ctx) {
         "data-map-y": y,
         role: "button",
         tabindex: "0",
-        "aria-label": `${location.name}，${location.region}${location.terrain}，海拔${formatMeters(location.altitude)}`,
+        "aria-label": fillText(TEXT.wmLocationDetail, { name: location.name, region: location.region, terrain: location.terrain, altitude: formatMeters(location.altitude) }),
         transform: `translate(${x} ${y})`,
       });
       group.appendChild(
@@ -937,7 +939,7 @@ export function mount(host, ctx) {
       if (matches.length === 1) location = matches[0];
     }
     if (!location) {
-      nodes.locationSearch.setCustomValidity("没有找到这个地点");
+      nodes.locationSearch.setCustomValidity(TEXT.wmNoLocation);
       nodes.locationSearch.reportValidity();
       return;
     }
@@ -1427,14 +1429,14 @@ export function mount(host, ctx) {
   function showWorld(open = false) {
     const data = state.data;
     setDetail({
-      region: "全境",
+      region: TEXT.wmAll,
       name: data.name,
-      type: "世界",
+      type: TEXT.wmWorldType,
       description: data.description,
-      coordinate: `${data.bounds[0]}–${data.bounds[1]}，${data.bounds[2]}–${data.bounds[3]}`,
-      altitude: `${formatMeters(data.altitude_range[0])} 至 ${formatMeters(data.altitude_range[1])}`,
-      terrain: `${data.regions.length} 个区域`,
-      sectionTitle: "区域构成",
+      coordinate: fillText(TEXT.wmBounds, { x0: data.bounds[0], x1: data.bounds[1], y0: data.bounds[2], y1: data.bounds[3] }),
+      altitude: fillText(TEXT.wmAltitude, { min: formatMeters(data.altitude_range[0]), max: formatMeters(data.altitude_range[1]) }),
+      terrain: fillText(TEXT.wmRegionCount, { count: data.regions.length }),
+      sectionTitle: TEXT.wmRegionCompose,
       functions: data.regions.map((region) => region.name),
       boundary: true,
     });
@@ -1448,12 +1450,12 @@ export function mount(host, ctx) {
     setDetail({
       region: region.category,
       name: region.name,
-      type: `${terrainZones.length} 片地形分区`,
+      type: fillText(TEXT.wmTerrainZones, { count: terrainZones.length }),
       description: region.description,
-      coordinate: `${region.bounds[0]}–${region.bounds[1]}，${region.bounds[2]}–${region.bounds[3]}（${region.cell_count} 格）`,
-      altitude: `${formatMeters(region.altitude_range[0])} 至 ${formatMeters(region.altitude_range[1])}`,
+      coordinate: fillText(TEXT.wmBoundsCells, { x0: region.bounds[0], x1: region.bounds[1], y0: region.bounds[2], y1: region.bounds[3], cells: region.cell_count }),
+      altitude: fillText(TEXT.wmAltitude, { min: formatMeters(region.altitude_range[0]), max: formatMeters(region.altitude_range[1]) }),
       terrain: unique(terrainZones.map((zone) => zone.terrain)).join("、"),
-      sectionTitle: "地形分区",
+      sectionTitle: TEXT.wmTerrainZonesTitle,
       functions: terrainZones.map((zone) => zone.name),
       boundary: true,
     });
@@ -1464,12 +1466,12 @@ export function mount(host, ctx) {
     setDetail({
       region: location.region,
       name: location.name,
-      type: "地点",
+      type: TEXT.wmLocationType,
       description: location.description,
-      coordinate: `${location.xy[0]}，${location.xy[1]}`,
+      coordinate: fillText(TEXT.wmCoordinate, { x: location.xy[0], y: location.xy[1] }),
       altitude: formatMeters(location.altitude),
       terrain: location.terrain,
-      sectionTitle: "可见功能",
+      sectionTitle: TEXT.wmFeatures,
       functions: location.available_functions,
       boundary: false,
     });

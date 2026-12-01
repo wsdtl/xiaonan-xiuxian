@@ -16,7 +16,7 @@ from .responses import PAGE_HEADERS, failure, page_text, tool_page
 
 router = APIRouter(prefix=page_path("assembly"))
 
-_PAGE_LABELS = ("说明", "公开说明", "导入说明", "消耗说明")
+_PAGE_LABELS = ("说明", "公开说明", "导入说明", "消耗说明", "全池说明", "槽位说明")
 _ERROR_REASONS = (
     "清单未公开", "版本不支持", "类别无效", "条目无效", "品级无效", "槽位超限", "条目重复",
 )
