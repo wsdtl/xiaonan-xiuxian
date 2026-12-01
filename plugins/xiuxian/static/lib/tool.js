@@ -98,6 +98,44 @@ export function createScopeWatch({ url, getScope, onChange, interval = 5000 }) {
   return { check, start, stop };
 }
 
+/**
+ * 页面内容监听：轮询同一个数据源，签名变化才交给页面做增量更新。
+ * 只负责调度与去重，不清空、不重画；页面自己保留本地状态。
+ */
+export function createDataWatch({ getUrl, apply, interval = 10000 }) {
+  let timer = 0;
+  let busy = false;
+  let signature = "";
+  async function check() {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const data = await getJson(getUrl());
+      if (data && data.error) return;
+      const next = JSON.stringify(data);
+      if (next === signature) return;
+      signature = next;
+      await apply(data);
+    } catch (_error) {
+      /* 网络暂断时保留当前页面，下一轮再试 */
+    } finally {
+      busy = false;
+    }
+  }
+  function start() {
+    if (timer) return;
+    timer = window.setInterval(check, interval);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) check();
+    });
+  }
+  function stop() {
+    window.clearInterval(timer);
+    timer = 0;
+  }
+  return { check, start, stop };
+}
+
 /** 只认最新一次请求：const ticket = latest.next(); ... if (!latest.is(ticket)) return; */
 export function createLatest() {
   let current = 0;

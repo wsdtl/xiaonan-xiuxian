@@ -1,7 +1,7 @@
 // 万珍殿捐入台：挑一件成品和数量，给出捐入命令。
 import { byId, el, fill } from "../../lib/dom.js";
 import { TEXT, fillText, noticeText } from "../../lib/text.js";
-import { applyUi, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
+import { applyUi, createDataWatch, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
 
 function effectText(effect) {
   if (!effect) return "";
@@ -55,6 +55,35 @@ export function mount(root, ctx) {
     },
   });
 
+  function applyData(data, soft = false) {
+    if (soft && !(data.scopes || []).length) return;
+    state.ui = data.ui || {};
+    state.items = data.items || [];
+    applyUi(root, state.ui);
+    picker.render(data.scopes, data.scope);
+    $("vault").textContent = data.page && data.page_count ? "第" + data.page + "/" + data.page_count + "页" : "";
+    if (!(data.scopes || []).length) {
+      $("notice").textContent = TEXT.noPublic;
+      return;
+    }
+    $("notice").textContent = noticeText(data.notice);
+    const previousCategory = $("category").value;
+    const previousQuantity = $("quantity").value;
+    fill($("category"), (data.categories || []).map((row) => el("option", { text: row.name + "（" + row.count + "）", attrs: { value: row.name } })));
+    const categories = [...$("category").options].map((option) => option.value);
+    $("category").value = categories.includes(previousCategory) ? previousCategory : (categories[0] || "");
+    renderItems();
+    if (soft) {
+      $("quantity").value = previousQuantity;
+      renderCommand();
+    }
+  }
+
+  const dataWatch = createDataWatch({
+    getUrl: () => ctx.path + "/data" + (picker.value ? "?scope=" + encodeURIComponent(picker.value) : ""),
+    apply: (data) => applyData(data, true),
+  });
+
   async function load(scope) {
     if (scope === "__revoked__") {
       status($("status"), TEXT.scopeSelectOther);
@@ -83,25 +112,15 @@ export function mount(root, ctx) {
       status($("status"), data.error);
       return;
     }
-    state.ui = data.ui || {};
-    state.items = data.items || [];
-    applyUi(root, state.ui);
-    picker.render(data.scopes, data.scope);
-    $("vault").textContent = data.page && data.page_count ? "第" + data.page + "/" + data.page_count + "页" : "";
+    applyData(data);
     status($("status"));
-    if (!(data.scopes || []).length) {
-      $("notice").textContent = TEXT.noPublic;
-      return;
-    }
-    $("notice").textContent = noticeText(data.notice);
-    fill($("category"), (data.categories || []).map((row) => el("option", { text: row.name + "（" + row.count + "）", attrs: { value: row.name } })));
-    renderItems();
   }
 
   function renderItems() {
     const category = $("category").value;
     const rows = state.items.filter((item) => item.category === category);
-    state.picked = rows[0] || null;
+    const previous = state.picked ? state.picked.id + "|" + state.picked.grade : "";
+    state.picked = rows.find((item) => item.id + "|" + item.grade === previous) || rows[0] || null;
     if (!rows.length) {
       fill($("items"), $("notice").textContent ? null : el("p", { class: "xn-empty", text: state.ui["没有成品"] || "" }));
       renderCommand();
@@ -156,4 +175,5 @@ export function mount(root, ctx) {
   $("refresh").addEventListener("click", () => load(picker.value));
   load(picker.initial);
   scopeWatch.start();
+  dataWatch.start();
 }
