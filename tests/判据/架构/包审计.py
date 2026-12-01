@@ -62,6 +62,9 @@ COVERS = (
     "plugins/xiuxian/game/features/chakan_wupin/",
     "plugins/xiuxian/game/features/chakan_juese/",
     "plugins/xiuxian/game/features/zhanbao/",
+    "plugins/xiuxian/game/features/zhuangpei/",
+    "plugins/xiuxian/game/features/jiaoyi/",
+    "plugins/xiuxian/game/features/zongmen_sheshi/",
 )
 ALWAYS = True
 
@@ -115,6 +118,9 @@ AUDITED = {
     "plugins.xiuxian.game.features.chakan_wupin": ROOT / "文档/架构/包审计/chakan_wupin.md",
     "plugins.xiuxian.game.features.chakan_juese": ROOT / "文档/架构/包审计/chakan_juese.md",
     "plugins.xiuxian.game.features.zhanbao": ROOT / "文档/架构/包审计/zhanbao.md",
+    "plugins.xiuxian.game.features.zhuangpei": ROOT / "文档/架构/包审计/zhuangpei.md",
+    "plugins.xiuxian.game.features.jiaoyi": ROOT / "文档/架构/包审计/jiaoyi.md",
+    "plugins.xiuxian.game.features.zongmen_sheshi": ROOT / "文档/架构/包审计/zongmen_sheshi.md",
 }
 
 

@@ -48,6 +48,9 @@
 | core/trade | [trade.md](trade.md) |
 | core/location | [location.md](location.md) |
 | core/visibility | [visibility.md](visibility.md) |
+| features/zhuangpei | [zhuangpei.md](zhuangpei.md) |
+| features/jiaoyi | [jiaoyi.md](jiaoyi.md) |
+| features/zongmen_sheshi | [zongmen_sheshi.md](zongmen_sheshi.md) |
 | features/chakan_wupin | [chakan_wupin.md](chakan_wupin.md) |
 | features/chakan_juese | [chakan_juese.md](chakan_juese.md) |
 | features/zhanbao | [zhanbao.md](zhanbao.md) |
