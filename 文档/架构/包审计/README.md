@@ -13,6 +13,9 @@
 | core/exploration | [exploration.md](exploration.md) |
 | core/forging | [forging.md](forging.md) |
 | core/sect_facilities | [sect_facilities.md](sect_facilities.md) |
+| core/sect_assets | [sect_assets.md](sect_assets.md) |
+| core/sect_library | [sect_library.md](sect_library.md) |
+| core/sect_production | [sect_production.md](sect_production.md) |
 | core/data | [data.md](data.md) |
 | core/formation | [formation.md](formation.md) |
 | core/hosting | [hosting.md](hosting.md) |
