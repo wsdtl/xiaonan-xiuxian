@@ -33,12 +33,25 @@ from plugins.xiuxian.game.core.database import StateMutation, TransactionCommand
 
 
 from plugins.xiuxian.game.core.gift import GiftError, GiftSendCommand
+from plugins.xiuxian.game.core.pagination import page_window
 
 
 from plugins.xiuxian.game.core.trade.contracts import TradeConflictError, TradePurchaseCommand
 
 
 from plugins.xiuxian.game.features.renwu_peiyang import CharacterCultivationConflictError, CharacterCultivationFeatureError
+
+
+def test_page_window_is_shared_and_bounded() -> None:
+    empty = page_window(0, 1, 10)
+    assert (empty.current, empty.page_count, empty.start, empty.stop) == (1, 1, 0, 0)
+    middle = page_window(25, 2, 10)
+    assert (middle.current, middle.start, middle.stop) == (2, 10, 20)
+    clamped = page_window(25, 9, 10, clamp=True)
+    assert (clamped.current, clamped.start, clamped.stop) == (3, 20, 25)
+    out_of_range = page_window(25, 9, 10)
+    assert (out_of_range.current, out_of_range.start) == (9, 80)
+    assert page_window(25, 0, 10).current == 1
 
 
 COVERS = (

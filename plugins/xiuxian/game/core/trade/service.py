@@ -37,6 +37,7 @@ from plugins.xiuxian.game.core.database import (
 from plugins.xiuxian.game.core.location import LocationService, PlayerLocation
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 
+from plugins.xiuxian.game.core.pagination import page_window
 from .contracts import (
     TradeCategorySummary,
     TradeConflictError,
@@ -200,17 +201,15 @@ class TradeService:
         products = self._products(store, normalized_category)
         if not products:
             raise CategoryMissing(normalized_category)
-        total_pages = max(1, ceil(len(products) / self._page_size))
-        current_page = min(page, total_pages)
-        start = (current_page - 1) * self._page_size
+        window = page_window(len(products), page, self._page_size, clamp=True)
         return TradePage(
             store.location_name,
             normalized_category,
-            current_page,
-            total_pages,
-            self._page_size,
-            len(products),
-            products[start : start + self._page_size],
+            window.current,
+            window.page_count,
+            window.page_size,
+            window.total,
+            products[window.start : window.stop],
         )
 
     @replay_after_race("command")
