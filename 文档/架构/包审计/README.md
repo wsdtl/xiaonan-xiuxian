@@ -16,6 +16,9 @@
 | core/sect_assets | [sect_assets.md](sect_assets.md) |
 | core/sect_library | [sect_library.md](sect_library.md) |
 | core/sect_production | [sect_production.md](sect_production.md) |
+| core/sect_progress | [sect_progress.md](sect_progress.md) |
+| core/sect_war | [sect_war.md](sect_war.md) |
+| core/gathering | [gathering.md](gathering.md) |
 | core/data | [data.md](data.md) |
 | core/formation | [formation.md](formation.md) |
 | core/hosting | [hosting.md](hosting.md) |
