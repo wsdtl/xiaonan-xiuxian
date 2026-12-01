@@ -6,8 +6,11 @@
 | --- | --- |
 | core/database | [database.md](database.md) |
 | core/character | [character.md](character.md) |
+| core/combat | [combat.md](combat.md) |
 | core/data | [data.md](data.md) |
+| core/formation | [formation.md](formation.md) |
 | core/sect | [sect.md](sect.md) |
+| core/trade | [trade.md](trade.md) |
 | core/location | [location.md](location.md) |
 | core/visibility | [visibility.md](visibility.md) |
 | features/wangye | [wangye.md](wangye.md) |
