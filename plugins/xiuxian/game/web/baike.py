@@ -26,8 +26,8 @@ def baike_page(request: Request) -> HTMLResponse:
     return tool_page(request, "baike", "baike", stylesheet=True, layout="wide")
 
 @router.get("/data", response_class=JSONResponse)
-async def baike_data(prefix: str = "", q: str = "", id: str = "") -> JSONResponse:
-    """`id` 给单个实体的详情；`q` 按编号或名称检索；`prefix` 给该前缀的条目；都不带给前缀总表。"""
+async def baike_data(prefix: str = "", q: str = "", id: str = "", subject: str = "") -> JSONResponse:
+    """`id` 给详情；`q` 按编号或名称检索；`prefix` 给前缀条目；`subject` 给主体条目；都不带给前缀总表。"""
 
     feature = current_game_services().features.chakan_wupin
     wanted_id = id.strip()
@@ -52,6 +52,17 @@ async def baike_data(prefix: str = "", q: str = "", id: str = "") -> JSONRespons
     if wanted:
         picked = [e for e in entries if e["id"].startswith(wanted)]
         return JSONResponse({"mode": "prefix", "prefix": wanted, "entries": picked}, headers=PAGE_HEADERS)
+    wanted_subject = subject.strip()
+    if wanted_subject:
+        prefixes = [
+            row.prefix for row in catalog.prefix_rows
+            if str(row.subject) == wanted_subject
+        ]
+        picked = [
+            e for e in entries
+            if any(e["id"].startswith(prefix) for prefix in prefixes)
+        ]
+        return JSONResponse({"mode": "subject", "subject": wanted_subject, "entries": picked}, headers=PAGE_HEADERS)
     table = [
         {"prefix": row.prefix, "subject": row.subject, "category": row.category, "count": row.count}
         for row in catalog.prefix_rows

@@ -37,8 +37,11 @@
 [data-page="baike"] .bk-prefix-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-page="baike"] .bk-count { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 [data-page="baike"] .bk-content { min-width: 0; }
+[data-page="baike"] .bk-crumb-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 30px; }
 [data-page="baike"] .bk-crumb { color: var(--text-2); font-size: 13px; letter-spacing: 0.12em; }
 [data-page="baike"] .bk-crumb:empty { display: none; }
+[data-page="baike"] .bk-back { padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-1); color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
+[data-page="baike"] .bk-back:hover { color: var(--text); border-color: var(--accent-line); }
 [data-page="baike"] .bk-entries { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
 [data-page="baike"] .bk-entry-group { margin: 14px 0 2px; padding: 0 2px 6px; border-bottom: 1px solid var(--line); color: var(--gold); font-size: 12px; letter-spacing: 0.24em; }
 [data-page="baike"] .bk-entry-group:first-child { margin-top: 0; }
@@ -78,6 +81,9 @@
 [data-page="baike"] .bk-refs small { color: var(--text-3); font-size: 12px; }
 [data-page="baike"] .bk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin: 18px 0 0; padding: 0; list-style: none; }
 [data-page="baike"] .bk-card { display: grid; gap: 4px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface-1); box-shadow: var(--shadow); }
+[data-page="baike"] .bk-card.is-clickable { cursor: pointer; transition: border-color .16s, transform .16s, box-shadow .16s; }
+[data-page="baike"] .bk-card.is-clickable:hover { transform: translateY(-2px); border-color: var(--accent-line); box-shadow: var(--shadow-2); }
+[data-page="baike"] .bk-card.is-clickable:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 [data-page="baike"] .bk-card b { font-family: var(--font-title); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
 [data-page="baike"] .bk-card.is-empty { opacity: 0.55; }
 [data-page="baike"] .bk-card.is-empty b { font-size: 18px; color: var(--text-2); }
@@ -102,6 +108,9 @@
 .bk-sheet { width: min(880px, calc(100vw - 24px)); }
 
 @media (max-width: 860px) {
+  [data-page="baike"] .bk-body { display: flex; flex-direction: column; }
+  [data-page="baike"] .bk-content { order: 1; }
+  [data-page="baike"] .bk-side { order: 2; position: static; max-height: none; }
   [data-page="baike"] .bk-body { grid-template-columns: 1fr; }
   [data-page="baike"] .bk-side { position: static; max-height: 280px; }
 }

@@ -199,6 +199,18 @@
     contact.required = mode.value === "qq";
   }
   mode.addEventListener("change", syncMode);
+  function autosize() {
+    content.style.height = "auto";
+    content.style.height = Math.min(content.scrollHeight, 112) + "px";
+  }
+  content.addEventListener("input", autosize);
+  content.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault();
+      composer.requestSubmit();
+    }
+  });
+  autosize();
   composer.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (sendButton.disabled || !content.value.trim()) return;
@@ -212,7 +224,7 @@
       status.textContent = qq ? "已加入 QQ 发送队列 · " + data.request_id
         : (data.matched ? `已派发 ${data.matched_count} 个处理器` : "未匹配命令")
           + " · " + data.event_id;
-      if (content.value === submitted) content.value = "";
+      if (content.value === submitted) { content.value = ""; autosize(); }
     } catch (error) {
       if (!leaving) status.textContent = error.message;
     } finally {

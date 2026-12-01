@@ -107,6 +107,14 @@ export function mount(host, ctx) {
       renderMap();
       showWorld(false);
       nodes.mapLoading.hidden = true;
+      if (window.matchMedia("(max-width: 780px)").matches && state.data.regions.length) {
+        const boxes = state.data.regions.map((region) => boundsRect(region.bounds));
+        const x0 = Math.min(...boxes.map((box) => box.x));
+        const y0 = Math.min(...boxes.map((box) => box.y));
+        const x1 = Math.max(...boxes.map((box) => box.x + box.width));
+        const y1 = Math.max(...boxes.map((box) => box.y + box.height));
+        focusBounds([x0, x1, y0, y1], 48);
+      }
       if (!themeBound) {
         themeBound = true;
         window.addEventListener("xn:themechange", () => {
@@ -386,6 +394,23 @@ export function mount(host, ctx) {
     nodes.resetView.addEventListener("click", resetMap);
     nodes.closeDetail.addEventListener("click", () => {
       closeDetail();
+    });
+    document.addEventListener("keydown", (event) => {
+      const target = event.target;
+      const editable = target && target.closest && target.closest("input,textarea,select,[contenteditable=true]");
+      if (event.key === "/" && !editable) {
+        event.preventDefault();
+        nodes.locationSearch.focus();
+        nodes.locationSearch.select();
+      } else if (event.key === "Escape" && !nodes.placeDetail.hidden) {
+        closeDetail();
+      } else if (!editable && (event.key === "+" || event.key === "=")) {
+        event.preventDefault();
+        zoomAt(0.72);
+      } else if (!editable && (event.key === "-" || event.key === "_")) {
+        event.preventDefault();
+        zoomAt(1.38);
+      }
     });
     nodes.map.addEventListener("wheel", handleWheel, { passive: false });
     nodes.map.addEventListener("dblclick", (event) => {

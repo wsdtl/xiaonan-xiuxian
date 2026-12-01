@@ -142,6 +142,8 @@ export const TEXT = Object.freeze({
   wmTerrainZonesTitle: "地形分区",
   wmFeatures: "可见功能",
   baikeNoEntries: "这一类还没有词条",
+  baikeBackOverview: "← 返回总览",
+  baikeSubjectLabel: "{subject} · 共 {count} 条",
   baikePrev: "上一页",
   baikeNext: "下一页",
   baikeAllEntries: "全部词条",

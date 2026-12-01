@@ -15,6 +15,7 @@ export function mount(root, ctx) {
     dialog: root.querySelector("#detail-dialog"),
     status: root.querySelector("#status"),
     crumb: root.querySelector("#crumb"),
+    back: root.querySelector("#back-overview"),
     query: root.querySelector("#query"),
   };
 
@@ -22,9 +23,11 @@ export function mount(root, ctx) {
   let page = 1;
   let label = "";
   let activePrefix = "";
+  let activeSubject = "";
   let lastQuery = "";
   // 详情走弹窗；顺着「关联」点下去时压栈，好退回上一个词条。
   let currentId = "";
+  let overviewTable = null;
   const detailStack = [];
   let requestSeq = 0;
 
@@ -52,6 +55,27 @@ export function mount(root, ctx) {
 
   function clear(list) {
     while (list.firstChild) list.removeChild(list.firstChild);
+  }
+  function setBack(visible) {
+    if (el.back) el.back.hidden = !visible;
+  }
+  if (el.back) el.back.textContent = TEXT.baikeBackOverview;
+  function showOverview() {
+    requestSeq++;
+    detailStack.length = 0;
+    currentId = "";
+    activePrefix = "";
+    activeSubject = "";
+    markActive("");
+    setBack(false);
+    if (!el.overview) return;
+    show(el.entries, false);
+    show(el.pager, false);
+    setStatus("", false);
+    el.crumb.textContent = "";
+    if (overviewTable) renderOverview(overviewTable);
+    else boot();
+    push("");
   }
 
   function renderPrefixes(table) {
@@ -192,6 +216,10 @@ export function mount(root, ctx) {
   }
 
   function renderOverview(table) {
+    overviewTable = table;
+    setBack(false);
+    show(el.entries, false);
+    show(el.pager, false);
     clear(el.overview);
     const head = document.createElement("header");
     head.className = "bk-head";
@@ -217,6 +245,16 @@ export function mount(root, ctx) {
         count.textContent = TEXT.baikeUnopened;
       } else {
         count.textContent = fillText(TEXT.baikeCount, { count: row.count });
+        item.classList.add("is-clickable");
+        item.tabIndex = 0;
+        item.setAttribute("role", "button");
+        item.addEventListener("click", () => openSubject(row.subject));
+        item.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openSubject(row.subject);
+          }
+        });
       }
       const sub = document.createElement("span");
       sub.className = "xn-item-meta";
@@ -398,6 +436,7 @@ export function mount(root, ctx) {
     closeSheet();
     detailStack.length = 0;
     currentId = "";
+    setBack(true);
     show(el.overview, false);
     show(el.entries, true);
     show(el.pager, true);
@@ -413,7 +452,9 @@ export function mount(root, ctx) {
 
   async function openPrefix(prefix, category) {
     const seq = ++requestSeq;
+    activeSubject = "";
     markActive(prefix);
+    setBack(true);
     setStatus(TEXT.baikeLoading, false);
     show(el.overview, false);
     try {
@@ -436,7 +477,9 @@ export function mount(root, ctx) {
 
   async function search(word) {
     const seq = ++requestSeq;
+    activeSubject = "";
     markActive("");
+    setBack(true);
     setStatus(TEXT.baikeLoading, false);
     show(el.overview, false);
     try {
@@ -460,6 +503,7 @@ export function mount(root, ctx) {
   async function openDetail(id, keepStack) {
     const seq = ++requestSeq;
     markActive("");
+    setBack(true);
     setStatus(TEXT.baikeLoading, false);
     try {
       const body = await fetchData("?id=" + encodeURIComponent(id));
@@ -477,6 +521,31 @@ export function mount(root, ctx) {
     }
   }
 
+  async function openSubject(subject) {
+    const seq = ++requestSeq;
+    activeSubject = subject;
+    markActive("");
+    setBack(true);
+    setStatus(TEXT.baikeLoading, false);
+    show(el.overview, false);
+    try {
+      const body = await fetchData("?subject=" + encodeURIComponent(subject));
+      if (seq !== requestSeq) return;
+      rows = body.entries || [];
+      show(el.entries, true);
+      show(el.pager, true);
+      page = 1;
+      label = fillText(TEXT.baikeSubjectLabel, { subject, count: rows.length });
+      lastQuery = "";
+      push("?subject=" + encodeURIComponent(subject));
+      el.crumb.textContent = subject;
+      renderRows();
+      setStatus(label, false);
+    } catch (error) {
+      if (seq === requestSeq) setStatus(String(error.message || error), true);
+    }
+  }
+
   async function boot() {
     const seq = ++requestSeq;
     try {
@@ -487,6 +556,7 @@ export function mount(root, ctx) {
       const id = (params.get("id") || "").trim();
       const word = (params.get("q") || "").trim();
       const prefix = (params.get("prefix") || "").trim();
+      const subject = (params.get("subject") || "").trim();
       if (id) {
         await openDetail(id);
         return;
@@ -499,6 +569,10 @@ export function mount(root, ctx) {
       if (prefix) {
         const hit = (table.prefixes || []).find((row) => row.prefix === prefix);
         await openPrefix(prefix, hit ? hit.category : "");
+        return;
+      }
+      if (subject) {
+        await openSubject(subject);
         return;
       }
       show(el.entries, false);
@@ -514,6 +588,15 @@ export function mount(root, ctx) {
     if (event.key !== "Enter") return;
     const word = el.query.value.trim();
     if (word) search(word);
+  });
+  if (el.back) el.back.addEventListener("click", showOverview);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "/" || el.dialog.open) return;
+    const target = event.target;
+    if (target && typeof target.closest === "function" && target.closest("input,textarea,select,[contenteditable=true]")) return;
+    event.preventDefault();
+    el.query.focus();
+    el.query.select();
   });
 
   // 原生 <dialog> 点遮罩不会关：点在 dialog 本身（而不是内容）上才算点到遮罩。

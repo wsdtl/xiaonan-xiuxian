@@ -221,6 +221,18 @@ export function mount(root, ctx) {
       status(TEXT.zpManualCopy);
     }
   }
+  document.addEventListener("keydown", (event) => {
+    const target = event.target;
+    const editable = target && target.closest && target.closest("input,textarea,select,[contenteditable=true]");
+    if (event.key === "/" && !editable) {
+      event.preventDefault();
+      $("search").focus();
+      $("search").select();
+    } else if (event.key === "Escape" && document.activeElement === $("search") && $("search").value) {
+      $("search").value = "";
+      $("search").dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
   $("scope").onchange = () => loadScope();
   $("refresh").onclick = () => loadScope();
   $("section").onchange = () => { target = {section: $("section").value, index: 0}; offset = 0; renderSlots(); renderCandidates(); };
