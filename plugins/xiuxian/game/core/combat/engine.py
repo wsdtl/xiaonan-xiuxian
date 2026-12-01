@@ -43,7 +43,8 @@ from .contracts import (
     CombatResult,
     StatusResult,
 )
-from .damage import DamageEngine, DamageRequest, DamageResolution, damage_form_policy
+from .damage import DamageEngine
+from .damage_settlement import DamageSettlement
 from .attribute_pipeline import awaken_percentage, treatment_multiplier
 from .derivation import DerivationPipeline, DerivationRule
 from .elements import neutral_element, root_elements
@@ -55,7 +56,6 @@ from .mechanics import CHAIN_SOURCE_CATEGORIES, AbilityRuntime
 from .response_chain import (
     MAX_CHAIN_LINKS,
     ResponseChain,
-    RootChain,
     ResponseEntry,
     ResponseProvider,
     ResponseWindow,
@@ -84,7 +84,7 @@ def _core_derivation(attack_ratio: float, soul_ratio: float) -> DerivationPipeli
     return DerivationPipeline(_core_rules(attack_ratio, soul_ratio))
 
 
-class BattleEngine(AbilityRuntime, FormationMechanism):
+class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
     """执行自动战斗；所有内容规则均来自传入的 JSON 目录。"""
 
     def __init__(
@@ -280,8 +280,36 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         formations: tuple[PreparedFormation, ...] = (),
         event_capture_filter: frozenset[str] | None = None,
     ) -> CombatResult:
-        """跑一场。"""
+        """装配初态、完成主行动，再交付终局快照。"""
 
+        context = self._prepare_battle(
+            left=left,
+            right=right,
+            medicine_definitions=medicine_definitions,
+            medicine_selection_strategy=medicine_selection_strategy,
+            seed=seed,
+            field=field,
+            formations=formations,
+            event_capture_filter=event_capture_filter,
+        )
+        # 阵营可能在战斗中清空，终局摘要仍需引用开场的首位参战者。
+        left_anchor, right_anchor = context.left, context.right
+        self._open_battle(context)
+        self._run_action_loop(context, action_limit)
+        return self._finalize_battle(context, left_anchor, right_anchor)
+
+    def _prepare_battle(
+        self,
+        *,
+        left: tuple[RuntimeCombatantSnapshot, ...],
+        right: tuple[RuntimeCombatantSnapshot, ...],
+        medicine_definitions: dict[str, Any],
+        medicine_selection_strategy: str,
+        seed: int,
+        field: PreparedCombatField | None = None,
+        formations: tuple[PreparedFormation, ...] = (),
+        event_capture_filter: frozenset[str] | None = None,
+    ) -> BattleContext:
         if not left or not right:
             raise ValueError("战斗双方都必须至少有一名参战者")
         ids = [str(value.id).strip() for value in (*left, *right)]
@@ -289,9 +317,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             raise ValueError("参战者 ID 必须非空且不可重复")
         left_fighters = [self._build_fighter(value) for value in left]
         right_fighters = [self._build_fighter(value) for value in right]
-        # 归属转换可能把原始队伍清空；保留开始时的首位对象用于摘要字段。
-        left_anchor = left_fighters[0]
-        right_anchor = right_fighters[0]
         self._share_inventories(left_fighters)
         self._share_inventories(right_fighters)
         runtime_field = self._build_field(field, (*left_fighters, *right_fighters))
@@ -320,20 +345,34 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         )
         context.engine = self
         context.action_progress = {fighter.id: 0.0 for fighter in context.fighters}
+        return context
+
+    def _open_battle(self, context: BattleContext) -> None:
+        left_team, right_team = context.left_team, context.right_team
         if context.field is not None:
             self._form_field(context)
         self.formation_mechanism.deploy(context)
+        left_names = "、".join(fighter.name for fighter in left_team)
+        right_names = "、".join(fighter.name for fighter in right_team)
         context.event(
             "战斗开始",
             context.left,
             context.right,
-            f"{'、'.join (value .name for value in left_fighters )}与{'、'.join (value .name for value in right_fighters )}进入战斗",
+            f"{left_names}与{right_names}进入战斗",
             values={
-                "左方": [value.id for value in left_fighters],
-                "右方": [value.id for value in right_fighters],
+                "左方": [value.id for value in left_team],
+                "右方": [value.id for value in right_team],
             },
         )
-        self._run_action_loop(context, action_limit)
+
+    def _finalize_battle(
+        self,
+        context: BattleContext,
+        left_anchor: Fighter,
+        right_anchor: Fighter,
+    ) -> CombatResult:
+        """完成通知和战果快照，终局通知不会派生监听。"""
+
         left_alive = [
             value
             for value in context.left_team
@@ -345,15 +384,15 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if value.alive and value.counts_for_victory
         ]
         draw = bool(left_alive) == bool(right_alive)
+        message = "战斗未分胜负"
+        if not draw:
+            winner_names = "、".join(fighter.name for fighter in left_alive or right_alive)
+            message = f"{winner_names}取胜"
         context.event(
             "战斗结束",
             context.left,
             context.right,
-            (
-                "战斗未分胜负"
-                if draw
-                else f"{'、'.join (value .name for value in left_alive or right_alive )}取胜"
-            ),
+            message,
             values={
                 "结果": "未分胜负" if draw else "分出胜负",
                 "行动数": context.action_number,
@@ -447,6 +486,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if context.cancel_action_pending:
                 self._commit_action_cancel(context)
             context.action_checkpoint = None
+            self._release_completed_roots(context)
 
     @staticmethod
     def _share_inventories(fighters: list[Fighter]) -> None:
@@ -1294,23 +1334,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         return True
 
     @staticmethod
-    def _new_chain_root(context: BattleContext) -> int:
-        context.chain_root_serial += 1
-        context.current_root_chain_id = context.chain_root_serial
-        context.root_chains[context.current_root_chain_id] = RootChain(
-            context.current_root_chain_id
-        )
-        return context.current_root_chain_id
-
-    @staticmethod
-    def _register_chain(context: BattleContext, chain: ResponseChain) -> None:
-        root = context.root_chains.get(chain.root_id)
-        if root is None:
-            root = RootChain(chain.root_id)
-            context.root_chains[chain.root_id] = root
-        root.add_window(chain)
-
-    @staticmethod
     def _note_trigger_miss(
         context: BattleContext,
         node: Mapping[str, Any],
@@ -1375,10 +1398,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             )
         )
         context.skip_reason = ""
-
-    @staticmethod
-    def _bind_chain_state(context: BattleContext, link: object) -> None:
-        context.current_chain_state = dict(getattr(link, "input_state", {}) or {})
 
     def _active_pre_entries(
         self,
@@ -1795,32 +1814,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     entries = tuple(provider.entries_for(context, merged))
                     if not entries:
                         continue
-                    root_id = context.current_root_chain_id
-                    chain = ResponseChain(context.rng, root_id=root_id, window="结果")
-                    self._register_chain(context, chain)
-                    ordered_entries = ResponseWindow(context.rng).order(entries)
-                    previous_order = context.current_response_order
-                    context.current_response_order = ",".join(
-                        entry.entry_id for entry in ordered_entries
-                    )
-                    for entry in ordered_entries:
-                        if not chain.activate(entry, state=merged) and chain.sealed:
-                            break
-                    previous_chain = context.current_chain
-                    previous_state = context.current_chain_state
-                    previous_window = context.current_chain_window
-                    context.current_chain = chain
-                    context.current_chain_window = "结果"
-                    try:
-                        chain.resolve(
-                            before_link=lambda link: self._bind_chain_state(context, link),
-                            on_skip=lambda link: self._record_response_skip(context, link),
-                        )
-                    finally:
-                        context.current_chain = previous_chain
-                        context.current_chain_state = previous_state
-                        context.current_chain_window = previous_window
-                        context.current_response_order = previous_order
+                    self._resolve_response_window(context, "结果", entries, merged)
                 processed += 1
             if context.pending_results:
                 dropped = len(context.pending_results)
@@ -3257,368 +3251,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 tags=tags,
             )
         return True
-
-    def _prepare_damage_judgements(
-        self,
-        context: BattleContext,
-        source: Fighter,
-        target: Fighter,
-        amount: float,
-        *,
-        damage_form: str,
-        label: str,
-        tags: tuple[str, ...],
-        can_critical: bool,
-        can_block: bool,
-        effective_rule: str,
-    ) -> tuple[tuple[str, ...], bool]:
-        """伤害判定前的监听：命中、暴击、格挡三个前置窗口。
-
-        只负责发事件和收敛标签/暴击开关，不碰伤害公式与资源。
-        """
-
-        judgement = self._dispatch_event(
-            context,
-            kind="命中判定前",
-            source=source,
-            target=target,
-            amount=amount,
-            values={"行动类型": damage_form, "伤害名称": label},
-            tags=tags,
-        )
-        tags = tuple(judgement.tags)
-        allow_critical = can_critical
-        if allow_critical:
-            judgement = self._dispatch_event(
-                context,
-                kind="暴击判定前",
-                source=source,
-                target=target,
-                amount=amount,
-                values={
-                    "暴击率": self._percent(source, "暴击率"),
-                    "行动类型": damage_form,
-                },
-                tags=tags,
-            )
-            tags = tuple(judgement.tags)
-            allow_critical = not judgement.cancelled
-        if can_block and effective_rule != "真实":
-            judgement = self._dispatch_event(
-                context,
-                kind="格挡判定前",
-                source=source,
-                target=target,
-                amount=amount,
-                values={
-                    "格挡率": self._percent(target, "格挡率"),
-                    "行动类型": damage_form,
-                },
-                tags=tags,
-            )
-            tags = tuple(judgement.tags)
-        return tags, allow_critical
-
-    def _apply_damage(
-        self,
-        context: BattleContext,
-        source: Fighter,
-        target: Fighter,
-        amount: float,
-        *,
-        ignore_defense: bool = False,
-        label: str = "伤害",
-        damage_form: str = "直接",
-        defense_rule: str = "普通",
-        resource: str = "血气",
-        can_miss: bool = False,
-        can_critical: bool = True,
-        can_block: bool = True,
-        tags: tuple[str, ...] = (),
-        allow_reactions: bool = True,
-        element_facts: dict[str, object] | None = None,
-        can_lifesteal: bool = True,
-        lifesteal_ratio: float = 0.0,
-        bypass_shield: bool = False,
-        element_multiplier: float = 1.0,
-    ) -> DamageResolution:
-        effective_rule = (
-            "无视防御" if ignore_defense and defense_rule == "普通" else defense_rule
-        )
-        # 判定前窗口沿用含五行的输入数值；引擎仍以未乘五行的基数结算。
-        judgement_amount = amount * element_multiplier
-        tags, allow_critical = self._prepare_damage_judgements(
-            context,
-            source,
-            target,
-            judgement_amount,
-            damage_form=damage_form,
-            label=label,
-            tags=tags,
-            can_critical=can_critical,
-            can_block=can_block,
-            effective_rule=effective_rule,
-        )
-        damage = context.damage if context.damage is not None else self._default_damage
-        resolution = damage.resolve(
-            DamageRequest(
-                amount=max(0.0, float(amount)),
-                label=label,
-                damage_form=damage_form,
-                defense_rule=effective_rule,
-                resource=resource,
-                tags=tags,
-                can_miss=can_miss,
-                can_critical=allow_critical,
-                can_block=can_block,
-                bypass_shield=bypass_shield,
-                element_multiplier=element_multiplier,
-            ),
-            source=source,
-            target=target,
-            rng=context.rng,
-            judge=lambda kind, chance, roll: self._judgement(
-                context, kind, chance, roll, who=source
-            ),
-        )
-        if not resolution.hit:
-            self._dispatch_event(
-                context,
-                kind="闪避后",
-                source=source,
-                target=target,
-                values={**resolution.values(), **(element_facts or {})},
-                tags=tags,
-            )
-            return resolution
-        self._dispatch_event(
-            context,
-            kind="命中后",
-            source=source,
-            target=target,
-            amount=resolution.breakdown.limited,
-            values={**resolution.values(), **(element_facts or {})},
-            tags=tags,
-        )
-        pre = self._dispatch_event(
-            context,
-            kind="造成伤害前",
-            source=source,
-            target=target,
-            amount=resolution.breakdown.limited,
-            values={**resolution.values(), "当前数值": resolution.breakdown.limited},
-            tags=tags,
-        )
-        tags = tuple(pre.tags)
-        target = pre.target
-        target_was_alive = target.alive
-        resolution = damage.with_limited_damage(
-            resolution, 0 if pre.cancelled else pre.amount, target
-        )
-        if resolution.defeated:
-            fatal = self._dispatch_event(
-                context,
-                kind="受到致命伤害",
-                source=source,
-                target=target,
-                amount=resolution.breakdown.limited,
-                values={**resolution.values(), "当前数值": resolution.breakdown.limited},
-                tags=tags,
-            )
-            target = fatal.target
-            target_was_alive = target.alive
-            resolution = damage.with_limited_damage(resolution, fatal.amount, target)
-            if fatal.cancelled:
-                keep_key = (
-                    "保留神魂" if resolution.request.resource == "神魂" else "保留血气"
-                )
-                resolution = damage.with_minimum_resource(
-                    resolution, float(fatal.facts.get(keep_key, 1))
-                )
-        damage.settle(resolution, target)
-        self._apply_damage_after_events(
-            context,
-            source,
-            target,
-            resolution,
-            target_was_alive=target_was_alive,
-            tags=tags,
-        )
-        self._apply_damage_reactions(
-            context,
-            source,
-            target,
-            resolution,
-            damage_form=damage_form,
-            tags=tags,
-            can_lifesteal=can_lifesteal,
-            lifesteal_ratio=lifesteal_ratio,
-            allow_reactions=allow_reactions,
-        )
-        return replace(resolution, target_combatant_id=target.id)
-
-    def _apply_damage_after_events(
-        self,
-        context: BattleContext,
-        source: Fighter,
-        target: Fighter,
-        resolution: DamageResolution,
-        *,
-        target_was_alive: bool,
-        tags: tuple[str, ...],
-    ) -> None:
-        """伤害落地后的固定事件段：暴击/格挡/护盾、伤害后、场地、死亡。
-
-        只消费已结算的 resolution，不重掷判定、不重算伤害；顺序固定为：
-        暴击后 → 格挡后 → 护盾吸收后 → 造成伤害后 → 受到伤害后 →
-        场地吸收 → 护盾破碎后 → 死亡上报。
-        """
-
-        values = resolution.values()
-        values["伤害名称"] = resolution.request.label
-        values["实际数值"] = resolution.actual_damage
-        damage_record_index = len(context.events)
-        if resolution.critical:
-            self._dispatch_event(
-                context,
-                kind="暴击后",
-                source=source,
-                target=target,
-                amount=resolution.actual_damage,
-                values=values,
-                tags=tags,
-            )
-        if resolution.blocked:
-            self._dispatch_event(
-                context,
-                kind="格挡后",
-                source=source,
-                target=target,
-                amount=resolution.actual_damage,
-                values=values,
-                tags=tags,
-            )
-        if resolution.shield_damage > 0:
-            self._dispatch_event(
-                context,
-                kind="护盾吸收后",
-                source=source,
-                target=target,
-                amount=resolution.shield_damage,
-                values=values,
-                tags=tags,
-            )
-        self._remove_damage_woken_controls(context, source, target, resolution.actual_damage)
-        self._dispatch_event(
-            context,
-            kind="造成伤害后",
-            source=source,
-            target=target,
-            amount=resolution.actual_damage,
-            values=values,
-            tags=tags,
-            record_index=damage_record_index,
-        )
-        self._dispatch_event(
-            context,
-            kind="受到伤害后",
-            source=source,
-            target=target,
-            amount=resolution.actual_damage,
-            values=values,
-            tags=tags,
-        )
-        self._absorb_field_damage(context, source, target, resolution.actual_damage)
-        if resolution.shield_broken:
-            self._dispatch_event(
-                context,
-                kind="护盾破碎后",
-                source=source,
-                target=target,
-                amount=resolution.shield_damage,
-                values=values,
-                tags=tags,
-            )
-        self._report_defeat(
-            context,
-            source=source,
-            target=target,
-            amount=resolution.actual_damage,
-            values=values,
-            tags=tags,
-            was_alive=target_was_alive,
-        )
-
-    def _apply_damage_reactions(
-        self,
-        context: BattleContext,
-        source: Fighter,
-        target: Fighter,
-        resolution: DamageResolution,
-        *,
-        damage_form: str,
-        tags: tuple[str, ...],
-        can_lifesteal: bool,
-        lifesteal_ratio: float,
-        allow_reactions: bool,
-    ) -> None:
-        """伤害落地后的吸血、反伤、反击。
-
-        只读 resolution 与当前存活状态，不重掷命中/暴击/格挡；反伤仍走
-        _apply_damage 的唯一伤害管线，反击仍走 _deal_attack。
-        """
-
-        policy = damage_form_policy(damage_form)
-        if (can_lifesteal and policy.lifesteal and "派生伤害" not in tags
-                and source is not target and source.alive):
-            resource = resolution.request.resource
-            dealt = resolution.soul_damage if resource == "神魂" else resolution.health_damage
-            rate = (max(0.0, lifesteal_ratio)
-                    + self._percent(source, "神魂吸血率" if resource == "神魂" else "吸血率")
-                    + self._percent(source, "全能吸血率"))
-            if dealt > 0 and rate > 0:
-                self._ability_recover_resource(context, source, source, {
-                    "目标": {"能力": "选择目标", "范围": "自身"},
-                    "资源": resource, "数值": dealt * rate,
-                }, 1.0)
-        if (
-            allow_reactions
-            and policy.reflect
-            and resolution.actual_damage > 0
-            and source is not target
-        ):
-            reflect = resolution.actual_damage * self._percent(target, "反伤率")
-            if reflect > 0 and source.alive:
-                self._apply_damage(
-                    context,
-                    target,
-                    source,
-                    reflect,
-                    label="反伤",
-                    damage_form="反伤",
-                    defense_rule="真实",
-                    resource=resolution.request.resource,
-                    can_critical=False,
-                    can_block=False,
-                    tags=("反伤", "派生伤害"),
-                    allow_reactions=False,
-                )
-            if (
-                source.alive
-                and target.alive
-                and self._judgement(
-                    context, "反击", self._percent(target, "反击率"), who=target
-                )
-            ):
-                self._deal_attack(
-                    context,
-                    target,
-                    source,
-                    1,
-                    "反击",
-                    tags=("反击", "派生伤害"),
-                    allow_followups=False,
-                )
 
     def _apply_recovery_medicine(
         self,

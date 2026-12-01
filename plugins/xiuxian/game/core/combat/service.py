@@ -238,6 +238,34 @@ class CombatService:
         return await asyncio.to_thread(self._execute_sync, request)
 
     def _execute_sync(self, request: CombatRequest) -> CombatResult:
+        required_event_kinds = self._validate_request(request)
+        left = tuple(self._runtime_snapshot(value) for value in request.left_team)
+        right = tuple(self._runtime_snapshot(value) for value in request.right_team)
+        medicine_definitions = self._medicine_definitions(request)
+        field = self._prepared_field(request.field)
+        formations = self._prepare_formations(request)
+        result = self._simulate_runtime_teams(
+            left=left,
+            right=right,
+            medicine_definitions=medicine_definitions,
+            medicine_selection_strategy=request.medicine_selection_strategy,
+            seed=request.seed,
+            action_limit=request.action_limit,
+            field=field,
+            formations=formations,
+            event_capture_filter=(
+                self._require_report_catalog().compact_hidden_kinds
+                - _REPORT_RUNTIME_EVENT_KINDS
+                - required_event_kinds
+                if request.report is not None
+                else None
+            ),
+        )
+        if request.report is None:
+            return result
+        return self._attach_report(result, request, (*left, *right))
+
+    def _validate_request(self, request: CombatRequest) -> frozenset[str]:
         if int(request.action_limit) < 1:
             raise ValueError("战斗行动上限必须是正整数")
         if not request.left_team or not request.right_team:
@@ -248,10 +276,9 @@ class CombatService:
         unknown_events = required_event_kinds - self._require_engine().catalog.events.keys()
         if unknown_events:
             raise ValueError("结算事件引用未知类型:" + ",".join(sorted(unknown_events)))
-        left = tuple(self._runtime_snapshot(value) for value in request.left_team)
-        right = tuple(self._runtime_snapshot(value) for value in request.right_team)
-        medicine_definitions = self._medicine_definitions(request)
-        field = self._prepared_field(request.field)
+        return required_event_kinds
+
+    def _prepare_formations(self, request: CombatRequest) -> tuple[PreparedFormation, ...]:
         left_formations = tuple(
             value
             for index, spec in enumerate(request.left_formations)
@@ -264,26 +291,7 @@ class CombatService:
             for value in (self._prepared_formation(spec, side=1, ordinal=index),)
             if value is not None
         )
-        result = self._simulate_runtime_teams(
-            left=left,
-            right=right,
-            medicine_definitions=medicine_definitions,
-            medicine_selection_strategy=request.medicine_selection_strategy,
-            seed=request.seed,
-            action_limit=request.action_limit,
-            field=field,
-            formations=left_formations + right_formations,
-            event_capture_filter=(
-                self._require_report_catalog().compact_hidden_kinds
-                - _REPORT_RUNTIME_EVENT_KINDS
-                - required_event_kinds
-                if request.report is not None
-                else None
-            ),
-        )
-        if request.report is None:
-            return result
-        return self._attach_report(result, request, (*left, *right))
+        return left_formations + right_formations
 
     def _simulate_runtime_teams(
         self,

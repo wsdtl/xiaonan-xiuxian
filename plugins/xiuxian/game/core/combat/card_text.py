@@ -17,11 +17,48 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 
 import json
-from dataclasses import dataclass, replace
 
+from .card_display import (
+    ActionGaugeEffect,
+    AddStatusEffect,
+    AtomicChange,
+    CardSection,
+    DamageEffect,
+    DisplayTarget,
+    DisplayValue,
+    EffectDisplay,
+    EffectHeading,
+    EffectSequence,
+    FormEffect,
+    InlineEffectGroup,
+    ListenerCondition,
+    ListenerDisplay,
+    NumericCondition,
+    PassiveSkillDisplay,
+    PayCostEffect,
+    ProbabilityCondition,
+    ResourceEffect,
+    SkillDisplay,
+    SkillSelection,
+    StandingAbilityDisplay,
+    StatusAttributeChange,
+    StatusCondition,
+    StatusSelection,
+    SurvivalEffect,
+    TargetSelection,
+    TriggerSkillEffect,
+    ValueAggregate,
+    ValueCalculation,
+    ValueRandom,
+    ValueRead,
+    _effect_text,
+    _join,
+    _shortfall_text,
+    _without_self_prefix,
+)
 from .display_text import event_phrase, is_base_attribute
 from .fixed_rules import FixedDamageRule
-from .mechanics import DEFAULT_TARGET_SCOPE
+from .foundation import DEFAULT_TARGET_SCOPE
 
 #: 取目标时的范围说法。
 RANGE_PHRASES = {
@@ -61,15 +98,6 @@ SORT_PHRASES = {
     "行动条从高到低": "行动条最前",
 }
 
-#: 二元计算的写法；乘方与取小/取大另有句式，不走这张表。
-CALC_PHRASES = {
-    "相加": "+",
-    "相减": "−",
-    "相乘": "×",
-    "相除": "÷",
-}
-
-
 #: 技能与处理段的序号。现有说明用圈码，渲染沿用。
 ORDINALS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 
@@ -90,10 +118,6 @@ def _format_number(value: object) -> str:
 
 def _percent(value: object) -> str:
     return f"{_format_number (value )}%"
-
-
-def _join(items: Sequence[str], separator: str = ",") -> str:
-    return separator.join(item for item in items if item)
 
 
 def _plain(value: object) -> object:
@@ -199,636 +223,6 @@ CONDITION_RENDERERS: dict[str, str] = {
     "组合条件": "_condition_group",
 }
 
-
-@dataclass(frozen=True)
-class TargetSelection:
-    scope: str
-    single: bool
-    count: str
-    all_members: bool
-    limit: str
-    life: str
-    exclude_self: bool
-    identity: str
-    status: str
-    relation: str
-    order: str
-
-    def __str__(self) -> str:
-        quantity = "一名" if self.single else f"{self.count}名" if self.count else ""
-        base = f"{quantity}{self.scope}" + ("全体" if self.all_members else "")
-        extras = _join([
-            self.life, "不含自身" if self.exclude_self else "", self.identity,
-            f"拥有[{self.status}]" if self.status else "",
-            f"关联:{self.relation}" if self.relation else "", self.order,
-            f"最多{self.limit}名" if self.limit else "",
-        ])
-        return base + (f"({extras})" if extras else "")
-
-
-DisplayTarget = str | TargetSelection
-
-
-@dataclass(frozen=True)
-class SkillSelection:
-    scope: str
-    name: str
-    order: str
-    count: str
-    all_members: bool
-
-    def __str__(self) -> str:
-        base = f"[{self.name}]" if self.scope == "指定技能" else self.scope
-        if self.all_members:
-            return base + "全体"
-        order = {
-            "随机": "随机一门",
-            "冷却从低到高": "冷却最短的一门",
-            "冷却从高到低": "冷却最长的一门",
-            "释放顺序": "释放顺序最前的一门",
-        }.get(self.order, "")
-        return f"{order or (self.count + '门' if self.count else '')}{base}"
-
-
-@dataclass(frozen=True)
-class StatusSelection:
-    owner: DisplayTarget
-    name: str
-    category: str
-    order: str
-    count: str
-    all_members: bool
-
-    def __str__(self) -> str:
-        name = f"[{self.name}]" if self.name else ""
-        category = f"{self.category}状态" if self.category else ""
-        order = {"层数从高到低": "层数最多", "剩余行动从少到多": "剩余行动最少"}.get(self.order, "")
-        quantity = "全部" if self.all_members else f"最多{self.count}个" if self.count else ""
-        extras = _join([order, quantity])
-        return f"{self.owner}的{name}{category}" + (f"({extras})" if extras else "")
-
-
-DisplayReference = str | SkillSelection | StatusSelection
-
-
-@dataclass(frozen=True)
-class ActionGaugeEffect:
-    target: DisplayTarget
-    value: DisplayValue
-    mode: str
-    controlled: bool
-    bullet_prefix: str | None = None
-
-    def text(self) -> str:
-        if self.mode == "增加":
-            control = "(控制)" if self.controlled else ""
-            return f"{self.target}行动延后{self.value}点{control}"
-        if self.mode == "减少":
-            return f"{self.target}行动提前{self.value}点"
-        return f"将{self.target}的行动条设为{self.value}"
-
-
-@dataclass(frozen=True)
-class ResourceEffect:
-    mode: str
-    target: DisplayTarget
-    resource: str
-    value: DisplayValue
-    limit: int
-    falloff: str
-    total_limit: str
-    shortfall: bool | None
-    bullet_prefix: str | None
-
-    def text(self) -> str:
-        if self.mode == "设置资源":
-            return f"将{self.target}的{self.resource}设为{self.value}"
-        if self.mode == "消耗资源":
-            return f"{self.target}消耗{self.value}点{self.resource}" + _shortfall_text(self.shortfall)
-        restrictions = []
-        if self.limit:
-            restrictions.append(f"最多{self.limit}个目标")
-        if self.falloff:
-            restrictions.append(f"第2个起每目标×{self.falloff}")
-        if self.total_limit:
-            restrictions.append(f"总量上限{self.total_limit}")
-        suffix = f"({_join(restrictions)})" if restrictions else ""
-        return f"{self.target}恢复{self.value}点{self.resource}{suffix}"
-
-
-@dataclass(frozen=True)
-class StatusAttributeChange:
-    name: str
-    magnitude: str
-    decreasing: bool
-    percent: bool
-
-    def text(self) -> str:
-        verb = "降低" if self.decreasing else "提升"
-        unit = "%" if self.percent else ""
-        return f"{verb}{self.magnitude}{unit}{self.name}"
-
-
-@dataclass(frozen=True)
-class AddStatusEffect:
-    target: DisplayTarget
-    name: str
-    limit: int
-    duration_unit: str
-    duration: str
-    duration_owner: str
-    falloff: str
-    controlled: bool
-    control_description: str
-    action_limits: tuple[str, ...]
-    stack_limit: str
-    attributes: tuple[StatusAttributeChange, ...]
-    bullet_prefix: str | None
-
-    def text(self) -> str:
-        details = []
-        if self.limit:
-            details.append(f"最多{self.limit}个目标")
-        if self.duration_unit:
-            details.append(self.duration_unit)
-        if self.duration:
-            details.append(f"持续{self.duration}次{self.duration_owner}行动")
-        if self.falloff:
-            details.append(f"第2个起持续×{self.falloff}")
-        if self.controlled:
-            details.append("控制")
-        if self.control_description:
-            details.append(self.control_description)
-        if self.action_limits:
-            details.append("无法" + ",".join(self.action_limits))
-        if self.stack_limit:
-            details.append(f"最多{self.stack_limit}层")
-        details.extend(attribute.text() for attribute in self.attributes)
-        suffix = f"({_join(details)})" if details else ""
-        return f"{self.target}获得[{self.name}]{suffix}"
-
-
-@dataclass(frozen=True)
-class DamageEffect:
-    target: DisplayTarget
-    value: DisplayValue
-    form: str
-    double: bool
-    coefficients: bool
-    attack: str
-    soul: str
-    ignore_defense: bool
-    critical: bool
-    blockable: bool
-    unavoidable: bool
-    limit: int
-    falloff: str
-    overflow: str
-    bullet_prefix: str | None
-
-    def text(self) -> str:
-        if self.double:
-            body = f"{self.value}点双资源伤害,同时削减气血与神魂"
-        elif self.coefficients:
-            parts = []
-            if self.attack:
-                parts.append(f"{self.attack}倍攻击的血气伤害")
-            if self.soul:
-                parts.append(f"{self.soul}倍神识的神魂伤害")
-            body = "与".join(parts) or "0伤害"
-        else:
-            body = f"{self.value}的{self.form}伤害"
-        details = [
-            name for enabled, name in (
-                (self.ignore_defense, "无视防御"), (self.critical, "可暴击"),
-                (self.blockable, "可格挡"), (self.unavoidable, "不可闪避"),
-            ) if enabled
-        ]
-        if self.limit:
-            details.append(f"最多{self.limit}个目标")
-        if self.falloff:
-            details.append(f"第2个起每目标×{self.falloff}")
-        if self.overflow:
-            details.append(f"溢出{self.overflow}%给下一个目标")
-        suffix = f"({_join(details)})" if details else ""
-        return f"对{self.target}造成{body}{suffix}"
-
-
-@dataclass(frozen=True)
-class TriggerSkillEffect:
-    target: DisplayTarget
-    skill: DisplayReference
-    ignore_cost: bool
-    ignore_cooldown: bool
-    bullet_prefix: str | None
-
-    def text(self) -> str:
-        marks = _join([
-            text for enabled, text in (
-                (self.ignore_cost, "不消耗精神"), (self.ignore_cooldown, "无视冷却"),
-            ) if enabled
-        ])
-        suffix = f"({marks})" if marks else ""
-        return f"令{self.target}施展{self.skill}{suffix}"
-
-
-@dataclass(frozen=True)
-class PayCostEffect:
-    kind: str
-    reference: DisplayReference
-    amount: DisplayValue
-    shortfall: bool | None
-    bullet_prefix: str | None
-
-    def text(self) -> str:
-        match self.kind:
-            case "资源":
-                text = f"支付{self.amount}点{self.reference}"
-            case "状态层数":
-                text = f"消耗{self.reference}{self.amount}层"
-            case "行动条":
-                text = f"行动延后{self.amount}点"
-            case "技能冷却":
-                text = f"{self.reference}冷却增加{self.amount}次行动"
-            case _:
-                text = str(self.reference)
-        return text + _shortfall_text(self.shortfall)
-
-
-@dataclass(frozen=True)
-class EffectSequence:
-    steps: tuple[EffectDisplay, ...]
-    bullet_prefix: str | None
-    parenthesized: bool = False
-
-    def text(self) -> str:
-        body = ";然后".join(
-            step if isinstance(step, str) else step.text() for step in self.steps
-        )
-        return f"({body})" if self.parenthesized else body
-
-
-@dataclass(frozen=True)
-class InlineEffectGroup:
-    kind: str
-    primary: EffectDisplay
-    alternate: EffectDisplay | None = None
-    outcome: EffectDisplay | None = None
-    conditions: tuple[ListenerCondition, ...] = ()
-    argument: DisplayValue = ""
-    target: DisplayTarget = ""
-    flag: bool = False
-    options: tuple[EffectDisplay, ...] = ()
-    bullet_prefix: str | None = None
-
-    def text(self) -> str:
-        primary = _effect_text(self.primary)
-        alternate = _effect_text(self.alternate) if self.alternate is not None else ""
-        match self.kind:
-            case "条件执行":
-                judge = "且".join(c if isinstance(c, str) else c.text() for c in self.conditions)
-                return f"若{judge},则{primary}" + (f";否则{alternate}" if self.alternate is not None else "")
-            case "遍历":
-                return f"对{self.target}逐个执行:{primary}"
-            case "重复执行":
-                cap = "至多" if self.flag else ""
-                return f"{cap}重复{self.argument}次:{primary}"
-            case "事务执行":
-                return f"一并{primary}" + (f";若不成立则{alternate}" if self.alternate is not None else "")
-            case "尝试执行":
-                outcome = _effect_text(self.outcome) if self.outcome is not None else ""
-                if self.flag:
-                    return f"{primary};然后无论成败,{outcome}"
-                return f"{primary};若能则{outcome}" + (f";若不能则{alternate}" if self.alternate is not None else "")
-            case "随机执行":
-                replacement = "(抽取后放回)" if self.flag else ""
-                body = " / ".join(map(_effect_text, self.options))
-                return f"随机执行{self.argument}项{replacement}({body})"
-        raise ValueError(self.kind)
-
-
-def _effect_text(effect: EffectDisplay) -> str:
-    return effect if isinstance(effect, str) else effect.text()
-
-
-@dataclass(frozen=True)
-class EffectHeading:
-    kind: str
-    prefix: str
-    argument: str = ""
-    amount: str = ""
-    flag: bool = False
-    conditions: tuple[ListenerCondition, ...] = ()
-    target: DisplayTarget = ""
-
-    def text(self) -> str:
-        argument = self.target if self.kind == "遍历开始" else self.argument
-        if self.kind == "条件开始" and self.conditions:
-            argument = "若" + "且".join(
-                condition if isinstance(condition, str) else condition.text()
-                for condition in self.conditions
-            )
-        if self.kind == "事务开始" and argument:
-            argument = f"[{argument}]"
-        detail = "不重复" if self.flag else ""
-        template = {
-            "随机开始": "释放时,从以下{argument}项中{detail}随机触发{amount}项:",
-            "随机之后": "随机效果结算后,依次执行:",
-            "遍历开始": "对{argument}逐个结算:",
-            "条件开始": "{argument},则依次执行:",
-            "条件否则": "若不成立,则依次执行:",
-            "尝试开始": "尝试依次执行:",
-            "无论成败": "无论成败,都执行:",
-            "尝试成功": "若能完成,则:",
-            "尝试失败": "若不能完成,则:",
-            "事务开始": "随后连续执行{argument}:",
-            "事务失败": "若任一环节未完成,本次连续执行的消耗,计量和伤害全部回滚:",
-        }[self.kind]
-        return self.prefix + template.format(argument=argument, amount=self.amount, detail=detail)
-
-
-@dataclass(frozen=True)
-class AtomicChange:
-    kind: str
-    reference: DisplayReference
-    target: DisplayTarget = ""
-    mode: str = ""
-    value: DisplayValue = ""
-    limit: str = ""
-    shortfall: bool | None = None
-    default_value: bool = False
-    destination: DisplayTarget = ""
-    bullet_prefix: str | None = None
-
-    def text(self) -> str:
-        match self.kind:
-            case "移除状态":
-                return f"移除{self.reference}"
-            case "追加攻击":
-                return f"对{self.target}追加一次{self.value}倍威力攻击"
-            case "转移伤害":
-                return f"将{self.target}受到的{self.value}点伤害转移出去"
-            case "取消事件":
-                return "无效本次事件"
-            case "转移资源":
-                return f"将{self.target}的{self.value}点{self.reference}转移给{self.destination}"
-            case "复制技能":
-                return f"将{self.target}的{self.reference}复制给{self.destination}"
-            case "修改事件数值":
-                verb = "设为" if self.mode == "设置" else self.mode
-                return f"本次事件的数值{verb}{self.value}"
-            case "修改事件目标":
-                return f"将本次事件的目标改为{self.target}"
-            case "修改行动意图":
-                match self.mode:
-                    case "取消":
-                        return "打断该次行动(控制)" if self.default_value else "取消该次行动"
-                    case "行动":
-                        return f"将该次行动改为{self.value}"
-                    case "目标":
-                        return f"将该次行动的目标改为{self.target}"
-                    case "技能":
-                        return f"将该次行动的技能改为{self.reference}"
-                return f"将该次行动的{self.mode}改写"
-            case "修改技能冷却":
-                skill = f"{self.target}的{self.reference}冷却"
-                if self.mode == "清空":
-                    return f"{skill}清零"
-                if self.mode == "设置":
-                    return f"将{skill}设为{self.value}"
-                verb = "增加" if self.mode == "增加" else "减少"
-                amount = "1次" if self.default_value else self.value
-                return f"{skill}{verb}{amount}行动"
-            case "修改构筑计量":
-                meter = f"[{self.reference}]"
-                action = {"清空": "清零", "设置": "设为", "增加": "+"}.get(self.mode, "−")
-                limit = f"(上限{self.limit})" if self.limit else ""
-                return f"{meter}{action}{self.value}{limit}" + _shortfall_text(self.shortfall)
-        raise ValueError(self.kind)
-
-
-@dataclass(frozen=True)
-class FormEffect:
-    target: DisplayTarget
-    name: str
-    attributes: tuple[StatusAttributeChange, ...]
-    bullet_prefix: str | None
-
-    def text(self) -> str:
-        details = _join([attribute.text() for attribute in self.attributes])
-        return f"{self.target}进入[{self.name}]" + (f"({details})" if details else "")
-
-
-@dataclass(frozen=True)
-class SurvivalEffect:
-    kind: str
-    target: DisplayTarget
-    resources: tuple[tuple[str, str], ...]
-    bullet_prefix: str | None
-
-    def text(self) -> str:
-        if self.kind == "撤销行动":
-            return "撤销本次行动"
-        revive = self.kind == "复活"
-        unit = "%" if revive else ""
-        parts = _join([f"{name}{value}{unit}" for name, value in self.resources])
-        if revive:
-            return f"复活{self.target}" + (f"({parts})" if parts else "")
-        return "抵挡一次致命伤害" + (f",并至少保留{parts}点" if parts else "")
-
-
-EffectDisplay = (
-    str | ActionGaugeEffect | ResourceEffect | AddStatusEffect | DamageEffect
-    | TriggerSkillEffect | PayCostEffect | EffectSequence | InlineEffectGroup | EffectHeading | AtomicChange | FormEffect | SurvivalEffect
-)
-
-
-@dataclass(frozen=True)
-class ProbabilityCondition:
-    value: DisplayValue
-
-    def text(self) -> str:
-        return f"有{self.value}%概率"
-
-
-@dataclass(frozen=True)
-class ValueRead:
-    kind: str
-    owner: DisplayTarget
-    reference: DisplayReference
-    percent: str
-    minimum: str
-    maximum: str
-
-    def text(self) -> str:
-        reference, owner = self.reference, self.owner
-        match self.kind:
-            case "自身属性":
-                source = f"{owner}{reference}"
-            case "目标属性":
-                source = f"{owner}的{reference}"
-            case "构筑计量":
-                source = f"[{reference}]"
-            case "状态层数":
-                source = f"[{reference}]层数"
-            case "事件事实":
-                source = f"本次事件的‹{reference}›"
-            case "本次数值":
-                source = "本次事件的数值"
-            case "战斗记录":
-                source = f"{owner}记录的‹{reference}›"
-            case "保存结果":
-                source = f"‹{reference}›"
-            case "当前资源":
-                source = f"{owner}当前{reference}"
-            case "损失资源":
-                source = f"{owner}已损失的{reference}"
-            case "行动条":
-                source = f"{owner}行动条"
-            case "技能冷却":
-                source = f"{owner}的{reference}冷却"
-            case _:
-                source = str(reference)
-        value = source + (f"×{self.percent}%" if self.percent else "")
-        return value + _value_limits_text(self.minimum, self.maximum)
-
-    __str__ = text
-
-
-@dataclass(frozen=True)
-class ValueCalculation:
-    left: DisplayValue
-    right: DisplayValue
-    operation: str
-    minimum: str
-    maximum: str
-
-    def text(self) -> str:
-        left, right = str(self.left), str(self.right)
-        if self.operation == "乘方":
-            value = f"{left}的{right}次方"
-        elif self.operation in ("取小", "取大"):
-            value = f"{left}与{right}{self.operation}"
-        else:
-            operator = CALC_PHRASES.get(self.operation, self.operation)
-            value = f"{left}{operator}{right}"
-        return value + _value_limits_text(self.minimum, self.maximum)
-
-    __str__ = text
-
-
-def _value_limits_text(minimum: str, maximum: str) -> str:
-    labels = [f"{name}{value}" for name, value in (("最低", minimum), ("最高", maximum)) if value]
-    return f"({_join(labels)})" if labels else ""
-
-
-@dataclass(frozen=True)
-class ValueRandom:
-    lower: str
-    upper: str
-    rounded: bool
-
-    def __str__(self) -> str:
-        return f"{self.lower}至{self.upper}之间的随机值"
-
-
-@dataclass(frozen=True)
-class ValueAggregate:
-    target: DisplayTarget
-    operation: str
-    operand: DisplayValue | None
-
-    def __str__(self) -> str:
-        label = {"最小": "最小值", "最大": "最大值", "平均": "平均值"}.get(
-            self.operation, self.operation,
-        )
-        suffix = f"({self.operand})" if self.operand is not None else ""
-        return f"{self.target}的{label}{suffix}"
-
-
-DisplayValue = str | ValueRead | ValueCalculation | ValueRandom | ValueAggregate
-
-
-def _without_self_prefix(value: DisplayValue) -> DisplayValue:
-    """沿表达式的首项去掉与资源效果目标重复的「自身」。"""
-    if isinstance(value, str):
-        return value.removeprefix("自身")
-    if isinstance(value, ValueRead):
-        owner = value.owner
-        if isinstance(owner, str):
-            return replace(value, owner=owner.removeprefix("自身"))
-        if not owner.single and not owner.count:
-            return replace(value, owner=replace(owner, scope=owner.scope.removeprefix("自身")))
-        return value
-    if isinstance(value, ValueCalculation):
-        return replace(value, left=_without_self_prefix(value.left))
-    return value
-
-
-@dataclass(frozen=True)
-class NumericCondition:
-    left: DisplayValue
-    comparison: str
-    right: DisplayValue
-
-    def text(self) -> str:
-        return f"{self.left}{self.comparison}{self.right}"
-
-
-@dataclass(frozen=True)
-class StatusCondition:
-    owner: DisplayTarget
-    name: str
-    comparison: str
-    stacks: str
-
-    def text(self) -> str:
-        prefix = f"{self.owner}的[{self.name}]"
-        return f"{prefix}层数{self.comparison}{self.stacks}" if self.comparison else prefix
-
-
-ListenerCondition = ProbabilityCondition | NumericCondition | StatusCondition | str
-
-
-@dataclass(frozen=True)
-class ListenerDisplay:
-    observer: str
-    camp: str
-    event: str
-    conditions: tuple[ListenerCondition, ...]
-    limits: tuple[tuple[str, int], ...]
-    effects: tuple[EffectDisplay, ...]
-
-
-@dataclass(frozen=True)
-class PassiveSkillDisplay:
-    ordinal: str
-    name: str
-    listeners: tuple[ListenerDisplay, ...]
-
-
-@dataclass(frozen=True)
-class StandingAbilityDisplay:
-    kind: str
-    fields: Mapping[str, object]
-    fixed_damage: FixedDamageRule | None = None
-
-
-CardSection = tuple["SkillDisplay", ...] | tuple[PassiveSkillDisplay, ...] | tuple[StandingAbilityDisplay, ...]
-
-
-@dataclass(frozen=True)
-class SkillDisplay:
-    ordinal: str
-    name: str
-    energy: float | None
-    base_energy: float
-    per_target_energy: float
-    target_count: int
-    cooldown: int | None
-    maximum_uses: int | None
-    costs: tuple[EffectDisplay, ...]
-    effects: tuple[EffectDisplay, ...]
 
 class CardText:
     """一张卡（或一枚战丹、一条伤势）的规则正文渲染器。"""
@@ -1465,7 +859,7 @@ class CardText:
     def _target(self, node: object) -> str:
         if node is None:
             # 引擎的缺省：`目标` / `归属` / `接收目标` 省略 = 「当前目标」
-            # （`mechanics.DEFAULT_TARGET_SCOPE`，一处声明；这里读同一个常量，不另写字面量）。
+            # （`foundation.DEFAULT_TARGET_SCOPE`，一处声明；这里读同一个常量，不另写字面量）。
             return RANGE_PHRASES.get(DEFAULT_TARGET_SCOPE, DEFAULT_TARGET_SCOPE)
         if not _is_nodes(node):
             return self._value(node)
@@ -2377,14 +1771,6 @@ class CardText:
 
     def _short_fall(self, node: Mapping) -> str:
         return _shortfall_text(node.get("不足时是否失败"))
-
-
-def _shortfall_text(value: object) -> str:
-    if value is True:
-        return "(不足则本次不结算)"
-    if value is False:
-        return "(不足则按实际值结算)"
-    return ""
 
 
 _ASCII_PUNCT = str.maketrans({

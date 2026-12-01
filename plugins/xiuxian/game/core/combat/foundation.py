@@ -19,6 +19,9 @@ from .elements import root_elements
 from .executors import EXECUTOR_CATEGORIES
 from .schema import RuleSchemaValidator
 
+#: 省略目标时沿用调用方提供的当前目标，例如遍历效果已经选出的单位。
+DEFAULT_TARGET_SCOPE = "当前目标"
+
 #: 资源名 → `Fighter` 上承载它的字段名。资源条（动画）与战斗原子读写共用这一份。
 RESOURCE_FIELDS: Mapping[str, str] = {
     "血气": "health",

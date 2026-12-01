@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from .damage import DamageEngine
     from .engine import BattleEngine
 
+from .attribute_pipeline import AttributeParts, final_base_attribute, final_nonbase, final_speed
 from .contracts import BattleEvent, CombatMedicineSpec, CombatMomentumSpec
 from .derivation import DerivationRule
 from .effective import EffectiveLimits
@@ -160,7 +161,10 @@ def same_definition(left: object, right: object) -> bool:
 
 
 def record_values(
-    recorded: frozenset[str] | None, facts: Mapping[str, Any]
+    recorded: frozenset[str] | None,
+    facts: Mapping[str, Any],
+    *,
+    build_instance: str = "",
 ) -> dict[str, Any]:
     """按登记表筛出**要进日志**的事实，再按需深拷（见 `copy_value`）。
 
@@ -171,8 +175,14 @@ def record_values(
     """
 
     if recorded is None:
-        return copy_value(facts)
-    kept = {key: value for key, value in facts.items() if key in recorded}
+        kept = copy_value(facts)
+    else:
+        kept = {key: value for key, value in facts.items() if key in recorded}
+    # 构筑归属只写进记录，避免给窗口条件引入新的可读事实。
+    if build_instance and (recorded is None or "构筑实例" in recorded):
+        kept["构筑实例"] = build_instance
+    if recorded is None:
+        return kept
     # kept 已经是新字典，标量事实不必再分配一次；嵌套值仍整体深拷，
     # 保留别名与环的隔离语义。
     for key, value in kept.items():
@@ -835,26 +845,13 @@ class Fighter(RuntimeExtensions):
         基础/速度/非基础分别调用同一个模块，禁止在 Fighter 里另写一套百分比。
         状态.属性是战斗额外基础，在百分比之后加；效果按百分点。
         """
-        from .attribute_pipeline import (
-            AttributeParts,
-            final_base_attribute,
-            final_nonbase,
-            final_speed,
-        )
-
-        base_keys = self.growth_attributes
-        fixed_extra = 0.0
-        nonbase_fixed = 0.0
+        flat_modifier = 0.0
         status_percentage = 0.0
         for status in self.statuses:
             modifier = status.modifiers.get(key)
             if modifier:
                 stacks = status.stacks
-                amount = modifier * (stacks if stacks > 1 else 1)
-                if key in base_keys or key == "速度":
-                    fixed_extra += amount
-                else:
-                    nonbase_fixed += amount
+                flat_modifier += modifier * (stacks if stacks > 1 else 1)
             percentage = status.percentage_modifiers.get(key)
             if percentage:
                 stacks = status.stacks
@@ -863,11 +860,7 @@ class Fighter(RuntimeExtensions):
             modifier = injury.modifiers.get(key)
             if modifier:
                 stacks = injury.stacks
-                amount = modifier * (stacks if stacks > 1 else 1)
-                if key in base_keys or key == "速度":
-                    fixed_extra += amount
-                else:
-                    nonbase_fixed += amount
+                flat_modifier += modifier * (stacks if stacks > 1 else 1)
         total_percentage = float(
             self.derived_percentages.get(str(key), 0.0)
         ) + status_percentage
@@ -875,19 +868,19 @@ class Fighter(RuntimeExtensions):
             result = final_speed(
                 float(self.attributes.get(key, default)),
                 total_percentage,
-                fixed_extra,
+                flat_modifier,
             )
-        elif key in base_keys:
+        elif key in self.growth_attributes:
             growth = float(self.growth_base.get(key, 0.0))
             creation = float(self.attributes.get(key, default)) - growth
             result = final_base_attribute(
                 key,
-                AttributeParts(creation=creation, growth=growth, extra=fixed_extra),
+                AttributeParts(creation=creation, growth=growth, extra=flat_modifier),
                 total_percentage,
             )
         else:
             result = final_nonbase(
-                float(self.attributes.get(key, default)) + nonbase_fixed,
+                float(self.attributes.get(key, default)) + flat_modifier,
                 total_percentage,
             )
         if self.limits is not None:
@@ -1613,7 +1606,9 @@ class BattleContext(RuntimeExtensions):
                         ),
                         3,
                     ),
-                    record_values(recorded, event_values),
+                    record_values(
+                        recorded, event_values, build_instance=self.current_build_instance
+                    ),
                     tuple(tags),
                     ability,
                     source.id,

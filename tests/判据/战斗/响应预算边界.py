@@ -120,6 +120,72 @@ def test_listener_exception_restores_execution_context_and_releases_trigger_stac
     assert context.current_response_id == 55 and context.current_response_entry == "outer-entry"
 
 
+def test_response_admission_exception_restores_outer_window(services, monkeypatch):
+    engine, context, actor, target = _scene(services)
+    _budget_listener(actor, "真意", [
+        {"能力": "恢复资源", "资源": "精神", "数值": 10, "目标": "自身"}
+    ])
+    context.current_response_order = "outer-order"
+    context.current_chain_window = "outer-window"
+
+    def fail_admission(*args):
+        raise ValueError("准入失败")
+
+    monkeypatch.setattr(engine, "_admit_listener", fail_admission)
+    with engine.root_chain(context):
+        parent_root = context.current_root_chain_id
+        with pytest.raises(ValueError, match="准入失败"):
+            engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+
+        assert context.current_root_chain_id == parent_root
+        assert context.current_response_order == "outer-order"
+        assert context.current_chain_window == "outer-window"
+        assert not context.event_stack and context.event_depth == 0
+
+
+def test_completed_action_releases_roots_after_deferred_work_is_drained(services):
+    engine, context, _, _ = _scene(services)
+    with engine.root_chain(context):
+        original_id = context.current_root_chain_id
+        original_root = context.root_chains[original_id]
+        original_root.trigger_counts["entry"] = 1
+        context.pending_results.append({"链根": original_id})
+
+    engine._release_completed_roots(context)
+    deferred_result = context.pending_results.pop()
+    with engine.response_root(context, root_id=deferred_result["链根"]):
+        assert context.response_chain_counts is original_root.trigger_counts
+        assert context.response_chain_counts["entry"] == 1
+
+    engine._release_completed_roots(context)
+    assert not context.root_chains
+    with engine.root_chain(context):
+        assert context.current_root_chain_id > original_id
+        assert not context.response_chain_counts
+
+
+def test_response_resource_event_records_its_build_instance(services):
+    engine, context, actor, target = _scene(services)
+    _budget_listener(actor, "真意", [
+        {"能力": "恢复资源", "资源": "精神", "数值": 10, "目标": "自身"}
+    ])
+    actor.passives[0]["构筑实例"] = "equipped-copy-2"
+    context.action_number = 3
+
+    frame = engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+
+    settlement = next(
+        event for event in context.events
+        if event.kind == "资源恢复后" and event.values.get("资源") == "精神"
+    )
+    assert settlement.turn == 3
+    assert settlement.source_id == settlement.target_combatant_id == actor.id
+    assert settlement.values["链根"] == frame.facts["链根"]
+    assert settlement.values["响应ID"] == 700
+    assert settlement.values["构筑实例"] == "equipped-copy-2"
+    assert "构筑实例" not in frame.facts
+
+
 def _check_explicit_contract(
     node: Mapping[str, object], declaration: CapabilityDeclaration, path: str
 ) -> None:
