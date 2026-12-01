@@ -12,6 +12,8 @@ from launch.on_event import OnEvent
 from .api import bind, router
 from .service import AssistRouterService
 
+__all__ = ("AssistRouterService", "bind", "router", "service")
+
 service = AssistRouterService()
 bind(service)
 

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from .pages import PageSpec, registry
+from .pages import PageSpec, register_page, registry
 
 
 @dataclass(frozen=True)
@@ -56,8 +56,10 @@ def mount_plugin_pages(
         if not isinstance(contribution, PageContribution):
             raise TypeError("页面贡献必须是 PageContribution")
         registered = registry.get(contribution.spec.key)
-        if registered is not contribution.spec:
-            raise RuntimeError(f"页面未注册或 PageSpec 不一致：{contribution.spec.key}")
+        if registered is None:
+            register_page(contribution.spec)
+        elif registered != contribution.spec:
+            raise RuntimeError(f"PageSpec 不一致：{contribution.spec.key}")
         if not contribution.body.strip():
             raise ValueError(f"页面正文为空：{contribution.spec.key}")
     router = APIRouter()

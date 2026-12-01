@@ -4,15 +4,20 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from api import PageSpec, registry
+from api import PageSpec
 from launch.paths import public_url
+
+from .contributions import _PAGES
+
+
+_PAGES_BY_KEY = {spec.key: spec for spec, *_ in _PAGES}
 
 
 def page_spec(key: str) -> PageSpec:
-    spec = registry.get(key)
-    if spec is None:
-        raise KeyError(f"页面未注册：{key}")
-    return spec
+    try:
+        return _PAGES_BY_KEY[key]
+    except KeyError as exc:
+        raise KeyError(f"页面未声明：{key}") from exc
 
 
 def page_path(key: str) -> str:

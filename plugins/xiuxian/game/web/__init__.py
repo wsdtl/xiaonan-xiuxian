@@ -1,7 +1,3 @@
-"""xiuxian 组件 Web 边界。"""
+"""xiuxian 组件 Web 边界：页面由 contributions 清单声明，注册归框架。"""
 
-from .contributions import register_specs
-
-register_specs()
-
-__all__ = ["register_specs"]
+__all__ = ()

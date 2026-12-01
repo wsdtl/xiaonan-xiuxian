@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from api import PageContribution, PageSpec, register_page
+from api import PageContribution, PageSpec
 
 #: (页面身份, 正文模板, 版式, 同源样式, 页面模块)
 _PAGES = (
@@ -61,14 +61,6 @@ _PAGES = (
 _SPECS = tuple(item[0] for item in _PAGES)
 
 
-def register_specs() -> None:
-    """包导入时登记一次页面身份，让各页 router 能在导入时读取 path。"""
-
-    for spec in _SPECS:
-        if register_page(spec) is not spec:
-            raise RuntimeError(f"页面注册冲突：{spec.key}")
-
-
 def _body(template: str) -> str:
     return Path(__file__).with_name(f"{template}.html").read_text(encoding="utf-8")
 
@@ -88,4 +80,4 @@ def contributions() -> tuple[PageContribution, ...]:
     )
 
 
-__all__ = ["contributions", "register_specs"]
+__all__ = ["contributions"]
