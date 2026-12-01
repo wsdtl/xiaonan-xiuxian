@@ -8,6 +8,9 @@
 | core/alchemy | [alchemy.md](alchemy.md) |
 | core/asset | [asset.md](asset.md) |
 | core/growth | [growth.md](growth.md) |
+| core/companion | [companion.md](companion.md) |
+| core/duel | [duel.md](duel.md) |
+| core/enemy | [enemy.md](enemy.md) |
 | core/item_catalog | [item_catalog.md](item_catalog.md) |
 | core/player_state | [player_state.md](player_state.md) |
 | core/save_integrity | [save_integrity.md](save_integrity.md) |
