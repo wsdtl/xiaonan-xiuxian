@@ -742,6 +742,18 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         cooldowns_at_start, target = self._begin_action(context, actor)
         intent = self._decide_action(context, actor, target)
         actual_target = self._confirm_action(context, actor, target, intent)
+        self._execute_action(context, actor, actual_target, intent)
+        self._finish_action(context, actor, actual_target)
+
+    def _execute_action(
+        self,
+        context: BattleContext,
+        actor: Fighter,
+        actual_target: Fighter,
+        intent: ActionIntent,
+    ) -> None:
+        """行动执行阶段：技能/普攻、响应链与结果批次；收尾仍由调用方负责。"""
+
         try:
             if intent.cancelled or self._action_restricted(context, actor, "行动"):
                 context.event(
@@ -851,7 +863,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if merged is not None:
                 context.pending_results.append(merged)
             self._drain_result_windows(context)
-        self._finish_action(context, actor, actual_target)
 
     def _finish_action(
         self, context: BattleContext, actor: Fighter, actual_target: Fighter
