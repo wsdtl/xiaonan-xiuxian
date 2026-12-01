@@ -15,6 +15,17 @@ class GatheringRollPlan:
     triggered: bool
 
 
+def scaled_quantity(value: int, multiplier: float, source: Random) -> int:
+    """按倍率缩放单次数量；小数部分按随机补齐，保持可复现。"""
+
+    scaled = max(0.0, float(value) * float(multiplier))
+    quantity = int(scaled)
+    fraction = scaled - quantity
+    if fraction and source.random() < fraction:
+        quantity += 1
+    return quantity
+
+
 def plan_drop_hits(
     *,
     source: Random,

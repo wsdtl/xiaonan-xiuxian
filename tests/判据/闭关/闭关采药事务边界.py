@@ -36,7 +36,7 @@ from plugins.xiuxian.game.core.database import StateAddress, StateMutation, Tran
 
 from plugins.xiuxian.game.core.gathering import GatheringConflictError, GatheringError, GatheringStartCommand
 from plugins.xiuxian.game.core.gathering import service as gathering_service
-from plugins.xiuxian.game.core.gathering.plan import plan_drop_hits
+from plugins.xiuxian.game.core.gathering.plan import plan_drop_hits, scaled_quantity
 from plugins.xiuxian.game.core.location import LocationMoveCommand
 
 
@@ -48,6 +48,13 @@ from launch.adapter import dispatch_local_message
 
 
 from random import Random
+
+
+def test_gathering_quantity_scaling_is_seeded() -> None:
+    assert scaled_quantity(10, 1.0, Random(1)) == 10
+    assert scaled_quantity(10, 1.5, Random(1)) == 15
+    assert scaled_quantity(10, 1.25, Random(1)) == 13
+    assert scaled_quantity(10, 1.25, Random(2)) == 12
 
 
 def test_gathering_drop_plan_is_pure_and_seeded() -> None:

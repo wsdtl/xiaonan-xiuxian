@@ -61,7 +61,7 @@ from plugins.xiuxian.game.core.sect import SectService
 from plugins.xiuxian.game.core.sect_progress import SectProgressService
 from plugins.xiuxian.game.core.world import LocationQuery, LocationView, WorldService
 
-from .plan import plan_drop_hits
+from .plan import plan_drop_hits, scaled_quantity
 from .contracts import (
     GatheringSession,
     MINIMUM_TREASURE_BONUS,
@@ -744,7 +744,7 @@ class GatheringService:
                 grade = self._asset.draw_drop_grade(seed=source.getrandbits(64))
                 if self._asset.grade(grade_floor).order > grade.order:
                     grade = self._asset.grade(grade_floor)
-                quantity = _scaled_quantity(
+                quantity = scaled_quantity(
                     mode.quantity_per_draw,
                     multiplier * collection_rate,
                     source,
@@ -1190,15 +1190,6 @@ def _has_gathering_item(results: Mapping[str, object]) -> bool:
             ):
                 return True
     return False
-
-
-def _scaled_quantity(value: int, multiplier: float, source: random.Random) -> int:
-    scaled = value * multiplier
-    quantity = int(scaled)
-    fraction = scaled - quantity
-    if fraction and source.random() < fraction:
-        quantity += 1
-    return quantity
 
 
 __all__ = ["GatheringService"]
