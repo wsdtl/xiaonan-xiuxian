@@ -54,6 +54,10 @@
 | api | [api.md](api.md) |
 | assist_router | [assist_router.md](assist_router.md) |
 | message | [message.md](message.md) |
+| message/raw | [message_raw.md](message_raw.md) |
+| launch/adapter/local | [launch_adapter_local.md](launch_adapter_local.md) |
+| launch/adapter/qq_protocol | [launch_adapter_qq_protocol.md](launch_adapter_qq_protocol.md) |
+| launch/adapter/qq_ws | [launch_adapter_qq_ws.md](launch_adapter_qq_ws.md) |
 | launch | [launch.md](launch.md) |
 | launch/adapter | [launch_adapter.md](launch_adapter.md) |
 | launch/monitor | [launch_monitor.md](launch_monitor.md) |

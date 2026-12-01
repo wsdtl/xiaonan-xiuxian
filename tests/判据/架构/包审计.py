@@ -20,6 +20,10 @@ COVERS = (
     "launch/__init__.py",
     "launch/adapter/__init__.py",
     "launch/monitor/__init__.py",
+    "message/raw/__init__.py",
+    "launch/adapter/local/__init__.py",
+    "launch/adapter/qq_protocol/__init__.py",
+    "launch/adapter/qq_ws/__init__.py",
     "plugins/xiuxian/game/core/action_group/",
     "plugins/xiuxian/game/core/alchemy/",
     "plugins/xiuxian/game/core/asset/",
@@ -217,6 +221,10 @@ AUDITED = {
     "launch": ROOT / "文档/架构/包审计/launch.md",
     "launch.adapter": ROOT / "文档/架构/包审计/launch_adapter.md",
     "launch.monitor": ROOT / "文档/架构/包审计/launch_monitor.md",
+    "message.raw": ROOT / "文档/架构/包审计/message_raw.md",
+    "launch.adapter.local": ROOT / "文档/架构/包审计/launch_adapter_local.md",
+    "launch.adapter.qq_protocol": ROOT / "文档/架构/包审计/launch_adapter_qq_protocol.md",
+    "launch.adapter.qq_ws": ROOT / "文档/架构/包审计/launch_adapter_qq_ws.md",
 }
 
 

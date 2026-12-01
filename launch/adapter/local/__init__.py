@@ -18,3 +18,17 @@ async def dispatch(*args, **kwargs) -> LocalDispatchResult:
 
     return await LocalEventHandler.dispatch(*args, **kwargs)
 
+
+__all__ = (
+    "LocalCommandEvent",
+    "LocalCommandMatch",
+    "LocalCommandRule",
+    "LocalDispatchResult",
+    "LocalEventHandler",
+    "LocalReply",
+    "current_local_event",
+    "dispatch",
+    "local_command_event",
+    "local_manager",
+)
+
