@@ -3209,31 +3209,25 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             )
         return True
 
-    def _apply_damage(
+    def _prepare_damage_judgements(
         self,
         context: BattleContext,
         source: Fighter,
         target: Fighter,
         amount: float,
         *,
-        ignore_defense: bool = False,
-        label: str = "伤害",
-        damage_form: str = "直接",
-        defense_rule: str = "普通",
-        resource: str = "血气",
-        can_miss: bool = False,
-        can_critical: bool = True,
-        can_block: bool = True,
-        tags: tuple[str, ...] = (),
-        allow_reactions: bool = True,
-        element_facts: dict[str, object] | None = None,
-        can_lifesteal: bool = True,
-        lifesteal_ratio: float = 0.0,
-        bypass_shield: bool = False,
-    ) -> DamageResolution:
-        effective_rule = (
-            "无视防御" if ignore_defense and defense_rule == "普通" else defense_rule
-        )
+        damage_form: str,
+        label: str,
+        tags: tuple[str, ...],
+        can_critical: bool,
+        can_block: bool,
+        effective_rule: str,
+    ) -> tuple[tuple[str, ...], bool]:
+        """伤害判定前的监听：命中、暴击、格挡三个前置窗口。
+
+        只负责发事件和收敛标签/暴击开关，不碰伤害公式与资源。
+        """
+
         judgement = self._dispatch_event(
             context,
             kind="命中判定前",
@@ -3274,6 +3268,45 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 tags=tags,
             )
             tags = tuple(judgement.tags)
+        return tags, allow_critical
+
+    def _apply_damage(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        amount: float,
+        *,
+        ignore_defense: bool = False,
+        label: str = "伤害",
+        damage_form: str = "直接",
+        defense_rule: str = "普通",
+        resource: str = "血气",
+        can_miss: bool = False,
+        can_critical: bool = True,
+        can_block: bool = True,
+        tags: tuple[str, ...] = (),
+        allow_reactions: bool = True,
+        element_facts: dict[str, object] | None = None,
+        can_lifesteal: bool = True,
+        lifesteal_ratio: float = 0.0,
+        bypass_shield: bool = False,
+    ) -> DamageResolution:
+        effective_rule = (
+            "无视防御" if ignore_defense and defense_rule == "普通" else defense_rule
+        )
+        tags, allow_critical = self._prepare_damage_judgements(
+            context,
+            source,
+            target,
+            amount,
+            damage_form=damage_form,
+            label=label,
+            tags=tags,
+            can_critical=can_critical,
+            can_block=can_block,
+            effective_rule=effective_rule,
+        )
         damage = context.damage if context.damage is not None else self._default_damage
         resolution = damage.resolve(
             DamageRequest(
@@ -3424,6 +3457,38 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             tags=tags,
             was_alive=target_was_alive,
         )
+        self._apply_damage_reactions(
+            context,
+            source,
+            target,
+            resolution,
+            damage_form=damage_form,
+            tags=tags,
+            can_lifesteal=can_lifesteal,
+            lifesteal_ratio=lifesteal_ratio,
+            allow_reactions=allow_reactions,
+        )
+        return replace(resolution, target_combatant_id=target.id)
+
+    def _apply_damage_reactions(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        resolution: DamageResolution,
+        *,
+        damage_form: str,
+        tags: tuple[str, ...],
+        can_lifesteal: bool,
+        lifesteal_ratio: float,
+        allow_reactions: bool,
+    ) -> None:
+        """伤害落地后的吸血、反伤、反击。
+
+        只读 resolution 与当前存活状态，不重掷命中/暴击/格挡；反伤仍走
+        _apply_damage 的唯一伤害管线，反击仍走 _deal_attack。
+        """
+
         if (can_lifesteal and damage_form == "直接" and "派生伤害" not in tags
                 and source is not target and source.alive):
             resource = resolution.request.resource
@@ -3474,7 +3539,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     tags=("反击", "派生伤害"),
                     allow_followups=False,
                 )
-        return replace(resolution, target_combatant_id=target.id)
 
     def _apply_recovery_medicine(
         self,
