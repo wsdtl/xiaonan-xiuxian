@@ -279,6 +279,19 @@ class DamageEngine:
             breakdown,
         )
 
+    def settle(self, resolution: DamageResolution, target: Fighter) -> None:
+        """把已解析的护盾/血气/神魂结果写回目标；不重掷判定。
+
+        伤害公式与资源写回的唯一入口。事件层可以在调用前改写 resolution，
+        但不能绕过这里直接改目标资源。
+        """
+
+        target.shield = resolution.shield_after
+        if resolution.request.resource == "神魂":
+            target.soul = resolution.soul_after
+        else:
+            target.health = resolution.health_after
+
     def _raw_damage(
         self, request: DamageRequest, source: Fighter, target: Fighter
     ) -> float:

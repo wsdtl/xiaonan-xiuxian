@@ -3349,11 +3349,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 resolution = damage.with_minimum_resource(
                     resolution, float(fatal.facts.get(keep_key, 1))
                 )
-        target.shield = resolution.shield_after
-        if resolution.request.resource == "神魂":
-            target.soul = resolution.soul_after
-        else:
-            target.health = resolution.health_after
+        damage.settle(resolution, target)
         values = resolution.values()
         values["伤害名称"] = resolution.request.label
         values["实际数值"] = resolution.actual_damage

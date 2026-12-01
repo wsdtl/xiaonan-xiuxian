@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .contracts import CombatFormationResult
+from .damage import DamageRequest
 from .models import BattleContext, Fighter, PreparedFormation, RuntimeFormation
 
 FORMATION_TARGET_POLICIES = ("残血", "最高攻击", "最高速度", "最低防御", "前排")
@@ -261,9 +262,34 @@ class FormationMechanism:
                     if target.remaining_capacity <= 0:
                         target.collapsed = True
                 else:
+                    # 双资源同扣仍属于伤害落地：数值走 DamageEngine，资源由
+                    # DamageEngine.settle 写回，阵法模块不再直接改 health/soul。
                     take = min(amount, max(0.0, target.health), max(0.0, target.soul))
-                    target.health = max(0.0, target.health - take)
-                    target.soul = max(0.0, target.soul - take)
+                    if take > 0:
+                        damage = (
+                            context.damage
+                            if context.damage is not None
+                            else self._default_damage
+                        )
+                        for resource in ("血气", "神魂"):
+                            resolution = damage.resolve(
+                                DamageRequest(
+                                    amount=take,
+                                    label=f"{formation.definition.name}冲击",
+                                    damage_form="双资源",
+                                    defense_rule="真实",
+                                    resource=resource,
+                                    bypass_shield=True,
+                                    can_miss=False,
+                                    can_critical=False,
+                                    can_block=False,
+                                    tags=("阵法冲击", "双资源"),
+                                ),
+                                source=source,
+                                target=target,
+                                rng=context.rng,
+                            )
+                            damage.settle(resolution, target)
                 carry = amount - take
                 if take > 0:
                     impact_facts = {
