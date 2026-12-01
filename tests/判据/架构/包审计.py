@@ -66,6 +66,9 @@ COVERS = (
     "plugins/xiuxian/game/features/tanxian/",
     "plugins/xiuxian/game/features/biguan/",
     "plugins/xiuxian/game/features/caiyao/",
+    "plugins/xiuxian/game/features/caikuang/",
+    "plugins/xiuxian/game/features/qiecuo/",
+    "plugins/xiuxian/game/features/duiwu/",
     "plugins/xiuxian/game/features/jiaoyi/",
     "plugins/xiuxian/game/features/zongmen_sheshi/",
 )
@@ -125,6 +128,9 @@ AUDITED = {
     "plugins.xiuxian.game.features.tanxian": ROOT / "文档/架构/包审计/tanxian.md",
     "plugins.xiuxian.game.features.biguan": ROOT / "文档/架构/包审计/biguan.md",
     "plugins.xiuxian.game.features.caiyao": ROOT / "文档/架构/包审计/caiyao.md",
+    "plugins.xiuxian.game.features.caikuang": ROOT / "文档/架构/包审计/caikuang.md",
+    "plugins.xiuxian.game.features.qiecuo": ROOT / "文档/架构/包审计/qiecuo.md",
+    "plugins.xiuxian.game.features.duiwu": ROOT / "文档/架构/包审计/duiwu.md",
     "plugins.xiuxian.game.features.jiaoyi": ROOT / "文档/架构/包审计/jiaoyi.md",
     "plugins.xiuxian.game.features.zongmen_sheshi": ROOT / "文档/架构/包审计/zongmen_sheshi.md",
 }

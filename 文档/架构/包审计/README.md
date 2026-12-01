@@ -50,6 +50,9 @@
 | core/visibility | [visibility.md](visibility.md) |
 | features/tanxian | [tanxian.md](tanxian.md) |
 | features/biguan | [biguan.md](biguan.md) |
+| features/caikuang | [caikuang.md](caikuang.md) |
+| features/qiecuo | [qiecuo.md](qiecuo.md) |
+| features/duiwu | [duiwu.md](duiwu.md) |
 | features/caiyao | [caiyao.md](caiyao.md) |
 | features/zhuangpei | [zhuangpei.md](zhuangpei.md) |
 | features/jiaoyi | [jiaoyi.md](jiaoyi.md) |
