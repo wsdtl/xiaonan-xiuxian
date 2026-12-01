@@ -50,6 +50,9 @@
 | core/visibility | [visibility.md](visibility.md) |
 | features/tanxian | [tanxian.md](tanxian.md) |
 | features/biguan | [biguan.md](biguan.md) |
+| features/butian | [butian.md](butian.md) |
+| features/buzhen | [buzhen.md](buzhen.md) |
+| features/lianzhen | [lianzhen.md](lianzhen.md) |
 | features/daolv_jiejiao | [daolv_jiejiao.md](daolv_jiejiao.md) |
 | features/daolv_peiyang | [daolv_peiyang.md](daolv_peiyang.md) |
 | features/daolv_shiyong | [daolv_shiyong.md](daolv_shiyong.md) |
