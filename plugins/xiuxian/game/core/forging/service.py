@@ -148,14 +148,14 @@ class ForgingService:
         )
         if orders != tuple(range(1, len(rows) + 1)):
             raise JsonDataError("器阶阶序必须是 1..N 且与数组顺序一致")
-        # 器律可用器阶由器阶表的 `可掉落` 标志派生（凡器不参与），代码不另存阶名。
+        # 器律可用器阶由器阶表的 `有器律` 标志派生（凡器无器律孔、不参与），代码不另存阶名。
         self._law_stages = tuple(
             stage.name
             for stage, row in zip(self._stages, rows)
-            if boolean(row.get("可掉落"), f"器阶.{stage.name}.可掉落")
+            if boolean(row.get("有器律"), f"器阶.{stage.name}.有器律")
         )
         if not self._law_stages:
-            raise JsonDataError("器阶表没有可掉落的器阶")
+            raise JsonDataError("器阶表没有有器律的器阶")
         self._stage_by_name = MappingProxyType(
             {stage.name: stage for stage in self._stages}
         )
@@ -306,7 +306,7 @@ class ForgingService:
         return self._stages
 
     def law_stages(self) -> tuple[str, ...]:
-        """器律可用器阶：由器阶表 `可掉落` 标志派生。"""
+        """器律可用器阶：由器阶表 `有器律` 标志派生。"""
 
         self._require_initialized()
         return self._law_stages

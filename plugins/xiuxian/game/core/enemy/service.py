@@ -98,7 +98,20 @@ class EnemyService:
         self._laws_per_stage = positive_int(
             weapon_rule.get("每器阶器律数"), "敌方修士.武器.每器阶器律数"
         )
-        # 器律池不再由敌方规则另抄：取器阶表 `可掉落` 的阶（凡器不参与）。
+        self._build_drop_percent = _drop_percent(
+            self._role_rules["敌方修士"].get("构筑掉落概率", 20),
+            "敌方修士.构筑掉落概率",
+        )
+        # 校验阶梯的构筑品级与战败器阶（构筑掉落的品级/器阶映射）
+        for tier_raw in sequence(self._role_rules["敌方修士"].get("阶梯"), "敌方修士.阶梯"):
+            tier = require_mapping(tier_raw, "敌方修士.阶梯[]")
+            self._asset.grade(
+                strict_text(tier.get("构筑品级"), "敌方修士.阶梯.构筑品级")
+            )
+            self._forging.stage_by_name(
+                strict_text(tier.get("战败器阶"), "敌方修士.阶梯.战败器阶")
+            )
+        # 器律池不再由敌方规则另抄：取器阶表 `有器律` 的阶（凡器不参与）。
         law_ids = self._data.pool_members(self._forging.law_stages(), "器律")
         self._law_candidates = {}
         for stage in self._forging.stages():
@@ -533,7 +546,7 @@ class EnemyService:
         return EnemyInstance(
             name,
             combatant,
-            self._reward(name, raw, role_name, source, level),
+            self._reward(name, raw, role_name, source, tier),
         )
 
     def _reward(
@@ -542,7 +555,7 @@ class EnemyService:
         raw: Mapping[str, object],
         role_name: str,
         source: random.Random,
-        level: int,
+        tier: Mapping[str, object],
     ) -> EnemyReward:
         display_name = str(raw.get("名称") or name)
         loot = require_mapping(raw.get("掉落"), f"{name }.掉落")
@@ -570,20 +583,49 @@ class EnemyService:
         if role_name == "敌方修士":
             build_id = str(raw.get("构筑") or "").strip()
             template = self._builds.get(build_id)
-            if template is not None:
-                weapon_id = strict_text(template.get("武器"), f"{name }.构筑.武器")
-                stage = self._forging.weapon_stage(level)
-                stage_names = [value.name for value in self._forging.stages()]
-                index = stage_names.index(stage.name)
-                stage_name = source.choices(
-                    stage_names[: index + 1],
-                    weights=[
-                        max(1, 60 - 12 * position) for position in range(index + 1)
-                    ],
-                    k=1,
-                )[0]
-                weapon_drops.append(EnemyDrop("", "", 1, weapon_id, stage_name, 1))
+            if template is not None and source.randrange(100) < self._build_drop_percent:
+                # 构筑掉落：从 6 功法 + 6 真意 + 1 武器（13 项）按逆权重抽 1 个。
+                # 功法/真意品级 = 阶级；武器器阶 = 阶级（1:1 对应）。
+                category, content_id = self._draw_build_card(template, source)
+                if category == "武器":
+                    stage_name = strict_text(
+                        tier.get("战败器阶"), f"{role_name }.阶梯.战败器阶"
+                    )
+                    weapon_drops.append(EnemyDrop("", "", 1, content_id, stage_name, 1))
+                else:
+                    grade_id = strict_text(
+                        tier.get("构筑品级"), f"{role_name }.阶梯.构筑品级"
+                    )
+                    drops.append(EnemyDrop(content_id, grade_id, 1))
         return EnemyReward(stones, weapon_exp, tuple(drops), tuple(weapon_drops))
+
+    def _draw_build_card(
+        self, template: Mapping[str, object], source: random.Random
+    ) -> tuple[str, str]:
+        """从构筑 13 项（6 功法 + 6 真意 + 1 武器）按逆权重抽 1 个，返回 (类别, 编号)。"""
+
+        candidates: list[tuple[str, str]] = []
+        weights: list[int] = []
+        for category in ("功法", "真意"):
+            for content_id in _require_texts(
+                template.get(category), f"构筑.{category }"
+            ):
+                weight = positive_int(
+                    self._data.entity(category, content_id).get("权重"),
+                    f"{category }.{content_id }.权重",
+                )
+                candidates.append((category, content_id))
+                weights.append(weight)
+        weapon_id = strict_text(template.get("武器"), "构筑.武器")
+        weight = positive_int(
+            self._data.entity("武器", weapon_id).get("权重"),
+            f"武器.{weapon_id }.权重",
+        )
+        candidates.append(("武器", weapon_id))
+        weights.append(weight)
+        return inverse_weighted_sample(
+            source, candidates, weights, count=1, replace=False
+        )[0]
 
     def _content_multiplier(self, category: str, content_id: str) -> float:
         grade_id = str(self._data.entity(category, content_id).get("品级") or "01")
@@ -673,6 +715,12 @@ def _range(value: object, label: str) -> tuple[int, int]:
     if low > high:
         raise JsonDataError(f"{label }下限不能大于上限")
     return low, high
+
+
+def _drop_percent(value: object, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
+        raise JsonDataError(f"{label }必须是 0-100 的整数")
+    return value
 
 
 def _require_number(value: object, label: str) -> int | float:

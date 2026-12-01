@@ -69,7 +69,7 @@ _STATE_TYPES = frozenset(
 )
 
 #: 器藏/阵藏的小类不再由展示数据列清单，改从 owner 派生：
-#: 器藏取器阶表 `可掉落` 的阶，阵藏取品级表全量（按阶序）。
+#: 器藏取器阶表 `有器律` 的阶，阵藏取品级表全量（按阶序）。
 _DERIVED_SUBCATEGORY_SOURCES = {
     "law_reserve": "器阶",
     "formation_reserve": "品级",
@@ -1343,7 +1343,7 @@ class AssetService:
             for raw in rows:
                 entry = _require_mapping(raw, "器阶[]")
                 stage = _require_text(entry.get("名称"), "器阶.名称")
-                if boolean(entry.get("可掉落"), f"器阶.{stage }.可掉落"):
+                if boolean(entry.get("有器律"), f"器阶.{stage }.有器律"):
                     result.append((f"{stage }器律", "器阶", stage))
             return tuple(result)
         if state_type == "formation_reserve":
