@@ -552,14 +552,13 @@ class EnemyService:
         return EnemyInstance(
             name,
             combatant,
-            self._reward(name, raw, role_name, source, tier),
+            self._reward(name, raw, source, tier),
         )
 
     def _reward(
         self,
         name: str,
         raw: Mapping[str, object],
-        role_name: str,
         source: random.Random,
         tier: Mapping[str, object],
     ) -> EnemyReward:
@@ -572,27 +571,24 @@ class EnemyService:
         )
         drops: list[EnemyDrop] = []
         weapon_drops: list[EnemyDrop] = []
-        if role_name == "灵兽":
+        if loot.get("兽宝掉落"):
             # 兽宝：专属必掉 1 个，品级 = 阶级（与修士构筑掉落的品级口径一致）
             item_id = self._pool.draw_pools(
                 (f"兽宝-{display_name }",), count=1, seed=source.getrandbits(64)
             )[0]
-            grade_id = strict_text(
-                tier.get("兽宝品级"), f"{role_name }.阶梯.兽宝品级"
-            )
+            grade_id = strict_text(tier.get("兽宝品级"), "灵兽.阶梯.兽宝品级")
             drops.append(EnemyDrop(item_id, grade_id, 1))
-        else:
-            extra = loot.get("丹药池", ())
-            if extra:
-                # 同一组候选只抽一次，避免三个恢复丹文件各掉一颗。
-                item_id = self._pool.draw_pools(
-                    tuple(_require_texts(extra, f"{name }.丹药池")),
-                    count=1,
-                    seed=source.getrandbits(64),
-                )[0]
-                grade = self._asset.draw_drop_grade(seed=source.getrandbits(64))
-                drops.append(EnemyDrop(item_id, grade.grade_id, 1))
-        if role_name == "敌方修士":
+        extra = loot.get("丹药池", ())
+        if extra:
+            # 同一组候选只抽一次，避免三个恢复丹文件各掉一颗。
+            item_id = self._pool.draw_pools(
+                tuple(_require_texts(extra, f"{name }.丹药池")),
+                count=1,
+                seed=source.getrandbits(64),
+            )[0]
+            grade = self._asset.draw_drop_grade(seed=source.getrandbits(64))
+            drops.append(EnemyDrop(item_id, grade.grade_id, 1))
+        if loot.get("构筑掉落"):
             build_id = str(raw.get("构筑") or "").strip()
             template = self._builds.get(build_id)
             if template is not None and source.randrange(100) < self._build_drop_percent:
@@ -601,12 +597,12 @@ class EnemyService:
                 category, content_id = self._draw_build_card(template, source)
                 if category == "武器":
                     stage_name = strict_text(
-                        tier.get("战败器阶"), f"{role_name }.阶梯.战败器阶"
+                        tier.get("战败器阶"), "敌方修士.阶梯.战败器阶"
                     )
                     weapon_drops.append(EnemyDrop("", "", 1, content_id, stage_name, 1))
                 else:
                     grade_id = strict_text(
-                        tier.get("构筑品级"), f"{role_name }.阶梯.构筑品级"
+                        tier.get("构筑品级"), "敌方修士.阶梯.构筑品级"
                     )
                     drops.append(EnemyDrop(content_id, grade_id, 1))
         return EnemyReward(stones, weapon_exp, tuple(drops), tuple(weapon_drops))
