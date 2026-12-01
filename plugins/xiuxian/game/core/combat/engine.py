@@ -3383,6 +3383,44 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     resolution, float(fatal.facts.get(keep_key, 1))
                 )
         damage.settle(resolution, target)
+        self._apply_damage_after_events(
+            context,
+            source,
+            target,
+            resolution,
+            target_was_alive=target_was_alive,
+            tags=tags,
+        )
+        self._apply_damage_reactions(
+            context,
+            source,
+            target,
+            resolution,
+            damage_form=damage_form,
+            tags=tags,
+            can_lifesteal=can_lifesteal,
+            lifesteal_ratio=lifesteal_ratio,
+            allow_reactions=allow_reactions,
+        )
+        return replace(resolution, target_combatant_id=target.id)
+
+    def _apply_damage_after_events(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        resolution: DamageResolution,
+        *,
+        target_was_alive: bool,
+        tags: tuple[str, ...],
+    ) -> None:
+        """伤害落地后的固定事件段：暴击/格挡/护盾、伤害后、场地、死亡。
+
+        只消费已结算的 resolution，不重掷判定、不重算伤害；顺序固定为：
+        暴击后 → 格挡后 → 护盾吸收后 → 造成伤害后 → 受到伤害后 →
+        场地吸收 → 护盾破碎后 → 死亡上报。
+        """
+
         values = resolution.values()
         values["伤害名称"] = resolution.request.label
         values["实际数值"] = resolution.actual_damage
@@ -3457,18 +3495,6 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             tags=tags,
             was_alive=target_was_alive,
         )
-        self._apply_damage_reactions(
-            context,
-            source,
-            target,
-            resolution,
-            damage_form=damage_form,
-            tags=tags,
-            can_lifesteal=can_lifesteal,
-            lifesteal_ratio=lifesteal_ratio,
-            allow_reactions=allow_reactions,
-        )
-        return replace(resolution, target_combatant_id=target.id)
 
     def _apply_damage_reactions(
         self,
