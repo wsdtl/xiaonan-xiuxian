@@ -25,7 +25,6 @@ _BODY = """<header class="xn-head">
   <span class="xn-spacer"></span>
   <button class="xn-btn" id="refresh" type="button">刷新</button>
 </section>
-<p class="xn-note id-scroll-hint">窄屏可左右滑动表格查看全部列</p>
 <p class="xn-status xn-note is-danger" id="error" role="alert"></p>
 <section class="xn-panel" id="accounts" data-panel>
   <div class="xn-row id-search"><input class="xn-input" id="q" type="search" placeholder="搜索 internal_id / QQ / openid / 昵称"></div>

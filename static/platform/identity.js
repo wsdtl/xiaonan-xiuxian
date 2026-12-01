@@ -29,6 +29,10 @@
   function showError(error) {
     $("#error").textContent = error ? (error.message || String(error)) : "";
   }
+  function labelCells(tr, table) {
+    const heads = [...table.tHead.rows[0].cells].map((th) => th.textContent);
+    [...tr.cells].forEach((td, index) => { td.dataset.label = heads[index] || ""; });
+  }
 
   async function api(path, options) {
     const init = Object.assign({ credentials: "same-origin" }, options || {});
@@ -76,6 +80,7 @@
         cell(document.createTextNode(a.nickname || "")),
         actions(Boolean(a.qq_uin), () => bindQq(a.internal_id), () => unbindQq(a.internal_id), "绑 QQ"),
       );
+      labelCells(tr, $("#accounts table"));
       return tr;
     }));
   }
@@ -108,6 +113,7 @@
         cell(document.createTextNode(g.name || "")),
         actions(Boolean(g.qq_group_id), () => bindGroup(g.group_id), () => unbindGroup(g.group_id), "绑群号"),
       );
+      labelCells(tr, $("#groups table"));
       return tr;
     }));
   }
@@ -142,6 +148,7 @@
         pair,
         cell(document.createTextNode(c.detail || "")),
       );
+      labelCells(tr, $("#conflicts table"));
       return tr;
     }));
   }
