@@ -41,7 +41,7 @@ from plugins.xiuxian.game.core.pool import PoolService
 from plugins.xiuxian.game.core.sect_assets import SectAssetError, SectAssetService
 from plugins.xiuxian.game.core.sect_progress import SectProgressService
 from plugins.xiuxian.game.core.scaled_quantity import scaled_quantity
-from plugins.xiuxian.game.core.time_units import elapsed_units
+from .plan import plan_production_cycles
 
 from .contracts import (
     SectProductionError,
@@ -204,10 +204,15 @@ class SectProductionService:
                 last = _time(value["上次结算时间"], f"{kind}.上次结算时间")
                 sequence = _nonnegative_int(value["结算序号"], f"{kind}.结算序号")
                 old_terrain = _selected_terrain(value, facility)
-                elapsed = elapsed_units(
-                    int((current - last).total_seconds()), facility.period_seconds
+                cycle_plan = plan_production_cycles(
+                    last=last,
+                    current=current,
+                    period_seconds=facility.period_seconds,
+                    catch_up_limit=facility.catch_up_limit,
+                    sequence=sequence,
                 )
-                cycles = min(facility.catch_up_limit, elapsed)
+                elapsed = cycle_plan.elapsed_cycles
+                cycles = cycle_plan.settled_cycles
                 if cycles:
                     multiplier = (await self._progress.snapshot(member.sect_id)).production_multiplier
                     # 超过储量上限的轮次不发放；轮次游标仍跨过全部已过去的周期。
@@ -221,10 +226,10 @@ class SectProductionService:
                                          item.name, item.grade_id, item.grade_name, item.quantity)
                               for item in outputs),
                     )
-                settled_at = last + timedelta(seconds=elapsed * facility.period_seconds)
+                settled_at = cycle_plan.settled_at
                 next_value = _state_value(
                     member.sect_id, kind, settled_at, self._rule_version,
-                    sequence=sequence + elapsed,
+                    sequence=cycle_plan.sequence_after,
                     terrain=terrain if action in ("选地形", "清地形") else old_terrain,
                 )
             view = self._view_from_values(facility, member.role, next_value, current)
@@ -448,12 +453,14 @@ class SectProductionService:
         current: datetime,
     ) -> SectProductionView:
         last = _time(value["上次结算时间"], f"{facility .kind }.上次结算时间")
-        pending = min(
-            facility.catch_up_limit,
-            max(0, int((current - last).total_seconds() // facility.period_seconds)),
+        cycle_plan = plan_production_cycles(
+            last=last,
+            current=current,
+            period_seconds=facility.period_seconds,
+            catch_up_limit=facility.catch_up_limit,
         )
-        elapsed = max(0, int((current - last).total_seconds()))
-        remaining = facility.period_seconds - (elapsed % facility.period_seconds)
+        pending = cycle_plan.settled_cycles
+        remaining = cycle_plan.remaining_seconds
         return SectProductionView(
             facility,
             role,

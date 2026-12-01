@@ -33,6 +33,24 @@ from plugins.xiuxian.game.core.location import SpaceChangeCommand
 
 
 from plugins.xiuxian.game.core.sect_production import SectProductionError
+from plugins.xiuxian.game.core.sect_production.plan import plan_production_cycles
+
+
+def test_production_cycle_plan_keeps_cursor_and_cap() -> None:
+    last = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    plan = plan_production_cycles(
+        last=last, current=last + timedelta(seconds=950),
+        period_seconds=300, catch_up_limit=2, sequence=5,
+    )
+    assert (plan.elapsed_cycles, plan.settled_cycles) == (3, 2)
+    assert plan.sequence_after == 8
+    assert plan.settled_at == last + timedelta(seconds=900)
+    assert plan.remaining_seconds == 250
+    exact = plan_production_cycles(
+        last=last, current=last + timedelta(seconds=300),
+        period_seconds=300, catch_up_limit=2,
+    )
+    assert (exact.elapsed_cycles, exact.remaining_seconds) == (1, 300)
 
 
 COVERS = (
