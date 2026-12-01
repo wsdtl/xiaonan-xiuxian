@@ -167,6 +167,18 @@ class PluginRuntime:
                 result.append((key, pages, bool(getattr(module, "legacy_web_paths", False))))
         return tuple(result)
 
+    def page_views(self) -> tuple[tuple[str, tuple[object, ...], bool], ...]:
+        """收集不进菜单的动态详情页；框架负责挂载。"""
+        result: list[tuple[str, tuple[object, ...], bool]] = []
+        for key, module in self._modules:
+            method = getattr(module, "web_views", None)
+            if not callable(method):
+                continue
+            views = tuple(method() or ())
+            if views:
+                result.append((key, views, bool(getattr(module, "legacy_web_paths", False))))
+        return tuple(result)
+
     def static_mounts(self) -> tuple[tuple[str, Path], ...]:
         result: list[tuple[str, Path]] = []
         for key, module in self._modules:

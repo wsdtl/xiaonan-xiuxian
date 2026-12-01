@@ -13,15 +13,18 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request, Query
-from fastapi.responses import HTMLResponse, JSONResponse
+from pathlib import Path
+
+from api import PageView
+from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
 
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.zhanbao import BattleReportViewError
-from .pages import page_path
+from .pages import page_spec, page_path
 
-from .responses import PAGE_HEADERS, page_text, plugin_page
+from .responses import PAGE_HEADERS, page_text
 
 
 _TEXT = page_text("战报失败", ("内容损坏", "已过期", "画面无效", "无战报"))
@@ -52,10 +55,13 @@ async def battle_report_data(
     return JSONResponse(payload, headers=PAGE_HEADERS)
 
 
-@router.get("/{report_id}", response_class=HTMLResponse, include_in_schema=False)
-def battle_report_page(request: Request) -> HTMLResponse:
-    return plugin_page(
-        request, "battle", "battle",
+def detail_view() -> PageView:
+    """战报详情是动态页面：有身份、无菜单，由框架自动挂载。"""
+
+    return PageView(
+        spec=page_spec("battle"),
+        path=page_path("battle") + "/{report_id}",
+        body=Path(__file__).with_name("battle.html").read_text(encoding="utf-8"),
         layout="full",
         stylesheets=("battle-report/style.css",),
         module="battle-report/app.js",
@@ -63,4 +69,4 @@ def battle_report_page(request: Request) -> HTMLResponse:
     )
 
 
-__all__ = ["router"]
+__all__ = ["detail_view", "router"]

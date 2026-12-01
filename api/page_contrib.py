@@ -12,7 +12,7 @@ from .pages import PageSpec, register_page, registry
 
 @dataclass(frozen=True)
 class PageContribution:
-    """一个页面的完整声明：身份、正文、版式与同源资源。"""
+    """菜单页面的完整声明：身份、正文、版式与同源资源。"""
 
     spec: PageSpec
     body: str
@@ -22,7 +22,28 @@ class PageContribution:
     image_sources: tuple[str, ...] = ()
 
 
-def _page_handler(contribution: PageContribution, plugin: str):
+@dataclass(frozen=True)
+class PageView:
+    """动态详情页：有页面身份与路由，但不进菜单注册表。"""
+
+    spec: PageSpec
+    path: str
+    body: str
+    layout: str = "page"
+    stylesheets: tuple[str, ...] = ()
+    module: str = ""
+    image_sources: tuple[str, ...] = ()
+
+
+def _render_handler(
+    spec: PageSpec,
+    plugin: str,
+    body: str,
+    layout: str,
+    stylesheets: tuple[str, ...],
+    module: str,
+    image_sources: tuple[str, ...],
+):
     def render(request: Request) -> HTMLResponse:
         from .deps import current_session
         from .shell import page_headers, render_public_plugin_page
@@ -30,14 +51,14 @@ def _page_handler(contribution: PageContribution, plugin: str):
 
         prefix = f"/g/{plugin}"
         document = render_public_plugin_page(
-            contribution.spec,
-            body=contribution.body,
+            spec,
+            body=body,
             session=current_session(request),
-            layout=contribution.layout,
-            stylesheets=tuple(prefix + static_url(path) for path in contribution.stylesheets),
-            module=prefix + static_url(contribution.module) if contribution.module else "",
+            layout=layout,
+            stylesheets=tuple(prefix + static_url(path) for path in stylesheets),
+            module=prefix + static_url(module) if module else "",
         )
-        return HTMLResponse(document, headers=page_headers(contribution.image_sources))
+        return HTMLResponse(document, headers=page_headers(image_sources))
 
     return render
 
@@ -66,7 +87,15 @@ def mount_plugin_pages(
     for contribution in items:
         router.add_api_route(
             contribution.spec.path,
-            _page_handler(contribution, plugin),
+            _render_handler(
+                contribution.spec,
+                plugin,
+                contribution.body,
+                contribution.layout,
+                contribution.stylesheets,
+                contribution.module,
+                contribution.image_sources,
+            ),
             methods=["GET"],
             include_in_schema=False,
         )
@@ -75,4 +104,41 @@ def mount_plugin_pages(
         app.include_router(router, prefix=f"/g/{plugin}")
 
 
-__all__ = ["PageContribution", "mount_plugin_pages"]
+def mount_plugin_views(
+    app: object,
+    plugin: str,
+    views: tuple[PageView, ...] | list[PageView],
+    *,
+    legacy: bool = False,
+) -> None:
+    """挂载不进菜单的动态详情页；页面身份仍用于平台壳。"""
+
+    items = tuple(views)
+    router = APIRouter()
+    for view in items:
+        if not isinstance(view, PageView):
+            raise TypeError("动态页面必须是 PageView")
+        if not view.path.startswith("/") or "{" not in view.path:
+            raise ValueError(f"动态页面路径必须带参数：{view.path}")
+        if not view.body.strip():
+            raise ValueError(f"动态页面正文为空：{view.spec.key}")
+        router.add_api_route(
+            view.path,
+            _render_handler(
+                view.spec,
+                plugin,
+                view.body,
+                view.layout,
+                view.stylesheets,
+                view.module,
+                view.image_sources,
+            ),
+            methods=["GET"],
+            include_in_schema=False,
+        )
+    app.include_router(router)
+    if legacy:
+        app.include_router(router, prefix=f"/g/{plugin}")
+
+
+__all__ = ["PageContribution", "PageView", "mount_plugin_pages", "mount_plugin_views"]

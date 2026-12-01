@@ -37,6 +37,12 @@ def web_pages():
     return contributions()
 
 
+def web_views():
+    from plugins.xiuxian.game.web.battle import detail_view
+
+    return (detail_view(),)
+
+
 def admin_router():
     return None
 
@@ -44,4 +50,4 @@ def admin_router():
 static_dir = Path(__file__).resolve().parent / "static"
 legacy_web_paths = True
 
-__all__ = ["admin_router", "setup", "static_dir", "web_pages", "web_router"]
+__all__ = ["admin_router", "setup", "static_dir", "web_pages", "web_router", "web_views"]

@@ -4,20 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from fastapi.responses import JSONResponse
 
-from fastapi import Request
-from fastapi.responses import HTMLResponse, JSONResponse
-
-from api.deps import current_session
-from api.shell import Layout, page_headers, render_public_plugin_page
-from launch.paths import static_url
 from message.md_templates import MarkdownTemplateError
 
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.wangye import WangyeScope
-
-from .pages import page_spec
 
 
 #: 已登记的网页文案：页面 → 键。页面模块在导入时登记，启动时由 validate_page_texts 逐键核对。
@@ -91,57 +83,6 @@ def select_public_scope(
 PAGE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
-def plugin_page(
-    request: Request,
-    key: str,
-    template: str,
-    *,
-    layout: Layout = "bare",
-    stylesheets: tuple[str, ...] = (),
-    scripts: tuple[str, ...] = (),
-    modules: tuple[str, ...] = (),
-    module: str = "",
-    image_sources: tuple[str, ...] = (),
-) -> HTMLResponse:
-    """读取同名正文片段，装进平台框架。module 是遵循 mount 契约的页面模块。"""
-
-    page = page_spec(key)
-    prefix = f"/g/{page.plugin}"
-    body = Path(__file__).with_name(f"{template}.html").read_text(encoding="utf-8")
-    document = render_public_plugin_page(
-        page,
-        body=body,
-        session=current_session(request),
-        layout=layout,
-        stylesheets=tuple(prefix + static_url(path) for path in stylesheets),
-        scripts=tuple(prefix + static_url(path) for path in scripts),
-        modules=tuple(prefix + static_url(path) for path in modules),
-        module=prefix + static_url(module) if module else "",
-    )
-    return HTMLResponse(document, headers=page_headers(image_sources))
-
-
-def tool_page(
-    request: Request,
-    key: str,
-    assets: str,
-    *,
-    stylesheet: bool = False,
-    layout: Layout = "page",
-    image_sources: tuple[str, ...] = (),
-) -> HTMLResponse:
-    """工具页：正文片段 + tool/<assets>/app.js 页面模块，可选本页样式。"""
-
-    directory = f"tool/{assets}"
-    return plugin_page(
-        request, key, key,
-        layout=layout,
-        stylesheets=(f"{directory}/style.css",) if stylesheet else (),
-        module=f"{directory}/app.js",
-        image_sources=image_sources,
-    )
-
-
 def failure(message: str, status: int = 400) -> JSONResponse:
     """只读看板共用的失败回执：一条错误正文，状态码默认 400。"""
 
@@ -153,7 +94,5 @@ __all__ = [
     "failure",
     "page_text",
     "select_public_scope",
-    "plugin_page",
-    "tool_page",
     "validate_page_texts",
 ]

@@ -22,7 +22,7 @@ from .auth import (
     session_payload,
 )
 from .deps import current_session, require_csrf, require_owner
-from .page_contrib import PageContribution, mount_plugin_pages
+from .page_contrib import PageContribution, PageView, mount_plugin_pages, mount_plugin_views
 from .pages import (
     BUILTIN_PAGES,
     Access,
@@ -44,6 +44,7 @@ __all__ = [
     "OwnerConfigError",
     "PageContribution",
     "PageRegistry",
+    "PageView",
     "PageSpec",
     "PlatformSession",
     "SESSION_COOKIE_NAME",
@@ -53,6 +54,7 @@ __all__ = [
     "current_session",
     "grouped_pages",
     "mount_plugin_pages",
+    "mount_plugin_views",
     "owner_accounts",
     "owner_internal_ids",
     "owner_pages",

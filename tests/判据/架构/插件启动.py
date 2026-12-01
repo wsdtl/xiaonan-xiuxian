@@ -82,11 +82,11 @@ async def check():
         assert headers[b"cache-control"] == b"no-cache"
         assert (await get("/g/xiuxian/static/platform/" + asset))[0] == 404
     pages = {
-        "assembly": "tool/zhuangpei", "baike": "tool/baike", "battle/demo": "battle-report",
+        "assembly": "tool/zhuangpei", "baike": "tool/baike", "battle": "",
+        "battle/demo": "battle-report",
         "butian": "tool/butian", "jiaoyi": "tool/jiaoyi", "lianzhen": "tool/lianzhen",
         "lingbao": "tool/lingbao", "tongquetai": "tool/tongquetai",
         "wanzhen": "tool/wanzhen", "world-map": "world-map", "info": "tool/info",
-        "battle": "",
     }
     for prefix in ("", "/g/xiuxian"):
         for path, assets in pages.items():
