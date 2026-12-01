@@ -9,6 +9,9 @@
 | core/asset | [asset.md](asset.md) |
 | core/growth | [growth.md](growth.md) |
 | core/item_catalog | [item_catalog.md](item_catalog.md) |
+| core/player_state | [player_state.md](player_state.md) |
+| core/save_integrity | [save_integrity.md](save_integrity.md) |
+| core/transaction_log | [transaction_log.md](transaction_log.md) |
 | core/pool | [pool.md](pool.md) |
 | core/promotion | [promotion.md](promotion.md) |
 | core/world | [world.md](world.md) |
