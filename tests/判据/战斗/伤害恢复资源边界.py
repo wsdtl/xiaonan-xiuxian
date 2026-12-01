@@ -18,7 +18,12 @@ import pytest
 
 from plugins.xiuxian.game.core.combat.damage import DamageEngine, damage_form_policy
 from plugins.xiuxian.game.core.combat.report import _detail_text
-from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter, RuntimeCombatantSnapshot
+from plugins.xiuxian.game.core.combat.models import (
+    BattleContext,
+    Fighter,
+    PreparedFormation,
+    RuntimeCombatantSnapshot,
+)
 
 
 COVERS = ('plugins/xiuxian/game/core/combat/', 'plugins/xiuxian/data/战斗/定义/事件.json')
@@ -75,6 +80,71 @@ def test_element_multiplier_is_independent_final_damage(services):
     assert hit(120, 1.2) == pytest.approx(base * 1.44)
     true_base = hit(100, 1.0, "真实")
     assert hit(120, 1.2, "真实") == pytest.approx(true_base * 1.2)
+
+
+def test_elemental_skill_preserves_judgement_input_and_multiplies_damage_once(services):
+    engine, context, actor, target = _scene(services)
+    actor.five_elements = {"火": 20}
+    target.five_elements = {"金": 20}
+    actor.attributes["伤害加成"] = 120
+    actor.attributes["暴击率"] = 0
+    target.attributes["格挡率"] = 0
+
+    assert engine._ability_damage(
+        context, actor, target, {"数值": 100, "属性构成": {"火": 100}}, 1.0
+    )
+
+    before_judgement = [
+        event for event in context.events
+        if event.kind in {"命中判定前", "暴击判定前", "格挡判定前"}
+    ]
+    assert [event.kind for event in before_judgement] == [
+        "命中判定前", "暴击判定前", "格挡判定前",
+    ]
+    assert [event.amount for event in before_judgement] == pytest.approx([115, 115, 115])
+    assert target.health == pytest.approx(1000 - 100 * 1.2 * 1.15)
+
+
+def test_formation_rotation_bypasses_shield_and_preserves_carry_and_kill(services):
+    engine, context, _, target = _scene(services)
+    target.health, target.soul, target.shield = 30, 45, 60
+    target.attributes["防御"] = 500
+    following = Fighter(
+        id="following", name="following", side=1, attributes=dict(target.attributes),
+        health=1000, spirit=1000, soul=1000, shield=50,
+    )
+    context.right_team.append(following)
+    context.rebuild_indexes()
+
+    formation = engine.build(PreparedFormation(
+        "attacker", "进攻阵", "黄品", 0, 0, 100, 100, 1, 1, target_policy="前排",
+    ))
+    defending = engine.build(PreparedFormation(
+        "defender", "防守阵", "黄品", 1, 0, 20, 0, 1, 1, target_policy="前排",
+    ))
+    context.formations.extend((formation, defending))
+    engine.deploy(context)
+    context.action_number = formation.next_rotation
+    rng_state = context.rng.getstate()
+
+    engine._rotate_formations(context)
+    engine._rotate_formations(context)
+
+    assert defending.collapsed and defending.remaining_capacity == 0
+    assert (target.health, target.soul, target.shield) == (0, 15, 60)
+    assert (following.health, following.soul, following.shield) == (950, 950, 50)
+    assert context.rng.getstate() == rng_state
+    impacts = [event for event in context.events if event.kind == "阵法冲击后"]
+    assert [(event.values["冲击目标"], event.values["冲击数值"]) for event in impacts] == [
+        ("defender", 20), ("target", 30), ("following", 50),
+    ]
+    assert [(event.kind, event.target_combatant_id) for event in context.events
+            if event.kind in {"死亡后", "击杀后"}] == [
+        ("死亡后", target.id), ("击杀后", target.id),
+    ]
+    assert not {"命中判定前", "暴击判定前", "格挡判定前", "造成伤害前"} & {
+        event.kind for event in context.events
+    }
 
 
 def test_damage_form_policy_is_centralized():

@@ -3345,11 +3345,13 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         effective_rule = (
             "无视防御" if ignore_defense and defense_rule == "普通" else defense_rule
         )
+        # 判定前窗口沿用含五行的输入数值；引擎仍以未乘五行的基数结算。
+        judgement_amount = amount * element_multiplier
         tags, allow_critical = self._prepare_damage_judgements(
             context,
             source,
             target,
-            amount,
+            judgement_amount,
             damage_form=damage_form,
             label=label,
             tags=tags,
