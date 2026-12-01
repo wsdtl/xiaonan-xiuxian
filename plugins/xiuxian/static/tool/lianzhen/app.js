@@ -1,8 +1,8 @@
 // 演阵台：挑阵法、品级与三相投入，请核心演算一次，给出炼阵命令。
 // 切换任一参数立即收起旧结果，只展示当前参数对应的结果与命令。
 import { byId, el, fill } from "../../lib/dom.js";
-import { TEXT, noticeText } from "../../lib/text.js";
-import { applyUi, bindSheet, commandBox, createLatest, fieldList, getJson, status } from "../../lib/tool.js";
+import { TEXT, fillText, noticeText } from "../../lib/text.js";
+import { applyUi, bindSheet, commandBox, createLatest, createScopeWatch, fieldList, getJson, publicScopesUrl, renderScopeOptions, status } from "../../lib/tool.js";
 
 const INPUTS = ["formation", "grade", "shoubao", "lingkuang", "lingzhi"];
 
@@ -21,6 +21,50 @@ export function mount(root, ctx) {
   }
 
   const options = (select, rows) => fill(select, rows.map((row) => el("option", { text: row.name, attrs: { value: row.id } })));
+  let revokedScope = null;
+
+  function setScopeAlert(message) {
+    const box = $("scope-alert"), text = $("scope-alert-text");
+    if (!box || !text) return;
+    text.textContent = message || "";
+    box.hidden = !message;
+  }
+  function hideScopeData(name, scopes) {
+    state.canPreview = false;
+    state.formations = [];
+    state.scope = "";
+    clearPreview();
+    fill($("notice"));
+    fill($("detail"));
+    options($("formation"), []);
+    options($("grade"), []);
+    INPUTS.forEach((id) => { $(id).disabled = true; });
+    $("calc").disabled = true;
+    setScopeAlert(fillText(TEXT.scopeClosed, { name }));
+    status($("status"), TEXT.scopeSelectOther);
+    renderScopeOptions($("scope"), scopes, { revoked: revokedScope });
+  }
+
+  const scopeWatch = createScopeWatch({
+    url: publicScopesUrl(),
+    getScope: () => $("scope").value,
+    onChange: async (scopes) => {
+      if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
+        const name = revokedScope.name;
+        const restored = revokedScope.id;
+        revokedScope = null;
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
+        renderScopeOptions($("scope"), scopes, { selected: restored });
+        return;
+      }
+      if ($("scope").value && $("scope").value !== "__revoked__" && !scopes.some((item) => item.id === $("scope").value)) {
+        const selected = [...$("scope").options].find((item) => item.value === $("scope").value);
+        const name = (selected ? selected.textContent : $("scope").value).trim();
+        revokedScope = { id: $("scope").value, name };
+        hideScopeData(name, scopes);
+      }
+    },
+  });
 
   function showDetail() {
     const hit = state.formations.find((row) => row.id === $("formation").value);
@@ -35,6 +79,14 @@ export function mount(root, ctx) {
   }
 
   async function load(scope) {
+    if (scope === "__revoked__") {
+      status($("status"), TEXT.scopeSelectOther);
+      return;
+    }
+    if (scope) {
+      revokedScope = null;
+      setScopeAlert("");
+    }
     const ticket = loads.next();
     state.canPreview = false;
     state.formations = [];
@@ -167,4 +219,5 @@ export function mount(root, ctx) {
   $("calc").addEventListener("click", calc);
   $("refresh").addEventListener("click", () => load($("scope").value));
   load(initial);
+  scopeWatch.start();
 }

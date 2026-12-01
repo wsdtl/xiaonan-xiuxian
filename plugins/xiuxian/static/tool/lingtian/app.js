@@ -1,7 +1,7 @@
 // 宗门灵田：挑一处地形，给出切换灵田地形的命令；常用命令原样列出。
 import { byId, el, fill } from "../../lib/dom.js";
 import { TEXT, fillText, noticeText } from "../../lib/text.js";
-import { applyUi, commandBox, createLatest, createScopePicker, getJson, showCommand, status } from "../../lib/tool.js";
+import { applyUi, commandBox, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
 
 function durationText(period) {
   const minutes = Number((period || {})["分钟"] || 0);
@@ -15,8 +15,51 @@ export function mount(root, ctx) {
   const latest = createLatest();
   let ui = {};
   const picker = createScopePicker($("scope"), { storageKey: "lingtian.scope", params: ctx.params, onChange: (scope) => load(scope) });
+  let revokedScope = null;
+
+  function setScopeAlert(message) {
+    const box = $("scope-alert"), text = $("scope-alert-text");
+    if (!box || !text) return;
+    text.textContent = message || "";
+    box.hidden = !message;
+  }
+  function hideScopeData(name, scopes) {
+    ["notice", "state", "terrain-text", "hint", "usual", "terrains", "command"].forEach((id) => fill($(id)));
+    setScopeAlert(fillText(TEXT.scopeClosed, { name }));
+    status($("status"), TEXT.scopeSelectOther);
+    renderScopeOptions($("scope"), scopes, { revoked: revokedScope });
+  }
+
+  const scopeWatch = createScopeWatch({
+    url: publicScopesUrl(),
+    getScope: () => picker.value,
+    onChange: async (scopes) => {
+      if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
+        const name = revokedScope.name;
+        const restored = revokedScope.id;
+        revokedScope = null;
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
+        renderScopeOptions($("scope"), scopes, { selected: restored });
+        return;
+      }
+      if (picker.value && picker.value !== "__revoked__" && !scopes.some((item) => item.id === picker.value)) {
+        const selected = [...$("scope").options].find((item) => item.value === picker.value);
+        const name = (selected ? selected.textContent : picker.value).trim();
+        revokedScope = { id: picker.value, name };
+        hideScopeData(name, scopes);
+      }
+    },
+  });
 
   async function load(scope) {
+    if (scope === "__revoked__") {
+      status($("status"), TEXT.scopeSelectOther);
+      return;
+    }
+    if (scope) {
+      revokedScope = null;
+      setScopeAlert("");
+    }
     const ticket = latest.next();
     ["notice", "state", "terrain-text", "hint", "usual", "terrains", "command"].forEach((id) => fill($(id)));
     status($("status"), TEXT.loading);
@@ -89,4 +132,5 @@ export function mount(root, ctx) {
 
   $("refresh").addEventListener("click", () => load(picker.value));
   load(picker.initial);
+  scopeWatch.start();
 }

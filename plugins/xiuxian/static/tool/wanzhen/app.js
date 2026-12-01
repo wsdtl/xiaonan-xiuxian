@@ -1,7 +1,7 @@
 // 万珍殿捐入台：挑一件成品和数量，给出捐入命令。
 import { byId, el, fill } from "../../lib/dom.js";
-import { TEXT, noticeText } from "../../lib/text.js";
-import { applyUi, createLatest, createScopePicker, getJson, showCommand, status } from "../../lib/tool.js";
+import { TEXT, fillText, noticeText } from "../../lib/text.js";
+import { applyUi, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
 
 function effectText(effect) {
   if (!effect) return "";
@@ -15,13 +15,61 @@ export function mount(root, ctx) {
   const latest = createLatest();
   const state = { ui: {}, items: [], picked: null };
   const picker = createScopePicker($("scope"), { storageKey: "wanzhen.scope", params: ctx.params, onChange: (scope) => load(scope) });
+  let revokedScope = null;
+
+  function setScopeAlert(message) {
+    const box = $("scope-alert"), text = $("scope-alert-text");
+    if (!box || !text) return;
+    text.textContent = message || "";
+    box.hidden = !message;
+  }
+  function hideScopeData(name, scopes) {
+    state.items = [];
+    state.picked = null;
+    ["items", "command", "vault", "notice", "category"].forEach((id) => fill($(id)));
+    $("category").disabled = true;
+    $("quantity").disabled = true;
+    setScopeAlert(fillText(TEXT.scopeClosed, { name }));
+    status($("status"), TEXT.scopeSelectOther);
+    renderScopeOptions($("scope"), scopes, { revoked: revokedScope });
+  }
+
+  const scopeWatch = createScopeWatch({
+    url: publicScopesUrl(),
+    getScope: () => picker.value,
+    onChange: async (scopes) => {
+      if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
+        const name = revokedScope.name;
+        const restored = revokedScope.id;
+        revokedScope = null;
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
+        renderScopeOptions($("scope"), scopes, { selected: restored });
+        return;
+      }
+      if (picker.value && picker.value !== "__revoked__" && !scopes.some((item) => item.id === picker.value)) {
+        const selected = [...$("scope").options].find((item) => item.value === picker.value);
+        const name = (selected ? selected.textContent : picker.value).trim();
+        revokedScope = { id: picker.value, name };
+        hideScopeData(name, scopes);
+      }
+    },
+  });
 
   async function load(scope) {
+    if (scope === "__revoked__") {
+      status($("status"), TEXT.scopeSelectOther);
+      return;
+    }
+    if (scope) {
+      revokedScope = null;
+      setScopeAlert("");
+    }
     const ticket = latest.next();
     state.items = [];
     state.picked = null;
     ["items", "command", "category", "vault", "notice"].forEach((id) => fill($(id)));
     $("quantity").disabled = true;
+    $("category").disabled = false;
     status($("status"), TEXT.loading);
     let data;
     try {
@@ -107,4 +155,5 @@ export function mount(root, ctx) {
   $("quantity").addEventListener("input", renderCommand);
   $("refresh").addEventListener("click", () => load(picker.value));
   load(picker.initial);
+  scopeWatch.start();
 }

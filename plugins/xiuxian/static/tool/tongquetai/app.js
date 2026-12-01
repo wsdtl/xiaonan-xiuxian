@@ -1,15 +1,58 @@
 // 铜雀台：预览夺元结果，挑一种归流方式，给出命令。预览的结构与用词都由后台给。
 import { byId, el, fill } from "../../lib/dom.js";
-import { TEXT, noticeText } from "../../lib/text.js";
-import { applyUi, createLatest, createScopePicker, fieldList, getJson, showCommand, status } from "../../lib/tool.js";
+import { TEXT, fillText, noticeText } from "../../lib/text.js";
+import { applyUi, createLatest, createScopePicker, createScopeWatch, fieldList, getJson, publicScopesUrl, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
 
 export function mount(root, ctx) {
   const $ = (id) => byId(root, id);
   const latest = createLatest();
   let ui = {};
   const picker = createScopePicker($("scope"), { storageKey: "tongquetai.scope", params: ctx.params, onChange: (scope) => load(scope) });
+  let revokedScope = null;
+
+  function setScopeAlert(message) {
+    const box = $("scope-alert"), text = $("scope-alert-text");
+    if (!box || !text) return;
+    text.textContent = message || "";
+    box.hidden = !message;
+  }
+  function hideScopeData(name, scopes) {
+    ["preview", "medicine", "modes", "command", "notice"].forEach((id) => fill($(id)));
+    setScopeAlert(fillText(TEXT.scopeClosed, { name }));
+    status($("status"), TEXT.scopeSelectOther);
+    renderScopeOptions($("scope"), scopes, { revoked: revokedScope });
+  }
+
+  const scopeWatch = createScopeWatch({
+    url: publicScopesUrl(),
+    getScope: () => picker.value,
+    onChange: async (scopes) => {
+      if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
+        const name = revokedScope.name;
+        const restored = revokedScope.id;
+        revokedScope = null;
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
+        renderScopeOptions($("scope"), scopes, { selected: restored });
+        return;
+      }
+      if (picker.value && picker.value !== "__revoked__" && !scopes.some((item) => item.id === picker.value)) {
+        const selected = [...$("scope").options].find((item) => item.value === picker.value);
+        const name = (selected ? selected.textContent : picker.value).trim();
+        revokedScope = { id: picker.value, name };
+        hideScopeData(name, scopes);
+      }
+    },
+  });
 
   async function load(scope) {
+    if (scope === "__revoked__") {
+      status($("status"), TEXT.scopeSelectOther);
+      return;
+    }
+    if (scope) {
+      revokedScope = null;
+      setScopeAlert("");
+    }
     const ticket = latest.next();
     ["preview", "medicine", "modes", "command", "notice"].forEach((id) => fill($(id)));
     status($("status"), TEXT.loading);
@@ -80,4 +123,5 @@ export function mount(root, ctx) {
 
   $("refresh").addEventListener("click", () => load(picker.value));
   load(picker.initial);
+  scopeWatch.start();
 }

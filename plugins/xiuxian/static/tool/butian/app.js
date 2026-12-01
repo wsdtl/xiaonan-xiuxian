@@ -1,15 +1,59 @@
 // 九霄补天：每个可补正的对象列出合法丹药，点一枚给出补天命令（命令贴在那一行下面）。
 import { byId, el, fill } from "../../lib/dom.js";
-import { TEXT } from "../../lib/text.js";
-import { applyUi, commandBox, createLatest, createScopePicker, getJson, status } from "../../lib/tool.js";
+import { TEXT, fillText } from "../../lib/text.js";
+import { applyUi, commandBox, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderScopeOptions, status } from "../../lib/tool.js";
 
 export function mount(root, ctx) {
   const $ = (id) => byId(root, id);
   const latest = createLatest();
   const state = { ui: {}, candidates: [], medicine: { id: "", name: "" } };
   const picker = createScopePicker($("scope"), { storageKey: "butian.scope", params: ctx.params, onChange: (scope) => load(scope) });
+  let revokedScope = null;
+
+  function setScopeAlert(message) {
+    const box = $("scope-alert"), text = $("scope-alert-text");
+    if (!box || !text) return;
+    text.textContent = message || "";
+    box.hidden = !message;
+  }
+  function hideScopeData(name, scopes) {
+    fill($("targets"));
+    fill($("hint"));
+    setScopeAlert(fillText(TEXT.scopeClosed, { name }));
+    status($("status"), TEXT.scopeSelectOther);
+    renderScopeOptions($("scope"), scopes, { revoked: revokedScope });
+  }
+
+  const scopeWatch = createScopeWatch({
+    url: publicScopesUrl(),
+    getScope: () => picker.value,
+    onChange: async (scopes) => {
+      if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
+        const name = revokedScope.name;
+        const restored = revokedScope.id;
+        revokedScope = null;
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
+        renderScopeOptions($("scope"), scopes, { selected: restored });
+        return;
+      }
+      if (picker.value && picker.value !== "__revoked__" && !scopes.some((item) => item.id === picker.value)) {
+        const selected = [...$("scope").options].find((item) => item.value === picker.value);
+        const name = (selected ? selected.textContent : picker.value).trim();
+        revokedScope = { id: picker.value, name };
+        hideScopeData(name, scopes);
+      }
+    },
+  });
 
   async function load(scope) {
+    if (scope === "__revoked__") {
+      status($("status"), TEXT.scopeSelectOther);
+      return;
+    }
+    if (scope) {
+      revokedScope = null;
+      setScopeAlert("");
+    }
     const ticket = latest.next();
     fill($("targets"));
     fill($("hint"));
@@ -111,4 +155,5 @@ export function mount(root, ctx) {
 
   $("refresh").addEventListener("click", () => load(picker.value));
   load(picker.initial);
+  scopeWatch.start();
 }
