@@ -8,6 +8,9 @@
 | core/alchemy | [alchemy.md](alchemy.md) |
 | core/asset | [asset.md](asset.md) |
 | core/growth | [growth.md](growth.md) |
+| core/item_catalog | [item_catalog.md](item_catalog.md) |
+| core/pool | [pool.md](pool.md) |
+| core/promotion | [promotion.md](promotion.md) |
 | core/world | [world.md](world.md) |
 | core/action_group | [action_group.md](action_group.md) |
 | core/auto_travel | [auto_travel.md](auto_travel.md) |
