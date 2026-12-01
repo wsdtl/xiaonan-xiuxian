@@ -43,6 +43,41 @@ def _scene(services):
     return engine, context, actor, target
 
 
+def test_damage_resolution_records_shield_and_health_landing(services):
+    engine, context, actor, target = _scene(services)
+    target.shield = 30
+    result = engine._apply_damage(
+        context, actor, target, 100, can_critical=False, can_block=False
+    )
+    assert result.hit and not result.critical and not result.blocked
+    assert result.shield_damage == 30
+    assert result.health_damage == 70
+    assert result.health_after == 930
+    assert result.actual_damage == 100
+
+
+def test_damage_resolution_applies_minimum_damage(services):
+    engine, context, actor, target = _scene(services)
+    target.attributes["防御"] = 1_000_000
+    result = engine._apply_damage(
+        context, actor, target, 100, can_critical=False, can_block=False
+    )
+    assert result.health_damage == 1
+    assert result.health_after == 999
+
+
+def test_damage_resolution_records_overkill(services):
+    engine, context, actor, target = _scene(services)
+    target.health = 10
+    result = engine._apply_damage(
+        context, actor, target, 100, can_critical=False, can_block=False
+    )
+    assert result.health_damage == 10
+    assert result.health_after == 0
+    assert result.overkill > 0
+    assert result.actual_damage == 10
+
+
 @pytest.mark.parametrize("reduction,expected", [(80, 20), (90, 20), (-50, 150)])
 def test_percent_reduction_is_independent_multiplier(services, reduction, expected):
     engine, context, actor, target = _scene(services)
