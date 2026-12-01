@@ -51,6 +51,9 @@
 | features/tanxian | [tanxian.md](tanxian.md) |
 | features/biguan | [biguan.md](biguan.md) |
 | features/chuangjian_renwu | [chuangjian_renwu.md](chuangjian_renwu.md) |
+| features/xiantian_lingbao | [xiantian_lingbao.md](xiantian_lingbao.md) |
+| features/xigen | [xigen.md](xigen.md) |
+| features/zengsong | [zengsong.md](zengsong.md) |
 | features/maintenance | [maintenance.md](maintenance.md) |
 | features/renwu_peiyang | [renwu_peiyang.md](renwu_peiyang.md) |
 | features/tuoguan | [tuoguan.md](tuoguan.md) |
