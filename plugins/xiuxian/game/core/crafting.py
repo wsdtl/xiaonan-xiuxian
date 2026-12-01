@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from plugins.xiuxian.game.core.data import (
     JsonDataError,
@@ -206,3 +206,78 @@ async def material_entries(
         for entry in snapshot.entries
         if entry.category == "基础物品" and entry.subcategory in categories
     )
+
+
+@dataclass(frozen=True)
+class MaterialTake:
+    """一次材料分配：从某个库存条目取走的数量。"""
+
+    entry: AssetEntry
+    quantity: int
+
+
+def material_candidates(
+    asset: AssetService,
+    entries: Sequence[AssetEntry],
+    *,
+    category: str,
+    item_id: str,
+    minimum_grade: Any = None,
+) -> tuple[AssetEntry, ...]:
+    """按品级、编号、实例键排序的材料候选。
+
+    只做筛选和排序；是否够用、够多少由 take_materials 决定。炼丹与炼器
+    共用同一口径，避免两处分别写排序键和最低品级判断。
+    """
+
+    return tuple(
+        sorted(
+            (
+                entry
+                for entry in entries
+                if entry.subcategory == category
+                and (not item_id or entry.content_id == item_id)
+                and (
+                    minimum_grade is None
+                    or asset.grade(entry.grade_id).order >= minimum_grade.order
+                )
+            ),
+            key=lambda entry: (
+                asset.grade(entry.grade_id).order,
+                entry.content_id,
+                entry.instance_key,
+            ),
+        )
+    )
+
+
+def take_materials(
+    candidates: Sequence[AssetEntry],
+    need: int,
+    *,
+    remaining: dict[int, int] | None = None,
+) -> tuple[tuple[MaterialTake, ...], int]:
+    """从候选条目中按顺序取料，返回分配明细与仍未满足的数量。
+
+    remaining 为空时直接读 entry.quantity；炼丹传入 remaining 防止同一
+    条目被多个材料需求重复消费。
+    """
+
+    takes: list[MaterialTake] = []
+    pending = max(0, int(need))
+    for entry in candidates:
+        if pending <= 0:
+            break
+        available = (
+            entry.quantity
+            if remaining is None
+            else remaining.get(id(entry), 0)
+        )
+        take = min(pending, available)
+        if take <= 0:
+            continue
+        if remaining is not None:
+            remaining[id(entry)] = available - take
+        takes.append(MaterialTake(entry, take))
+        pending -= take
+    return tuple(takes), pending

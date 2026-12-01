@@ -29,8 +29,10 @@ from plugins.xiuxian.game.core.crafting import (
     facility_from_payload,
     facility_payload,
     item_ids,
+    material_candidates,
     material_entries,
     material_quantity,
+    take_materials,
     payload_nonnegative_int,
     payload_positive_int,
     payload_text,
@@ -590,25 +592,17 @@ class ForgingService:
             minimum = self._asset.minimum_grade(
                 raw.get("最低品级"), f"{law .name }.材料.最低品级"
             )
-            candidates = sorted(
-                (
-                    entry
-                    for entry in entries
-                    if entry.subcategory == category
-                    and (not item_id or entry.content_id == item_id)
-                    and self._asset.grade(entry.grade_id).order >= minimum.order
-                ),
-                key=lambda entry: (
-                    self._asset.grade(entry.grade_id).order,
-                    entry.content_id,
-                    entry.instance_key,
-                ),
+            candidates = material_candidates(
+                self._asset,
+                entries,
+                category=category,
+                item_id=item_id,
+                minimum_grade=minimum,
             )
+            takes, need = take_materials(candidates, need)
             target = beasts if category == "兽宝" else minerals
-            for entry in candidates:
-                if need <= 0:
-                    break
-                take = min(need, entry.quantity)
+            for take in takes:
+                entry = take.entry
                 target.append(
                     ForgingMaterial(
                         entry.content_id,
@@ -617,10 +611,9 @@ class ForgingService:
                         entry.grade_name,
                         category,
                         "指定" if item_id else "同类",
-                        take,
+                        take.quantity,
                     )
                 )
-                need -= take
             if need > 0:
                 missing.append(
                     ForgingMissingMaterial(
