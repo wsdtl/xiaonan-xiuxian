@@ -33,7 +33,7 @@ router.include_router(world_map_router)
 
 @router.get(page_path("visibility"), response_class=HTMLResponse, include_in_schema=False)
 def visibility_page(request: Request) -> HTMLResponse:
-    return plugin_page(request, "visibility", "visibility", layout="page")
+    return plugin_page(request, "visibility", "visibility", layout="page", module="visibility/app.js")
 
 
 @router.get(page_path("info"), response_class=HTMLResponse, include_in_schema=False)

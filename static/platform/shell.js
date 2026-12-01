@@ -150,11 +150,48 @@
     });
   }
 
+  function bindQuickSearch() {
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "/" || event.defaultPrevented) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      var target = event.target;
+      if (target && typeof target.closest === "function" && target.closest("input,textarea,select,[contenteditable=true]")) return;
+      var inputs = document.querySelectorAll('input[type="search"]');
+      for (var index = 0; index < inputs.length; index += 1) {
+        var input = inputs[index];
+        if (input.offsetParent === null) continue;
+        event.preventDefault();
+        input.focus();
+        input.select();
+        return;
+      }
+    });
+  }
+
+  function bindBackToTop() {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "xn-top";
+    button.setAttribute("aria-label", "回到顶部");
+    button.textContent = "↑";
+    document.body.appendChild(button);
+    button.addEventListener("click", function () {
+      var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    });
+    window.addEventListener("scroll", function () {
+      button.classList.toggle("is-on", window.scrollY > 480);
+    }, { passive: true });
+  }
+
   function boot() {
     bindTheme();
     bindNav();
     bindLogin();
     bindLogout();
+    bindQuickSearch();
+    bindBackToTop();
   }
 
   if (document.readyState === "loading") {

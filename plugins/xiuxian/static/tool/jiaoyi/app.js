@@ -121,8 +121,14 @@ export function mount(root, ctx) {
     showCommand($("command"), items[0].purchase_command, label, { sticky: true });
   }
 
+  function goPage(page) {
+    load(picker.value, state.category, page).then(() => {
+      const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      $("shelf").scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    });
+  }
   $("refresh").addEventListener("click", () => load(picker.value));
-  $("prev").addEventListener("click", () => load(picker.value, state.category, Math.max(1, state.page - 1)));
-  $("next").addEventListener("click", () => load(picker.value, state.category, state.page + 1));
+  $("prev").addEventListener("click", () => goPage(Math.max(1, state.page - 1)));
+  $("next").addEventListener("click", () => goPage(state.page + 1));
   load(picker.initial);
 }

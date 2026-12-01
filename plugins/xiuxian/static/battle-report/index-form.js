@@ -6,7 +6,9 @@ export function mount(root) {
   const status = root.querySelector("[data-battle-status]");
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const reportId = String(new FormData(form).get("report_id") || "").trim();
+    const raw = String(new FormData(form).get("report_id") || "").trim();
+    const match = raw.match(/\/battle\/([0-9A-Za-z_-]+)/);
+    const reportId = (match ? match[1] : raw.replace(/\s+/g, "")).trim();
     if (!reportId) {
       status.textContent = TEXT.battleReportIdRequired;
       return;
