@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import ast
+import importlib
 from pathlib import Path
 
 COVERS = (
@@ -108,6 +109,19 @@ def test_import_direction_boundaries():
 def test_known_exceptions_are_empty():
     # 例外不是通行证；新增必须先改文档再改规则。
     assert not KNOWN_EXCEPTIONS
+
+
+def test_top_level_public_surfaces_are_importable():
+    packages = (
+        "launch", "api", "assist_router", "message", "plugins.xiuxian", "plugins.status",
+    )
+    missing: list[str] = []
+    for package in packages:
+        module = importlib.import_module(package)
+        for name in getattr(module, "__all__", ()):
+            if not hasattr(module, name):
+                missing.append(f"{package}.{name}")
+    assert missing == [], "公开面缺少实际对象：" + ", ".join(missing)
 
 
 def test_cmd_only_imports_core_public_types_and_errors():

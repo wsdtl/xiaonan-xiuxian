@@ -72,7 +72,7 @@ def _package_rows(root: Path) -> list[tuple[str, str, str]]:
     return rows
 
 
-def main() -> None:
+def render() -> str:
     groups: OrderedDict[str, list[tuple[str, str, str]]] = OrderedDict()
     for group, root in ROOTS:
         rows = _package_rows(root)
@@ -93,7 +93,11 @@ def main() -> None:
         ])
         lines.extend(f"| {package} | {names} | {count} |" for package, names, count in rows)
         lines.append("")
-    TARGET.write_text("\n".join(lines), encoding="utf-8")
+    return "\n".join(lines)
+
+
+def main() -> None:
+    TARGET.write_text(render(), encoding="utf-8")
     print(TARGET)
 
 
