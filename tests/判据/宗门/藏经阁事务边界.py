@@ -230,17 +230,26 @@ def test_registered_command_uses_markdown_and_preserves_transactions(services, m
         assert await core.database.committed_transaction(reader, "borrow-md") == receipt
         assert committed != state
         duplicate_id = "405501"
-        assert core.data.entity("功法", duplicate_id)["名称"] == name
-        duplicate = await core.asset.plan_cultivation_acquisitions(
-            source, (CultivationAcquisition("功法", duplicate_id, "04"),)
-        )
-        await _commit(core, source, "add-matching-technique", duplicate.operations)
-        for query in (name, f"{name} 1"):
-            ambiguous = await check(reader, f"藏经阁 借阅 {query}", failure_actions)
-            pass  # 文本不设断言
-            for content_id in (TECHNIQUE, duplicate_id):
-                assert f"({content_id})" in ambiguous
+        read_entity = core.data.entity
+
+        def entity_with_matching_name(section, entity_id):
+            entity = read_entity(section, entity_id)
+            if section == "功法" and entity_id == duplicate_id:
+                return {**entity, "名称": name}
+            return entity
+
+        with monkeypatch.context() as duplicate_fixture:
+            duplicate_fixture.setattr(core.data, "entity", entity_with_matching_name)
+            duplicate = await core.asset.plan_cultivation_acquisitions(
+                source, (CultivationAcquisition("功法", duplicate_id, "04"),)
+            )
+            await _commit(core, source, "add-matching-technique", duplicate.operations)
+            for query in (name, f"{name} 1"):
+                ambiguous = await check(reader, f"藏经阁 借阅 {query}", failure_actions)
                 pass  # 文本不设断言
+                for content_id in (TECHNIQUE, duplicate_id):
+                    assert f"({content_id})" in ambiguous
+                    pass  # 文本不设断言
         await check(reader, command, ["人物", "宗门"], request="borrow-md")
         assert await _facts(core, reader) == committed
 
