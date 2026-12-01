@@ -51,6 +51,9 @@
 | features/tanxian | [tanxian.md](tanxian.md) |
 | features/biguan | [biguan.md](biguan.md) |
 | features/chuangjian_renwu | [chuangjian_renwu.md](chuangjian_renwu.md) |
+| features/maintenance | [maintenance.md](maintenance.md) |
+| features/renwu_peiyang | [renwu_peiyang.md](renwu_peiyang.md) |
+| features/tuoguan | [tuoguan.md](tuoguan.md) |
 | features/fanben | [fanben.md](fanben.md) |
 | features/hunpei | [hunpei.md](hunpei.md) |
 | features/jiezhi | [jiezhi.md](jiezhi.md) |
