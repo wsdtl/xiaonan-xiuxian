@@ -2748,6 +2748,47 @@ class AbilityRuntime(ChainRuntime):
         falloff = min(1.0, max(0.0, 1.0 if raw_falloff is None else float(raw_falloff)))
         return destinations, falloff
 
+    def _damage_components(
+        self,
+        context: BattleContext,
+        source: Fighter,
+        target: Fighter,
+        effect: Mapping[str, Any],
+        kwargs: Mapping[str, Any],
+    ) -> list[tuple[float, str]]:
+        """效果字段 → 每条资源的伤害基数。
+
+        只做“攻击/神识系数”或“数值 + 资源”的取数，不乘目标倍率、五行倍率、
+        技能威力，也不做防御/暴击/格挡；最终公式仍只在 DamageEngine。
+        """
+
+        if "攻击系数" in effect or "神识系数" in effect:
+            plugins: list[tuple[float, str]] = []
+            attack = float(source.value("攻击", 0.0)) * float(
+                effect.get("攻击系数", 0) or 0
+            )
+            soul = float(source.value("神识", 0.0)) * float(
+                effect.get("神识系数", 0) or 0
+            )
+            if attack > 0:
+                plugins.append((attack, "血气"))
+            if soul > 0:
+                plugins.append((soul, "神魂"))
+            return plugins
+        return [
+            (
+                self._resolve_value(
+                    context,
+                    effect.get("数值"),
+                    source,
+                    target,
+                    kwargs.get("event_amount", 0),
+                    kwargs.get("event_values") or {},
+                ),
+                str(effect.get("资源") or "血气"),
+            )
+        ]
+
     def _ability_damage(
         self,
         context: BattleContext,
@@ -2764,38 +2805,14 @@ class AbilityRuntime(ChainRuntime):
         overflow_ratio = min(0.5, max(0.0, float(effect.get("溢出比例", 0) or 0) / 100.0))
         success = False
         settlements = []
-        coefficient_mode = "攻击系数" in effect or "神识系数" in effect
         for index, destination in enumerate(destinations):
             target_multiplier = multiplier * (falloff ** index)
             element_multiplier, relation = self._element_multiplier(
                 context, source, destination, effect
             )
-            plugins: list[tuple[float, str]] = []
-            if coefficient_mode:
-                attack = float(source.value("攻击", 0.0)) * float(
-                    effect.get("攻击系数", 0) or 0
-                )
-                soul = float(source.value("神识", 0.0)) * float(
-                    effect.get("神识系数", 0) or 0
-                )
-                if attack > 0:
-                    plugins.append((attack, "血气"))
-                if soul > 0:
-                    plugins.append((soul, "神魂"))
-            else:
-                plugins.append(
-                    (
-                        self._resolve_value(
-                            context,
-                            effect.get("数值"),
-                            source,
-                            destination,
-                            kwargs.get("event_amount", 0),
-                            kwargs.get("event_values") or {},
-                        ),
-                        str(effect.get("资源") or "血气"),
-                    )
-                )
+            plugins = self._damage_components(
+                context, source, destination, effect, kwargs
+            )
             for plugin, resource in plugins:
                 amount = plugin * target_multiplier * element_multiplier
                 if (
