@@ -3,30 +3,11 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from .assembly import router as assembly_router
-from .astral import router as astral_router
-from .baike import router as baike_router
-from .battle import router as battle_router
-from .butian import router as butian_router
-from .jiaoyi import router as jiaoyi_router
-from .lianzhen import router as lianzhen_router
-from .lingbao import router as lingbao_router
-from .tongquetai import router as tongquetai_router
-from .wanzhen import router as wanzhen_router
-from .world_map import router as world_map_router
+from .data_routes import DATA_ROUTERS
 
 router = APIRouter()
-router.include_router(assembly_router)
-router.include_router(astral_router)
-router.include_router(baike_router)
-router.include_router(battle_router)
-router.include_router(butian_router)
-router.include_router(jiaoyi_router)
-router.include_router(lianzhen_router)
-router.include_router(lingbao_router)
-router.include_router(tongquetai_router)
-router.include_router(wanzhen_router)
-router.include_router(world_map_router)
+for data_router in DATA_ROUTERS:
+    router.include_router(data_router)
 
 
 @router.get("/public-scopes", response_class=JSONResponse)
