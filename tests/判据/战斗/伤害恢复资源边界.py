@@ -17,6 +17,7 @@ import pytest
 
 
 from plugins.xiuxian.game.core.combat.damage import DamageEngine, damage_form_policy
+from plugins.xiuxian.game.core.combat.report import _detail_text
 from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter, RuntimeCombatantSnapshot
 
 
@@ -41,6 +42,16 @@ def _scene(services):
     context.left_team, context.right_team = [actor], [target]
     context.rebuild_indexes()
     return engine, context, actor, target
+
+
+class _ReportCatalog:
+    percent_details = frozenset()
+    multiplier_details = frozenset({"五行倍率", "暴击倍率"})
+
+
+def test_five_element_multiplier_is_reported_as_percent() -> None:
+    assert _detail_text("五行倍率", 1.15, _ReportCatalog()) == "115%"
+    assert _detail_text("暴击倍率", 1.5, _ReportCatalog()) == "1.5 倍"
 
 
 def test_damage_form_policy_is_centralized():

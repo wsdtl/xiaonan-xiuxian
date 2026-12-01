@@ -741,6 +741,8 @@ def _detail_text(key: str, value: Any, catalog: BattleReportCatalog) -> str:
     if isinstance(value, bool):
         return "是" if value else "否"
     if isinstance(value, int | float):
+        if key == "五行倍率":
+            return _percent_text(float(value))
         if key in catalog.percent_details:
             return _percent_text(float(value))
         if key in catalog.multiplier_details:
