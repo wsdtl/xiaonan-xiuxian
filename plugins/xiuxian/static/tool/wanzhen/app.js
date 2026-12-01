@@ -56,6 +56,7 @@ export function mount(root, ctx) {
   });
 
   function applyData(data, soft = false) {
+    if (revokedScope) return;
     if (soft && !(data.scopes || []).length) return;
     state.ui = data.ui || {};
     state.items = data.items || [];

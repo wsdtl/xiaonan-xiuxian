@@ -112,6 +112,7 @@ export function mount(root, ctx) {
       return ctx.path + "/data?" + query;
     },
     apply: (data) => {
+      if (revokedScope) return;
       if (!(data.scopes || []).length) return;
       const active = document.activeElement;
       if (active && active.closest && active.closest("#shelf")) return;

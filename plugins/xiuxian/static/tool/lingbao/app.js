@@ -50,6 +50,7 @@ export function mount(root, ctx) {
   });
 
   function applyData(data) {
+    if (revokedScope) return;
     if (!(data.scopes || []).length) return;
     if ($("detail-dialog").open) return;
     const active = document.activeElement;

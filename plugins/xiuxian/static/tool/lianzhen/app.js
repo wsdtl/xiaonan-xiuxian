@@ -2,7 +2,7 @@
 // 切换任一参数立即收起旧结果，只展示当前参数对应的结果与命令。
 import { byId, el, fill } from "../../lib/dom.js";
 import { TEXT, fillText, noticeText } from "../../lib/text.js";
-import { applyUi, bindSheet, commandBox, createLatest, createScopeWatch, fieldList, getJson, publicScopesUrl, renderScopeOptions, status } from "../../lib/tool.js";
+import { applyUi, bindSheet, commandBox, createDataWatch, createLatest, createScopeWatch, fieldList, getJson, publicScopesUrl, renderScopeOptions, status } from "../../lib/tool.js";
 
 const INPUTS = ["formation", "grade", "shoubao", "lingkuang", "lingzhi"];
 
@@ -45,6 +45,20 @@ export function mount(root, ctx) {
     renderScopeOptions($("scope"), scopes, { revoked: revokedScope });
   }
 
+  const dataWatch = createDataWatch({
+    getUrl: () => ctx.path + "/data" + (state.scope ? "?scope=" + encodeURIComponent(state.scope) : ""),
+    apply: (data) => {
+      if (revokedScope) return;
+      if (!(data.scopes || []).length) return;
+      if ($("result-dialog").open) return;
+      const active = document.activeElement;
+      if (active && active.closest && active.closest("#formation,#grade,#shoubao,#lingkuang,#lingzhi,#calc")) return;
+      const scroll = window.scrollY;
+      applyData(data, true);
+      window.scrollTo(0, scroll);
+    },
+  });
+
   const scopeWatch = createScopeWatch({
     url: publicScopesUrl(),
     getScope: () => $("scope").value,
@@ -78,6 +92,39 @@ export function mount(root, ctx) {
     $("calc").disabled = !state.canPreview;
   }
 
+  function applyData(data, soft = false) {
+    const previous = {
+      formation: $("formation").value,
+      grade: $("grade").value,
+    };
+    state.ui = data.ui || {};
+    applyUi(root, state.ui);
+    const scopes = data.scopes || [];
+    options($("scope"), scopes);
+    $("scope").disabled = !scopes.length;
+    state.scope = data.scope || "";
+    if (state.scope) $("scope").value = state.scope;
+    if (!scopes.length) {
+      $("notice").textContent = TEXT.noPublic;
+      return;
+    }
+    clearPreview();
+    state.formations = data.formations || [];
+    options($("formation"), state.formations);
+    if (soft && [...$("formation").options].some((item) => item.value === previous.formation)) {
+      $("formation").value = previous.formation;
+    }
+    options($("grade"), (data.grades || []).map((grade) => ({ id: grade, name: grade })));
+    if (soft && [...$("grade").options].some((item) => item.value === previous.grade)) {
+      $("grade").value = previous.grade;
+    }
+    showDetail();
+    state.canPreview = Boolean(data.can_preview && state.formations.length && (data.grades || []).length);
+    INPUTS.forEach((id) => ($(id).disabled = !state.canPreview));
+    $("calc").disabled = !state.canPreview;
+    $("notice").textContent = noticeText(data.notice);
+  }
+
   async function load(scope) {
     if (scope === "__revoked__") {
       status($("status"), TEXT.scopeSelectOther);
@@ -109,26 +156,8 @@ export function mount(root, ctx) {
       status($("status"), data.error === "no_public" ? TEXT.noPublic : data.error);
       return;
     }
-    state.ui = data.ui || {};
-    applyUi(root, state.ui);
-    const scopes = data.scopes || [];
-    options($("scope"), scopes);
-    $("scope").disabled = !scopes.length;
-    state.scope = data.scope || "";
-    if (state.scope) $("scope").value = state.scope;
+    applyData(data);
     status($("status"));
-    if (!scopes.length) {
-      $("notice").textContent = TEXT.noPublic;
-      return;
-    }
-    state.formations = data.formations || [];
-    options($("formation"), state.formations);
-    options($("grade"), (data.grades || []).map((grade) => ({ id: grade, name: grade })));
-    showDetail();
-    state.canPreview = Boolean(data.can_preview && state.formations.length && (data.grades || []).length);
-    INPUTS.forEach((id) => ($(id).disabled = !state.canPreview));
-    $("calc").disabled = !state.canPreview;
-    $("notice").textContent = noticeText(data.notice);
   }
 
   async function calc() {
@@ -220,4 +249,5 @@ export function mount(root, ctx) {
   $("refresh").addEventListener("click", () => load($("scope").value));
   load(initial);
   scopeWatch.start();
+  dataWatch.start();
 }
