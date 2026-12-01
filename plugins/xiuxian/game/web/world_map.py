@@ -16,7 +16,6 @@ from .responses import PAGE_HEADERS, plugin_page
 router = APIRouter(prefix=page_path("world_map"))
 
 
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
 def world_map_page(request: Request) -> HTMLResponse:
     return plugin_page(
         request, "world_map", "world_map",

@@ -4,30 +4,15 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from api import PageSpec, register_page
+from api import PageSpec, registry
 from launch.paths import public_url
-
-_SPECS = (
-    PageSpec("baike", "百科", "/baike", plugin="xiuxian", menu_group="资料"),
-    PageSpec("astral", "观星", "/astral", plugin="xiuxian", menu_group="资料"),
-    PageSpec("world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料"),
-    PageSpec("battle", "战报", "/battle", plugin="xiuxian", menu_group="资料"),
-    PageSpec("info", "玩法说明", "/info", plugin="xiuxian", menu_group="资料"),
-    PageSpec("assembly", "装配台", "/assembly", plugin="xiuxian", menu_group="修行"),
-    PageSpec("lingbao", "灵宝", "/lingbao", plugin="xiuxian", menu_group="修行"),
-    PageSpec("wanzhen", "万珍殿", "/wanzhen", plugin="xiuxian", menu_group="宗门"),
-    PageSpec("lianzhen", "演阵台", "/lianzhen", plugin="xiuxian", menu_group="宗门"),
-    PageSpec("butian", "补天", "/butian", plugin="xiuxian", menu_group="特殊地点"),
-    PageSpec("tongquetai", "铜雀台", "/tongquetai", plugin="xiuxian", menu_group="特殊地点"),
-    PageSpec("jiaoyi", "交易", "/jiaoyi", plugin="xiuxian", menu_group="坊市"),
-)
-
-
-_PAGES_BY_KEY = {spec.key: spec for spec in _SPECS}
 
 
 def page_spec(key: str) -> PageSpec:
-    return _PAGES_BY_KEY[key]
+    spec = registry.get(key)
+    if spec is None:
+        raise KeyError(f"页面未注册：{key}")
+    return spec
 
 
 def page_path(key: str) -> str:
@@ -44,14 +29,4 @@ def battle_report_url(report_id: str) -> str:
     return public_page_url("battle", quote(report_id, safe=""))
 
 
-def register_pages() -> None:
-    """模块只导入一次；重复调用会暴露页面 key/path 冲突。"""
-
-    for spec in _SPECS:
-        register_page(spec)
-
-
-register_pages()
-
-
-__all__ = ["battle_report_url", "page_path", "page_spec", "public_page_url", "register_pages"]
+__all__ = ["battle_report_url", "page_path", "page_spec", "public_page_url"]

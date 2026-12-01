@@ -28,7 +28,6 @@ _PAGE_TEXT_KEYS = (*_PAGE_LABELS, "范围未公开")
 _TEXT = page_text("灵宝谱", _PAGE_TEXT_KEYS)
 
 
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
 def lingbao_page(request: Request) -> HTMLResponse:
     return tool_page(request, "lingbao", "lingbao")
 

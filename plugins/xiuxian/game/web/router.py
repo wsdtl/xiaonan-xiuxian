@@ -14,7 +14,6 @@ from .lingbao import router as lingbao_router
 from .tongquetai import router as tongquetai_router
 from .wanzhen import router as wanzhen_router
 from .world_map import router as world_map_router
-from .pages import page_path
 from .responses import plugin_page, tool_page
 
 router = APIRouter()
@@ -43,12 +42,10 @@ async def public_scopes() -> JSONResponse:
 
 
 
-@router.get(page_path("info"), response_class=HTMLResponse, include_in_schema=False)
 def info_page(request: Request) -> HTMLResponse:
     return tool_page(request, "info", "info", stylesheet=True, layout="full")
 
 
-@router.get(page_path("battle"), response_class=HTMLResponse, include_in_schema=False)
 def battle_index(request: Request) -> HTMLResponse:
     return plugin_page(request, "battle", "battle_index", layout="page", module="battle-report/index-form.js")
 

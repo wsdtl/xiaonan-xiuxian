@@ -27,7 +27,6 @@ _PAGE_TEXT_KEYS = (
 _TEXT = page_text("装配台", _PAGE_TEXT_KEYS)
 
 
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
 def assembly_page(request: Request) -> HTMLResponse:
     return tool_page(request, "assembly", "zhuangpei", stylesheet=True, layout="wide")
 

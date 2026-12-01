@@ -32,7 +32,6 @@ _PAGE_TEXT_KEYS = (*_PAGE_LABELS, *_PAGE_NOTICES, "范围未公开", "查询失�
 _TEXT = page_text("万珍殿", _PAGE_TEXT_KEYS)
 
 
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
 def wanzhen_page(request: Request) -> HTMLResponse:
     return tool_page(request, "wanzhen", "wanzhen")
 

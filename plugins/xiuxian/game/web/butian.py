@@ -32,7 +32,6 @@ _TEXT_KEYS = (
 _TEXT = page_text("补天", _TEXT_KEYS)
 
 
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
 def butian_page(request: Request) -> HTMLResponse:
     return tool_page(request, "butian", "butian")
 

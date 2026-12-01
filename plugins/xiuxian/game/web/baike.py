@@ -21,7 +21,6 @@ from .responses import PAGE_HEADERS, tool_page
 router = APIRouter(prefix=page_path("baike"))
 
 
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
 def baike_page(request: Request) -> HTMLResponse:
     return tool_page(request, "baike", "baike", stylesheet=True, layout="wide")
 

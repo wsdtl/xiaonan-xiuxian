@@ -8,6 +8,7 @@ import uvicorn
 from fastapi import FastAPI
 from loguru import logger
 
+from api.page_contrib import mount_plugin_pages
 from api.pages import unregister_component
 from launch import (
     LOGGING_CONFIG,
@@ -74,6 +75,8 @@ def create_app() -> FastAPI:
     app.add_middleware(StaticAliasMiddleware, enabled=True)
     FastAPIIncludeRouter(app)
     plugin_runtime.mount(app)
+    for key, pages, legacy in plugin_runtime.page_contributions():
+        mount_plugin_pages(app, key, pages, legacy=legacy)
     app.mount(
         "/static/platform",
         NoCacheStaticFiles(directory=config.base_dir / "static" / "platform"),

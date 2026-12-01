@@ -18,7 +18,6 @@ from .responses import PAGE_HEADERS, plugin_page
 router = APIRouter(prefix=page_path("astral"))
 
 
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
 def astral_page(request: Request) -> HTMLResponse:
     return plugin_page(
         request,
