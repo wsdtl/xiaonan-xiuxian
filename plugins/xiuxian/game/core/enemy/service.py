@@ -111,6 +111,12 @@ class EnemyService:
             self._forging.stage_by_name(
                 strict_text(tier.get("战败器阶"), "敌方修士.阶梯.战败器阶")
             )
+        # 校验阶梯的兽宝品级（兽宝掉落品级 = 阶级）
+        for tier_raw in sequence(self._role_rules["灵兽"].get("阶梯"), "灵兽.阶梯"):
+            tier = require_mapping(tier_raw, "灵兽.阶梯[]")
+            self._asset.grade(
+                strict_text(tier.get("兽宝品级"), "灵兽.阶梯.兽宝品级")
+            )
         # 器律池不再由敌方规则另抄：取器阶表 `有器律` 的阶（凡器不参与）。
         law_ids = self._data.pool_members(self._forging.law_stages(), "器律")
         self._law_candidates = {}
@@ -564,22 +570,28 @@ class EnemyService:
         weapon_exp = source.randint(
             *_range(rewards.get("武器经验"), f"{name }.武器经验")
         )
-        pool_groups: list[tuple[str, ...]] = []
-        if role_name == "灵兽":
-            pool_groups.append((f"兽宝-{display_name }",))
-        extra = loot.get("丹药池", ())
-        if extra:
-            # 同一组候选只抽一次，避免三个恢复丹文件各掉一颗。
-            pool_groups.append(tuple(_require_texts(extra, f"{name }.丹药池")))
         drops: list[EnemyDrop] = []
         weapon_drops: list[EnemyDrop] = []
-        for group in pool_groups:
-            # 按池声明的集合抽取；兽宝归基础物品，丹药归丹药数据集。
+        if role_name == "灵兽":
+            # 兽宝：专属必掉 1 个，品级 = 阶级（与修士构筑掉落的品级口径一致）
             item_id = self._pool.draw_pools(
-                group, count=1, seed=source.getrandbits(64)
+                (f"兽宝-{display_name }",), count=1, seed=source.getrandbits(64)
             )[0]
-            grade = self._asset.draw_drop_grade(seed=source.getrandbits(64))
-            drops.append(EnemyDrop(item_id, grade.grade_id, 1))
+            grade_id = strict_text(
+                tier.get("兽宝品级"), f"{role_name }.阶梯.兽宝品级"
+            )
+            drops.append(EnemyDrop(item_id, grade_id, 1))
+        else:
+            extra = loot.get("丹药池", ())
+            if extra:
+                # 同一组候选只抽一次，避免三个恢复丹文件各掉一颗。
+                item_id = self._pool.draw_pools(
+                    tuple(_require_texts(extra, f"{name }.丹药池")),
+                    count=1,
+                    seed=source.getrandbits(64),
+                )[0]
+                grade = self._asset.draw_drop_grade(seed=source.getrandbits(64))
+                drops.append(EnemyDrop(item_id, grade.grade_id, 1))
         if role_name == "敌方修士":
             build_id = str(raw.get("构筑") or "").strip()
             template = self._builds.get(build_id)
