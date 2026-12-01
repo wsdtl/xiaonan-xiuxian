@@ -1,7 +1,7 @@
 """系统级平台入口：页面注册、主人 session、公开/owner 页面壳。
 
-launch 的 ROUTER_FOLDERS 挂载本包的 router。本包只从 launch 取
-config / identity / paths；另直接使用 message 发送监测文本（现行例外，见代码边界地图）。
+launch 的 ROUTER_FOLDERS 挂载本包的 router。本包从 launch 取
+config / identity / paths，并使用 message 的平台协议类型与发送出口；不依赖游戏层或辅助路由。
 """
 
 from __future__ import annotations

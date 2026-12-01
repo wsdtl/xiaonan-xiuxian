@@ -28,12 +28,8 @@ ALWAYS = True
 ROOT = Path(__file__).resolve().parents[3]
 SCAN_DIRS = tuple(ROOT / item for item in COVERS)
 
-# 现行例外：目标是公开契约或待收口，不进入禁止规则。
-# (source, target) 仅用于文档化，不参与放宽规则。
-KNOWN_EXCEPTIONS = {
-    ("api", "message"),          # api/monitor.py 直接发 RawText
-    ("assist_router", "api"),    # assist_router/web.py 用平台 session/shell
-}
+# 现行例外：当前为零；新增必须先改文档和规则，不能静默放行。
+KNOWN_EXCEPTIONS: set[tuple[str, str]] = set()
 
 # (扫描前缀, 禁止目标前缀)
 RULES = (
@@ -104,9 +100,6 @@ def test_import_direction_boundaries():
     assert sorted(set(violations)) == [], "包边界越界：" + ", ".join(sorted(set(violations)))
 
 
-def test_known_exceptions_are_exactly_the_documented_ones():
-    # 例外不是通行证：只记录当前两对，新增必须先改文档再改规则。
-    assert KNOWN_EXCEPTIONS == {
-        ("api", "message"),
-        ("assist_router", "api"),
-    }
+def test_known_exceptions_are_empty():
+    # 例外不是通行证；新增必须先改文档再改规则。
+    assert not KNOWN_EXCEPTIONS
