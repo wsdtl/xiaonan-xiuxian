@@ -50,6 +50,9 @@
 | core/visibility | [visibility.md](visibility.md) |
 | features/tanxian | [tanxian.md](tanxian.md) |
 | features/biguan | [biguan.md](biguan.md) |
+| features/chuangjian_renwu | [chuangjian_renwu.md](chuangjian_renwu.md) |
+| features/duihuan | [duihuan.md](duihuan.md) |
+| features/tongquetai | [tongquetai.md](tongquetai.md) |
 | features/butian | [butian.md](butian.md) |
 | features/buzhen | [buzhen.md](buzhen.md) |
 | features/lianzhen | [lianzhen.md](lianzhen.md) |
