@@ -16,6 +16,44 @@ export function mount(root, ctx) {
   const pageSize = 30;
   const key = (s, entry) => [s, entry.编号, entry.品级].join(":");
   const status = (message, error = false) => { $("status").textContent = message; $("status").className = "xn-status" + (error ? " is-error" : ""); };
+  let revokedScope = null;
+  let scopeWatchTimer = 0;
+  let scopeWatchBusy = false;
+  function setScopeAlert(message) {
+    const box = $("scope-alert"), text = $("scope-alert-text");
+    if (!box || !text) return;
+    text.textContent = message || "";
+    box.hidden = !message;
+  }
+  async function handleScopeRevoked(scope) {
+    if (!page || page.scope === "all" || page.scope === "__revoked__") return;
+    const selected = [...$("scope").options].find(item => item.value === scope);
+    const name = (selected ? selected.textContent : scope).replace(TEXT.zpScopeClosed, "").trim();
+    revokedScope = { id: scope, name };
+    setScopeAlert(fillText(TEXT.zpScopeRevoked, { name }));
+    await loadScope("all", { preserve: true });
+  }
+  async function checkScopes() {
+    if (scopeWatchBusy || document.hidden || !page) return;
+    scopeWatchBusy = true;
+    try {
+      const data = await request(ctx.path + "/scopes");
+      if (!page) return;
+      const scopes = data.scopes || [];
+      if (revokedScope && scopes.some(item => item.id === revokedScope.id)) {
+        const name = revokedScope.name;
+        revokedScope = null;
+        setScopeAlert(fillText(TEXT.zpScopeRestored, { name }));
+      }
+      if (page.scope !== "all" && !scopes.some(item => item.id === page.scope)) {
+        await handleScopeRevoked(page.scope);
+      }
+    } catch (_error) {
+      /* 网络暂断时保留当前页面，下一轮再试 */
+    } finally {
+      scopeWatchBusy = false;
+    }
+  }
   function element(tag, text, className) {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -132,21 +170,35 @@ export function mount(root, ctx) {
     for (const id of ["section", "grade", "search"]) $(id).disabled = !enabled;
   }
 
-  async function loadScope(scope = $("scope").value) {
+  async function loadScope(scope = $("scope").value, options = {}) {
+    const preserve = options.preserve === true;
+    const previous = preserve ? {
+      target: { ...target },
+      search: $("search").value,
+      grade: $("grade").value,
+      offset,
+      scroll: $("candidates").scrollTop,
+    } : null;
     const sequence = ++scopeRequest;
     page = null;
-    $("scope").disabled = true; $("load-current").disabled = true;
-    $("candidates").replaceChildren();
-    for (const id of ["scope-info", "target-hint", "count"]) $(id).textContent = "";
-    $("prev").disabled = $("next").disabled = true;
-    enableFilters(false);
+    $("scope").disabled = true;
+    $("load-current").disabled = true;
+    if (!preserve) {
+      $("candidates").replaceChildren();
+      for (const id of ["scope-info", "target-hint", "count"]) $(id).textContent = "";
+      $("prev").disabled = $("next").disabled = true;
+      enableFilters(false);
+    } else {
+      $("prev").disabled = $("next").disabled = true;
+    }
     status(TEXT.zpLoading);
     try {
       const data = await request(ctx.path + "/data?scope=" + encodeURIComponent(scope));
-      if (sequence !== scopeRequest) return;
+      if (sequence !== scopeRequest) return false;
       page = data;
       sections = data.sections;
-      const selectedSection = sections.includes(target.section) ? target.section : sections[0];
+      const baseTarget = preserve ? previous.target : target;
+      const selectedSection = sections.includes(baseTarget.section) ? baseTarget.section : sections[0];
       $("section").replaceChildren(...sections.map(section => option(section, section)));
       $("section").value = selectedSection;
       if (data.scope === "all" && !Object.keys(allLimits).length) {
@@ -156,16 +208,22 @@ export function mount(root, ctx) {
       const lastSlot = Math.max(0, allLimits[selectedSection] - 1);
       target = {
         section: selectedSection,
-        index: target.section === selectedSection ? Math.min(target.index, lastSlot) : 0,
+        index: baseTarget.section === selectedSection ? Math.min(baseTarget.index, lastSlot) : 0,
       };
       for (const entry of data.entries) dictionary.set(key(entry.section, {编号: entry.id, 品级: entry.grade}), { ...entry, label: entryLabel(entry) });
       if (data.scope === "all") {
-        const chosen = $("grade").value, grades = new Map();
+        const chosen = preserve ? previous.grade : $("grade").value, grades = new Map();
         for (const entry of data.entries) if (entry.grade) grades.set(entry.grade, entry.grade_name);
         $("grade").replaceChildren(option("", TEXT.zpAllGrades), ...Array.from(grades, ([id, name]) => option(id, name)));
-        $("grade").value = chosen;
+        $("grade").value = [...$("grade").options].some(item => item.value === chosen) ? chosen : "";
       }
-      $("scope").replaceChildren(...data.scopes.map(s => option(s.id, s.name)));
+      const optionsList = data.scopes.map(s => option(s.id, s.name));
+      if (revokedScope && !data.scopes.some(item => item.id === revokedScope.id)) {
+        const closed = option("__revoked__", revokedScope.name + TEXT.zpScopeClosed);
+        closed.disabled = true;
+        optionsList.unshift(closed);
+      }
+      $("scope").replaceChildren(...optionsList);
       $("scope").value = data.scope;
       $("load-current").disabled = data.scope === "all";
       enableFilters(true);
@@ -177,12 +235,24 @@ export function mount(root, ctx) {
       $("scope-info").textContent = data.scope === "all"
         ? data.ui["全池说明"]
         : fillText(data.ui["槽位说明"], { slots: sections.map(s => s + " " + data.limits[s]).join(" / ") });
-      offset = 0; renderSlots(); renderCandidates(); status(TEXT.zpListUpdated);
+      if (preserve) {
+        $("search").value = previous.search;
+        $("grade").value = [...$("grade").options].some(item => item.value === previous.grade) ? previous.grade : "";
+        offset = previous.offset;
+      } else {
+        offset = 0;
+      }
+      renderSlots();
+      renderCandidates();
+      if (preserve) $("candidates").scrollTop = previous.scroll;
+      status(preserve ? TEXT.zpScopeFallback : TEXT.zpListUpdated);
+      return true;
     } catch (error) {
-      if (sequence !== scopeRequest) return;
+      if (sequence !== scopeRequest) return false;
       page = null;
       $("scope").replaceChildren(option("all", TEXT.zpAllScope));
       status(fillText(TEXT.zpRefreshFailed, { message: error.message }), true);
+      return false;
     } finally {
       if (sequence === scopeRequest) $("scope").disabled = false;
     }
@@ -253,5 +323,9 @@ export function mount(root, ctx) {
   $("copy-code").onclick = () => copy(false);
   $("copy-command").onclick = () => copy(true);
   loadScope("all");
+  scopeWatchTimer = window.setInterval(checkScopes, 5000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) checkScopes();
+  });
 
 }
