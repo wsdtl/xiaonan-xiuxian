@@ -1,12 +1,12 @@
 // 货架：挑一件商品，给出与聊天一致的购买命令。买不买得起由聊天命令判定。
 import { byId, el, fill } from "../../lib/dom.js";
 import { TEXT, fillText, noticeText } from "../../lib/text.js";
-import { applyUi, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderPager, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
+import { applyUi, createDataWatch, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderPager, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
 
 export function mount(root, ctx) {
   const $ = (id) => byId(root, id);
   const latest = createLatest();
-  const state = { ui: {}, category: "", page: 1 };
+  const state = { ui: {}, category: "", page: 1, pickedId: "" };
   const picker = createScopePicker($("scope"), {
     storageKey: "jiaoyi.scope",
     params: ctx.params,
@@ -81,6 +81,7 @@ export function mount(root, ctx) {
       setScopeAlert("");
     }
     const ticket = latest.next();
+    state.pickedId = "";
     status($("status"), TEXT.loading);
     fill($("shelf"));
     showCommand($("command"), "");
@@ -103,7 +104,24 @@ export function mount(root, ctx) {
     status($("status"));
   }
 
-  function render(data) {
+  const dataWatch = createDataWatch({
+    getUrl: () => {
+      const query = new URLSearchParams({ page: String(state.page) });
+      if (state.category) query.set("category", state.category);
+      if (picker.value && picker.value !== "__revoked__") query.set("scope", picker.value);
+      return ctx.path + "/data?" + query;
+    },
+    apply: (data) => {
+      if (!(data.scopes || []).length) return;
+      const active = document.activeElement;
+      if (active && active.closest && active.closest("#shelf")) return;
+      const scroll = window.scrollY;
+      render(data, true);
+      window.scrollTo(0, scroll);
+    },
+  });
+
+  function render(data, soft = false) {
     const ui = (state.ui = data.ui || {});
     applyUi(root, ui);
     picker.render(data.scopes, data.scope);
@@ -142,10 +160,11 @@ export function mount(root, ctx) {
       prevLabel: ui["上一页"],
       nextLabel: ui["下一页"],
     });
-    renderShelf(sheet ? sheet.products || [] : [], !data.notice);
+    renderShelf(sheet ? sheet.products || [] : [], !data.notice, soft);
   }
 
-  function renderShelf(items, showEmpty) {
+  function renderShelf(items, showEmpty, soft = false) {
+    if (!soft) state.pickedId = "";
     const label = state.ui["命令"] || "";
     if (!items.length) {
       fill($("shelf"), showEmpty ? el("p", { class: "xn-empty", text: state.ui["空"] || "" }) : null);
@@ -161,13 +180,19 @@ export function mount(root, ctx) {
     );
     buttons.forEach((button, index) =>
       button.addEventListener("click", () => {
+        state.pickedId = items[index].content_id;
         buttons.forEach((other) => other.classList.toggle("is-on", other === button));
         showCommand($("command"), items[index].purchase_command, label, { sticky: true });
       }),
     );
     fill($("shelf"), buttons);
-    buttons[0].classList.add("is-on");
-    showCommand($("command"), items[0].purchase_command, label, { sticky: true });
+    const selectedIndex = Math.max(0, items.findIndex((item) => item.content_id === state.pickedId));
+    const selected = items[selectedIndex];
+    if (selected) {
+      state.pickedId = selected.content_id;
+      buttons[selectedIndex].classList.add("is-on");
+      showCommand($("command"), selected.purchase_command, label, { sticky: true });
+    }
   }
 
   function goPage(page) {
@@ -181,4 +206,5 @@ export function mount(root, ctx) {
   $("next").addEventListener("click", () => goPage(state.page + 1));
   load(picker.initial);
   scopeWatch.start();
+  dataWatch.start();
 }
