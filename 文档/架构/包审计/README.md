@@ -67,6 +67,9 @@
 | features/duiwu | [duiwu.md](duiwu.md) |
 | features/caiyao | [caiyao.md](caiyao.md) |
 | features/zhuangpei | [zhuangpei.md](zhuangpei.md) |
+| features/liandan | [liandan.md](liandan.md) |
+| features/lianqi | [lianqi.md](lianqi.md) |
+| features/fudan | [fudan.md](fudan.md) |
 | features/jiaoyi | [jiaoyi.md](jiaoyi.md) |
 | features/zongmen_sheshi | [zongmen_sheshi.md](zongmen_sheshi.md) |
 | features/chakan_wupin | [chakan_wupin.md](chakan_wupin.md) |
