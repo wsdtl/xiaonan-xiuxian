@@ -39,6 +39,8 @@ class LoadedGameData:
     entity_records: Mapping[str, Mapping[str, JsonEntity]]
     number_category_members: Mapping[str, tuple[str, ...]]
     pool_definitions: Mapping[str, PoolDefinition]
+    #: `集合 -> 目录池模板`（如「灵植」→「灵植-{目录}」），供 directory_pool() 构造目录池名。
+    directory_pool_templates: Mapping[str, str]
     #: `(池文件, 集合) -> 该池展开后的成员`，**进程内只展开一次**。
     #:
     #: 池定义在装载期已经冻结，一个池展开成什么只取决于池子自己（与调用方、与
@@ -159,7 +161,7 @@ class GameDataLoader:
     def load(self) -> LoadedGameData:
         """读取正式内容并建立运行期只读索引。"""
         catalog = self.reader.load_catalog()
-        entities, records, pools = _index_content(catalog)
+        entities, records, pools, directory_pool_templates = _index_content(catalog)
         _validate_number_prefixes(catalog)
         loaded = LoadedGameData(
             catalog=catalog,
@@ -179,6 +181,7 @@ class GameDataLoader:
                 _index_number_category_members(records)
             ),
             pool_definitions=MappingProxyType(pools),
+            directory_pool_templates=MappingProxyType(directory_pool_templates),
         )
         _validate_all_pools(loaded)
         _validate_pool_references(loaded)
@@ -191,6 +194,7 @@ def _index_content(
     dict[str, dict[str, Mapping[str, Any]]],
     dict[str, dict[str, JsonEntity]],
     dict[str, PoolDefinition],
+    dict[str, str],
 ]:
     sections = {
         document.descriptor.section
@@ -204,6 +208,7 @@ def _index_content(
     records: dict[str, dict[str, JsonEntity]] = {section: {} for section in entities}
     pools: dict[str, PoolDefinition] = {}
     directory_groups: dict[str, tuple[str, list[str]]] = {}
+    directory_pool_templates: dict[str, str] = {}
     for document in catalog.documents:
         descriptor = document.descriptor
         _validate_document_shape(document)
@@ -214,6 +219,8 @@ def _index_content(
             continue
         entries = _document_entries(document)
         if descriptor.directory_pool:
+            # 目录池模板按「数据集」登记（灵植/灵矿/兽宝共享实体类别「基础物品」，模板各不同）。
+            directory_pool_templates[descriptor.dataset] = descriptor.directory_pool
             parent = PurePosixPath(document.relative_path).parent.name
             pool_name = descriptor.directory_pool.replace("{目录}", parent)
             if pool_name not in directory_groups:
@@ -254,7 +261,7 @@ def _index_content(
             section=section,
             entity_ids=tuple(sorted(set(entity_ids))),
         )
-    return entities, records, pools
+    return entities, records, pools, directory_pool_templates
 
 
 def _index_number_category_members(

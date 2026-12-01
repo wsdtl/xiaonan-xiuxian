@@ -270,25 +270,12 @@ def _range(values: object) -> dict[str, object] | None:
 
 def _enemy_values(fields: Mapping[str, object]) -> dict[str, object]:
     race = fields.get("种族")
-    swing = fields.get("实力波动")
-    swing_range = _range(swing.get("倍率")) if isinstance(swing, Mapping) else None
     drops = fields.get("掉落", {})
-    experience = fields.get("交锋所得", {})
-    weapon = fields.get("武器")
     return {
         "种族": _reference(race, race) if race else None,
         "性别": markdown_literal(fields.get("性别", "")),
-        "境界": markdown_literal(fields.get("境界", "")),
         "等级区间": _range(fields.get("等级")),
-        "实力波动": {
-            **swing_range,
-            "属性": [{"名称": markdown_literal(name)} for name in swing.get("属性", ())],
-        } if swing_range is not None else None,
         "灵石": _range(drops.get("灵石")),
-        "人物经验": _range(experience.get("人物经验")),
-        "武器": {
-            "名称": markdown_literal(weapon["名称"]), "攻击": weapon["攻击"],
-        } if isinstance(weapon, Mapping) else None,
     }
 
 

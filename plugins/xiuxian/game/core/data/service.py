@@ -242,6 +242,17 @@ class JsonDataService:
             {file_id: pool.section for file_id, pool in loaded.pool_definitions.items()}
         )
 
+    def directory_pool(self, dataset: str, directory: str) -> str:
+        """按数据集的目录池模板构造目录池名，如 directory_pool("灵植", "丘陵") → "灵植-丘陵"。
+
+        前缀不是调用方硬编码的，而是取读取规则里声明的「目录池」模板（组件.json）。
+        """
+
+        template = self._require_loaded().directory_pool_templates.get(str(dataset))
+        if template is None:
+            raise JsonDataError(f"数据集没有目录池模板:{dataset }")
+        return template.replace("{目录}", str(directory))
+
     def _require_loaded(self) -> LoadedGameData:
         if self._loaded is None:
             raise RuntimeError("JSON 数据微服务尚未加载")

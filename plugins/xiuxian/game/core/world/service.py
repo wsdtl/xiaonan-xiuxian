@@ -202,8 +202,8 @@ class WorldService:
         for location_name, raw in self._locations.items():
             xy = _xy(raw.get("坐标"), f"地点 {location_name }.坐标")
             terrain_name = self._terrain_at(xy)
-            self._require_pool(f"灵植-{terrain_name }", "基础物品")
-            self._require_pool(f"灵矿-{terrain_name }", "基础物品")
+            self._require_pool(self._data.directory_pool("灵植", terrain_name), "基础物品")
+            self._require_pool(self._data.directory_pool("灵矿", terrain_name), "基础物品")
             for function in _strings(raw.get("可用功能")):
                 sections = self._feature_contents.get(function)
                 if sections is None:
@@ -321,8 +321,8 @@ class WorldService:
             (config or {}).get("可采集", True) is not False
             for config in (raw.get("功能配置") or {}).values()
         )
-        plant_pool = (f"灵植-{terrain }",) if gatherable else ()
-        mineral_pool = (f"灵矿-{terrain }",) if gatherable else ()
+        plant_pool = (self._data.directory_pool("灵植", terrain),) if gatherable else ()
+        mineral_pool = (self._data.directory_pool("灵矿", terrain),) if gatherable else ()
         companion_pool = (
             (f"{location_key }道侣",)
             if location_key

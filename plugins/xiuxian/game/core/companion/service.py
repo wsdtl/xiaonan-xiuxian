@@ -1907,7 +1907,7 @@ class CompanionService:
         location_terrain = self._world.locate(
             LocationQuery(location_name=location_name)
         ).terrain
-        acceptable_pool = f"灵植-{location_terrain }"
+        acceptable_pool = self._data.directory_pool("灵植", location_terrain)
         acceptable_pools = (
             ()
             if acceptable_pool in favorite_pools

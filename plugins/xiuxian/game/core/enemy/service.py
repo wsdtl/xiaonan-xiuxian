@@ -562,7 +562,6 @@ class EnemyService:
         source: random.Random,
         tier: Mapping[str, object],
     ) -> EnemyReward:
-        display_name = str(raw.get("名称") or name)
         loot = require_mapping(raw.get("掉落"), f"{name }.掉落")
         stones = source.randint(*_range(loot.get("灵石"), f"{name }.掉落.灵石"))
         rewards = require_mapping(raw.get("交锋所得"), f"{name }.交锋所得")
@@ -571,10 +570,13 @@ class EnemyService:
         )
         drops: list[EnemyDrop] = []
         weapon_drops: list[EnemyDrop] = []
-        if loot.get("兽宝掉落"):
+        beast_pool = loot.get("兽宝池", ())
+        if beast_pool:
             # 兽宝：专属必掉 1 个，品级 = 阶级（与修士构筑掉落的品级口径一致）
             item_id = self._pool.draw_pools(
-                (f"兽宝-{display_name }",), count=1, seed=source.getrandbits(64)
+                tuple(_require_texts(beast_pool, f"{name }.兽宝池")),
+                count=1,
+                seed=source.getrandbits(64),
             )[0]
             grade_id = strict_text(tier.get("兽宝品级"), "灵兽.阶梯.兽宝品级")
             drops.append(EnemyDrop(item_id, grade_id, 1))
