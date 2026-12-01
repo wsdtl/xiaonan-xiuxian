@@ -6,8 +6,11 @@
 | --- | --- |
 | core/database | [database.md](database.md) |
 | core/alchemy | [alchemy.md](alchemy.md) |
+| core/action_group | [action_group.md](action_group.md) |
+| core/auto_travel | [auto_travel.md](auto_travel.md) |
 | core/character | [character.md](character.md) |
 | core/combat | [combat.md](combat.md) |
+| core/exploration | [exploration.md](exploration.md) |
 | core/forging | [forging.md](forging.md) |
 | core/sect_facilities | [sect_facilities.md](sect_facilities.md) |
 | core/data | [data.md](data.md) |

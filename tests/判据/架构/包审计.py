@@ -14,11 +14,14 @@ from pathlib import Path
 
 COVERS = (
     "文档/架构/包审计/",
+    "plugins/xiuxian/game/core/action_group/",
     "plugins/xiuxian/game/core/alchemy/",
+    "plugins/xiuxian/game/core/auto_travel/",
     "plugins/xiuxian/game/core/character/",
     "plugins/xiuxian/game/core/combat/",
     "plugins/xiuxian/game/core/database/",
     "plugins/xiuxian/game/core/data/",
+    "plugins/xiuxian/game/core/exploration/",
     "plugins/xiuxian/game/core/forging/",
     "plugins/xiuxian/game/core/formation/",
     "plugins/xiuxian/game/core/hosting/",
@@ -37,8 +40,11 @@ ROOT = Path(__file__).resolve().parents[3]
 AUDITED = {
     "plugins.xiuxian.game.core.database": ROOT / "文档/架构/包审计/database.md",
     "plugins.xiuxian.game.core.data": ROOT / "文档/架构/包审计/data.md",
+    "plugins.xiuxian.game.core.action_group": ROOT / "文档/架构/包审计/action_group.md",
     "plugins.xiuxian.game.core.alchemy": ROOT / "文档/架构/包审计/alchemy.md",
+    "plugins.xiuxian.game.core.auto_travel": ROOT / "文档/架构/包审计/auto_travel.md",
     "plugins.xiuxian.game.core.character": ROOT / "文档/架构/包审计/character.md",
+    "plugins.xiuxian.game.core.exploration": ROOT / "文档/架构/包审计/exploration.md",
     "plugins.xiuxian.game.core.combat": ROOT / "文档/架构/包审计/combat.md",
     "plugins.xiuxian.game.core.forging": ROOT / "文档/架构/包审计/forging.md",
     "plugins.xiuxian.game.core.sect_facilities": ROOT / "文档/架构/包审计/sect_facilities.md",
