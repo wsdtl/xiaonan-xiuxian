@@ -67,7 +67,8 @@ class ExplorationFeature:
         return load_resource_panel(resource_definitions(self._data))
 
     async def start(
-        self, game_user_id: str, request_id: str, *, single_battle: bool = False
+        self, game_user_id: str, request_id: str, *, single_battle: bool = False,
+        tier: str | None = None,
     ) -> ExplorationStarted:
         moved_to = ""
         try:
@@ -86,6 +87,7 @@ class ExplorationFeature:
                     request_id=request_id,
                     participant_user_ids=participants,
                     single_battle=single_battle,
+                    tier=tier,
                 ),
                 guard_operations=guards,
             )
@@ -97,7 +99,8 @@ class ExplorationFeature:
             raise _feature_error(exc, location=moved_to) from exc
 
     async def enter_bare(
-        self, game_user_id: str, request_id: str, *, single_battle: bool = False
+        self, game_user_id: str, request_id: str, *, single_battle: bool = False,
+        tier: str | None = None,
     ) -> ExplorationEntry:
         """探险：空闲开始，进行中看进度，已结束再开一轮。"""
 
@@ -111,7 +114,7 @@ class ExplorationFeature:
                 return ExplorationEntry("progress", progress=result)
         return ExplorationEntry(
             "started", started=await self.start(
-                game_user_id, request_id, single_battle=single_battle
+                game_user_id, request_id, single_battle=single_battle, tier=tier,
             )
         )
 

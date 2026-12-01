@@ -26,7 +26,8 @@ STICKER = "static/images/active/探险.png"
 
 
 async def _render(
-    game_user_id: str, message_context: MessageContext, *, exiting: bool
+    game_user_id: str, message_context: MessageContext, *, exiting: bool,
+    tier: str | None = None,
 ) -> None:
     services = current_game_services()
     feature = services.features.tanxian
@@ -41,7 +42,9 @@ async def _render(
         ):
             entry = await feature.progress_or_replay(game_user_id, request_id)
         else:
-            entry = await feature.enter_bare(game_user_id, request_id, single_battle=not hosting)
+            entry = await feature.enter_bare(
+                game_user_id, request_id, single_battle=not hosting, tier=tier,
+            )
     except ExplorationFeatureError as exc:
         await _send_failure(exc, game_user_id, request_id)
         return
@@ -119,7 +122,7 @@ async def _send_failure(error: ExplorationFeatureError, game_user_id: str, reque
     await send_player_markdown(reply.failure_values(error), exit_key="探险-失败", request_id=request_id)
 
 
-@GameCommand.fullmatch(
+@GameCommand.command(
     cmd="探险",
     metadata={
         "hosting": {"activity": "探险", "phase": "start"},
@@ -128,18 +131,20 @@ async def _send_failure(error: ExplorationFeatureError, game_user_id: str, reque
         "space": "地表",
         "help": {
             "category": "行动",
-            "usage": ("探险",),
+            "usage": ("探险", "探险 登堂", "探险 入微", "探险 圆融", "探险 镇域", "探险 天灾"),
             "order": 30,
 
-            "text": "空闲时开始;进行中只查看进度;已结束后再发开新一轮"},
+            "text": "空闲时开始;可带阶级指定难度,缺省为登堂;进行中只查看进度;已结束后再发开新一轮"},
     },
 )
-async def exploration(game_user_id: str, message_context: MessageContext) -> None:
-    await _render(game_user_id, message_context, exiting=False)
+async def exploration(game_user_id: str, message: str, message_context: MessageContext) -> None:
+    tier = str(message or "").strip() or None
+    await _render(game_user_id, message_context, exiting=False, tier=tier)
 
 
 @GameCommand.fullmatch(
     cmd=("结束探险", "探险结束"),
+    priority=200,
     metadata={
         "hosting": {"activity": "探险", "phase": "end"},
         "scope": "专属",

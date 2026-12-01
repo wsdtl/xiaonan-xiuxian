@@ -157,6 +157,8 @@ class ExplorationService:
         self._rules: Mapping[str, object] = {}
         self._maximum_participants = 0
         self._state_id = ""
+        self._default_tier = ""
+        self._optional_tiers: tuple[str, ...] = ()
 
     def initialize(self) -> ExplorationStatus:
         if self._initialized:
@@ -183,6 +185,10 @@ class ExplorationService:
         if self._player_state.state_type(self._state_id) != "行为":
             raise JsonDataError("探险.行为状态必须引用行为状态")
         _require_positive_int(self._rules.get("战斗行动上限"), "探险.战斗行动上限")
+        self._default_tier = _require_text(self._rules.get("默认阶级"), "探险.默认阶级")
+        self._optional_tiers = _require_texts(self._rules.get("可选阶级"), "探险.可选阶级")
+        if self._default_tier not in self._optional_tiers:
+            raise JsonDataError("探险.默认阶级必须属于可选阶级")
         # 同行道侣按「并肩」进正式参战名单，且允许没有道侣（「可无」）。声明写在数据里，
         # 判定在编组处；这里把它读死，免得数据说一套、实现做另一套。
         # 注意数据装载后已被冻结（数组是元组、对象是只读映射），要按结构比而不是按字面比。
@@ -236,6 +242,12 @@ class ExplorationService:
         session_id = hashlib.sha256(
             f"{owner }\0{command .request_id }".encode()
         ).hexdigest()[:24]
+        if command.tier and str(command.tier).strip():
+            selected_tier = _require_text(command.tier, "探险.阶级")
+            if selected_tier not in self._optional_tiers:
+                raise ExplorationStateError(f"未知阶级:{selected_tier}")
+        else:
+            selected_tier = self._default_tier
 
         locations, location = await self._start_location(participants)
 
@@ -481,16 +493,14 @@ class ExplorationService:
             else:
                 use_cultivator = cultivator
             if use_cultivator:
-                tiers = location.cultivator_tiers
                 count_range = location.cultivator_count
                 kind = "修士"
             else:
-                tiers = location.beast_tiers
                 count_range = location.beast_count
                 kind = "灵兽"
             if len(count_range) != 2:
                 raise ExplorationStateError(f"地点缺少{kind }数量区间")
-            tier = source.choice(tiers)
+            tier = selected_tier
             enemy_groups = self._enemy.generate_groups(
                 pool_names=(f"{tier }{kind }",),
                 group_count=1,
@@ -747,6 +757,7 @@ class ExplorationService:
             "参与用户": list(participants),
             "地点": location.location_name,
             "坐标": list(location.xy),
+            "阶级": selected_tier,
             "初始正式单位数": initial_unit_count,
             "同行道侣数": companion_count,
             "场数": battle_count,

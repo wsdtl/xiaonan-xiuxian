@@ -65,6 +65,7 @@ class ExplorationStartCommand:
     seed: int | None = None
     started_at: datetime | None = None
     single_battle: bool = False
+    tier: str | None = None
 
 
 @dataclass(frozen=True)
