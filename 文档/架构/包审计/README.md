@@ -1,0 +1,11 @@
+# 包审计
+
+逐包函数/出口审计。当前首批：位置、网页可见性、可见性玩法。
+
+| 包 | 审计文档 |
+| --- | --- |
+| core/location | [location.md](location.md) |
+| core/visibility | [visibility.md](visibility.md) |
+| features/wangye | [wangye.md](wangye.md) |
+
+审计只覆盖公开面、调用方向、错误出口和测试；不复制领域规则。

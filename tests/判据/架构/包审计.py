@@ -1,0 +1,42 @@
+"""判据 架构-包审计
+
+域：架构
+规则来源：文档/架构/包审计/README.md。
+判什么：已列入审计的包必须有文档，且公开面名称在文档中可查。
+不判什么：领域规则、内部实现、函数体质量。
+覆盖：COVERS 声明审计文档与对应包。
+"""
+
+from __future__ import annotations
+
+import importlib
+from pathlib import Path
+
+COVERS = (
+    "文档/架构/包审计/",
+    "plugins/xiuxian/game/core/location/",
+    "plugins/xiuxian/game/core/visibility/",
+    "plugins/xiuxian/game/features/wangye/",
+)
+ALWAYS = True
+
+ROOT = Path(__file__).resolve().parents[3]
+AUDITED = {
+    "plugins.xiuxian.game.core.location": ROOT / "文档/架构/包审计/location.md",
+    "plugins.xiuxian.game.core.visibility": ROOT / "文档/架构/包审计/visibility.md",
+    "plugins.xiuxian.game.features.wangye": ROOT / "文档/架构/包审计/wangye.md",
+}
+
+
+def test_audited_packages_document_public_surface():
+    missing: list[str] = []
+    for package, path in AUDITED.items():
+        if not path.is_file():
+            missing.append(f"{package} (document)")
+            continue
+        text = path.read_text(encoding="utf-8")
+        module = importlib.import_module(package)
+        for name in getattr(module, "__all__", ()):
+            if name not in text:
+                missing.append(f"{package}.{name}")
+    assert missing == [], "包审计缺少公开面说明：" + ", ".join(sorted(missing))
