@@ -70,7 +70,7 @@ Windows 用 `start.bat`，Linux/Docker 用 `bash start.sh`；脚本会先建并�
 
 证书目录 `certs/` 启动时自建；**HTTP 还是 HTTPS 由证书实际在不在决定**：没配或文件不在就走 HTTP，两个文件都在才走 HTTPS。
 
-地址取自 `.env` 的 `SERVER_HOST` 与 `SERVER_PORT`（示例见 `.env.example`）。公开页面：`/info`、`/baike`、`/world-map`、`/battle/<战报编号>`、`/assembly`、`/lingbao`、`/wanzhen`、`/lianzhen`、`/lingtian`、`/butian`、`/tongquetai`、`/jiaoyi`、`/visibility`；后台：`/admin`、`/admin/console`、`/assist-router`。隐藏命令「天道后台」提供平台聊天台链接。聊天台用主人会话鉴权，登录密码由 `WEB_CONSOLE_PASSWORD` 提供。游戏进程不加载 `tools`。
+地址取自 `.env` 的 `SERVER_HOST` 与 `SERVER_PORT`（示例见 `.env.example`）。公开页面：`/info`、`/baike`、`/world-map`、`/battle/<战报编号>`、`/assembly`、`/lingbao`、`/wanzhen`、`/lianzhen`、`/butian`、`/tongquetai`、`/jiaoyi`；后台：`/admin`、`/admin/console`、`/assist-router`。隐藏命令「天道后台」提供平台聊天台链接。聊天台用主人会话鉴权，登录密码由 `WEB_CONSOLE_PASSWORD` 提供。游戏进程不加载 `tools`。
 
 系统级平台入口 `api/` 由 `ROUTER_FOLDERS` 挂载：公开门户 `/`、主人登录 `/login`、owner 壳 `/admin` 与页面注册表；它只 import `launch`，不 import `game` / `assist_router`。页面注册与调用方式见 [api/说明.md](api/说明.md)。
 

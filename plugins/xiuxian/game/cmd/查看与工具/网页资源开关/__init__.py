@@ -106,7 +106,6 @@ async def web_tools(game_user_id: str) -> None:
             "灵宝谱链接": public_page_url("lingbao"),
             "演阵台链接": public_page_url("lianzhen"),
             "万珍殿链接": public_page_url("wanzhen"),
-            "灵田链接": public_page_url("lingtian"),
             "补天链接": public_page_url("butian"),
             "铜雀台链接": public_page_url("tongquetai"),
             "货架链接": public_page_url("jiaoyi"),

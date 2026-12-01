@@ -2,7 +2,7 @@
 
 域：宗门
 规则来源：当前领域说明与事务、资源安全边界。
-判什么：验证真实服务链的回滚、去重、归属与灵田网页准入。
+判什么：验证真实服务链的回滚、去重与归属。
 不判什么：文案、数量、命名、单卡细节与玩法平衡，由说明交叉核对。
 覆盖：COVERS 仅声明本文件实际执行的路径。
 """
@@ -11,7 +11,6 @@
 import asyncio
 
 
-import json
 import uuid
 
 
@@ -24,17 +23,13 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 
-from plugins.xiuxian.game import app
-from plugins.xiuxian.game.web.lingtian import lingtian_data
-# 用例要经聊天派发「灵田 选地形」：显式导入命令模块完成注册，不依赖其他判据先导入。
-from plugins.xiuxian.game.cmd.宗门 import 灵田  # noqa: F401
 from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
 
 
 from plugins.xiuxian.game.core.database import StateMutation
 
 
-from plugins.xiuxian.game.core.location import LocationMissingError, SpaceChangeCommand
+from plugins.xiuxian.game.core.location import SpaceChangeCommand
 
 
 from plugins.xiuxian.game.core.sect_production import SectProductionError
@@ -44,8 +39,6 @@ COVERS = (
     "plugins/xiuxian/game/core/sect_production/",
     "plugins/xiuxian/game/core/asset/",
     "plugins/xiuxian/game/core/database/",
-    "plugins/xiuxian/game/web/lingtian.py",
-    "plugins/xiuxian/data/玩法/宗门/灵田/展示/网页文案/灵田.json",
     "plugins/xiuxian/game/cmd/宗门/production_md_reply.py",
     "plugins/xiuxian/game/features/zongmen_shengchan/service.py",
     "plugins/xiuxian/templates/宗门生产当前地形.md",
@@ -128,55 +121,4 @@ def test_rollback_and_concurrent_identical_request(services, monkeypatch, kind):
         for output in results[0].outputs:
             stacks = await core.asset.inventory_stacks(user, output.content_id)
             assert sum(row.quantity for row in stacks if row.grade.grade_id == output.grade_id) == output.quantity
-    asyncio.run(run())
-
-
-def test_lingtian_web_uses_public_scope_and_domain_permissions(services, monkeypatch):
-    monkeypatch.setattr(app, "_services", services)
-
-    async def run():
-        core = services.core
-        user, other, sect, _ = await _prepare(core, "灵田")
-        empty = json.loads((await lingtian_data()).body)
-        pass  # 文本不设断言
-        visibility = services.features.wangye
-        await visibility.set_public(user, "web", True)
-        assert (await lingtian_data(f"user:{other}")).status_code == 400
-        await visibility.set_public(other, "web", True)
-        before = await _facts(core, (user, other), sect)
-        leader = json.loads((await lingtian_data(f"user:{user}")).body)
-        assert leader["started"] and leader["terrains"] and not leader["notice"]
-        pass  # 文本不设断言
-        assert leader["usual"] == ["灵田", "灵田 收取", "灵田 选地形"]
-        from launch.adapter import dispatch_local_message
-        from launch.adapter.qq_protocol.render import render_qq_message
-
-        async def chat(command):
-            result = await dispatch_local_message(game_user_id=user, raw_message=command)
-            assert result.matched
-            (reply,) = result.replies
-            return reply.message.content
-
-        assert leader["terrain_kind"] == "灵植"
-        member_response = await lingtian_data(f"user:{other}")
-        assert member_response.status_code == 400
-        member = json.loads(member_response.body)
-        assert member["error"]
-        assert await _facts(core, (user, other), sect) == before
-        pool = leader["terrains"][0]
-        chosen = await chat(leader["terrain_commands"][pool])
-        selected = json.loads((await lingtian_data(f"user:{user}")).body)
-        assert selected["terrain"] == pool
-        assert selected["terrain_kind"] == "灵植"
-        assert selected["usual"][-1] == "灵田 清地形"
-
-        async def missing_location(_user):
-            raise LocationMissingError("内部诊断")
-
-        with monkeypatch.context() as patch:
-            patch.setattr(core.location, "current", missing_location)
-            missing = json.loads((await lingtian_data(f"user:{user}")).body)
-        pass  # 文本不设断言
-        assert not missing["usual"] and not missing["terrain_commands"]
-
     asyncio.run(run())

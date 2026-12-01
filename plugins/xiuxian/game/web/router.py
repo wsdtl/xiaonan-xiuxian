@@ -11,7 +11,6 @@ from .butian import router as butian_router
 from .jiaoyi import router as jiaoyi_router
 from .lianzhen import router as lianzhen_router
 from .lingbao import router as lingbao_router
-from .lingtian import router as lingtian_router
 from .tongquetai import router as tongquetai_router
 from .wanzhen import router as wanzhen_router
 from .world_map import router as world_map_router
@@ -27,7 +26,6 @@ router.include_router(butian_router)
 router.include_router(jiaoyi_router)
 router.include_router(lianzhen_router)
 router.include_router(lingbao_router)
-router.include_router(lingtian_router)
 router.include_router(tongquetai_router)
 router.include_router(wanzhen_router)
 router.include_router(world_map_router)
@@ -43,10 +41,6 @@ async def public_scopes() -> JSONResponse:
         headers={"Cache-Control": "no-store"},
     )
 
-
-@router.get(page_path("visibility"), response_class=HTMLResponse, include_in_schema=False)
-def visibility_page(request: Request) -> HTMLResponse:
-    return plugin_page(request, "visibility", "visibility", layout="page", module="visibility/app.js")
 
 
 @router.get(page_path("info"), response_class=HTMLResponse, include_in_schema=False)
