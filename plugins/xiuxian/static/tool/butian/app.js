@@ -1,12 +1,12 @@
 // 九霄补天：每个可补正的对象列出合法丹药，点一枚给出补天命令（命令贴在那一行下面）。
 import { byId, el, fill } from "../../lib/dom.js";
 import { TEXT, fillText } from "../../lib/text.js";
-import { applyUi, commandBox, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderScopeOptions, status } from "../../lib/tool.js";
+import { applyUi, commandBox, createDataWatch, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderScopeOptions, status } from "../../lib/tool.js";
 
 export function mount(root, ctx) {
   const $ = (id) => byId(root, id);
   const latest = createLatest();
-  const state = { ui: {}, candidates: [], medicine: { id: "", name: "" } };
+  const state = { ui: {}, candidates: [], medicine: { id: "", name: "" }, picked: "" };
   const picker = createScopePicker($("scope"), { storageKey: "butian.scope", params: ctx.params, onChange: (scope) => load(scope) });
   let revokedScope = null;
 
@@ -17,6 +17,7 @@ export function mount(root, ctx) {
     box.hidden = !message;
   }
   function hideScopeData(name, scopes) {
+    state.picked = "";
     fill($("targets"));
     fill($("hint"));
     setScopeAlert(fillText(TEXT.scopeClosed, { name }));
@@ -45,6 +46,33 @@ export function mount(root, ctx) {
     },
   });
 
+  const dataWatch = createDataWatch({
+    getUrl: () => ctx.path + "/data" + (picker.value && picker.value !== "__revoked__" ? "?scope=" + encodeURIComponent(picker.value) : ""),
+    apply: (data) => {
+      if (revokedScope || !(data.scopes || []).length) return;
+      const active = document.activeElement;
+      if (active && active.closest && active.closest("#targets")) return;
+      const scroll = window.scrollY;
+      applyData(data, true);
+      window.scrollTo(0, scroll);
+    },
+  });
+
+  function applyData(data, soft = false) {
+    if (!soft) state.picked = "";
+    state.ui = data.ui || {};
+    state.candidates = data.candidates || [];
+    state.medicine = { id: data.medicine_id || "", name: data.medicine_name || "" };
+    applyUi(root, state.ui);
+    picker.render(data.scopes, data.scope);
+    if (!(data.scopes || []).length) {
+      $("hint").textContent = TEXT.noPublic;
+      return;
+    }
+    $("hint").textContent = state.ui["命令"] || "";
+    renderTargets(data.targets || []);
+  }
+
   async function load(scope) {
     if (scope === "__revoked__") {
       status($("status"), TEXT.scopeSelectOther);
@@ -55,6 +83,7 @@ export function mount(root, ctx) {
       setScopeAlert("");
     }
     const ticket = latest.next();
+    state.picked = "";
     fill($("targets"));
     fill($("hint"));
     status($("status"), TEXT.loading);
@@ -70,18 +99,8 @@ export function mount(root, ctx) {
       status($("status"), data.error);
       return;
     }
-    state.ui = data.ui || {};
-    state.candidates = data.candidates || [];
-    state.medicine = { id: data.medicine_id || "", name: data.medicine_name || "" };
-    applyUi(root, state.ui);
-    picker.render(data.scopes, data.scope);
+    applyData(data);
     status($("status"));
-    if (!(data.scopes || []).length) {
-      $("hint").textContent = TEXT.noPublic;
-      return;
-    }
-    $("hint").textContent = state.ui["命令"] || "";
-    renderTargets(data.targets || []);
   }
 
   function renderTargets(targets) {
@@ -138,16 +157,20 @@ export function mount(root, ctx) {
           text: med.id + " · " + Object.entries(med.permanent || {}).map(([key, value]) => key + "+" + value).join("、"),
         }),
       );
-      button.addEventListener("click", () => pick(wrap, button, command));
+      button.addEventListener("click", () => pick(wrap, button, command, med.id));
       wrap.append(button);
-      rows.push([button, command]);
+      rows.push([button, command, med.id]);
     }
     if (!rows.length) wrap.append(el("p", { class: "xn-empty", text: ui["没有丹"] || "" }));
-    else pick(wrap, rows[0][0], rows[0][1]);
+    else {
+      const chosen = rows.find((row) => row[2] === state.picked) || rows[0];
+      pick(wrap, chosen[0], chosen[1], chosen[2]);
+    }
     return wrap;
   }
 
-  function pick(wrap, button, command) {
+  function pick(wrap, button, command, id) {
+    state.picked = id;
     wrap.querySelectorAll(".xn-cmd").forEach((node) => node.remove());
     wrap.querySelectorAll(".xn-item").forEach((node) => node.classList.toggle("is-on", node === button));
     button.after(commandBox(command, state.ui["命令"] || ""));
@@ -156,4 +179,5 @@ export function mount(root, ctx) {
   $("refresh").addEventListener("click", () => load(picker.value));
   load(picker.initial);
   scopeWatch.start();
+  dataWatch.start();
 }

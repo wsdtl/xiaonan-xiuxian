@@ -1,7 +1,7 @@
 // 铜雀台：预览夺元结果，挑一种归流方式，给出命令。预览的结构与用词都由后台给。
 import { byId, el, fill } from "../../lib/dom.js";
 import { TEXT, fillText, noticeText } from "../../lib/text.js";
-import { applyUi, createLatest, createScopePicker, createScopeWatch, fieldList, getJson, publicScopesUrl, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
+import { applyUi, createDataWatch, createLatest, createScopePicker, createScopeWatch, fieldList, getJson, publicScopesUrl, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
 
 export function mount(root, ctx) {
   const $ = (id) => byId(root, id);
@@ -9,6 +9,7 @@ export function mount(root, ctx) {
   let ui = {};
   const picker = createScopePicker($("scope"), { storageKey: "tongquetai.scope", params: ctx.params, onChange: (scope) => load(scope) });
   let revokedScope = null;
+  let selectedMode = "";
 
   function setScopeAlert(message) {
     const box = $("scope-alert"), text = $("scope-alert-text");
@@ -17,6 +18,7 @@ export function mount(root, ctx) {
     box.hidden = !message;
   }
   function hideScopeData(name, scopes) {
+    selectedMode = "";
     ["preview", "medicine", "modes", "command", "notice"].forEach((id) => fill($(id)));
     setScopeAlert(fillText(TEXT.scopeClosed, { name }));
     status($("status"), TEXT.scopeSelectOther);
@@ -44,6 +46,32 @@ export function mount(root, ctx) {
     },
   });
 
+  const dataWatch = createDataWatch({
+    getUrl: () => ctx.path + "/data" + (picker.value && picker.value !== "__revoked__" ? "?scope=" + encodeURIComponent(picker.value) : ""),
+    apply: (data) => {
+      if (revokedScope || !(data.scopes || []).length) return;
+      const active = document.activeElement;
+      if (active && active.closest && active.closest("#modes")) return;
+      const scroll = window.scrollY;
+      applyData(data, true);
+      window.scrollTo(0, scroll);
+    },
+  });
+
+  function applyData(data, soft = false) {
+    if (!soft) selectedMode = "";
+    ui = data.ui || {};
+    applyUi(root, ui);
+    picker.render(data.scopes, data.scope);
+    if (!(data.scopes || []).length) {
+      $("notice").textContent = TEXT.noPublic;
+      return;
+    }
+    $("notice").textContent = noticeText(data.notice);
+    renderPreview(data.preview || null);
+    renderModes(data.modes || []);
+  }
+
   async function load(scope) {
     if (scope === "__revoked__") {
       status($("status"), TEXT.scopeSelectOther);
@@ -54,6 +82,7 @@ export function mount(root, ctx) {
       setScopeAlert("");
     }
     const ticket = latest.next();
+    selectedMode = "";
     ["preview", "medicine", "modes", "command", "notice"].forEach((id) => fill($(id)));
     status($("status"), TEXT.loading);
     let data;
@@ -68,17 +97,8 @@ export function mount(root, ctx) {
       status($("status"), data.error);
       return;
     }
-    ui = data.ui || {};
-    applyUi(root, ui);
-    picker.render(data.scopes, data.scope);
+    applyData(data);
     status($("status"));
-    if (!(data.scopes || []).length) {
-      $("notice").textContent = TEXT.noPublic;
-      return;
-    }
-    $("notice").textContent = noticeText(data.notice);
-    renderPreview(data.preview || null);
-    renderModes(data.modes || []);
   }
 
   function renderPreview(preview) {
@@ -110,13 +130,16 @@ export function mount(root, ctx) {
       el("button", { class: "xn-tab", text: action.name, attrs: { type: "button", "aria-pressed": "false" } }),
     );
     buttons.forEach((button, index) =>
-      button.addEventListener("click", () => choose(buttons, index, items[index].command)),
+      button.addEventListener("click", () => choose(buttons, index, items[index].command, items[index].name)),
     );
     fill($("modes"), buttons);
-    if (items.length) choose(buttons, 0, items[0].command);
+    if (!items.length) return;
+    const chosen = Math.max(0, items.findIndex((item) => item.name === selectedMode));
+    choose(buttons, chosen, items[chosen].command, items[chosen].name);
   }
 
-  function choose(buttons, index, line) {
+  function choose(buttons, index, line, name) {
+    selectedMode = name;
     buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
     showCommand($("command"), line, ui["命令"] || "", { sticky: true });
   }
@@ -124,4 +147,5 @@ export function mount(root, ctx) {
   $("refresh").addEventListener("click", () => load(picker.value));
   load(picker.initial);
   scopeWatch.start();
+  dataWatch.start();
 }

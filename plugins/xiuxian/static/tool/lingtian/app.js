@@ -1,7 +1,7 @@
 // 宗门灵田：挑一处地形，给出切换灵田地形的命令；常用命令原样列出。
 import { byId, el, fill } from "../../lib/dom.js";
 import { TEXT, fillText, noticeText } from "../../lib/text.js";
-import { applyUi, commandBox, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
+import { applyUi, commandBox, createDataWatch, createLatest, createScopePicker, createScopeWatch, getJson, publicScopesUrl, renderScopeOptions, showCommand, status } from "../../lib/tool.js";
 
 function durationText(period) {
   const minutes = Number((period || {})["分钟"] || 0);
@@ -16,6 +16,7 @@ export function mount(root, ctx) {
   let ui = {};
   const picker = createScopePicker($("scope"), { storageKey: "lingtian.scope", params: ctx.params, onChange: (scope) => load(scope) });
   let revokedScope = null;
+  let selectedTerrain = "";
 
   function setScopeAlert(message) {
     const box = $("scope-alert"), text = $("scope-alert-text");
@@ -24,6 +25,7 @@ export function mount(root, ctx) {
     box.hidden = !message;
   }
   function hideScopeData(name, scopes) {
+    selectedTerrain = "";
     ["notice", "state", "terrain-text", "hint", "usual", "terrains", "command"].forEach((id) => fill($(id)));
     setScopeAlert(fillText(TEXT.scopeClosed, { name }));
     status($("status"), TEXT.scopeSelectOther);
@@ -51,6 +53,18 @@ export function mount(root, ctx) {
     },
   });
 
+  const dataWatch = createDataWatch({
+    getUrl: () => ctx.path + "/data" + (picker.value && picker.value !== "__revoked__" ? "?scope=" + encodeURIComponent(picker.value) : ""),
+    apply: (data) => {
+      if (revokedScope || !(data.scopes || []).length) return;
+      const active = document.activeElement;
+      if (active && active.closest && active.closest("#terrains")) return;
+      const scroll = window.scrollY;
+      render(data, true);
+      window.scrollTo(0, scroll);
+    },
+  });
+
   async function load(scope) {
     if (scope === "__revoked__") {
       status($("status"), TEXT.scopeSelectOther);
@@ -61,6 +75,7 @@ export function mount(root, ctx) {
       setScopeAlert("");
     }
     const ticket = latest.next();
+    selectedTerrain = "";
     ["notice", "state", "terrain-text", "hint", "usual", "terrains", "command"].forEach((id) => fill($(id)));
     status($("status"), TEXT.loading);
     let data;
@@ -79,7 +94,8 @@ export function mount(root, ctx) {
     status($("status"));
   }
 
-  function render(data) {
+  function render(data, soft = false) {
+    const previous = soft ? selectedTerrain : "";
     ui = data.ui || {};
     applyUi(root, ui);
     picker.render(data.scopes, data.scope);
@@ -118,19 +134,24 @@ export function mount(root, ctx) {
       const command = commands[terrains[index]];
       if (!command) return;
       button.addEventListener("click", () => {
+        selectedTerrain = terrains[index];
         buttons.forEach((other) => other.classList.toggle("is-on", other === button));
         showCommand($("command"), command, ui["命令"] || "", { sticky: true });
       });
     });
     fill($("terrains"), buttons);
-    const first = commands[terrains[0]];
-    if (first) {
-      buttons[0].classList.add("is-on");
-      showCommand($("command"), first, ui["命令"] || "", { sticky: true });
+    const chosenIndex = terrains.findIndex((name) => name === previous && commands[name]);
+    const fallbackIndex = terrains.findIndex((name) => commands[name]);
+    const index = chosenIndex >= 0 ? chosenIndex : fallbackIndex;
+    if (index >= 0) {
+      selectedTerrain = terrains[index];
+      buttons[index].classList.add("is-on");
+      showCommand($("command"), commands[terrains[index]], ui["命令"] || "", { sticky: true });
     }
   }
 
   $("refresh").addEventListener("click", () => load(picker.value));
   load(picker.initial);
   scopeWatch.start();
+  dataWatch.start();
 }
