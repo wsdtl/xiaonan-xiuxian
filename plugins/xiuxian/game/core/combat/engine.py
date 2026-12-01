@@ -693,9 +693,15 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             self._use_medicine(context, actor)
         return cooldowns_at_start, target
 
-    def _take_action_body(self, context: BattleContext, actor: Fighter) -> None:
-        cooldowns_at_start, target = self._begin_action(context, actor)
-        intent = self._decide_action(context, actor, target)
+    def _confirm_action(
+        self,
+        context: BattleContext,
+        actor: Fighter,
+        target: Fighter,
+        intent: "ActionIntent",
+    ) -> Fighter:
+        """决策确认阶段：决策前后事件、控制改写、落定目标、开启结果批次。"""
+
         context.action_intent = intent
         planned_target = context.fighter_by_id(intent.target_combatant_id) or target
         decision = context.event(
@@ -730,6 +736,12 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         context.begin_result_batch(
             f"行动:{context.action_number}:{actor.id}:{intent.action}"
         )
+        return actual_target
+
+    def _take_action_body(self, context: BattleContext, actor: Fighter) -> None:
+        cooldowns_at_start, target = self._begin_action(context, actor)
+        intent = self._decide_action(context, actor, target)
+        actual_target = self._confirm_action(context, actor, target, intent)
         try:
             if intent.cancelled or self._action_restricted(context, actor, "行动"):
                 context.event(
