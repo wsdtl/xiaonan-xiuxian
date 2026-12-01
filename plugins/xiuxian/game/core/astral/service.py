@@ -110,6 +110,12 @@ class AstralService:
             self._cycle_seconds,
         )
 
+    def phases(self) -> tuple[AstralPhase, ...]:
+        """按固定顺序返回全部航段，供只读页面展示航线。"""
+        if not self._initialized:
+            raise AstralStateError("航道核心尚未初始化")
+        return self._phases
+
     def current(self, now: datetime | None = None) -> AstralState:
         if not self._initialized or self._epoch is None:
             raise AstralStateError("航道核心尚未初始化")

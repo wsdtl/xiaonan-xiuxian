@@ -41,6 +41,9 @@ class WorldMapFeature:
     def astral(self, now=None) -> AstralState:
         return self._astral.current(now)
 
+    def astral_phases(self):
+        return self._astral.phases()
+
 
 def _overview(view: WorldMapView) -> WorldMapOverview:
     min_x, max_x, min_y, max_y = view.bounds

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from .assembly import router as assembly_router
+from .astral import router as astral_router
 from .baike import router as baike_router
 from .battle import router as battle_router
 from .butian import router as butian_router
@@ -19,6 +20,7 @@ from .responses import plugin_page, tool_page
 
 router = APIRouter()
 router.include_router(assembly_router)
+router.include_router(astral_router)
 router.include_router(baike_router)
 router.include_router(battle_router)
 router.include_router(butian_router)

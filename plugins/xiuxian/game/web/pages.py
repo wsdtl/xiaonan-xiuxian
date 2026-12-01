@@ -9,6 +9,7 @@ from launch.paths import public_url
 
 _SPECS = (
     PageSpec("baike", "百科", "/baike", plugin="xiuxian", menu_group="资料"),
+    PageSpec("astral", "观星", "/astral", plugin="xiuxian", menu_group="资料"),
     PageSpec("world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料"),
     PageSpec("battle", "战报", "/battle", plugin="xiuxian", menu_group="资料"),
     PageSpec("info", "玩法说明", "/info", plugin="xiuxian", menu_group="资料"),
