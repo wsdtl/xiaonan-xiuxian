@@ -12,6 +12,9 @@
 | core/sect_facilities | [sect_facilities.md](sect_facilities.md) |
 | core/data | [data.md](data.md) |
 | core/formation | [formation.md](formation.md) |
+| core/hosting | [hosting.md](hosting.md) |
+| core/injury | [injury.md](injury.md) |
+| core/team | [team.md](team.md) |
 | core/sect | [sect.md](sect.md) |
 | core/trade | [trade.md](trade.md) |
 | core/location | [location.md](location.md) |
