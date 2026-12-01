@@ -28,10 +28,26 @@ class DerivationRule:
     replace_target: bool = False
 
 
+def _reaches(graph: Mapping[str, set[str]], start: str, goal: str) -> bool:
+    """判断当前无环图中是否已有 start -> goal 的路径。"""
+
+    stack = [start]
+    seen: set[str] = set()
+    while stack:
+        node = stack.pop()
+        if node == goal:
+            return True
+        if node in seen:
+            continue
+        seen.add(node)
+        stack.extend(graph.get(node, ()))
+    return False
+
+
 class DerivationPipeline:
     """按优先级单向计算派生属性。
 
-    - 规则图必须无环；
+    - 按优先级取无环子集；会闭合环的后置规则跳过，避免合法装备组合让战斗崩溃；
     - 每条规则在一次 apply 中只执行一次；
     - consume_source 为真的规则会消费源属性，后续规则不能再消费；
     - source_cap 只取源属性超过上限的部分。
@@ -40,31 +56,29 @@ class DerivationPipeline:
     def __init__(self, rules: tuple[DerivationRule, ...]) -> None:
         if not rules:
             raise DerivationError("派生规则不能为空")
-        self._rules = tuple(sorted(rules, key=lambda rule: (rule.priority, rule.name)))
-        self._check_cycles()
+        ordered = tuple(sorted(rules, key=lambda rule: (rule.priority, rule.name)))
+        self._rules, self._skipped_rules = self._acyclic_subset(ordered)
 
-    def _check_cycles(self) -> None:
+    @property
+    def skipped_rules(self) -> tuple[DerivationRule, ...]:
+        """因会形成环而按优先级跳过的规则（只读）。"""
+
+        return self._skipped_rules
+
+    @staticmethod
+    def _acyclic_subset(
+        rules: tuple[DerivationRule, ...],
+    ) -> tuple[tuple[DerivationRule, ...], tuple[DerivationRule, ...]]:
         graph: dict[str, set[str]] = {}
-        for rule in self._rules:
-            if rule.source == rule.target:
-                raise DerivationError(f"派生自环:{rule.name}")
+        accepted: list[DerivationRule] = []
+        skipped: list[DerivationRule] = []
+        for rule in rules:
+            if rule.source == rule.target or _reaches(graph, rule.target, rule.source):
+                skipped.append(rule)
+                continue
             graph.setdefault(rule.source, set()).add(rule.target)
-        visiting: set[str] = set()
-        visited: set[str] = set()
-
-        def visit(node: str) -> None:
-            if node in visited:
-                return
-            if node in visiting:
-                raise DerivationError(f"派生图有环:{node}")
-            visiting.add(node)
-            for child in graph.get(node, ()):
-                visit(child)
-            visiting.remove(node)
-            visited.add(node)
-
-        for node in tuple(graph):
-            visit(node)
+            accepted.append(rule)
+        return tuple(accepted), tuple(skipped)
 
     def apply(
         self,

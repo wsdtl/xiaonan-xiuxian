@@ -14,10 +14,14 @@ import random
 import pytest
 
 
+from plugins.xiuxian.game.core.combat.derivation import DerivationPipeline, DerivationRule
 from plugins.xiuxian.game.core.combat.response_chain import MAX_CHAIN_LINKS, ResponseChain, ResponseChainError, ResponseEntry
 
 
-COVERS = ('plugins/xiuxian/game/core/combat/response_chain.py',)
+COVERS = (
+    "plugins/xiuxian/game/core/combat/derivation.py",
+    "plugins/xiuxian/game/core/combat/response_chain.py",
+)
 
 
 ALWAYS = False
@@ -58,6 +62,14 @@ def test_link_cap_seals() -> None:
     chain.resolve()
     assert order[0] == "链98"
     assert order[-1] == "链0"
+
+
+def test_derivation_skips_cycle_by_priority() -> None:
+    first = DerivationRule("先到", "攻击", "暴击率", 0.5)
+    second = DerivationRule("后到", "暴击率", "攻击", 0.5)
+    pipeline = DerivationPipeline((first, second))
+    assert pipeline.skipped_rules == (second,)
+    assert pipeline.apply({"攻击": 10.0}) == {"攻击": 10.0, "暴击率": 5.0}
 
 
 def test_unavailable_entry_is_skipped_before_resolve() -> None:
