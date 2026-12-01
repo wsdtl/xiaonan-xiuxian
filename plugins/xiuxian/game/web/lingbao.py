@@ -1,7 +1,7 @@
 """按网页资源公开设置提供先天灵宝谱和只读使用提示。"""
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
@@ -10,7 +10,6 @@ from plugins.xiuxian.game.features.xiantian_lingbao import InnateTreasureFeature
 from .pages import page_path
 
 from .responses import (
-    tool_page,
     PAGE_HEADERS,
     failure,
     page_text,
@@ -27,10 +26,6 @@ _PAGE_LABELS = (
 _PAGE_TEXT_KEYS = (*_PAGE_LABELS, "范围未公开")
 _TEXT = page_text("灵宝谱", _PAGE_TEXT_KEYS)
 
-
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
-def lingbao_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "lingbao", "lingbao")
 
 
 def _treasure_view(item: InnateTreasure, *, can_equip: bool = False) -> dict[str, str]:

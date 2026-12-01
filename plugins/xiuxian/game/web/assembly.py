@@ -2,7 +2,7 @@
 import json
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import JSONResponse
 
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
@@ -12,7 +12,7 @@ from plugins.xiuxian.game.features.zhuangpei import (
     ZhuangpeiFeatureError,
 )
 from .pages import page_path
-from .responses import PAGE_HEADERS, failure, page_text, tool_page
+from .responses import PAGE_HEADERS, failure, page_text
 
 router = APIRouter(prefix=page_path("assembly"))
 
@@ -26,10 +26,6 @@ _PAGE_TEXT_KEYS = (
 )
 _TEXT = page_text("装配台", _PAGE_TEXT_KEYS)
 
-
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
-def assembly_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "assembly", "zhuangpei", stylesheet=True, layout="wide")
 
 
 @router.get("/data")

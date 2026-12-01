@@ -1,7 +1,7 @@
 """修仙插件的公开 HTTP 路由装配。"""
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
 from .assembly import router as assembly_router
 from .astral import router as astral_router
@@ -11,12 +11,9 @@ from .butian import router as butian_router
 from .jiaoyi import router as jiaoyi_router
 from .lianzhen import router as lianzhen_router
 from .lingbao import router as lingbao_router
-from .lingtian import router as lingtian_router
 from .tongquetai import router as tongquetai_router
 from .wanzhen import router as wanzhen_router
 from .world_map import router as world_map_router
-from .pages import page_path
-from .responses import plugin_page, tool_page
 
 router = APIRouter()
 router.include_router(assembly_router)
@@ -27,7 +24,6 @@ router.include_router(butian_router)
 router.include_router(jiaoyi_router)
 router.include_router(lianzhen_router)
 router.include_router(lingbao_router)
-router.include_router(lingtian_router)
 router.include_router(tongquetai_router)
 router.include_router(wanzhen_router)
 router.include_router(world_map_router)
@@ -42,21 +38,6 @@ async def public_scopes() -> JSONResponse:
         {"scopes": [{"id": "user:" + item.game_user_id, "name": item.name} for item in scopes]},
         headers={"Cache-Control": "no-store"},
     )
-
-
-@router.get(page_path("visibility"), response_class=HTMLResponse, include_in_schema=False)
-def visibility_page(request: Request) -> HTMLResponse:
-    return plugin_page(request, "visibility", "visibility", layout="page", module="visibility/app.js")
-
-
-@router.get(page_path("info"), response_class=HTMLResponse, include_in_schema=False)
-def info_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "info", "info", stylesheet=True, layout="full")
-
-
-@router.get(page_path("battle"), response_class=HTMLResponse, include_in_schema=False)
-def battle_index(request: Request) -> HTMLResponse:
-    return plugin_page(request, "battle", "battle_index", layout="page", module="battle-report/index-form.js")
 
 
 __all__ = ["router"]

@@ -4,8 +4,8 @@
 能不能读某个人的数据，由全局的「网页资源」开关说话——没开的人在这里读不到（连名字都不列）。
 """
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 from launch import logger
 
 from plugins.xiuxian.game.app import current_game_services
@@ -13,7 +13,6 @@ from plugins.xiuxian.game.features.butian import ButianError
 from .pages import page_path
 
 from .responses import (
-    tool_page,
     PAGE_HEADERS,
     failure,
     page_text,
@@ -31,10 +30,6 @@ _TEXT_KEYS = (
 )
 _TEXT = page_text("补天", _TEXT_KEYS)
 
-
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
-def butian_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "butian", "butian")
 
 
 @router.get("/data")

@@ -31,6 +31,12 @@ def web_router():
     return globals().get("_game_router")
 
 
+def web_pages():
+    from plugins.xiuxian.game.web.contributions import contributions
+
+    return contributions()
+
+
 def admin_router():
     return None
 
@@ -38,4 +44,4 @@ def admin_router():
 static_dir = Path(__file__).resolve().parent / "static"
 legacy_web_paths = True
 
-__all__ = ["admin_router", "setup", "static_dir", "web_router"]
+__all__ = ["admin_router", "setup", "static_dir", "web_pages", "web_router"]

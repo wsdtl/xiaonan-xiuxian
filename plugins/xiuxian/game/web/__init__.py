@@ -1,5 +1,7 @@
 """xiuxian 组件 Web 边界。"""
 
-from .pages import register_pages
+from .contributions import register_specs
 
-__all__ = ["register_pages"]
+register_specs()
+
+__all__ = ["register_specs"]

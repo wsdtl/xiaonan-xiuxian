@@ -22,6 +22,7 @@ from .auth import (
     session_payload,
 )
 from .deps import current_session, require_csrf, require_owner
+from .page_contrib import PageContribution, mount_plugin_pages
 from .pages import (
     BUILTIN_PAGES,
     Access,
@@ -41,6 +42,7 @@ __all__ = [
     "Access",
     "CSRF_HEADER_NAME",
     "OwnerConfigError",
+    "PageContribution",
     "PageRegistry",
     "PageSpec",
     "PlatformSession",
@@ -50,6 +52,7 @@ __all__ = [
     "console_password",
     "current_session",
     "grouped_pages",
+    "mount_plugin_pages",
     "owner_accounts",
     "owner_internal_ids",
     "owner_pages",

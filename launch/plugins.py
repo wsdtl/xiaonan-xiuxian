@@ -155,6 +155,18 @@ class PluginRuntime:
                         result.append((key, router))
         return tuple(result)
 
+    def page_contributions(self) -> tuple[tuple[str, tuple[object, ...], bool], ...]:
+        """收集插件页面贡献；框架负责注册后的路由挂载。"""
+        result: list[tuple[str, tuple[object, ...], bool]] = []
+        for key, module in self._modules:
+            method = getattr(module, "web_pages", None)
+            if not callable(method):
+                continue
+            pages = tuple(method() or ())
+            if pages:
+                result.append((key, pages, bool(getattr(module, "legacy_web_paths", False))))
+        return tuple(result)
+
     def static_mounts(self) -> tuple[tuple[str, Path], ...]:
         result: list[tuple[str, Path]] = []
         for key, module in self._modules:

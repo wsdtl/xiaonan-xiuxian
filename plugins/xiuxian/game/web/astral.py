@@ -7,27 +7,16 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
 from plugins.xiuxian.game.app import current_game_services
 from .pages import page_path
-from .responses import PAGE_HEADERS, plugin_page
+from .responses import PAGE_HEADERS
 
 
 router = APIRouter(prefix=page_path("astral"))
 
-
-@router.get("", response_class=HTMLResponse, include_in_schema=False)
-def astral_page(request: Request) -> HTMLResponse:
-    return plugin_page(
-        request,
-        "astral",
-        "astral",
-        layout="full",
-        stylesheets=("astral/style.css",),
-        module="astral/app.js",
-    )
 
 
 @router.get("/data", response_class=JSONResponse)

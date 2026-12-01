@@ -248,7 +248,7 @@ def render_public_portal(session: PlatformSession | None) -> str:
         '<section class="xn-hero">'
         f'<p class="xn-eyebrow">{_e(brand)} · 网页平台</p>'
         f'<h1 class="xn-title">{_e(brand)}</h1>'
-        '<p class="xn-lede">百科、舆图、战报与洞天工坊都在一处。公开页面无需登录，主人登录后可进入后台。</p>'
+        '<p class="xn-lede">百科、舆图、战报与修行工具都在一处。公开页面无需登录，主人登录后可进入后台。</p>'
         '<div class="xn-hero-actions"><a class="xn-btn is-primary" href="#pages">浏览公开页面</a>'
         + ("" if session is not None else '<a class="xn-btn" href="/login">主人登录</a>')
         + "</div></section>"

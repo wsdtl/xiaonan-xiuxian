@@ -84,9 +84,9 @@ async def check():
     pages = {
         "assembly": "tool/zhuangpei", "baike": "tool/baike", "battle/demo": "battle-report",
         "butian": "tool/butian", "jiaoyi": "tool/jiaoyi", "lianzhen": "tool/lianzhen",
-        "lingbao": "tool/lingbao", "lingtian": "tool/lingtian", "tongquetai": "tool/tongquetai",
+        "lingbao": "tool/lingbao", "tongquetai": "tool/tongquetai",
         "wanzhen": "tool/wanzhen", "world-map": "world-map", "info": "tool/info",
-        "battle": "", "visibility": "",
+        "battle": "",
     }
     for prefix in ("", "/g/xiuxian"):
         for path, assets in pages.items():
@@ -106,6 +106,9 @@ async def check():
                 continue
             module = f"/g/xiuxian/static/{assets}/app.js"
             assert f'data-module="{module}"'.encode() in body or module.encode() in body, path
+    for prefix in ("", "/g/xiuxian"):
+        for path in ("lingtian", "visibility"):
+            assert (await get(f"{prefix}/{path}"))[0] == 404, (prefix, path)
 
 asyncio.run(check())
 """
@@ -294,6 +297,11 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
         "plugins/xiuxian/static/tool/lianzhen/index.html",
         "plugins/xiuxian/game/cmd/宗门/灵田/site.py",
         "plugins/xiuxian/static/tool/lingtian/index.html",
+        "plugins/xiuxian/game/web/lingtian.py",
+        "plugins/xiuxian/game/web/lingtian.html",
+        "plugins/xiuxian/static/tool/lingtian/app.js",
+        "plugins/xiuxian/game/web/visibility.html",
+        "plugins/xiuxian/static/visibility/app.js",
         "plugins/xiuxian/game/cmd/特殊地点/裂天原/site.py",
         "plugins/xiuxian/static/tool/butian/index.html",
         "plugins/xiuxian/game/cmd/特殊地点/铜雀台/site.py",
