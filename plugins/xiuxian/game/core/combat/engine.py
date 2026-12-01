@@ -745,6 +745,110 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         self._execute_action(context, actor, actual_target, intent)
         self._finish_action(context, actor, actual_target)
 
+    def _execute_active_action(
+        self,
+        context: BattleContext,
+        actor: Fighter,
+        actual_target: Fighter,
+        intent: ActionIntent,
+    ) -> None:
+        """主动行动执行：技能/普攻与响应链；结果批次由 _execute_action 收尾。"""
+
+        skill = (
+            self._skill_by_key(actor, intent.skill_key)
+            if intent.action == "技能"
+            else None
+        )
+
+        spirit_cost = self._skill_spirit_cost(actor, skill) if skill else 0
+        started = skill is not None and self._begin_skill(
+            context, actor, actual_target, skill, triggered=False
+        )
+        if skill is not None and not started:
+            self._basic_attack(context, actor, actual_target)
+        else:
+            pre_kind = "技能施放前" if skill is not None else "普通攻击前"
+            frame = EventFrame(pre_kind, actor, actual_target, {
+                "事件": pre_kind, "来源": actor.id, "承受者": actual_target.id,
+                "原始数值": 0.0, "当前数值": 0.0,
+                "行动者": actor.id, "目标ID": actual_target.id,
+                "行动类型": "技能" if skill else "普通攻击",
+                **({"技能": skill.name, "技能键": skill.key,
+                    "精神消耗": spirit_cost} if skill else {}),
+            }, set(skill.tags if skill else ("普通攻击",)))
+            anchor = (actual_target.id, actual_target.side)
+
+            def resolve_behavior() -> None:
+                if skill is not None:
+                    self._cast_skill(context, actor, frame.target, skill,
+                        pre_paid=True, paid_spirit_cost=spirit_cost,
+                        pre_frame=frame, target_anchor=anchor)
+                else:
+                    self._basic_attack(context, actor, frame.target, pre_frame=frame,
+                        target_anchor=anchor)
+
+            def active_available() -> bool:
+                if not actor.alive:
+                    context.skip_reason = "来源已死亡或退场"
+                    return False
+                return True
+
+            response_id = skill.response_id if skill and skill.response_id else 99999
+            entry = ResponseEntry(
+                entry_id=f"主动:{context.action_number}:{actor.id}:{intent.skill_key or intent.action}",
+                owner_id=actor.id, response_id=response_id,
+                name=skill.name if skill else "普通攻击",
+                available=active_available, resolve=resolve_behavior,
+            )
+            previous_response = (context.current_response_id,
+                context.current_response_entry, context.current_response_order)
+            previous_chain = (context.current_chain, context.current_chain_state,
+                context.current_chain_window, context.suppress_pre_chain_kind)
+            context.current_response_id = response_id
+            context.current_response_entry = entry.entry_id
+            context.current_response_order = entry.entry_id
+            context.event_stack.append(frame)
+            context.event_depth += 1
+            try:
+                pre_entries = (() if skill and skill.extreme else
+                    self._active_pre_entries(context, frame))
+                context.suppress_pre_chain_kind = pre_kind
+                if skill and skill.extreme:
+                    previous_suppress = context.suppress_result_windows
+                    context.suppress_result_windows = True
+                    try:
+                        resolve_behavior()
+                    finally:
+                        context.suppress_result_windows = previous_suppress
+                        context.pending_results.clear()
+                else:
+                    root_id = context.current_root_chain_id
+                    chain = ResponseChain(context.rng, root_id=root_id, window="主动")
+                    self._register_chain(context, chain)
+                    chain.activate(entry, state=frame.facts)
+                    for response in ResponseWindow(context.rng).order(pre_entries):
+                        if not chain.activate(response, state=frame.facts) and chain.sealed:
+                            break
+                    context.current_chain = chain
+                    context.current_chain_window = "主动"
+
+                    def bind_active_state(link):
+                        self._bind_chain_state(context, link)
+                        context.current_chain_state.update(frame.facts)
+                        context.current_chain_state["目标ID"] = frame.target.id
+                        context.current_chain_state["承受者"] = frame.target.id
+
+                    chain.resolve(before_link=bind_active_state,
+                        on_skip=lambda link: self._record_response_skip(
+                            context, link, context.current_chain_state))
+            finally:
+                context.event_stack.pop()
+                context.event_depth -= 1
+                (context.current_chain, context.current_chain_state,
+                    context.current_chain_window, context.suppress_pre_chain_kind) = previous_chain
+                (context.current_response_id, context.current_response_entry,
+                    context.current_response_order) = previous_response
+
     def _execute_action(
         self,
         context: BattleContext,
@@ -764,100 +868,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                     values={"行动者": actor.id, "行动类型": intent.action},
                 )
             else:
-                skill = (
-                    self._skill_by_key(actor, intent.skill_key)
-                    if intent.action == "技能"
-                    else None
-                )
-
-                spirit_cost = self._skill_spirit_cost(actor, skill) if skill else 0
-                started = skill is not None and self._begin_skill(
-                    context, actor, actual_target, skill, triggered=False
-                )
-                if skill is not None and not started:
-                    self._basic_attack(context, actor, actual_target)
-                else:
-                    pre_kind = "技能施放前" if skill is not None else "普通攻击前"
-                    frame = EventFrame(pre_kind, actor, actual_target, {
-                        "事件": pre_kind, "来源": actor.id, "承受者": actual_target.id,
-                        "原始数值": 0.0, "当前数值": 0.0,
-                        "行动者": actor.id, "目标ID": actual_target.id,
-                        "行动类型": "技能" if skill else "普通攻击",
-                        **({"技能": skill.name, "技能键": skill.key,
-                            "精神消耗": spirit_cost} if skill else {}),
-                    }, set(skill.tags if skill else ("普通攻击",)))
-                    anchor = (actual_target.id, actual_target.side)
-
-                    def resolve_behavior() -> None:
-                        if skill is not None:
-                            self._cast_skill(context, actor, frame.target, skill,
-                                pre_paid=True, paid_spirit_cost=spirit_cost,
-                                pre_frame=frame, target_anchor=anchor)
-                        else:
-                            self._basic_attack(context, actor, frame.target, pre_frame=frame,
-                                target_anchor=anchor)
-
-                    def active_available() -> bool:
-                        if not actor.alive:
-                            context.skip_reason = "来源已死亡或退场"
-                            return False
-                        return True
-
-                    response_id = skill.response_id if skill and skill.response_id else 99999
-                    entry = ResponseEntry(
-                        entry_id=f"主动:{context.action_number}:{actor.id}:{intent.skill_key or intent.action}",
-                        owner_id=actor.id, response_id=response_id,
-                        name=skill.name if skill else "普通攻击",
-                        available=active_available, resolve=resolve_behavior,
-                    )
-                    previous_response = (context.current_response_id,
-                        context.current_response_entry, context.current_response_order)
-                    previous_chain = (context.current_chain, context.current_chain_state,
-                        context.current_chain_window, context.suppress_pre_chain_kind)
-                    context.current_response_id = response_id
-                    context.current_response_entry = entry.entry_id
-                    context.current_response_order = entry.entry_id
-                    context.event_stack.append(frame)
-                    context.event_depth += 1
-                    try:
-                        pre_entries = (() if skill and skill.extreme else
-                            self._active_pre_entries(context, frame))
-                        context.suppress_pre_chain_kind = pre_kind
-                        if skill and skill.extreme:
-                            previous_suppress = context.suppress_result_windows
-                            context.suppress_result_windows = True
-                            try:
-                                resolve_behavior()
-                            finally:
-                                context.suppress_result_windows = previous_suppress
-                                context.pending_results.clear()
-                        else:
-                            root_id = context.current_root_chain_id
-                            chain = ResponseChain(context.rng, root_id=root_id, window="主动")
-                            self._register_chain(context, chain)
-                            chain.activate(entry, state=frame.facts)
-                            for response in ResponseWindow(context.rng).order(pre_entries):
-                                if not chain.activate(response, state=frame.facts) and chain.sealed:
-                                    break
-                            context.current_chain = chain
-                            context.current_chain_window = "主动"
-
-                            def bind_active_state(link):
-                                self._bind_chain_state(context, link)
-                                context.current_chain_state.update(frame.facts)
-                                context.current_chain_state["目标ID"] = frame.target.id
-                                context.current_chain_state["承受者"] = frame.target.id
-
-                            chain.resolve(before_link=bind_active_state,
-                                on_skip=lambda link: self._record_response_skip(
-                                    context, link, context.current_chain_state))
-                    finally:
-                        context.event_stack.pop()
-                        context.event_depth -= 1
-                        (context.current_chain, context.current_chain_state,
-                            context.current_chain_window, context.suppress_pre_chain_kind) = previous_chain
-                        (context.current_response_id, context.current_response_entry,
-                            context.current_response_order) = previous_response
+                self._execute_active_action(context, actor, actual_target, intent)
         finally:
             merged = context.end_result_batch()
             if merged is not None:
