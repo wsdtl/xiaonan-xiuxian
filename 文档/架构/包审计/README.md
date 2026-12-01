@@ -19,6 +19,9 @@
 | core/sect_progress | [sect_progress.md](sect_progress.md) |
 | core/sect_war | [sect_war.md](sect_war.md) |
 | core/gathering | [gathering.md](gathering.md) |
+| core/retreat | [retreat.md](retreat.md) |
+| core/medicine | [medicine.md](medicine.md) |
+| core/cultivation_transfer | [cultivation_transfer.md](cultivation_transfer.md) |
 | core/data | [data.md](data.md) |
 | core/formation | [formation.md](formation.md) |
 | core/hosting | [hosting.md](hosting.md) |
