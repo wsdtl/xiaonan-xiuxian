@@ -59,6 +59,9 @@
 | features/zongmen_cangjing | [zongmen_cangjing.md](zongmen_cangjing.md) |
 | features/zongmen_shengchan | [zongmen_shengchan.md](zongmen_shengchan.md) |
 | features/zongmen_wanzhen | [zongmen_wanzhen.md](zongmen_wanzhen.md) |
+| features/zongmen_tongxing | [zongmen_tongxing.md](zongmen_tongxing.md) |
+| features/zongmen_zhan | [zongmen_zhan.md](zongmen_zhan.md) |
+| features/ditu | [ditu.md](ditu.md) |
 | features/caikuang | [caikuang.md](caikuang.md) |
 | features/qiecuo | [qiecuo.md](qiecuo.md) |
 | features/duiwu | [duiwu.md](duiwu.md) |
