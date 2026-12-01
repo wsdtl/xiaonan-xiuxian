@@ -5,6 +5,7 @@ __pycache__/
 .venv/
 node_modules/
 .runtime/
+.workbuddy/
 database/*.db
 database/*.db-shm
 database/*.db-wal

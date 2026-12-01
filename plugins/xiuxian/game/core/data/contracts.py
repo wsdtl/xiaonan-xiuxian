@@ -10,20 +10,6 @@ from typing import TypeAlias
 JsonScalar: TypeAlias = None | bool | int | float | str
 JsonValue: TypeAlias = JsonScalar | tuple["JsonValue", ...] | Mapping[str, "JsonValue"]
 
-#: 允许为空的高阶敌人池：池名先登记、内容后写入（其余池为空即报错）。
-ALLOWED_EMPTY_ENEMY_POOLS = frozenset(
-    {
-        "入微修士",
-        "入微灵兽",
-        "圆融修士",
-        "圆融灵兽",
-        "镇域修士",
-        "镇域灵兽",
-        "天灾修士",
-        "天灾灵兽",
-    }
-)
-
 
 class JsonDataError(ValueError):
     """正式数据不存在、越界或不符合 JSON 数据契约。"""
@@ -63,7 +49,6 @@ class NumberPrefix:
 
 
 __all__ = [
-    "ALLOWED_EMPTY_ENEMY_POOLS",
     "JsonDataError",
     "JsonDataStatus",
     "JsonEntity",

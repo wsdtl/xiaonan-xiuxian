@@ -7,7 +7,7 @@ import secrets
 from collections.abc import Sequence
 from threading import RLock
 
-from plugins.xiuxian.game.core.data import ALLOWED_EMPTY_ENEMY_POOLS, JsonDataService
+from plugins.xiuxian.game.core.data import JsonDataService
 
 from .contracts import (
     ALLOW_REPEATS,
@@ -138,10 +138,6 @@ class PoolService:
                 seen.add(entry.entity_id)
                 candidates.append(entry)
         if not candidates:
-            if all(
-                str(value) in ALLOWED_EMPTY_ENEMY_POOLS for value in file_ids
-            ):
-                return ()
             joined = "、".join(str(value) for value in file_ids) or "<空>"
             raise ValueError(f"资源池为空:{joined}")
         entries = inverse_weighted_sample(

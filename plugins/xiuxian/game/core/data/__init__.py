@@ -2,7 +2,6 @@
 
 提供只读数据快照、实体查询、Schema 校验及字段读取。fields.py 统一校验正整数、非负整数、对象、文本、布尔、数值和数组。"""
 
-from .contracts import ALLOWED_EMPTY_ENEMY_POOLS
 from .contracts import JsonDataError
 from .contracts import JsonDataStatus
 from .contracts import JsonEntity
@@ -37,7 +36,6 @@ from .service import resource_caps
 from .service import resource_definitions
 
 __all__ = [
-    "ALLOWED_EMPTY_ENEMY_POOLS",
     "ContractSet",
     "DefinitionSchemaValidator",
     "JsonDataError",

@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 from types import MappingProxyType
 from typing import Any
 
-from .contracts import ALLOWED_EMPTY_ENEMY_POOLS, JsonDataError, JsonEntity
+from .contracts import JsonDataError, JsonEntity
 from .files import (
     ENTITY_ID_POOL,
     NAMED_ENTITY,
@@ -77,12 +77,6 @@ class LoadedGameData:
         for file_id in file_ids:
             result.extend(self._resolve_pool_file(str(file_id), section_name, ()))
         if not result:
-            # 8 个高阶梯敌人池按境界设定保留：池名先登记，内容后续写入。
-            # 只放行这组名字，未登记的高阶池仍然报错。
-            if section_name == "敌人" and all(
-                str(value) in ALLOWED_EMPTY_ENEMY_POOLS for value in file_ids
-            ):
-                return ()
             joined = "、".join(str(value) for value in file_ids) or "<空>"
             raise JsonDataError(f"资源池为空:{joined } -> {section_name }")
         result.sort(key=lambda entry: entry[0])
@@ -345,17 +339,6 @@ def _numbered_entries(
         seen.add(entity_id)
         result.append((entity_id, raw))
     if not result:
-        # 敌人等高阶段先留空文件，等 boss 设计时再填内容；空段不产生实体。
-        if document.relative_path in {
-            "世界/内容/敌人/入微/入微修士.json",
-            "世界/内容/敌人/圆融/圆融修士.json",
-            "世界/内容/敌人/圆融/圆融灵兽.json",
-            "世界/内容/敌人/镇域/镇域修士.json",
-            "世界/内容/敌人/镇域/镇域灵兽.json",
-            "世界/内容/敌人/天灾/天灾修士.json",
-            "世界/内容/敌人/天灾/天灾灵兽.json",
-        }:
-            return ()
         raise JsonDataError(f"编号内容文件不能为空:{document .relative_path }")
     return tuple(result)
 
