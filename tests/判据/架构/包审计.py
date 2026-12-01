@@ -14,6 +14,8 @@ from pathlib import Path
 
 COVERS = (
     "文档/架构/包审计/",
+    "plugins/xiuxian/game/core/database/",
+    "plugins/xiuxian/game/core/data/",
     "plugins/xiuxian/game/core/location/",
     "plugins/xiuxian/game/core/visibility/",
     "plugins/xiuxian/game/features/wangye/",
@@ -22,6 +24,8 @@ ALWAYS = True
 
 ROOT = Path(__file__).resolve().parents[3]
 AUDITED = {
+    "plugins.xiuxian.game.core.database": ROOT / "文档/架构/包审计/database.md",
+    "plugins.xiuxian.game.core.data": ROOT / "文档/架构/包审计/data.md",
     "plugins.xiuxian.game.core.location": ROOT / "文档/架构/包审计/location.md",
     "plugins.xiuxian.game.core.visibility": ROOT / "文档/架构/包审计/visibility.md",
     "plugins.xiuxian.game.features.wangye": ROOT / "文档/架构/包审计/wangye.md",
