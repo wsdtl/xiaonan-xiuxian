@@ -26,6 +26,15 @@ def scaled_quantity(value: int, multiplier: float, source: Random) -> int:
     return quantity
 
 
+def completed_units(elapsed_seconds: int, unit_seconds: int, maximum_units: int) -> int:
+    """按完整单位取整，并封顶到会话允许的最大单位数。"""
+
+    elapsed = max(0, int(elapsed_seconds))
+    seconds = max(1, int(unit_seconds))
+    maximum = max(0, int(maximum_units))
+    return min(maximum, elapsed // seconds)
+
+
 def plan_drop_hits(
     *,
     source: Random,

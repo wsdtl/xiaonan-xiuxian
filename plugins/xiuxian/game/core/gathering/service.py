@@ -61,7 +61,7 @@ from plugins.xiuxian.game.core.sect import SectService
 from plugins.xiuxian.game.core.sect_progress import SectProgressService
 from plugins.xiuxian.game.core.world import LocationQuery, LocationView, WorldService
 
-from .plan import plan_drop_hits, scaled_quantity
+from .plan import completed_units, plan_drop_hits, scaled_quantity
 from .contracts import (
     GatheringSession,
     MINIMUM_TREASURE_BONUS,
@@ -1062,7 +1062,7 @@ def _completed_units(
     else:
         # 切换单位模型期间只预抽了一次，按原会话口径回收。
         return int(current > started)
-    return min(maximum, elapsed // seconds)
+    return completed_units(elapsed, seconds, maximum)
 
 
 def _settled_units(settlement: Mapping[str, object]) -> int:
