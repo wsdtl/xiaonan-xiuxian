@@ -662,7 +662,11 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         with self.root_chain(context):
             self._take_action_body(context, actor)
 
-    def _take_action_body(self, context: BattleContext, actor: Fighter) -> None:
+    def _begin_action(
+        self, context: BattleContext, actor: Fighter
+    ) -> tuple[dict[str, tuple[int, int]], Fighter]:
+        """行动开始阶段：刷新预算、形态、冷却、开场恢复与自动用药。"""
+
         cooldowns_at_start = {key: (value, actor.cooldown_versions.get(key, 0))
                               for key, value in actor.cooldowns.items() if value > 0}
         # 仅持有者自己的主行动刷新其预算；其他人的行动、追加攻击不刷新。
@@ -687,6 +691,10 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         self._tick_cooldowns(context, actor, cooldowns_at_start)
         if not self._action_restricted(context, actor, "使用丹药"):
             self._use_medicine(context, actor)
+        return cooldowns_at_start, target
+
+    def _take_action_body(self, context: BattleContext, actor: Fighter) -> None:
+        cooldowns_at_start, target = self._begin_action(context, actor)
         intent = self._decide_action(context, actor, target)
         context.action_intent = intent
         planned_target = context.fighter_by_id(intent.target_combatant_id) or target
@@ -831,6 +839,13 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if merged is not None:
                 context.pending_results.append(merged)
             self._drain_result_windows(context)
+        self._finish_action(context, actor, actual_target)
+
+    def _finish_action(
+        self, context: BattleContext, actor: Fighter, actual_target: Fighter
+    ) -> None:
+        """行动收尾阶段：极应对、生命周期、行动结束、阵法轮转、结果窗口。"""
+
         self._resolve_extreme_responses(context)
         context.action_intent = None
         self._advance_lifecycles(context, actor)
