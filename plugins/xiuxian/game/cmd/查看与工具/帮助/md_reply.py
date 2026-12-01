@@ -14,6 +14,17 @@ def _link(label: str, command: str) -> dict[str, str]:
     return {"名称": markdown_literal(label), "命令": command}
 
 
+def _newcomer_guide() -> list[dict[str, object]]:
+    """帮助首页的「新手路线」：固定五步，纯展示，不读玩家状态。"""
+    return [
+        {"步骤": 1, "说明": markdown_literal("先闭关一轮，恢复状态、增长修为、感悟功法"), "命令": "闭关"},
+        {"步骤": 2, "说明": markdown_literal("把感悟到的功法装进构筑（装配台），决定战斗方式"), "命令": "装配台"},
+        {"步骤": 3, "说明": markdown_literal("去山野探险，遭遇灵兽与修士，赚灵石、武器经验与战利品"), "命令": "探险"},
+        {"步骤": 4, "说明": markdown_literal("每五级可突破，提升境界与等级上限"), "命令": "升阶"},
+        {"步骤": 5, "说明": markdown_literal("与道侣结交、加入宗门，解锁炼制与宗门循环"), "命令": "道侣"},
+    ]
+
+
 def _detail(entry: CommandHelpEntry, aliases: Mapping[str, str]) -> dict[str, object]:
     examples = []
     for usage in entry.spec.usage:
@@ -44,6 +55,7 @@ async def send_help(
     calls: dict[str, ActionCall] = {}
     if not normalized:
         values["首页"] = {
+            "新手路线": _newcomer_guide(),
             "分类列表": [
                 _link(f"{category} {len(help_registry.in_category(category))}", f"{nav} {category}")
                 for category in categories
