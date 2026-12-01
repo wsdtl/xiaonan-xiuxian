@@ -43,7 +43,7 @@ from .contracts import (
     CombatResult,
     StatusResult,
 )
-from .damage import DamageEngine, DamageRequest, DamageResolution
+from .damage import DamageEngine, DamageRequest, DamageResolution, damage_form_policy
 from .attribute_pipeline import awaken_percentage, treatment_multiplier
 from .derivation import DerivationPipeline, DerivationRule
 from .elements import neutral_element, root_elements
@@ -3515,7 +3515,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         _apply_damage 的唯一伤害管线，反击仍走 _deal_attack。
         """
 
-        if (can_lifesteal and damage_form == "直接" and "派生伤害" not in tags
+        policy = damage_form_policy(damage_form)
+        if (can_lifesteal and policy.lifesteal and "派生伤害" not in tags
                 and source is not target and source.alive):
             resource = resolution.request.resource
             dealt = resolution.soul_damage if resource == "神魂" else resolution.health_damage
@@ -3529,8 +3530,8 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 }, 1.0)
         if (
             allow_reactions
+            and policy.reflect
             and resolution.actual_damage > 0
-            and damage_form == "直接"
             and source is not target
         ):
             reflect = resolution.actual_damage * self._percent(target, "反伤率")

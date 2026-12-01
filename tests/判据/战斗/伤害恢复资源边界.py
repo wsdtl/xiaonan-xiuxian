@@ -16,7 +16,7 @@ from threading import Barrier
 import pytest
 
 
-from plugins.xiuxian.game.core.combat.damage import DamageEngine
+from plugins.xiuxian.game.core.combat.damage import DamageEngine, damage_form_policy
 from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter, RuntimeCombatantSnapshot
 
 
@@ -41,6 +41,24 @@ def _scene(services):
     context.left_team, context.right_team = [actor], [target]
     context.rebuild_indexes()
     return engine, context, actor, target
+
+
+def test_damage_form_policy_is_centralized():
+    direct = damage_form_policy("直接")
+    assert direct.output_multiplier and direct.minimum_damage
+    assert direct.lifesteal and direct.reflect
+    for form in ("双资源", "溢出", "转移"):
+        policy = damage_form_policy(form)
+        assert not policy.output_multiplier
+        assert not policy.minimum_damage
+        assert not policy.lifesteal
+        assert not policy.reflect
+    reflect_form = damage_form_policy("反伤")
+    assert reflect_form.output_multiplier and reflect_form.minimum_damage
+    assert not reflect_form.lifesteal and not reflect_form.reflect
+    unknown = damage_form_policy("未登记形式")
+    assert unknown.output_multiplier and unknown.minimum_damage
+    assert not unknown.lifesteal and not unknown.reflect
 
 
 def test_damage_resolution_records_shield_and_health_landing(services):

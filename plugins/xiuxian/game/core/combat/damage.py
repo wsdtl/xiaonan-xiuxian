@@ -27,6 +27,41 @@ class DamageRequest:
 
 
 @dataclass(frozen=True)
+class DamageFormPolicy:
+    """伤害形式的集中语义：输出倍率、最低伤害、吸血、反伤。
+
+    新增伤害形式只改这张表，不再在公式、落地、反应三处分别写字符串判断。
+    """
+
+    output_multiplier: bool = True
+    minimum_damage: bool = True
+    lifesteal: bool = False
+    reflect: bool = False
+
+
+FORM_POLICIES: dict[str, DamageFormPolicy] = {
+    "直接": DamageFormPolicy(lifesteal=True, reflect=True),
+    "双资源": DamageFormPolicy(
+        output_multiplier=False, minimum_damage=False, lifesteal=False, reflect=False
+    ),
+    "溢出": DamageFormPolicy(
+        output_multiplier=False, minimum_damage=False, lifesteal=False, reflect=False
+    ),
+    "转移": DamageFormPolicy(
+        output_multiplier=False, minimum_damage=False, lifesteal=False, reflect=False
+    ),
+    "反伤": DamageFormPolicy(lifesteal=False, reflect=False),
+}
+_DEFAULT_FORM_POLICY = DamageFormPolicy(lifesteal=False, reflect=False)
+
+
+def damage_form_policy(damage_form: str) -> DamageFormPolicy:
+    """取伤害形式策略；未知形式保持输出/最低伤害，但不吸血/反伤。"""
+
+    return FORM_POLICIES.get(str(damage_form), _DEFAULT_FORM_POLICY)
+
+
+@dataclass(frozen=True)
 class DamageBreakdown:
     raw: float
     hit_chance: float
@@ -304,7 +339,7 @@ class DamageEngine:
         """
 
         raw = max(0.0, float(request.amount))
-        if request.damage_form in {"转移", "溢出", "双资源"}:
+        if not damage_form_policy(request.damage_form).output_multiplier:
             return raw
         if source.side != target.side:
             raw *= max(0.0, float(self.rules.get("输出倍率", 100))) / 100.0
@@ -490,7 +525,7 @@ class DamageEngine:
         """
 
         limited = after_block
-        if limited > 0 and request.damage_form not in {"转移", "溢出", "双资源"}:
+        if limited > 0 and damage_form_policy(request.damage_form).minimum_damage:
             limited = max(float(self.rules.get("最低伤害", 1)), limited)
         shield_before = target.shield
         shield_damage = 0.0 if request.bypass_shield else min(shield_before, limited)
