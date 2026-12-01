@@ -19,6 +19,7 @@ from plugins.xiuxian.game.core.asset import (
     InventoryAdjustment,
     InventoryChangeError,
 )
+from plugins.xiuxian.game.core.pagination import page_window
 from plugins.xiuxian.game.core.crafting import (
     CraftCostRules,
     CraftEnvironment,
@@ -272,18 +273,22 @@ class AlchemyService:
                 key=lambda value: value.recipe_id,
             )
         )
-        page_count = max(1, (len(recipes) + self._page_limit - 1) // self._page_limit)
-        if page > page_count:
-            raise AlchemyError(f"页码超出范围:1至{page_count }", reason="页码超限", limit=page_count)
-        selected = recipes[(page - 1) * self._page_limit : page * self._page_limit]
+        window = page_window(len(recipes), page, self._page_limit)
+        if page > window.page_count:
+            raise AlchemyError(
+                f"页码超出范围:1至{window.page_count }",
+                reason="页码超限",
+                limit=window.page_count,
+            )
+        selected = recipes[window.start : window.stop]
         return AlchemyRecipeList(
             normalized,
             environment.location_name,
             environment.facility,
             normalized_category,
             tuple(AlchemyRecipeEntry(recipe, False, 0) for recipe in selected),
-            page,
-            page_count,
+            window.current,
+            window.page_count,
         )
 
     async def preview(

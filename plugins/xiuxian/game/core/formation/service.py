@@ -42,6 +42,7 @@ from plugins.xiuxian.game.core.innate_treasure import (
     InnateTreasureError,
     InnateTreasureService,
 )
+from plugins.xiuxian.game.core.pagination import page_window
 from plugins.xiuxian.game.core.crafting import (
     CraftCostRules,
     CraftEnvironment,
@@ -351,17 +352,21 @@ class FormationService:
             raise FormationError("页码必须是正整数", reason="页码无效")
         environment = await self._environment(normalized)
         values = self.formations()
-        page_count = max(1, (len(values) + self._page_limit - 1) // self._page_limit)
-        if page > page_count:
-            raise FormationError(f"页码超出范围:1至{page_count }", reason="页码超限", limit=page_count)
-        selected = values[(page - 1) * self._page_limit : page * self._page_limit]
+        window = page_window(len(values), page, self._page_limit)
+        if page > window.page_count:
+            raise FormationError(
+                f"页码超出范围:1至{window.page_count }",
+                reason="页码超限",
+                limit=window.page_count,
+            )
+        selected = values[window.start : window.stop]
         return FormationOverview(
             normalized,
             environment.location_name,
             environment.facility,
             tuple(FormationEntry(value) for value in selected),
-            page,
-            page_count,
+            window.current,
+            window.page_count,
         )
 
     async def preview(

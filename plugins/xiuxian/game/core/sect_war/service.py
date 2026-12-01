@@ -31,6 +31,7 @@ from plugins.xiuxian.game.core.database import (
 
 from plugins.xiuxian.game.core.sect import SectMember, SectService
 from plugins.xiuxian.game.core.innate_treasure import InnateTreasureService
+from plugins.xiuxian.game.core.pagination import page_window
 
 from plugins.xiuxian.game.core.injury import PLAYER_KEY, InjuryService, companion_subject
 
@@ -620,16 +621,18 @@ class SectWarService:
             and record.value.get("状态") in _TERMINAL
         ]
         records.sort(key=lambda item: item.updated_at, reverse=True)
-        page_count = max(1, math.ceil(len(records) / self._history_page_size))
-        current_page = min(normalized_page, page_count)
-        start = (current_page - 1) * self._history_page_size
+        window = page_window(
+            len(records), normalized_page, self._history_page_size, clamp=True
+        )
         entries = tuple(
             [
                 await self._view(record.value)
-                for record in records[start : start + self._history_page_size]
+                for record in records[window.start : window.stop]
             ]
         )
-        return SectWarHistoryPage(current_page, page_count, len(records), entries)
+        return SectWarHistoryPage(
+            window.current, window.page_count, window.total, entries
+        )
 
     async def view(self, game_user_id: str, war_id: str) -> SectWarView:
         member = await self._member(game_user_id)

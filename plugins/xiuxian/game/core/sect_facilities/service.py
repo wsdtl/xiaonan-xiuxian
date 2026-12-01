@@ -22,6 +22,7 @@ from plugins.xiuxian.game.core.data import (
     nonnegative_int,
 )
 from plugins.xiuxian.game.core.crafting import entity_name
+from plugins.xiuxian.game.core.pagination import page_window
 from plugins.xiuxian.game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
@@ -733,11 +734,16 @@ def _positive_map(value: object, label: str) -> dict[str, int]:
 def _paginate(values: Sequence, page: int, page_size: int) -> PageSlice:
     if isinstance(page, bool) or not isinstance(page, int) or page < 1:
         raise SectFacilityError("页码必须是正整数", reason="页码无效")
-    page_count = max(1, (len(values) + page_size - 1) // page_size)
-    if page > page_count:
-        raise SectFacilityError(f"页码超出范围:1至{page_count}", reason="页码超限", limit=page_count)
-    start = (page - 1) * page_size
-    return PageSlice(page, page_count, values[start : start + page_size])
+    window = page_window(len(values), page, page_size)
+    if page > window.page_count:
+        raise SectFacilityError(
+            f"页码超出范围:1至{window.page_count}",
+            reason="页码超限",
+            limit=window.page_count,
+        )
+    return PageSlice(
+        window.current, window.page_count, values[window.start : window.stop]
+    )
 
 
 def _request_spec(
