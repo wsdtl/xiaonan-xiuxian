@@ -1,7 +1,7 @@
 // 灵宝谱：看自己的先天灵宝或全谱，点开一件给出执掌命令。
 import { byId, el, fill } from "../../lib/dom.js";
 import { TEXT, fillText } from "../../lib/text.js";
-import { applyUi, bindSheet, commandBox, createLatest, createScopePicker, createScopeWatch, fieldList, getJson, publicScopesUrl, renderPager, renderScopeOptions, status } from "../../lib/tool.js";
+import { applyUi, bindSheet, commandBox, createDataWatch, createLatest, createScopePicker, createScopeWatch, fieldList, getJson, publicScopesUrl, renderPager, renderScopeOptions, status } from "../../lib/tool.js";
 
 const name = (item) => (item ? String(item.name || "") : "");
 const idOf = (item) => (item ? String(item.id || "") : "");
@@ -37,6 +37,26 @@ export function mount(root, ctx) {
     setScopeAlert(fillText(TEXT.scopeClosed, { name }));
     status($("status"), TEXT.scopeSelectOther);
     renderScopeOptions($("scope"), scopes, { revoked: revokedScope });
+  }
+
+  const dataWatch = createDataWatch({
+    getUrl: () => {
+      const query = new URLSearchParams({ page: String(state.page) });
+      if (picker.value && picker.value !== "__revoked__") query.set("scope", picker.value);
+      if (state.mode === "all") query.set("view", "all");
+      return ctx.path + "/data?" + query;
+    },
+    apply: (data) => applyData(data),
+  });
+
+  function applyData(data) {
+    if (!(data.scopes || []).length) return;
+    if ($("detail-dialog").open) return;
+    const active = document.activeElement;
+    if (active && active.closest && active.closest("#owned")) return;
+    const scroll = window.scrollY;
+    render(data, true);
+    window.scrollTo(0, scroll);
   }
 
   const scopeWatch = createScopeWatch({
@@ -96,7 +116,7 @@ export function mount(root, ctx) {
     status($("status"));
   }
 
-  function render(data) {
+  function render(data, soft = false) {
     const ui = (state.ui = data.ui || {});
     applyUi(root, ui);
     state.owned = data.owned || [];
@@ -122,9 +142,11 @@ export function mount(root, ctx) {
     $("notice").textContent = scopes.length ? notice : TEXT.noPublic;
     renderPager(pager(), { page: state.page, total: Number(data.page_count || 0) });
     renderOwned(scopes.length > 0 && !data.notice);
-    const wanted = ctx.params.get("id");
-    const hit = wanted && state.owned.find((item) => idOf(item) === wanted);
-    if (hit) show(hit);
+    if (!soft) {
+      const wanted = ctx.params.get("id");
+      const hit = wanted && state.owned.find((item) => idOf(item) === wanted);
+      if (hit) show(hit);
+    }
   }
 
   function renderTabs() {
@@ -192,4 +214,5 @@ export function mount(root, ctx) {
   $("next").addEventListener("click", () => goPage(state.page + 1));
   load(picker.initial, state.mode, 1);
   scopeWatch.start();
+  dataWatch.start();
 }
