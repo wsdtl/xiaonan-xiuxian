@@ -34,12 +34,20 @@ from plugins.xiuxian.game.core.database import StateMutation, TransactionCommand
 
 from plugins.xiuxian.game.core.gift import GiftError, GiftSendCommand
 from plugins.xiuxian.game.core.pagination import page_window
+from plugins.xiuxian.game.core.trade.pricing import plan_trade_cost, reference_unit_price
 
 
 from plugins.xiuxian.game.core.trade.contracts import TradeConflictError, TradePurchaseCommand
 
 
 from plugins.xiuxian.game.features.renwu_peiyang import CharacterCultivationConflictError, CharacterCultivationFeatureError
+
+
+def test_trade_pricing_is_shared_and_bounded() -> None:
+    assert reference_unit_price(100, 1.5) == 150
+    assert reference_unit_price(100, 0) == 1
+    cost = plan_trade_cost(10, 3)
+    assert (cost.unit_price, cost.quantity, cost.total_price) == (10, 3, 30)
 
 
 def test_page_window_is_shared_and_bounded() -> None:

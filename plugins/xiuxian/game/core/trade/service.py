@@ -38,6 +38,7 @@ from plugins.xiuxian.game.core.location import LocationService, PlayerLocation
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 
 from plugins.xiuxian.game.core.pagination import page_window
+from .pricing import plan_trade_cost, reference_unit_price
 from .contracts import (
     TradeCategorySummary,
     TradeConflictError,
@@ -251,7 +252,8 @@ class TradeService:
         if len(matches) != 1:
             raise ProductMissing(identifier)
         product = matches[0]
-        total_price = product.unit_price * command.quantity
+        cost = plan_trade_cost(product.unit_price, command.quantity)
+        total_price = cost.total_price
         try:
             currency = await self._character.plan_spirit_stone_change(
                 game_user_id, delta=-total_price
@@ -465,8 +467,8 @@ class TradeService:
                 f"{label } 商品没有正数参考价:{category }/{content_id }"
             )
         return {
-            grade_id: max(
-                1, int(reference * self._asset.grade(grade_id).price_multiplier)
+            grade_id: reference_unit_price(
+                reference, self._asset.grade(grade_id).price_multiplier
             )
             for grade_id in grade_ids
         }
