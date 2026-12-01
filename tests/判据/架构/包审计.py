@@ -14,12 +14,15 @@ from pathlib import Path
 
 COVERS = (
     "文档/架构/包审计/",
+    "plugins/xiuxian/game/core/alchemy/",
     "plugins/xiuxian/game/core/character/",
     "plugins/xiuxian/game/core/combat/",
     "plugins/xiuxian/game/core/database/",
     "plugins/xiuxian/game/core/data/",
+    "plugins/xiuxian/game/core/forging/",
     "plugins/xiuxian/game/core/formation/",
     "plugins/xiuxian/game/core/sect/",
+    "plugins/xiuxian/game/core/sect_facilities/",
     "plugins/xiuxian/game/core/trade/",
     "plugins/xiuxian/game/core/location/",
     "plugins/xiuxian/game/core/visibility/",
@@ -31,8 +34,11 @@ ROOT = Path(__file__).resolve().parents[3]
 AUDITED = {
     "plugins.xiuxian.game.core.database": ROOT / "文档/架构/包审计/database.md",
     "plugins.xiuxian.game.core.data": ROOT / "文档/架构/包审计/data.md",
+    "plugins.xiuxian.game.core.alchemy": ROOT / "文档/架构/包审计/alchemy.md",
     "plugins.xiuxian.game.core.character": ROOT / "文档/架构/包审计/character.md",
     "plugins.xiuxian.game.core.combat": ROOT / "文档/架构/包审计/combat.md",
+    "plugins.xiuxian.game.core.forging": ROOT / "文档/架构/包审计/forging.md",
+    "plugins.xiuxian.game.core.sect_facilities": ROOT / "文档/架构/包审计/sect_facilities.md",
     "plugins.xiuxian.game.core.formation": ROOT / "文档/架构/包审计/formation.md",
     "plugins.xiuxian.game.core.sect": ROOT / "文档/架构/包审计/sect.md",
     "plugins.xiuxian.game.core.trade": ROOT / "文档/架构/包审计/trade.md",
