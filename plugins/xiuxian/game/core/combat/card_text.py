@@ -190,6 +190,7 @@ ABILITY_RENDERERS: dict[str, str] = {
 
 #: 条件名（`定义/原子能力.json` 里 `类别 = 条件` 的键）→ 渲染方法名。
 CONDITION_RENDERERS: dict[str, str] = {
+    "事件事实条件": "_condition_event_fact",
     "概率条件": "_condition_chance",
     "数值条件": "_condition_number",
     "状态条件": "_condition_status",
@@ -1589,6 +1590,10 @@ class CardText:
                 case "状态条件":
                     return self._condition_status_fields(node)
         return self._condition(node)
+
+    def _condition_event_fact(self, node: Mapping) -> str:
+        relation = str(node.get("比较") or "等于")
+        return f"{node['事实']}{relation}{self._value(node['值'])}"
 
     def _condition_type(self, node: Mapping) -> str:
         # 引擎的缺省：`对象` 省略按「目标」（`mechanics._condition_type`），所以正文照写。

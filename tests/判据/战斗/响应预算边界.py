@@ -17,6 +17,7 @@ import pytest
 
 from plugins.xiuxian.game.core.combat.capabilities import CapabilityDeclaration
 from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter
+from plugins.xiuxian.game.core.combat.service import prepare_weapon_momentum
 from plugins.xiuxian.game.core.combat.response_contract import ResponseContractError
 
 
@@ -68,6 +69,27 @@ def test_response_budget_exhaustion_does_not_block_internal_effects_and_resets_n
     context.action_number += 1
     engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
     assert actor.spirit > before and context.response_count == 1
+
+
+def test_weapon_threshold_reads_weapon_counter_during_skill_event(services):
+    engine, context, actor, target = _scene(services)
+    weapon = services.core.data.entity("武器", "710003")
+    actor.momentum = prepare_weapon_momentum(weapon["兵势"], "710003", weapon["名称"])
+    context.mark_listener_index_dirty()
+    spend = actor.momentum.listeners[-3]
+    meter = spend["效果"][0]["计量"]
+    context.current_build_instance = "outer-technique"
+    weapon_key = (actor.id, "", meter)
+    technique_key = (actor.id, "outer-technique", meter)
+    context.ability_counters[weapon_key] = 8
+    context.ability_counters[technique_key] = 2
+
+    engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+
+    assert context.ability_counters[weapon_key] == 3
+    assert context.ability_counters[technique_key] == 2
+    assert context.current_build_instance == "outer-technique"
+    assert any(status.name == "卸尺" for status in actor.statuses)
 
 
 @pytest.mark.parametrize("mode", ["事件窗口", "结果窗口", "内部触发"])

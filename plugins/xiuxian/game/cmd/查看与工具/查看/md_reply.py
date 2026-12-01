@@ -7,6 +7,7 @@ from urllib.parse import quote
 from launch.paths import public_url
 from plugins.xiuxian.game.web.pages import public_page_url
 from message import SendAction
+from plugins.xiuxian.game.core.combat import listener_display, listener_lines
 
 from ...actions import navigation_button_label
 from message.md_templates import markdown_literal
@@ -202,6 +203,12 @@ def _weapon_values(display: WeaponDisplay) -> dict[str, object]:
                     ],
                 }
                 for group in momentum.groups
+            ],
+            "机制行": [
+                markdown_literal(line)
+                for line in listener_lines(
+                    listener_display({"监听": momentum.mechanics}), show_observer=True
+                )
             ],
             "档位": [
                 {

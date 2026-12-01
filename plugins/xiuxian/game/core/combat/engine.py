@@ -1104,16 +1104,25 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
             if not self._listener_interval_available(context, node, activation):
                 continue
             conditions = listener.conditions
-            if conditions and not self._conditions_allow(
-                context,
-                owner,
-                frame.target,
-                conditions,
-                frame.amount,
-                frame.facts,
-                tuple(frame.tags),
-            ):
-                continue
+            if conditions:
+                # 兵势使用武器自身的计量作用域，即使事件由另一张卡触发。
+                previous_instance = context.current_build_instance
+                if source_category == "兵势":
+                    context.current_build_instance = listener.build_instance
+                try:
+                    allowed = self._conditions_allow(
+                        context,
+                        owner,
+                        frame.target,
+                        conditions,
+                        frame.amount,
+                        frame.facts,
+                        tuple(frame.tags),
+                    )
+                finally:
+                    context.current_build_instance = previous_instance
+                if not allowed:
+                    continue
             per_action = listener.action_limit
             per_battle = listener.battle_limit
             if per_action and context.trigger_counts.get(activation, 0) >= per_action:

@@ -127,6 +127,7 @@ class WeaponMomentum:
     decay: int
     groups: tuple[MomentumGroup, ...]
     tiers: tuple[MomentumTier, ...]
+    mechanics: tuple[Mapping, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -157,6 +158,7 @@ def _momentum_display(momentum: Mapping) -> WeaponMomentum:
     groups: dict[str, list[MomentumChange]] = {}
     tiers: list[tuple[float, MomentumTiming, tuple[MomentumEffect, ...]]] = []
     bursts: list[tuple[float, MomentumTiming, tuple[MomentumEffect, ...]]] = []
+    mechanics: list[Mapping] = []
     for node in momentum.get("能力") or ():
         if not isinstance(node, Mapping):
             continue
@@ -164,6 +166,11 @@ def _momentum_display(momentum: Mapping) -> WeaponMomentum:
         value = threshold[1] if threshold else 0.0
         effects = _flatten(node.get("效果") or ())
         changes = [effect for effect in effects if effect.get("能力") == "修改构筑计量"]
+        if changes and (
+            len(effects) != len(changes) or node.get("条件") or node.get("观察角色")
+        ):
+            mechanics.append(node)
+            continue
         if changes:
             for effect in changes:
                 method = str(effect.get("方式") or "增加")
@@ -221,6 +228,7 @@ def _momentum_display(momentum: Mapping) -> WeaponMomentum:
         int(momentum.get("掉层") or 0),
         changes,
         tuple(grouped),
+        tuple(mechanics),
     )
 
 
