@@ -48,6 +48,9 @@
 | core/trade | [trade.md](trade.md) |
 | core/location | [location.md](location.md) |
 | core/visibility | [visibility.md](visibility.md) |
+| features/chakan_wupin | [chakan_wupin.md](chakan_wupin.md) |
+| features/chakan_juese | [chakan_juese.md](chakan_juese.md) |
+| features/zhanbao | [zhanbao.md](zhanbao.md) |
 | features/wangye | [wangye.md](wangye.md) |
 
 审计只覆盖公开面、调用方向、错误出口和测试；不复制领域规则。

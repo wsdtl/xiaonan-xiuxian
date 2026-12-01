@@ -59,6 +59,9 @@ COVERS = (
     "plugins/xiuxian/game/core/location/",
     "plugins/xiuxian/game/core/visibility/",
     "plugins/xiuxian/game/features/wangye/",
+    "plugins/xiuxian/game/features/chakan_wupin/",
+    "plugins/xiuxian/game/features/chakan_juese/",
+    "plugins/xiuxian/game/features/zhanbao/",
 )
 ALWAYS = True
 
@@ -109,6 +112,9 @@ AUDITED = {
     "plugins.xiuxian.game.core.location": ROOT / "文档/架构/包审计/location.md",
     "plugins.xiuxian.game.core.visibility": ROOT / "文档/架构/包审计/visibility.md",
     "plugins.xiuxian.game.features.wangye": ROOT / "文档/架构/包审计/wangye.md",
+    "plugins.xiuxian.game.features.chakan_wupin": ROOT / "文档/架构/包审计/chakan_wupin.md",
+    "plugins.xiuxian.game.features.chakan_juese": ROOT / "文档/架构/包审计/chakan_juese.md",
+    "plugins.xiuxian.game.features.zhanbao": ROOT / "文档/架构/包审计/zhanbao.md",
 }
 
 
