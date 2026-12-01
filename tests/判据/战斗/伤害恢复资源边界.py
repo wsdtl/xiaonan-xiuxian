@@ -54,22 +54,27 @@ def test_five_element_multiplier_is_reported_as_percent() -> None:
     assert _detail_text("暴击倍率", 1.5, _ReportCatalog()) == "1.5 倍"
 
 
-def test_element_bonus_adds_to_total_damage_bonus(services):
-    def hit(damage_bonus: float, element_bonus: float) -> float:
+def test_element_multiplier_is_independent_final_damage(services):
+    def hit(
+        damage_bonus: float, element_multiplier: float, defense_rule: str = "普通"
+    ) -> float:
         engine, context, actor, target = _scene(services)
         actor.attributes["伤害加成"] = damage_bonus
         target.attributes["防御"] = 300
         result = engine._apply_damage(
             context, actor, target, 100,
-            can_critical=False, can_block=False, element_bonus=element_bonus,
+            defense_rule=defense_rule,
+            can_critical=False, can_block=False,
+            element_multiplier=element_multiplier,
         )
         return result.health_damage
 
-    base = hit(100, 0)
-    assert hit(100, 20) == pytest.approx(base * 1.2)
-    # 20% 自身增伤 + 20% 五行增伤 = 40%，不是 1.2 × 1.2 = 1.44。
-    assert hit(120, 20) == pytest.approx(base * 1.4)
-    assert hit(120, 20) != pytest.approx(base * 1.44)
+    base = hit(100, 1.0)
+    assert hit(100, 1.2) == pytest.approx(base * 1.2)
+    # 20% 自身增伤 × 五行 1.2 = 1.44；五行是独立规则乘区。
+    assert hit(120, 1.2) == pytest.approx(base * 1.44)
+    true_base = hit(100, 1.0, "真实")
+    assert hit(120, 1.2, "真实") == pytest.approx(true_base * 1.2)
 
 
 def test_damage_form_policy_is_centralized():

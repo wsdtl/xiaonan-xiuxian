@@ -2832,7 +2832,7 @@ class AbilityRuntime(ChainRuntime):
                     can_miss=bool(effect.get("能否闪避", False)),
                     can_critical=bool(effect.get("能否暴击", True)),
                     can_block=bool(effect.get("能否格挡", True)),
-                    element_bonus=(element_multiplier - 1.0) * 100.0,
+                    element_multiplier=element_multiplier,
                     lifesteal_ratio=float(effect.get("吸血比例", 0) or 0) / 100.0,
                     tags=tuple(str(value) for value in effect.get("事件标签") or ()),
                     element_facts=(

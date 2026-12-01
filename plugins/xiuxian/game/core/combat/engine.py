@@ -3340,7 +3340,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
         can_lifesteal: bool = True,
         lifesteal_ratio: float = 0.0,
         bypass_shield: bool = False,
-        element_bonus: float = 0.0,
+        element_multiplier: float = 1.0,
     ) -> DamageResolution:
         effective_rule = (
             "无视防御" if ignore_defense and defense_rule == "普通" else defense_rule
@@ -3370,7 +3370,7 @@ class BattleEngine(AbilityRuntime, FormationMechanism):
                 can_critical=allow_critical,
                 can_block=can_block,
                 bypass_shield=bypass_shield,
-                element_bonus=element_bonus,
+                element_multiplier=element_multiplier,
             ),
             source=source,
             target=target,

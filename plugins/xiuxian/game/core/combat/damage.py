@@ -24,8 +24,8 @@ class DamageRequest:
     can_critical: bool = True
     can_block: bool = True
     bypass_shield: bool = False
-    #: 五行等来源的增伤百分点；与最终增伤相加，不单独乘区。
-    element_bonus: float = 0.0
+    #: 五行等规则层的伤害倍率；在最终落地前独立乘一次。
+    element_multiplier: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -463,12 +463,10 @@ class DamageEngine:
         公式入口为 attribute_pipeline.total_damage_bonus / damage_after_bonus。
         """
 
-        element_bonus = float(request.element_bonus)
         if request.defense_rule == "真实":
-            multiplier = 1.0 + element_bonus / 100.0
-            return multiplier, after_defense * multiplier
+            return 1.0, after_defense
         bonus = total_damage_bonus(
-            (self._percent(source, "伤害加成") - 1.0) * 100.0 + element_bonus
+            (self._percent(source, "伤害加成") - 1.0) * 100.0
         )
         reduction = min(
             self._percent(target, "伤害减免"),
@@ -528,7 +526,7 @@ class DamageEngine:
         护盾与血气的扣减顺序决定「护盾伤害 + 血气伤害 = 实际伤害」，不要调换。
         """
 
-        limited = after_block
+        limited = max(0.0, after_block) * max(0.0, float(request.element_multiplier))
         if limited > 0 and damage_form_policy(request.damage_form).minimum_damage:
             limited = max(float(self.rules.get("最低伤害", 1)), limited)
         shield_before = target.shield
