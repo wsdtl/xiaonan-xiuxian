@@ -30,6 +30,7 @@ from plugins.xiuxian.game.core.database import StateMutation, TransactionCommand
 
 
 from plugins.xiuxian.game.core.alchemy import AlchemyConflictError
+from plugins.xiuxian.game.core.crafting import plan_craft_cost
 
 
 from plugins.xiuxian.game.core.forging import ForgingConflictError
@@ -86,6 +87,20 @@ async def _craft(core, user, kind, request="craft", quantity=1):
     if kind == "炼器":
         return await core.forging.forge(user, request, "702001", quantity)
     return await core.formation.form(user, request, "530001", "黄品")
+
+
+class _CostRules:
+    def cost(self, kind: str, key: str) -> int:
+        assert (kind, key) == ("炼丹", "黄品")
+        return 10
+
+
+def test_craft_cost_plan_is_shared() -> None:
+    plan = plan_craft_cost(_CostRules(), "炼丹", "黄品", 3, 29)
+    assert (plan.unit_cost, plan.quantity, plan.total_cost) == (10, 3, 30)
+    assert plan.stones == 29 and not plan.affordable
+    assert plan_craft_cost(None, "炼丹", "黄品", 3, 0).affordable
+    assert plan_craft_cost(None, "炼丹", "黄品", 3, 0).total_cost == 0
 
 
 @pytest.mark.parametrize("kind", ["炼丹", "炼器", "炼阵"])

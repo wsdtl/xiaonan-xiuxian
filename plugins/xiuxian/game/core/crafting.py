@@ -111,6 +111,37 @@ async def current_environment(
     return CraftEnvironment(place.location_name or "随身", current, facility)
 
 
+@dataclass(frozen=True)
+class CraftCostPlan:
+    """一次炼制的灵石计划：单价、数量、总价、是否足够。"""
+
+    kind: str
+    grade_or_stage: str
+    unit_cost: int
+    quantity: int
+    total_cost: int
+    stones: int
+    affordable: bool
+
+
+def plan_craft_cost(
+    rules: "CraftCostRules | None",
+    kind: str,
+    grade_or_stage: str,
+    quantity: int,
+    stones: int,
+) -> CraftCostPlan:
+    """炼丹/炼器共用的成本计划；只做计划，不扣灵石。"""
+
+    count = max(1, int(quantity))
+    unit = rules.cost(kind, grade_or_stage) if rules is not None else 0
+    total = unit * count
+    balance = max(0, int(stones))
+    return CraftCostPlan(
+        kind, str(grade_or_stage), unit, count, total, balance, balance >= total
+    )
+
+
 class CraftCostRules:
     """普通炼制与宗门炼制共用的灵石消耗表。"""
 

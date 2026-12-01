@@ -34,6 +34,7 @@ from plugins.xiuxian.game.core.crafting import (
     payload_nonnegative_int,
     payload_positive_int,
     payload_text,
+    plan_craft_cost,
     request_text,
 )
 from plugins.xiuxian.game.core.world import CraftFacility
@@ -502,8 +503,9 @@ class AlchemyService:
                 grade = town_max_grade
             grade_id, grade_name_value = grade.grade_id, grade.name
         cost_grade = "黄品" if grade_name_value == "无品级" else grade_name_value
-        unit_cost = self._cost_rules.cost("炼丹", cost_grade) if self._cost_rules else 0
-        cost = unit_cost * quantity
+        cost = plan_craft_cost(
+            self._cost_rules, "炼丹", cost_grade, quantity, stones
+        )
         return AlchemyPreview(
             game_user_id,
             environment.location_name,
@@ -513,9 +515,9 @@ class AlchemyService:
             grade_name_value,
             value.materials,
             value.missing_materials,
-            value.can_refine and stones >= cost,
+            value.can_refine and cost.affordable,
             quantity,
-            cost,
+            cost.total_cost,
         )
 
     def _directed_grade(

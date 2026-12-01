@@ -36,6 +36,7 @@ from plugins.xiuxian.game.core.crafting import (
     payload_nonnegative_int,
     payload_positive_int,
     payload_text,
+    plan_craft_cost,
     request_text,
 )
 from plugins.xiuxian.game.core.data import (
@@ -558,8 +559,9 @@ class ForgingService:
         stones: int = 0,
     ) -> ForgingPreview:
         value = self.assess(law.law_id, entries, environment.facility, quantity)
-        unit_cost = self._cost_rules.cost("炼器", law.stage) if self._cost_rules else 0
-        cost = unit_cost * quantity
+        cost = plan_craft_cost(
+            self._cost_rules, "炼器", law.stage, quantity, stones
+        )
         return ForgingPreview(
             game_user_id,
             environment.location_name,
@@ -568,9 +570,9 @@ class ForgingService:
             value.beast_materials,
             value.mineral_materials,
             value.missing_materials,
-            value.can_forge and stones >= cost,
+            value.can_forge and cost.affordable,
             quantity,
-            cost,
+            cost.total_cost,
         )
 
     def _assess_materials(
