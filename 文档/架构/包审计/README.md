@@ -6,6 +6,9 @@
 | --- | --- |
 | core/database | [database.md](database.md) |
 | core/alchemy | [alchemy.md](alchemy.md) |
+| core/asset | [asset.md](asset.md) |
+| core/growth | [growth.md](growth.md) |
+| core/world | [world.md](world.md) |
 | core/action_group | [action_group.md](action_group.md) |
 | core/auto_travel | [auto_travel.md](auto_travel.md) |
 | core/character | [character.md](character.md) |
