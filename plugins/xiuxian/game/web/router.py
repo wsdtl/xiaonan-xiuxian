@@ -1,7 +1,7 @@
 """修仙插件的公开 HTTP 路由装配。"""
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
 from .assembly import router as assembly_router
 from .astral import router as astral_router
@@ -14,7 +14,6 @@ from .lingbao import router as lingbao_router
 from .tongquetai import router as tongquetai_router
 from .wanzhen import router as wanzhen_router
 from .world_map import router as world_map_router
-from .responses import plugin_page, tool_page
 
 router = APIRouter()
 router.include_router(assembly_router)
@@ -39,15 +38,6 @@ async def public_scopes() -> JSONResponse:
         {"scopes": [{"id": "user:" + item.game_user_id, "name": item.name} for item in scopes]},
         headers={"Cache-Control": "no-store"},
     )
-
-
-
-def info_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "info", "info", stylesheet=True, layout="full")
-
-
-def battle_index(request: Request) -> HTMLResponse:
-    return plugin_page(request, "battle", "battle_index", layout="page", module="battle-report/index-form.js")
 
 
 __all__ = ["router"]

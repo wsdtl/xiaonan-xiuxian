@@ -1,7 +1,7 @@
 """按网页公开范围提供演阵台目录与只读预览；查询失败走工具错误。"""
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 from launch import logger
 
 from plugins.xiuxian.game.app import current_game_services
@@ -10,7 +10,6 @@ from plugins.xiuxian.game.core.sect_facilities import SectFormationPreview
 from .pages import page_path
 
 from .responses import (
-    tool_page,
     PAGE_HEADERS,
     failure,
     page_text,
@@ -27,9 +26,6 @@ _LABELS = (
 _TEXT_KEYS = (*_LABELS, "阵核", "承载", "冲击", "范围未公开", "查询失败")
 _TEXT = page_text("演阵台", _TEXT_KEYS)
 
-
-def lianzhen_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "lianzhen", "lianzhen")
 
 
 @router.get("/data")

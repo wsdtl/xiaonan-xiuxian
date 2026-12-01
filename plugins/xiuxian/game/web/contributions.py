@@ -1,24 +1,64 @@
-"""xiuxian 页面贡献清单：插件只声明一次，框架自动挂载页面路由。"""
+"""xiuxian 页面贡献清单：页面、正文、版式与资源只声明一次。"""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from api import PageContribution, PageSpec, register_page
 
-#: 页面身份与菜单归属的单一来源；数据路由仍由各页模块自己的 router 提供。
-_SPECS = (
-    PageSpec("baike", "百科", "/baike", plugin="xiuxian", menu_group="资料"),
-    PageSpec("astral", "观星", "/astral", plugin="xiuxian", menu_group="资料"),
-    PageSpec("world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料"),
-    PageSpec("battle", "战报", "/battle", plugin="xiuxian", menu_group="资料"),
-    PageSpec("info", "玩法说明", "/info", plugin="xiuxian", menu_group="资料"),
-    PageSpec("assembly", "装配台", "/assembly", plugin="xiuxian", menu_group="修行"),
-    PageSpec("lingbao", "灵宝", "/lingbao", plugin="xiuxian", menu_group="修行"),
-    PageSpec("wanzhen", "万珍殿", "/wanzhen", plugin="xiuxian", menu_group="宗门"),
-    PageSpec("lianzhen", "演阵台", "/lianzhen", plugin="xiuxian", menu_group="宗门"),
-    PageSpec("butian", "补天", "/butian", plugin="xiuxian", menu_group="特殊地点"),
-    PageSpec("tongquetai", "铜雀台", "/tongquetai", plugin="xiuxian", menu_group="特殊地点"),
-    PageSpec("jiaoyi", "交易", "/jiaoyi", plugin="xiuxian", menu_group="坊市"),
+#: (页面身份, 正文模板, 版式, 同源样式, 页面模块)
+_PAGES = (
+    (
+        PageSpec("baike", "百科", "/baike", plugin="xiuxian", menu_group="资料"),
+        "baike", "wide", ("tool/baike/style.css",), "tool/baike/app.js",
+    ),
+    (
+        PageSpec("astral", "观星", "/astral", plugin="xiuxian", menu_group="资料"),
+        "astral", "full", ("astral/style.css",), "astral/app.js",
+    ),
+    (
+        PageSpec("world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料"),
+        "world_map", "full", ("world-map/style.css",), "world-map/app.js",
+    ),
+    (
+        PageSpec("battle", "战报", "/battle", plugin="xiuxian", menu_group="资料"),
+        "battle_index", "page", (), "battle-report/index-form.js",
+    ),
+    (
+        PageSpec("info", "玩法说明", "/info", plugin="xiuxian", menu_group="资料"),
+        "info", "full", ("tool/info/style.css",), "tool/info/app.js",
+    ),
+    (
+        PageSpec("assembly", "装配台", "/assembly", plugin="xiuxian", menu_group="修行"),
+        "assembly", "wide", ("tool/zhuangpei/style.css",), "tool/zhuangpei/app.js",
+    ),
+    (
+        PageSpec("lingbao", "灵宝", "/lingbao", plugin="xiuxian", menu_group="修行"),
+        "lingbao", "page", (), "tool/lingbao/app.js",
+    ),
+    (
+        PageSpec("wanzhen", "万珍殿", "/wanzhen", plugin="xiuxian", menu_group="宗门"),
+        "wanzhen", "page", (), "tool/wanzhen/app.js",
+    ),
+    (
+        PageSpec("lianzhen", "演阵台", "/lianzhen", plugin="xiuxian", menu_group="宗门"),
+        "lianzhen", "page", (), "tool/lianzhen/app.js",
+    ),
+    (
+        PageSpec("butian", "补天", "/butian", plugin="xiuxian", menu_group="特殊地点"),
+        "butian", "page", (), "tool/butian/app.js",
+    ),
+    (
+        PageSpec("tongquetai", "铜雀台", "/tongquetai", plugin="xiuxian", menu_group="特殊地点"),
+        "tongquetai", "page", (), "tool/tongquetai/app.js",
+    ),
+    (
+        PageSpec("jiaoyi", "交易", "/jiaoyi", plugin="xiuxian", menu_group="坊市"),
+        "jiaoyi", "page", (), "tool/jiaoyi/app.js",
+    ),
 )
+
+_SPECS = tuple(item[0] for item in _PAGES)
 
 
 def register_specs() -> None:
@@ -29,28 +69,23 @@ def register_specs() -> None:
             raise RuntimeError(f"页面注册冲突：{spec.key}")
 
 
+def _body(template: str) -> str:
+    return Path(__file__).with_name(f"{template}.html").read_text(encoding="utf-8")
+
+
 def contributions() -> tuple[PageContribution, ...]:
-    """返回页面处理器清单；框架只消费这份清单，不猜插件目录。"""
+    """返回完整页面清单；框架只消费这份清单，不猜插件目录。"""
 
-    from . import astral, assembly, baike, butian, jiaoyi, lianzhen, lingbao
-    from . import tongquetai, wanzhen, world_map
-    from .router import battle_index, info_page
-
-    handlers = {
-        "baike": baike.baike_page,
-        "astral": astral.astral_page,
-        "world_map": world_map.world_map_page,
-        "battle": battle_index,
-        "info": info_page,
-        "assembly": assembly.assembly_page,
-        "lingbao": lingbao.lingbao_page,
-        "wanzhen": wanzhen.wanzhen_page,
-        "lianzhen": lianzhen.lianzhen_page,
-        "butian": butian.butian_page,
-        "tongquetai": tongquetai.tongquetai_page,
-        "jiaoyi": jiaoyi.jiaoyi_page,
-    }
-    return tuple(PageContribution(spec, handlers[spec.key]) for spec in _SPECS)
+    return tuple(
+        PageContribution(
+            spec,
+            body=_body(template),
+            layout=layout,
+            stylesheets=stylesheets,
+            module=module,
+        )
+        for spec, template, layout, stylesheets, module in _PAGES
+    )
 
 
 __all__ = ["contributions", "register_specs"]

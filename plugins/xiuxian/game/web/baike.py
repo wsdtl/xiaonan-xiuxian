@@ -8,21 +8,18 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import JSONResponse
 
 from plugins.xiuxian.game.app import current_game_services
 from .pages import page_path
 
-from .responses import PAGE_HEADERS, tool_page
+from .responses import PAGE_HEADERS
 
 
 router = APIRouter(prefix=page_path("baike"))
 
-
-def baike_page(request: Request) -> HTMLResponse:
-    return tool_page(request, "baike", "baike", stylesheet=True, layout="wide")
 
 @router.get("/data", response_class=JSONResponse)
 async def baike_data(prefix: str = "", q: str = "", id: str = "", subject: str = "") -> JSONResponse:
