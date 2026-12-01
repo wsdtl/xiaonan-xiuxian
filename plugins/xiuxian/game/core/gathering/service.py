@@ -61,6 +61,7 @@ from plugins.xiuxian.game.core.sect import SectService
 from plugins.xiuxian.game.core.sect_progress import SectProgressService
 from plugins.xiuxian.game.core.world import LocationQuery, LocationView, WorldService
 
+from .plan import plan_drop_hits
 from .contracts import (
     GatheringSession,
     MINIMUM_TREASURE_BONUS,
@@ -278,19 +279,26 @@ class GatheringService:
         misses = 0
         next_misses = 0
         # 每个完整单位独立判定掉落，只有主动采集读取和写入保底。
+        pity_prev = None
+        misses = 0
         if use_pity:
             pity_prev = await self._database.get(
                 StateAddress(owner, PITY_STATE, mode.kind)
             )
             pity_value = pity_prev.value if pity_prev is not None else {}
             misses = int(pity_value.get("连续落空", 0) or 0)
-            hit = misses >= mode.pity_batches or source.randrange(100) < mode.drop_percent
-            next_misses = 0 if hit else min(misses + 1, mode.pity_batches)
-            unit_hits = (hit,)
-        else:
-            unit_hits = tuple(
-                source.randrange(100) < mode.drop_percent for _ in range(unit_limit)
-            )
+        roll = plan_drop_hits(
+            source=source,
+            drop_percent=mode.drop_percent,
+            pity_batches=mode.pity_batches,
+            unit_limit=unit_limit,
+            use_pity=use_pity,
+            misses=misses,
+        )
+        unit_hits = roll.unit_hits
+        next_misses = roll.next_misses
+        pity_triggered = roll.triggered
+        hit = unit_hits[0] if use_pity else False
         public_profiles = {
             value.game_user_id: value
             for value in await self._character.public_profiles(participants)
@@ -347,7 +355,7 @@ class GatheringService:
             "主动单位秒数": mode.active_seconds,
             "保底剩余": max(0, mode.pity_batches - next_misses) if use_pity else 0,
             # 不参与保底的一次（托管）不是「触发保底」，别把它说成发生过。
-            "保底触发": bool(use_pity and misses >= mode.pity_batches),
+            "保底触发": pity_triggered,
             "用户结果": user_results,
         }
         operations: list[DatabaseMutation] = [
@@ -415,7 +423,7 @@ class GatheringService:
             character_count=len(participants),
             active_seconds=mode.active_seconds,
             pity_remaining=max(0, mode.pity_batches - next_misses) if use_pity else 0,
-            pity_triggered=bool(use_pity and misses >= mode.pity_batches),
+            pity_triggered=pity_triggered,
         )
 
     async def _plan_gathering_participants(self, draft: _GatheringDraft) -> int:

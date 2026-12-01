@@ -36,6 +36,7 @@ from plugins.xiuxian.game.core.database import StateAddress, StateMutation, Tran
 
 from plugins.xiuxian.game.core.gathering import GatheringConflictError, GatheringError, GatheringStartCommand
 from plugins.xiuxian.game.core.gathering import service as gathering_service
+from plugins.xiuxian.game.core.gathering.plan import plan_drop_hits
 from plugins.xiuxian.game.core.location import LocationMoveCommand
 
 
@@ -44,6 +45,30 @@ from plugins.xiuxian.game.core.retreat import RetreatError, RetreatStartCommand
 
 from plugins.xiuxian.game.core.world import LocationQuery
 from launch.adapter import dispatch_local_message
+
+
+from random import Random
+
+
+def test_gathering_drop_plan_is_pure_and_seeded() -> None:
+    missed = plan_drop_hits(
+        source=Random(1), drop_percent=0, pity_batches=5,
+        unit_limit=1, use_pity=True, misses=0,
+    )
+    assert missed.unit_hits == (False,)
+    assert missed.next_misses == 1 and not missed.triggered
+    forced = plan_drop_hits(
+        source=Random(1), drop_percent=0, pity_batches=5,
+        unit_limit=1, use_pity=True, misses=5,
+    )
+    assert forced.unit_hits == (True,)
+    assert forced.next_misses == 0 and forced.triggered
+    hosted = plan_drop_hits(
+        source=Random(7), drop_percent=100, pity_batches=5,
+        unit_limit=3, use_pity=False, misses=4,
+    )
+    assert hosted.unit_hits == (True, True, True)
+    assert hosted.next_misses == 4 and not hosted.triggered
 
 
 COVERS = ('plugins/xiuxian/game/core/retreat/', 'plugins/xiuxian/game/core/gathering/', 'plugins/xiuxian/game/core/asset/', 'plugins/xiuxian/game/core/database/', 'plugins/xiuxian/game/features/maintenance/', 'plugins/xiuxian/game/features/biguan/', 'plugins/xiuxian/game/cmd/行动/闭关/', 'plugins/xiuxian/game/cmd/行动/gathering.py', 'plugins/xiuxian/game/features/caiyao/service.py',
