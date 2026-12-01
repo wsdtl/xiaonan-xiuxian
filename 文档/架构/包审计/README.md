@@ -8,6 +8,10 @@
 | core/alchemy | [alchemy.md](alchemy.md) |
 | core/asset | [asset.md](asset.md) |
 | core/growth | [growth.md](growth.md) |
+| core/activity | [activity.md](activity.md) |
+| core/bloodline | [bloodline.md](bloodline.md) |
+| core/gift | [gift.md](gift.md) |
+| core/innate_treasure | [innate_treasure.md](innate_treasure.md) |
 | core/companion | [companion.md](companion.md) |
 | core/duel | [duel.md](duel.md) |
 | core/enemy | [enemy.md](enemy.md) |
