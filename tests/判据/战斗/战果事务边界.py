@@ -26,6 +26,7 @@ import pytest
 
 
 from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game.core.combat import CombatantSpec
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.cmd.access_guard import register_game_access_guard, unregister_game_access_guard
 from launch.adapter import dispatch_local_message
@@ -110,14 +111,46 @@ def test_active_exploration_executes_and_stores_one_battle(services, monkeypatch
     async def count_battle(*args, **kwargs):
         nonlocal calls
         calls += 1
-        if treasure_id == "540006":
-            (request,) = args
-            (player,) = request.left_team
-            # 固定低血气角色先行动，隔离随机战场的开场效果。
-            player = replace(player, attributes={**player.attributes, "速度": 100000})
-            request = replace(request, left_team=(player,), field=None)
-            return await execute(request, **kwargs)
-        return await execute(*args, **kwargs)
+        (request,) = args
+        (player,) = request.left_team
+        # 固定一个高血量木桩对手：玩家先手，木桩不会秒杀玩家，也不会被一击打死。
+        # 这样自动用药必定发生，灵宝恢复增幅与战果事务不依赖随机敌人。
+        target = CombatantSpec(
+            id="fixed-battle-target",
+            name="木桩",
+            attributes={
+                "力量": 10,
+                "血气上限": 10_000_000,
+                "神魂上限": 1,
+                "精神上限": 1,
+                "防御": 0,
+                "速度": 0,
+                "命中率": 100,
+                "闪避率": 0,
+                "暴击率": 0,
+                "抗暴率": 0,
+                "伤害加成": 0,
+                "伤害减免": 0,
+                "格挡率": 0,
+                "格挡减伤": 0,
+            },
+            health=10_000_000,
+        )
+        player = replace(
+            player,
+            attributes={**player.attributes, "速度": 100000},
+            health=50,
+            medicine_threshold=0.9,
+        )
+        request = replace(
+            request,
+            left_team=(player,),
+            right_team=(target,),
+            left_groups=(),
+            right_groups=(),
+            field=None,
+        )
+        return await execute(request, **kwargs)
 
     monkeypatch.setattr(core.combat, "execute", count_battle)
 
