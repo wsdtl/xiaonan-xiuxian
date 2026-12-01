@@ -1,5 +1,5 @@
 /* 平台聊天台：消息流水与发送框。颜色只用平台主题变量。 */
-[data-page="console"] .pc { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 14px; height: calc(100dvh - var(--header-h) - 120px); min-height: 32rem; }
+[data-page="console"] .pc { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 14px; height: calc(100dvh - var(--header-h) - 64px); min-height: 32rem; }
 [data-page="console"] .pc .xn-head { margin: 0; }
 [data-page="console"] .pc .xn-bar { margin: 0; }
 [data-page="console"] .pc-records {

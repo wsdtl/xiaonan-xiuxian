@@ -52,6 +52,7 @@ export const TEXT = Object.freeze({
   battleCapacity: "｜承载 ",
   battleEnd: "战斗结束 · ",
   battleStatusSnapshotMissing: "状态事件缺少完整状态快照",
+  battleProgress: "播放进度",
   battleReportIdRequired: "请填写战报编号。",
   zpRequestFailed: "请求未完成，请重试",
   zpFillHint: "填入位置：{section}第{index}槽",

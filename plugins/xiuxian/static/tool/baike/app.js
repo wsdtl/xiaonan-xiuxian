@@ -26,6 +26,7 @@ export function mount(root, ctx) {
   // 详情走弹窗；顺着「关联」点下去时压栈，好退回上一个词条。
   let currentId = "";
   const detailStack = [];
+  let requestSeq = 0;
 
   async function fetchData(params) {
     const response = await fetch(ctx.path + "/data" + (params || ""));
@@ -393,6 +394,7 @@ export function mount(root, ctx) {
   }
 
   function showList() {
+    requestSeq++;
     closeSheet();
     detailStack.length = 0;
     currentId = "";
@@ -410,12 +412,16 @@ export function mount(root, ctx) {
   }
 
   async function openPrefix(prefix, category) {
+    const seq = ++requestSeq;
     markActive(prefix);
     setStatus(TEXT.baikeLoading, false);
     show(el.overview, false);
     try {
       const body = await fetchData("?prefix=" + encodeURIComponent(prefix));
+      if (seq !== requestSeq) return;
       rows = body.entries || [];
+      show(el.entries, true);
+      show(el.pager, true);
       page = 1;
       label = fillText(TEXT.baikePrefixLabel, { prefix, category, count: rows.length });
       lastQuery = "";
@@ -424,17 +430,21 @@ export function mount(root, ctx) {
       renderRows();
       setStatus(label, false);
     } catch (error) {
-      setStatus(String(error.message || error), true);
+      if (seq === requestSeq) setStatus(String(error.message || error), true);
     }
   }
 
   async function search(word) {
+    const seq = ++requestSeq;
     markActive("");
     setStatus(TEXT.baikeLoading, false);
     show(el.overview, false);
     try {
       const body = await fetchData("?q=" + encodeURIComponent(word));
+      if (seq !== requestSeq) return;
       rows = body.entries || [];
+      show(el.entries, true);
+      show(el.pager, true);
       page = 1;
       label = fillText(TEXT.baikeSearchLabel, { word, count: rows.length });
       lastQuery = word;
@@ -443,15 +453,17 @@ export function mount(root, ctx) {
       renderRows();
       setStatus(rows.length ? label : TEXT.baikeNoMatch, !rows.length);
     } catch (error) {
-      setStatus(String(error.message || error), true);
+      if (seq === requestSeq) setStatus(String(error.message || error), true);
     }
   }
 
   async function openDetail(id, keepStack) {
+    const seq = ++requestSeq;
     markActive("");
     setStatus(TEXT.baikeLoading, false);
     try {
       const body = await fetchData("?id=" + encodeURIComponent(id));
+      if (seq !== requestSeq) return;
       if (!keepStack && currentId && currentId !== id) detailStack.push(currentId);
       currentId = id;
       show(el.entries, false);
@@ -461,13 +473,15 @@ export function mount(root, ctx) {
       openSheet();
       push("?id=" + id);
     } catch (error) {
-      setStatus(String(error.message || error), true);
+      if (seq === requestSeq) setStatus(String(error.message || error), true);
     }
   }
 
   async function boot() {
+    const seq = ++requestSeq;
     try {
       const table = await fetchData();
+      if (seq !== requestSeq) return;
       renderPrefixes(table.prefixes || []);
       const params = new URLSearchParams(location.search);
       const id = (params.get("id") || "").trim();
@@ -518,7 +532,7 @@ export function mount(root, ctx) {
 
   window.addEventListener("popstate", () => boot());
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !el.dialog.open) showList();
+    if (event.key === "Escape" && !el.dialog.open && el.overview.hidden) showList();
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const buttons = [...el.entries.querySelectorAll(".bk-entry")];
     if (!buttons.length) return;

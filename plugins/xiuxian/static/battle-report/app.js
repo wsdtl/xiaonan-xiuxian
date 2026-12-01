@@ -282,6 +282,12 @@ export function mount(host, ctx) {
     });
     const progress = el("div", "progress");
     progress.id = "progress";
+    progress.tabIndex = 0;
+    progress.setAttribute("role", "slider");
+    progress.setAttribute("aria-label", TEXT.battleProgress);
+    progress.setAttribute("aria-valuemin", "0");
+    progress.setAttribute("aria-valuemax", "100");
+    progress.setAttribute("aria-valuenow", "0");
     const fill = el("i");
     progress.appendChild(fill);
     const clock = el("span", "control-time", "0.0 / " + sec(state.duration));
@@ -293,7 +299,7 @@ export function mount(host, ctx) {
     controls.appendChild(clock);
     wrap.appendChild(controls);
 
-    state.ui = { stage: stage, left: left, right: right, centerBadge: center.querySelector(".turn-badge"), envBar: envBar.querySelector("i"), envStage: envLine.querySelector(".env-stage"), fill: fill, clock: clock, play: play, rayLayer: rays, revision: 0 };
+    state.ui = { stage: stage, left: left, right: right, centerBadge: center.querySelector(".turn-badge"), envBar: envBar.querySelector("i"), envStage: envLine.querySelector(".env-stage"), fill: fill, clock: clock, play: play, progress: progress, rayLayer: rays, revision: 0 };
     buildUnits();
     state.ui.unitCards = new Map(Array.from(stage.querySelectorAll("[data-unit]"), card => [card.dataset.unit, card]));
     state.ui.formationCards = new Map(Array.from(stage.querySelectorAll("[data-formation]"), card => [card.dataset.formation, card]));
@@ -308,6 +314,13 @@ export function mount(host, ctx) {
       const rect = progress.getBoundingClientRect();
       const ratioValue = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
       seek(ratioValue * state.duration);
+    });
+    progress.addEventListener("keydown", function (event) {
+      const step = state.duration * 0.05;
+      if (event.key === "ArrowLeft") { event.preventDefault(); seek(state.t - step); }
+      else if (event.key === "ArrowRight") { event.preventDefault(); seek(state.t + step); }
+      else if (event.key === "Home") { event.preventDefault(); seek(0); }
+      else if (event.key === "End") { event.preventDefault(); seek(state.duration); }
     });
     return wrap;
   }
@@ -901,6 +914,7 @@ export function mount(host, ctx) {
     if (!state.ui) return;
     const percent = state.duration > 0 ? state.t / state.duration * 100 : 0;
     state.ui.fill.style.width = Math.max(0, Math.min(100, percent)) + "%";
+    if (state.ui.progress) state.ui.progress.setAttribute("aria-valuenow", String(Math.round(percent)));
     state.ui.clock.textContent = sec(state.t) + " / " + sec(state.duration);
   }
 
