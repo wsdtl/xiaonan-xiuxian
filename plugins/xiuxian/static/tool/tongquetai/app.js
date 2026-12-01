@@ -18,6 +18,8 @@ export function mount(root, ctx) {
     box.hidden = !message;
   }
   function hideScopeData(name, scopes) {
+    latest.next();
+    dataWatch.pause();
     selectedMode = "";
     ["preview", "medicine", "modes", "command", "notice"].forEach((id) => fill($(id)));
     setScopeAlert(fillText(TEXT.scopeClosed, { name }));
@@ -28,13 +30,14 @@ export function mount(root, ctx) {
   const scopeWatch = createScopeWatch({
     url: publicScopesUrl(),
     getScope: () => picker.value,
-    onChange: async (scopes) => {
+    onChange: (scopes) => {
       if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
         const name = revokedScope.name;
         const restored = revokedScope.id;
         revokedScope = null;
-        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
         renderScopeOptions($("scope"), scopes, { selected: restored });
+        load(restored);
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
         return;
       }
       if (picker.value && picker.value !== "__revoked__" && !scopes.some((item) => item.id === picker.value)) {
@@ -49,11 +52,12 @@ export function mount(root, ctx) {
   const dataWatch = createDataWatch({
     getUrl: () => ctx.path + "/data" + (picker.value && picker.value !== "__revoked__" ? "?scope=" + encodeURIComponent(picker.value) : ""),
     apply: (data) => {
-      if (revokedScope || !(data.scopes || []).length) return;
+      if (revokedScope || !(data.scopes || []).length) return false;
       const active = document.activeElement;
-      if (active && active.closest && active.closest("#modes")) return;
+      if (active && active.closest && active.closest("#modes,#command")) return false;
       const scroll = window.scrollY;
       applyData(data, true);
+      status($("status"));
       window.scrollTo(0, scroll);
     },
   });
@@ -82,23 +86,26 @@ export function mount(root, ctx) {
       setScopeAlert("");
     }
     const ticket = latest.next();
+    dataWatch.pause();
     selectedMode = "";
     ["preview", "medicine", "modes", "command", "notice"].forEach((id) => fill($(id)));
     status($("status"), TEXT.loading);
-    let data;
+    let applied;
     try {
-      data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+      const data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+      if (!latest.is(ticket)) return;
+      if (data.error) {
+        status($("status"), data.error);
+        return;
+      }
+      applyData(data);
+      applied = data;
+      status($("status"));
     } catch (error) {
       if (latest.is(ticket)) status($("status"), TEXT.readFailed(error));
-      return;
+    } finally {
+      if (latest.is(ticket)) dataWatch.resume(applied);
     }
-    if (!latest.is(ticket)) return;
-    if (data.error) {
-      status($("status"), data.error);
-      return;
-    }
-    applyData(data);
-    status($("status"));
   }
 
   function renderPreview(preview) {
@@ -133,7 +140,11 @@ export function mount(root, ctx) {
       button.addEventListener("click", () => choose(buttons, index, items[index].command, items[index].name)),
     );
     fill($("modes"), buttons);
-    if (!items.length) return;
+    if (!items.length) {
+      selectedMode = "";
+      showCommand($("command"), "");
+      return;
+    }
     const chosen = Math.max(0, items.findIndex((item) => item.name === selectedMode));
     choose(buttons, chosen, items[chosen].command, items[chosen].name);
   }

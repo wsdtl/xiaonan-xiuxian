@@ -6,11 +6,9 @@
   const csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
   let accounts = [];
   let activeTab = "accounts";
-  let pollTimer = 0;
   let pollBusy = false;
-  let accountSignature = "";
-  let groupSignature = "";
-  let conflictSignature = "";
+  const requests = { accounts: 0, groups: 0, conflicts: 0 };
+  const signatures = { accounts: "", groups: "", conflicts: "" };
 
   function node(tag, className, text) {
     const item = document.createElement(tag);
@@ -35,10 +33,6 @@
   function showError(error) {
     $("#error").textContent = error ? (error.message || String(error)) : "";
   }
-  function labelCells(tr, table) {
-    const heads = [...table.tHead.rows[0].cells].map((th) => th.textContent);
-    [...tr.cells].forEach((td, index) => { td.dataset.label = heads[index] || ""; });
-  }
   function reconcileRows(body, table, rows, keyOf, cellsOf, emptyCols, emptyText) {
     if (!rows.length) {
       emptyRow(body, emptyCols, emptyText);
@@ -48,15 +42,23 @@
     for (const tr of body.children) {
       if (tr.dataset.key) old.set(tr.dataset.key, tr);
     }
-    const next = rows.map((row) => {
+    let next = body.firstElementChild;
+    for (const row of rows) {
       const key = String(keyOf(row));
       const tr = old.get(key) || document.createElement("tr");
       tr.dataset.key = key;
-      tr.replaceChildren(...cellsOf(row));
-      labelCells(tr, table);
-      return tr;
-    });
-    body.replaceChildren(...next);
+      old.delete(key);
+      const cells = [...tr.cells];
+      cellsOf(row).forEach((cell, index) => {
+        cell.dataset.label = table.tHead.rows[0].cells[index].textContent || "";
+        if (!cells[index]) tr.append(cell);
+        else if (!cells[index].isEqualNode(cell)) cells[index].replaceWith(cell);
+      });
+      if (tr === next) next = next.nextElementSibling;
+      else body.insertBefore(tr, next);
+    }
+    for (const tr of old.values()) tr.remove();
+    if (next && !next.dataset.key) next.remove();
   }
 
   async function api(path, options) {
@@ -87,14 +89,6 @@
     return td;
   }
 
-  async function loadAccounts() {
-    const items = (await api(base + "/accounts")).items || [];
-    const signature = JSON.stringify(items);
-    if (signature === accountSignature) return;
-    accountSignature = signature;
-    accounts = items;
-    renderAccounts();
-  }
   function accountCells(a) {
     return [
       cell(code(a.internal_id)),
@@ -114,14 +108,14 @@
     if (qq === null) return;
     try {
       await api(base + "/bind-qq?internal_id=" + encodeURIComponent(internalId) + "&qq_uin=" + encodeURIComponent(qq.trim()), { method: "POST" });
-      await loadAccounts();
+      await loadTab("accounts");
     } catch (error) { showError(error); }
   }
   async function unbindQq(internalId) {
     if (!confirm("解绑这个 QQ 号？")) return;
     try {
       await api(base + "/bind-qq?internal_id=" + encodeURIComponent(internalId) + "&qq_uin=", { method: "POST" });
-      await loadAccounts();
+      await loadTab("accounts");
     } catch (error) { showError(error); }
   }
 
@@ -134,26 +128,19 @@
       actions(Boolean(g.qq_group_id), () => bindGroup(g.group_id), () => unbindGroup(g.group_id), "绑群号"),
     ];
   }
-  async function loadGroups() {
-    const items = (await api(base + "/groups")).items || [];
-    const signature = JSON.stringify(items);
-    if (signature === groupSignature) return;
-    groupSignature = signature;
-    reconcileRows($("#groups tbody"), $("#groups table"), items, (g) => g.group_id, groupCells, 5, "暂无数据");
-  }
   async function bindGroup(groupId) {
     const qq = prompt("绑定到群内部 ID " + groupId + " 的 QQ 群号（留空=解绑）");
     if (qq === null) return;
     try {
       await api(base + "/bind-group?group_id=" + encodeURIComponent(groupId) + "&qq_group_id=" + encodeURIComponent(qq.trim()), { method: "POST" });
-      await loadGroups();
+      await loadTab("groups");
     } catch (error) { showError(error); }
   }
   async function unbindGroup(groupId) {
     if (!confirm("解绑这个群号？")) return;
     try {
       await api(base + "/bind-group?group_id=" + encodeURIComponent(groupId) + "&qq_group_id=", { method: "POST" });
-      await loadGroups();
+      await loadTab("groups");
     } catch (error) { showError(error); }
   }
 
@@ -168,15 +155,46 @@
       cell(document.createTextNode(c.detail || "")),
     ];
   }
-  async function loadConflicts() {
-    const items = (await api(base + "/conflicts")).items || [];
-    const signature = JSON.stringify(items);
-    if (signature === conflictSignature) return;
-    conflictSignature = signature;
-    reconcileRows($("#conflicts tbody"), $("#conflicts table"), items, (c) => [c.created_at, c.kind, c.openid, c.group_openid, c.existing_internal_id, c.incoming_internal_id].join("|"), conflictCells, 6, "暂无异常");
+  function tableHasFocus(tab) {
+    return Boolean(document.activeElement?.closest("#" + tab + " table"));
   }
 
-  const loaders = { accounts: loadAccounts, groups: loadGroups, conflicts: loadConflicts };
+  const renderers = {
+    accounts(items) {
+      accounts = items;
+      renderAccounts();
+    },
+    groups(items) {
+      reconcileRows($("#groups tbody"), $("#groups table"), items, (g) => g.group_id, groupCells, 5, "暂无数据");
+    },
+    conflicts(items) {
+      reconcileRows($("#conflicts tbody"), $("#conflicts table"), items, (c) => c.id, conflictCells, 6, "暂无异常");
+    },
+  };
+
+  async function loadTab(tab, background = false) {
+    const ticket = ++requests[tab];
+    const applies = () => ticket === requests[tab] && (
+      !background || (!document.hidden && activeTab === tab && !tableHasFocus(tab))
+    );
+    try {
+      const items = (await api(base + "/" + tab)).items || [];
+      if (!applies()) return;
+      const signature = JSON.stringify(items);
+      if (signature !== signatures[tab]) {
+        renderers[tab](items);
+        signatures[tab] = signature;
+      }
+      if (background) showError("");
+    } catch (error) {
+      if (applies()) throw error;
+    }
+  }
+
+  function loadAll() {
+    return Promise.all(Object.keys(renderers).map((tab) => loadTab(tab)));
+  }
+
   document.querySelectorAll("[data-tab]").forEach((tab) => tab.addEventListener("click", async () => {
     activeTab = tab.dataset.tab;
     document.querySelectorAll("[data-tab]").forEach((other) => {
@@ -186,32 +204,29 @@
     });
     document.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.id !== tab.dataset.tab; });
     showError("");
-    try { await loaders[tab.dataset.tab](); } catch (error) { showError(error); }
+    try { await loadTab(tab.dataset.tab); } catch (error) { showError(error); }
   }));
   $("#refresh").addEventListener("click", async () => {
     showError("");
-    try { await Promise.all([loadAccounts(), loadGroups(), loadConflicts()]); } catch (error) { showError(error); }
+    try { await loadAll(); } catch (error) { showError(error); }
   });
   $("#q").addEventListener("input", renderAccounts);
 
   async function poll() {
-    if (document.hidden || pollBusy) return;
-    const active = document.activeElement;
-    if (active && active.closest && active.closest("table") && active.tagName === "BUTTON") return;
+    if (document.hidden || pollBusy || tableHasFocus(activeTab)) return;
     pollBusy = true;
     try {
-      await loaders[activeTab]();
-      showError("");
+      await loadTab(activeTab, true);
     } catch (error) {
       showError(error);
     } finally {
       pollBusy = false;
     }
   }
-  pollTimer = window.setInterval(poll, 8000);
+  window.setInterval(poll, 8000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) poll();
   });
 
-  Promise.all([loadAccounts(), loadGroups(), loadConflicts()]).catch(showError);
+  loadAll().catch(showError);
 })();

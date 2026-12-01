@@ -169,10 +169,7 @@
 
   async function refresh() {
     window.clearTimeout(refreshTimer);
-    if (document.hidden) {
-      refreshTimer = window.setTimeout(refresh, 2000);
-      return;
-    }
+    if (document.hidden || leaving) return;
     const version = ++refreshVersion;
     try {
       const source = filter.value;
@@ -236,7 +233,12 @@
     }
   });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refresh();
+    if (document.hidden) {
+      window.clearTimeout(refreshTimer);
+      refreshVersion++;
+    } else {
+      refresh();
+    }
   });
   refresh();
 })();

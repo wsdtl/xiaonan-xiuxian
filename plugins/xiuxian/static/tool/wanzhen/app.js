@@ -24,6 +24,8 @@ export function mount(root, ctx) {
     box.hidden = !message;
   }
   function hideScopeData(name, scopes) {
+    latest.next();
+    dataWatch.pause();
     state.items = [];
     state.picked = null;
     ["items", "command", "vault", "notice", "category"].forEach((id) => fill($(id)));
@@ -37,13 +39,14 @@ export function mount(root, ctx) {
   const scopeWatch = createScopeWatch({
     url: publicScopesUrl(),
     getScope: () => picker.value,
-    onChange: async (scopes) => {
+    onChange: (scopes) => {
       if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
         const name = revokedScope.name;
         const restored = revokedScope.id;
         revokedScope = null;
-        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
         renderScopeOptions($("scope"), scopes, { selected: restored });
+        load(restored);
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
         return;
       }
       if (picker.value && picker.value !== "__revoked__" && !scopes.some((item) => item.id === picker.value)) {
@@ -56,8 +59,11 @@ export function mount(root, ctx) {
   });
 
   function applyData(data, soft = false) {
-    if (revokedScope) return;
-    if (soft && !(data.scopes || []).length) return;
+    if (revokedScope) return false;
+    if (soft && !(data.scopes || []).length) return false;
+    const active = document.activeElement;
+    if (soft && active?.closest("#category,#items,#command")) return false;
+    const scroll = window.scrollY;
     state.ui = data.ui || {};
     state.items = data.items || [];
     applyUi(root, state.ui);
@@ -77,6 +83,8 @@ export function mount(root, ctx) {
     if (soft) {
       $("quantity").value = previousQuantity;
       renderCommand();
+      status($("status"));
+      window.scrollTo(0, scroll);
     }
   }
 
@@ -95,26 +103,29 @@ export function mount(root, ctx) {
       setScopeAlert("");
     }
     const ticket = latest.next();
+    dataWatch.pause();
     state.items = [];
     state.picked = null;
     ["items", "command", "category", "vault", "notice"].forEach((id) => fill($(id)));
     $("quantity").disabled = true;
     $("category").disabled = false;
     status($("status"), TEXT.loading);
-    let data;
+    let applied;
     try {
-      data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+      const data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+      if (!latest.is(ticket)) return;
+      if (data.error) {
+        status($("status"), data.error);
+        return;
+      }
+      applyData(data);
+      applied = data;
+      status($("status"));
     } catch (error) {
       if (latest.is(ticket)) status($("status"), TEXT.readFailed(error));
-      return;
+    } finally {
+      if (latest.is(ticket)) dataWatch.resume(applied);
     }
-    if (!latest.is(ticket)) return;
-    if (data.error) {
-      status($("status"), data.error);
-      return;
-    }
-    applyData(data);
-    status($("status"));
   }
 
   function renderItems() {

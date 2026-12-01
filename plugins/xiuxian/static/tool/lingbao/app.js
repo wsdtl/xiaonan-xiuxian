@@ -28,6 +28,8 @@ export function mount(root, ctx) {
   }
 
   function hideScopeData(name, scopes) {
+    latest.next();
+    dataWatch.pause();
     sheet.close();
     state.owned = [];
     state.page = 1;
@@ -46,30 +48,32 @@ export function mount(root, ctx) {
       if (state.mode === "all") query.set("view", "all");
       return ctx.path + "/data?" + query;
     },
-    apply: (data) => applyData(data),
+    apply: applyData,
   });
 
   function applyData(data) {
-    if (revokedScope) return;
-    if (!(data.scopes || []).length) return;
-    if ($("detail-dialog").open) return;
+    if (revokedScope) return false;
+    if (!(data.scopes || []).length) return false;
+    if ($("detail-dialog").open) return false;
     const active = document.activeElement;
-    if (active && active.closest && active.closest("#owned")) return;
+    if (active && active.closest && active.closest("#owned")) return false;
     const scroll = window.scrollY;
     render(data, true);
+    status($("status"));
     window.scrollTo(0, scroll);
   }
 
   const scopeWatch = createScopeWatch({
     url: publicScopesUrl(),
     getScope: () => picker.value,
-    onChange: async (scopes) => {
+    onChange: (scopes) => {
       if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
         const name = revokedScope.name;
         const restored = revokedScope.id;
         revokedScope = null;
-        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
         renderScopeOptions($("scope"), scopes, { selected: restored });
+        load(restored);
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
         return;
       }
       if (picker.value && picker.value !== "__revoked__" && !scopes.some((item) => item.id === picker.value)) {
@@ -91,6 +95,7 @@ export function mount(root, ctx) {
       setScopeAlert("");
     }
     const ticket = latest.next();
+    dataWatch.pause();
     state.mode = mode;
     state.page = page;
     state.owned = [];
@@ -101,20 +106,22 @@ export function mount(root, ctx) {
     const query = new URLSearchParams({ page: String(page) });
     if (scope) query.set("scope", scope);
     if (mode === "all") query.set("view", "all");
-    let data;
+    let applied;
     try {
-      data = await getJson(ctx.path + "/data?" + query);
+      const data = await getJson(ctx.path + "/data?" + query);
+      if (!latest.is(ticket)) return;
+      if (data.error) {
+        status($("status"), data.error);
+        return;
+      }
+      render(data);
+      applied = data;
+      status($("status"));
     } catch (error) {
       if (latest.is(ticket)) status($("status"), TEXT.readFailed(error));
-      return;
+    } finally {
+      if (latest.is(ticket)) dataWatch.resume(applied);
     }
-    if (!latest.is(ticket)) return;
-    if (data.error) {
-      status($("status"), data.error);
-      return;
-    }
-    render(data);
-    status($("status"));
   }
 
   function render(data, soft = false) {

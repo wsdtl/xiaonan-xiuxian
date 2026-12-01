@@ -6,7 +6,7 @@ import { applyUi, commandBox, createDataWatch, createLatest, createScopePicker, 
 export function mount(root, ctx) {
   const $ = (id) => byId(root, id);
   const latest = createLatest();
-  const state = { ui: {}, candidates: [], medicine: { id: "", name: "" }, picked: "" };
+  const state = { ui: {}, candidates: [], medicine: { id: "", name: "" }, picked: new Map() };
   const picker = createScopePicker($("scope"), { storageKey: "butian.scope", params: ctx.params, onChange: (scope) => load(scope) });
   let revokedScope = null;
 
@@ -17,7 +17,9 @@ export function mount(root, ctx) {
     box.hidden = !message;
   }
   function hideScopeData(name, scopes) {
-    state.picked = "";
+    latest.next();
+    dataWatch.pause();
+    state.picked.clear();
     fill($("targets"));
     fill($("hint"));
     setScopeAlert(fillText(TEXT.scopeClosed, { name }));
@@ -28,13 +30,14 @@ export function mount(root, ctx) {
   const scopeWatch = createScopeWatch({
     url: publicScopesUrl(),
     getScope: () => picker.value,
-    onChange: async (scopes) => {
+    onChange: (scopes) => {
       if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
         const name = revokedScope.name;
         const restored = revokedScope.id;
         revokedScope = null;
-        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
         renderScopeOptions($("scope"), scopes, { selected: restored });
+        load(restored);
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
         return;
       }
       if (picker.value && picker.value !== "__revoked__" && !scopes.some((item) => item.id === picker.value)) {
@@ -49,17 +52,18 @@ export function mount(root, ctx) {
   const dataWatch = createDataWatch({
     getUrl: () => ctx.path + "/data" + (picker.value && picker.value !== "__revoked__" ? "?scope=" + encodeURIComponent(picker.value) : ""),
     apply: (data) => {
-      if (revokedScope || !(data.scopes || []).length) return;
+      if (revokedScope || !(data.scopes || []).length) return false;
       const active = document.activeElement;
-      if (active && active.closest && active.closest("#targets")) return;
+      if (active && active.closest && active.closest("#targets")) return false;
       const scroll = window.scrollY;
       applyData(data, true);
+      status($("status"));
       window.scrollTo(0, scroll);
     },
   });
 
   function applyData(data, soft = false) {
-    if (!soft) state.picked = "";
+    if (!soft) state.picked.clear();
     state.ui = data.ui || {};
     state.candidates = data.candidates || [];
     state.medicine = { id: data.medicine_id || "", name: data.medicine_name || "" };
@@ -83,28 +87,34 @@ export function mount(root, ctx) {
       setScopeAlert("");
     }
     const ticket = latest.next();
-    state.picked = "";
+    dataWatch.pause();
+    state.picked.clear();
     fill($("targets"));
     fill($("hint"));
     status($("status"), TEXT.loading);
-    let data;
+    let applied;
     try {
-      data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+      const data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+      if (!latest.is(ticket)) return;
+      if (data.error) {
+        status($("status"), data.error);
+        return;
+      }
+      applyData(data);
+      applied = data;
+      status($("status"));
     } catch (error) {
       if (latest.is(ticket)) status($("status"), TEXT.readFailed(error));
-      return;
+    } finally {
+      if (latest.is(ticket)) dataWatch.resume(applied);
     }
-    if (!latest.is(ticket)) return;
-    if (data.error) {
-      status($("status"), data.error);
-      return;
-    }
-    applyData(data);
-    status($("status"));
   }
 
   function renderTargets(targets) {
     const ui = state.ui;
+    for (const kind of state.picked.keys()) {
+      if (!targets.some((target) => target.kind === kind && target.correctable)) state.picked.delete(kind);
+    }
     if (!targets.length) {
       fill($("targets"), el("section", { class: "xn-panel" }, el("p", { class: "xn-empty", text: ui["没有道侣"] || "" })));
       return;
@@ -143,6 +153,7 @@ export function mount(root, ctx) {
         ? el("p", { class: "xn-note", text: [ui["丹药"] || "", medicine.name, medicine.id].filter(Boolean).join(" ") })
         : null,
     );
+    const targetKey = target.kind;
     const commands = new Map((target.legal || []).map((row) => [row.id, row.command]));
     const rows = [];
     for (const med of state.candidates) {
@@ -157,20 +168,22 @@ export function mount(root, ctx) {
           text: med.id + " · " + Object.entries(med.permanent || {}).map(([key, value]) => key + "+" + value).join("、"),
         }),
       );
-      button.addEventListener("click", () => pick(wrap, button, command, med.id));
+      button.addEventListener("click", () => pick(wrap, button, command, targetKey, med.id));
       wrap.append(button);
       rows.push([button, command, med.id]);
     }
-    if (!rows.length) wrap.append(el("p", { class: "xn-empty", text: ui["没有丹"] || "" }));
-    else {
-      const chosen = rows.find((row) => row[2] === state.picked) || rows[0];
-      pick(wrap, chosen[0], chosen[1], chosen[2]);
+    if (!rows.length) {
+      state.picked.delete(targetKey);
+      wrap.append(el("p", { class: "xn-empty", text: ui["没有丹"] || "" }));
+    } else {
+      const chosen = rows.find((row) => row[2] === state.picked.get(targetKey)) || rows[0];
+      pick(wrap, chosen[0], chosen[1], targetKey, chosen[2]);
     }
     return wrap;
   }
 
-  function pick(wrap, button, command, id) {
-    state.picked = id;
+  function pick(wrap, button, command, targetKey, id) {
+    state.picked.set(targetKey, id);
     wrap.querySelectorAll(".xn-cmd").forEach((node) => node.remove());
     wrap.querySelectorAll(".xn-item").forEach((node) => node.classList.toggle("is-on", node === button));
     button.after(commandBox(command, state.ui["命令"] || ""));

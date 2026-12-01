@@ -76,7 +76,8 @@ export function createScopeWatch({ url, getScope, onChange, interval = 5000 }) {
     busy = true;
     try {
       const data = await getJson(url);
-      const scopes = data.scopes || [];
+      if (getScope() !== scope || !Array.isArray(data.scopes)) return;
+      const scopes = data.scopes;
       await onChange(scopes, scope);
     } catch (_error) {
       /* 网络暂断时保留当前页面，下一轮再试 */
@@ -99,41 +100,65 @@ export function createScopeWatch({ url, getScope, onChange, interval = 5000 }) {
 }
 
 /**
- * 页面内容监听：轮询同一个数据源，签名变化才交给页面做增量更新。
- * 只负责调度与去重，不清空、不重画；页面自己保留本地状态。
+ * 只提交当前查询的响应。apply 返回 false 表示暂缓应用，下轮继续比较。
+ * 显式加载或范围撤销时 pause，显式加载结束后 resume。
  */
 export function createDataWatch({ getUrl, apply, interval = 10000 }) {
   let timer = 0;
   let busy = false;
+  let paused = false;
+  let generation = 0;
+  let appliedUrl = "";
   let signature = "";
+
   async function check() {
-    if (busy || document.hidden) return;
+    if (paused || busy || document.hidden) return;
+    const url = getUrl();
+    if (!url) return;
+    const ticket = generation;
     busy = true;
     try {
-      const data = await getJson(getUrl());
-      if (data && data.error) return;
+      const data = await getJson(url);
+      if (ticket !== generation || document.hidden || url !== getUrl() || data?.error) return;
       const next = JSON.stringify(data);
-      if (next === signature) return;
+      if (url === appliedUrl && next === signature) return;
+      if (await apply(data) === false || ticket !== generation) return;
+      appliedUrl = url;
       signature = next;
-      await apply(data);
     } catch (_error) {
-      /* 网络暂断时保留当前页面，下一轮再试 */
+      /* 读取或应用失败，保留上次成功签名，下一轮重试。 */
     } finally {
       busy = false;
     }
   }
+  function pause() {
+    paused = true;
+    generation++;
+    appliedUrl = "";
+    signature = "";
+  }
+  function resume(data) {
+    if (data !== undefined) {
+      appliedUrl = getUrl();
+      signature = JSON.stringify(data);
+    }
+    paused = false;
+  }
+  function onVisibility() {
+    if (!document.hidden) check();
+  }
   function start() {
     if (timer) return;
     timer = window.setInterval(check, interval);
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) check();
-    });
+    document.addEventListener("visibilitychange", onVisibility);
   }
   function stop() {
     window.clearInterval(timer);
     timer = 0;
+    generation++;
+    document.removeEventListener("visibilitychange", onVisibility);
   }
-  return { check, start, stop };
+  return { check, start, stop, pause, resume };
 }
 
 /** 只认最新一次请求：const ticket = latest.next(); ... if (!latest.is(ticket)) return; */

@@ -22,6 +22,7 @@ export function mount(root, ctx) {
 
   const options = (select, rows) => fill(select, rows.map((row) => el("option", { text: row.name, attrs: { value: row.id } })));
   let revokedScope = null;
+  let previewPending = false;
 
   function setScopeAlert(message) {
     const box = $("scope-alert"), text = $("scope-alert-text");
@@ -30,6 +31,8 @@ export function mount(root, ctx) {
     box.hidden = !message;
   }
   function hideScopeData(name, scopes) {
+    loads.next();
+    dataWatch.pause();
     state.canPreview = false;
     state.formations = [];
     state.scope = "";
@@ -48,13 +51,14 @@ export function mount(root, ctx) {
   const dataWatch = createDataWatch({
     getUrl: () => ctx.path + "/data" + (state.scope ? "?scope=" + encodeURIComponent(state.scope) : ""),
     apply: (data) => {
-      if (revokedScope) return;
-      if (!(data.scopes || []).length) return;
-      if ($("result-dialog").open) return;
+      if (revokedScope) return false;
+      if (!(data.scopes || []).length) return false;
+      if (previewPending || $("result-dialog").open) return false;
       const active = document.activeElement;
-      if (active && active.closest && active.closest("#formation,#grade,#shoubao,#lingkuang,#lingzhi,#calc")) return;
+      if (active && active.closest && active.closest("#formation,#grade,#shoubao,#lingkuang,#lingzhi,#calc")) return false;
       const scroll = window.scrollY;
       applyData(data, true);
+      status($("status"));
       window.scrollTo(0, scroll);
     },
   });
@@ -62,13 +66,14 @@ export function mount(root, ctx) {
   const scopeWatch = createScopeWatch({
     url: publicScopesUrl(),
     getScope: () => $("scope").value,
-    onChange: async (scopes) => {
+    onChange: (scopes) => {
       if (revokedScope && scopes.some((item) => item.id === revokedScope.id)) {
         const name = revokedScope.name;
         const restored = revokedScope.id;
         revokedScope = null;
-        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
         renderScopeOptions($("scope"), scopes, { selected: restored });
+        load(restored);
+        setScopeAlert(fillText(TEXT.scopeRestored, { name }));
         return;
       }
       if ($("scope").value && $("scope").value !== "__revoked__" && !scopes.some((item) => item.id === $("scope").value)) {
@@ -87,6 +92,7 @@ export function mount(root, ctx) {
 
   function clearPreview() {
     previews.next();
+    previewPending = false;
     fill($("result"));
     sheet.close();
     $("calc").disabled = !state.canPreview;
@@ -135,6 +141,8 @@ export function mount(root, ctx) {
       setScopeAlert("");
     }
     const ticket = loads.next();
+    dataWatch.pause();
+    state.scope = scope;
     state.canPreview = false;
     state.formations = [];
     clearPreview();
@@ -144,26 +152,29 @@ export function mount(root, ctx) {
     options($("formation"), []);
     options($("grade"), []);
     status($("status"), TEXT.loading);
-    let data;
+    let applied;
     try {
-      data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+      const data = await getJson(ctx.path + "/data" + (scope ? "?scope=" + encodeURIComponent(scope) : ""));
+      if (!loads.is(ticket)) return;
+      if (data.error) {
+        status($("status"), data.error === "no_public" ? TEXT.noPublic : data.error);
+        return;
+      }
+      applyData(data);
+      applied = data;
+      status($("status"));
     } catch (error) {
       if (loads.is(ticket)) status($("status"), TEXT.readFailed(error));
-      return;
+    } finally {
+      if (loads.is(ticket)) dataWatch.resume(applied);
     }
-    if (!loads.is(ticket)) return;
-    if (data.error) {
-      status($("status"), data.error === "no_public" ? TEXT.noPublic : data.error);
-      return;
-    }
-    applyData(data);
-    status($("status"));
   }
 
   async function calc() {
     if ($("calc").disabled) return;
     clearPreview();
     const ticket = previews.next();
+    previewPending = true;
     $("calc").disabled = true;
     const query = new URLSearchParams({
       scope: state.scope,
@@ -182,7 +193,10 @@ export function mount(root, ctx) {
     } catch (error) {
       if (previews.is(ticket)) status($("status"), TEXT.readFailed(error));
     } finally {
-      if (previews.is(ticket)) $("calc").disabled = !state.canPreview;
+      if (previews.is(ticket)) {
+        previewPending = false;
+        $("calc").disabled = !state.canPreview;
+      }
     }
   }
 
