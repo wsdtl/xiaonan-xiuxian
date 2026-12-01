@@ -14,6 +14,12 @@ from pathlib import Path
 
 COVERS = (
     "文档/架构/包审计/",
+    "api/",
+    "assist_router/",
+    "message/",
+    "launch/__init__.py",
+    "launch/adapter/__init__.py",
+    "launch/monitor/__init__.py",
     "plugins/xiuxian/game/core/action_group/",
     "plugins/xiuxian/game/core/alchemy/",
     "plugins/xiuxian/game/core/asset/",
@@ -205,6 +211,12 @@ AUDITED = {
     "plugins.xiuxian.game.features.duiwu": ROOT / "文档/架构/包审计/duiwu.md",
     "plugins.xiuxian.game.features.jiaoyi": ROOT / "文档/架构/包审计/jiaoyi.md",
     "plugins.xiuxian.game.features.zongmen_sheshi": ROOT / "文档/架构/包审计/zongmen_sheshi.md",
+    "api": ROOT / "文档/架构/包审计/api.md",
+    "assist_router": ROOT / "文档/架构/包审计/assist_router.md",
+    "message": ROOT / "文档/架构/包审计/message.md",
+    "launch": ROOT / "文档/架构/包审计/launch.md",
+    "launch.adapter": ROOT / "文档/架构/包审计/launch_adapter.md",
+    "launch.monitor": ROOT / "文档/架构/包审计/launch_monitor.md",
 }
 
 

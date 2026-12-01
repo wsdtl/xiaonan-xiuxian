@@ -51,6 +51,12 @@
 | features/tanxian | [tanxian.md](tanxian.md) |
 | features/biguan | [biguan.md](biguan.md) |
 | features/chuangjian_renwu | [chuangjian_renwu.md](chuangjian_renwu.md) |
+| api | [api.md](api.md) |
+| assist_router | [assist_router.md](assist_router.md) |
+| message | [message.md](message.md) |
+| launch | [launch.md](launch.md) |
+| launch/adapter | [launch_adapter.md](launch_adapter.md) |
+| launch/monitor | [launch_monitor.md](launch_monitor.md) |
 | features/xiantian_lingbao | [xiantian_lingbao.md](xiantian_lingbao.md) |
 | features/xigen | [xigen.md](xigen.md) |
 | features/zengsong | [zengsong.md](zengsong.md) |

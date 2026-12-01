@@ -39,3 +39,32 @@ async def dispatch_local_message(*args, **kwargs):
     from .local import dispatch
 
     return await dispatch(*args, **kwargs)
+
+
+__all__ = (
+    "AdapterHttpMount",
+    "AdapterSpec",
+    "BaseAdapter",
+    "BaseMessageHandler",
+    "CommandGuardContext",
+    "CommandGuardDecision",
+    "Depends",
+    "MENTION_DEFAULT",
+    "MENTION_NONE",
+    "MENTION_SENDER",
+    "MessageContext",
+    "MessageHandler",
+    "ReplyTarget",
+    "SendOptions",
+    "SendRequest",
+    "available_adapter_specs",
+    "current_message_context",
+    "current_reply_target",
+    "dispatch_local_message",
+    "enabled_adapter_names",
+    "enabled_adapter_specs",
+    "register_command_guard",
+    "registered_command_guards",
+    "run_command_guards",
+    "unregister_command_guard",
+)
