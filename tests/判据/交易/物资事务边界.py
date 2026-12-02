@@ -451,7 +451,7 @@ def test_gift_and_redemption_command_receipts(services, monkeypatch):
         await core.database.commit(TransactionCommand(sender, "seed-gift", "判据准备", plan.operations, {}))
 
         exits = ["纳戒", "人物"]
-        candidate = await dispatch(sender, f"赠送 {name} 岩露黄精 3", "grade")
+        candidate = await dispatch(sender, f"赠送 {name} 凝露黄精 3", "grade")
         links = {item.label: item.data for item in snapshot_from_message(candidate).interactions
                  if item.kind == "command_link"}
         assert links[name] == f"查看 {receiver}"
@@ -467,13 +467,13 @@ def test_gift_and_redemption_command_receipts(services, monkeypatch):
         await render(sender, f"赠送 {name}", "invalid", ["帮助 赠送", "人物"])
         for index, (arguments, expected) in enumerate((
             ("灵石 0", "正整数"),
-            ("岩露黄精 -1", "正整数"),
+            ("凝露黄精 -1", "正整数"),
             ("灵石 " + "9" * 5000, "正整数"),
             ("不存在的赠送物品 1", "找不到该物品"),
             ("灵石 100000001", "1 至 100000000"),
             ("灵石 100000000", "需要 100000000"),
-            ("黄品岩露黄精 1", "现有 0，需要 1"),
-            ("岩露黄精 无效品级 1", "品级无效"),
+            ("黄品凝露黄精 1", "现有 0，需要 1"),
+            ("凝露黄精 无效品级 1", "品级无效"),
         )):
             request = f"invalid-gift-{index}"
             await render(sender, f"赠送 {name} {arguments}", request, ["帮助 赠送", "人物"])
