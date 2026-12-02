@@ -1,8 +1,6 @@
 """稳定装配码：含功法、真意、武器的整套方案；只含稳定编号与品级，不含用户、范围和时间。
 
-版本：
-- v1：只有功法、真意两个类别（历史装配码）。
-- v2：功法、真意、武器三个类别；武器是尾部可选 section（缺省即不含武器，保持 roundtrip 键集合不变）。
+只支持当前形状（功法/真意/武器三类别），历史装配码不保留兼容层。
 """
 import base64
 import binascii
@@ -14,8 +12,6 @@ SECTIONS = ("功法", "真意", "武器")
 #: 有品级的修行类别；武器走器阶、没有品级。
 CARD_SECTIONS = ("功法", "真意")
 WEAPON = "武器"
-#: v1 装配码里的类别（没有武器）。
-LEGACY_SECTIONS = ("功法", "真意")
 VERSION = 2
 MAX_SLOTS = 64
 MAX_CODE_LENGTH = 2048
@@ -40,9 +36,7 @@ def normalize(build: object) -> Build:
         raise AssemblyCodeError("方案必须包含功法和真意")
     result: Build = {}
     for section in SECTIONS:
-        if section not in build:
-            continue
-        values = build[section]
+        values = build.get(section, ())
         if not isinstance(values, (list, tuple)) or len(values) > MAX_SLOTS:
             raise AssemblyCodeError("装配槽位格式错误")
         if section == WEAPON and len(values) > 1:
@@ -85,27 +79,16 @@ def _put(value: int, output: bytearray) -> None:
     output.append(value)
 
 
-def _frame_card(output: bytearray, entries: Sequence) -> None:
-    output.append(len(entries))
-    for entry in entries:
-        _put(0 if entry is None else int(entry["编号"]), output)
-        if entry is not None:
-            output.append(int(entry["品级"]))
-
-
-def _frame_weapon(output: bytearray, entries: Sequence) -> None:
-    output.append(len(entries))
-    for entry in entries:
-        _put(0 if entry is None else int(entry["编号"]), output)
-
-
 def encode(build: Mapping[str, Sequence[Mapping[str, str] | None]]) -> str:
     normalized = normalize(build)
     raw = bytearray([VERSION])
-    for section in CARD_SECTIONS:
-        _frame_card(raw, normalized.get(section, ()))
-    if WEAPON in normalized:
-        _frame_weapon(raw, normalized[WEAPON])
+    for section in SECTIONS:
+        entries = normalized[section]
+        raw.append(len(entries))
+        for entry in entries:
+            _put(0 if entry is None else int(entry["编号"]), raw)
+            if entry is not None and section != WEAPON:
+                raw.append(int(entry["品级"]))
     raw.extend(binascii.crc_hqx(raw, 0xFFFF).to_bytes(2, "big"))
     return "ZP1." + base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
@@ -122,59 +105,6 @@ def _raw(text: str) -> bytes:
     return raw
 
 
-def _decode_cards(raw: bytes, position: int) -> tuple[int, Build]:
-    """读功法 + 真意两个有品级类别；返回 (新 position, 部分结果)。"""
-    result: Build = {}
-    for section in CARD_SECTIONS:
-        count = raw[position]
-        position += 1
-        if count > MAX_SLOTS:
-            raise ValueError("count")
-        entries = []
-        for _ in range(count):
-            number = 0
-            for shift in (0, 7, 14):
-                part = raw[position]
-                position += 1
-                number |= (part & 127) << shift
-                if not part & 128:
-                    break
-            else:
-                raise ValueError("integer")
-            if number == 0:
-                entries.append(None)
-                continue
-            grade = f"{raw[position]:02d}"
-            position += 1
-            entries.append({"编号": f"{number:06d}", "品级": grade})
-        result[section] = entries
-    return position, result
-
-
-def _decode_weapon(raw: bytes, position: int) -> tuple[int, list]:
-    """读尾部武器类别（无品级）；返回 (新 position, 武器条目)。"""
-    count = raw[position]
-    position += 1
-    if count > MAX_SLOTS:
-        raise ValueError("count")
-    entries = []
-    for _ in range(count):
-        number = 0
-        for shift in (0, 7, 14):
-            part = raw[position]
-            position += 1
-            number |= (part & 127) << shift
-            if not part & 128:
-                break
-        else:
-            raise ValueError("integer")
-        if number == 0:
-            entries.append(None)
-        else:
-            entries.append({"编号": f"{number:06d}"})
-    return position, entries
-
-
 def decode(value: str) -> Build:
     if not isinstance(value, str) or len(value) > MAX_CODE_LENGTH:
         raise AssemblyCodeError("装配码格式错误或过长")
@@ -182,24 +112,40 @@ def decode(value: str) -> Build:
     if not text.startswith("ZP1."):
         raise AssemblyCodeError("装配码版本不受支持,请重新导出", reason="版本不支持")
     raw = _raw(text)
-    version = raw[0]
-    if version not in {1, VERSION}:
+    if raw[0] != VERSION:
         raise AssemblyCodeError("装配码版本不受支持,请重新导出", reason="版本不支持")
     try:
-        position, result = _decode_cards(raw, 1)
-        if position < len(raw) - 2:
-            position, result[WEAPON] = _decode_weapon(raw, position)
+        position = 1
+        result: Build = {}
+        for section in SECTIONS:
+            count = raw[position]
+            position += 1
+            if count > MAX_SLOTS:
+                raise ValueError("count")
+            entries = []
+            for _ in range(count):
+                number = 0
+                for shift in (0, 7, 14):
+                    part = raw[position]
+                    position += 1
+                    number |= (part & 127) << shift
+                    if not part & 128:
+                        break
+                else:
+                    raise ValueError("integer")
+                if number == 0:
+                    entries.append(None)
+                elif section == WEAPON:
+                    entries.append({"编号": f"{number:06d}"})
+                else:
+                    grade = f"{raw[position]:02d}"
+                    position += 1
+                    entries.append({"编号": f"{number:06d}", "品级": grade})
+            result[section] = entries
         if position != len(raw) - 2:
             raise ValueError("length")
         normalized = normalize(result)
-        canonical_raw = bytearray([version])
-        for section in CARD_SECTIONS:
-            _frame_card(canonical_raw, normalized.get(section, ()))
-        if WEAPON in normalized:
-            _frame_weapon(canonical_raw, normalized[WEAPON])
-        canonical_raw.extend(binascii.crc_hqx(canonical_raw, 0xFFFF).to_bytes(2, "big"))
-        canonical = "ZP1." + base64.urlsafe_b64encode(canonical_raw).decode("ascii").rstrip("=")
-        if canonical != text:
+        if encode(normalized) != text:
             raise ValueError("noncanonical")
         return normalized
     except (ValueError, IndexError, OverflowError, AssemblyCodeError) as exc:
@@ -208,7 +154,6 @@ def decode(value: str) -> Build:
 
 __all__ = [
     "AssemblyCodeError",
-    "CARD_SECTIONS",
     "SECTIONS",
     "WEAPON",
     "decode",
