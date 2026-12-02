@@ -21,7 +21,7 @@ from plugins.xiuxian.game.core.database import (
 from plugins.xiuxian.game.core.visibility import VisibilityService
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
 
-from .codec import SECTIONS, decode, encode, normalize
+from .codec import SECTIONS, WEAPON, decode, encode, normalize
 from .contracts import Build, ZhuangpeiFeatureError, ZhuangpeiResult
 from .failures import (
     CategoryInvalid, EntryMissing, GradeInvalid,
@@ -71,6 +71,12 @@ class ZhuangpeiFeature:
         entries: dict[tuple[str, str, str], dict] = {}
         if scope == "all":
             for section in SECTIONS:
+                if section == WEAPON:
+                    for content_id in self._data.entities(section):
+                        entries[(section, content_id, "")] = self._entry(
+                            section, content_id, ""
+                        )
+                    continue
                 grades = tuple(value.grade_id for value in self._asset.grades())
                 for content_id in self._data.entities(section):
                     for grade in grades:
@@ -99,6 +105,12 @@ class ZhuangpeiFeature:
                     entries[key] = self._entry(*key)
                     entries[key]["quantity"] = 0
                 entries[key]["equipped"].append(entry.slot)
+            weapon_id = profile.weapon.content_id
+            if weapon_id:
+                entries.setdefault(
+                    (WEAPON, weapon_id, ""), self._entry(WEAPON, weapon_id, "")
+                )
+                entries[(WEAPON, weapon_id, "")]["equipped"].append(1)
             if not await self._web_public.is_public(game_user_id):
                 raise NotPublic()
         return {
@@ -137,6 +149,8 @@ class ZhuangpeiFeature:
                 "编号": entry.content_id,
                 "品级": entry.grade,
             }
+        weapon_id = profile.weapon.content_id
+        build[WEAPON] = [{"编号": weapon_id}] if weapon_id else []
         return normalize(build)
 
     def scheme(self, build: object) -> dict:
@@ -152,6 +166,19 @@ class ZhuangpeiFeature:
         limits = self._character.assembly_limits()
         rows = []
         for section, entries in normalized.items():
+            if section == WEAPON:
+                for entry in entries:
+                    if entry is None:
+                        continue
+                    item = self._entry(section, entry["编号"], "")
+                    rows.append({
+                        "分类": section,
+                        "槽位": 1,
+                        "名称": item["name"],
+                        "品级": item["grade_name"],
+                        "器阶": item["weapon_stage"],
+                    })
+                continue
             if len(entries) > limits[section]:
                 raise SlotExceeded()
             seen = set()

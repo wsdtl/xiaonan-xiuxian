@@ -386,13 +386,18 @@ def test_assembly_rolls_back_and_replays_without_touching_weapon_or_ownership(se
         core = services.core
         user = await _prepare(services, "物品升阶")
         feature = services.features.zhuangpei
-        empty = {"功法": (), "真意": ()}
+        weapon = await core.database.get(StateAddress(user, "weapon", "main"))
+        weapon_state = dict(weapon.value)
+        equipped_uid = weapon_state.get("装备")
+        equipped_weapon = weapon_state.get("实例", {}).get(equipped_uid, {})
+        weapon_id = str(equipped_weapon.get("编号") or "")
+        weapon_section = ({"编号": weapon_id},) if weapon_id else ()
+        empty = {"功法": (), "真意": (), "武器": weapon_section}
         assert decode(encode(empty)) == empty
         content = next(iter(core.data.entities("功法")))
         plan = await core.asset.plan_cultivation_acquisitions(user, (CultivationAcquisition("功法", content, "01"),))
         await _commit(core, user, "grant-content", plan.operations)
-        code = encode({"功法": ({"编号": content, "品级": "01"},), "真意": ()})
-        weapon = await core.database.get(StateAddress(user, "weapon", "main"))
+        code = encode({"功法": ({"编号": content, "品级": "01"},), "真意": (), "武器": weapon_section})
         ownership = await core.asset.cultivation_ownership(user, "功法", content, "01")
         before = await core.database.list_for_user(user)
         commit = core.database.commit
