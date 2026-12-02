@@ -16,13 +16,16 @@ import pytest
 
 
 from plugins.xiuxian.game.core.combat.capabilities import CapabilityDeclaration
+from plugins.xiuxian.game.core.combat.card_text import listener_display, listener_lines
 from plugins.xiuxian.game.core.combat.models import BattleContext, Fighter
 from plugins.xiuxian.game.core.combat.service import prepare_weapon_momentum
 from plugins.xiuxian.game.core.combat.response_contract import ResponseContractError
+from plugins.xiuxian.game.core.item_catalog.weapon_text import weapon_display
 
 
 COVERS = ('plugins/xiuxian/game/core/combat/', 'plugins/xiuxian/data/战斗/内容/功法/',
-          'plugins/xiuxian/data/战斗/内容/真意/')
+          'plugins/xiuxian/data/战斗/内容/真意/', 'plugins/xiuxian/data/物品/内容/武器/',
+          'plugins/xiuxian/data/战斗/定义/原子能力.json')
 
 
 ALWAYS = False
@@ -90,6 +93,57 @@ def test_weapon_threshold_reads_weapon_counter_during_skill_event(services):
     assert context.ability_counters[technique_key] == 2
     assert context.current_build_instance == "outer-technique"
     assert any(status.name == "卸尺" for status in actor.statuses)
+
+
+@pytest.mark.parametrize(("weapon_id", "expected"), [
+    ("710010", 120), ("710025", 107), ("710029", 132),
+    ("710032", 112), ("710048", 126), ("710049", 116),
+])
+def test_weapon_threshold_multiplies_damage_by_displayed_percentage(services, weapon_id, expected):
+    engine, context, actor, target = _scene(services)
+    weapon = services.core.data.entity("武器", weapon_id)
+    rules = weapon["兵势"]
+    actor.momentum = prepare_weapon_momentum(rules, weapon_id, weapon["名称"])
+    context.mark_listener_index_dirty()
+    threshold = actor.momentum.listeners[-3]
+    meter = threshold["效果"][0]["计量"]
+    context.ability_counters[(actor.id, "", meter)] = rules["上限"]
+
+    frame = engine._dispatch_event(
+        context, kind="造成伤害前", source=actor, target=target, amount=100,
+    )
+
+    assert frame.amount == pytest.approx(expected)
+    mechanics = weapon_display(weapon).momentum.mechanics
+    lines = listener_lines(listener_display({"监听": mechanics}), show_observer=True)
+    assert any(f"×{expected}%" in line for line in lines)
+
+
+def test_elemental_spellbook_restores_soul_to_ally_with_lowest_soul_ratio(services):
+    engine, context, actor, target = _scene(services)
+    weapon = services.core.data.entity("武器", "710030")
+    rules = weapon["兵势"]
+    actor.momentum = prepare_weapon_momentum(rules, "710030", weapon["名称"])
+    low_health = Fighter(
+        id="low-health", name="low-health", side=actor.side,
+        attributes=dict(actor.attributes), health=300, spirit=1000, soul=1000,
+    )
+    low_soul = Fighter(
+        id="low-soul", name="low-soul", side=actor.side,
+        attributes=dict(actor.attributes), health=1000, spirit=1000, soul=300,
+    )
+    context.left_team.extend((low_health, low_soul))
+    context.rebuild_indexes()
+    meter = actor.momentum.listeners[-3]["效果"][0]["计量"]
+    context.ability_counters[(actor.id, "", meter)] = rules["上限"]
+
+    engine._dispatch_event(context, kind="技能施放后", source=actor, target=target)
+
+    assert low_soul.soul > 300
+    assert low_health.soul == 1000
+    mechanics = weapon_display(weapon).momentum.mechanics
+    lines = listener_lines(listener_display({"监听": mechanics}), show_observer=True)
+    assert any("神魂比例最低" in line and "恢复13点神魂" in line for line in lines)
 
 
 @pytest.mark.parametrize("mode", ["事件窗口", "结果窗口", "内部触发"])

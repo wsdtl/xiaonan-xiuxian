@@ -404,6 +404,8 @@ class AtomicChange:
             case "复制技能":
                 return f"将{self.target}的{self.reference}复制给{self.destination}"
             case "修改事件数值":
+                if self.mode == "乘算":
+                    return f"本次事件的数值×{self.value}%"
                 verb = "设为" if self.mode == "设置" else self.mode
                 return f"本次事件的数值{verb}{self.value}"
             case "修改事件目标":
