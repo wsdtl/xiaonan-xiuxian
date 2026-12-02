@@ -253,6 +253,15 @@ class JsonDataService:
             raise JsonDataError(f"数据集没有目录池模板:{dataset }")
         return template.replace("{目录}", str(directory))
 
+    def build_card_sections(self) -> tuple[str, ...]:
+        """构筑的内容类别（功法/真意），来自构筑契约的声明键，不在代码里写死。"""
+
+        rules = materialize(self.dataset("战斗规则"))
+        raw = rules.get("构筑契约")
+        if not isinstance(raw, Mapping):
+            raise JsonDataError("战斗规则缺少构筑契约")
+        return tuple(str(key) for key in raw)
+
     def _require_loaded(self) -> LoadedGameData:
         if self._loaded is None:
             raise RuntimeError("JSON 数据微服务尚未加载")

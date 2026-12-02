@@ -2365,7 +2365,7 @@ class CharacterService:
     ) -> tuple[tuple[tuple[str, int], ...], tuple[EquippedContent, ...]]:
         slot_counts: list[tuple[str, int]] = []
         equipped: list[EquippedContent] = []
-        for category in ("功法", "真意"):
+        for category in self._data.build_card_sections():
             raw_slots = cultivation.get(category)
             if not isinstance(raw_slots, Sequence) or isinstance(
                 raw_slots, (str, bytes)
@@ -2519,7 +2519,7 @@ class CharacterService:
         slots = require_mapping(self._role_rule.get("修行槽位"), "人物.json.修行槽位")
         return {
             category: [None] * positive_int(slots.get(category), f"{category }槽位")
-            for category in ("功法", "真意")
+            for category in self._data.build_card_sections()
         }
 
     def _weapon_state(self, creation: Mapping[str, object]) -> dict[str, object]:

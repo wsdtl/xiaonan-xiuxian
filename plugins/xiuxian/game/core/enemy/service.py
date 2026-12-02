@@ -132,6 +132,7 @@ class EnemyService:
             raise JsonDataError("敌方修士器律数量超过武器孔位")
         gender = require_mapping(self._data.dataset("角色定义").get("性别"), "性别")
         self._genders = _require_texts(gender.get("取值"), "性别.取值")
+        self._build_categories = self._data.build_card_sections()
         self._builds = self._load_builds()
         self._races = MappingProxyType(self._load_races())
         for section in ("敌人",):
@@ -170,7 +171,7 @@ class EnemyService:
         builds: dict[str, Mapping[str, object]] = {}
         for build_id, raw in self._data.entities("构筑").items():
             template = require_mapping(raw, f"构筑.{build_id }")
-            for category in ("功法", "真意"):
+            for category in self._build_categories:
                 ids = _require_texts(
                     template.get(category), f"构筑.{build_id }.{category }"
                 )
@@ -406,7 +407,7 @@ class EnemyService:
                 f"{name }.修行槽位",
             )
             fixed: dict[str, tuple[str, ...]] = {}
-            for category in ("功法", "真意"):
+            for category in self._build_categories:
                 ids = _require_texts(
                     template.get(category), f"{name }.构筑.{category }"
                 )
@@ -616,7 +617,7 @@ class EnemyService:
 
         candidates: list[tuple[str, str]] = []
         weights: list[int] = []
-        for category in ("功法", "真意"):
+        for category in self._build_categories:
             for content_id in _require_texts(
                 template.get(category), f"构筑.{category }"
             ):

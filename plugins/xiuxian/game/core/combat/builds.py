@@ -24,7 +24,6 @@ from .schema import RuleSchemaValidator
 
 BUILD_CONTRACT_DATASET = "战斗规则"
 BUILD_CONTRACT_NAME = "构筑契约"
-BUILD_SECTIONS = ("功法", "真意")
 
 
 class BuildContractError(ValueError):
@@ -32,20 +31,12 @@ class BuildContractError(ValueError):
 
 
 def load_build_contracts(data: JsonDataService) -> dict[str, Mapping[str, Any]]:
+    sections = data.build_card_sections()
     rules = materialize(data.dataset(BUILD_CONTRACT_DATASET))
     raw = rules.get(BUILD_CONTRACT_NAME)
-    if not isinstance(raw, Mapping):
-        raise BuildContractError(
-            f"战斗规则缺少{BUILD_CONTRACT_NAME };构筑必须按四个方向分别声明"
-        )
-    declared = set(str(key) for key in raw)
-    if declared != set(BUILD_SECTIONS):
-        raise BuildContractError(
-            "构筑契约必须正好声明功法,真意:" + ",".join(sorted(declared))
-        )
     contracts: dict[str, Mapping[str, Any]] = {}
     base_attributes = _base_attributes(data)
-    for section in BUILD_SECTIONS:
+    for section in sections:
         contract = raw[section]
         if not isinstance(contract, Mapping):
             raise BuildContractError(f"构筑契约.{section }必须是对象")
@@ -119,7 +110,7 @@ def validate_builds(
     base_attributes = _base_attributes(data)
     counts: dict[str, int] = {}
     weights: dict[int, str] = {}
-    for section in BUILD_SECTIONS:
+    for section in contracts:
         contract = contracts[section]
         entities = data.entities(section)
         if not entities:
@@ -159,7 +150,7 @@ def validate_build_templates(data: JsonDataService) -> int:
             data.entity("种族", race_id)
         except JsonDataError as exc:
             raise BuildContractError(f"{path}.建议种族不存在:{race_id}") from exc
-        for category in ("功法", "真意"):
+        for category in data.build_card_sections():
             values = raw.get(category)
             if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
                 raise BuildContractError(f"{path}.{category}必须是数组")
@@ -411,7 +402,6 @@ def _holds_nodes(value: Any) -> bool:
 __all__ = [
     "BUILD_CONTRACT_DATASET",
     "BUILD_CONTRACT_NAME",
-    "BUILD_SECTIONS",
     "BuildContractError",
     "load_build_contracts",
     "validate_build_templates",

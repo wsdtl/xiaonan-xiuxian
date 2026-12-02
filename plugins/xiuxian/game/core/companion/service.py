@@ -474,7 +474,7 @@ class CompanionService:
         cultivation_value = _state_mapping(value.get("修行槽"), "道侣实例.修行槽")
         cultivation = {}
         cultivation_grades = {}
-        for category in ("功法", "真意"):
+        for category in self._data.build_card_sections():
             ids, grades = [], []
             for raw in _state_sequence(cultivation_value.get(category), f"道侣实例.修行槽.{category}"):
                 row = _state_mapping(raw, "道侣修行实例")
@@ -1762,7 +1762,7 @@ class CompanionService:
             MappingProxyType(
                 {
                     category: tuple(str(item) for item in fixed.get(category) or ())
-                    for category in ("功法", "真意")
+                    for category in self._data.build_card_sections()
                 }
             ),
             definition.weapon_name,
@@ -1784,7 +1784,7 @@ class CompanionService:
             weapon_id=definition.weapon_id,
             cultivation_grades=MappingProxyType({
                 category: tuple(self._initial_cultivation_grade for _ in fixed.get(category) or ())
-                for category in ("功法", "真意")
+                for category in self._data.build_card_sections()
             }),
         )
 
@@ -1854,7 +1854,7 @@ class CompanionService:
                     category: positive_int(
                         slots_value.get(category), f"道侣.修行槽位.{category }"
                     )
-                    for category in ("功法", "真意")
+                    for category in self._data.build_card_sections()
                 }
             ),
             boolean(medicine_auto.get("默认开启"), "服丹.自动用药.默认开启"),
@@ -1946,10 +1946,10 @@ class CompanionService:
                     slot_map.get(category),
                     f"道侣 {companion_id }.修行槽位.{category }",
                 )
-                for category in ("功法", "真意")
+                for category in self._data.build_card_sections()
             }
         fixed_build: dict[str, tuple[str, ...]] = {}
-        for category in ("功法", "真意"):
+        for category in self._data.build_card_sections():
             ids = tuple(
                 strict_text(item, f"构筑 {build_id }.{category }[]")
                 for item in _require_sequence(

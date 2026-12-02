@@ -130,7 +130,7 @@ class AssetService:
         if not normalized_user_id:
             raise ValueError("user_id 不能为空")
         snapshots = await self._database.list_for_user(normalized_user_id)
-        equipped = _equipped_content(snapshots)
+        equipped = _equipped_content(self._data, snapshots)
         entries = tuple(
             self._entry(snapshot, equipped)
             for snapshot in snapshots
@@ -1360,7 +1360,7 @@ class AssetService:
             self._data.dataset("角色规则").get("修行所得"),
             "角色/规则/修行/修行所得.json",
         )
-        for category in ("功法", "真意"):
+        for category in self._data.build_card_sections():
             policy = _require_mapping(
                 rules.get(f"{category }取得"), f"修行所得.{category }取得"
             )
@@ -1386,7 +1386,7 @@ class AssetService:
             _require_mapping(value, "修行所得.取得[]")
             for value in _require_sequence(rules.get("取得"), "修行所得.取得")
         )
-        for category in ("功法", "真意"):
+        for category in self._data.build_card_sections():
             row = next(
                 (
                     value
@@ -1434,6 +1434,7 @@ class AssetService:
 
 
 def _equipped_content(
+    data: JsonDataService,
     snapshots: Sequence[StateSnapshot],
 ) -> Mapping[tuple[str, str], tuple[str, ...]]:
     cultivation = next(
@@ -1448,7 +1449,7 @@ def _equipped_content(
     if cultivation is None:
         return {}
     result: dict[tuple[str, str], list[str]] = {}
-    for category in ("功法", "真意"):
+    for category in data.build_card_sections():
         slots = _require_sequence(
             cultivation.get(category), f"修行槽.{category }", allow_empty=True
         )

@@ -20,7 +20,7 @@ async def plan_assembly(
     game_user_id: str,
     build: Mapping[str, Sequence[Mapping[str, str] | None]],
 ) -> CharacterAssemblyPlan:
-    categories = ("功法", "真意")
+    categories = service._data.build_card_sections()
     if set(build) != set(categories):
         raise CharacterCultivationError("整套装配必须包含功法和真意")
     snapshot = await service._database.get(StateAddress(game_user_id, "cultivation", "main"))

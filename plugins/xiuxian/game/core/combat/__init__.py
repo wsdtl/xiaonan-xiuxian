@@ -46,7 +46,6 @@ from .contracts import (
     StatusResult,
 )
 from .elements import generate_five_elements, root_elements
-from .builds import BUILD_SECTIONS
 from .builds import BuildContractError
 from .builds import load_build_contracts
 from .builds import validate_build_templates, validate_builds
@@ -91,7 +90,6 @@ __all__ = [
     "CombatLoadout",
     "SlotRef",
     "StandingBaseSources",
-    "BUILD_SECTIONS",
     "BattleEvent",
     "BuildContractError",
     "CombatBuildRef",

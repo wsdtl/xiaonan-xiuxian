@@ -989,7 +989,7 @@ class RetreatService:
         replayed: bool,
     ) -> RetreatSettlement:
         users = tuple(
-            _user_summary(_require_mapping(raw, "闭关结算.用户结果[]"))
+            _user_summary(self._data, _require_mapping(raw, "闭关结算.用户结果[]"))
             for raw in _require_sequence(value.get("用户结果"), "闭关结算.用户结果")
         )
         return RetreatSettlement(
@@ -1006,7 +1006,7 @@ class RetreatService:
             raise RuntimeError("闭关核心尚未初始化")
 
 
-def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
+def _user_summary(data: JsonDataService, value: Mapping[str, object]) -> RetreatUserSummary:
     characters = tuple(
         RetreatCharacterSummary(
             _require_text(row.get("名称"), "闭关结算.角色.名称"),
@@ -1075,7 +1075,7 @@ def _user_summary(value: Mapping[str, object]) -> RetreatUserSummary:
             _insight_outcome(row.get("结果")),
             category,
         )
-        for category in ("功法", "真意")
+        for category in data.build_card_sections()
         for row in (
             _require_mapping(raw, f"闭关结算.{category }感悟[]")
             for raw in _require_sequence(
