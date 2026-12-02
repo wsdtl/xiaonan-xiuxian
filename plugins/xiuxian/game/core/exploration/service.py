@@ -27,10 +27,14 @@ from plugins.xiuxian.game.core.activity_shared import (
 )
 from plugins.xiuxian.game.core.asset import (
     AssetService,
+    CultivationAcquisition,
     InventoryAdjustment,
     ItemRef,
     format_item_ref,
     parse_item_ref,
+)
+from plugins.xiuxian.game.core.battle_rewards import (
+    LootRules, PlayerLoot, allocate_battle_loot, eligible_loot_players,
 )
 from plugins.xiuxian.game.core.character import CharacterService
 from plugins.xiuxian.game.core.combat import (
@@ -47,6 +51,7 @@ from plugins.xiuxian.game.core.companion import CompanionService
 from plugins.xiuxian.game.core.data import (
     JsonDataError,
     JsonDataService,
+    boolean,
     require_mapping,
     materialize,
     nonnegative_int,
@@ -200,6 +205,21 @@ class ExplorationService:
             and dict(companion_rule[0]) == {"方式": "并肩", "要求": "可无"}
         ):
             raise JsonDataError("探险同行道侣必须是并肩且可无")
+        settlement = require_mapping(self._rules.get("战斗结算"), "探险.战斗结算")
+        if (set(settlement) != {"战利品触发", "战利品资格", "全灭战利品保底", "武器经验"}
+                or settlement.get("战利品触发") != "击败敌人"
+                or settlement.get("战利品资格") != "本人或参战道侣存活"
+                or settlement.get("武器经验") != "存活参战角色等额发放"):
+            raise JsonDataError("探险战斗结算须声明击败敌人、角色存活资格及武器经验等额发放")
+        self._all_dead_loot = boolean(settlement.get("全灭战利品保底"), "探险.全灭战利品保底")
+        card_categories = self._data.build_card_sections()
+        self._loot_rules = LootRules.load(
+            require_mapping(self._data.dataset("战斗规则").get("战利品分配"), "战利品分配"),
+            card_categories,
+        )
+        self._reward_card_categories = {
+            item_id: category for category in card_categories for item_id in self._data.entities(category)
+        }
         self._initialized = True
         return self.status()
 
@@ -573,8 +593,11 @@ class ExplorationService:
                 for value in formal_left_results
                 if value.alive and value.owner_id
             }
-            allocations = _allocate_rewards(
-                defeated, living_users, tuple(user_results),
+            receivers = eligible_loot_players(
+                living_users, participants, defeated=bool(defeated), all_dead_fallback=self._all_dead_loot,
+            )
+            allocations = allocate_battle_loot(
+                tuple(enemy.reward for enemy in defeated), receivers, self._loot_rules,
                 seed=reward_source.getrandbits(64),
             )
             # 本场每人的明细：提前结束要按「已跑完的场次」发奖，而聚合结果只有终局值、拆不出来，
@@ -590,19 +613,14 @@ class ExplorationService:
                 for game_user_id in participants
             }
             for game_user_id, allocation in allocations.items():
-                user_results[game_user_id]["灵石"] += allocation["灵石"]
-                user_results[game_user_id]["掉落"].update(allocation["掉落"])
-                user_results[game_user_id]["武器"].extend(allocation["武器"])
-                detail[game_user_id]["灵石"] = int(allocation["灵石"])
-                detail[game_user_id]["武器"] = list(allocation["武器"])
-                # 明细要过 JSON，键只能是字符串：把 (编号, 品级) 拼成统一形式「品级编号＋物品编号」。
+                user_results[game_user_id]["灵石"] += allocation.spirit_stones
+                user_results[game_user_id]["掉落"].update(allocation.items)
+                user_results[game_user_id]["武器"].extend(allocation.weapons)
+                detail[game_user_id]["灵石"] = allocation.spirit_stones
+                detail[game_user_id]["武器"] = allocation.weapons
                 detail[game_user_id]["掉落"] = {
-                    (
-                        format_item_ref(ItemRef(item=key[0], grade=key[1]))
-                        if isinstance(key, tuple)
-                        else str(key)
-                    ): int(quantity)
-                    for key, quantity in allocation["掉落"].items()
+                    format_item_ref(ItemRef(item=item_id, grade=grade_id)): quantity
+                    for (item_id, grade_id), quantity in allocation.items.items()
                 }
             # 双份设定：本注释 + 文档/设计/基础玩法规则.md。
             # 探险只增加每名正式参战角色自己的武器经验，不增加人物或道侣经验。
@@ -1357,29 +1375,30 @@ class ExplorationService:
                     result_operations.append(
                         self._injury.settlement_mutation(companion_injury)
                     )
-            drops = tuple(
-                InventoryAdjustment(
-                    _require_text(raw.get("编号"), "掉落.编号"),
-                    _require_text(raw.get("品级"), "掉落.品级"),
-                    _require_positive_int(raw.get("数量"), "掉落.数量"),
-                )
-                for raw in (
-                    _require_mapping(item, "掉落[]")
-                    for item in _require_sequence(
-                        value.get("掉落"), "用户.掉落", allow_empty=True
-                    )
-                )
-            )
-            if drops:
-                reward_operations.extend(
-                    (
-                        await self._asset.plan_inventory_changes(participant, drops)
-                    ).operations
-                )
+            inventory: list[InventoryAdjustment] = []
+            cards: list[CultivationAcquisition] = []
+            for row in _require_sequence(value.get("掉落"), "用户.掉落", allow_empty=True):
+                item_id, grade_id, quantity = _item_tuple(row)
+                category = self._reward_card_categories.get(item_id)
+                if category:
+                    cards.extend(CultivationAcquisition(category, item_id, grade_id) for _ in range(quantity))
+                else:
+                    inventory.append(InventoryAdjustment(item_id, grade_id, quantity))
+            summary = materialize(value)
+            if inventory:
+                planned = await self._asset.plan_inventory_changes(participant, inventory)
+                reward_operations.extend(planned.operations)
+            if cards:
+                acquired = await self._asset.plan_cultivation_acquisitions(participant, cards)
+                reward_operations.extend(acquired.operations)
+                summary["构筑取得"] = [
+                    {"编号": result.content_id, "品级": result.grade.grade_id, "结果": result.outcome}
+                    for result in acquired.results
+                ]
             release_operations.append(
                 (await self._player_state.plan_finish_behavior(participant)).mutation
             )
-            summaries.append(materialize(value))
+            summaries.append(summary)
 
         return ExplorationSettlementPlan(
             tuple(result_operations),
@@ -1612,54 +1631,6 @@ def _carried_medicine_definitions(
     return tuple(value for value in definitions if value.stack_key in carried)
 
 
-def _allocate_rewards(
-    defeated: Sequence[EnemyInstance],
-    living_users: set[str],
-    participants: Sequence[str] = (),
-    *,
-    seed: int = 0,
-) -> dict[str, dict[str, object]]:
-    """按存活者分配战果；**全员阵亡但确有战果时按参与者保底分配**。
-
-    组队低境界常出现「三人全灭、但确实打死了敌人」的情况——原来这种时候一份战利品都拿不到，
-    组队因此严格劣于独狼。这里给最后一场的参与者兜底：只要有战败敌人，就按参与者人数均分。
-    """
-
-    receivers = set(living_users)
-    if not receivers and defeated and participants:
-        receivers = set(participants)
-    result = {
-        game_user_id: {"灵石": 0, "掉落": Counter(), "武器": []}
-        for game_user_id in receivers
-    }
-    if not receivers:
-        return result
-    count = len(receivers)
-    ordered = sorted(receivers)
-    source = random.Random(seed)
-    for enemy in defeated:
-        stone_share = enemy.reward.spirit_stones // count
-        for game_user_id in receivers:
-            result[game_user_id]["灵石"] += stone_share
-        for drop in enemy.reward.drops:
-            share = drop.quantity // count
-            if share < 1:
-                continue
-            for game_user_id in receivers:
-                result[game_user_id]["掉落"][(drop.item_id, drop.grade_id)] += share
-        for drop in enemy.reward.weapon_drops:
-            for _ in range(drop.quantity):
-                receiver = source.choice(ordered)
-                result[receiver]["武器"].append(
-                    {
-                        "编号": drop.weapon_id,
-                        "器阶": drop.weapon_stage,
-                        "等级": drop.weapon_level,
-                    }
-                )
-    return result
-
-
 def _party_groups(
     groups: Sequence[CombatGroupSpec], party_ids: set[str]
 ) -> tuple[CombatGroupSpec, ...]:
@@ -1689,19 +1660,15 @@ def _battle_value(
     session_id: str,
     index: int,
     defeated: Sequence[EnemyInstance],
-    allocations: Mapping[str, Mapping[str, object]],
+    allocations: Mapping[str, PlayerLoot],
 ) -> dict[str, object]:
     """只保存逐场结算依据；完整战斗展示由临时战报库保存。"""
     return {
         "探险编号": session_id,
         "场次": index,
         "战败敌人": len(defeated),
-        "分配灵石": sum(int(value["灵石"]) for value in allocations.values()),
-        "分配物品": sum(
-            int(quantity)
-            for value in allocations.values()
-            for quantity in value["掉落"].values()
-        ),
+        "分配灵石": sum(value.spirit_stones for value in allocations.values()),
+        "分配物品": sum(value.items.total() for value in allocations.values()),
     }
 
 
@@ -1764,11 +1731,14 @@ def _apply_treasure_reward(
     if not isinstance(drops, Counter):
         raise ExplorationStateError("探险预计算掉落必须是计数器")
     if node == "探险奖励分配" and ability == "最低品战利品升品":
+        stack_items = set(data.entities("基础物品")) | set(data.entities("丹药"))
         candidates = sorted(
             (
                 (item_id, grade_id)
                 for (item_id, grade_id), quantity in drops.items()
                 if quantity > 0
+                and item_id in stack_items
+                and grade_id
                 and asset.grade(grade_id).order < asset.grade("05").order
             ),
             key=lambda key: (asset.grade(key[1]).order, key[0]),
@@ -1778,19 +1748,20 @@ def _apply_treasure_reward(
             next_grade_id = f"{int (grade_id )+1 :02d}"
             drops[(item_id, grade_id)] -= 1
             drops[(item_id, next_grade_id)] += int(values["数量"])
-            item_name = str(data.entity("基础物品", item_id).get("名称") or item_id)
+            item_name, _ = asset.inventory_names(item_id, grade_id)
             effect = {
                 "物品名称": item_name,
                 "原品级": asset.grade(grade_id).name,
                 "升后品级": asset.grade(next_grade_id).name,
             }
     elif node == "探险奖励分配" and ability == "增加兽宝":
+        beast_items = data.number_category_members("兽宝")
         candidates = sorted(
             (
                 (item_id, grade_id)
                 for (item_id, grade_id), quantity in drops.items()
                 if quantity > 0
-                and data.entity_record("基础物品", item_id).number_category == "兽宝"
+                and item_id in beast_items
             ),
             key=lambda key: (asset.grade(key[1]).order, key[0]),
         )
@@ -1937,6 +1908,17 @@ def _user_summary(value: Mapping[str, object]) -> ExplorationUserSummary:
                 for item in _require_sequence(
                     value.get("武器"), "用户.武器", allow_empty=True
                 )
+            )
+        ),
+        card_acquisitions=tuple(
+            (
+                _require_text(row.get("编号"), "构筑取得.编号"),
+                _require_text(row.get("品级"), "构筑取得.品级"),
+                _require_text(row.get("结果"), "构筑取得.结果"),
+            )
+            for row in (
+                _require_mapping(item, "构筑取得[]")
+                for item in _require_sequence(value.get("构筑取得", ()), "用户.构筑取得", allow_empty=True)
             )
         ),
     )

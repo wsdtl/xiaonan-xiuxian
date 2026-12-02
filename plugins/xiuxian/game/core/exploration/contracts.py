@@ -143,6 +143,8 @@ class ExplorationUserSummary:
     treasure_activation: ExplorationTreasure | None = None
     #: 本场掉落的武器实例：(编号, 器阶, 等级)。实例在结算时才真正生成。
     weapons: tuple[tuple[str, str, int], ...] = ()
+    #: 道藏交割结果：(编号, 品级, 新得/复悟)。
+    card_acquisitions: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass(frozen=True)

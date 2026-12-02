@@ -26,7 +26,13 @@ import pytest
 
 
 from plugins.xiuxian.game.core.character.contracts import CharacterCreateCommand
+from plugins.xiuxian.game.core.battle_rewards import (
+    LootRules, PlayerLoot, allocate_battle_loot, eligible_loot_players,
+)
 from plugins.xiuxian.game.core.combat import CombatantSpec
+from plugins.xiuxian.game.core.combat.contracts import CombatantResult, CombatResult
+from plugins.xiuxian.game.core.enemy import EnemyDrop, EnemyReward
+from plugins.xiuxian.game.core.asset import CultivationAcquisition
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.cmd.access_guard import register_game_access_guard, unregister_game_access_guard
 from launch.adapter import dispatch_local_message
@@ -59,6 +65,10 @@ COVERS = ('plugins/xiuxian/game/core/exploration/', 'plugins/xiuxian/game/core/s
     "plugins/xiuxian/templates/探险-结束.md",
     "plugins/xiuxian/templates/探险-失败.md",
     "plugins/xiuxian/templates/人物.md",
+    "plugins/xiuxian/game/core/battle_rewards.py",
+    "plugins/xiuxian/game/core/enemy/",
+    "plugins/xiuxian/data/战斗/规则/战利品分配.json",
+    "plugins/xiuxian/data/玩法/行动/探险/规则/探险.json",
 )
 
 
@@ -97,6 +107,131 @@ def _fail_final_write(core, monkeypatch, business, uid):
         return await commit(command)
     monkeypatch.setattr(core.database, "commit", commit_with_conflict)
     return attempts
+
+
+_LOOT_SAMPLE = (
+    EnemyReward(301, 80, (EnemyDrop("100005", "01", 1),),
+                (EnemyDrop("", "", 1, "710001", "凡器"),)),
+    EnemyReward(456, 120, (EnemyDrop("100005", "01", 1), EnemyDrop("400302", "01", 1, category="功法"))),
+)
+
+
+def test_loot_eligibility_and_single_item_remainders():
+    players = ("甲", "乙", "丙")
+    living = {"乙"}
+    assert eligible_loot_players(living, players, defeated=True, all_dead_fallback=True) == living
+    assert eligible_loot_players(set(), players, defeated=True, all_dead_fallback=True) == set(players)
+    assert not eligible_loot_players(set(), players, defeated=True, all_dead_fallback=False)
+    assert not eligible_loot_players(set(), players, defeated=False, all_dead_fallback=True)
+    rules = LootRules(("武器", "功法", "真意"), True)
+    loot = allocate_battle_loot(
+        (EnemyReward(2, 0, (EnemyDrop("210001", "01", 1), EnemyDrop("210001", "02", 1))),),
+        set(players), rules, seed=4,
+    )
+    assert sorted(row.spirit_stones for row in loot.values()) == [0, 1, 1]
+    assert sum((row.items for row in loot.values()), Counter()) == {("210001", "01"): 1, ("210001", "02"): 1}
+
+
+@pytest.mark.parametrize(("count", "all_dead", "companion_only"), [
+    (1, False, False), (3, False, False), (15, False, False), (3, True, False), (3, False, True),
+])
+def test_exploration_loot_is_conserved_and_weapon_experience_is_per_role(
+    services, monkeypatch, count, all_dead, companion_only,
+):
+    from plugins.xiuxian.game.cmd.行动.探险.reply import settlement_values
+    from plugins.xiuxian.game.core.companion.service import _instance_value
+    from plugins.xiuxian.game.md_branch import render_branch
+
+    core = services.core
+    generate = core.enemy.generate_groups
+
+    def two_enemies(**kwargs):
+        (group,) = generate(**{**kwargs, "unit_count_range": (2, 2)})
+        return (replace(group, combatants=tuple(
+            replace(enemy, reward=reward) for enemy, reward in zip(group.combatants, _LOOT_SAMPLE, strict=True)
+        )),)
+
+    def result_for(spec, *, defeated):
+        return CombatantResult(
+            id=spec.id, name=spec.name, attributes=spec.attributes, level=spec.level,
+            combatant_type=spec.combatant_type, health=0 if defeated else spec.health,
+            spirit=spec.spirit, soul=spec.soul, shield=0, statuses=(), cooldowns={},
+            inventory=spec.inventory, consumed_items={}, inventory_owner_id=spec.inventory_owner_id,
+            skill_cursor=0, owner_id=spec.owner_id,
+        )
+
+    async def fixed_battle(request):
+        leader = request.left_team[0].id
+        left = tuple(result_for(spec, defeated=all_dead or (companion_only and spec.id == leader))
+                     for spec in request.left_team)
+        right = tuple(result_for(replace(spec, health=0, soul=1, spirit=1), defeated=True)
+                      for spec in request.right_team)
+        return CombatResult(left[0], right[0], actions=1, events=(), left_team=left, right_team=right)
+
+    monkeypatch.setattr(core.enemy, "generate_groups", two_enemies)
+    monkeypatch.setattr(core.combat, "execute", fixed_battle)
+
+    async def run():
+        suffix = uuid.uuid4().hex[:8]
+        users = tuple(await asyncio.gather(*(_create(core, suffix, chr(ord("甲") + i)) for i in range(count))))
+        owner = users[0]
+        if companion_only:
+            companion = core.companion._new_instance(core.companion.definition("500001"), None)
+            await core.database.commit(TransactionCommand(owner, "companion", "判据准备", (
+                StateMutation(owner, "companion_instance", "500001", _instance_value(companion, core.forging), 0),
+                StateMutation(owner, "companion_active", "main", {"道侣编号": "500001"}, 0),
+                StateMutation(owner, "companion_relation", "500001", {
+                    "当前好感": 100, "首次邀约时间": "2026-11-18T00:00:00+00:00", "赠礼累计": {},
+                }, 0),
+            ), {}))
+        if all_dead:
+            for user in users:
+                plan = await core.asset.plan_cultivation_acquisitions(
+                    user, (CultivationAcquisition("功法", "400302", "01"),),
+                )
+                await core.database.commit(TransactionCommand(user, "existing-card", "判据准备", plan.operations, {}))
+        settle_prefix = count == 3 and not all_dead and not companion_only
+        if settle_prefix:
+            monkeypatch.setattr(core.exploration, "_rules", {**core.exploration._rules, "最多场数": 2})
+        started = await core.exploration.start(
+            ExplorationStartCommand(owner, "shared-start", users, seed=27, single_battle=not settle_prefix)
+        )
+        settled = await core.exploration.settle(
+            owner, "shared-settle", now=started.ends_at, battle_count=1 if settle_prefix else None,
+        )
+        assert settled.battle_count == 1 and settled.early == settle_prefix
+        assert settled.defeated_enemies == 2
+        assert settled.total_spirit_stones == 757
+        assert sorted(row.spirit_stones for row in settled.users) == [
+            *(757 // count for _ in range(count - 757 % count)),
+            *(757 // count + 1 for _ in range(757 % count)),
+        ]
+        assert sum(quantity for row in settled.users for item, _, quantity in row.drops if item == "100005") == 2
+        assert max(quantity for row in settled.users for item, _, quantity in row.drops if item == "100005") == (2 if count == 1 else 1)
+        (weapon_user,) = [row for row in settled.users if row.weapons]
+        assert weapon_user.weapons == (("710001", "凡器", 1),)
+        (card_user,) = [row for row in settled.users if row.card_acquisitions]
+        assert card_user.card_acquisitions == (("400302", "01", "复悟" if all_dead else "新得"),)
+        assert count == 1 or weapon_user.game_user_id != card_user.game_user_id
+        assert await core.asset.cultivation_ownership(card_user.game_user_id, "功法", "400302", "01")
+        assert all(role.weapon_experience == (200 if role.alive else 0)
+                   for row in settled.users for role in row.characters)
+        if companion_only:
+            leader_summary = settled.users[0]
+            assert leader_summary.spirit_stones > 0
+            assert {(role.companion, role.weapon_experience) for role in leader_summary.characters} == {
+                (False, 0), (True, 200),
+            }
+        feature = services.features.tanxian
+        rendered = render_branch("探险-结束", settlement_values(feature, settled, feature.resources()))
+        assert rendered.count(f"武器经验 +{0 if all_dead else 200}") == count
+        assert ("复悟" if all_dead else "新得") in rendered
+        after = await _snapshots(core, users)
+        replay = await core.exploration.settle(owner, "shared-settle", now=started.ends_at)
+        assert replay.replayed and replay.users == settled.users
+        assert await _snapshots(core, users) == after
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize(
@@ -183,11 +318,11 @@ def test_active_exploration_executes_and_stores_one_battle(services, monkeypatch
         item_id = "210001"
         item_name = core.data.entity("基础物品", item_id)["名称"]
 
-        def fixed_loot(_defeated, _living_users, _participants, *, seed):
-            return {uid: {"灵石": 0, "掉落": Counter({(item_id, "01"): 1}), "武器": []}}
+        def fixed_loot(_rewards, _receivers, _rules, *, seed):
+            return {uid: PlayerLoot(items=Counter({(item_id, "01"): 1}))}
 
         # 固定分配入口的掉落，以隔离战斗随机结果，实际开战与结算仍经正常服务。
-        monkeypatch.setattr(exploration_module, "_allocate_rewards", fixed_loot)
+        monkeypatch.setattr(exploration_module, "allocate_battle_loot", fixed_loot)
         if injury_id is not None:
             await core.database.commit(TransactionCommand(
                 uid, "injury", "判据准备",

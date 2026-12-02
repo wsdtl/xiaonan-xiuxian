@@ -99,23 +99,23 @@ class EnemyService:
             weapon_rule.get("每器阶器律数"), "敌方修士.武器.每器阶器律数"
         )
         self._build_drop_percent = _drop_percent(
-            self._role_rules["敌方修士"].get("构筑掉落概率", 20),
-            "敌方修士.构筑掉落概率",
+            self._role_rules["敌方修士"].get("构筑掉落概率百分数"),
+            "敌方修士.构筑掉落概率百分数",
         )
-        # 校验阶梯的构筑品级与战败器阶（构筑掉落的品级/器阶映射）
+        # 阶梯分别声明构筑掉落品级与武器掉落器阶。
         for tier_raw in sequence(self._role_rules["敌方修士"].get("阶梯"), "敌方修士.阶梯"):
             tier = require_mapping(tier_raw, "敌方修士.阶梯[]")
             self._asset.grade(
-                strict_text(tier.get("构筑品级"), "敌方修士.阶梯.构筑品级")
+                strict_text(tier.get("构筑掉落品级"), "敌方修士.阶梯.构筑掉落品级")
             )
             self._forging.stage_by_name(
-                strict_text(tier.get("战败器阶"), "敌方修士.阶梯.战败器阶")
+                strict_text(tier.get("武器掉落器阶"), "敌方修士.阶梯.武器掉落器阶")
             )
         # 校验阶梯的兽宝品级（兽宝掉落品级 = 阶级）
         for tier_raw in sequence(self._role_rules["灵兽"].get("阶梯"), "灵兽.阶梯"):
             tier = require_mapping(tier_raw, "灵兽.阶梯[]")
             self._asset.grade(
-                strict_text(tier.get("兽宝品级"), "灵兽.阶梯.兽宝品级")
+                strict_text(tier.get("兽宝掉落品级"), "灵兽.阶梯.兽宝掉落品级")
             )
         # 器律池不再由敌方规则另抄：取器阶表 `有器律` 的阶（凡器不参与）。
         law_ids = self._data.pool_members(self._forging.law_stages(), "器律")
@@ -563,9 +563,9 @@ class EnemyService:
         source: random.Random,
         tier: Mapping[str, object],
     ) -> EnemyReward:
-        loot = require_mapping(raw.get("掉落"), f"{name }.掉落")
+        loot = require_mapping(raw.get("战利品掉落"), f"{name }.战利品掉落")
         stones = source.randint(*_range(loot.get("灵石"), f"{name }.掉落.灵石"))
-        rewards = require_mapping(raw.get("交锋所得"), f"{name }.交锋所得")
+        rewards = require_mapping(raw.get("战斗经验"), f"{name }.战斗经验")
         weapon_exp = source.randint(
             *_range(rewards.get("武器经验"), f"{name }.武器经验")
         )
@@ -579,7 +579,7 @@ class EnemyService:
                 count=1,
                 seed=source.getrandbits(64),
             )[0]
-            grade_id = strict_text(tier.get("兽宝品级"), "灵兽.阶梯.兽宝品级")
+            grade_id = strict_text(tier.get("兽宝掉落品级"), "灵兽.阶梯.兽宝掉落品级")
             drops.append(EnemyDrop(item_id, grade_id, 1))
         extra = loot.get("丹药池", ())
         if extra:
@@ -591,7 +591,7 @@ class EnemyService:
             )[0]
             grade = self._asset.draw_drop_grade(seed=source.getrandbits(64))
             drops.append(EnemyDrop(item_id, grade.grade_id, 1))
-        if loot.get("构筑掉落"):
+        if loot.get("启用构筑掉落"):
             build_id = str(raw.get("构筑") or "").strip()
             template = self._builds.get(build_id)
             if template is not None and source.randrange(100) < self._build_drop_percent:
@@ -600,14 +600,14 @@ class EnemyService:
                 category, content_id = self._draw_build_card(template, source)
                 if category == "武器":
                     stage_name = strict_text(
-                        tier.get("战败器阶"), "敌方修士.阶梯.战败器阶"
+                        tier.get("武器掉落器阶"), "敌方修士.阶梯.武器掉落器阶"
                     )
                     weapon_drops.append(EnemyDrop("", "", 1, content_id, stage_name, 1))
                 else:
                     grade_id = strict_text(
-                        tier.get("构筑品级"), "敌方修士.阶梯.构筑品级"
+                        tier.get("构筑掉落品级"), "敌方修士.阶梯.构筑掉落品级"
                     )
-                    drops.append(EnemyDrop(content_id, grade_id, 1))
+                    drops.append(EnemyDrop(content_id, grade_id, 1, category=category))
         return EnemyReward(stones, weapon_exp, tuple(drops), tuple(weapon_drops))
 
     def _draw_build_card(
@@ -669,8 +669,12 @@ class EnemyService:
         # 敌方修士的成长走角色规则 + 等级，属性覆盖本来就不读；数据里也不写这个键。
         if role_name != "敌方修士":
             require_mapping(raw.get("属性覆盖"), f"{name }.属性覆盖")
-        require_mapping(raw.get("掉落"), f"{name }.掉落")
-        require_mapping(raw.get("交锋所得"), f"{name }.交锋所得")
+        loot = require_mapping(raw.get("战利品掉落"), f"{name }.战利品掉落")
+        _range(loot.get("灵石"), f"{name }.战利品掉落.灵石")
+        if "启用构筑掉落" in loot and not isinstance(loot["启用构筑掉落"], bool):
+            raise JsonDataError(f"{name } 启用构筑掉落必须为布尔值")
+        experience = require_mapping(raw.get("战斗经验"), f"{name }.战斗经验")
+        _range(experience.get("武器经验"), f"{name }.战斗经验.武器经验")
         if role_name == "敌方修士":
             build_id = strict_text(raw.get("构筑"), f"{name }.构筑")
             if build_id not in self._builds:

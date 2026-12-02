@@ -21,6 +21,7 @@ class EnemyDrop:
     weapon_id: str = ""
     weapon_stage: str = ""
     weapon_level: int = 1
+    category: str = ""
 
 
 @dataclass(frozen=True)

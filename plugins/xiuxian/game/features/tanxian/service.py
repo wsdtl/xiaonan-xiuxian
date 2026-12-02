@@ -191,6 +191,10 @@ class ExplorationFeature:
         return str(self._data.entity("武器", weapon_id)["名称"])
 
     def item_names(self, item_id: str, grade_id: str) -> tuple[str, str]:
+        for category in self._data.build_card_sections():
+            card = self._data.entities(category).get(item_id)
+            if card is not None:
+                return str(card["名称"]), self._asset.grade(grade_id).name
         return self._asset.inventory_names(item_id, grade_id)
 
 

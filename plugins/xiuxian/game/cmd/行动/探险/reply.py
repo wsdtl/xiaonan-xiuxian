@@ -103,30 +103,48 @@ def settlement_values(
                     for injury in character.injuries
                 ],
             })
-    elif users <= 3:
-        for user in value.users:
-            main = next((character for character in user.characters if not character.companion), None)
-            if main is None:
-                continue
-            companion = next((character.name for character in user.characters if character.companion), "")
-            roster.append({
-                "名称": markdown_literal(main.name),
-                "道侣名称": markdown_literal(companion),
-                "存活": main.alive,
-                "武器经验": main.weapon_experience,
-            })
+
+    def item_row(item_id: str, grade_id: str, quantity: int) -> dict[str, object]:
+        name, grade = feature.item_names(item_id, grade_id)
+        return {
+            "名称": markdown_literal(name),
+            "品级": markdown_literal(grade),
+            "物品引用": item_reference(item_id, grade_id),
+            "数量": quantity,
+        }
 
     def items(values: Counter[tuple[str, str]]) -> list[dict[str, object]]:
-        rows = []
-        for (item_id, grade_id), quantity in sorted(values.items()):
-            name, grade = feature.item_names(item_id, grade_id)
-            rows.append({
-                "名称": markdown_literal(name),
-                "品级": markdown_literal(grade),
-                "物品引用": item_reference(item_id, grade_id),
-                "数量": quantity,
+        return [
+            item_row(item_id, grade_id, quantity)
+            for (item_id, grade_id), quantity in sorted(values.items())
+        ]
+
+    def card_results(rows: tuple[tuple[str, str, str], ...]) -> list[dict[str, object]]:
+        counts = Counter(rows)
+        return [
+            {**item_row(item_id, grade_id, quantity), "结果": outcome}
+            for (item_id, grade_id, outcome), quantity in sorted(counts.items())
+        ]
+
+    if users > 1:
+        for user in value.users:
+            personal_drops = Counter({(item, grade): quantity for item, grade, quantity in user.drops})
+            for item_id, grade_id, _ in user.card_acquisitions:
+                personal_drops.pop((item_id, grade_id), None)
+            roster.append({
+                "名称": markdown_literal(user.character_name),
+                "灵石": user.spirit_stones,
+                "角色": [
+                    {"名称": markdown_literal(character.name), "存活": character.alive,
+                     "武器经验": character.weapon_experience}
+                    for character in user.characters
+                ],
+                "物品": items(personal_drops),
+                "构筑取得": card_results(user.card_acquisitions),
             })
-        return rows
+    elif users == 1:
+        for item_id, grade_id, _ in value.users[0].card_acquisitions:
+            drops.pop((item_id, grade_id), None)
 
     return {
         "地点": markdown_literal(value.location_name),
@@ -144,7 +162,8 @@ def settlement_values(
         "人物详情": characters,
         "队伍名单": roster,
         "队伍消耗": items(consumed),
-        "物品掉落": items(drops),
+        "物品掉落": items(drops) if users == 1 else [],
+        "个人构筑取得": card_results(value.users[0].card_acquisitions) if users == 1 else [],
         "所得武器": [
             {
                 "人物": markdown_literal(user.character_name),
