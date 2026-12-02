@@ -146,6 +146,30 @@ def test_elemental_spellbook_restores_soul_to_ally_with_lowest_soul_ratio(servic
     assert any("神魂比例最低" in line and "恢复13点神魂" in line for line in lines)
 
 
+@pytest.mark.parametrize(("enemy_shield", "soul"), [(0, 1000), (0, 900), (5, 900), (20, 900)])
+def test_devouring_core_recovers_even_without_enemy_shield(services, enemy_shield, soul):
+    engine, context, actor, target = _scene(services)
+    actor.attributes["护盾上限"] = 100
+    target.attributes["护盾上限"] = 100
+    actor.soul = soul
+    target.shield = enemy_shield
+    weapon = services.core.data.entity("武器", "710036")
+    rules = weapon["兵势"]
+    actor.momentum = prepare_weapon_momentum(rules, "710036", weapon["名称"])
+    context.mark_listener_index_dirty()
+    meter = actor.momentum.listeners[-3]["效果"][0]["计量"]
+    context.ability_counters[(actor.id, "", meter)] = rules["上限"]
+
+    engine._dispatch_event(context, kind="造成伤害后", source=actor, target=target, amount=100)
+
+    assert target.shield == pytest.approx(max(0, enemy_shield - 9))
+    assert actor.shield > 0
+    if soul < actor.soul_max:
+        assert actor.soul > soul
+    else:
+        assert actor.soul == soul
+
+
 @pytest.mark.parametrize("mode", ["事件窗口", "结果窗口", "内部触发"])
 def test_listener_exception_restores_execution_context_and_releases_trigger_stack(services, mode):
     engine, context, actor, target = _scene(services)
