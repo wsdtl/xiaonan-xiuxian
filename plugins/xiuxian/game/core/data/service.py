@@ -256,11 +256,10 @@ class JsonDataService:
     def build_card_sections(self) -> tuple[str, ...]:
         """构筑的内容类别（功法/真意），来自构筑契约的声明键，不在代码里写死。"""
 
-        rules = materialize(self.dataset("战斗规则"))
-        raw = rules.get("构筑契约")
-        if not isinstance(raw, Mapping):
-            raise JsonDataError("战斗规则缺少构筑契约")
-        return tuple(str(key) for key in raw)
+        raw = self.dataset("战斗规则").get("构筑契约")
+        if not isinstance(raw, Mapping) or not raw:
+            raise JsonDataError("战斗规则必须声明非空构筑契约")
+        return tuple(raw)
 
     def _require_loaded(self) -> LoadedGameData:
         if self._loaded is None:

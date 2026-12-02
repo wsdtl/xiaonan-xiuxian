@@ -275,14 +275,14 @@ class MedicineState:
 @dataclass(frozen=True)
 class WeaponBatchPlan:
     uids: tuple[str, ...]
-    mutation: StateMutation
+    operations: tuple[StateMutation, ...]
     count: int
 
 
 @dataclass(frozen=True)
 class WeaponPurchasePlan:
     uid: str
-    mutation: StateMutation
+    operations: tuple[StateMutation, ...]
     count: int
 
 
@@ -395,7 +395,8 @@ class CharacterLawPlan:
     law_id: str
     law_name: str
     replaced_law_id: str
-    operation: StateMutation
+    operations: tuple[StateMutation, ...]
+    weapon_uid: str
 
 
 @dataclass(frozen=True)

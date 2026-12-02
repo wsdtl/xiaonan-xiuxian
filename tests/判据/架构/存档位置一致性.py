@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import json
 import sqlite3
 from contextlib import closing
 
@@ -13,6 +14,7 @@ from launch.adapter.command_guard import registered_command_guards
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.core.character import CharacterCreateCommand
 from plugins.xiuxian.game.core.database import LocationMutation, StateAddress, StateMutation, TransactionCommand
+from plugins.xiuxian.game.core.database.asset_rows import migrate_asset_rows
 from plugins.xiuxian.game.core.database.backup import backup_database
 from plugins.xiuxian.game.core.save_integrity import SaveIntegrityError
 
@@ -23,6 +25,7 @@ COVERS = (
     "plugins/xiuxian/game/core/database/contracts.py",
     "plugins/xiuxian/game/core/database/service.py",
     "plugins/xiuxian/game/core/database/storage.py",
+    "plugins/xiuxian/game/core/database/asset_rows.py",
 )
 
 
@@ -182,5 +185,116 @@ def test_spatial_guard_preserves_replay_and_rolls_back_new_inconsistency(service
         assert await core.location.current("present") == present
         assert await database.get_location("orphan") is None
         assert await database.get(StateAddress("new", "character", "main")) is None
+
+    asyncio.run(run())
+
+
+def test_asset_migration_is_atomic_and_preserves_versions_and_requests(tmp_path):
+    path = tmp_path / "legacy-assets.db"
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute(
+            "CREATE TABLE player_state (game_user_id TEXT PRIMARY KEY, state_json TEXT NOT NULL)"
+        )
+        connection.execute("CREATE TABLE committed_requests (request_id TEXT PRIMARY KEY)")
+        connection.execute("INSERT INTO committed_requests VALUES ('old-request')")
+        weapon = {
+            "唯一编号": "weapon-1", "编号": "710003", "名称": "旧名",
+            "等级": 7, "经验": 91, "器阶": "法宝", "器律": [None, "700001"],
+        }
+        old = {
+            "weapon/main": {"value": {"装备": "weapon-1", "实例": {"weapon-1": weapon}},
+                            "version": 11, "updated_at": "old-time"},
+            "inventory/01230001": {"value": {"编号": "230001", "品级": "01", "数量": 34},
+                                  "version": 3, "updated_at": "other-time"},
+        }
+        raw = json.dumps(old, ensure_ascii=False)
+        connection.execute("INSERT INTO player_state VALUES ('left', ?), ('right', ?)", (raw, raw))
+        connection.commit()
+        with pytest.raises(sqlite3.IntegrityError):
+            migrate_asset_rows(connection)
+        assert connection.execute("SELECT state_json FROM player_state ORDER BY game_user_id").fetchall() == [(raw,), (raw,)]
+        assert connection.execute("SELECT name FROM sqlite_schema WHERE name='asset_state'").fetchone() is None
+
+        connection.execute("DELETE FROM player_state WHERE game_user_id='right'")
+        connection.commit()
+        migrate_asset_rows(connection)
+        migrate_asset_rows(connection)
+        assert connection.execute("SELECT request_id FROM committed_requests").fetchall() == [("old-request",)]
+        assert json.loads(connection.execute("SELECT state_json FROM player_state").fetchone()[0]) == {}
+        rows = {kind: (key, json.loads(value), version, updated)
+                for kind, key, value, version, updated in connection.execute(
+                    "SELECT state_type, state_key, value_json, version, updated_at FROM asset_state"
+                )}
+        assert rows == {
+            "weapon_instance": ("weapon-1", {key: value for key, value in weapon.items() if key != "唯一编号"},
+                                11, "old-time"),
+            "weapon_slot": ("main", {"装备": "weapon-1"}, 11, "old-time"),
+            "inventory": ("01230001", old["inventory/01230001"]["value"], 3, "other-time"),
+        }
+
+
+def test_transaction_writes_player_blob_once_and_preserves_logical_versions(services):
+    async def run():
+        database = services.core.database
+        owner = "batch-writes"
+        operations = (
+            StateMutation(owner, "retreat_session", "first", {"次序": 1}, 0),
+            StateMutation(owner, "retreat_session", "second", {"次序": 2}, 0),
+        )
+        request = TransactionCommand(owner, "batch-write", "判据准备", operations, {})
+        first = await database.commit(request)
+        assert not first.replayed
+        assert (await database.commit(request)).replayed
+        rows = await database.list_for_user(owner, state_type="retreat_session")
+        assert [(row.address.state_key, row.version) for row in rows] == [("first", 1), ("second", 1)]
+        with closing(sqlite3.connect(database.path)) as connection:
+            version = connection.execute(
+                "SELECT version FROM player_state WHERE game_user_id=?", (owner,)
+            ).fetchone()[0]
+        assert version == 1
+
+    asyncio.run(run())
+
+
+def test_weapon_page_keeps_equipped_first_then_stable_order(services):
+    async def run():
+        database = services.core.database
+        owner = "weapon-page"
+        instances = {"a": "710003", "b": "710003", "c": "710002", "d": "710001"}
+        operations = tuple(
+            StateMutation(owner, "weapon_instance", key, {"编号": content}, 0)
+            for key, content in instances.items()
+        ) + (StateMutation(owner, "weapon_slot", "main", {"装备": "c"}, 0),)
+        await database.commit(TransactionCommand(owner, "page", "判据准备", operations, {}))
+        for descending, expected in ((True, ["c", "a", "b", "d"]), (False, ["c", "d", "a", "b"])):
+            keys = []
+            for offset in (0, 2):
+                equipped, total, rows = await database.weapon_inventory_page(
+                    owner, offset=offset, limit=2, equipped_first=True,
+                    content_descending=descending,
+                )
+                assert (equipped, total) == ("c", 4)
+                keys.extend(row.address.state_key for row in rows)
+            assert keys == expected
+
+    asyncio.run(run())
+
+
+def test_player_state_cursor_advances_past_an_empty_batch(services):
+    database = services.core.database
+    payload = json.dumps({"player_state/main": {"value": {"行为": {}}, "version": 2,
+                                                "updated_at": "2026-12-02"}})
+    with closing(sqlite3.connect(database.path)) as connection:
+        connection.executemany(
+            "INSERT INTO player_state VALUES (?,?,1,'2026-12-02')",
+            ((f"batch-{index:04}", "{}" if index < 512 else payload)
+             for index in range(513)),
+        )
+        connection.commit()
+
+    async def run():
+        rows = [row async for batch in database.iter_player_states("player_state", "main")
+                for row in batch]
+        assert [(row.address.game_user_id, row.version) for row in rows] == [("batch-0512", 2)]
 
     asyncio.run(run())

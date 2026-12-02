@@ -343,14 +343,22 @@ class CharacterService:
             initial_item_count=len(initial_items),
         )
 
-    async def profile(self, game_user_id: str) -> CharacterProfile:
+    async def profile(
+        self, game_user_id: str, *, include_collections: bool = True
+    ) -> CharacterProfile:
         """读取一个人物的完整角色事实，不补造缺失状态。"""
 
         self._require_initialized()
         normalized_user_id = str(game_user_id or "").strip()
         if not normalized_user_id:
             raise ValueError("user_id 不能为空")
-        snapshots = await self._database.list_for_user(normalized_user_id)
+        if include_collections:
+            snapshots = await self._database.list_for_user(normalized_user_id)
+        else:
+            snapshots = await self._database.get_many(tuple(
+                StateAddress(normalized_user_id, kind, "main")
+                for kind in ("character", "cultivation", "weapon_slot")
+            ))
         states = {
             (snapshot.address.state_type, snapshot.address.state_key): snapshot.value
             for snapshot in snapshots
@@ -359,7 +367,7 @@ class CharacterService:
         if character is None:
             raise CharacterNotFoundError("尚未创建人物")
         cultivation = states.get(("cultivation", "main"))
-        weapon = states.get(("weapon", "main"))
+        weapon = states.get(("weapon_slot", "main"))
         if cultivation is None or weapon is None:
             raise CharacterStateError("人物资产不完整:缺少修行槽或武器")
 
@@ -373,11 +381,20 @@ class CharacterService:
                 normalized_user_id, cultivation
             )
         cultivation_slots, equipped_content = self._cultivation_profile(cultivation)
-        weapon_profile = self._weapon_profile(weapon)
-        weapon_instances = _state_mapping(weapon.get("实例"), "武器.实例")
+        equipped_uid = _state_text(weapon.get("装备"), "武器.装备")
+        weapon_instances = {key: value for (kind, key), value in states.items()
+                            if kind == "weapon_instance"}
+        if not include_collections:
+            equipped = await self._database.get(
+                StateAddress(normalized_user_id, "weapon_instance", equipped_uid)
+            )
+            if equipped is not None:
+                weapon_instances[equipped_uid] = equipped.value
+        if equipped_uid not in weapon_instances:
+            raise CharacterStateError("武器装备引用不存在")
+        weapon_profile = self._weapon_profile(equipped_uid, weapon_instances[equipped_uid])
         weapons = tuple(
-            self._weapon_profile({"装备": uid, "实例": {uid: value}})
-            for uid, value in sorted(weapon_instances.items())
+            self._weapon_profile(uid, value) for uid, value in sorted(weapon_instances.items())
         )
         inventory = _inventory_summary(states)
         race = _state_text(character.get("种族"), "人物.种族")
@@ -635,7 +652,7 @@ class CharacterService:
 
         normalized = str(game_user_id or "").strip()
         if profile is None or profile.game_user_id != normalized:
-            profile = await self.profile(game_user_id)
+            profile = await self.profile(game_user_id, include_collections=False)
         attributes = dict(profile.attributes)
         resources = dict(profile.resources)
         weapon = self._data.entity("武器", profile.weapon.content_id)
@@ -804,7 +821,9 @@ class CharacterService:
             raise CharacterInputError("姓名已被使用", reason="姓名占用")
         character_state = self._character_state(command, realm_id)
         cultivation_state = self._cultivation_state()
-        weapon_state = self._weapon_state(creation)
+        initial_weapon = self._new_weapon_instances(command.game_user_id, ((
+            strict_text(creation.get("初始武器"), "人物.json.创建.初始武器"), "凡器", 1,
+        ),))[0]
         item_rows = _initial_items(self._role_rule)
         operations = [
             StateMutation(
@@ -819,7 +838,9 @@ class CharacterService:
             StateMutation(
                 command.game_user_id, "cultivation", "main", cultivation_state, 0
             ),
-            StateMutation(command.game_user_id, "weapon", "main", weapon_state, 0),
+            initial_weapon,
+            StateMutation(command.game_user_id, "weapon_slot", "main",
+                          {"装备": initial_weapon.state_key}, 0),
             self._player_state.initial_mutation(command.game_user_id),
             self._location.initial_mutation(command.game_user_id, command.birth_xy),
         ]
@@ -902,12 +923,11 @@ class CharacterService:
 
         self._require_initialized()
         normalized_user_id = _required_user_id(game_user_id)
-        character_snapshot, weapon_snapshot = await self._growth_snapshots(
+        character_snapshot, weapon_slot, weapon_snapshot = await self._growth_snapshots(
             normalized_user_id
         )
         character = dict(_state_mapping(character_snapshot.value, "character/main"))
-        weapon_state = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
-        weapon = _mutable_equipped_weapon(weapon_state)
+        weapon = dict(weapon_snapshot.value)
         try:
             cultivator_advance = self._growth.advance_cultivator(
                 level=_state_positive_int(character.get("等级"), "人物.等级"),
@@ -928,7 +948,7 @@ class CharacterService:
         grown = self._growth.cultivator_attribute_growth(
             cultivator_advance.levels_gained
         )
-        await self.profile(normalized_user_id)
+        await self.profile(normalized_user_id, include_collections=False)
         character["属性"] = _add_numbers(
             _state_mapping(character.get("属性"), "人物.属性"),
             grown,
@@ -948,13 +968,9 @@ class CharacterService:
                     character,
                     character_snapshot.version,
                 ),
-                StateMutation(
-                    normalized_user_id,
-                    "weapon",
-                    "main",
-                    weapon_state,
-                    weapon_snapshot.version,
-                ),
+                _check_weapon_snapshot(weapon_slot),
+                StateMutation(normalized_user_id, "weapon_instance",
+                              weapon_snapshot.address.state_key, weapon, weapon_snapshot.version),
             ),
         )
 
@@ -1040,11 +1056,13 @@ class CharacterService:
         state = await self._medicine_state(game_user_id)
         user, snapshot, character = state.user, state.snapshot, state.character
         source_operations = []
-        for state_type in ("cultivation", "weapon", "bloodline_dna"):
+        for state_type in ("cultivation", "bloodline_dna"):
             source = await self._database.get(StateAddress(user, state_type, "main"))
             if source is None:
                 raise CharacterCultivationError(f"人物恢复缺少{state_type}事实")
             source_operations.append(StateMutation(user, state_type, "main", source.value, source.version))
+        weapon_slot, equipped_weapon = await self._equipped_weapon_snapshots(user)
+        source_operations.extend((_check_weapon_snapshot(weapon_slot), _check_weapon_snapshot(equipped_weapon)))
         member = await self._database.get_shared_member("宗门", user)
         source_operations.append(SharedMemberMutation(
             "宗门", user, member.entity_id if member else None,
@@ -1289,13 +1307,12 @@ class CharacterService:
 
         self._require_initialized()
         normalized_user_id = _required_user_id(game_user_id)
-        character_snapshot, weapon_snapshot = await self._growth_snapshots(
+        character_snapshot, weapon_slot, weapon_snapshot = await self._growth_snapshots(
             normalized_user_id
         )
         character = dict(_state_mapping(character_snapshot.value, "character/main"))
-        weapon_state = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
-        weapon = _mutable_equipped_weapon(weapon_state)
-        attributes = dict((await self.profile(normalized_user_id)).standing_attributes)
+        weapon = dict(weapon_snapshot.value)
+        attributes = dict((await self.profile(normalized_user_id, include_collections=False)).standing_attributes)
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
         health_after = bounded_number(health, attributes.get("血气上限"), "战后血气")
         spirit_after = bounded_number(spirit, attributes.get("精神上限"), "战后精神")
@@ -1333,13 +1350,9 @@ class CharacterService:
                     character,
                     character_snapshot.version,
                 ),
-                StateMutation(
-                    normalized_user_id,
-                    "weapon",
-                    "main",
-                    weapon_state,
-                    weapon_snapshot.version,
-                ),
+                _check_weapon_snapshot(weapon_slot),
+                StateMutation(normalized_user_id, "weapon_instance",
+                              weapon_snapshot.address.state_key, weapon, weapon_snapshot.version),
             )
             + stone_plan.operations,
             soul=soul_after,
@@ -1364,13 +1377,12 @@ class CharacterService:
 
         self._require_initialized()
         normalized_user_id = _required_user_id(game_user_id)
-        character_snapshot, weapon_snapshot = await self._growth_snapshots(
+        character_snapshot, weapon_slot, weapon_snapshot = await self._growth_snapshots(
             normalized_user_id
         )
         character = dict(_state_mapping(character_snapshot.value, "character/main"))
-        weapon_state = dict(_state_mapping(weapon_snapshot.value, "weapon/main"))
-        weapon = _mutable_equipped_weapon(weapon_state)
-        attributes = dict((await self.profile(normalized_user_id)).standing_attributes)
+        weapon = dict(weapon_snapshot.value)
+        attributes = dict((await self.profile(normalized_user_id, include_collections=False)).standing_attributes)
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
         health_change = number(health_delta, "战后血气变化", preserve=True)
         spirit_change = number(spirit_delta, "战后精神变化", preserve=True)
@@ -1409,8 +1421,11 @@ class CharacterService:
         character["资源"] = resources
         weapon["等级"] = advance.level_after
         weapon["经验"] = advance.experience_after
-        # 成长与掉落同属 weapon/main，必须在同一份快照上生成唯一变更。
-        self._append_weapon_rows(weapon_state, weapon_drops)
+        drops = self._new_weapon_instances(normalized_user_id, weapon_drops)
+        slot_guard = (
+            StateMutation(normalized_user_id, "weapon_slot", "main", weapon_slot.value, weapon_slot.version)
+            if drops else _check_weapon_snapshot(weapon_slot)
+        )
         return CharacterBattlePlan(
             health_after,
             spirit_after,
@@ -1424,15 +1439,11 @@ class CharacterService:
                     character,
                     character_snapshot.version,
                 ),
-                StateMutation(
-                    normalized_user_id,
-                    "weapon",
-                    "main",
-                    weapon_state,
-                    weapon_snapshot.version,
-                ),
+                slot_guard,
+                StateMutation(normalized_user_id, "weapon_instance",
+                              weapon_snapshot.address.state_key, weapon, weapon_snapshot.version),
             )
-            + stone_plan.operations,
+            + drops + stone_plan.operations,
             soul=soul_after,
         )
 
@@ -1479,7 +1490,7 @@ class CharacterService:
             self._growth.cultivator_attribute_growth(advance.levels_gained),
         )
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
-        profile = await self.profile(normalized_user_id)
+        profile = await self.profile(normalized_user_id, include_collections=False)
         caps = _add_numbers(dict(profile.standing_attributes),
             {} if profile.lifespan_full else self._growth.cultivator_attribute_growth(advance.levels_gained))
         health_maximum = number(caps.get("血气上限"), "血气上限", preserve=True)
@@ -2035,148 +2046,140 @@ class CharacterService:
         )
 
     async def plan_weapon_batch(
-        self,
-        game_user_id: str,
-        rows: Sequence[tuple[str, str, int]],
+        self, game_user_id: str, rows: Sequence[tuple[str, str, int]],
     ) -> WeaponBatchPlan:
-        """一次生成多把武器实例，只产生一个状态变更；返回 uid 列表。"""
+        """按实例生成新增武器操作。"""
 
-        normalized_user_id = _required_user_id(game_user_id)
-        snapshot = await self._database.get(
-            StateAddress(normalized_user_id, "weapon", "main")
-        )
-        if snapshot is None:
-            raise CharacterStateError("人物缺少武器状态")
-        state = dict(_state_mapping(snapshot.value, "weapon/main"))
-        uids = self._append_weapon_rows(state, rows)
-        return WeaponBatchPlan(
-            tuple(uids),
-            StateMutation(
-                normalized_user_id,
-                "weapon",
-                "main",
-                state,
-                snapshot.version,
-            ),
-            len(state["实例"]),
-        )
+        owner = _required_user_id(game_user_id)
+        slot = await self._weapon_slot(owner)
+        count = await self._database.count_weapon_instances(owner)
+        operations = self._new_weapon_instances(owner, rows)
+        # 同步武器库版本，购买回执的总数与转赠保留数量均由该版本约束。
+        slot_change = StateMutation(owner, "weapon_slot", "main", slot.value, slot.version)
+        return WeaponBatchPlan(tuple(op.state_key for op in operations),
+                               (*operations, slot_change), count + len(operations))
 
-    def _append_weapon_rows(
-        self, state: dict[str, object], rows: Sequence[tuple[str, str, int]]
-    ) -> tuple[str, ...]:
-        """往调用方的武器快照添加新实例；不读写数据库，不覆盖已有成长。"""
-        instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
-        uids: list[str] = []
+    def _new_weapon_instances(
+        self, owner: str, rows: Sequence[tuple[str, str, int]],
+    ) -> tuple[StateMutation, ...]:
+        operations = []
         for content_id, stage, level in rows:
             weapon = self._data.entity("武器", str(content_id or "").strip())
             stage_name = self._forging.stage_by_name(stage).name
             if isinstance(level, bool) or not isinstance(level, int) or level < 1:
                 raise CharacterStateError("武器实例等级必须是正整数")
-            uid = f"weapon-{uuid .uuid4 ().hex [:16 ]}"
-            instances[uid] = {
-                "唯一编号": uid,
+            uid = f"weapon-{uuid.uuid4().hex[:16]}"
+            value = {
                 "编号": strict_text(weapon.get("编号"), "武器.编号"),
-                "名称": strict_text(weapon.get("名称"), "武器.名称"),
                 "等级": level,
                 "经验": 0,
                 "器阶": stage_name,
                 "器律": [],
             }
-            uids.append(uid)
-        state["实例"] = instances
-        if not state.get("装备") and uids:
-            state["装备"] = uids[0]
-        return tuple(uids)
+            operations.append(StateMutation(owner, "weapon_instance", uid, value, 0))
+        return tuple(operations)
 
     async def plan_weapon_purchase(
         self, game_user_id: str, *, content_id: str, stage: str = "凡器"
     ) -> WeaponPurchasePlan:
-        """生成一把新武器实例并入当前装备容器；返回 uid、变更、实例总数。"""
+        plan = await self.plan_weapon_batch(game_user_id, ((content_id, stage, 1),))
+        return WeaponPurchasePlan(plan.uids[0], plan.operations, plan.count)
 
-        plan = await self.plan_weapon_batch(
-            game_user_id, ((content_id, stage, 1),)
-        )
-        return WeaponPurchasePlan(plan.uids[0], plan.mutation, plan.count)
+    def _weapon_instance_view(self, snapshot: StateSnapshot) -> dict[str, object]:
+        value = dict(snapshot.value)
+        uid = snapshot.address.state_key
+        if not value.get("名称"):
+            value["名称"] = self._data.entity("武器", value["编号"])["名称"]
+        return {**value, "唯一编号": uid}
 
-    async def weapon_instances(
-        self, game_user_id: str
+    async def weapon_instances(self, game_user_id: str) -> tuple[Mapping[str, object], ...]:
+        owner = _required_user_id(game_user_id)
+        await self._weapon_slot(owner)
+        snapshots = await self._database.list_for_user(owner, state_type="weapon_instance")
+        return tuple(self._weapon_instance_view(snapshot) for snapshot in snapshots)
+
+    async def find_weapon_instances(
+        self, owner: str, token: str,
     ) -> tuple[Mapping[str, object], ...]:
-        """当前人物持有的全部武器实例。"""
+        snapshots = await self._database.find_weapon_instances(owner, token)
+        if snapshots and token.startswith("weapon-"):
+            return tuple(self._weapon_instance_view(snapshot) for snapshot in snapshots)
+        content_ids = {
+            content_id for content_id, definition in self._data.entities("武器").items()
+            if str(definition.get("名称") or "") == token
+        }
+        by_uid = {snapshot.address.state_key: snapshot for snapshot in snapshots}
+        for content_id in content_ids:
+            for snapshot in await self._database.find_weapon_instances(owner, content_id):
+                by_uid[snapshot.address.state_key] = snapshot
+        return tuple(self._weapon_instance_view(snapshot) for snapshot in by_uid.values())
 
-        normalized_user_id = _required_user_id(game_user_id)
-        snapshot = await self._database.get(
-            StateAddress(normalized_user_id, "weapon", "main")
-        )
-        if snapshot is None:
+    async def _weapon_slot(self, owner: str) -> StateSnapshot:
+        slot = await self._database.get(StateAddress(owner, "weapon_slot", "main"))
+        if slot is None:
             raise CharacterStateError("人物缺少武器状态")
-        state = _state_mapping(snapshot.value, "weapon/main")
-        instances = _state_mapping(state.get("实例"), "武器.实例")
-        return tuple(
-            dict(_state_mapping(value, f"武器.实例.{uid }"))
-            for uid, value in sorted(instances.items())
-        )
+        return slot
+
+    async def _equipped_weapon_snapshots(self, owner: str) -> tuple[StateSnapshot, StateSnapshot]:
+        slot = await self._weapon_slot(owner)
+        uid = _state_text(slot.value.get("装备"), "武器.装备")
+        weapon = await self._database.get(StateAddress(owner, "weapon_instance", uid))
+        if weapon is None:
+            raise CharacterStateError("武器装备引用不存在或已经变化")
+        return slot, weapon
 
     async def plan_weapon_equip(
         self, game_user_id: str, *, weapon_uid: str
     ) -> StateMutation:
-        """切换当前装备武器；不改变武器实例本身。"""
+        """切换装备时只写装备引用。持有校验在同一提交内执行。"""
 
-        normalized_user_id = _required_user_id(game_user_id)
-        snapshot = await self._database.get(
-            StateAddress(normalized_user_id, "weapon", "main")
-        )
-        if snapshot is None:
-            raise CharacterStateError("人物缺少武器状态")
-        state = dict(_state_mapping(snapshot.value, "weapon/main"))
-        instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
+        owner = _required_user_id(game_user_id)
         uid = strict_text(weapon_uid, "武器.装备")
-        if uid not in instances:
-            raise CharacterStateError(f"武器实例不存在:{uid }")
-        state["装备"] = uid
-        return StateMutation(
-            normalized_user_id, "weapon", "main", state, snapshot.version
-        )
+        slot = await self._weapon_slot(owner)
+        if await self._database.get(StateAddress(owner, "weapon_instance", uid)) is None:
+            raise CharacterStateError(f"武器实例不存在:{uid}")
+        return StateMutation(owner, "weapon_slot", "main", {"装备": uid}, slot.version)
+
+    async def _plan_assembly_weapon(self, owner: str, content_id: str) -> StateMutation:
+        slot, equipped = await self._equipped_weapon_snapshots(owner)
+        if equipped.value.get("编号") == content_id:
+            return _check_weapon_snapshot(slot)
+        matches = await self._database.find_weapon_instances(owner, content_id, limit=2)
+        if not matches:
+            raise CharacterCultivationError(f"未持有武器:{content_id}")
+        if len(matches) != 1:
+            raise CharacterCultivationError(f"武器 {content_id} 持有多个实例,请先装备所需实例")
+        return StateMutation(owner, "weapon_slot", "main",
+                             {"装备": matches[0].address.state_key}, slot.version)
 
     async def plan_weapon_transfer(
-        self, from_user: str, to_user: str, *, weapon_uid: str
-    ) -> tuple[StateMutation, StateMutation]:
-        """把武器实例整把转给另一个玩家；等级/器阶/器律原样带走。"""
+        self, from_user: str, to_user: str, *, weapon_uid: str,
+    ) -> tuple[StateMutation, ...]:
+        """把同一个武器实例及成长转给另一位玩家。"""
 
-        source_id = _required_user_id(from_user)
-        target_game_user_id = _required_user_id(to_user)
-        if source_id == target_game_user_id:
+        source, target = _required_user_id(from_user), _required_user_id(to_user)
+        if source == target:
             raise CharacterStateError("不能把武器转给自己")
-        source_snapshot = await self._database.get(
-            StateAddress(source_id, "weapon", "main")
-        )
-        target_snapshot = await self._database.get(
-            StateAddress(target_game_user_id, "weapon", "main")
-        )
-        if source_snapshot is None or target_snapshot is None:
-            raise CharacterStateError("双方都必须有武器状态")
-        source = dict(_state_mapping(source_snapshot.value, "weapon/main"))
-        target = dict(_state_mapping(target_snapshot.value, "weapon/main"))
-        source_instances = dict(_state_mapping(source.get("实例"), "武器.实例"))
-        target_instances = dict(_state_mapping(target.get("实例"), "武器.实例"))
         uid = strict_text(weapon_uid, "武器.装备")
-        if uid not in source_instances:
-            raise CharacterStateError(f"武器实例不存在:{uid }")
-        if uid in target_instances:
-            raise CharacterStateError(f"目标已有同一武器实例:{uid }")
-        if len(source_instances) - 1 < self._minimum_retained_weapons:
+        source_slot = await self._weapon_slot(source)
+        target_slot = await self._weapon_slot(target)
+        instance = await self._database.get(StateAddress(source, "weapon_instance", uid))
+        if instance is None:
+            raise CharacterStateError(f"武器实例不存在:{uid}")
+        count = await self._database.count_weapon_instances(source)
+        if count - 1 < self._minimum_retained_weapons:
             raise WeaponRetentionError(self._minimum_retained_weapons)
-        target_instances[uid] = source_instances.pop(uid)
-        source["实例"] = source_instances
-        target["实例"] = target_instances
-        if source.get("装备") == uid:
-            source["装备"] = sorted(source_instances)[0] if source_instances else ""
-        if not target.get("装备"):
-            target["装备"] = uid
+        equipped = source_slot.value["装备"]
+        if equipped == uid:
+            equipped = await self._database.first_weapon_instance(source, exclude=uid)
+            if equipped is None:
+                raise WeaponRetentionError(self._minimum_retained_weapons)
         return (
-            StateMutation(source_id, "weapon", "main", source, source_snapshot.version),
-            StateMutation(
-                target_game_user_id, "weapon", "main", target, target_snapshot.version
-            ),
+            StateMutation(source, "weapon_slot", "main", {"装备": equipped}, source_slot.version),
+            StateMutation(target, "weapon_slot", "main", target_slot.value, target_slot.version),
+            StateMutation(source, "weapon_instance", uid, None, instance.version),
+            StateMutation(target, "weapon_instance", uid, instance.value, 0,
+                          insert_version=instance.version + 1),
         )
 
     async def plan_weapon_law(
@@ -2191,13 +2194,8 @@ class CharacterService:
         law = self._data.entity("器律", str(law_id or "").strip())
         law_name = str(law.get("名称") or "").strip()
         law_stage = str(law.get("器阶") or "").strip()
-        snapshot = await self._database.get(
-            StateAddress(normalized_user_id, "weapon", "main")
-        )
-        if snapshot is None:
-            raise CharacterStateError("人物缺少武器状态")
-        weapon_state = dict(_state_mapping(snapshot.value, "weapon/main"))
-        weapon = _mutable_equipped_weapon(weapon_state)
+        weapon_slot, snapshot = await self._equipped_weapon_snapshots(normalized_user_id)
+        weapon = dict(snapshot.value)
         stage_name = _state_text(weapon.get("器阶"), "武器.器阶")
         open_slots = self._forging.stage_by_name(stage_name).open_law_slots
         if slot > open_slots:
@@ -2214,13 +2212,12 @@ class CharacterService:
             str(law.get("编号") or law_id),
             law_name,
             "" if replaced is None else replaced,
-            StateMutation(
-                normalized_user_id,
-                "weapon",
-                "main",
-                weapon_state,
-                snapshot.version,
+            (
+                _check_weapon_snapshot(weapon_slot),
+                StateMutation(normalized_user_id, "weapon_instance", snapshot.address.state_key,
+                              weapon, snapshot.version),
             ),
+            snapshot.address.state_key,
         )
 
     async def plan_breakthrough_correction(
@@ -2310,19 +2307,12 @@ class CharacterService:
 
     async def _growth_snapshots(
         self, game_user_id: str
-    ) -> tuple[StateSnapshot, StateSnapshot]:
-        snapshots = await self._database.get_many(
-            (
-                StateAddress(game_user_id, "character", "main"),
-                StateAddress(game_user_id, "weapon", "main"),
-            )
-        )
-        by_type = {snapshot.address.state_type: snapshot for snapshot in snapshots}
-        if "character" not in by_type:
+    ) -> tuple[StateSnapshot, StateSnapshot, StateSnapshot]:
+        character = await self._database.get(StateAddress(game_user_id, "character", "main"))
+        if character is None:
             raise CharacterNotFoundError("尚未创建人物")
-        if "weapon" not in by_type:
-            raise CharacterStateError("人物缺少武器状态")
-        return by_type["character"], by_type["weapon"]
+        slot, weapon = await self._equipped_weapon_snapshots(game_user_id)
+        return character, slot, weapon
 
     def _validate_static_rules(self) -> None:
         creation = require_mapping(self._role_rule.get("创建"), "人物.json.创建")
@@ -2398,8 +2388,7 @@ class CharacterService:
                 )
         return tuple(slot_counts), tuple(equipped)
 
-    def _weapon_profile(self, state: Mapping[str, object]) -> WeaponProfile:
-        weapon = _equipped_weapon(state)
+    def _weapon_profile(self, uid: str, weapon: Mapping[str, object]) -> WeaponProfile:
         level = _state_positive_int(weapon.get("等级"), "武器.等级")
         stored_stage = _state_text(weapon.get("器阶"), "武器.器阶")
         stage = self._forging.stage_by_name(stored_stage)
@@ -2426,14 +2415,14 @@ class CharacterService:
         definition = self._data.entity("武器", content_id)
         bingshi = require_mapping(definition.get("兵势"), f"武器 {content_id }.兵势")
         return WeaponProfile(
-            name=_state_text(weapon.get("名称"), "武器.名称"),
+            name=_state_text(weapon.get("名称", definition.get("名称")), "武器.名称"),
             level=level,
             experience=_state_nonnegative_int(weapon.get("经验"), "武器.经验"),
             stage=stage.name,
             open_law_slots=open_slots,
             equipped_laws=tuple(equipped_laws),
             content_id=content_id,
-            uid=_state_text(state.get("装备"), "武器.装备"),
+            uid=uid,
             bingshi=bingshi,
         )
 
@@ -2522,25 +2511,6 @@ class CharacterService:
             for category in self._data.build_card_sections()
         }
 
-    def _weapon_state(self, creation: Mapping[str, object]) -> dict[str, object]:
-        content_id = strict_text(creation.get("初始武器"), "人物.json.创建.初始武器")
-        weapon = self._data.entity("武器", content_id)
-        uid = f"weapon-{uuid .uuid4 ().hex [:16 ]}"
-        return {
-            "装备": uid,
-            "实例": {
-                uid: {
-                    "唯一编号": uid,
-                    "编号": content_id,
-                    "名称": strict_text(weapon.get("名称"), f"武器 {content_id }.名称"),
-                    "等级": 1,
-                    "经验": 0,
-                    "器阶": "凡器",
-                    "器律": [],
-                }
-            },
-        }
-
     def _require_initialized(self) -> None:
         if not self._initialized:
             raise RuntimeError("角色核心微服务尚未初始化")
@@ -2550,19 +2520,10 @@ def _state_mapping(value: object, label: str) -> Mapping[str, object]:
     return require_mapping(value, label, error=CharacterStateError)
 
 
-def _equipped_weapon(state: Mapping[str, object]) -> Mapping[str, object]:
-    uid = _state_text(state.get("装备"), "武器.装备")
-    instances = _state_mapping(state.get("实例"), "武器.实例")
-    return _state_mapping(instances.get(uid), f"武器.实例.{uid }")
-
-
-def _mutable_equipped_weapon(state: dict[str, object]) -> dict[str, object]:
-    uid = _state_text(state.get("装备"), "武器.装备")
-    instances = dict(_state_mapping(state.get("实例"), "武器.实例"))
-    weapon = dict(_state_mapping(instances.get(uid), f"武器.实例.{uid }"))
-    instances[uid] = weapon
-    state["实例"] = instances
-    return weapon
+def _check_weapon_snapshot(snapshot: StateSnapshot) -> StateMutation:
+    address = snapshot.address
+    return StateMutation(address.game_user_id, address.state_type, address.state_key,
+                         snapshot.value, snapshot.version, check_only=True)
 
 
 def _clamp_life_resources(

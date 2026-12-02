@@ -252,16 +252,17 @@ class PlayerStateService:
                 for game_user_id in normalized
             )
         )
-        by_user = {snapshot.address.game_user_id: snapshot for snapshot in snapshots}
+        return self.parse_records(snapshots)
+
+    def parse_records(self, snapshots: tuple[StateSnapshot, ...]) -> tuple[PlayerStateSnapshot, ...]:
         return tuple(
             PlayerStateSnapshot(
-                game_user_id,
+                snapshot.address.game_user_id,
                 MappingProxyType(self._parse_snapshot(snapshot.value)),
                 snapshot.version,
                 snapshot.updated_at,
             )
-            for game_user_id in normalized
-            if (snapshot := by_user.get(game_user_id)) is not None
+            for snapshot in snapshots
         )
 
     async def plan_context_update(

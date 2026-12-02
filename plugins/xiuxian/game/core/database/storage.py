@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from heapq import merge
+from itertools import groupby, islice
 import json
 import zlib
 import sqlite3
@@ -14,10 +16,12 @@ from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import RLock
+from time import perf_counter_ns
 from uuid import uuid4
 
 from plugins.xiuxian.game.core.data import freeze_json
 
+from .asset_rows import ASSET_TYPES, migrate_asset_rows
 from .contracts import (
     StorageCounts,
     TransactionLogWriter,
@@ -289,11 +293,41 @@ def _decode_permanent_state(raw: str) -> dict[str, dict[str, object]]:
     return entries
 
 
+def _asset_entries(connection, *, owner=None, kind=None, key=None):
+    conditions, parameters = [], []
+    for column, value in (("game_user_id", owner), ("state_type", kind), ("state_key", key)):
+        if value is not None:
+            conditions.append(f"{column} = ?")
+            parameters.append(value)
+    where = " WHERE " + " AND ".join(conditions) if conditions else ""
+    for user, asset_type, asset_key, raw, version, updated_at in connection.execute(
+        "SELECT game_user_id, state_type, state_key, value_json, version, updated_at "
+        "FROM asset_state" + where, parameters,
+    ):
+        yield user, _logical_key(asset_type, asset_key), {
+            _ENTRY_VALUE: json.loads(raw), _ENTRY_VERSION: version, _ENTRY_UPDATED: updated_at,
+        }
+
+
+def _read_state_entry(connection, address: StateAddress):
+    if address.state_type in ASSET_TYPES:
+        return next((entry for _, _, entry in _asset_entries(
+            connection, owner=address.game_user_id, kind=address.state_type, key=address.state_key,
+        )), None)
+    return _load_logical_state(connection, address.game_user_id, address.state_type).get(
+        _logical_key(address.state_type, address.state_key)
+    )
+
+
 def _load_logical_state(
     connection: _StateConnection, game_user_id: str, state_type: str | None = None,
 ) -> dict[str, dict[str, object]]:
     """按登记归属读取；临时记录不存在时不回退读取存档中的同名内容。"""
     entries = {}
+    if state_type in ASSET_TYPES:
+        return {key: entry for _, key, entry in _asset_entries(
+            connection, owner=game_user_id, kind=state_type
+        )}
     if state_type not in connection.temporary_state_types:
         row = connection.execute(
             "SELECT state_json FROM player_state WHERE game_user_id = ?", (game_user_id,)
@@ -312,51 +346,66 @@ def _load_logical_state(
                 entries[_logical_key(row[0], row[1])] = {
                     _ENTRY_VALUE: json.loads(row[2]), _ENTRY_VERSION: row[3], _ENTRY_UPDATED: row[4],
                 }
+    if state_type is None:
+        entries.update((key, entry) for _, key, entry in _asset_entries(connection, owner=game_user_id))
     return entries
 
 
-def _all_logical_states(connection, state_types=None):
-    values = {}
-    if state_types is None or not state_types <= connection.temporary_state_types:
+def _selected_state_rows(connection, state_types: frozenset[str]):
+    temporary = state_types & connection.temporary_state_types
+    assets = state_types & ASSET_TYPES
+    ordinary = state_types - temporary - assets
+    if ordinary:
         for user, raw in connection.execute("SELECT game_user_id, state_json FROM player_state"):
-            values[str(user)] = {key: entry for key, entry in _decode_permanent_state(raw).items()
-                                 if key.split("/", 1)[0] not in connection.temporary_state_types}
-    selected = connection.temporary_state_types if state_types is None else state_types & connection.temporary_state_types
-    if selected:
-        placeholders = ",".join("?" for _ in selected)
+            for key, entry in _decode_permanent_state(raw).items():
+                if key.split("/", 1)[0] in ordinary:
+                    yield user, key, entry
+    if temporary:
+        placeholders = ",".join("?" for _ in temporary)
         for user, kind, key, raw, version, updated in connection.execute(
             "SELECT game_user_id, state_type, state_key, value_json, version, updated_at "
-            f"FROM runtime.log_temporary_state WHERE state_type IN ({placeholders})", tuple(selected),
+            f"FROM runtime.log_temporary_state WHERE state_type IN ({placeholders})", tuple(temporary),
         ):
-            values.setdefault(str(user), {})[_logical_key(kind, key)] = {
+            yield user, _logical_key(kind, key), {
                 _ENTRY_VALUE: json.loads(raw), _ENTRY_VERSION: version, _ENTRY_UPDATED: updated,
             }
-    return values.items()
+    for kind in sorted(assets):
+        yield from _asset_entries(connection, kind=kind)
 
 
 def read_saved_spatial_facts(path: str | Path) -> tuple[StoredSpatialFacts, ...]:
     """从只读连接取得存档或备份的持久状态键和位置行存在性。"""
+    return tuple(iter_saved_spatial_facts(path))
+
+
+def iter_saved_spatial_facts(path: str | Path) -> Iterator[StoredSpatialFacts]:
     uri = Path(path).resolve().as_uri() + "?mode=ro"
     try:
         with closing(sqlite3.connect(uri, uri=True)) as connection:
-            return _read_spatial_facts(connection)
+            connection.execute("BEGIN")
+            sorted_ids = (
+                (row[0] for row in connection.execute(f"SELECT game_user_id FROM {table} ORDER BY game_user_id"))
+                for table in ("player_state", "player_location", "player_space")
+            )
+            users = (user for user, _ in groupby(merge(*sorted_ids)))
+            while batch := tuple(islice(users, 256)):
+                yield from _iter_spatial_facts(connection, batch)
     except sqlite3.Error as exc:
         raise DatabaseError("无法读取存档位置记录") from exc
 
 
 def _read_spatial_facts(
-    connection: sqlite3.Connection, users: tuple[str, ...] | None = None,
+    connection: sqlite3.Connection, users: tuple[str, ...],
 ) -> tuple[StoredSpatialFacts, ...]:
-    if users == ():
-        return ()
-    if users is None:
-        candidates = """
-            SELECT game_user_id FROM player_state
-            UNION SELECT game_user_id FROM player_location
-            UNION SELECT game_user_id FROM player_space
-        """
-    else:
-        candidates = "VALUES " + ", ".join("(?)" for _ in users)
+    return tuple(_iter_spatial_facts(connection, users))
+
+
+def _iter_spatial_facts(
+    connection: sqlite3.Connection, users: tuple[str, ...],
+) -> Iterator[StoredSpatialFacts]:
+    if not users:
+        return
+    candidates = "VALUES " + ", ".join("(?)" for _ in users)
     rows = connection.execute(
         f"""
         WITH users(game_user_id) AS ({candidates})
@@ -369,20 +418,18 @@ def _read_spatial_facts(
         LEFT JOIN player_space s USING (game_user_id)
         ORDER BY users.game_user_id
         """,
-        users or (),
+        users,
     )
-    facts = []
     for user, state, has_location, has_space, space_type, space_id in rows:
         try:
             entries = _decode_permanent_state(state) if state is not None else {}
             state_keys = frozenset(key for key, entry in entries.items() if entry is not None)
         except (DatabaseError, ValueError, TypeError):
             state_keys = None
-        facts.append(StoredSpatialFacts(
+        yield StoredSpatialFacts(
             user, state_keys, bool(has_location), bool(has_space),
             not has_space or _space_validation_error(space_type, space_id) is None,
-        ))
-    return tuple(facts)
+        )
 
 
 def _store_logical_state(
@@ -394,11 +441,9 @@ def _store_logical_state(
     ).fetchone()
     next_row_version = (int(current[0]) + 1) if current is not None else 1
     connection.execute(
-        "DELETE FROM player_state WHERE game_user_id = ?", (game_user_id,)
-    )
-    connection.execute(
         "INSERT INTO player_state (game_user_id, state_json, version, updated_at)"
-        " VALUES (?, ?, ?, ?)",
+        " VALUES (?, ?, ?, ?) ON CONFLICT(game_user_id) DO UPDATE SET "
+        "state_json=excluded.state_json, version=excluded.version, updated_at=excluded.updated_at",
         (
             game_user_id,
             json.dumps(payload, ensure_ascii=False, sort_keys=True),
@@ -466,7 +511,7 @@ class SQLiteStateStore:
             raise RuntimeError("核心数据库已经初始化")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.temporary_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.temporary_path) as temporary:
+        with closing(sqlite3.connect(self.temporary_path)) as temporary, temporary:
             temporary.executescript("""
                 CREATE TABLE IF NOT EXISTS log_temporary_state (
                     game_user_id TEXT NOT NULL, state_type TEXT NOT NULL, state_key TEXT NOT NULL,
@@ -549,6 +594,7 @@ class SQLiteStateStore:
                 _rename_legacy_column(connection, table, "user_id", "game_user_id")
             # 老库补缺列（新库由上面的 DDL 一次到位）；只补列，O(1)，不碰任何行。
             _sync_columns(connection, "player_state", _PLAYER_STATE_COLUMNS)
+            migrate_asset_rows(connection)
         self._initialized = True
 
     def register_temporary(self, *, state_types=(), business_types=()) -> None:
@@ -791,8 +837,7 @@ class SQLiteStateStore:
         self._require_initialized()
         _validate_address(address)
         with self._connect(reusable=True) as connection:
-            entries = _load_logical_state(connection, address.game_user_id, address.state_type)
-        entry = entries.get(_logical_key(address.state_type, address.state_key))
+            entry = _read_state_entry(connection, address)
         if entry is None:
             return None
         return StateSnapshot(
@@ -801,6 +846,85 @@ class SQLiteStateStore:
             int(entry[_ENTRY_VERSION]),
             str(entry[_ENTRY_UPDATED]),
         )
+
+    def count_weapon_instances(self, owner: str) -> int:
+        self._require_initialized()
+        with self._connect(reusable=True) as connection:
+            return int(connection.execute(
+                "SELECT COUNT(*) FROM asset_state WHERE game_user_id = ? AND state_type = 'weapon_instance'",
+                (owner,),
+            ).fetchone()[0])
+
+    def first_weapon_instance(self, owner: str, exclude: str) -> str | None:
+        self._require_initialized()
+        with self._connect(reusable=True) as connection:
+            row = connection.execute(
+                "SELECT state_key FROM asset_state WHERE game_user_id = ? AND state_type = 'weapon_instance' "
+                "AND state_key != ? ORDER BY state_key LIMIT 1", (owner, exclude),
+            ).fetchone()
+        return row[0] if row else None
+
+    def find_weapon_instances(self, owner: str, token: str, limit: int = -1):
+        self._require_initialized()
+        columns = "SELECT state_key, value_json, version, updated_at FROM asset_state "
+        by_owner = "WHERE game_user_id = ? AND state_type = 'weapon_instance' AND "
+        if token.isascii() and token.isdigit():
+            condition = "json_extract(value_json, '$.编号') = ?"
+        elif token.startswith("weapon-"):
+            condition = "state_key = ?"
+        else:
+            condition = "json_extract(value_json, '$.名称') = ?"
+        with self._connect(reusable=True) as connection:
+            rows = connection.execute(
+                columns + by_owner + condition + " ORDER BY state_key LIMIT ?", (owner, token, limit),
+            ).fetchall()
+        return tuple(StateSnapshot(StateAddress(owner, "weapon_instance", key), freeze_json(json.loads(raw)),
+                                   version, updated) for key, raw, version, updated in rows)
+
+    def weapon_inventory_page(
+        self, owner: str, offset: int, limit: int, equipped_first: bool, content_descending: bool,
+    ) -> tuple[str, int, tuple[StateSnapshot, ...]]:
+        self._require_initialized()
+        direction = "DESC" if content_descending else "ASC"
+        index = "ix_weapon_instance_content_desc" if content_descending else "ix_weapon_instance_content"
+        content_order = f"json_extract(value_json, '$.编号') {direction}, state_key"
+        with self._connect(reusable=True) as connection:
+            connection.execute("SAVEPOINT read_weapon_page")
+            try:
+                slot = _read_state_entry(connection, StateAddress(owner, "weapon_slot", "main"))
+                equipped = slot[_ENTRY_VALUE]["装备"] if slot else ""
+                total = connection.execute(
+                    "SELECT COUNT(*) FROM asset_state WHERE game_user_id = ? AND state_type = 'weapon_instance'",
+                    (owner,),
+                ).fetchone()[0]
+                rows = []
+                has_equipped = equipped_first and bool(equipped)
+                if has_equipped and offset == 0 and limit:
+                    row = connection.execute(
+                        "SELECT state_key, value_json, version, updated_at FROM asset_state "
+                        "WHERE game_user_id=? AND state_type='weapon_instance' AND state_key=?",
+                        (owner, equipped),
+                    ).fetchone()
+                    if row is not None:
+                        rows.append(row)
+                        limit -= 1
+                if limit:
+                    exclusion = " AND state_key != ?" if has_equipped else ""
+                    parameters = (owner, equipped) if has_equipped else (owner,)
+                    rows.extend(connection.execute(
+                        f"SELECT state_key, value_json, version, updated_at FROM asset_state INDEXED BY {index} "
+                        "WHERE game_user_id=? AND state_type='weapon_instance'"
+                        + exclusion + " ORDER BY " + content_order + " LIMIT ? OFFSET ?",
+                        (*parameters, limit, max(0, offset - int(has_equipped))),
+                    ))
+            finally:
+                connection.execute("RELEASE read_weapon_page")
+        entries = tuple(
+            StateSnapshot(StateAddress(owner, "weapon_instance", key),
+                          freeze_json(json.loads(raw)), version, updated)
+            for key, raw, version, updated in rows
+        )
+        return equipped, total, entries
 
     def list_state_values(
         self, state_type: str, state_key: str
@@ -811,13 +935,39 @@ class SQLiteStateStore:
         _validate_text(state_key, "state_key")
         logical = _logical_key(state_type, state_key)
         with self._connect(reusable=True) as connection:
-            rows = list(_all_logical_states(connection, frozenset((state_type,))))
-        values: list[tuple[str, object]] = []
-        for game_user_id, entries in rows:
-            entry = entries.get(logical)
-            if isinstance(entry, Mapping) and _ENTRY_VALUE in entry:
-                values.append((str(game_user_id), freeze_json(entry[_ENTRY_VALUE])))
-        return tuple(values)
+            if state_type in ASSET_TYPES:
+                rows = _asset_entries(connection, kind=state_type, key=state_key)
+            else:
+                rows = _selected_state_rows(connection, frozenset((state_type,)))
+            return tuple(
+                (str(user), freeze_json(entry[_ENTRY_VALUE]))
+                for user, key, entry in rows if key == logical and _ENTRY_VALUE in entry
+            )
+
+    def player_state_batch(
+        self, state_type: str, state_key: str, after: str, limit: int,
+    ) -> tuple[str | None, tuple[StateSnapshot, ...]]:
+        """按玩家主键推进常规状态巡检，每次释放读连接。"""
+        self._require_initialized()
+        logical = _logical_key(state_type, state_key)
+        if state_type in self._temporary_state_types or state_type in ASSET_TYPES:
+            raise ValueError("此巡检只读取常规玩家状态")
+        snapshots = []
+        cursor = None
+        with self._connect() as connection:
+            for owner, raw in connection.execute(
+                "SELECT game_user_id, state_json FROM player_state "
+                "WHERE game_user_id > ? ORDER BY game_user_id LIMIT ?", (after, limit),
+            ):
+                cursor = owner
+                entry = _decode_permanent_state(raw).get(logical)
+                if entry is not None:
+                    snapshots.append(StateSnapshot(
+                        StateAddress(owner, state_type, state_key),
+                        freeze_json(entry[_ENTRY_VALUE]), int(entry[_ENTRY_VERSION]),
+                        str(entry[_ENTRY_UPDATED]),
+                    ))
+        return cursor, tuple(snapshots)
 
     def scan_state_types(self, state_types: tuple[str, ...]) -> tuple[StateSnapshot, ...]:
         """单次读取全服状态，只交出调用方指定的逻辑类型。"""
@@ -826,16 +976,18 @@ class SQLiteStateStore:
             _validate_text(kind, "state_type")
         selected = frozenset(state_types)
         with self._connect(reusable=True) as connection:
-            rows = list(_all_logical_states(connection, selected))
-        values = []
-        for user, entries in rows:
-            for logical, entry in entries.items():
-                kind, key = logical.split("/", 1)
-                if kind in selected:
-                    values.append(StateSnapshot(StateAddress(str(user), kind, key),
-                        freeze_json(entry[_ENTRY_VALUE]), int(entry[_ENTRY_VERSION]),
-                        str(entry[_ENTRY_UPDATED])))
-        return tuple(values)
+            connection.execute("SAVEPOINT scan_states")
+            try:
+                snapshots = []
+                for user, logical, entry in _selected_state_rows(connection, selected):
+                    kind, key = logical.split("/", 1)
+                    snapshots.append(StateSnapshot(
+                        StateAddress(str(user), kind, key), freeze_json(entry[_ENTRY_VALUE]),
+                        int(entry[_ENTRY_VERSION]), str(entry[_ENTRY_UPDATED]),
+                    ))
+                return tuple(snapshots)
+            finally:
+                connection.execute("RELEASE scan_states")
 
     def list_for_user(
         self, game_user_id: str, state_type: str | None = None
@@ -845,7 +997,11 @@ class SQLiteStateStore:
         if state_type is not None:
             _validate_text(state_type, "state_type")
         with self._connect(reusable=True) as connection:
-            entries = _load_logical_state(connection, game_user_id)
+            connection.execute("SAVEPOINT read_user_states")
+            try:
+                entries = _load_logical_state(connection, game_user_id, state_type)
+            finally:
+                connection.execute("RELEASE read_user_states")
         snapshots: list[StateSnapshot] = []
         for key in sorted(entries, key=lambda name: tuple(name.split("/", 1))):
             key_type, key_name = key.split("/", 1)
@@ -874,22 +1030,28 @@ class SQLiteStateStore:
             {(item.game_user_id, item.state_type, item.state_key) for item in addresses}
         ):
             raise ValueError("批量状态地址不能重复")
-        found: dict[tuple[str, str, str], StateSnapshot] = {}
+        snapshots = []
         with self._connect(reusable=True) as connection:
-            for owner in sorted({item.game_user_id for item in addresses}):
-                for key, entry in _load_logical_state(connection, owner).items():
-                    key_type, key_name = key.split("/", 1)
-                    found[(owner, key_type, key_name)] = StateSnapshot(
-                        StateAddress(owner, key_type, key_name),
-                        freeze_json(entry[_ENTRY_VALUE]),
-                        int(entry[_ENTRY_VERSION]),
-                        str(entry[_ENTRY_UPDATED]),
-                    )
-        return tuple(
-            found[(address.game_user_id, address.state_type, address.state_key)]
-            for address in addresses
-            if (address.game_user_id, address.state_type, address.state_key) in found
-        )
+            connection.execute("SAVEPOINT read_states")
+            try:
+                blobs = {}
+                for address in addresses:
+                    kind = address.state_type
+                    if kind in ASSET_TYPES or kind in connection.temporary_state_types:
+                        entry = _read_state_entry(connection, address)
+                    else:
+                        owner = address.game_user_id
+                        if owner not in blobs:
+                            blobs[owner] = _load_logical_state(connection, owner, kind)
+                        entry = blobs[owner].get(_logical_key(kind, address.state_key))
+                    if entry is not None:
+                        snapshots.append(StateSnapshot(
+                            address, freeze_json(entry[_ENTRY_VALUE]),
+                            int(entry[_ENTRY_VERSION]), str(entry[_ENTRY_UPDATED]),
+                        ))
+            finally:
+                connection.execute("RELEASE read_states")
+        return tuple(snapshots)
 
     def get_location(self, game_user_id: str) -> LocationRecord | None:
         self._require_initialized()
@@ -1077,6 +1239,19 @@ class SQLiteStateStore:
                 rows.extend(connection.execute(query, parameters).fetchall())
         return tuple(freeze_json(json.loads(_unpack_json(row[0]))["payload"]) for row in rows)
 
+    def committed_payload_batch(
+        self, *, temporary: bool, after: int, limit: int,
+    ) -> tuple[int, tuple[Mapping[str, object], ...]]:
+        self._require_initialized()
+        table = _TEMPORARY_REQUEST_TABLE if temporary else _PERMANENT_REQUEST_TABLE
+        with self._connect() as connection:
+            rows = connection.execute(
+                f"SELECT rowid, changes_json FROM {table} WHERE rowid > ? ORDER BY rowid LIMIT ?",
+                (after, limit),
+            ).fetchall()
+        payloads = tuple(freeze_json(json.loads(_unpack_json(raw))["payload"]) for _, raw in rows)
+        return (rows[-1][0] if rows else after), payloads
+
     def committed_transaction(
         self, game_user_id: str, request_id: str
     ) -> CommittedTransaction | None:
@@ -1098,6 +1273,8 @@ class SQLiteStateStore:
     def commit(
         self, command: TransactionCommand, planner=None,
         validator: TransactionValidator | None = None,
+        *,
+        observe_write_wait: Callable[[int], None] | None = None,
     ) -> TransactionReceipt:
         self._require_initialized()
         _validate_command(command)
@@ -1106,9 +1283,12 @@ class SQLiteStateStore:
         fingerprint = _command_json(command, entity_storages)
         transaction_id = uuid4().hex
         committed_at = _now()
+        wait_started = perf_counter_ns() if observe_write_wait is not None else 0
         with self._write_lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             try:
+                if observe_write_wait is not None:
+                    observe_write_wait(perf_counter_ns() - wait_started)
                 existing = _read_request_on(connection, command.game_user_id, command.request_id)
                 if existing is not None:
                     stored = json.loads(_unpack_json(existing[2]))
@@ -1128,10 +1308,9 @@ class SQLiteStateStore:
                 if planner is not None:
                     read_cache = {}
                     def read(address: StateAddress) -> StateSnapshot | None:
-                        if address.game_user_id not in read_cache:
-                            read_cache[address.game_user_id] = _load_logical_state(connection, address.game_user_id)
-                        entry = read_cache[address.game_user_id].get(
-                            _logical_key(address.state_type, address.state_key))
+                        if address not in read_cache:
+                            read_cache[address] = _read_state_entry(connection, address)
+                        entry = read_cache[address]
                         if entry is None:
                             return None
                         return StateSnapshot(address, freeze_json(entry[_ENTRY_VALUE]),
@@ -1142,10 +1321,11 @@ class SQLiteStateStore:
                     if validator is not None and operations != command.operations:
                         validator(command, operations, read_spatial_facts, False)
                 changes: list[MutationChange] = []
+                player_updates = {}
                 for operation in operations:
                     if isinstance(operation, StateMutation):
                         changes.append(
-                            _apply_mutation(connection, operation, committed_at)
+                            _apply_mutation(connection, operation, committed_at, player_updates)
                         )
                     elif isinstance(operation, LocationMutation):
                         changes.append(
@@ -1172,6 +1352,14 @@ class SQLiteStateStore:
                         )
                     else:
                         raise ValueError("未知事务操作")
+                for owner, entries in player_updates.items():
+                    _store_logical_state(connection, owner, entries, committed_at)
+                for owner in {
+                    op.game_user_id for op in operations
+                    if isinstance(op, StateMutation)
+                    and op.state_type in {"weapon_instance", "weapon_slot"} and not op.check_only
+                }:
+                    _validate_weapon_reference(connection, owner)
                 if validator is not None:
                     validator(command, operations, read_spatial_facts, True)
                 changes_json = {
@@ -1290,16 +1478,38 @@ def _apply_temporary_mutation(connection, mutation, committed_at):
     return MutationChange("temporary_state", *key, action, version or None, next_version)
 
 
+def _validate_weapon_reference(connection, owner: str) -> None:
+    slot = _read_state_entry(connection, StateAddress(owner, "weapon_slot", "main"))
+    if slot is not None:
+        uid = slot[_ENTRY_VALUE].get("装备")
+        if uid and connection.execute(
+            "SELECT 1 FROM asset_state WHERE game_user_id = ? AND state_type = 'weapon_instance' AND state_key = ?",
+            (owner, uid),
+        ).fetchone():
+            return
+    raise StateConflictError("武器装备引用必须指向本人实例")
+
+
 def _apply_mutation(
     connection: sqlite3.Connection,
     mutation: StateMutation,
     committed_at: str,
+    player_updates: dict,
 ) -> MutationChange:
     if mutation.state_type in connection.temporary_state_types:
         return _apply_temporary_mutation(connection, mutation, committed_at)
-    entries = _load_logical_state(connection, mutation.game_user_id, mutation.state_type)
+    address = StateAddress(mutation.game_user_id, mutation.state_type, mutation.state_key)
+    if mutation.state_type == "weapon":
+        raise DatabaseError("武器实例必须按单件存储")
+    is_asset = mutation.state_type in ASSET_TYPES
     key = _logical_key(mutation.state_type, mutation.state_key)
-    entry = entries.get(key)
+    if is_asset:
+        entry = _read_state_entry(connection, address)
+    else:
+        entries = player_updates.get(mutation.game_user_id)
+        if entries is None:
+            entries = _load_logical_state(connection, mutation.game_user_id, mutation.state_type)
+        entry = entries.get(key)
     current_version = int(entry[_ENTRY_VERSION]) if entry is not None else 0
     if current_version != mutation.expected_version:
         raise StateConflictError(
@@ -1312,11 +1522,40 @@ def _apply_mutation(
             raise StateConflictError("状态事实冲突")
         return MutationChange("player_state", mutation.game_user_id, mutation.state_type,
                               mutation.state_key, "check", current_version or None, current_version or None)
+    if mutation.insert_version != 1 and (
+        mutation.state_type != "weapon_instance" or mutation.expected_version != 0
+        or mutation.value is None or isinstance(mutation.insert_version, bool)
+        or not isinstance(mutation.insert_version, int) or mutation.insert_version < 1
+    ):
+        raise DatabaseError("武器转入版本无效")
+    if is_asset:
+        address_key = (address.game_user_id, address.state_type, address.state_key)
+        if mutation.value is None:
+            if entry is None:
+                raise StateConflictError("不能删除不存在的资产")
+            connection.execute(
+                "DELETE FROM asset_state WHERE game_user_id = ? AND state_type = ? AND state_key = ?",
+                address_key,
+            )
+            action, next_version = "delete", None
+        else:
+            next_version = current_version + 1 if entry is not None else mutation.insert_version
+            try:
+                connection.execute(
+                    "INSERT INTO asset_state VALUES (?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(game_user_id, state_type, state_key) DO UPDATE SET "
+                    "value_json=excluded.value_json, version=excluded.version, updated_at=excluded.updated_at",
+                    (*address_key, _encode(mutation.value), next_version, committed_at),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise StateConflictError("资产唯一键或存储约束冲突") from exc
+            action = "update" if entry is not None else "insert"
+        return MutationChange("player_state", *address_key, action, current_version or None, next_version)
     if mutation.value is None:
         if entry is None:
             raise StateConflictError("不能删除不存在的状态")
         entries.pop(key)
-        _store_logical_state(connection, mutation.game_user_id, entries, committed_at)
+        player_updates[mutation.game_user_id] = entries
         return MutationChange(
             "player_state",
             mutation.game_user_id,
@@ -1332,7 +1571,7 @@ def _apply_mutation(
         _ENTRY_VERSION: next_version,
         _ENTRY_UPDATED: committed_at,
     }
-    _store_logical_state(connection, mutation.game_user_id, entries, committed_at)
+    player_updates[mutation.game_user_id] = entries
     return MutationChange(
         "player_state",
         mutation.game_user_id,
@@ -1818,6 +2057,7 @@ def _operation_json(
             **({"value_hash": hashlib.sha256(_encode(operation.value).encode("utf-8")).hexdigest()}
                if operation.check_only else {"value": _json_value(operation.value)}),
             "expected_version": operation.expected_version,
+            **({"insert_version": operation.insert_version} if operation.insert_version != 1 else {}),
             "check_only": operation.check_only,
         }
     if isinstance(operation, LocationMutation):

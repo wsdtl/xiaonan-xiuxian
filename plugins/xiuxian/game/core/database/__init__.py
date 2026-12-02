@@ -33,7 +33,7 @@ from .battle_report_store import (
 )
 from .backup import backup_database, start_backup
 from .service import DatabaseService, replay_after_race
-from .storage import open_request_connections, read_saved_spatial_facts
+from .storage import iter_saved_spatial_facts, open_request_connections, read_saved_spatial_facts
 
 from .battle_report import BattleReportSink
 
@@ -66,6 +66,7 @@ __all__ = [
     "TransactionReceipt",
     "open_request_connections",
     "read_saved_spatial_facts",
+    "iter_saved_spatial_facts",
     "BattleReportStore",
     "BattleReportExpiredError",
     "BattleReportRow",

@@ -311,7 +311,7 @@ class ExplorationService:
                     )
                 )
             )
-            profile = await self._character.profile(game_user_id)
+            profile = await self._character.profile(game_user_id, include_collections=False)
             active_treasure, treasure_guard = await self._innate_treasure.plan_active(game_user_id)
             battle_medicine_operations.append(treasure_guard)
             treasure_snapshots[game_user_id] = (
@@ -1199,7 +1199,7 @@ class ExplorationService:
         else:
             # 一场都没跑完：写一条**零变化**的角色结算（结算事务要求必须有结果写入）。
             for participant in participants:
-                profile = await self._character.profile(participant)
+                profile = await self._character.profile(participant, include_collections=False)
                 resources = dict(profile.resources)
                 zero = await self._character.plan_battle_settlement(
                     participant,

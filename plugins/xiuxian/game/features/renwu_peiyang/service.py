@@ -438,12 +438,12 @@ class CharacterCultivationFeature:
                     request.game_user_id,
                     request.request_id,
                     "人物覆炼",
-                    (reserve_plan.operation, character_plan.operation),
+                    (reserve_plan.operation, *character_plan.operations),
                     {
                         "器律编号": law_id,
                         "器律名称": character_plan.law_name,
                         "孔位": request.slot,
-                        "武器实例": character_plan.operation.value["装备"],
+                        "武器实例": character_plan.weapon_uid,
                     },
                 )
             )
@@ -459,7 +459,7 @@ class CharacterCultivationFeature:
             raise CharacterCultivationFeatureError(str(exc), code=code) from exc
         return CharacterLawResult(
             profile, character_plan.law_name, character_plan.slot, receipt.replayed,
-            str(character_plan.operation.value["装备"]),
+            str(character_plan.weapon_uid),
         )
 
     async def _lowest_inventory_stack(
@@ -528,10 +528,7 @@ class CharacterCultivationFeature:
         return payload
 
     async def _select_weapon(self, game_user_id: str, token: str) -> Mapping[str, object]:
-        instances = await self._character.weapon_instances(game_user_id)
-        matches = [row for row in instances if token in {
-            str(row.get("唯一编号") or ""), str(row.get("编号") or ""), str(row.get("名称") or ""),
-        }]
+        matches = await self._character.find_weapon_instances(game_user_id, token)
         if len(matches) != 1:
             raise WeaponAmbiguous()
         return matches[0]
@@ -571,9 +568,9 @@ class CharacterCultivationFeature:
             guards = await self._player_state.plan_guard(user, "自主空闲或休息且可行动")
             chosen = await self._select_weapon(user, token)
             uid = str(chosen["唯一编号"])
-            left, right = await self._character.plan_weapon_transfer(user, target_game_user_id, weapon_uid=uid)
+            operations = await self._character.plan_weapon_transfer(user, target_game_user_id, weapon_uid=uid)
             receipt = await self._database.commit(TransactionCommand(
-                user, request, "赠送武器", self._player_state.merge_guard(guards, (left, right)), {
+                user, request, "赠送武器", self._player_state.merge_guard(guards, operations), {
                     "目标": target_game_user_id, "武器": uid, "编号": chosen["编号"],
                     "名称": chosen["名称"], "目标名称": target_name,
                     "请求目标": target_name, "请求武器": token,

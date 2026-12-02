@@ -124,12 +124,33 @@ class AssetService:
             page_limit=self._page_limit,
         )
 
-    async def snapshot(self, game_user_id: str) -> AssetSnapshot:
+    async def snapshot(self, game_user_id: str, *, subcategory: str = "") -> AssetSnapshot:
         self._require_initialized()
         normalized_user_id = str(game_user_id or "").strip()
         if not normalized_user_id:
             raise ValueError("user_id 不能为空")
-        snapshots = await self._database.list_for_user(normalized_user_id)
+        if subcategory:
+            category_names = {
+                category.name for category in self._categories
+                if any(item.name == subcategory for item in category.subcategories)
+            }
+            selected = []
+            for kind, category in self._category_by_state.items():
+                if category in category_names:
+                    selected.extend(await self._database.list_for_user(
+                        normalized_user_id, state_type=kind
+                    ))
+            if "cultivation_library" in self._category_by_state and (
+                self._category_by_state["cultivation_library"] in category_names
+            ):
+                cultivation = await self._database.get(StateAddress(normalized_user_id, "cultivation", "main"))
+                if cultivation is not None:
+                    selected.append(cultivation)
+            snapshots = tuple(selected)
+            has_weapons = (await self._database.count_weapon_instances(normalized_user_id)) > 0
+        else:
+            snapshots = await self._database.list_for_user(normalized_user_id)
+            has_weapons = any(row.address.state_type == "weapon_instance" for row in snapshots)
         equipped = _equipped_content(self._data, snapshots)
         entries = tuple(
             self._entry(snapshot, equipped)
@@ -138,7 +159,7 @@ class AssetService:
         )
         weapon_entries = self._weapon_entries(snapshots)
         categories = self._categories
-        if weapon_entries:
+        if has_weapons:
             categories = (
                 *categories,
                 AssetCategory("武器", "game.dagger", (AssetSubcategory("武器"),)),
@@ -151,42 +172,40 @@ class AssetService:
             sort_rules=self._sort_rules,
         )
 
-    @staticmethod
-    def _weapon_entries(
-        snapshots: Sequence[StateSnapshot],
-    ) -> tuple[AssetEntry, ...]:
-        state = next(
-            (
-                snapshot.value
-                for snapshot in snapshots
-                if snapshot.address.state_type == "weapon"
-                and snapshot.address.state_key == "main"
-            ),
-            None,
+    async def weapon_inventory_page(
+        self, owner: str, page: int,
+    ) -> tuple[int, int, tuple[AssetEntry, ...]]:
+        self._require_initialized()
+        offset = (page - 1) * self._page_limit
+        # SQLite's integer OFFSET is signed 64-bit. Huge page requests are always empty.
+        equipped, total, rows = await self._database.weapon_inventory_page(
+            owner, offset=min(offset, 2**63 - 1), limit=self._page_limit,
+            equipped_first=self._sort_rules.equipped_first,
+            content_descending=self._sort_rules.content_id_descending,
         )
-        if state is None:
-            return ()
-        equipped = str(require_mapping(state, "weapon/main").get("装备") or "")
-        instances = require_mapping(
-            require_mapping(state, "weapon/main").get("实例") or {}, "weapon/main.实例"
+        entries = tuple(self._weapon_entry(row, equipped) for row in rows)
+        return self._page_limit, total, entries
+
+    def _weapon_entries(self, snapshots: Sequence[StateSnapshot]) -> tuple[AssetEntry, ...]:
+        equipped = next((
+            snapshot.value["装备"] for snapshot in snapshots
+            if snapshot.address.state_type == "weapon_slot"
+        ), "")
+        return tuple(
+            self._weapon_entry(snapshot, equipped)
+            for snapshot in snapshots if snapshot.address.state_type == "weapon_instance"
         )
-        result: list[AssetEntry] = []
-        for uid, raw in instances.items():
-            value = require_mapping(raw, f"weapon/main.实例.{uid }")
-            result.append(
-                AssetEntry(
-                    category="武器",
-                    subcategory="武器",
-                    content_id=str(value.get("编号") or ""),
-                    instance_key=str(uid),
-                    name=str(value.get("名称") or ""),
-                    quantity=1,
-                    equipped_slots=("装备",) if str(uid) == equipped else (),
-                    level=int(value.get("等级") or 1),
-                    stage=str(value.get("器阶") or ""),
-                )
-            )
-        return tuple(result)
+
+    def _weapon_entry(self, snapshot: StateSnapshot, equipped: str) -> AssetEntry:
+        uid = snapshot.address.state_key
+        value = snapshot.value
+        content = str(value["编号"])
+        return AssetEntry(
+            category="武器", subcategory="武器", content_id=content, instance_key=uid,
+            name=str(value.get("名称") or self._data.entity("武器", content)["名称"]),
+            quantity=1, equipped_slots=("装备",) if uid == equipped else (),
+            level=int(value["等级"]), stage=str(value["器阶"]),
+        )
 
     def grade(self, grade_id: str) -> AssetGrade:
         self._require_initialized()

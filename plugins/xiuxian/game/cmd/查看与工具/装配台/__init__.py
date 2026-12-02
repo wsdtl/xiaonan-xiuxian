@@ -75,7 +75,7 @@ async def my_assembly(game_user_id: str) -> None:
             "usage": ("导入装配 装配码",),
             "order": 72,
 
-            "text": "按道藏持有内容和品级替换整套装配,空槽清除原装配,同一请求编号绑定同一份装配码"},
+            "text": "按持有内容和品级整套导入.修行空槽清除原装配,武器空槽保留当前武器.同一请求编号绑定同一份装配码"},
     },
 )
 async def import_assembly(

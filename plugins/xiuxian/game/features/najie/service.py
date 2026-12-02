@@ -64,8 +64,12 @@ class NajieFeature:
     async def _leaf_page(
         self, game_user_id: str, leaf_name: str, page: int
     ) -> NajiePage:
-        snapshot = await self._snapshot(game_user_id)
         normalized = str(leaf_name or "").strip()
+        if normalized == "武器":
+            result = await self._weapon_page(game_user_id, page)
+            if result is not None:
+                return result
+        snapshot = await self._snapshot(game_user_id, subcategory=normalized)
         for category in snapshot.categories:
             for subcategory in category.subcategories:
                 if subcategory.name == normalized:
@@ -131,8 +135,29 @@ class NajieFeature:
         subcategory_name: str,
         page: int = 1,
     ) -> NajiePage:
-        snapshot = await self._snapshot(game_user_id)
+        if category_name == subcategory_name == "武器":
+            result = await self._weapon_page(game_user_id, page)
+            if result is not None:
+                return result
+        snapshot = await self._snapshot(game_user_id, subcategory=subcategory_name)
         return self._page_from_snapshot(snapshot, category_name, subcategory_name, page)
+
+    async def _weapon_page(self, owner: str, page: int) -> NajiePage | None:
+        if isinstance(page, bool) or not isinstance(page, int) or page < 1:
+            raise PageInvalid()
+        limit, total, entries = await self._assets.weapon_inventory_page(owner, page)
+        if not total:
+            return None
+        pages = ceil(total / limit)
+        if page > pages:
+            raise PageOutOfRange("武器", page, pages)
+        offset = (page - 1) * limit
+        return NajiePage(
+            category="武器", subcategory="武器", icon="game.dagger", page=page,
+            total_pages=pages, entry_count=total, total_quantity=total,
+            start_index=offset + 1, end_index=offset + len(entries),
+            entries=tuple(_entry_view(entry) for entry in entries),
+        )
 
     def _page_from_snapshot(
         self,
@@ -178,11 +203,11 @@ class NajieFeature:
             entries=tuple(_entry_view(entry) for entry in page_entries),
         )
 
-    async def _snapshot(self, game_user_id: str) -> AssetSnapshot:
+    async def _snapshot(self, game_user_id: str, *, subcategory: str = "") -> AssetSnapshot:
         if not self._initialized:
             raise RuntimeError("纳戒玩法微服务尚未初始化")
         try:
-            return await self._assets.snapshot(game_user_id)
+            return await self._assets.snapshot(game_user_id, subcategory=subcategory)
         except AssetStateError as exc:
             raise NajieStateError(str(exc)) from exc
 

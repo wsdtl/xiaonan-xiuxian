@@ -114,7 +114,7 @@ class MaintenanceFeature:
                     protect(record.value)
                 guards.append(StateMutation(game_user_id, kind, key,
                     record.value if record else None, record.version if record else 0, check_only=True))
-        for payload in await self._database.committed_payloads():
+        async for payload in self._database.iter_committed_payloads():
             protect(payload)
         deletes = []
         for values in snapshots.values():

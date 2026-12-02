@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 
 from .contracts import (
@@ -104,9 +104,41 @@ class DatabaseService:
         self._require_initialized()
         return await asyncio.to_thread(self._store.get, address)
 
+    async def iter_player_states(
+        self, state_type: str, state_key: str,
+    ) -> AsyncIterator[tuple[StateSnapshot, ...]]:
+        """按玩家主键分批读取，供活动恢复等巡检使用。"""
+        self._require_initialized()
+        after = ""
+        while True:
+            cursor, batch = await asyncio.to_thread(
+                self._store.player_state_batch, state_type, state_key, after, 512
+            )
+            if cursor is None:
+                break
+            if batch:
+                yield batch
+            after = cursor
+
     async def scan_state_types(self, state_types: tuple[str, ...]) -> tuple[StateSnapshot, ...]:
         self._require_initialized()
         return await asyncio.to_thread(self._store.scan_state_types, state_types)
+
+    async def count_weapon_instances(self, owner: str) -> int:
+        return await asyncio.to_thread(self._store.count_weapon_instances, owner)
+
+    async def first_weapon_instance(self, owner: str, *, exclude: str) -> str | None:
+        return await asyncio.to_thread(self._store.first_weapon_instance, owner, exclude)
+
+    async def find_weapon_instances(self, owner: str, token: str, *, limit: int = -1) -> tuple[StateSnapshot, ...]:
+        return await asyncio.to_thread(self._store.find_weapon_instances, owner, token, limit)
+
+    async def weapon_inventory_page(
+        self, owner: str, *, offset: int, limit: int, equipped_first: bool, content_descending: bool,
+    ) -> tuple[str, int, tuple[StateSnapshot, ...]]:
+        return await asyncio.to_thread(
+            self._store.weapon_inventory_page, owner, offset, limit, equipped_first, content_descending
+        )
 
     async def list_for_user(
         self, game_user_id: str, *, state_type: str | None = None
@@ -253,6 +285,20 @@ class DatabaseService:
     async def committed_payloads(self, game_user_id: str | None = None) -> tuple[Mapping[str, object], ...]:
         self._require_initialized()
         return await asyncio.to_thread(self._store.committed_payloads, game_user_id)
+
+    async def iter_committed_payloads(self) -> AsyncIterator[Mapping[str, object]]:
+        """分批读取回执，每批结束后释放 SQLite 读连接。"""
+        self._require_initialized()
+        for temporary in (False, True):
+            after = 0
+            while True:
+                after, payloads = await asyncio.to_thread(
+                    self._store.committed_payload_batch, temporary=temporary, after=after, limit=512,
+                )
+                if not payloads:
+                    break
+                for payload in payloads:
+                    yield payload
 
     async def committed_transaction(
         self, game_user_id: str, request_id: str

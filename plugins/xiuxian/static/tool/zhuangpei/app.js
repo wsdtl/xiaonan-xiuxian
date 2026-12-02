@@ -103,7 +103,10 @@ export function mount(root, ctx) {
   function renderCandidates() {
     if (!page) return;
     const section = $("section").value;
-    const grade = $("grade").value, query = $("search").value.trim().toLowerCase();
+    const gradeFilter = $("grade");
+    gradeFilter.disabled = section === "武器";
+    const grade = gradeFilter.disabled ? "" : gradeFilter.value;
+    const query = $("search").value.trim().toLowerCase();
     const rows = page.entries.filter(entry => entry.section === section &&
       (!grade || entry.grade === grade) &&
       (!query || (entryLabel(entry) + " " + entry.id + " " + entry.description).toLowerCase().includes(query)));
@@ -133,8 +136,9 @@ export function mount(root, ctx) {
           const value = await request(ctx.path + "/content?section=" + encodeURIComponent(section) + "&content_id=" + entry.id + "&grade=" + encodeURIComponent(entry.grade || ""));
           const head = value.grade_name
             ? fillText(TEXT.zpGradeLine, { grade: value.grade_name, factor: Number(value.grade_multiplier) })
-            : TEXT.zpGradeBase;
-          detail.append(element("p", [head, ...value.lines].join("\n")));
+            : section === "武器" ? "" : TEXT.zpGradeBase;
+          const lines = head ? [head, ...value.lines] : value.lines;
+          if (lines.length) detail.append(element("p", lines.join("\n")));
           loaded = true;
         } catch (error) {
           if (container.contains(detail)) status(fillText(TEXT.zpDetailFailed, { message: error.message }), true);
@@ -148,8 +152,10 @@ export function mount(root, ctx) {
       put.disabled = Boolean(slot);
       put.title = slot ? TEXT.zpDuplicate : "";
       put.onclick = () => {
-        draft[section][target.index] = {编号: entry.id, 品级: entry.grade};
-        invalidate(); renderSlots(); renderCandidates(); status(fillText(TEXT.zpFilled, { label: entry.label }));
+        draft[section][target.index] = section === "武器"
+          ? {编号: entry.id}
+          : {编号: entry.id, 品级: entry.grade};
+        invalidate(); renderSlots(); renderCandidates(); status(fillText(TEXT.zpFilled, { label: entryLabel(entry) }));
       };
       card.append(detail, put); container.append(card);
     }

@@ -267,13 +267,13 @@ class TradeService:
                 weapon_plan = await self._character.plan_weapon_batch(
                     game_user_id, ((product.content_id, "凡器", 1),) * command.quantity
                 )
-                weapon_mutation, after = weapon_plan.mutation, weapon_plan.count
+                after = weapon_plan.count
                 receipt = await self._database.commit(
                     TransactionCommand(
                         game_user_id,
                         request_id,
                         "购买商品",
-                        currency.operations + (location_guard, weapon_mutation,),
+                        (*currency.operations, location_guard, *weapon_plan.operations),
                         {
                             "地点": store.location_name,
                             "请求标识": identifier,

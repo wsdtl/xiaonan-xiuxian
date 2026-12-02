@@ -93,9 +93,18 @@ class ZhuangpeiFeature:
             build = self._profile_build(profile)
             snapshot = await self._asset.snapshot(game_user_id)
             for entry in snapshot.entries:
-                section = "功法" if entry.category == "道藏" else entry.subcategory
+                section = entry.subcategory
                 if section in SECTIONS:
-                    item = self._entry(section, entry.content_id, entry.grade_id)
+                    key = (section, entry.content_id, entry.grade_id)
+                    if section == WEAPON:
+                        if key not in entries:
+                            entries[key] = self._entry(*key)
+                            entries[key]["quantity"] = 0
+                        item = entries[key]
+                        item["quantity"] += entry.quantity
+                        item["weapon_stage"] = entry.stage if item["quantity"] == 1 else ""
+                        continue
+                    item = self._entry(*key)
                     item["quantity"] = entry.quantity
                     entries[(section, entry.content_id, entry.grade_id)] = item
                     # 已装配的内容可能已无库存，但仍属于本人的当前清单。
@@ -107,12 +116,14 @@ class ZhuangpeiFeature:
                 entries[key]["equipped"].append(entry.slot)
             weapon_id = profile.weapon.content_id
             if weapon_id:
-                entries.setdefault(
-                    (WEAPON, weapon_id, ""), self._entry(WEAPON, weapon_id, "")
-                )
-                entries[(WEAPON, weapon_id, "")]["equipped"].append(1)
+                key = (WEAPON, weapon_id, "")
+                if key not in entries:
+                    entries[key] = self._entry(*key)
+                entries[key]["weapon_stage"] = profile.weapon.stage
+                entries[key]["equipped"].append(1)
             if not await self._web_public.is_public(game_user_id):
                 raise NotPublic()
+        limits[WEAPON] = 1
         return {
             "scopes": scopes,
             "scope": scope,

@@ -96,8 +96,8 @@ async def _create(core, label, xy=(60, 30)):
 
 async def _spare_weapon(core, uid):
     plan = await core.character.plan_weapon_batch(uid, (("710001", "法宝", 7),))
-    uids, mutation = plan.uids, plan.mutation
-    await core.database.commit(TransactionCommand(uid, "spare", "判据准备", (mutation,), {}))
+    uids = plan.uids
+    await core.database.commit(TransactionCommand(uid, "spare", "判据准备", plan.operations, {}))
     return uids[0]
 
 

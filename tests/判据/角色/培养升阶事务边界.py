@@ -134,11 +134,13 @@ async def _prepare(services, kind, grade="01"):
         value["等级"] = core.growth.realm(value["境界"]).maximum_level
         await _commit(core, user, "top", (StateMutation(user, "character", "main", value, snapshot.version),))
     if kind == "人物覆炼":
-        snapshot = await core.database.get(StateAddress(user, "weapon", "main"))
-        value = dict(snapshot.value)
-        value["实例"] = {key: dict(row) for key, row in value["实例"].items()}
-        value["实例"][value["装备"]]["器阶"] = "法宝"
-        await _commit(core, user, "weapon-stage", (StateMutation(user, "weapon", "main", value, snapshot.version),))
+        slot = await core.database.get(StateAddress(user, "weapon_slot", "main"))
+        uid = slot.value["装备"]
+        snapshot = await core.database.get(StateAddress(user, "weapon_instance", uid))
+        value = {**snapshot.value, "器阶": "法宝"}
+        await _commit(core, user, "weapon-stage", (
+            StateMutation(user, "weapon_instance", uid, value, snapshot.version),
+        ))
     if kind.endswith("突破"):
         plan = await core.asset.plan_inventory_changes(user, (InventoryAdjustment("140001", grade, 2),))
         await _commit(core, user, "grant", plan.operations)
@@ -215,8 +217,8 @@ def test_weapon_switch_checks_activity_at_commit_and_replays_original_target(ser
         user = await _prepare(services, "物品升阶")
         original_uid = (await core.character.profile(user)).weapon.uid
         plan = await core.character.plan_weapon_batch(user, (("710001", "法宝", 7),))
-        uids, mutation = plan.uids, plan.mutation
-        await _commit(core, user, "spare", (mutation,))
+        uids = plan.uids
+        await _commit(core, user, "spare", plan.operations)
         feature = services.features.renwu_peiyang
         commit = core.database.commit
         target = "weapon-race-recipient"
@@ -316,6 +318,14 @@ def test_assembly_web_uses_stable_public_error_messages(services, monkeypatch):
         catalog = await assembly_data()
         assert catalog.status_code == 200
         catalog_data = json.loads(catalog.body)
+        assert catalog_data["limits"]["武器"] == 1
+        weapon = next(entry for entry in catalog_data["entries"] if entry["section"] == "武器")
+        weapon_scheme = json.loads((await post(json.dumps({
+            "build": {"功法": [], "真意": [], "武器": [{"编号": weapon["id"]}]}
+        }).encode())).body)
+        assert weapon_scheme["build"]["武器"] == [{"编号": weapon["id"]}]
+        assert weapon_scheme["entries"][0]["名称"] == weapon["name"]
+        assert json.loads((await post(json.dumps({"code": weapon_scheme["code"]}).encode())).body) == weapon_scheme
         ui = catalog_data["ui"]
         assert set(ui) == {"说明", "公开说明", "导入说明", "消耗说明", "全池说明", "槽位说明"}
         pass  # 文本不设断言
@@ -364,10 +374,12 @@ def test_assembly_web_uses_stable_public_error_messages(services, monkeypatch):
             (await post(b" " * 32768, b" "), 413, "方案过长."),
             (await post(b'{"code":42}'), 400, "装配码格式错误或损坏,请重新复制."),
             (await post(b'{"code":"ZP0.value"}'), 400, "装配码版本不受支持,请重新导出."),
-            (await post(b'{"build":[]}'), 400, "方案须包含功法和真意,请核对槽位以及条目的编号和品级."),
+            (await post(b'{"build":[]}'), 400, "方案须包含功法和真意,可选武器.请核对槽位,编号及修行条目的品级."),
+            (await post(json.dumps({"build": {"功法": [], "真意": [], "器律": []}}).encode()),
+             400, "方案须包含功法和真意,可选武器.请核对槽位,编号及修行条目的品级."),
             (await assembly_data("user:private"), 400, "该清单未公开,请选择全池或其他公开用户."),
             (await assembly_content("功法", "999999"), 400, "找不到装配条目,请核对编号和品级."),
-            (await assembly_content("器律", "400202"), 400, "请选择功法或真意."),
+            (await assembly_content("器律", "400202"), 400, "请选择功法,真意或武器."),
             (await assembly_content("功法", "400202", "99"), 400, "请核对品级."),
         )
         for response, status, message in cases:
@@ -386,11 +398,10 @@ def test_assembly_rolls_back_and_replays_without_touching_weapon_or_ownership(se
         core = services.core
         user = await _prepare(services, "物品升阶")
         feature = services.features.zhuangpei
-        weapon = await core.database.get(StateAddress(user, "weapon", "main"))
-        weapon_state = dict(weapon.value)
-        equipped_uid = weapon_state.get("装备")
-        equipped_weapon = weapon_state.get("实例", {}).get(equipped_uid, {})
-        weapon_id = str(equipped_weapon.get("编号") or "")
+        weapon = await core.database.get(StateAddress(user, "weapon_slot", "main"))
+        equipped_uid = weapon.value["装备"]
+        equipped_weapon = await core.database.get(StateAddress(user, "weapon_instance", equipped_uid))
+        weapon_id = str(equipped_weapon.value["编号"])
         weapon_section = ({"编号": weapon_id},) if weapon_id else ()
         empty = {"功法": (), "真意": (), "武器": weapon_section}
         assert decode(encode(empty)) == empty
@@ -419,7 +430,7 @@ def test_assembly_rolls_back_and_replays_without_touching_weapon_or_ownership(se
         assert (await feature.current(user)).code == encode(empty)
         with pytest.raises(ZhuangpeiFeatureError):
             await feature.import_code(user, "assembly", encode(empty))
-        assert await core.database.get(StateAddress(user, "weapon", "main")) == weapon
+        assert await core.database.get(StateAddress(user, "weapon_slot", "main")) == weapon
         assert await core.asset.cultivation_ownership(user, "功法", content, "01") == ownership
         # 多品所有权不得互相覆盖；同品重复无资产写入，换槽必须主动提交。
         intent = next(iter(core.data.entities("真意")))
@@ -446,6 +457,65 @@ def test_assembly_rolls_back_and_replays_without_touching_weapon_or_ownership(se
             chosen[category] = ({"编号": identifier, "品级": "03"},)
             await feature.import_code(user, category + "-equip-high", encode(chosen))
             assert decode((await feature.current(user)).code)[category][0]["品级"] == "03"
+    asyncio.run(run())
+
+
+def test_assembly_weapon_switch_checks_original_version_and_preserves_instances(services, monkeypatch):
+    from plugins.xiuxian.game.core.asset import CultivationAcquisition
+    from plugins.xiuxian.game.features.zhuangpei import ZhuangpeiFeatureError, encode
+
+    async def run():
+        core = services.core
+        feature = services.features.zhuangpei
+        user = await _prepare(services, "物品升阶")
+        weapon_address = StateAddress(user, "weapon_slot", "main")
+        cultivation_address = StateAddress(user, "cultivation", "main")
+        original = await core.character.profile(user)
+        spare_id = next(content_id for content_id in core.data.entities("武器")
+                        if content_id != original.weapon.content_id)
+        spare = await core.character.plan_weapon_batch(user, ((spare_id, "法宝", 7),))
+        await _commit(core, user, "grant-weapon", spare.operations)
+        art = "400202"
+        intent = "410101"
+        grants = await core.asset.plan_cultivation_acquisitions(user, (
+            CultivationAcquisition("功法", art, "01"),
+            CultivationAcquisition("真意", intent, "01"),
+        ))
+        await _commit(core, user, "grant-cards", grants.operations)
+        await core.visibility.set_public(user, "publish", True)
+        owned = await feature.page("user:" + user)
+        assert owned["limits"]["武器"] == 1
+        assert any(item["section"] == "真意" and item["id"] == intent for item in owned["entries"])
+        spare_entry = next(item for item in owned["entries"] if item["id"] == spare_id)
+        assert spare_entry["quantity"] == 1 and spare_entry["weapon_stage"] == "法宝"
+
+        build = {"功法": [{"编号": art, "品级": "01"}], "真意": [],
+                 "武器": [{"编号": original.weapon.content_id}]}
+        version_before = await core.database.get(weapon_address)
+        cultivation_before = await core.database.get(cultivation_address)
+        original_commit = core.database.commit
+
+        async def switch_before_import(command):
+            if command.business_type == "装配台整套导入":
+                switch = await core.character.plan_weapon_equip(user, weapon_uid=spare.uids[0])
+                await original_commit(TransactionCommand(user, "concurrent-switch", "判据", (switch,), {}))
+            return await original_commit(command)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(core.database, "commit", switch_before_import)
+            with pytest.raises(ZhuangpeiFeatureError) as error:
+                await feature.import_code(user, "assembly", encode(build))
+            assert error.value.reason == "状态变化"
+        assert await core.database.get(cultivation_address) == cultivation_before
+        assert await core.database.committed_transaction(user, "assembly") is None
+        changed = await core.database.get(weapon_address)
+        assert changed.value["装备"] == spare.uids[0]
+
+        assert not (await feature.import_code(user, "assembly", encode(build))).replayed
+        restored = await core.database.get(weapon_address)
+        assert restored.value == version_before.value
+        assert (await feature.current(user)).code == encode(build)
+
     asyncio.run(run())
 
 
@@ -697,8 +767,8 @@ def test_weapon_commands_render_list_switch_and_gift(services, render_command):
         core = services.core
         await core.character.create(CharacterCreateCommand("weapon-recipient", "create", "照刃", "男", (60, 30), ""))
         plan = await core.character.plan_weapon_batch(user, (("710001", "法宝", 7),))
-        uid, mutation = plan.uids[0], plan.mutation
-        await _commit(core, user, "spare", (mutation,))
+        uid = plan.uids[0]
+        await _commit(core, user, "spare", plan.operations)
 
         _, profile = await render_command(user, "人物")
         (equip,) = [

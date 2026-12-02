@@ -453,7 +453,7 @@ class RetreatService:
                     )
                 )
             )
-            profile = await self._character.profile(game_user_id)
+            profile = await self._character.profile(game_user_id, include_collections=False)
             formal_count += 1
             activation = None
             insight_attempts = 1
@@ -709,7 +709,7 @@ class RetreatService:
                 draft.raw_results.get(participant), f"闭关.用户结果.{participant }"
             )
             player = _require_mapping(raw.get("人物"), "闭关.人物")
-            await self._character.profile(participant)
+            await self._character.profile(participant, include_collections=False)
             player_experience = (
                 _nonnegative_int(player.get("每轮经验"), "人物.每轮经验")
                 * draft.completed

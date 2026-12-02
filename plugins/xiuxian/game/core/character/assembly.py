@@ -81,27 +81,13 @@ async def plan_assembly(
                     )
                 )
         cultivation[category] = chosen
-    # 武器：按编号找持有实例（唯一）后切换装备；武器不是修行槽，走 weapon 状态。
-    weapon_values = build.get("武器", ())
-    weapon_entry = weapon_values[0] if weapon_values else None
-    if weapon_entry is not None:
-        weapon_id = str(weapon_entry["编号"])
-        profile = await service.profile(game_user_id)
-        if profile.weapon.content_id != weapon_id:
-            instances = await service.weapon_instances(game_user_id)
-            matches = [
-                row for row in instances if str(row.get("编号") or "") == weapon_id
-            ]
-            if len(matches) != 1:
-                raise CharacterCultivationError(
-                    f"武器 {weapon_id} 持有实例不是唯一,无法确定装备"
-                )
-            operations.append(
-                await service.plan_weapon_equip(
-                    game_user_id, weapon_uid=str(matches[0].get("唯一编号") or "")
-                )
-            )
-            changed += 1
+    weapon_slots = build.get("武器", ())
+    if len(weapon_slots) > 1:
+        raise CharacterCultivationError("武器槽位最多一个")
+    if weapon_slots and weapon_slots[0] is not None:
+        weapon = await service._plan_assembly_weapon(game_user_id, weapon_slots[0]["编号"])
+        operations.append(weapon)
+        changed += int(not weapon.check_only)
     operations.append(
         StateMutation(game_user_id, "cultivation", "main", cultivation, snapshot.version)
     )

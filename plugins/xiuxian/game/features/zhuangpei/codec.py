@@ -9,8 +9,6 @@ from collections.abc import Mapping, Sequence
 from .contracts import AssemblyCodeError, Build
 
 SECTIONS = ("功法", "真意", "武器")
-#: 有品级的修行类别；武器走器阶、没有品级。
-CARD_SECTIONS = ("功法", "真意")
 WEAPON = "武器"
 VERSION = 2
 MAX_SLOTS = 64
@@ -32,8 +30,8 @@ def _validate_id(content_id: object, label: str) -> str:
 def normalize(build: object) -> Build:
     if not isinstance(build, Mapping):
         raise AssemblyCodeError("方案必须是对象")
-    if not {"功法", "真意"} <= set(build):
-        raise AssemblyCodeError("方案必须包含功法和真意")
+    if set(build) - {WEAPON} != set(SECTIONS) - {WEAPON}:
+        raise AssemblyCodeError("方案须包含功法和真意,可选武器")
     result: Build = {}
     for section in SECTIONS:
         values = build.get(section, ())

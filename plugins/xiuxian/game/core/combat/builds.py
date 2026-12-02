@@ -32,8 +32,11 @@ class BuildContractError(ValueError):
 
 def load_build_contracts(data: JsonDataService) -> dict[str, Mapping[str, Any]]:
     sections = data.build_card_sections()
-    rules = materialize(data.dataset(BUILD_CONTRACT_DATASET))
-    raw = rules.get(BUILD_CONTRACT_NAME)
+    raw = data.dataset(BUILD_CONTRACT_DATASET)[BUILD_CONTRACT_NAME]
+    character_rule = data.dataset("角色规则").get("人物")
+    slots = character_rule.get("修行槽位") if isinstance(character_rule, Mapping) else None
+    if not isinstance(slots, Mapping) or slots.keys() != set(sections):
+        raise BuildContractError("构筑契约类别必须与人物.修行槽位一致")
     contracts: dict[str, Mapping[str, Any]] = {}
     base_attributes = _base_attributes(data)
     for section in sections:

@@ -70,6 +70,7 @@ class StateMutation:
     value: JsonObject | None
     expected_version: int
     check_only: bool = False
+    insert_version: int = 1
 
 
 @dataclass(frozen=True)

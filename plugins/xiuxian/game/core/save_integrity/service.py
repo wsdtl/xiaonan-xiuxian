@@ -1,5 +1,6 @@
 """检查持久存档的不变量，拦截会触及或产生异常的空间事务。"""
 
+from collections.abc import Iterable
 from pathlib import Path
 
 from plugins.xiuxian.game.core.database import (
@@ -11,7 +12,7 @@ from plugins.xiuxian.game.core.database import (
     StateMutation,
     StoredSpatialFacts,
     TransactionCommand,
-    read_saved_spatial_facts,
+    iter_saved_spatial_facts,
 )
 from launch.log import logger
 
@@ -77,7 +78,7 @@ def _changes_character_presence(operation: DatabaseMutation) -> bool:
 
 def _inspect(path: str | Path, phase: str) -> SaveIntegrityReport:
     try:
-        report = _report(read_saved_spatial_facts(path))
+        report = _report(iter_saved_spatial_facts(path))
     except (DatabaseError, OSError, ValueError, TypeError) as exc:
         _log.error("{}失败，存档={}，错误={}", phase, path, exc)
         raise
@@ -85,7 +86,7 @@ def _inspect(path: str | Path, phase: str) -> SaveIntegrityReport:
     return report
 
 
-def _report(facts: tuple[StoredSpatialFacts, ...]) -> SaveIntegrityReport:
+def _report(facts: Iterable[StoredSpatialFacts]) -> SaveIntegrityReport:
     errors = []
     warnings = []
     for row in facts:

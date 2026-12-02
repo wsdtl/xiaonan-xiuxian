@@ -12,6 +12,7 @@ from launch.log import C
 
 from plugins.xiuxian.game.core.database import DatabaseService, TransactionCommand
 from plugins.xiuxian.game.core.player_state import (
+    STATE_KEY,
     STATE_TYPE,
     PlayerStateService,
 )
@@ -25,40 +26,36 @@ async def recover_orphaned_active_actions(
 ) -> None:
     """把重启后遗留的非托管主动行为转入结束状态。"""
 
-    snapshots = await database.scan_state_types((STATE_TYPE,))
-    user_ids = tuple({snapshot.address.game_user_id for snapshot in snapshots})
-    if not user_ids:
-        return
-
-    current = await player_state.current_many(user_ids)
     recovered = 0
-    for snapshot in current:
-        behavior = snapshot.states.get("行为")
-        control = snapshot.states.get("控制")
-        if behavior is None or behavior.state_id not in active_behavior_ids:
-            continue
-        if control is not None and control.state_id == hosting_control_id:
-            continue
-        request_id = f"startup-recover-{snapshot.game_user_id}-{snapshot.version}"
-        try:
-            plan = await player_state.plan_finish_behavior(
-                snapshot.game_user_id, snapshot=snapshot
-            )
-            await database.commit(
-                TransactionCommand(
-                    snapshot.game_user_id,
-                    request_id,
-                    "启动恢复:主动活动回空闲",
-                    (plan.mutation,),
-                    {"原行为": behavior.state_id},
+    async for batch in database.iter_player_states(STATE_TYPE, STATE_KEY):
+        current = player_state.parse_records(batch)
+        for snapshot in current:
+            behavior = snapshot.states.get("行为")
+            control = snapshot.states.get("控制")
+            if behavior is None or behavior.state_id not in active_behavior_ids:
+                continue
+            if control is not None and control.state_id == hosting_control_id:
+                continue
+            request_id = f"startup-recover-{snapshot.game_user_id}-{snapshot.version}"
+            try:
+                plan = await player_state.plan_finish_behavior(
+                    snapshot.game_user_id, snapshot=snapshot
                 )
-            )
-            recovered += 1
-        except Exception as error:  # noqa: BLE001 - 单个坏档不能阻止其它玩家恢复
-            logger.opt(colors=True, exception=error).warning(
-                C.warn("启动恢复主动活动失败")
-                + f" user_id={snapshot.game_user_id}"
-            )
+                await database.commit(
+                    TransactionCommand(
+                        snapshot.game_user_id,
+                        request_id,
+                        "启动恢复:主动活动回空闲",
+                        (plan.mutation,),
+                        {"原行为": behavior.state_id},
+                    )
+                )
+                recovered += 1
+            except Exception as error:  # noqa: BLE001 - 单个坏档不能阻止其它玩家恢复
+                logger.opt(colors=True, exception=error).warning(
+                    C.warn("启动恢复主动活动失败")
+                    + f" user_id={snapshot.game_user_id}"
+                )
     if recovered:
         logger.opt(colors=True).success(
             C.ok(f"启动恢复主动活动 {recovered} 人")

@@ -51,7 +51,7 @@ class EntryMissing(AssemblyFailure):
 class CategoryInvalid(AssemblyFailure):
 
     def text(self) -> str:
-        return "请选择功法或真意."
+        return "请选择功法,真意或武器."
 
 
 class GradeInvalid(AssemblyFailure):

@@ -833,7 +833,7 @@ class SectWarService:
         battle_operations: list[StateMutation] = []
         injuries = {}
         for game_user_id in user_ids:
-            profile = await self._character.profile(game_user_id)
+            profile = await self._character.profile(game_user_id, include_collections=False)
             treasure, treasure_guard = await self._innate_treasure.plan_active(game_user_id)
             battle_operations.append(treasure_guard)
             recovery_bonus = (
@@ -1007,7 +1007,11 @@ class SectWarService:
         recovery_ids = tuple(key for key in self._data.entities("丹药") if self._medicine.is_recovery(key))
         for user in users:
             addresses = [StateAddress(user, kind, "main") for kind in
-                         ("character", "player_state", "cultivation", "weapon", "bloodline_dna", "companion_active", "prepared_formation")]
+                         ("character", "player_state", "cultivation", "weapon_slot", "bloodline_dna", "companion_active", "prepared_formation")]
+            slot_address = StateAddress(user, "weapon_slot", "main")
+            weapon_slot = await self._db.get(slot_address)
+            if weapon_slot is not None:
+                addresses.append(StateAddress(user, "weapon_instance", str(weapon_slot.value["装备"])))
             active = await self._db.get(StateAddress(user, "companion_active", "main"))
             subjects = [PLAYER_KEY]
             if active is not None:
@@ -1022,7 +1026,8 @@ class SectWarService:
             addresses.extend(StateAddress(user, "inventory", grade + key)
                              for key in recovery_ids for grade in self._asset.inventory_grade_ids(key))
             records = {row.address: row for row in await self._db.get_many(tuple(addresses))}
-            if records.get(StateAddress(user, "companion_active", "main")) != active:
+            if (records.get(StateAddress(user, "companion_active", "main")) != active
+                    or records.get(slot_address) != weapon_slot):
                 raise SectChanged()
             for address in addresses:
                 row = records.get(address)
