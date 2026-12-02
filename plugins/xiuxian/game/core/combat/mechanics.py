@@ -1657,6 +1657,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         capture: bool = True,
         record_index: int | None = None,
         frame_override: EventFrame | None = None,
+        damage_segment: str = "",
     ) -> EventFrame:
         if context.chain_active:
             return self._dispatch_event_body(
@@ -1671,6 +1672,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 capture=capture,
                 record_index=record_index,
                 frame_override=frame_override,
+                damage_segment=damage_segment,
             )
         with self.root_chain(context):
             return self._dispatch_event_body(
@@ -1685,6 +1687,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 capture=capture,
                 record_index=record_index,
                 frame_override=frame_override,
+                damage_segment=damage_segment,
             )
 
     def _dispatch_event_body(
@@ -1701,6 +1704,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         capture: bool = True,
         record_index: int | None = None,
         frame_override: EventFrame | None = None,
+        damage_segment: str = "",
     ) -> EventFrame:
         # 已落地的事实排在其响应产生的子事件之前；前置窗口仍在响应后记录。
         if record_index is None and kind.endswith("后"):
@@ -1769,6 +1773,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                             values=record_values(
                                 self.recorded_facts, frame.facts,
                                 build_instance=context.current_build_instance,
+                                damage_segment=damage_segment,
                             ),
                             tags=tuple(sorted(frame.tags)),
                             ability=context.current_ability,
@@ -1825,6 +1830,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                             values=record_values(
                                 self.recorded_facts, frame.facts,
                                 build_instance=context.current_build_instance,
+                                damage_segment=damage_segment,
                             ),
                             tags=tuple(sorted(frame.tags)),
                             ability=context.current_ability,
@@ -1900,6 +1906,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                             values=record_values(
                                 self.recorded_facts, frame.facts,
                                 build_instance=context.current_build_instance,
+                                damage_segment=damage_segment,
                             ),
                             tags=tuple(sorted(frame.tags)),
                             ability=context.current_ability,
@@ -2732,6 +2739,10 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         overflow_ratio = min(0.5, max(0.0, float(effect.get("溢出比例", 0) or 0) / 100.0))
         success = False
         settlements = []
+        damage_segment = str(effect.get("名称") or "")
+        damage_label = context.current_ability or damage_segment or "伤害"
+        if damage_segment == damage_label:
+            damage_segment = ""
         for index, destination in enumerate(destinations):
             target_multiplier = multiplier * (falloff ** index)
             element_multiplier, relation = self._element_multiplier(
@@ -2752,7 +2763,8 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     source,
                     destination,
                     amount,
-                    label=context.current_ability or str(effect.get("名称") or "伤害"),
+                    label=damage_label,
+                    damage_segment=damage_segment,
                     damage_form=str(effect.get("伤害形式") or "直接"),
                     defense_rule=str(effect.get("防御规则") or "普通"),
                     resource=resource,

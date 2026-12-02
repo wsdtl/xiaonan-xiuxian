@@ -266,14 +266,18 @@ def _environment(report: Mapping[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def _event_text(event: Mapping[str, Any]) -> str:
+def _event_text(event: Mapping[str, Any], values: Mapping[str, Any]) -> str:
     """上下文与可读事实均来自后台，不让页面补施放或成功结论。"""
     kind = _display_text(event.get("kind"))
     text = _display_text(event.get("text"))
+    segment = _display_text(values.get("伤害段"))
     if not text or text == kind:
+        title = _display_text(event.get("kind_label"), kind)
+        if segment:
+            ability = _display_text(event.get("ability"))
+            title = " · ".join(value for value in (ability, segment) if value)
         names = [_display_text((event.get("source") or {}).get("name")),
-                 _display_text(event.get("kind_label"), kind),
-                 _display_text((event.get("target") or {}).get("name"))]
+                 title, _display_text((event.get("target") or {}).get("name"))]
         text = " · ".join(value for value in names if value)
     details = [f"{item['label']}：{item.get('display', item.get('value', ''))}"
                for item in event.get("details") or ()
@@ -286,7 +290,7 @@ def _event_text(event: Mapping[str, Any]) -> str:
 def _event_metadata(item: dict[str, Any], event: Mapping[str, Any]) -> None:
     values = _details(event)
     item.update(source_seq=_integer(event.get("sequence")),
-                kind=_display_text(event.get("kind")), text=_event_text(event))
+                kind=_display_text(event.get("kind")), text=_event_text(event, values))
     for key, field in (("根链", "root_chain"), ("响应ID", "response_id"),
                        ("响应条目", "response_entry")):
         if key in values:

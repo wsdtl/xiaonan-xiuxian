@@ -94,6 +94,7 @@ class DamageSettlement:
         lifesteal_ratio: float = 0.0,
         bypass_shield: bool = False,
         element_multiplier: float = 1.0,
+        damage_segment: str = "",
     ) -> DamageResolution:
         effective_rule = (
             "无视防御" if ignore_defense and defense_rule == "普通" else defense_rule
@@ -164,6 +165,7 @@ class DamageSettlement:
             resolution,
             target_was_alive=target_was_alive,
             tags=tags,
+            damage_segment=damage_segment,
         )
         self._apply_damage_reactions(
             context,
@@ -235,6 +237,7 @@ class DamageSettlement:
         *,
         target_was_alive: bool,
         tags: tuple[str, ...],
+        damage_segment: str,
     ) -> None:
         """伤害落地后的固定事件段：暴击/格挡/护盾、伤害后、场地、死亡。
 
@@ -287,6 +290,7 @@ class DamageSettlement:
             values=values,
             tags=tags,
             record_index=damage_record_index,
+            damage_segment=damage_segment,
         )
         self._dispatch_event(
             context,

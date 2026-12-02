@@ -165,6 +165,7 @@ def record_values(
     facts: Mapping[str, Any],
     *,
     build_instance: str = "",
+    damage_segment: str = "",
 ) -> dict[str, Any]:
     """按登记表筛出**要进日志**的事实，再按需深拷（见 `copy_value`）。
 
@@ -181,6 +182,8 @@ def record_values(
     # 构筑归属只写进记录，避免给窗口条件引入新的可读事实。
     if build_instance and (recorded is None or "构筑实例" in recorded):
         kept["构筑实例"] = build_instance
+    if damage_segment and (recorded is None or "伤害段" in recorded):
+        kept["伤害段"] = damage_segment
     if recorded is None:
         return kept
     # kept 已经是新字典，标量事实不必再分配一次；嵌套值仍整体深拷，
