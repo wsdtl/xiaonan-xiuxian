@@ -1,12 +1,12 @@
-"""升阶失败的本地错误类。"""
+"""升品失败的本地错误类。"""
 
 from __future__ import annotations
 
 from plugins.xiuxian.game.failure import Failure
-from .contracts import ShengjieError
+from .contracts import ShengpinError
 
 
-class UpgradeFailure(ShengjieError, Failure):
+class UpgradeFailure(ShengpinError, Failure):
     MESSAGE = ""
 
     def __init__(self) -> None:
@@ -17,7 +17,7 @@ class UpgradeFailure(ShengjieError, Failure):
 
 
 class Syntax(UpgradeFailure):
-    MESSAGE = "写法:升阶 〈来源品级〉〈物品〉 〈目标品级〉 [数量]"
+    MESSAGE = "写法:升品 〈来源品级〉〈物品〉 〈目标品级〉 [数量]"
 
 
 class QuantitySyntax(UpgradeFailure):
@@ -25,11 +25,11 @@ class QuantitySyntax(UpgradeFailure):
 
 
 class SourceSyntax(UpgradeFailure):
-    MESSAGE = "写法:升阶要带来源品级,例如:升阶 黄品岩露黄精 圣品"
+    MESSAGE = "写法:升品要带来源品级,例如:升品 黄品岩露黄精 圣品"
 
 
 class StockChanged(UpgradeFailure):
-    MESSAGE = "库存已经变化,请重新升阶"
+    MESSAGE = "库存已经变化,请重新升品"
 
 
 class MissingBase(UpgradeFailure):
@@ -72,27 +72,27 @@ class RequestConflict(UpgradeFailure):
 
 
 class UpgradeRequestConflict(UpgradeFailure):
-    MESSAGE = "请求编号已经用于其他升阶"
+    MESSAGE = "请求编号已经用于其他升品"
 
 
 class PlanSyntax(UpgradeFailure):
-    MESSAGE = "写法:升阶方案 炼丹|炼器 〈名称〉 [数量],或 升阶方案 炼阵 〈品级〉〈阵法名〉 [1],或 升阶方案 灵植|灵矿|兽宝 [编号] 〈目标品级〉 [数量]"
+    MESSAGE = "写法:升品方案 炼丹|炼器 〈名称〉 [数量],或 升品方案 炼阵 〈品级〉〈阵法名〉 [1],或 升品方案 灵植|灵矿|兽宝 [编号] 〈目标品级〉 [数量]"
 
 
 class PlanCategorySyntax(UpgradeFailure):
-    MESSAGE = "写法:升阶方案 炼丹|炼器 〈名称〉 [数量];炼阵 〈品级〉〈阵法名〉 [1]"
+    MESSAGE = "写法:升品方案 炼丹|炼器 〈名称〉 [数量];炼阵 〈品级〉〈阵法名〉 [1]"
 
 
 class PlanMaterialSyntax(UpgradeFailure):
-    MESSAGE = "写法:升阶方案 灵植|灵矿|兽宝 [编号] 〈目标品级〉 [数量]"
+    MESSAGE = "写法:升品方案 灵植|灵矿|兽宝 [编号] 〈目标品级〉 [数量]"
 
 
 class PlanUnsupported(UpgradeFailure):
-    MESSAGE = "升阶方案目前支持炼丹,炼器,炼阵,灵植,灵矿,兽宝"
+    MESSAGE = "升品方案目前支持炼丹,炼器,炼阵,灵植,灵矿,兽宝"
 
 
 class FormationSyntax(UpgradeFailure):
-    MESSAGE = "阵法要带品级,例如:升阶方案 炼阵 黄品叠翠盘根阵"
+    MESSAGE = "阵法要带品级,例如:升品方案 炼阵 黄品叠翠盘根阵"
 
 
 class FormationCount(UpgradeFailure):
@@ -100,4 +100,4 @@ class FormationCount(UpgradeFailure):
 
 
 class UpgradeUnknown(UpgradeFailure):
-    MESSAGE = "暂时无法完成升阶,请稍后再试."
+    MESSAGE = "暂时无法完成升品,请稍后再试."

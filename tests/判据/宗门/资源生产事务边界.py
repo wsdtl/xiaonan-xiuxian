@@ -66,6 +66,7 @@ COVERS = (
     "plugins/xiuxian/data/玩法/宗门/灵田/组件.json",
     "plugins/xiuxian/templates/灵田-地形.md",
     "plugins/xiuxian/templates/灵田-选地形.md",
+    "plugins/xiuxian/templates/灵脉-地形.md",
 )
 
 
@@ -98,6 +99,49 @@ async def _facts(core, users, sect):
     return (tuple([await core.database.list_for_user(u) for u in users]),
             await core.database.get_shared_entity("宗门灵田", sect.sect_id),
             await core.database.get_shared_entity("宗门灵脉", sect.sect_id))
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_selected_terrain_opens_shared_head_menu(services, monkeypatch, kind):
+    from launch.adapter.local import LocalEventHandler
+    from launch.adapter.qq_protocol.render import render_qq_message
+    from launch.message_events import snapshot_from_message
+    from plugins.xiuxian.game import app
+    from plugins.xiuxian.game.cmd import access_guard
+
+    monkeypatch.setattr(app, "_services", services)
+
+    async def run():
+        core = services.core
+        user, other, sect, _ = await _prepare(core, kind)
+        terrain = services.features.zongmen_shengchan.terrain_options(kind)[0]
+
+        async def links(command, event=""):
+            result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=command, event_id=event)
+            assert result.matched_count == 1
+            (reply,) = result.replies
+            assert render_qq_message(reply.message)["markdown"]["content"] == reply.message.content
+            return snapshot_from_message(reply.message).interactions
+
+        changed = await links(f"{kind} 选地形 {terrain}", "choose-terrain")
+        branch = f">{kind} 选地形|清地形"
+        (entry,) = [link for link in changed if link.data == branch]
+        assert entry.behavior == "send"
+        before = await _facts(core, (user, other), sect)
+        choices = await links(entry.data)
+        assert [(link.data, link.behavior) for link in choices] == [
+            (f"{kind} 选地形", "fill"), (f"{kind} 清地形", "fill"),
+        ]
+        assert await _facts(core, (user, other), sect) == before
+        cleared = await links(choices[1].data, "clear-terrain")
+        assert any(link.data == f"{kind} 选地形" and link.behavior == "fill" for link in cleared)
+        assert await core.database.committed_transaction(user, "clear-terrain") is not None
+
+    access_guard.register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        access_guard.unregister_game_access_guard()
 
 
 @pytest.mark.parametrize("kind", KINDS)

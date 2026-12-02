@@ -42,9 +42,12 @@ def overview_actions(result: TradeOverview) -> tuple[SendAction, ...]:
     )
 
 
-def _view_reference(product: TradeProduct) -> str:
-    grade = "" if product.category == "武器" else product.grade_id
-    return format_item_ref(ItemRef(item=product.content_id, grade=grade))
+def _product_branches(product: TradeProduct) -> str:
+    purchase = purchase_reference(product)
+    if product.category == "武器":
+        view = format_item_ref(ItemRef(item=product.content_id))
+        return f"查看 {view}|购买 {purchase}"
+    return f"查看|购买 {purchase}"
 
 
 def page_values(result: TradePage) -> dict[str, object]:
@@ -60,8 +63,7 @@ def page_values(result: TradePage) -> dict[str, object]:
                 "品级": markdown_literal(product.grade_name),
                 "名称": markdown_literal(product.name),
                 "单价": product.unit_price,
-                "查看引用": _view_reference(product),
-                "购买引用": purchase_reference(product),
+                "分支命令": _product_branches(product),
             }
             for index, product in enumerate(
                 result.products,

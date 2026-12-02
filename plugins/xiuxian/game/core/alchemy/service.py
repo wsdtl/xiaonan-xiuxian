@@ -179,7 +179,7 @@ class AlchemyService:
     def requirements(
         self, identifier: str, quantity: int = 1
     ) -> tuple[MaterialRequirement, ...]:
-        """把一颗丹药的材料表按数量展开成升阶要求。"""
+        """把一颗丹药的材料表按数量展开成升品要求。"""
 
         self._require_initialized()
         count = positive_int(quantity, "炼制数量")

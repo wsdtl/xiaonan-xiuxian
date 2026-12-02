@@ -95,7 +95,7 @@
 | features/liandan | [liandan.md](liandan.md) |
 | features/lianqi | [lianqi.md](lianqi.md) |
 | features/fudan | [fudan.md](fudan.md) |
-| features/shengjie | [shengjie.md](shengjie.md) |
+| features/shengpin | [shengpin.md](shengpin.md) |
 | features/shiyong | [shiyong.md](shiyong.md) |
 | features/najie | [najie.md](najie.md) |
 | features/xuemai | [xuemai.md](xuemai.md) |

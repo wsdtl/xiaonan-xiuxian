@@ -1,4 +1,4 @@
-"""解释基础物品升阶规则，产出只读报价与库存变更计划。"""
+"""解释基础物品升品规则，产出只读报价与库存变更计划。"""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from .contracts import (
 
 
 class PromotionService:
-    """升阶规则、报价与材料缺口方案的唯一解释入口。"""
+    """升品规则、报价与材料缺口方案的唯一解释入口。"""
 
     def __init__(self, data: JsonDataService, asset: AssetService) -> None:
         self._data = data
@@ -43,41 +43,41 @@ class PromotionService:
 
     def initialize(self) -> PromotionStatus:
         if self._initialized:
-            raise RuntimeError("升阶核心微服务已经初始化")
+            raise RuntimeError("升品核心微服务已经初始化")
         if not self._data.status().loaded:
-            raise RuntimeError("JSON 数据微服务必须先于升阶核心启动")
+            raise RuntimeError("JSON 数据微服务必须先于升品核心启动")
         if not self._asset.status().initialized:
-            raise RuntimeError("玩家资产核心必须先于升阶核心启动")
+            raise RuntimeError("玩家资产核心必须先于升品核心启动")
         rules = require_mapping(
-            self._data.dataset("基础物品升阶规则").get("升阶"),
-            "基础物品升阶规则",
+            self._data.dataset("基础物品升品规则").get("升品"),
+            "基础物品升品规则",
         )
         self._allowed_categories = tuple(
-            strict_text(raw, "基础物品升阶规则.允许类别[]")
-            for raw in sequence(rules.get("允许类别"), "基础物品升阶规则.允许类别")
+            strict_text(raw, "基础物品升品规则.允许类别[]")
+            for raw in sequence(rules.get("允许类别"), "基础物品升品规则.允许类别")
         )
         if not self._allowed_categories or len(set(self._allowed_categories)) != len(
             self._allowed_categories
         ):
-            raise JsonDataError("升阶允许类别不能为空或重复")
+            raise JsonDataError("升品允许类别不能为空或重复")
         for category in self._allowed_categories:
             if category not in MATERIAL_CATEGORY_SET:
-                raise JsonDataError(f"升阶只允许基础材料类别:{category }")
+                raise JsonDataError(f"升品只允许基础材料类别:{category }")
         max_grade = self._asset.threshold_grade(
-            rules.get("目标品级上限"), "基础物品升阶规则.目标品级上限"
+            rules.get("目标品级上限"), "基础物品升品规则.目标品级上限"
         )
         self._max_grade_id = max_grade.grade_id
         allow_jump = rules.get("允许跳级")
         if not isinstance(allow_jump, bool):
-            raise JsonDataError("基础物品升阶规则.允许跳级必须是布尔值")
+            raise JsonDataError("基础物品升品规则.允许跳级必须是布尔值")
         self._allow_jump = allow_jump
-        every = require_mapping(rules.get("消耗"), "基础物品升阶规则.消耗").get("每件")
-        self._every = positive_int(every, "基础物品升阶规则.消耗.每件")
+        every = require_mapping(rules.get("消耗"), "基础物品升品规则.消耗").get("每件")
+        self._every = positive_int(every, "基础物品升品规则.消耗.每件")
         self._batch_limit = positive_int(
-            rules.get("批量上限"), "基础物品升阶规则.批量上限"
+            rules.get("批量上限"), "基础物品升品规则.批量上限"
         )
         self._line_limit = positive_int(
-            rules.get("方案行数上限"), "基础物品升阶规则.方案行数上限"
+            rules.get("方案行数上限"), "基础物品升品规则.方案行数上限"
         )
         self._validate_no_arbitrage()
         self._initialized = True
@@ -93,7 +93,7 @@ class PromotionService:
 
     def _require_initialized(self) -> None:
         if not self._initialized:
-            raise RuntimeError("升阶核心微服务尚未初始化")
+            raise RuntimeError("升品核心微服务尚未初始化")
 
     def _unit_cost(self, target_grade_id: str) -> int:
         units = self._asset.spirit_stone_units()
@@ -104,7 +104,7 @@ class PromotionService:
         return face * self._every
 
     def _item(self, item_id: str) -> tuple[Mapping[str, object], str]:
-        normalized = strict_text(item_id, "升阶物品编号")
+        normalized = strict_text(item_id, "升品物品编号")
         try:
             value = self._data.entity("基础物品", normalized)
         except JsonDataError as exc:
@@ -112,7 +112,7 @@ class PromotionService:
         record = self._data.entity_record("基础物品", normalized)
         category = str(record.number_category or "")
         if category not in self._allowed_categories:
-            raise PromotionError(f"该类别不能升阶:{category or '未知'}")
+            raise PromotionError(f"该类别不能升品:{category or '未知'}")
         if str(value.get("名称") or "").strip() == "":
             raise PromotionError(f"基础物品缺少名称:{normalized }")
         return value, category
@@ -124,16 +124,16 @@ class PromotionService:
             raise PromotionError("目标品级必须高于来源品级")
         if target.order > self._asset.grade(self._max_grade_id).order:
             raise PromotionError(
-                f"升阶目标不能超过{self ._asset .grade (self ._max_grade_id ).name }"
+                f"升品目标不能超过{self ._asset .grade (self ._max_grade_id ).name }"
             )
         if not self._allow_jump and target.order != source.order + 1:
-            raise PromotionError("升阶规则不允许跳级")
+            raise PromotionError("升品规则不允许跳级")
         return source, target
 
     def _quantity(self, quantity: int) -> int:
-        value = positive_int(quantity, "升阶数量")
+        value = positive_int(quantity, "升品数量")
         if value > self._batch_limit:
-            raise PromotionError(f"一次最多升阶{self ._batch_limit }件")
+            raise PromotionError(f"一次最多升品{self ._batch_limit }件")
         return value
 
     async def plan_upgrade(
@@ -144,7 +144,7 @@ class PromotionService:
         target_grade_id: str,
         quantity: int,
     ) -> UpgradePlan:
-        """单件（可多件同编号/同来源品级）升阶计划；只出计划，不提交。"""
+        """单件（可多件同编号/同来源品级）升品计划；只出计划，不提交。"""
 
         self._require_initialized()
         value, _ = self._item(item_id)
@@ -176,7 +176,7 @@ class PromotionService:
         stone_plan = await self._asset.plan_spirit_stone_change(game_user_id, -total)
         line = UpgradeLine(
             item_id,
-            strict_text(value.get("名称"), "升阶物品名称"),
+            strict_text(value.get("名称"), "升品物品名称"),
             source.grade_id,
             source.name,
             target.grade_id,
@@ -201,14 +201,14 @@ class PromotionService:
         *,
         line_limit: int | None = None,
     ) -> MaterialPlan:
-        """按炼制材料缺口给出升阶建议；只读，不提交。"""
+        """按炼制材料缺口给出升品建议；只读，不提交。"""
 
         self._require_initialized()
         if not requirements:
-            raise PromotionError("升阶方案至少需要一条材料要求")
+            raise PromotionError("升品方案至少需要一条材料要求")
         normalized_requirements = tuple(self._requirement(raw) for raw in requirements)
         if sum(requirement.quantity for requirement in normalized_requirements) > self._batch_limit:
-            raise PromotionError(f"整次升阶方案需求最多{self._batch_limit}件")
+            raise PromotionError(f"整次升品方案需求最多{self._batch_limit}件")
         limit = (
             self._line_limit
             if line_limit is None
@@ -290,7 +290,7 @@ class PromotionService:
                 lines.append(
                     UpgradeLine(
                         item_id,
-                        strict_text(item_value.get("名称"), "升阶物品名称"),
+                        strict_text(item_value.get("名称"), "升品物品名称"),
                         source.grade_id,
                         source.name,
                         target.grade_id,
@@ -314,7 +314,7 @@ class PromotionService:
                     )
                 )
         if len(lines) > limit:
-            raise PromotionError(f"升阶方案超过{limit }条,请拆分或减少数量")
+            raise PromotionError(f"升品方案超过{limit }条,请拆分或减少数量")
         before = await self._asset.spirit_stone_balance(game_user_id)
         after = before - total
         return MaterialPlan(
@@ -330,7 +330,7 @@ class PromotionService:
     def _requirement(self, raw: MaterialRequirement) -> MaterialRequirement:
         category = strict_text(raw.category, "材料要求.类别")
         if category not in self._allowed_categories:
-            raise PromotionError(f"该类别不能升阶:{category }")
+            raise PromotionError(f"该类别不能升品:{category }")
         quantity = positive_int(raw.quantity, "材料要求.数量")
         minimum = (
             self._asset.grade(raw.minimum_grade_id) if raw.minimum_grade_id else None
@@ -370,7 +370,7 @@ class PromotionService:
                     gain = base * (target.price_multiplier - source.price_multiplier)
                     if cost < gain:
                         raise JsonDataError(
-                            "升阶面值不足,存在套利:"
+                            "升品面值不足,存在套利:"
                             f"{item_id } {source .name }→{target .name } "
                             f"成本{cost } 价值增量{gain }"
                         )

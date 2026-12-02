@@ -1,4 +1,4 @@
-"""基础物品升阶：规则、报价、材料缺口方案。"""
+"""基础物品升品：规则、报价、材料缺口方案。"""
 
 from .contracts import (
     MaterialPlan,

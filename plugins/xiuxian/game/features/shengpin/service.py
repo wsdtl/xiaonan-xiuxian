@@ -1,4 +1,4 @@
-"""基础物品升阶的玩法编排：解析、报价、事务与炼制缺口方案。"""
+"""基础物品升品的玩法编排：解析、报价、事务与炼制缺口方案。"""
 
 from __future__ import annotations
 
@@ -26,14 +26,14 @@ from plugins.xiuxian.game.core.promotion import (
 )
 from plugins.xiuxian.game.core.world import CRAFT_KINDS
 
-from .contracts import CraftingPlan, MaterialPlanView, ShengjieError, ShengjieResult
+from .contracts import CraftingPlan, MaterialPlanView, ShengpinError, ShengpinResult
 from .failures import (
     BaseAmbiguous, BaseNotFound, FormationCount, FormationSyntax, MissingBase, MissingTargetGrade, PlanCategorySyntax, PlanMaterialSyntax, PlanSyntax, PlanUnsupported, QuantitySyntax, SourceSyntax, StockChanged, Syntax, UpgradeRequestConflict, UpgradeUnknown, UnknownTargetGrade,
 )
 
 
-class ShengjieFeature:
-    """只编排升阶核心与资产核心，不直接读写 SQLite。"""
+class ShengpinFeature:
+    """只编排升品核心与资产核心，不直接读写 SQLite。"""
 
     def __init__(
         self,
@@ -56,24 +56,24 @@ class ShengjieFeature:
 
     def initialize(self) -> None:
         if self._initialized:
-            raise RuntimeError("升阶玩法已经初始化")
+            raise RuntimeError("升品玩法已经初始化")
         for ready, label in (
             (self._data.status().loaded, "JSON 数据微服务"),
             (self._asset.status().initialized, "玩家资产核心"),
             (self._database.status().initialized, "核心数据库"),
-            (self._promotion.status().initialized, "升阶核心"),
+            (self._promotion.status().initialized, "升品核心"),
             (self._alchemy.status().initialized, "炼丹核心"),
             (self._forging.status().initialized, "炼器核心"),
             (self._formation.status().initialized, "阵法核心"),
         ):
             if not ready:
-                raise RuntimeError(f"{label }必须先于升阶玩法启动")
+                raise RuntimeError(f"{label }必须先于升品玩法启动")
         self._initialized = True
 
     async def enter_upgrade(
         self, game_user_id: str, request_id: str, raw_message: str
-    ) -> ShengjieResult:
-        """解析升阶根命令；分支与参数合规由本玩法判定。"""
+    ) -> ShengpinResult:
+        """解析升品根命令；分支与参数合规由本玩法判定。"""
 
         parts = str(raw_message or "").split()
         if len(parts) not in (2, 3):
@@ -86,7 +86,7 @@ class ShengjieFeature:
     async def enter_plan(
         self, game_user_id: str, raw_message: str
     ) -> CraftingPlan | MaterialPlanView:
-        """解析升阶方案；分支与参数合规由本玩法判定。"""
+        """解析升品方案；分支与参数合规由本玩法判定。"""
 
         parts = str(raw_message or "").split()
         if not parts:
@@ -129,7 +129,7 @@ class ShengjieFeature:
         source_text: str,
         target_text: str,
         quantity: int = 1,
-    ) -> ShengjieResult:
+    ) -> ShengpinResult:
         item_id, source_grade = self._resolve_source(source_text)
         target = self._resolve_target(target_text)
         return await self.upgrade(
@@ -145,12 +145,12 @@ class ShengjieFeature:
         source_grade_id: str,
         target_grade_id: str,
         quantity: int = 1,
-    ) -> ShengjieResult:
+    ) -> ShengpinResult:
         self._require_initialized()
-        positive_int(quantity, "升阶数量", error=ShengjieError)
+        positive_int(quantity, "升品数量", error=ShengpinError)
         committed = await self._database.committed_transaction(game_user_id, request_id)
         if committed is not None:
-            if committed.receipt.business_type != "物品升阶":
+            if committed.receipt.business_type not in {"物品升品", "物品升阶"}:
                 raise UpgradeRequestConflict()
             payload = committed.payload
             if (
@@ -178,15 +178,15 @@ class ShengjieFeature:
             "数量": line.quantity,
             "单件消耗": line.unit_cost,
             "总消耗": line.total_cost,
-            "升阶前灵石": plan.spirit_stone_before,
-            "升阶后灵石": plan.spirit_stone_after,
+            "升品前灵石": plan.spirit_stone_before,
+            "升品后灵石": plan.spirit_stone_after,
         }
         try:
             receipt = await self._database.commit(
                 TransactionCommand(
                     game_user_id,
                     request_id,
-                    "物品升阶",
+                    "物品升品",
                     plan.operations,
                     payload,
                 )
@@ -195,7 +195,7 @@ class ShengjieFeature:
             raise StockChanged() from exc
         except IdempotencyConflictError as exc:
             raise UpgradeRequestConflict() from exc
-        return ShengjieResult(
+        return ShengpinResult(
             line.item_id,
             line.item_name,
             line.source_grade_id,
@@ -326,8 +326,8 @@ class ShengjieFeature:
 
     def _result_from_payload(
         self, payload: Mapping[str, object], *, replayed: bool
-    ) -> ShengjieResult:
-        return ShengjieResult(
+    ) -> ShengpinResult:
+        return ShengpinResult(
             str(payload.get("物品编号") or ""),
             str(payload.get("物品名称") or ""),
             str(payload.get("来源品级") or ""),
@@ -337,14 +337,14 @@ class ShengjieFeature:
             int(payload.get("数量") or 0),
             int(payload.get("单件消耗") or 0),
             int(payload.get("总消耗") or 0),
-            int(payload.get("升阶前灵石") or 0),
-            int(payload.get("升阶后灵石") or 0),
+            int(payload.get("升品前灵石", payload.get("升阶前灵石")) or 0),
+            int(payload.get("升品后灵石", payload.get("升阶后灵石")) or 0),
             replayed,
         )
 
     def _require_initialized(self) -> None:
         if not self._initialized:
-            raise RuntimeError("升阶玩法尚未初始化")
+            raise RuntimeError("升品玩法尚未初始化")
 
 
-__all__ = ["ShengjieFeature"]
+__all__ = ["ShengpinFeature"]

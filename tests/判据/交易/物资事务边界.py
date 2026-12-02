@@ -76,6 +76,8 @@ COVERS = (
     "plugins/xiuxian/templates/兑换-失败.md",
     "plugins/xiuxian/game/features/zengsong/",
     "plugins/xiuxian/game/cmd/关系/赠送/__init__.py",
+    "plugins/xiuxian/game/cmd/行动/交易/",
+    "plugins/xiuxian/templates/当地商城-页面.md",
     "plugins/xiuxian/templates/赠送-选品级.md",
     "plugins/xiuxian/templates/赠送-物品.md",
     "plugins/xiuxian/templates/赠送-灵石.md",
@@ -367,6 +369,47 @@ def test_redemption_count_and_assets_commit_together_and_replay_once(services, m
         state = await core.database.get(StateAddress(user, "character", "main"))
         assert state.value["已兑换码"].count(row["编号"]) == 2
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(("category", "branch", "commands"), [
+    ("武器", "查看 710001|购买 01710001", ("查看 710001", "购买 01710001")),
+    ("基础物品", "查看|购买 01200065", ("查看 01200065", "购买 01200065")),
+])
+def test_shop_item_opens_menu_before_purchase(services, monkeypatch, category, branch, commands):
+    from launch.adapter.local import LocalEventHandler
+    from launch.adapter.qq_protocol.render import render_qq_message
+    from launch.message_events import snapshot_from_message
+    from plugins.xiuxian.game import app
+    from plugins.xiuxian.game.cmd import access_guard
+
+    monkeypatch.setattr(app, "_services", services)
+
+    async def run():
+        core = services.core
+        user, _ = await _create(core, "商城")
+
+        async def links(command, event=""):
+            result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=command, event_id=event)
+            assert result.matched
+            (reply,) = result.replies
+            assert render_qq_message(reply.message)["markdown"]["content"] == reply.message.content
+            return snapshot_from_message(reply.message).interactions
+
+        before = await core.database.list_for_user(user)
+        page = await links(f"当地商城 {category}")
+        (entry,) = [link for link in page if link.data == branch]
+        assert entry.behavior == "send"
+        choices = await links(entry.data)
+        assert [(link.data, link.behavior) for link in choices] == [(command, "fill") for command in commands]
+        assert await core.database.list_for_user(user) == before
+        await links(choices[1].data, "shop-branch-purchase")
+        assert await core.database.committed_transaction(user, "shop-branch-purchase") is not None
+
+    access_guard.register_game_access_guard()
+    try:
+        asyncio.run(run())
+    finally:
+        access_guard.unregister_game_access_guard()
 
 
 def test_gift_and_redemption_command_receipts(services, monkeypatch):

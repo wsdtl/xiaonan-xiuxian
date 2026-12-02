@@ -128,10 +128,12 @@ RETIRED_FILES = (
     "plugins/xiuxian/data/玩法/修行/人物培养/展示/文本.json",
     "plugins/xiuxian/data/世界/展示/规则/图标.json",
     "plugins/xiuxian/data/世界/展示/规则/文本.json",
+    "plugins/xiuxian/data/物品/规则/基础物品/升阶.json",
     *(f"plugins/xiuxian/templates/{branch}.md" for branch in (
             "万珍殿 丹鼎阁-候选 丹鼎阁-失败 丹鼎阁-成丹 丹鼎阁-页面 "
             "丹鼎阁-预览 丹鼎阁 交谈 传位 位置 "
             "切磋 前往 加入宗门 升阶 升阶方案 "
+            "升阶-失败 升阶-成功 升阶方案-失败 升阶方案-页面 "
             "去 取消托管 天道后台 夺元 宗门 "
             "宗门战 战报 探险 暂别 查看-命中 "
             "查看 求子-同意 求子-拒绝 求子 演阵台-候选 "
@@ -149,13 +151,16 @@ RETIRED_FILES = (
     ).split()),
 )
 
-# 已整包退役的展示代码和静态资源。
+# 已整目录退役的代码、数据和静态资源。
 RETIRED_DIRECTORIES = (
     "message/renderers",
     "message/templates",
     "plugins/xiuxian/legacy_display",
     "plugins/xiuxian/static/game-console",
     "static/game-console",
+    "plugins/xiuxian/data/玩法/修行/升阶",
+    "plugins/xiuxian/game/cmd/修行/升阶",
+    "plugins/xiuxian/game/features/shengjie",
 )
 
 

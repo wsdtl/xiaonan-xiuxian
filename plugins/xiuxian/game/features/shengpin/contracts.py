@@ -1,4 +1,4 @@
-"""升阶玩法公共契约。"""
+"""升品玩法公共契约。"""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from plugins.xiuxian.game.core.promotion import MaterialPlan, UpgradeLine
 
 
-class ShengjieError(ValueError):
-    """升阶失败原因与下层业务明细。"""
+class ShengpinError(ValueError):
+    """升品失败原因与下层业务明细。"""
 
     def __init__(self, detail: str = "", *, reason: str = "", name: str = "") -> None:
         super().__init__(detail or reason)
@@ -18,7 +18,7 @@ class ShengjieError(ValueError):
 
 
 @dataclass(frozen=True)
-class ShengjieResult:
+class ShengpinResult:
     item_id: str
     item_name: str
     source_grade_id: str
@@ -54,7 +54,7 @@ class MaterialPlanView:
 __all__ = [
     "CraftingPlan",
     "MaterialPlanView",
-    "ShengjieError",
-    "ShengjieResult",
+    "ShengpinError",
+    "ShengpinResult",
     "UpgradeLine",
 ]

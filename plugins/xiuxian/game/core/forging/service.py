@@ -189,7 +189,7 @@ class ForgingService:
     def requirements(
         self, identifier: str, quantity: int = 1
     ) -> tuple[MaterialRequirement, ...]:
-        """把一件器律的材料表按数量展开成升阶要求。"""
+        """把一件器律的材料表按数量展开成升品要求。"""
 
         self._require_initialized()
         count = positive_int(quantity, "炼制数量")

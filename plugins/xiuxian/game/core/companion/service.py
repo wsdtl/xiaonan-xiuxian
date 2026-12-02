@@ -197,8 +197,8 @@ class CompanionService:
             self._data.dataset("角色规则")["道侣"].get("修行品级"), "道侣.修行品级"
         )
         self._initial_cultivation_grade = strict_text(grade_policy.get("初始品级"), "道侣.修行品级.初始品级")
-        if self._initial_cultivation_grade not in grade_ids or grade_policy.get("允许升阶") is not False:
-            raise JsonDataError("道侣修行品级必须有效且暂不开放升阶")
+        if self._initial_cultivation_grade not in grade_ids or grade_policy.get("允许升品") is not False:
+            raise JsonDataError("道侣修行品级必须有效且暂不开放升品")
         races = load_races(self._data)
         self._races = MappingProxyType({str(k): v for k, v in races.items()})
         definitions: dict[str, CompanionDefinition] = {}
@@ -483,7 +483,7 @@ class CompanionService:
                 content_id = _state_text(row.get("编号"), "道侣修行编号")
                 grade = _state_text(row.get("品级"), "道侣修行品级")
                 if grade != self._initial_cultivation_grade:
-                    raise CompanionStateError("道侣功法与真意暂不开放升阶")
+                    raise CompanionStateError("道侣功法与真意暂不开放升品")
                 self._data.entity(category, content_id)
                 ids.append(content_id)
                 grades.append(grade)

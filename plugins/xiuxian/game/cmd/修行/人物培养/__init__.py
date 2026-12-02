@@ -123,14 +123,16 @@ def _weapon_values(row: Mapping[str, object], equipped: str = "") -> dict[str, o
     content_id = str(row.get("编号") or "")
     uid = str(row.get("唯一编号") or "")
     current = bool(uid and uid == equipped)
+    view = f"查看 {content_id}" if content_id else ""
+    equip = f"装备武器 {uid}" if uid and not current else ""
     return {
         "名称": markdown_literal(name),
         "编号": markdown_literal(content_id),
         "器阶": markdown_literal(str(row.get("器阶") or "")),
         "等级": row.get("等级"),
         "已装备": current,
-        "查看目标": content_id if content_id else "",
-        "可装备实例编号": uid if uid and not current else "",
+        "武器命令": f"{view}|{equip}" if view and equip else view or equip,
+        "武器有分支": bool(view and equip),
     }
 
 

@@ -264,10 +264,13 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
     retired = info["覆盖更新时移除的旧文件"]
     template_prefix = "plugins/xiuxian/templates/"
     retired_templates = {name for name in retired if name.startswith(template_prefix)}
-    assert len(retired_templates) == 83
+    assert len(retired_templates) == 87
     assert {
         f"{template_prefix}{name}.md"
-        for name in ("位置", "天道后台", "查看-命中", "演阵台-页面", "网页资源关闭-成功")
+        for name in (
+            "位置", "天道后台", "查看-命中", "演阵台-页面", "网页资源关闭-成功",
+            "升阶-失败", "升阶-成功", "升阶方案-失败", "升阶方案-页面",
+        )
     } <= retired_templates
     assert set(retired) - retired_templates == {
         "plugins/xiuxian/game/startup/active_recovery.py",
@@ -338,11 +341,15 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
         "plugins/xiuxian/data/玩法/修行/人物培养/展示/文本.json",
         "plugins/xiuxian/data/世界/展示/规则/图标.json",
         "plugins/xiuxian/data/世界/展示/规则/文本.json",
+        "plugins/xiuxian/data/物品/规则/基础物品/升阶.json",
     }
     assert all(not (release / name).exists() for name in info["覆盖更新时移除的旧文件"])
     assert set(info["覆盖更新时移除的旧代码目录"]) == {
         "message/renderers", "message/templates", "plugins/xiuxian/legacy_display",
         "plugins/xiuxian/static/game-console", "static/game-console",
+        "plugins/xiuxian/data/玩法/修行/升阶",
+        "plugins/xiuxian/game/cmd/修行/升阶",
+        "plugins/xiuxian/game/features/shengjie",
     }
     assert all(not (release / name).exists() for name in info["覆盖更新时移除的旧代码目录"])
     for name in ("console.js", "console.css"):

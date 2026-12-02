@@ -1,20 +1,20 @@
-"""升阶命令的 Markdown 分支渲染。"""
+"""升品命令的 Markdown 分支渲染。"""
 
 from __future__ import annotations
 
 
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.item_reference import ItemRef, format_item_ref
-from plugins.xiuxian.game.features.shengjie import (
+from plugins.xiuxian.game.features.shengpin import (
     CraftingPlan,
     MaterialPlanView,
-    ShengjieError,
-    ShengjieResult,
+    ShengpinError,
+    ShengpinResult,
 )
 
 
-def upgraded_values(result: ShengjieResult) -> dict[str, object]:
-    """投影升阶结果事实，固定标签与排版交给 Markdown 模板。"""
+def upgraded_values(result: ShengpinResult) -> dict[str, object]:
+    """投影升品结果事实，固定标签与排版交给 Markdown 模板。"""
 
     return {
         "物品": markdown_literal(result.item_name),
@@ -23,8 +23,8 @@ def upgraded_values(result: ShengjieResult) -> dict[str, object]:
         "目标品级": markdown_literal(result.target_grade_name),
         "总消耗": result.total_cost,
         "单件消耗": result.unit_cost,
-        "升阶前灵石": result.spirit_stone_before,
-        "升阶后灵石": result.spirit_stone_after,
+        "升品前灵石": result.spirit_stone_before,
+        "升品后灵石": result.spirit_stone_after,
     }
 
 
@@ -49,8 +49,8 @@ def plan_values(result: CraftingPlan | MaterialPlanView) -> dict[str, object]:
         "名称": markdown_literal(result.name if crafting else result.target_grade_name),
         "命令列表": steps,
         "总消耗": plan.total_cost,
-        "升阶前灵石": plan.spirit_stone_before,
-        "升阶后灵石": plan.spirit_stone_after,
+        "升品前灵石": plan.spirit_stone_before,
+        "升品后灵石": plan.spirit_stone_after,
         "缺料列表": [
             {"分类": markdown_literal(item.category), "数量": item.quantity}
             for item in plan.missing
@@ -67,8 +67,8 @@ def plan_values(result: CraftingPlan | MaterialPlanView) -> dict[str, object]:
     }
 
 
-def error_values(error: ShengjieError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.shengjie import UpgradeFailure, UpgradeUnknown
+def error_values(error: ShengpinError) -> dict[str, object]:
+    from plugins.xiuxian.game.features.shengpin import UpgradeFailure, UpgradeUnknown
 
     if isinstance(error, UpgradeFailure):
         return {"原因": error.text()}

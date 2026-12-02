@@ -48,6 +48,7 @@ def settlement_values(result: SectProductionResult) -> dict[str, object]:
     view = result.view
     return {
         **viewed_values(view),
+        "地形分支": f">{view.facility.kind} 选地形|清地形",
         "结算轮数": result.settled_cycles,
         "灵石": result.spirit_stones,
         "宗主灵石": result.spirit_stones_after,

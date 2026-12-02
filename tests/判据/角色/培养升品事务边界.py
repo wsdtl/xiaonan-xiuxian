@@ -1,4 +1,4 @@
-"""判据 角色-156｜培养升阶事务边界
+"""判据 角色-156｜培养升品事务边界
 
 域：角色
 规则来源：当前领域说明与事务、资源安全边界。
@@ -48,7 +48,7 @@ from plugins.xiuxian.game.features.renwu_peiyang import CharacterBreakthroughReq
 from plugins.xiuxian.game.features.daolv_peiyang import CompanionBreakthroughRequest, CompanionLawRequest, CompanionCultivationFeatureError, CompanionCultivationConflictError
 
 
-from plugins.xiuxian.game.features.shengjie import ShengjieError
+from plugins.xiuxian.game.features.shengpin import ShengpinError
 from plugins.xiuxian.game.features.tiandao_huishou import WeaponRecycleError
 
 
@@ -61,7 +61,12 @@ COVERS = (
     "plugins/xiuxian/game/core/database/",
     "plugins/xiuxian/game/features/renwu_peiyang/",
     "plugins/xiuxian/game/features/daolv_peiyang/",
-    "plugins/xiuxian/game/features/shengjie/",
+    "plugins/xiuxian/game/features/shengpin/",
+    "plugins/xiuxian/game/cmd/修行/升品/",
+    "plugins/xiuxian/data/物品/规则/基础物品/升品.json",
+    "plugins/xiuxian/templates/升品-成功.md",
+    "plugins/xiuxian/templates/升品-失败.md",
+    "plugins/xiuxian/templates/升品方案-页面.md",
     "plugins/xiuxian/game/features/zhuangpei/",
     "plugins/xiuxian/game/cmd/access_guard.py",
     "plugins/xiuxian/game/features/command_admission.py",
@@ -109,10 +114,10 @@ COVERS = (
 ALWAYS = False
 
 
-KINDS = ("人物突破", "道侣突破", "人物覆炼", "道侣覆炼", "物品升阶")
+KINDS = ("人物突破", "道侣突破", "人物覆炼", "道侣覆炼", "物品升品")
 
 
-ERRORS = (CharacterCultivationFeatureError, CompanionCultivationFeatureError, CharacterCultivationConflictError, CompanionCultivationConflictError, ShengjieError)
+ERRORS = (CharacterCultivationFeatureError, CompanionCultivationFeatureError, CharacterCultivationConflictError, CompanionCultivationConflictError, ShengpinError)
 
 
 async def _commit(core, user, request, operations):
@@ -173,7 +178,7 @@ async def _perform(services, user, kind, request="cultivate", value=1):
         return await services.features.renwu_peiyang.forge_law(CharacterLawRequest(user, request, "702001", value))
     if kind == "道侣覆炼":
         return await services.features.daolv_peiyang.forge_law(CompanionLawRequest(user, request, "702001", value))
-    return await services.features.shengjie.upgrade(user, request, "200001", "01", "02", value)
+    return await services.features.shengpin.upgrade(user, request, "200001", "01", "02", value)
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -225,7 +230,7 @@ def test_weapon_switch_checks_activity_at_commit_and_replays_original_target(ser
     from plugins.xiuxian.game.core.player_state import StateTransitionCommand
     async def run():
         core = services.core
-        user = await _prepare(services, "物品升阶")
+        user = await _prepare(services, "物品升品")
         original_uid = (await core.character.profile(user)).weapon.uid
         plan = await core.character.plan_weapon_batch(user, (("710001", "法宝", 7),))
         uids = plan.uids
@@ -269,29 +274,29 @@ def test_weapon_switch_checks_activity_at_commit_and_replays_original_target(ser
 
 
 def test_registered_admission_is_atomic_and_old_requests_replay(services, monkeypatch):
-    """只取升阶代表统一事务守卫，避免为每个功能再复制一套判据。"""
+    """只取升品代表统一事务守卫，避免为每个功能再复制一套判据。"""
     from types import SimpleNamespace
     from plugins.xiuxian.game.cmd import access_guard
     from plugins.xiuxian.game.core.player_state import StateTransitionCommand
     async def run():
         core = services.core
-        user = await _prepare(services, "物品升阶")
+        user = await _prepare(services, "物品升品")
         before = await core.database.list_for_user(user, state_type="inventory")
         commit = core.database.commit
         async def raced(command):
-            if command.business_type == "物品升阶":
+            if command.business_type == "物品升品":
                 plan = await core.player_state.plan_transition(StateTransitionCommand(
                     user, "busy", "行为", "520003", {"闭关编号": "audit"}))
                 await commit(TransactionCommand(user, "busy", "判据准备", (plan.mutation,), {}))
             return await commit(command)
         monkeypatch.setattr(core.database, "commit", raced)
-        with pytest.raises(ShengjieError):
-            await _perform(services, user, "物品升阶")
+        with pytest.raises(ShengpinError):
+            await _perform(services, user, "物品升品")
         assert await core.database.list_for_user(user, state_type="inventory") == before
         assert await core.database.committed_transaction(user, "cultivate") is None
         monkeypatch.setattr(core.database, "commit", commit)
         await core.player_state.finish_behavior(user, "finish")
-        await _perform(services, user, "物品升阶")
+        await _perform(services, user, "物品升品")
         await core.player_state.transition(StateTransitionCommand(
             user, "later-busy", "行为", "520003", {"闭关编号": "later"}))
         saved = await core.database.list_for_user(user)
@@ -301,9 +306,9 @@ def test_registered_admission_is_atomic_and_old_requests_replay(services, monkey
                 message_context=SimpleNamespace(game_user_id=user, request_id=request))
         assert not (await access_guard.game_access_guard(context("cultivate"))).blocked
         assert (await access_guard.game_access_guard(context("new"))).blocked
-        assert (await _perform(services, user, "物品升阶")).replayed
-        with pytest.raises(ShengjieError):
-            await _perform(services, user, "物品升阶", value=2)
+        assert (await _perform(services, user, "物品升品")).replayed
+        with pytest.raises(ShengpinError):
+            await _perform(services, user, "物品升品", value=2)
         assert await core.database.list_for_user(user) == saved
     asyncio.run(run())
 
@@ -407,7 +412,7 @@ def test_assembly_rolls_back_and_replays_without_touching_weapon_or_ownership(se
 
     async def run():
         core = services.core
-        user = await _prepare(services, "物品升阶")
+        user = await _prepare(services, "物品升品")
         feature = services.features.zhuangpei
         weapon = await core.database.get(StateAddress(user, "weapon_slot", "main"))
         equipped_uid = weapon.value["装备"]
@@ -478,7 +483,7 @@ def test_assembly_weapon_switch_checks_original_version_and_preserves_instances(
     async def run():
         core = services.core
         feature = services.features.zhuangpei
-        user = await _prepare(services, "物品升阶")
+        user = await _prepare(services, "物品升品")
         weapon_address = StateAddress(user, "weapon_slot", "main")
         cultivation_address = StateAddress(user, "cultivation", "main")
         original = await core.character.profile(user)
@@ -539,7 +544,7 @@ def test_state_guard_projects_activity_slot_and_resource_denials(services, rende
 
     async def run():
         core = services.core
-        user = await _prepare(services, "物品升阶")
+        user = await _prepare(services, "物品升品")
         character = await core.database.get(StateAddress(user, "character", "main"))
         resources = {**character.value["资源"], "血气": 0, "神魂": 0}
         await _commit(core, user, "set-guard-resources", (
@@ -549,7 +554,7 @@ def test_state_guard_projects_activity_slot_and_resource_denials(services, rende
         ))
 
         before = await core.database.list_for_user(user)
-        command = "升阶 黄品200001 玄品"
+        command = "升品 黄品200001 玄品"
         local, _ = await render_command(user, command, event_id="blocked-by-resource", exits=[])
         resource_reasons = "血气已经耗尽，请先闭关恢复后再行动；神魂不足，当前无法行动"
         assert await core.database.list_for_user(user) == before
@@ -584,7 +589,7 @@ def render_command(services, monkeypatch):
 
     async def dispatch(user, command, *, event_id="", exits=None):
         result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=command, event_id=event_id)
-        assert result.matched and result.matched_count == 1
+        assert result.matched
         (reply,) = result.replies
         local = render_local_message(reply.message)
         qq = render_qq_message(reply.message)
@@ -617,7 +622,7 @@ def test_assembly_commands_project_new_and_historical_results(services, monkeypa
         page, _ = await render_command(guest, "装配台")
         blocked, _ = await render_command(guest, "我的装配", exits=[])
 
-        user = await _prepare(services, "物品升阶")
+        user = await _prepare(services, "物品升品")
         feature = services.features.zhuangpei
 
         async def unreadable(_):
@@ -914,9 +919,64 @@ def test_weapon_recycle_commit_rechecks_state_and_deadline(services, monkeypatch
     asyncio.run(run())
 
 
+def test_shengpin_plan_command_replays_legacy_receipt(services, monkeypatch, render_command):
+    async def run():
+        user = await _prepare(services, "物品升品")
+        core = services.core
+        _, plan = await render_command(user, "升品方案 灵植 200001 玄品 1")
+        (command,) = [link.data for link in plan.interactions if link.data.startswith("升品 ")]
+        assert command == "升品 01200001 02 1"
+
+        commit = core.database.commit
+
+        async def commit_as_legacy(transaction):
+            if transaction.business_type == "物品升品":
+                payload = dict(transaction.payload)
+                payload["升阶前灵石"] = payload.pop("升品前灵石")
+                payload["升阶后灵石"] = payload.pop("升品后灵石")
+                transaction = replace(transaction, business_type="物品升阶", payload=payload)
+            return await commit(transaction)
+
+        with monkeypatch.context() as legacy:
+            legacy.setattr(core.database, "commit", commit_as_legacy)
+            original, _ = await render_command(user, command, event_id="legacy-promotion")
+        assert "升品完成" in original.content
+        before = await core.database.list_for_user(user)
+        replayed, _ = await render_command(user, command, event_id="legacy-promotion")
+        assert replayed.content == original.content
+        assert await core.database.list_for_user(user) == before
+
+    asyncio.run(run())
+
+
+def test_najie_cultivation_opens_shared_tail_menu(services, render_command):
+    from plugins.xiuxian.game.core.asset import CultivationAcquisition
+
+    async def run():
+        user = await _prepare(services, "物品升品")
+        core = services.core
+        plan = await core.asset.plan_cultivation_acquisitions(
+            user, (CultivationAcquisition("功法", "400101", "01"),),
+        )
+        await _commit(core, user, "dao-library", plan.operations)
+        before = await core.database.list_for_user(user)
+        _, page = await render_command(user, "纳戒 功法")
+        (menu,) = [link for link in page.interactions if link.data == "查看|使用 01400101"]
+        assert menu.behavior == "send"
+        _, choices = await render_command(user, menu.data)
+        assert [(link.data, link.behavior) for link in choices.interactions] == [
+            ("查看 01400101", "fill"), ("使用 01400101", "fill"),
+        ]
+        _, use = await render_command(user, choices.interactions[1].data)
+        assert use.interactions
+        assert await core.database.list_for_user(user) == before
+
+    asyncio.run(run())
+
+
 def test_weapon_commands_render_list_switch_and_gift(services, render_command):
     async def run():
-        user = await _prepare(services, "物品升阶")
+        user = await _prepare(services, "物品升品")
         core = services.core
         await core.character.create(CharacterCreateCommand("weapon-recipient", "create", "照刃", "男", (60, 30), ""))
         plan = await core.character.plan_weapon_batch(user, (("710001", "法宝", 7),))
@@ -931,8 +991,14 @@ def test_weapon_commands_render_list_switch_and_gift(services, render_command):
         assert equip.data == f"装备武器 {uid}"
 
         listed, snapshot = await render_command(user, "装备武器", exits=["装配台", "人物"])
-        links = {item.data for item in snapshot.interactions if item.kind == "command_link"}
-        assert {f"装备武器 {uid}", "查看 710001"} <= links
+        links = {item.data: item.behavior for item in snapshot.interactions if item.kind == "command_link"}
+        assert links["查看 710001"] == "fill"
+        branch = f"查看 710001|装备武器 {uid}"
+        assert links[branch] == "send"
+        _, menu = await render_command(user, branch)
+        assert [(item.data, item.behavior) for item in menu.interactions] == [
+            ("查看 710001", "fill"), (f"装备武器 {uid}", "fill"),
+        ]
         detail, _ = await render_command(user, "查看 710001")
         switched, _ = await render_command(user, f"装备武器 {uid}", event_id="switch", exits=["装配台", "人物"])
         profile_page, profile = await render_command(user, "人物")

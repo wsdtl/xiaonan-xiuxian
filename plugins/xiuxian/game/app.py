@@ -118,7 +118,7 @@ from .features.zongmen_tongxing import SectFollowFeature
 from .features.zongmen_wanzhen import WanzhenFeature
 from .use_adapters import CompanionUseAdapter, build_use_ports
 from .features.zhuangpei import ZhuangpeiFeature
-from .features.shengjie import ShengjieFeature
+from .features.shengpin import ShengpinFeature
 from .features.shiyong import UseGatewayFeature
 from .features.zongmen_zhan import SectWarFeature
 from .features.xuemai import XuemaiFeature
@@ -229,7 +229,7 @@ class FeatureServices:
     zengsong: GiftFeature
     zhanbao: BattleReportFeature
     zhuangpei: ZhuangpeiFeature
-    shengjie: ShengjieFeature
+    shengpin: ShengpinFeature
     shiyong: UseGatewayFeature
 
 
@@ -387,7 +387,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     promotion = PromotionService(data, asset)
     promotion_status = promotion.initialize()
     _log_service_ready(
-        "升阶核心微服务已启动",
+        "升品核心微服务已启动",
         C.kv("categories", len(promotion_status.allowed_categories)),
         C.kv("batch_limit", promotion_status.batch_limit),
     )
@@ -942,8 +942,8 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     lianzhen.initialize()
     buzhen = FormationArmFeature(formation)
     buzhen.initialize()
-    shengjie = ShengjieFeature(data, asset, database, promotion, alchemy, forging, formation)
-    shengjie.initialize()
+    shengpin = ShengpinFeature(data, asset, database, promotion, alchemy, forging, formation)
+    shengpin.initialize()
     shiyong = UseGatewayFeature(
         data,
         item_catalog,
@@ -1006,7 +1006,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         zengsong=zengsong,
         zhanbao=zhanbao,
         zhuangpei=zhuangpei,
-        shengjie=shengjie,
+        shengpin=shengpin,
         shiyong=shiyong,
     )
     return GameServices(

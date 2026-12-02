@@ -20,6 +20,7 @@ from urllib.parse import quote
 
 from launch.adapter.local import LocalEventHandler
 from launch.adapter.qq_protocol.render import render_qq_message
+from launch.message_events import snapshot_from_message
 from message.md_templates import MarkdownTemplateError
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.cmd import access_guard
@@ -174,9 +175,15 @@ def test_registered_command_uses_markdown_and_preserves_transactions(services, m
         core = services.core
         _, source, reader, _ = await _prepare(services)
         state = await _facts(core, reader)
-        page = await check(reader, "藏经阁", ["位置"])
-        pass  # 文本不设断言
-        pass  # 文本不设断言
+        page = snapshot_from_message(await dispatch(reader, "藏经阁"))
+        branch = f"查看 {TECHNIQUE}|藏经阁 借阅 {TECHNIQUE}"
+        (entry,) = [link for link in page.interactions if link.data == branch]
+        assert entry.behavior == "send"
+        menu = snapshot_from_message(await dispatch(reader, entry.data))
+        assert [(link.data, link.behavior) for link in menu.interactions] == [
+            (f"查看 {TECHNIQUE}", "fill"), (f"藏经阁 借阅 {TECHNIQUE}", "fill"),
+        ]
+        assert await _facts(core, reader) == state
         feature = services.features.zongmen_cangjing
         view = await feature.page(reader)
 

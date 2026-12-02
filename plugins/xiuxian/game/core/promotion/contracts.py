@@ -1,4 +1,4 @@
-"""升阶规则的稳定公共契约。"""
+"""升品规则的稳定公共契约。"""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from plugins.xiuxian.game.core.database import StateMutation
 
 
 class PromotionError(ValueError):
-    """升阶请求无法完成。"""
+    """升品请求无法完成。"""
 
 
 class PromotionUnavailableError(PromotionError):
-    """升阶规则尚未就绪。"""
+    """升品规则尚未就绪。"""
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ class MaterialRequirement:
 
 @dataclass(frozen=True)
 class UpgradeLine:
-    """一条要执行的升阶：来源品级 → 目标品级。"""
+    """一条要执行的升品：来源品级 → 目标品级。"""
 
     item_id: str
     item_name: str

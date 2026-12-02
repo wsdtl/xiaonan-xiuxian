@@ -43,19 +43,16 @@ def page_actions(view: NajiePage) -> tuple[SendAction, ...]:
     )
 
 
-def _entry_commands(entry: NajieEntry) -> dict[str, str]:
+def _entry_commands(entry: NajieEntry) -> dict[str, str | bool]:
     if len(entry.content_id) != 6 or not entry.content_id.isdigit():
-        return {"命令": "", "使用命令": ""}
+        return {"命令": "", "有分支": False}
+    if entry.category == "武器" and entry.instance_id:
+        return {"命令": f"装备武器|武器回收 {entry.instance_id}", "有分支": True}
     grade = "" if entry.category == "武器" else entry.grade_id
     reference = format_item_ref(ItemRef(item=entry.content_id, grade=grade))
-    command = f"查看 {reference}"
-    if entry.category == "武器" and entry.instance_id:
-        command = f"装备武器|武器回收 {entry.instance_id}"
-    return {
-        "命令": command,
-        "使用命令": f"使用 {reference}"
-        if entry.category == "道藏" and entry.grade_id else "",
-    }
+    if entry.category == "道藏" and grade:
+        return {"命令": f"查看|使用 {reference}", "有分支": True}
+    return {"命令": f"查看 {reference}", "有分支": False}
 
 
 def page_values(view: NajiePage) -> dict[str, object]:
