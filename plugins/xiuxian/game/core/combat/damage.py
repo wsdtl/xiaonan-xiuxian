@@ -228,11 +228,11 @@ class DamageEngine:
     def __init__(
         self,
         rules: Mapping[str, Any],
-        attributes: Mapping[str, Mapping[str, Any]] | None = None,
+        attributes: Mapping[str, Mapping[str, Any]],
     ) -> None:
         self.rules = dict(rules)
         #: 属性定义：读效果时的**基准**来源（见 `models.attribute_ratio`）。
-        self.attributes = dict(attributes or {})
+        self.attributes = dict(attributes)
 
     def resolve(
         self,
@@ -438,7 +438,7 @@ class DamageEngine:
         if request.defense_rule not in {"无视防御", "真实"}:
             defense = target.value("防御", 0.0)
             rate_penetration = self._clamp(self._percent(source, "比例穿透"), 0.0, 1.0)
-            effective_defense = defense * (1.0 - rate_penetration)
+            effective_defense = defense * (1.0 - rate_penetration) if defense > 0 else defense
             constant = max(0.0001, float(self.rules.get("防御常数", 100)))
             if effective_defense >= 0:
                 defense_multiplier = constant / (constant + effective_defense)
@@ -470,7 +470,7 @@ class DamageEngine:
         )
         reduction = min(
             self._percent(target, "伤害减免"),
-            float(self.rules.get("最高伤害减免", 100)) / 100.0,
+            self._attribute_max_ratio("伤害减免"),
         )
         after_rates = damage_after_bonus(after_defense, bonus, reduction)
         maximum = float(self.rules.get("最高伤害倍率", 400)) / 100.0
@@ -496,7 +496,7 @@ class DamageEngine:
         block_chance = self._clamp(
             self._percent(target, "格挡率") - self._percent(source, "破格率"),
             0.0,
-            float(self.rules.get("最高格挡率", 80)) / 100.0,
+            self._attribute_max_ratio("格挡率"),
         )
         block_roll = (
             rng.random()
@@ -513,7 +513,9 @@ class DamageEngine:
             )
         )
         block_reduction = (
-            self._clamp(self._percent(target, "格挡减伤"), 0.0, 0.9) if blocked else 0.0
+            self._clamp(
+                self._percent(target, "格挡减伤"), 0.0, self._attribute_max_ratio("格挡减伤")
+            ) if blocked else 0.0
         )
         after_block = after_rates * (1.0 - block_reduction)
         return block_chance, block_roll, blocked, block_reduction, after_block
@@ -642,6 +644,9 @@ class DamageEngine:
             shield_after=shield_after,
             breakdown=replace(resolution.breakdown, limited=limited),
         )
+
+    def _attribute_max_ratio(self, name: str) -> float:
+        return float(self.attributes[name]["最高值"]) / 100.0
 
     def _percent(
         self, target: Fighter, attribute: str, default: float | None = None

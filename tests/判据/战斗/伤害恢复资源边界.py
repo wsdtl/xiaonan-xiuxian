@@ -23,10 +23,15 @@ from plugins.xiuxian.game.core.combat.models import (
     Fighter,
     PreparedFormation,
     RuntimeCombatantSnapshot,
+    Skill,
 )
 
 
-COVERS = ('plugins/xiuxian/game/core/combat/', 'plugins/xiuxian/data/战斗/定义/事件.json')
+COVERS = (
+    "plugins/xiuxian/game/core/combat/",
+    "plugins/xiuxian/data/战斗/定义/事件.json",
+    "plugins/xiuxian/data/战斗/定义/属性.json",
+)
 
 
 ALWAYS = False
@@ -47,6 +52,33 @@ def _scene(services):
     context.left_team, context.right_team = [actor], [target]
     context.rebuild_indexes()
     return engine, context, actor, target
+
+
+@pytest.mark.parametrize(("explicit_cap", "expected"), [(None, 2000), (0, 2000), (350, 3500), (600, 5000)])
+def test_granted_shield_uses_recipient_capacity(services, explicit_cap, expected):
+    engine, context, actor, target = _scene(services)
+    target.side = actor.side
+    context.left_team = [actor, target]
+    context.right_team = []
+    context.rebuild_indexes()
+    target.attributes.pop("护盾上限")
+    if explicit_cap is not None:
+        target.attributes["护盾上限"] = explicit_cap
+    snapshot = RuntimeCombatantSnapshot(
+        "target", "target", dict(target.attributes), shield=6000,
+    )
+    assert engine._build_fighter(snapshot).shield == pytest.approx(expected)
+    target.attributes = engine._normalize_attributes(target.attributes)
+    target.limits = engine._effective_limits
+
+    engine._ability_recover_resource(
+        context, actor, target,
+        {"资源": "护盾", "数值": 6000, "目标": {"能力": "选择目标", "范围": "其他己方"}},
+        1,
+    )
+
+    assert target.shield == pytest.approx(expected)
+    assert actor.shield == 0
 
 
 class _ReportCatalog:
@@ -200,10 +232,49 @@ def test_damage_resolution_records_overkill(services):
     assert result.actual_damage == 10
 
 
+@pytest.mark.parametrize(
+    ("defense", "effective_defense", "expected"),
+    [(50, 50, 200 / 3), (0, 0, 100), (-50, -50, 400 / 3), (-150, -100, 150)],
+)
+def test_defense_can_cross_zero(services, defense, effective_defense, expected):
+    engine, context, actor, target = _scene(services)
+    target.attributes["防御"] = defense
+    target.attributes = engine._normalize_attributes(target.attributes)
+    target.limits = engine._effective_limits
+
+    result = engine._apply_damage(
+        context, actor, target, 100, can_critical=False, can_block=False
+    )
+
+    assert target.value("防御") == effective_defense
+    assert result.health_damage == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(("defense", "expected"), [(50, 100), (-50, 400 / 3)])
+def test_penetration_only_reduces_positive_defense(services, defense, expected):
+    engine, context, actor, target = _scene(services)
+    actor.attributes["比例穿透"] = 100
+    target.attributes["防御"] = defense
+    target.limits = engine._effective_limits
+    result = engine._apply_damage(
+        context, actor, target, 100, can_critical=False, can_block=False,
+    )
+    assert result.health_damage == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(("reduction", "expected"), [(70, 3), (69, 4), (-5, 11)])
+def test_cooldown_rounds_real_fraction_only(services, reduction, expected):
+    engine, _, actor, _ = _scene(services)
+    actor.attributes["冷却缩减"] = reduction
+    assert engine._skill_cooldown(actor, Skill("probe", "probe", cooldown_actions=10)) == expected
+
+
 @pytest.mark.parametrize("reduction,expected", [(80, 20), (90, 20), (-50, 150)])
 def test_percent_reduction_is_independent_multiplier(services, reduction, expected):
     engine, context, actor, target = _scene(services)
     target.attributes["伤害减免"] = reduction
+    target.limits = engine._effective_limits
+    assert target.value("伤害减免") == min(reduction, 80)
     result = engine._apply_damage(context, actor, target, 100, can_critical=False, can_block=False)
     assert result.health_damage == pytest.approx(expected)
 
@@ -271,3 +342,27 @@ def test_revival_scales_all_resources_and_caps(services, multiplier, expected):
     assert (target.health, target.soul, target.spirit) == expected
     event = next(e for e in context.events if e.kind == "复活后")
     assert event.values["精神实际数值"] == expected[2]
+
+
+@pytest.mark.parametrize(("donor_spirit", "receiver_spirit", "require_full", "expected"), [
+    (50, 1000, False, 0), (3, 990, False, 3), (3, 990, True, 0),
+])
+def test_transfer_respects_capacity_and_source_balance(
+    services, donor_spirit, receiver_spirit, require_full, expected,
+):
+    engine, context, receiver, donor = _scene(services)
+    donor.spirit, receiver.spirit = donor_spirit, receiver_spirit
+    changed = engine._ability_transfer_resource(context, receiver, donor, {
+        "来源目标": {"能力": "选择目标", "范围": "当前目标"},
+        "接收目标": {"能力": "选择目标", "范围": "自身"},
+        "来源资源": "精神",
+        "接收资源": "精神",
+        "数值": 10,
+        "不足时是否失败": require_full,
+    }, 1)
+
+    assert changed is bool(expected)
+    assert donor.spirit == donor_spirit - expected
+    assert receiver.spirit == receiver_spirit + expected
+    deltas = [e.amount for e in context.events if "转移资源" in e.tags]
+    assert deltas == ([-expected, expected] if expected else [])

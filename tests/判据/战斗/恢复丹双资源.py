@@ -9,6 +9,7 @@
 """
 
 import asyncio
+from dataclasses import replace
 
 from plugins.xiuxian.game.core.combat import CombatantSpec, CombatMedicineSpec, CombatRequest
 
@@ -93,7 +94,6 @@ def test_blood_medicine_also_restores_soul(services) -> None:
     event = next(e for e in result.events if e.kind == "使用丹药后")
     assert "神魂" in event.tags
     assert event.values.get("神魂实际数值", 0) > 0
-    from dataclasses import replace
     full_blood = _run(services, replace(actor, health=1000), spec)
     assert full_blood.left.health == 1000 and full_blood.left.soul > 100
     uses = [e for e in full_blood.events if e.kind == "使用丹药后"]
@@ -165,3 +165,16 @@ def test_blood_medicine_without_soul_ratio_keeps_soul(services) -> None:
     result = _run(services, actor, spec)
     assert result.left.health > 100
     assert result.left.soul == 100
+
+
+
+def test_medicine_reports_resource_specific_multipliers(services):
+    actor = _actor()
+    actor = replace(actor, attributes={**actor.attributes, "治疗效果": 200})
+    medicine = CombatMedicineSpec("dual-heal", "100004", "黄品", "血气", 10, 1, 8)
+    result = _run(services, actor, medicine)
+    event = next(event for event in result.events if event.kind == "使用丹药后")
+    assert event.values["治疗倍率"] == 2
+    assert event.values["神魂治疗倍率"] == 1
+    assert event.values["实际数值"] == 200
+    assert event.values["神魂实际数值"] == 80

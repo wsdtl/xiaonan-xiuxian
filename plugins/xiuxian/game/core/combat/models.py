@@ -831,6 +831,8 @@ class Fighter(RuntimeExtensions):
     bloodline_percentages: Mapping[str, float] = dataclasses.field(default_factory=dict)
     bloodline_awaken_percentages: Mapping[str, float] = dataclasses.field(default_factory=dict)
     ignore_shield: bool = False
+    initial_resources: dict[str, float] = dataclasses.field(default_factory=dict)
+    initial_max: dict[str, float] = dataclasses.field(default_factory=dict)
     target_priority: TargetPriority | None = None
     #: 血脉的 DNA（12 位）：从参战者快照带进来，供「行动开始按气血重算血脉」用。
     dna: str = ""
@@ -1589,6 +1591,7 @@ class BattleContext(RuntimeExtensions):
             # `mechanics._dispatch_event` 走同一份筛选，不然这些事件会带着整本账进日志。
         if kind == "行动结束":
             event_values["战报状态"] = self.report_statuses(source)
+            event_values["战报护盾容量"] = source.shield_max
         recorded = self.engine.recorded_facts if self.engine is not None else None
         self.event_count += 1
         if self.event_capture_filter is None or kind not in self.event_capture_filter:
@@ -1600,14 +1603,10 @@ class BattleContext(RuntimeExtensions):
                     source.name,
                     target.name,
                     text,
-                    round(
-                        float(
-                            event_values.get(
-                                "实际数值", event_values.get("当前数值", amount)
-                            )
-                            or 0
-                        ),
-                        3,
+                    float(
+                        event_values.get(
+                            "实际数值", event_values.get("当前数值", amount)
+                        ) or 0
                     ),
                     record_values(
                         recorded, event_values, build_instance=self.current_build_instance

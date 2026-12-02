@@ -694,7 +694,6 @@ def _validate_action_rules(
 
     expected = {
         "标准速度",
-        "最低有效速度",
         "技能冷却",
         "每次主行动最多追加攻击",
         "事件链深度上限",
@@ -746,8 +745,7 @@ def _validate_action_rules(
                 f"公共控制.{kind}.禁止恢复资源只接受 true;"
                 "资源名名单写法已废弃,请改成 true"
             )
-    for name in ("标准速度", "最低有效速度"):
-        _positive_number(value[name], f"行动规则.{name }")
+    _positive_number(value["标准速度"], "行动规则.标准速度")
     for name in (
         "每次主行动最多追加攻击",
         "事件链深度上限",
@@ -887,12 +885,10 @@ def _validate_damage_rules(value: Mapping[str, Any]) -> None:
         "最低命中率",
         "最高命中率",
         "最高暴击倍率",
-        "最高格挡率",
         "最高伤害倍率",
         "防御常数",
         "最低伤害",
         "输出倍率",
-        "最高伤害减免",
     }
     unknown = set(value) - expected
     missing = expected - set(value)

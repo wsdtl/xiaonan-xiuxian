@@ -82,30 +82,19 @@ def _status_snapshot(raw: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _unit(participant: Mapping[str, Any]) -> dict[str, Any]:
-    attributes = {str(item["key"]): item["value"] for item in participant["attributes"]}
     resources = {
         str(value.get("id")): dict(value)
         for value in participant.get("resources") or ()
         if isinstance(value, Mapping)
     }
     initial = dict(participant["initial_resources"])
-    health_max = _require_number(
-        attributes.get("血气上限"),
-        _require_number((resources.get("health") or {}).get("maximum"), 0.0),
+    initial_max = participant.get("initial_max")
+    if initial_max is None:
+        initial_max = {key: row.get("maximum", 0.0) for key, row in resources.items()}
+    health_max, soul_max, spirit_max, shield_max = (
+        _require_number(initial_max.get(key), 0.0)
+        for key in ("health", "soul", "spirit", "shield")
     )
-    soul_max = _require_number(
-        attributes.get("神魂上限"),
-        _require_number(participant.get("initial_soul"), 0.0),
-    )
-    spirit_max = _require_number(
-        attributes.get("精神上限"),
-        _require_number((resources.get("spirit") or {}).get("maximum"), 0.0),
-    )
-    shield_max = _require_number((resources.get("shield") or {}).get("maximum"), 0.0)
-    if shield_max <= 0:
-        shield_max = max(
-            0.0, health_max * _require_number(attributes.get("护盾上限"), 0.0) / 100.0
-        )
     start_health = float(initial["health"])
     start_soul = float(initial["soul"])
     start_spirit = float(initial["spirit"])
@@ -297,6 +286,8 @@ def _event_metadata(item: dict[str, Any], event: Mapping[str, Any]) -> None:
             item[field] = values[key]
     if item.get("type") in {"status_add", "status_remove", "status_stack", "status_sync"} and "战报状态" not in values:
         raise ValueError("状态事件缺少完整状态快照")
+    if "战报护盾容量" in values:
+        item["shield_max"] = values["战报护盾容量"]
     if "战报状态" in values:
         item["statuses_after"] = [status for raw in values["战报状态"]
                                   if (status := _status_snapshot(raw)) is not None]
@@ -418,7 +409,7 @@ def build_animation_view(
                     "turn": turn,
                     "type": "formation_turn",
                     "formation": formation_map.get(number, f"formation:{number }"),
-                    "rotation": _integer(values.get("累计轮转"), 0),
+                    "rotation": _integer(values.get("轮转次数", values.get("累计轮转")), 0),
                 }
             elif kind == "阵法冲击后":
                 number = _display_text(values.get("阵法编号"))
@@ -432,10 +423,11 @@ def build_animation_view(
                     if target_combatant_id.startswith("阵法:")
                     else _event_ref(target_combatant_id, formation_map)
                 )
-                if hit_formation:
-                    before = formation_left.get(target_ref, 0.0)
-                    after = max(
-                        0.0, before - _require_number(values.get("实际数值"), 0.0)
+                if hit_formation and target_ref in formation_left:
+                    before = _require_number(values.get("冲击前承载"), formation_left[target_ref])
+                    after = _require_number(
+                        values.get("冲击后承载"),
+                        max(0.0, before - _require_number(values.get("实际数值"), 0.0)),
                     )
                     formation_left[target_ref] = after
                     item = {
@@ -449,7 +441,7 @@ def build_animation_view(
                         "before": before,
                         "after": after,
                     }
-                else:
+                elif not hit_formation:
                     item = {
                         "t": 0,
                         "turn": turn,

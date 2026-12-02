@@ -34,6 +34,11 @@ class RuntimeBattleReportParticipant:
     final_spirit: float = 0.0
     initial_shield: float = 0.0
     final_shield: float = 0.0
+    shield_max: float = 0.0
+    health_max: float = 0.0
+    soul_max: float = 0.0
+    spirit_max: float = 0.0
+    initial_max: Mapping[str, float] = field(default_factory=dict)
     initial_statuses: Sequence[StatusResult | Mapping[str, Any]] = ()
     statuses: Sequence[StatusResult | Mapping[str, Any]] = ()
     techniques: Sequence[Mapping[str, Any]] = ()
@@ -258,8 +263,14 @@ def _participant_reports(
     # 按来源一次分桶，避免每位参战者重复扫描整场事件；桶内维持原顺序，
     # 伤害/恢复的浮点累加及能力收集语义不变。
     events_by_source: dict[str, list[BattleEvent]] = {}
+    shield_users: set[str] = set()
     for event in outcome.events:
         events_by_source.setdefault(event.source_id, []).append(event)
+        if event.amount != 0 and (
+            event.kind in {"获得护盾后", "护盾吸收后", "护盾破碎后"}
+            or (event.kind == "资源变化后" and event.values.get("资源") == "护盾")
+        ):
+            shield_users.add(event.target_combatant_id)
     outcome_by_id = {
         value.id: value for value in (*outcome.left_results, *outcome.right_results)
     }
@@ -276,6 +287,7 @@ def _participant_reports(
             ),
             side=side_by_id[value.id],
             events=events_by_source.get(value.id, ()),
+            used_shield=value.id in shield_users,
             catalog=catalog,
         )
         for index, value in enumerate(participants)
@@ -368,6 +380,7 @@ def _participant_report(
     alive: bool,
     outcome_label: str,
     side: str,
+    used_shield: bool,
     events: Sequence[BattleEvent],
     catalog: BattleReportCatalog,
 ) -> dict[str, Any]:
@@ -398,25 +411,21 @@ def _participant_report(
         str(value) for value in participant.abilities if str(value).strip()
     )
 
-    health_max = max(1.0, float(participant.attributes.get("血气上限", 1.0)))
-    spirit_max = max(0.0, float(participant.attributes.get("精神上限", 0.0)))
-    shield_max = max(
-        0.0,
-        health_max * float(participant.attributes.get("护盾上限", 0.0)) / 100.0,
-    )
+    health_max = participant.health_max
+    spirit_max = participant.spirit_max
     resources = [
         _resource("health", participant.final_health, health_max, catalog),
     ]
-    soul_max = max(0.0, float(participant.attributes.get("神魂上限", 0.0)))
+    soul_max = participant.soul_max
     if soul_max > 0 or participant.final_soul > 0:
         resources.append(_resource("soul", participant.final_soul, soul_max, catalog))
     if spirit_max > 0 or participant.final_spirit > 0:
         resources.append(
             _resource("spirit", participant.final_spirit, spirit_max, catalog)
         )
-    if shield_max > 0 or participant.final_shield > 0:
+    if used_shield or participant.initial_shield > 0 or participant.final_shield > 0:
         resources.append(
-            _resource("shield", participant.final_shield, shield_max, catalog)
+            _resource("shield", participant.final_shield, participant.shield_max, catalog)
         )
 
     return {
@@ -433,11 +442,15 @@ def _participant_report(
         "outcome": outcome_label,
         "alive": alive,
         "resources": resources,
+        "initial_max": {
+            key: value for key, value in participant.initial_max.items()
+            if key != "shield" or any(row["id"] == "shield" for row in resources)
+        },
         "initial_resources": {
-            "health": _round(participant.initial_health),
-            "soul": _round(participant.initial_soul),
-            "spirit": _round(participant.initial_spirit),
-            "shield": _round(participant.initial_shield),
+            "health": participant.initial_health,
+            "soul": participant.initial_soul,
+            "spirit": participant.initial_spirit,
+            "shield": participant.initial_shield,
         },
         "initial_soul": _round(participant.initial_soul),
         "final_soul": _round(participant.final_soul),
@@ -584,7 +597,7 @@ def _event_report(
         "source": source,
         "target": target,
         "text": event.text,
-        "amount": _round(event.amount),
+        "amount": event.amount,
         "amount_text": amount_text,
         "ability": event.ability,
         "tags": list(event.tags),
@@ -662,14 +675,12 @@ def _resource(
 ) -> dict[str, Any]:
     definition = catalog.resources[resource_id]
     maximum = max(0.0, float(maximum))
-    current = (
-        max(0.0, min(maximum, float(current))) if maximum else max(0.0, float(current))
-    )
+    current = max(0.0, float(current))
     return {
         "id": resource_id,
         "label": definition["label"],
-        "current": _round(current),
-        "maximum": _round(maximum),
+        "current": current,
+        "maximum": maximum,
         "display": f"{_number_text (current )} / {_number_text (maximum )}",
         "percent": round(current / maximum * 100, 2) if maximum else 0,
         "color": definition["color"],
@@ -801,7 +812,7 @@ def _json_value(value: Any) -> Any:
     if value is None or isinstance(value, bool | str):
         return value
     if isinstance(value, int | float):
-        return _round(float(value))
+        return value
     if isinstance(value, Mapping):
         return {str(key): _json_value(item) for key, item in value.items()}
     if isinstance(value, Sequence):

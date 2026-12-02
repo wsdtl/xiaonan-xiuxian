@@ -1718,6 +1718,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         facts = dict(values or {})
         if kind in {"添加状态后", "移除状态后", "状态层数变化后"}:
             facts["战报状态"] = context.report_statuses(target)
+            facts["战报护盾容量"] = target.shield_max
         facts.setdefault("事件", kind)
         facts.setdefault("来源", source.id)
         facts.setdefault("承受者", target.id)
@@ -1769,7 +1770,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                             source=source.name,
                             target=target.name,
                             text=kind,
-                            amount=round(frame.amount, 3),
+                            amount=frame.amount,
                             values=record_values(
                                 self.recorded_facts, frame.facts,
                                 build_instance=context.current_build_instance,
@@ -1826,7 +1827,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                             source=source.name,
                             target=target.name,
                             text=kind,
-                            amount=round(frame.amount, 3),
+                            amount=frame.amount,
                             values=record_values(
                                 self.recorded_facts, frame.facts,
                                 build_instance=context.current_build_instance,
@@ -1902,7 +1903,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                             source=frame.source.name,
                             target=frame.target.name,
                             text=frame.transformed_kind or frame.kind,
-                            amount=round(frame.amount, 3),
+                            amount=frame.amount,
                             values=record_values(
                                 self.recorded_facts, frame.facts,
                                 build_instance=context.current_build_instance,
@@ -2855,16 +2856,9 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 context, source, destination, effect
             )
             amount *= element_multiplier
-            baseline_attribute = str(definition.get("加成属性") or "")
-            if baseline_attribute:
-                # 基准属性（`治疗效果` / `护盾强度`）：加成口径，基准 100 即 ×1.0。
-                amount *= max(0.0, self._percent(source, baseline_attribute))
-            builtin_bonus = str(definition.get("卡牌加成属性") or "")
-            if builtin_bonus:
-                # 卡牌自带加成（`治疗加成` / `护盾加成`）：同样是加成口径、基准 100。
-                # 两层各管一件事：基准属性调「这张卡的治愈量整体偏强/偏弱」，自带加成是
-                # 卡面词条给的——但两者**读法完全相同**，都走 `_percent`。
-                amount *= max(0.0, self._percent(source, builtin_bonus))
+            amount *= self._recovery_multiplier(
+                source, definition, "加成属性", "卡牌加成属性"
+            )
             before, maximum = self._resource_values(destination, requested_resource)
             if self._healing_blocked(destination, requested_resource):
                 continue
@@ -2893,9 +2887,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             attempted = True
             before, maximum = self._resource_values(destination, requested_resource)
             received = max(0.0, frame.amount)
-            healed_bonus_attribute = str(definition.get("受疗加成属性") or "")
-            if healed_bonus_attribute:
-                received *= max(0.0, self._percent(destination, healed_bonus_attribute))
+            received *= self._recovery_multiplier(destination, definition, "受疗加成属性")
             applied = min(max(0.0, maximum - before), received)
             if total_limit:
                 applied = min(applied, max(0.0, total_limit - total_applied))
@@ -2939,6 +2931,16 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 self._mark_team_synergy(context, source, effect)
         context.last_result = {"结算目标结果": settlements}
         return changed or attempted
+
+    def _recovery_multiplier(
+        self, fighter: Fighter, definition: Mapping[str, Any], *fields: str
+    ) -> float:
+        multiplier = 1.0
+        for field in fields:
+            attribute = definition.get(field)
+            if attribute:
+                multiplier *= max(0.0, self._percent(fighter, str(attribute)))
+        return multiplier
 
     def _resource_definition(self, resource: str) -> Mapping[str, Any]:
         """`资源.json` 里这个资源的定义。未登记的资源直接报错，不静默走默认分支。"""
@@ -3268,18 +3270,19 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         before, _ = self._resource_values(donor, source_resource)
         if before < amount and effect.get("不足时是否失败", True):
             return False
-        paid = min(before, amount)
         receiver_before, receiver_max = self._resource_values(receiver, target_resource)
-        applied = min(max(0.0, receiver_max - receiver_before), paid)
+        transferred = min(before, amount, max(0.0, receiver_max - receiver_before))
+        if transferred <= 0:
+            return False
         donor_alive, receiver_alive = donor.alive, receiver.alive
-        self._set_resource(donor, source_resource, before - paid)
-        self._set_resource(receiver, target_resource, receiver_before + applied)
+        self._set_resource(donor, source_resource, before - transferred)
+        self._set_resource(receiver, target_resource, receiver_before + transferred)
         self._record_direct_resource_change(context, source, donor, source_resource,
-                                            before, before - paid, "转移资源", donor_alive)
+                                            before, before - transferred, "转移资源", donor_alive)
         self._record_direct_resource_change(context, source, receiver, target_resource,
-                                            receiver_before, receiver_before + applied,
+                                            receiver_before, receiver_before + transferred,
                                             "转移资源", receiver_alive)
-        return paid > 0
+        return True
 
     def _record_direct_resource_change(self, context, source, target, resource,
                                        before, after, operation, was_alive):

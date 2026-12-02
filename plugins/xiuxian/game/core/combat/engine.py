@@ -45,7 +45,7 @@ from .contracts import (
 )
 from .damage import DamageEngine
 from .damage_settlement import DamageSettlement
-from .attribute_pipeline import awaken_percentage, treatment_multiplier
+from .attribute_pipeline import awaken_percentage
 from .derivation import DerivationPipeline, DerivationRule
 from .elements import neutral_element, root_elements
 from .formation_mechanism import FormationMechanism
@@ -1979,11 +1979,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 0,
                 soul_max,
             ),
-            shield=self._clamp(
-                snapshot.shield,
-                0,
-                max(0.0, health_max * attributes.get("护盾上限", 0) / 100.0),
-            ),
             statuses=[self._status_from_snapshot(value) for value in snapshot.statuses],
             momentum=snapshot.momentum,
             injuries=[
@@ -2046,6 +2041,15 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             growth_attributes=self._growth_attributes,
         )
         self._sync_derived_attack(fighter)
+        fighter.shield = self._clamp(snapshot.shield, 0, fighter.shield_max)
+        fighter.initial_resources = {
+            "health": fighter.health, "soul": fighter.soul,
+            "spirit": fighter.spirit, "shield": fighter.shield,
+        }
+        fighter.initial_max = {
+            "health": fighter.health_max, "soul": fighter.soul_max,
+            "spirit": fighter.spirit_max, "shield": fighter.shield_max,
+        }
         return fighter
 
     @staticmethod
@@ -2144,11 +2148,16 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             attributes=dict(fighter.attributes),
             level=fighter.level,
             combatant_type=fighter.combatant_type,
-            health=max(0.0, round(fighter.health, 3)),
-            spirit=max(0.0, round(fighter.spirit, 3)),
-            soul=max(0.0, round(fighter.soul, 3)),
-            soul_max=max(0.0, round(fighter.value("神魂上限", 0.0), 3)),
-            shield=max(0.0, round(fighter.shield, 3)),
+            health=max(0.0, fighter.health),
+            spirit=max(0.0, fighter.spirit),
+            soul=max(0.0, fighter.soul),
+            soul_max=fighter.soul_max,
+            shield=max(0.0, fighter.shield),
+            shield_max=fighter.shield_max,
+            initial_resources=fighter.initial_resources,
+            initial_max=fighter.initial_max,
+            health_max=fighter.health_max,
+            spirit_max=fighter.spirit_max,
             statuses=tuple(
                 BattleEngine._status_result(status)
                 for status in fighter.statuses
@@ -2214,7 +2223,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         for fighter in context.fighters:
             if not fighter.alive or not fighter.can_act:
                 continue
-            rate = self._action_efficiency(context, fighter)
+            rate = self._action_efficiency(fighter)
             remaining = elapsed
             delay = context.action_delay.get(fighter.id, 0.0)
             if delay > 0:
@@ -2232,7 +2241,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         for fighter in context.fighters:
             if not fighter.alive or not fighter.can_act:
                 continue
-            rate = self._action_efficiency(context, fighter)
+            rate = self._action_efficiency(fighter)
             progress = context.action_progress.get(fighter.id, 0.0)
             delay = context.action_delay.get(fighter.id, 0.0)
             # 就绪后仍需偿还推条债；拉条只改变进度，不额外攒行动。
@@ -2240,7 +2249,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             candidates.append(
                 (
                     max(0.0, wait),
-                    -float(fighter.value("速度", 100)),
+                    -rate,
                     fighter.side,
                     context.fighter_order.get(fighter.id, 0),
                     fighter,
@@ -2255,19 +2264,10 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         context.action_progress[actor.id] = 0.0
         return actor
 
-    def _action_efficiency(self, context: BattleContext, fighter: Fighter) -> float:
-        """行动效率 = 有效速度 ÷ 标准速度（线性，不设上限）。
+    def _action_efficiency(self, fighter: Fighter) -> float:
+        """行动效率 = 属性表限定后的速度 ÷ 标准速度。"""
 
-        速度是多少就出多少次手：速度 100 是 1 倍、300 是 3 倍。上限由属性表的
-        `速度.最高值` 兜住，公式里不再有第二个天花板。
-        """
-
-        del context
-        rules = self.catalog.action_rules
-        baseline = max(0.0001, float(rules.get("标准速度", 100)))
-        minimum = max(0.0001, float(rules.get("最低有效速度", 25)))
-        effective = max(minimum, fighter.value("速度", 100))
-        return effective / baseline
+        return fighter.value("速度", 100) / float(self.catalog.action_rules["标准速度"])
 
     @staticmethod
     def _normalize_battle_profile(
@@ -2999,8 +2999,11 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
     def _skill_cooldown(self, actor: Fighter, skill: Skill) -> int:
         """这门技能本次要落的冷却行动数（已按冷却缩减与余数处理折算）。"""
 
-        reduction = self._clamp(self._percent(actor, "冷却缩减"), -5, 0.8)
+        reduction = self._percent(actor, "冷却缩减")
         raw_cooldown = skill.cooldown_actions * (1 - reduction)
+        nearest = round(raw_cooldown)
+        if math.isclose(raw_cooldown, nearest, rel_tol=0, abs_tol=1e-12):
+            raw_cooldown = nearest
         rounding = self.catalog.action_rules["技能冷却"]["余数处理"]
         return max(
             0,
@@ -3329,10 +3332,9 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             current, maximum = self._resource_values(fighter, resource)
             amount = max(0.0, maximum * percent / 100.0 * fighter.medicine_multiplier)
             definition = self._resource_definition(resource)
-            for field in ("加成属性", "卡牌加成属性", "受疗加成属性"):
-                attribute = str(definition.get(field) or "")
-                if attribute:
-                    amount *= max(0.0, self._percent(fighter, attribute))
+            amount *= self._recovery_multiplier(
+                fighter, definition, "加成属性", "卡牌加成属性", "受疗加成属性"
+            )
             applied = min(max(0.0, maximum - current), amount)
             overflow += max(0.0, amount - applied)
             restored += applied
@@ -3394,11 +3396,16 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             )
             primary_resource = medicine.resource
             before, primary_maximum = self._resource_values(fighter, primary_resource)
-            treatment = treatment_multiplier(
-                {
-                    "治疗加成": fighter.value("治疗加成", 100.0),
-                    "受疗加成": fighter.value("受疗加成", 100.0),
-                }
+            treatment = self._recovery_multiplier(
+                fighter, self._resource_definition(primary_resource),
+                "加成属性", "卡牌加成属性", "受疗加成属性",
+            )
+            soul_treatment = (
+                self._recovery_multiplier(
+                    fighter, self._resource_definition("神魂"),
+                    "加成属性", "卡牌加成属性", "受疗加成属性",
+                )
+                if medicine.soul_percent > 0 else None
             )
             # 治疗加成与受疗加成由恢复原子按资源定义统一结算，这里只给基础量，避免二次乘算。
             amount = primary_maximum * medicine.recovery_percent / 100.0
@@ -3444,6 +3451,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 soul_after, _ = self._resource_values(fighter, "神魂")
                 soul_values = {
                     "神魂实际数值": round(soul_after - soul_before, 4),
+                    "神魂治疗倍率": soul_treatment,
                 }
             context.event(
                 "使用丹药后",

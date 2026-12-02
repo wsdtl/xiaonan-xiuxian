@@ -378,6 +378,11 @@ class CombatantResult:
     counts_for_victory: bool = True
     five_elements: Mapping[str, float] = field(default_factory=dict)
     soul_max: float = 0.0
+    shield_max: float = 0.0
+    initial_resources: Mapping[str, float] = field(default_factory=dict)
+    initial_max: Mapping[str, float] = field(default_factory=dict)
+    health_max: float = 0.0
+    spirit_max: float = 0.0
 
     @property
     def alive(self) -> bool:

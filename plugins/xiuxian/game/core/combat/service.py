@@ -667,40 +667,19 @@ class CombatService:
                         else value.combatant_type
                     ),
                     attributes=attributes,
-                    initial_health=(
-                        value.health
-                        if original is None
-                        else float(
-                            original.health
-                            if original.health is not None
-                            else attributes.get("血气上限", value.health)
-                        )
-                    ),
+                    initial_health=value.initial_resources["health"],
+                    initial_soul=value.initial_resources["soul"],
+                    initial_spirit=value.initial_resources["spirit"],
+                    initial_shield=value.initial_resources["shield"],
+                    initial_max=value.initial_max,
                     final_health=value.health,
-                    initial_soul=(
-                        value.soul
-                        if original is None
-                        else float(
-                            original.soul
-                            if original.soul is not None
-                            else attributes.get("神魂上限", value.soul)
-                        )
-                    ),
                     final_soul=value.soul,
-                    initial_spirit=(
-                        value.spirit
-                        if original is None
-                        else float(
-                            original.spirit
-                            if original.spirit is not None
-                            else attributes.get("精神上限", value.spirit)
-                        )
-                    ),
                     final_spirit=value.spirit,
-                    initial_shield=(
-                        original.shield if original is not None else value.shield
-                    ),
                     final_shield=value.shield,
+                    health_max=value.health_max,
+                    soul_max=value.soul_max,
+                    spirit_max=value.spirit_max,
+                    shield_max=value.shield_max,
                     initial_statuses=(
                         runtime.statuses
                         if runtime is not None

@@ -655,7 +655,8 @@ def test_assembly_commands_project_new_and_historical_results(services, monkeypa
         assert await core.database.committed_transaction(user, "wrong-grade") is None
         scheme = feature.open_code(code)
         assert scheme["entries"] == [{
-            "分类": "功法", "槽位": 1, "名称": "荆棘", "品级": "黄品", "器阶": "",
+            "分类": "功法", "槽位": 1, "名称": core.data.entity("功法", slot["编号"])["名称"],
+            "品级": "黄品", "器阶": "",
         }]
         receipt, _ = await render_command(user, command, event_id="import", exits=["我的装配", "人物"])
         replay, _ = await render_command(user, command, event_id="import", exits=["我的装配", "人物"])

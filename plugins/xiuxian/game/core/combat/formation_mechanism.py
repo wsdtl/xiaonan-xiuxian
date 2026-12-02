@@ -41,15 +41,25 @@ class FormationMechanism:
 
         if not formation.active:
             return False
+        return not formation.definition.owner_group or any(
+            value.alive for value in self._formation_members(context, formation)
+        )
+
+    @staticmethod
+    def _formation_members(context: BattleContext, formation: RuntimeFormation) -> list[Fighter]:
+        team = context.left_team if formation.side == 0 else context.right_team
         owner = formation.definition.owner_group
         if not owner:
-            return True
-        members = [
-            value
-            for value in context.fighters
+            return team
+        return [
+            value for value in team
             if value.combat_group_id == owner and value.group_role == "主战者"
         ]
-        return bool(members) and any(value.alive for value in members)
+
+    def _formation_source(self, context: BattleContext, formation: RuntimeFormation) -> Fighter:
+        members = self._formation_members(context, formation)
+        anchor = context.left if formation.side == 0 else context.right
+        return next((value for value in members if value.alive), members[0] if members else anchor)
 
     def _formation_detection_multiplier(
         self,
@@ -62,23 +72,8 @@ class FormationMechanism:
         if not detection:
             return 1.0, {}
         side = formation.side
-        if formation.definition.owner_group:
-            owners = [
-                value
-                for value in context.fighters
-                if value.combat_group_id == formation.definition.owner_group
-                and value.group_role == "主战者"
-            ]
-            own_team = tuple(owners) or (
-                context.left_team if side == 0 else context.right_team
-            )
-            source = next(
-                (value for value in own_team if value.alive),
-                own_team[0] if own_team else context.left,
-            )
-        else:
-            own_team = context.left_team if side == 0 else context.right_team
-            source = context.left if side == 0 else context.right
+        own_team = self._formation_members(context, formation)
+        source = self._formation_source(context, formation)
         enemy_team = context.right_team if side == 0 else context.left_team
         own_alive = [value for value in own_team if value.alive]
         enemy_alive = [value for value in enemy_team if value.alive]
@@ -204,7 +199,7 @@ class FormationMechanism:
             targets = [*enemy_formations, *fighters]
             if not targets:
                 continue
-            source = context.left if formation.side == 0 else context.right
+            source = self._formation_source(context, formation)
             rotation = dict(formation.definition.rotation)
             layers = min(
                 formation.rotations,
@@ -257,8 +252,9 @@ class FormationMechanism:
                     float(fighter_target.soul) if fighter_target is not None else 0.0
                 )
                 if isinstance(target, RuntimeFormation):
-                    take = min(amount, max(0.0, target.remaining_capacity))
-                    target.remaining_capacity = max(0.0, target.remaining_capacity - take)
+                    before_capacity = max(0.0, target.remaining_capacity)
+                    take = min(amount, before_capacity)
+                    target.remaining_capacity = before_capacity - take
                     if target.remaining_capacity <= 0:
                         target.collapsed = True
                 else:
@@ -298,7 +294,7 @@ class FormationMechanism:
                         "阵法模板": formation.definition.formation_id,
                         "阵法名称": formation.definition.name,
                         "冲击目标": (
-                            target.definition.formation_id
+                            (target.definition.instance_id or target.definition.formation_id)
                             if isinstance(target, RuntimeFormation)
                             else target.id
                         ),
@@ -309,14 +305,17 @@ class FormationMechanism:
                             "伤害后血气": float(fighter_target.health),
                             "伤害前神魂": before_soul,
                             "伤害后神魂": float(fighter_target.soul),
-                        } if fighter_target is not None else {}),
+                        } if fighter_target is not None else {
+                            "冲击前承载": before_capacity,
+                            "冲击后承载": target.remaining_capacity,
+                        }),
                         "是否命中阵法": isinstance(target, RuntimeFormation),
                         **detection_values,
                     }
                     context.event(
                         "阵法冲击后",
                         source,
-                        target if isinstance(target, Fighter) else context.left,
+                        fighter_target if fighter_target is not None else self._formation_source(context, target),
                         f"{formation.definition.name}冲击",
                         values=impact_facts,
                     )
@@ -432,7 +431,7 @@ class FormationMechanism:
             )
             context.event(
                 "阵法展开",
-                context.left if formation.side == 0 else context.right,
+                self._formation_source(context, formation),
                 context.right if formation.side == 0 else context.left,
                 f"{formation .definition .name }以{formation .definition .grade }品展开",
                 values={
