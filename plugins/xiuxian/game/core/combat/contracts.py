@@ -9,8 +9,6 @@ from typing import Any
 from .elements import default_five_elements
 from .loadout import CombatLoadout
 
-BUILD_SECTIONS = frozenset({"功法", "真意", "器律"})
-
 
 @dataclass(frozen=True)
 class CombatStatus:
@@ -443,7 +441,6 @@ class CombatResult:
 
 
 __all__ = [
-    "BUILD_SECTIONS",
     "BattleEvent",
     "CombatBuildRef",
     "CombatFieldResult",

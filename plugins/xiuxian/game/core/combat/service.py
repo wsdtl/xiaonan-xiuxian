@@ -16,7 +16,6 @@ from .catalog import BattleReportCatalog
 from .builds import load_build_contracts, validate_build_templates, validate_builds
 from .display_text import configure as configure_display_text
 from .contracts import (
-    BUILD_SECTIONS,
     CombatantSpec,
     CombatFieldSpec,
     CombatFormationSpec,
@@ -178,6 +177,8 @@ class CombatService:
         )
         build_counts = validate_builds(self._data, load_build_contracts(self._data))
         validate_build_templates(self._data)
+        # 战斗槽位类别 = 构筑类别（功法/真意）+ 器律（武器槽位）。
+        self._slot_sections = frozenset((*self._data.build_card_sections(), "器律"))
         audit_response_contract(self._data.numbered_entities())
         audit_source_boundaries(
             self._data.numbered_entities(),
@@ -401,7 +402,7 @@ class CombatService:
         for index, reference in enumerate(value.build):
             section = str(reference.section or "").strip()
             content_id = str(reference.content_id or "").strip()
-            if section not in BUILD_SECTIONS:
+            if section not in self._slot_sections:
                 raise ValueError(f"战斗构筑不支持实体类别:{section or '<空>'}")
             definition = materialize(self._data.entity(section, content_id))
             definition["属性构成"] = dict(definition.get("属性构成") or {"无相": 100})
