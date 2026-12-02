@@ -548,7 +548,7 @@ class AssetService:
         self._require_initialized()
         normalized_user_id = _required_text(game_user_id, "game_user_id")
         normalized_category = _required_text(category, "修行类别")
-        if normalized_category not in {"功法", "真意"}:
+        if normalized_category not in self._data.build_card_sections():
             raise AssetStateError(f"不能装配该类别:{normalized_category }")
         normalized_content_id = _required_text(content_id, "修行编号")
         normalized_grade_id = self.grade(grade_id).grade_id
@@ -598,7 +598,7 @@ class AssetService:
         normalized: list[tuple[str, str, AssetGrade]] = []
         for acquisition in acquisitions:
             category = _required_text(acquisition.category, "修行取得.类别")
-            if category not in {"功法", "真意"}:
+            if category not in self._data.build_card_sections():
                 raise AssetStateError(f"只有功法与真意可以收入道藏:{category }")
             content_id = _required_text(acquisition.content_id, "修行取得.编号")
             record = self._data.entity_record(category, content_id)
@@ -1108,7 +1108,7 @@ class AssetService:
         equipped: Mapping[tuple[str, str], tuple[str, ...]],
     ) -> AssetEntry:
         number_category, _ = self._number_identity(content_id)
-        if number_category not in {"功法", "真意"}:
+        if number_category not in self._data.build_card_sections():
             raise AssetStateError(f"道藏包含非法编号:{content_id }")
         grade_id, grade_name = self._grade(value.get("品级"))
         _expect_key(

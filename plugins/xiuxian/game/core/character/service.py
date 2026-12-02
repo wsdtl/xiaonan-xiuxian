@@ -1706,7 +1706,7 @@ class CharacterService:
 
         normalized_user_id = _required_user_id(game_user_id)
         normalized_category = str(category or "").strip()
-        if normalized_category not in {"功法", "真意"}:
+        if normalized_category not in self._data.build_card_sections():
             raise CharacterCultivationError("人物只能装配功法或真意")
         if isinstance(slot, bool) or not isinstance(slot, int) or slot < 1:
             raise CharacterCultivationError("修行槽位必须是正整数")
