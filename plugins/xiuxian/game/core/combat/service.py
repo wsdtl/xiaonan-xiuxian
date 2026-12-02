@@ -179,7 +179,7 @@ class CombatService:
         validate_build_templates(self._data)
         # 战斗槽位类别 = 构筑类别（功法/真意）+ 器律（武器槽位）。
         self._slot_sections = frozenset((*self._data.build_card_sections(), "器律"))
-        audit_response_contract(self._data.numbered_entities())
+        audit_response_contract(self._data, self._data.numbered_entities())
         audit_source_boundaries(
             self._data.numbered_entities(),
             self._data.dataset("战斗规则").get("战斗能力边界") or {},

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
+from plugins.xiuxian.game.core.data import JsonDataService
+
 RESPONSE_MODES = ("结果窗口", "事件窗口")
 #: 这些来源只能提供固定/常驻/链外效果，不得携带主动技能。
 NON_CARD_SECTIONS = frozenset(
@@ -125,10 +127,13 @@ def _walk_item_abilities(value: object, path: str) -> None:
             _walk_item_abilities(child, f"{path}[{index}]")
 
 
-def audit_response_contract(entities: Iterable[object]) -> dict[str, int]:
+def audit_response_contract(
+    data: JsonDataService, entities: Iterable[object]
+) -> dict[str, int]:
     """遍历数据实体；返回监听/主动技能计数。"""
 
     counts = {"监听事件": 0, "主动技能": 0}
+    card_sections = data.build_card_sections()
     for entity in entities:
         value = getattr(entity, "value", None)
         source = getattr(entity, "source_file", "") or getattr(entity, "entity_id", "")
@@ -143,6 +148,6 @@ def audit_response_contract(entities: Iterable[object]) -> dict[str, int]:
         section = str(getattr(entity, "section", ""))
         if section in NON_CARD_SECTIONS or section == "真意":
             _walk_item_abilities(value, str(source))
-        if section not in {"功法", "真意"}:
+        if section not in card_sections:
             _walk_internal_modes(value, section, str(source))
     return counts
