@@ -50,7 +50,7 @@ def _entry_commands(entry: NajieEntry) -> dict[str, str]:
     reference = format_item_ref(ItemRef(item=entry.content_id, grade=grade))
     command = f"查看 {reference}"
     if entry.category == "武器" and entry.instance_id:
-        command = f"装备武器 {entry.instance_id}"
+        command = f"装备武器|武器回收 {entry.instance_id}"
     return {
         "命令": command,
         "使用命令": f"使用 {reference}"

@@ -345,6 +345,18 @@ class AssetService:
         ]
         return await self.plan_inventory_changes(game_user_id, tuple(adjustments))
 
+    async def plan_spirit_stone_deposit(
+        self, game_user_id: str, amount: int,
+    ) -> InventoryMutationPlan:
+        """按计价单位入账，只更新最低面值的一档库存。"""
+        units = self.spirit_stone_units()
+        grade_id = min(units, key=units.__getitem__)
+        if units[grade_id] != 1 or isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
+            raise InventoryChangeError("灵石入账需要面值为 1 的品级及正整数数量")
+        return await self.plan_inventory_changes(
+            game_user_id, (InventoryAdjustment(self.SPIRIT_STONE_ID, grade_id, amount),),
+        )
+
     def draw_drop_grade(self, *, seed: int) -> AssetGrade:
         """按物品规则的逆权重抽取一次掉落品级。"""
 

@@ -94,6 +94,7 @@ from .features.maintenance import MaintenanceFeature
 from .features.najie import NajieFeature
 from .features.qiecuo import DuelFeature
 from .features.renwu_peiyang import CharacterCultivationFeature
+from .features.tiandao_huishou import TiandaoHuishouFeature
 from .features.tanxian import ExplorationFeature
 from .features.tongquetai import TongquetaiFeature
 from .features.tuoguan import HostingFeature
@@ -191,6 +192,7 @@ class FeatureServices:
     xinglu: TravelFeature
     daolv_jiejiao: CompanionInteractionFeature
     renwu_peiyang: CharacterCultivationFeature
+    tiandao_huishou: TiandaoHuishouFeature
     daolv_peiyang: CompanionCultivationFeature
     daolv_shiyong: DaolvShiyongFeature
     tanxian: ExplorationFeature
@@ -897,6 +899,8 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         player_state,
     )
     renwu_peiyang.initialize()
+    tiandao_huishou = TiandaoHuishouFeature(data, character, asset, database, trade)
+    tiandao_huishou.initialize()
     xiantian_lingbao = InnateTreasureFeature(innate_treasure, database)
     xiantian_lingbao.initialize()
     qiecuo = DuelFeature(duel, character)
@@ -965,6 +969,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         xinglu=xinglu,
         daolv_jiejiao=daolv_jiejiao,
         renwu_peiyang=renwu_peiyang,
+        tiandao_huishou=tiandao_huishou,
         daolv_peiyang=daolv_peiyang,
         daolv_shiyong=daolv_shiyong,
         tanxian=tanxian,

@@ -16,7 +16,7 @@
 | `combatant(...)` | 构筑读取 | 战斗投影 | 规则/输入错误 |
 | `plan_growth/plan_absorb_experience` | 结算命令 | 成长计划 | `CharacterCultivationError` |
 | `plan_recovery/plan_retreat_settlement` | 结算命令 | 恢复计划 | 状态错误 |
-| `plan_equip/plan_assembly/plan_weapon_*` | 装备/装配 | 装备计划 | `WeaponRetentionError` |
+| `plan_equip/plan_assembly/plan_weapon_*` | 装备/装配与武器交割 | 装备计划或 `WeaponRecyclePlan` | `WeaponRetentionError` |
 | `plan_breakthrough/breakthrough_preview` | 突破命令 | 预览/计划 | 状态/资源错误 |
 | `plan_spirit_stone/plan_contribution` | 资源变更 | 资源计划 | `CharacterSpiritStoneInsufficientError` |
 | `plan_identity/succession/gender/five_elements` | 身份变更 | 身份计划 | 状态错误 |

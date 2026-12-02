@@ -174,6 +174,16 @@ class TradeService:
             self._maximum_quantity,
         )
 
+    def minimum_weapon_price(self, content_id: str) -> int | None:
+        """返回所有已加载货架上同编号武器的最低灵石售价。"""
+        self._require_initialized()
+        return min(
+            (price for store in self._stores.values() for listing in store.listings
+             if listing.category == "武器" and listing.content_id == content_id
+             for price in listing.prices.values()),
+            default=None,
+        )
+
     async def overview(self, game_user_id: str) -> TradeOverview:
         store = await self._current_store(game_user_id)
         profile = await self._character.profile(game_user_id)

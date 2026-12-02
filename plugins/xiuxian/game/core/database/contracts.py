@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -126,6 +127,7 @@ class TransactionCommand:
     business_type: str
     operations: tuple[DatabaseMutation, ...]
     payload: JsonObject
+    expires_at: datetime | None = None
 
 
 @dataclass(frozen=True)

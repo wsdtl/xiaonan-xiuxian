@@ -49,6 +49,7 @@ from plugins.xiuxian.game.features.daolv_peiyang import CompanionBreakthroughReq
 
 
 from plugins.xiuxian.game.features.shengjie import ShengjieError
+from plugins.xiuxian.game.features.tiandao_huishou import WeaponRecycleError
 
 
 COVERS = (
@@ -83,6 +84,16 @@ COVERS = (
     "plugins/xiuxian/templates/装备武器-失败.md",
     "plugins/xiuxian/templates/装备武器-成功.md",
     "plugins/xiuxian/templates/装备武器-页面.md",
+    "plugins/xiuxian/templates/武器回收-列表.md",
+    "plugins/xiuxian/templates/武器回收-预览.md",
+    "plugins/xiuxian/templates/武器回收-成功.md",
+    "plugins/xiuxian/templates/武器回收-失败.md",
+    "plugins/xiuxian/templates/纳戒-分页.md",
+    "plugins/xiuxian/game/cmd/查看与工具/纳戒/md_reply.py",
+    "plugins/xiuxian/game/cmd/行动/天道回收/",
+    "plugins/xiuxian/game/features/tiandao_huishou/",
+    "plugins/xiuxian/game/core/trade/service.py",
+    "plugins/xiuxian/data/玩法/行动/天道回收/",
     "plugins/xiuxian/game/cmd/查看与工具/装配台/__init__.py",
     "plugins/xiuxian/game/cmd/查看与工具/装配台/md_reply.py",
     "plugins/xiuxian/game/web/assembly.py",
@@ -757,6 +768,148 @@ def test_breakthrough_commands_render_success_and_candidates(services, render_co
         current = await feature.breakthrough_offer(user)
         assert await db.committed_transaction(user, "repeat-breakthrough") is None
         assert await db.list_for_user(user) == before
+
+    asyncio.run(run())
+
+
+def test_weapon_recycle_commands_pay_once_and_replay(services, render_command):
+    async def run():
+        core = services.core
+        feature = services.features.tiandao_huishou
+        user = await _prepare(services, "武器回收")
+        other = await _prepare(services, "武器回收")
+        equipped = await core.database.get(StateAddress(user, "weapon_slot", "main"))
+        with pytest.raises(WeaponRecycleError, match="至少须保留1把"):
+            await feature.weapon_recycle_preview(user, equipped.value["装备"])
+
+        plan = await core.character.plan_weapon_batch(user, (("710001", "法宝", 7),))
+        (uid,) = plan.uids
+        initial_uid = equipped.value["装备"]
+        await _commit(core, user, "recycle-spare", plan.operations)
+        instance = await core.database.get(StateAddress(user, "weapon_instance", uid))
+        equip = await core.character.plan_weapon_equip(user, weapon_uid=uid)
+        await _commit(core, user, "equip-trained-weapon", (
+            equip,
+            StateMutation(user, "weapon_instance", uid,
+                          {**instance.value, "器律": ["702001"], "经验": 13}, instance.version),
+        ))
+
+        direct, listing = await render_command(user, "武器回收")
+        assert "·法宝七阶·已装备" in direct.content
+        assert "·凡器一阶\n" in direct.content
+        assert {link.data for link in listing.interactions} >= {f"武器回收 {uid}", f"武器回收 {initial_uid}"}
+        ring, ring_links = await render_command(user, "纳戒 武器")
+        branch = f"装备武器|武器回收 {uid}"
+        assert any(link.data == branch for link in ring_links.interactions)
+        assert "enter=true" in ring.content
+        _, choices = await render_command(user, branch)
+        assert {link.data for link in choices.interactions} == {f"装备武器 {uid}", f"武器回收 {uid}"}
+
+        page, snapshot = await render_command(user, f"武器回收 {uid}")
+        assert "经验13" in page.content and "清除器律" in page.content and "将装备" in page.content
+        assert await core.database.get(instance.address) is not None
+        (confirm,) = [link.data for link in snapshot.interactions if link.data.startswith("确认回收 ")]
+        failure, _ = await render_command(other, confirm, event_id="other-recycle")
+        assert "确认单已失效" in failure.content
+
+        balance = await core.asset.spirit_stone_balance(user)
+        success, _ = await render_command(user, confirm, event_id="recycle")
+        assert "武器已回收" in success.content
+        reward = await core.asset.spirit_stone_balance(user) - balance
+        assert 0 < reward < core.trade.minimum_weapon_price("710001")
+        assert await core.database.get(StateAddress(user, "weapon_instance", uid)) is None
+        assert (await core.database.get(equipped.address)).value["装备"] == initial_uid
+        assert "已装备" in success.content
+        repeated, _ = await render_command(user, confirm, event_id="recycle")
+        assert repeated.content == success.content
+        failure, _ = await render_command(user, confirm, event_id="second-recycle")
+        assert "未持有该武器" in failure.content
+        assert await core.asset.spirit_stone_balance(user) == balance + reward
+        at_minimum, _ = await render_command(user, f"武器回收 {initial_uid}")
+        assert "至少须保留1把" in at_minimum.content
+
+    asyncio.run(run())
+
+
+def test_weapon_recycle_lists_every_instance_over_pages(services, render_command):
+    async def run():
+        user = await _prepare(services, "武器回收")
+        core = services.core
+        limit, _, _ = await core.asset.weapon_inventory_page(user, 1)
+        plan = await core.character.plan_weapon_batch(user, (("710001", "凡器", 1),) * limit)
+        await _commit(core, user, "recycle-many", plan.operations)
+
+        _, first = await render_command(user, "武器回收")
+        _, second = await render_command(user, "武器回收 第2页")
+        first_links = {link.data for link in first.interactions}
+        second_links = {link.data for link in second.interactions}
+        assert "武器回收 第2页" in first_links
+        assert "武器回收 第1页" in second_links
+        assert not first_links & second_links
+        assert len(first_links | second_links) == limit + 3
+        assert first_links | second_links >= {f"武器回收 {uid}" for uid in plan.uids}
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("race", ["equip", "gift", "retention", "law", "expire", "replace", "reward"])
+def test_weapon_recycle_commit_rechecks_state_and_deadline(services, monkeypatch, race):
+    from datetime import datetime, timedelta
+    from plugins.xiuxian.game.core.database import storage
+
+    async def run():
+        core = services.core
+        feature = services.features.tiandao_huishou
+        user = await _prepare(services, "武器回收")
+        other = await _prepare(services, "武器回收")
+        plan = await core.character.plan_weapon_batch(user, (("710001", "法宝", 7),))
+        (uid,) = plan.uids
+        await _commit(core, user, "recycle-spare", plan.operations)
+        offer = await feature.weapon_recycle_preview(user, uid)
+        balance = await core.asset.spirit_stone_balance(user)
+        original_commit = core.database.commit
+
+        async def commit(command):
+            if command.business_type == "武器回收":
+                if race == "equip":
+                    equip = await core.character.plan_weapon_equip(user, weapon_uid=uid)
+                    await _commit(core, user, "race-equip", (equip,))
+                elif race == "gift":
+                    transfer = await core.character.plan_weapon_transfer(user, other, weapon_uid=uid)
+                    await _commit(core, user, "race-gift", transfer)
+                elif race == "retention":
+                    slot = await core.database.get(StateAddress(user, "weapon_slot", "main"))
+                    transfer = await core.character.plan_weapon_transfer(user, other, weapon_uid=slot.value["装备"])
+                    await _commit(core, user, "race-retention", transfer)
+                elif race == "law":
+                    instance = await core.database.get(StateAddress(user, "weapon_instance", uid))
+                    await _commit(core, user, "race-law", (
+                        StateMutation(user, "weapon_instance", uid,
+                                      {**instance.value, "器律": ["702001"]}, instance.version),
+                    ))
+                elif race == "expire":
+                    class AfterDeadline(datetime):
+                        @classmethod
+                        def now(cls, tz=None):
+                            return command.expires_at + timedelta(seconds=1)
+
+                    monkeypatch.setattr(storage, "datetime", AfterDeadline)
+                elif race == "replace":
+                    await feature.weapon_recycle_preview(user, uid)
+                elif race == "reward":
+                    deposit = await core.asset.plan_spirit_stone_deposit(user, 1)
+                    await _commit(core, user, "race-reward", deposit.operations)
+            return await original_commit(command)
+
+        monkeypatch.setattr(core.database, "commit", commit)
+        with pytest.raises(WeaponRecycleError, match="已变化"):
+            await feature.weapon_recycle_confirm(user, "confirm-race", offer["确认码"])
+        assert await core.database.committed_transaction(user, "confirm-race") is None
+        assert await core.asset.spirit_stone_balance(user) == balance + (race == "reward")
+        owner = other if race == "gift" else user
+        assert await core.database.get(StateAddress(owner, "weapon_instance", uid)) is not None
+        if race == "law":
+            assert (await feature.weapon_recycle_preview(user, uid))["器律"]
 
     asyncio.run(run())
 

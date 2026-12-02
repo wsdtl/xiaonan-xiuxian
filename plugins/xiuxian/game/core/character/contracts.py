@@ -39,11 +39,19 @@ class CharacterStateError(RuntimeError):
 
 
 class WeaponRetentionError(CharacterStateError):
-    """转赠后持有的武器数量低于规则下限。"""
+    """交割后持有的武器数量低于规则下限。"""
 
     def __init__(self, minimum: int) -> None:
         super().__init__(f"转赠后至少须保留{minimum}把武器")
         self.minimum = minimum
+
+
+@dataclass(frozen=True)
+class WeaponRecyclePlan:
+    instance: StateSnapshot
+    slot_change: StateMutation
+    removal: StateMutation
+    replacement_uid: str
 
 
 class CharacterCultivationError(CharacterStateError, ValueError):

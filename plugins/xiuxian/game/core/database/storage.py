@@ -1299,6 +1299,9 @@ class SQLiteStateStore:
                         command.game_user_id, command.request_id, existing, stored
                     )
 
+                if command.expires_at is not None and datetime.now(timezone.utc) >= command.expires_at:
+                    raise StateConflictError("事务确认已过期")
+
                 operations = command.operations
                 def read_spatial_facts(users: tuple[str, ...]) -> tuple[StoredSpatialFacts, ...]:
                     return _read_spatial_facts(connection, users)
@@ -1922,6 +1925,8 @@ def _validate_command(command: TransactionCommand) -> None:
         (command.business_type, "business_type"),
     ):
         _validate_text(value, label)
+    if command.expires_at is not None and command.expires_at.utcoffset() is None:
+        raise ValueError("事务确认截止时间必须带时区")
     if not command.operations:
         raise ValueError("事务至少需要一项状态变更")
     addresses = set()
@@ -2022,6 +2027,7 @@ def _command_json(
 
     return {
         "business_type": command.business_type,
+        **({"expires_at": command.expires_at.isoformat()} if command.expires_at is not None else {}),
         "operations": [
             _operation_json(operation, storages) for operation in command.operations
         ],

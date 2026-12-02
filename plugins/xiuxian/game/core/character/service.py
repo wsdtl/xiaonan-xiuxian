@@ -110,6 +110,7 @@ from .contracts import (
     CharacterRetreatPlan,
     CharacterSpiritStonePlan,
     CharacterStateError,
+    WeaponRecyclePlan,
     WeaponRetentionError,
     CharacterStatus,
     CharacterSuccessionPlan,
@@ -2166,20 +2167,43 @@ class CharacterService:
         instance = await self._database.get(StateAddress(source, "weapon_instance", uid))
         if instance is None:
             raise CharacterStateError(f"武器实例不存在:{uid}")
-        count = await self._database.count_weapon_instances(source)
-        if count - 1 < self._minimum_retained_weapons:
-            raise WeaponRetentionError(self._minimum_retained_weapons)
-        equipped = source_slot.value["装备"]
-        if equipped == uid:
-            equipped = await self._database.first_weapon_instance(source, exclude=uid)
-            if equipped is None:
-                raise WeaponRetentionError(self._minimum_retained_weapons)
+        equipped = await self._equipment_after_weapon_removal(source, source_slot, uid)
         return (
             StateMutation(source, "weapon_slot", "main", {"装备": equipped}, source_slot.version),
             StateMutation(target, "weapon_slot", "main", target_slot.value, target_slot.version),
             StateMutation(source, "weapon_instance", uid, None, instance.version),
             StateMutation(target, "weapon_instance", uid, instance.value, 0,
                           insert_version=instance.version + 1),
+        )
+
+    async def _equipment_after_weapon_removal(self, owner: str, slot: StateSnapshot, uid: str) -> str:
+        count = await self._database.count_weapon_instances(owner)
+        if count - 1 < self._minimum_retained_weapons:
+            raise WeaponRetentionError(self._minimum_retained_weapons)
+        equipped = slot.value["装备"]
+        if equipped != uid:
+            return equipped
+        replacement = await self._database.first_weapon_instance(owner, exclude=uid)
+        if replacement is None:
+            raise WeaponRetentionError(self._minimum_retained_weapons)
+        return replacement
+
+    async def plan_weapon_recycle(self, game_user_id: str, weapon_uid: str) -> WeaponRecyclePlan:
+        """生成单实例回收计划，当前装备被回收时沿用转赠的替补规则。"""
+        self._require_initialized()
+        owner = _required_user_id(game_user_id)
+        uid = strict_text(weapon_uid, "武器实例编号")
+        slot = await self._weapon_slot(owner)
+        instance = await self._database.get(StateAddress(owner, "weapon_instance", uid))
+        if instance is None:
+            raise CharacterCultivationError("你未持有该武器实例.")
+        equipped = await self._equipment_after_weapon_removal(owner, slot, uid)
+        # 增删实例和切换装备共用槽位版本，提交时核验持有数和装备选择。
+        return WeaponRecyclePlan(
+            instance,
+            StateMutation(owner, "weapon_slot", "main", {"装备": equipped}, slot.version),
+            StateMutation(owner, "weapon_instance", uid, None, instance.version),
+            equipped if equipped != slot.value["装备"] else "",
         )
 
     async def plan_weapon_law(
