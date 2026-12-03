@@ -3351,7 +3351,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 return "控制承载已满"
         chance = self._clamp(
             float(definition.get("控制基础命中率", 100)) / 100.0
-            + self._percent(source, "控制命中率")
+            + self._percent(source, "效果命中率")
             - self._percent(destination, "控制抵抗率"), 0.0, 1.0,
         )
         return "" if self._judgement(context, "控制", chance) else "控制抵抗"

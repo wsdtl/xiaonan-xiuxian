@@ -72,7 +72,7 @@ def test_all_formal_control_states_use_common_resistance(services):
         target.attributes["控制抵抗率"] = 100
         assert not engine._ability_add_status(context, source, target, effect, 1), path
         assert not target.statuses, path
-        source.attributes["控制命中率"] = 100
+        source.attributes["效果命中率"] = 100
         target.attributes["韧性"] = 90
         assert engine._ability_add_status(context, source, target, effect, 1), path
         assert target.statuses[0].is_control and target.statuses[0].remaining_turns == 1, path
