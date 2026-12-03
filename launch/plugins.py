@@ -60,25 +60,33 @@ def reset_active_plugin(token) -> None:
 
 
 def plugin_for_message(*, group_id: str = "", private: bool = False) -> str:
+    """按群隔离配置决定消息归属插件；未配置隔离时返回空（不隔离）。
+
+    只有显式配置了 `GROUP_PLUGINS`（按群分插件）或 `DEFAULT_PLUGIN`（默认插件）
+    才启用隔离；两样都没配时返回空串，所有插件命令平等可用。绝不按启用列表顺序
+    猜测默认插件。
+    """
+
     keys = enabled_plugins()
     if not keys:
         return ""
-    default = _raw("DEFAULT_PLUGIN") or keys[0]
-    if private or not group_id:
-        return default if default in keys else keys[0]
     raw = _raw("GROUP_PLUGINS")
-    if not raw:
-        return default if default in keys else keys[0]
-    try:
-        mapping = json.loads(raw)
-    except json.JSONDecodeError:
-        return INVALID_PLUGIN
-    if not isinstance(mapping, dict):
-        return INVALID_PLUGIN
-    value = str(mapping.get(str(group_id), "") or "").strip().lower()
-    if not value:
-        return default if default in keys else keys[0]
-    return value if value in keys else INVALID_PLUGIN
+    default = _raw("DEFAULT_PLUGIN")
+    if not raw and not default:
+        return ""
+    if raw and not private and group_id:
+        try:
+            mapping = json.loads(raw)
+        except json.JSONDecodeError:
+            return INVALID_PLUGIN
+        if not isinstance(mapping, dict):
+            return INVALID_PLUGIN
+        value = str(mapping.get(str(group_id), "") or "").strip().lower()
+        if value:
+            return value if value in keys else INVALID_PLUGIN
+    if default:
+        return default if default in keys else INVALID_PLUGIN
+    return ""
 
 
 class PluginRuntime:

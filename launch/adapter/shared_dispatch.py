@@ -56,6 +56,10 @@ class MessageDispatchMixin:
 
     @staticmethod
     def _plugin_matches(matched: list[Any], target: str) -> list[Any]:
+        """按群隔离过滤命令；target 为空表示未启用隔离，所有插件命令平等。"""
+
+        if not target:
+            return matched
         return [
             item for item in matched
             if not (owner := item.rule.metadata.get("plugin")) or owner == target
