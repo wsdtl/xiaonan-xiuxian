@@ -2971,8 +2971,6 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         self, fighter: Fighter, attribute: str, default: float | None = None
     ) -> float:
         """读效果的比值；基准取属性默认值，口径见 `models.attribute_ratio`。
-
-        `护盾强度` 的默认基准为 100。
         """
 
         baseline = (

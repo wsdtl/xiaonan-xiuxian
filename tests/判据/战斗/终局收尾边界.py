@@ -138,7 +138,7 @@ def test_shield_report_and_replay_use_settled_capacity(services):
 def test_shield_granted_during_battle_is_replayed(services, strength):
     core = services.core
     target = _unit("shielded", build=(CombatBuildRef("功法", "403102"),))
-    target = replace(target, attributes={**target.attributes, "护盾强度": strength})
+    target = replace(target, attributes={**target.attributes, "护盾加成": strength})
     attacker = _unit("attacker")
     attacker = replace(attacker, attributes={**attacker.attributes, "力量": 60})
     result = _run(core, [attacker], [target], limit=12)

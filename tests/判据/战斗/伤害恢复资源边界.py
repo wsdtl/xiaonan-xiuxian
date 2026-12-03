@@ -44,7 +44,7 @@ def _scene(services):
             "攻击": 100, "神识": 100, "力量": 100,
             "血气上限": 1000, "神魂上限": 1000,
             "精神上限": 1000, "护盾上限": 100, "防御": 0,
-            "伤害加成": 100, "伤害减免": 0,             "护盾强度": 100, "护盾加成": 100, "受盾加成": 100,
+            "伤害加成": 100, "伤害减免": 0,             "护盾加成": 100, "受盾加成": 100,
         }, health=1000, spirit=1000, soul=1000)
     actor, target = unit("actor", 0), unit("target", 1)
     context = BattleContext(random.Random(1), actor, target, {}, engine=engine)
