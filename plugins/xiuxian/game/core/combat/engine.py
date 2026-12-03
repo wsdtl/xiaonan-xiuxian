@@ -22,6 +22,7 @@ from .models import (
     BattleContext,
     CombatCatalog,
     Fighter,
+    clamp,
     copy_definition,
     PreparedCombatField,
     PreparedFormation,
@@ -1969,17 +1970,17 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             name=str(snapshot.name or "无名参战者"),
             attributes=attributes,
             limits=self._effective_limits,
-            health=round_resource(self._clamp(
+            health=round_resource(clamp(
                 health_max if snapshot.health is None else snapshot.health,
                 0,
                 health_max,
             )),
-            spirit=round_resource(self._clamp(
+            spirit=round_resource(clamp(
                 spirit_max if snapshot.spirit is None else snapshot.spirit,
                 0,
                 spirit_max,
             )),
-            soul=round_resource(self._clamp(
+            soul=round_resource(clamp(
                 soul_max if snapshot.soul is None else snapshot.soul,
                 0,
                 soul_max,
@@ -2013,7 +2014,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             inventory={str(k): max(0, int(v)) for k, v in snapshot.inventory.items()},
             inventory_owner_id=str(snapshot.inventory_owner_id),
             auto_medicine=snapshot.auto_medicine,
-            medicine_threshold=self._clamp(snapshot.medicine_threshold, 0, 1),
+            medicine_threshold=clamp(snapshot.medicine_threshold, 0, 1),
             medicine_multiplier=max(0.0, float(snapshot.medicine_multiplier)),
             skill_cursor=max(0, int(snapshot.skill_cursor)),
             level=max(1, int(snapshot.level)),
@@ -2046,7 +2047,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             growth_attributes=self._growth_attributes,
         )
         self._sync_derived_attack(fighter)
-        fighter.shield = round_resource(self._clamp(snapshot.shield, 0, fighter.shield_max))
+        fighter.shield = round_resource(clamp(snapshot.shield, 0, fighter.shield_max))
         fighter.initial_resources = {
             "health": fighter.health, "soul": fighter.soul,
             "spirit": fighter.spirit, "shield": fighter.shield,

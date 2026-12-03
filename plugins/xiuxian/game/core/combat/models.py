@@ -945,20 +945,14 @@ def attribute_ratio(
     基础命中率）。
     """
 
-    # 属性定义来自启动期加载的只读目录；此函数只读取“默认值”，无需在每次
-    # 效果结算时复制整份定义字典。
     definition = (definitions or {}).get(attribute) or {}
     baseline = float(definition.get("默认值", 0.0))
     if default is not None:
         baseline = float(default) * 100.0
-    if attribute not in fighter.attributes and not any(
-        attribute in status.modifiers for status in fighter.statuses
-    ):
-        value = baseline
-    else:
-        value = fighter.value(attribute, baseline)
-        # 「加成」口径：正数线性（+200% 是 ×3），负数走分母衰减（-200% 是 ×1/3），
-        # 永远减不完。其余口径（倍率、概率、减免、比率）保持线性不变。
+    # 直接走 Fighter.value：它会同时读固定修正、百分比修正与伤势层。不要在这里
+    # 手写「属性不在场上就取默认值」的短路——那会漏掉只靠百分比修正（减疗/减速）
+    # 作用的属性，把对抗性减益悄悄丢掉。
+    value = fighter.value(attribute, baseline)
     shape = str(definition.get("口径") or "")
     if shape == "加成" and baseline == 100.0:
         delta = (value - baseline) / baseline
@@ -972,6 +966,12 @@ def attribute_ratio(
         # 倍率没有下限以外的限制：不设上限，最低 ×1（不减反伤）。
         return max(1.0, value / 100.0)
     return value / 100.0
+
+
+def clamp(value: float, minimum: float, maximum: float) -> float:
+    """把数值夹在上下限之间；战斗结算共用的唯一夹取实现。"""
+
+    return min(float(maximum), max(float(minimum), float(value)))
 
 
 class ListenerEntry(NamedTuple):

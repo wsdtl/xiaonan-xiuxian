@@ -26,6 +26,7 @@ from .models import (
     Skill,
     StatusState,
     ModifierMap,
+    clamp,
     compile_definition_copy,
     copy_skills,
     copy_value,
@@ -3243,7 +3244,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 )
                 * multiplier
             )
-            after = round_resource(self._clamp(value, 0, maximum))
+            after = round_resource(clamp(value, 0, maximum))
             was_alive = destination.alive
             self._set_resource(destination, resource, after)
             self._record_direct_resource_change(context, source, destination, resource,
@@ -3347,7 +3348,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             limit = int(destination.battle_profile.get("同时承受控制上限", 0))
             if limit and sum(s.is_control for s in destination.statuses) >= limit:
                 return "控制承载已满"
-        chance = self._clamp(
+        chance = clamp(
             float(definition.get("控制基础命中率", 100)) / 100.0
             + self._percent(source, "效果命中率")
             - self._percent(destination, "控制抵抗率"), 0.0, 1.0,
@@ -3453,7 +3454,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                             duration
                             * (
                                 1.0
-                                - self._clamp(
+                                - clamp(
                                     self._percent(destination, "韧性"), 0.0, 0.9
                                 )
                             )
@@ -3804,7 +3805,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     continue
                 rule = self.catalog.action_rules["公共控制"][control]
                 if rule.get("韧性削减强度"):
-                    amount *= 1.0 - self._clamp(self._percent(destination, "韧性"), 0.0, 0.9)
+                    amount *= 1.0 - clamp(self._percent(destination, "韧性"), 0.0, 0.9)
             before = context.action_progress.get(destination.id, 0.0)
             owed = max(0.0, context.action_delay.get(destination.id, 0.0))
             after, delay = before, owed
@@ -3820,11 +3821,11 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 delay = owed + amount
             elif mode == "设置":
                 operation = "设置"
-                after = self._clamp(amount, 0.0, 1.0)
+                after = clamp(amount, 0.0, 1.0)
             else:
                 take = min(owed, amount)
                 delay = owed - take
-                after = self._clamp(before + amount - take, 0.0, 1.0)
+                after = clamp(before + amount - take, 0.0, 1.0)
             reported = abs(after - before) + abs(delay - owed)
             context.action_progress[destination.id] = after
             context.action_delay[destination.id] = delay
@@ -3940,7 +3941,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     else before + amount if mode == "增加" else before - amount
                 )
             )
-            after = self._clamp(after, minimum, maximum)
+            after = clamp(after, minimum, maximum)
             context.ability_counters[key] = after
             changed = changed or before != after
             if after >= maximum and before < maximum:
@@ -4123,7 +4124,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 / 100.0
                 * multiplier,
             )))
-            fighter.spirit = round_resource(self._clamp(
+            fighter.spirit = round_resource(clamp(
                 fighter.spirit_max * float(effect.get("精神百分比", 0)) / 100.0 * multiplier,
                 0.0, fighter.spirit_max,
             ))
@@ -5173,7 +5174,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             result = left**right
         if result is None:
             raise ValueError(f"未知数值计算方式:{mode }")
-        result = self._clamp(
+        result = clamp(
             result,
             float(node.get("最低值", -math.inf)),
             float(node.get("最高值", math.inf)),
@@ -5327,12 +5328,12 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 return False
             if mode == "反转":
                 actual = context.rng.random() if roll is None else roll
-                return not (actual < self._clamp(chance, 0, 1))
+                return not (actual < clamp(chance, 0, 1))
             if mode == "重掷取优":
                 actual = context.rng.random() if roll is None else roll
-                return min(actual, context.rng.random()) < self._clamp(chance, 0, 1)
+                return min(actual, context.rng.random()) < clamp(chance, 0, 1)
         actual = context.rng.random() if roll is None else roll
-        return actual < self._clamp(chance, 0, 1)
+        return actual < clamp(chance, 0, 1)
 
     @staticmethod
     def _skill_by_key(fighter: Fighter, key: str) -> Skill | None:
@@ -5385,7 +5386,3 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             costs=tuple(copy.deepcopy(value.get("额外代价") or ())),
             polling=bool(value.get("轮询", True)),
         )
-
-    @staticmethod
-    def _clamp(value: float, minimum: float, maximum: float) -> float:
-        return min(float(maximum), max(float(minimum), float(value)))

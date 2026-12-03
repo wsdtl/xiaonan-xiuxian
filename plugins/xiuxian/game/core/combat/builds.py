@@ -343,34 +343,11 @@ def _validate_event_binding(
 ) -> None:
     """遍历对象与数组中的监听节点。
 
-    标量子节点直接跳过；路径用于错误定位。已 materialize 的树使用 dict/list，其他容器通过抽象类型判断。
+    标量子节点直接跳过；路径用于错误定位。容器统一按抽象类型判断（dict 与
+    mappingproxy 都是 Mapping），不再各写一套具体类型分支。
     """
 
-    if type(value) is dict:
-        ability = str(value.get("能力") or "")
-        current = damage_event
-        if ability == "监听事件":
-            current = str(value.get("事件") or "") in {"造成伤害前", "受到致命伤害"}
-        if ability == "转移伤害" and not current:
-            raise BuildContractError(f"{path }.转移伤害只能在伤害事件监听中执行")
-        for key, child in value.items():
-            kind = type(child)
-            if kind is dict or kind is list:
-                _validate_event_binding(child, f"{path }.{key }", damage_event=current)
-            elif _holds_nodes(child):
-                _validate_event_binding(child, f"{path }.{key }", damage_event=current)
-    elif type(value) is list:
-        for index, child in enumerate(value):
-            kind = type(child)
-            if kind is dict or kind is list:
-                _validate_event_binding(
-                    child, f"{path }[{index }]", damage_event=damage_event
-                )
-            elif _holds_nodes(child):
-                _validate_event_binding(
-                    child, f"{path }[{index }]", damage_event=damage_event
-                )
-    elif isinstance(value, Mapping):
+    if isinstance(value, Mapping):
         ability = str(value.get("能力") or "")
         current = damage_event
         if ability == "监听事件":

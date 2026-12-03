@@ -10,7 +10,7 @@ from typing import Any
 from plugins.xiuxian.game.core.data import round_resource
 
 from .attribute_pipeline import total_damage_bonus
-from .models import Fighter, attribute_ratio
+from .models import Fighter, attribute_ratio, clamp
 
 
 @dataclass(frozen=True)
@@ -435,7 +435,7 @@ class DamageEngine:
         minimum_hit = float(self.rules.get("最低命中率", 20)) / 100.0
         maximum_hit = float(self.rules.get("最高命中率", 100)) / 100.0
         base_hit = float(self.rules.get("基础命中率", 95)) / 100.0
-        hit_chance = self._clamp(
+        hit_chance = clamp(
             self._percent(source, "命中率", base_hit) - self._percent(target, "闪避率"),
             minimum_hit,
             maximum_hit,
@@ -459,7 +459,7 @@ class DamageEngine:
     ) -> tuple[float, float | None, bool, float, float]:
         """暴击：倍率有下限 1.0 与全局上限，未暴击时倍率为 1.0。"""
 
-        critical_chance = self._clamp(
+        critical_chance = clamp(
             self._percent(source, "暴击率") - self._percent(target, "抗暴率"),
             0.0,
             1.0,
@@ -510,7 +510,7 @@ class DamageEngine:
         defense_multiplier = 1.0
         if request.defense_rule not in {"无视防御", "真实"}:
             defense = target.value("防御", 0.0)
-            rate_penetration = self._clamp(self._percent(source, "比例穿透"), 0.0, 1.0)
+            rate_penetration = clamp(self._percent(source, "比例穿透"), 0.0, 1.0)
             effective_defense = defense * (1.0 - rate_penetration) if defense > 0 else defense
             constant = max(0.0001, float(self.rules.get("防御常数", 100)))
             if effective_defense >= 0:
@@ -581,7 +581,7 @@ class DamageEngine:
         `真实` 规则不掷判定值。
         """
 
-        block_chance = self._clamp(
+        block_chance = clamp(
             self._percent(target, "格挡率"),
             0.0,
             self._attribute_max_ratio("格挡率"),
@@ -738,7 +738,3 @@ class DamageEngine:
         """读一个效果的比值；基准与口径见 `models.attribute_ratio`。"""
 
         return attribute_ratio(target, attribute, self.attributes, default)
-
-    @staticmethod
-    def _clamp(value: float, minimum: float, maximum: float) -> float:
-        return min(maximum, max(minimum, float(value)))
