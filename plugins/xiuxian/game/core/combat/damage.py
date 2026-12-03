@@ -81,8 +81,6 @@ class DamageBreakdown:
     after_rates: float
     block_chance: float
     block_roll: float | None
-    block_reduction: float
-    after_block: float
     limited: float
 
 
@@ -132,8 +130,6 @@ class DamageResolution:
             "格挡率": value.block_chance,
             "格挡判定值": value.block_roll,
             "格挡": self.blocked,
-            "格挡减伤": value.block_reduction,
-            "格挡后伤害": value.after_block,
             "边界后伤害": value.limited,
             "护盾伤害": self.shield_damage,
             "血气伤害": self.health_damage,
@@ -179,7 +175,7 @@ def _missed_resolution(
     """没命中：护盾与血气一点不动，其余各段记为未生效。
 
     这里的两处构造是**定值**，不是算出来的——它们定义「未命中」在战报里的样子
-    （暴击倍率 1.0、防御倍率 1.0、格挡减伤 0.0…），逐位照抄，改动前先想清楚。
+    （暴击倍率 1.0、防御倍率 1.0…），逐位照抄，改动前先想清楚。
     """
 
     empty = DamageBreakdown(
@@ -199,14 +195,66 @@ def _missed_resolution(
         0.0,
         None,
         0.0,
-        raw,
-        0.0,
     )
     return DamageResolution(
         request,
         False,
         False,
         False,
+        False,
+        False,
+        0.0,
+        0.0,
+        0.0,
+        target.health,
+        target.health,
+        0.0,
+        target.soul,
+        target.soul,
+        target.shield,
+        target.shield,
+        empty,
+    )
+
+
+def _blocked_resolution(
+    request: DamageRequest,
+    raw: float,
+    hit_chance: float,
+    hit_roll: float | None,
+    block_chance: float,
+    block_roll: float | None,
+    target: Fighter,
+) -> DamageResolution:
+    """格挡成功：伤害完全免疫（归 0），跳过暴击/防御/增减伤/落地。
+
+    格挡只免伤害，不影响攻击附带的其他效果（控制、负面状态等），那些效果由
+    「添加状态」等独立执行器结算，不经过本伤害流水线。
+    """
+
+    empty = DamageBreakdown(
+        raw,
+        hit_chance,
+        hit_roll,
+        0.0,
+        None,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        block_chance,
+        block_roll,
+        0.0,
+    )
+    return DamageResolution(
+        request,
+        True,
+        False,
+        True,
         False,
         False,
         0.0,
@@ -246,9 +294,10 @@ class DamageEngine:
     ) -> DamageResolution:
         """按固定顺序走一遍伤害流水线。
 
-        输出倍率 → 命中 → 暴击 → 防御 → 增减伤 → 格挡 → 边界与落地，每段各自成
-        函数（`_*_stage`），判定值（命中 / 暴击 / 格挡）统一走 `judge`；没有传
-        `judge` 时按 `rng.random() < 概率` 自己判。
+        输出倍率 → 命中 → 格挡 → 暴击 → 防御 → 增减伤 → 边界与落地，每段各自成
+        函数（`_*_stage`），判定值（命中 / 格挡 / 暴击）统一走 `judge`；没有传
+        `judge` 时按 `rng.random() < 概率` 自己判。格挡成功则伤害归 0，短路后续
+        伤害段（只免伤害，不影响攻击附带的控制/负面效果）。
         """
 
         if source.ignore_shield and not request.bypass_shield:
@@ -257,6 +306,14 @@ class DamageEngine:
         hit_chance, hit_roll, hit = self._hit_stage(request, source, target, rng, judge)
         if not hit:
             return _missed_resolution(request, raw, hit_chance, hit_roll, target)
+
+        block_chance, block_roll, blocked = self._block_stage(
+            request, source, target, rng, judge
+        )
+        if blocked:
+            return _blocked_resolution(
+                request, raw, hit_chance, hit_roll, block_chance, block_roll, target
+            )
 
         (
             critical_chance,
@@ -271,10 +328,7 @@ class DamageEngine:
         rate_multiplier, after_rates = self._rate_stage(
             request, source, target, after_defense
         )
-        block_chance, block_roll, blocked, block_reduction, after_block = (
-            self._block_stage(request, source, target, rng, judge, after_rates)
-        )
-        landed = self._land_stage(request, target, after_block)
+        landed = self._land_stage(request, target, after_rates)
 
         breakdown = DamageBreakdown(
             raw=raw,
@@ -292,8 +346,6 @@ class DamageEngine:
             after_rates=after_rates,
             block_chance=block_chance,
             block_roll=block_roll,
-            block_reduction=block_reduction,
-            after_block=after_block,
             limited=landed.limited,
         )
         return DamageResolution(
@@ -490,12 +542,15 @@ class DamageEngine:
         target: Fighter,
         rng: random.Random,
         judge: Callable[[str, float, float | None], bool] | None,
-        after_rates: float,
-    ) -> tuple[float, float | None, bool, float, float]:
-        """格挡：`真实` 规则不掷判定值，减伤夹在 90% 以内。"""
+    ) -> tuple[float, float | None, bool]:
+        """格挡：格挡成功则完全免疫该次伤害（在命中后、暴击前判定）。
+
+        格挡率是单一属性，不再减破格率；格挡成功即伤害归 0，无「格挡减伤」比例。
+        `真实` 规则不掷判定值。
+        """
 
         block_chance = self._clamp(
-            self._percent(target, "格挡率") - self._percent(source, "破格率"),
+            self._percent(target, "格挡率"),
             0.0,
             self._attribute_max_ratio("格挡率"),
         )
@@ -513,23 +568,17 @@ class DamageEngine:
                 else block_roll is not None and block_roll < block_chance
             )
         )
-        block_reduction = (
-            self._clamp(
-                self._percent(target, "格挡减伤"), 0.0, self._attribute_max_ratio("格挡减伤")
-            ) if blocked else 0.0
-        )
-        after_block = after_rates * (1.0 - block_reduction)
-        return block_chance, block_roll, blocked, block_reduction, after_block
+        return block_chance, block_roll, blocked
 
     def _land_stage(
-        self, request: DamageRequest, target: Fighter, after_block: float
+        self, request: DamageRequest, target: Fighter, after_rates: float
     ) -> _LandedDamage:
         """边界与落地：先托底到最低伤害，再依次扣护盾、扣血气、记过量。
 
         护盾与血气的扣减顺序决定「护盾伤害 + 血气伤害 = 实际伤害」，不要调换。
         """
 
-        limited = max(0.0, after_block) * max(0.0, float(request.element_multiplier))
+        limited = max(0.0, after_rates) * max(0.0, float(request.element_multiplier))
         if limited > 0 and damage_form_policy(request.damage_form).minimum_damage:
             limited = max(float(self.rules.get("最低伤害", 1)), limited)
         limited = round_resource(limited)

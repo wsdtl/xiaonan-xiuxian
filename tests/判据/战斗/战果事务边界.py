@@ -267,8 +267,7 @@ def test_active_exploration_executes_and_stores_one_battle(services, monkeypatch
                 "伤害加成": 0,
                 "伤害减免": 0,
                 "格挡率": 0,
-                "格挡减伤": 0,
-            },
+                            },
             health=10_000_000,
         )
         player = replace(
