@@ -432,7 +432,8 @@ def _check_release_lifespan(release: Path, install: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_plugin_selection_precedes_block_in_both_drivers(monkeypatch):
+def test_same_name_commands_follow_block_priority(monkeypatch):
+    """同名命令按 block + 优先级执行：高优先级 block 先到，阻断低优先级。"""
     import asyncio
 
     from launch.adapter.local import LocalEventHandler
@@ -442,8 +443,6 @@ def test_plugin_selection_precedes_block_in_both_drivers(monkeypatch):
     from launch.config import config
 
     monkeypatch.setitem(config.custom, "PLUGINS_ENABLED", '["alpha", "beta"]')
-    monkeypatch.setitem(config.custom, "DEFAULT_PLUGIN", "alpha")
-    monkeypatch.setitem(config.custom, "GROUP_PLUGINS", '{"group-code":"beta"}')
     monkeypatch.setattr(LocalEventHandler, "fullmatch_rules", {})
     registry = QqCommandRegistry()
     monkeypatch.setattr(processor, "registry", registry)
@@ -461,8 +460,8 @@ def test_plugin_selection_precedes_block_in_both_drivers(monkeypatch):
         seen.append("platform")
 
     for register in (LocalEventHandler._register_fullmatch_command, registry.register_fullmatch):
-        register("同名判据", alpha, 10, True, {"plugin": "alpha"})
-        register("同名判据", beta, 90, True, {"plugin": "beta"})
+        register("同名判据", alpha, 10, True)
+        register("同名判据", beta, 90, True)
         register("平台判据", platform, 10, True)
 
     async def run():
@@ -470,13 +469,12 @@ def test_plugin_selection_precedes_block_in_both_drivers(monkeypatch):
         event = QqMessageEvent("GROUP_AT_MESSAGE_CREATE", "event-id", "message-id",
                                "同名判据", "user-openid", "group-openid", 1, {})
         assert await processor.process_message_event(event)
-        monkeypatch.setitem(config.custom, "GROUP_PLUGINS", '{"group-code":"disabled"}')
-        assert not await processor.process_message_event(event)
         from dataclasses import replace
         assert await processor.process_message_event(replace(event, content="平台判据"))
 
     asyncio.run(run())
-    assert seen == ["alpha", "beta", "platform"]
+    # 两个驱动里，beta(优先级 90、block) 都先执行并阻断 alpha(优先级 10)
+    assert seen == ["beta", "beta", "platform"]
 
 
 @pytest.mark.parametrize("failure", ("exception", "invalid_result", "unknown_identity"))

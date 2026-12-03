@@ -113,9 +113,6 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
                     )
                 )
                 matched = await LocalEventHandler._match_event(event)
-                if matched:
-                    target = LocalEventHandler._message_context(matched[0], event).plugin
-                    matched = LocalEventHandler._plugin_matches(matched, target)
                 result.matched = bool(matched)
                 result.matched_count = len(matched)
                 if not matched:

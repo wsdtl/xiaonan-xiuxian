@@ -131,20 +131,8 @@ class MessageContext:
             self, "bind_group_code", str(self.bind_group_code or "").strip()
         )
         object.__setattr__(self, "group_id", str(self.group_id or "").strip())
-        plugin = str(self.plugin or "").strip().lower()
-        if not plugin:
-            try:
-                from launch.plugins import plugin_for_message
-
-                plugin = plugin_for_message(
-                    group_id=str(self.group_id or "").strip(),
-                    private=conversation_type != CONVERSATION_GROUP,
-                )
-            except ValueError:
-                from launch.plugins import INVALID_PLUGIN
-
-                plugin = INVALID_PLUGIN
-        object.__setattr__(self, "plugin", plugin)
+        # plugin 字段保留为纯上下文标记，不再按群隔离自动填充（隔离机制已移除）。
+        object.__setattr__(self, "plugin", str(self.plugin or "").strip().lower())
         object.__setattr__(
             self,
             "mention_ids",

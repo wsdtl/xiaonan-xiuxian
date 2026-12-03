@@ -205,8 +205,6 @@ async def process_message_event(event: QqMessageEvent) -> bool:
                 )
                 return True
 
-            target = message_context(matched[0], event).plugin
-            matched = MessageDispatchMixin._plugin_matches(matched, target)
             if not matched:
                 return False
 
