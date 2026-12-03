@@ -29,7 +29,7 @@ def plugin_mode() -> bool:
 
 def enabled_plugins() -> tuple[str, ...]:
     if not plugin_mode():
-        return ("xiuxian", "status")
+        return ("xiuxian", "status", "md")
     raw = _raw("PLUGINS_ENABLED")
     if not raw:
         return ()
