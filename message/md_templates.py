@@ -72,6 +72,82 @@ class _Tag:
     source: str
     alias: str = ""
     alternate: list[str | _Tag] | None = None
+    filters: tuple[tuple[str, str], ...] = ()
+
+
+#: 模板过滤器注册表：名字 -> 函数。函数签名 func(value, arg) -> str，
+#: arg 是 `{{字段|过滤器:参数}}` 里冒号后的字面量（无参数时为空串）。
+#: 过滤器是纯展示函数：只做格式化，不做计算、判断或字段查询。
+FILTERS: dict[str, Any] = {}
+
+
+def register_filter(name: str):
+    """把函数注册成模板过滤器。"""
+
+    def decorator(func):
+        FILTERS[name] = func
+        return func
+
+    return decorator
+
+
+def _numeric(value: object) -> float | None:
+    """数值字段的规范化；非数字返回 None，由调用方决定原样输出。"""
+
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            return float(text)
+        except ValueError:
+            return None
+    return None
+
+
+@register_filter("千分位")
+def _thousands(value: object, _arg: str = "") -> str:
+    """数字千分位：123456 -> 1,234,567。"""
+
+    number = _numeric(value)
+    if number is None:
+        return str(value)
+    return f"{number:,.0f}" if float(number).is_integer() else f"{number:,}"
+
+
+@register_filter("百分比")
+def _percent(value: object, _arg: str = "") -> str:
+    """百分比：数值按 0~100 约定，直接追加 %（85 -> 85%）。"""
+
+    number = _numeric(value)
+    if number is None:
+        return str(value)
+    return f"{number:g}%"
+
+
+@register_filter("缩写")
+def _abbreviate(value: object, _arg: str = "") -> str:
+    """大数分级缩写：1.2万 / 3.4亿，不足一万原样输出。"""
+
+    number = _numeric(value)
+    if number is None:
+        return str(value)
+    if abs(number) >= 1e8:
+        return f"{number / 1e8:.1f}亿"
+    if abs(number) >= 1e4:
+        return f"{number / 1e4:.1f}万"
+    return f"{number:g}"
+
+
+def _apply_filters(value: object, filters: tuple[tuple[str, str], ...]) -> str:
+    """按顺序应用过滤器，输出字符串。"""
+
+    result = value
+    for name, arg in filters:
+        result = FILTERS[name](result, arg)
+    return str(result)
 
 
 def _literal_segment(text: str, start: int, end: int, source: Path, first_line: int) -> str:
@@ -146,10 +222,21 @@ def _parse(
             else:
                 raise MarkdownTemplateError(f"模板指令无效：{control}（{position}）")
         elif match["tag"] is not None:
-            field = match["tag"].strip()
+            raw = match["tag"].strip()
+            parts = [part.strip() for part in raw.split("|")]
+            field = parts[0]
             if re.fullmatch(_FIELD, field) is None:
-                raise MarkdownTemplateError(f"模板字段格式无效：{field}（{position}）")
-            body.append(_Tag("", field, [], position))
+                raise MarkdownTemplateError(f"模板字段格式无效：{raw}（{position}）")
+            filters = []
+            for part in parts[1:]:
+                if not part:
+                    continue
+                name, separator, arg = part.partition(":")
+                name = name.strip()
+                if name not in FILTERS:
+                    raise MarkdownTemplateError(f"模板过滤器无效：{name}（{position}）")
+                filters.append((name, arg.strip() if separator else ""))
+            body.append(_Tag("", field, [], position, filters=tuple(filters)))
     if len(stack) != 1:
         block = stack[-1]
         raise MarkdownTemplateError(f"模板控制块未闭合：{block.key}（{block.source}）")
@@ -210,7 +297,7 @@ def _render(nodes: list[str | _Tag], values: Mapping[str, Any]) -> str:
             continue
         value = _lookup(values, node)
         if not node.mode:
-            chunks.append("" if value is None else str(value))
+            chunks.append("" if value is None else _apply_filters(value, node.filters))
         elif node.mode in {"if", "if not"}:
             matched = bool(value) if node.mode == "if" else not value
             chunks.append(_render(node.body if matched else (node.alternate or []), values))
