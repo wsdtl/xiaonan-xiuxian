@@ -74,12 +74,12 @@ def test_control_lines_preserve_layout_and_command_projection(tmp_path):
 
     path = tmp_path / "排版.md"
     path.write_text(
-        "# 明细\n\n{{ if 有明细 }}\n"
-        "{{ for 行 in 条目 }}\n"
+        "# 明细\n\n<!--if:有明细-->\n"
+        "<!--for:行 in 条目-->\n"
         "- [{{行.名称}}](<cmd:look {{行.目标}}>)\n"
         "  - {{行.数量}}\n"
-        "{{ endfor }}\n"
-        "{{ else }}\n空\n{{ endif }}\n\n结束\n",
+        "<!--endfor-->\n"
+        "<!--else-->\n空\n<!--endif-->\n\n结束\n",
         encoding="utf-8",
     )
     template = MarkdownTemplate.load(path)

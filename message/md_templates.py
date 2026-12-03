@@ -12,11 +12,16 @@ from urllib.parse import quote
 from .contracts import ActionCall, RenderedTemplate, SendAction
 from .raw import RawImage, RawMedia, RawText
 
-_COMMENT_PATTERN = r"(?s:<!--.*?-->)"
+_COMMENT_PATTERN = r"(?s:<!--.*?-->)"  # 普通注释：加载/校验时整体删除，不参与渲染
+# 控制指令注释：<!--if:x--> / <!--ifnot:x--> / <!--for:x--> / <!--for:别名 in x--> / <!--with:x-->
+# 无参数：<!--else--> / <!--endif--> / <!--endfor--> / <!--endwith-->
+# 用 Markdown 注释包裹，编辑器预览时自动隐藏，只留下正文，做到「预览 ≈ 实际」。
+_CONTROL_PATTERN = r"<!--[ \t]*(?P<control>(?:ifnot|if|for|with):[^<\n]*?|else|endif|endfor|endwith)[ \t]*-->"
 _TEMPLATE_TOKEN = re.compile(
-    _COMMENT_PATTERN
+    _CONTROL_PATTERN
     + r"|\[(?P<label>(?:\\[^\n]|[^\]\\\n])*)\]\((?P<link><cmd(?:\+send)?:[^<>\n]*>|cmd(?:\+send)?:[^)\n]*)\)"
     + r"|\{\{[ \t]*(?P<tag>[^{}\n]+?)[ \t]*\}\}"
+    + r"|(?P<comment>" + _COMMENT_PATTERN + r")"
 )
 _UNPARSED_MARKER = re.compile(r"\{\{|\}\}|\{%|%\}|<!--")
 _HTML_COMMENT = re.compile(_COMMENT_PATTERN)
@@ -24,7 +29,6 @@ _NAME = re.compile(r"[^/\\\s.:][^/\\\s:]*")
 _FIELD = r"(?:\.|[\w-]+(?:\.[\w-]+)*)"
 _LINK_TAG = re.compile(rf"cmd(?P<send>\+send)?:(?P<field>{_FIELD})")
 _LITERAL_LINK_TAG = re.compile(r"<cmd(?P<send>\+send)?:(?P<literal>[^<>\n]+)>")
-_CONTROL_WORDS = {"if", "else", "endif", "for", "endfor", "with", "endwith", "include"}
 _COMMAND_FIELD = re.compile(r"\{\{[ \t]*(" + _FIELD + r")[ \t]*\}\}")
 _LOOP = re.compile(rf"(?:(?P<alias>[\w-]+)\s+in\s+)?(?P<field>{_FIELD})")
 
@@ -92,7 +96,6 @@ def _standalone_control(text: str, start: int, end: int) -> tuple[int, int]:
 def _parse(
     text: str,
     sources: tuple[Path, ...],
-    fragments: dict[Path, list[str | _Tag]],
     *,
     first_line: int = 1,
 ) -> list[str | _Tag]:
@@ -103,10 +106,14 @@ def _parse(
     for match in _TEMPLATE_TOKEN.finditer(text):
         start = match.start()
         next_end = match.end()
-        tag = match["tag"].strip() if match["tag"] is not None else ""
-        words = tag.split(maxsplit=1)
-        command = words[0] if words else ""
-        is_control = command in _CONTROL_WORDS
+        control = match["control"]
+        if control is not None:
+            command, separator, argument = control.strip().partition(":")
+            command = command.strip()
+            argument = argument.strip() if separator else ""
+        else:
+            command, argument = "", ""
+        is_control = control is not None
         if is_control:
             start, next_end = _standalone_control(text, start, next_end)
         parent = stack[-1]
@@ -123,31 +130,29 @@ def _parse(
                 and re.search(r"\{\{|\}\}|\{%|%\}", _COMMAND_FIELD.sub("", expression))
             ):
                 raise MarkdownTemplateError(f"行内命令链接格式无效：{position}")
-            label = _parse(match["label"], sources, fragments, first_line=line)
+            label = _parse(match["label"], sources, first_line=line)
             body.append(_Tag("link", spec, label, position))
         elif is_control:
-            argument = words[1] if len(words) > 1 else ""
-            if command in {"if", "for", "with"}:
-                tag = _block_tag(command, argument, position)
-                body.append(tag)
-                stack.append(tag)
+            if command in {"if", "ifnot", "for", "with"}:
+                block = _block_tag(command, argument, position)
+                body.append(block)
+                stack.append(block)
             elif command == "else" and not argument and parent.mode in {"if", "if not"} and parent.alternate is None:
                 parent.alternate = []
             elif command in {"endif", "endfor", "endwith"} and not argument:
                 if command != "end" + parent.mode.split(" ", 1)[0] or len(stack) == 1:
                     raise MarkdownTemplateError(f"模板控制块不匹配：{command}（{position}）")
                 stack.pop()
-            elif command == "include":
-                body.extend(_include(argument, sources, fragments))
             else:
-                raise MarkdownTemplateError(f"模板指令无效：{tag}（{position}）")
+                raise MarkdownTemplateError(f"模板指令无效：{control}（{position}）")
         elif match["tag"] is not None:
-            if re.fullmatch(_FIELD, tag) is None:
-                raise MarkdownTemplateError(f"模板字段格式无效：{tag}（{position}）")
-            body.append(_Tag("", tag, [], position))
+            field = match["tag"].strip()
+            if re.fullmatch(_FIELD, field) is None:
+                raise MarkdownTemplateError(f"模板字段格式无效：{field}（{position}）")
+            body.append(_Tag("", field, [], position))
     if len(stack) != 1:
-        tag = stack[-1]
-        raise MarkdownTemplateError(f"模板控制块未闭合：{tag.key}（{tag.source}）")
+        block = stack[-1]
+        raise MarkdownTemplateError(f"模板控制块未闭合：{block.key}（{block.source}）")
     root.body.append(_literal_segment(text, end, len(text), source, first_line))
     return root.body
 
@@ -155,31 +160,11 @@ def _parse(
 def _block_tag(command: str, argument: str, position: str) -> _Tag:
     if command == "for" and (loop := _LOOP.fullmatch(argument)):
         return _Tag("for", loop["field"], [], position, loop["alias"] or "")
-    if command == "if" and argument.startswith("not "):
-        command, argument = "if not", argument[4:].strip()
+    if command == "ifnot":
+        command = "if not"
     if command != "for" and re.fullmatch(_FIELD, argument):
         return _Tag(command, argument, [], position)
     raise MarkdownTemplateError(f"模板控制块格式无效：{command} {argument}（{position}）")
-
-
-def _include(
-    name: str,
-    sources: tuple[Path, ...],
-    fragments: dict[Path, list[str | _Tag]],
-) -> list[str | _Tag]:
-    name = _name(name)
-    if not name.startswith("_"):
-        raise MarkdownTemplateError(f"模板片段名必须以 _ 开头：{name}")
-    directory = sources[-1].parent
-    path = (directory / f"{name}.md").resolve()
-    if path.parent != directory:
-        raise MarkdownTemplateError(f"模板片段越出当前目录：{name}")
-    if path in sources:
-        raise MarkdownTemplateError(f"模板片段循环引用：{name}")
-    if path not in fragments:
-        fragment = MarkdownTemplate.load(path)
-        fragments[path] = _parse(fragment.body, (*sources, path), fragments, first_line=fragment._body_line)
-    return fragments[path]
 
 
 def _link_target(value: str) -> re.Match[str] | None:
@@ -427,10 +412,10 @@ class MarkdownTemplate:
 
     @cached_property
     def _nodes(self) -> list[str | _Tag]:
-        return _parse(self.body, (self.path.resolve(),), {}, first_line=self._body_line)
+        return _parse(self.body, (self.path.resolve(),), first_line=self._body_line)
 
     def validate_syntax(self) -> None:
-        """检查模板及其引用的片段，无需提供展示字段。"""
+        """检查模板语法，无需提供展示字段。"""
         _ = self._nodes
 
     def render(self, values: Mapping[str, Any] | None = None) -> str:
@@ -441,7 +426,7 @@ class MarkdownTemplate:
         return _render(self._nodes, values)
 
     def _render_field(self, value: str, values: Mapping[str, Any]) -> str:
-        return _render(_parse(value, (self.path.resolve(),), {}), values).strip()
+        return _render(_parse(value, (self.path.resolve(),)), values).strip()
 
     def render_text(self, values: Mapping[str, Any] | None = None) -> str:
         return self.render(values)
