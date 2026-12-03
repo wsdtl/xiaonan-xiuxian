@@ -16,10 +16,12 @@ class ForgingError(ValueError):
         detail: str = "",
         *,
         reason: str = "",
+        player_text: str = "",
         name: str = "",
     ) -> None:
         super().__init__(detail or reason)
         self.reason = reason
+        self.player_text = player_text
         self.name = name
 
 

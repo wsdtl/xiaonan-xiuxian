@@ -13,9 +13,7 @@
 
 from __future__ import annotations
 
-
 from collections.abc import Iterator, Mapping, Sequence
-
 import json
 
 from .card_display import (
@@ -59,27 +57,16 @@ from .card_display import (
 from .display_text import event_phrase, is_base_attribute
 from .fixed_rules import FixedDamageRule
 from .foundation import DEFAULT_TARGET_SCOPE
+from .targeting import TARGET_SCOPES
 
 #: 取目标时的范围说法。
-RANGE_PHRASES = {
-    "自身": "自身",
-    "当前目标": "当前目标",
-    "效果来源": "效果来源",
-    "事件来源": "事件来源",
-    "事件承受者": "事件承受者",
-    "行动者": "行动者",
-    "己方": "己方",
-    "敌方": "敌方",
-    "全体": "全体",
-    "任意": "任意角色",
-    "关联对象": "关联对象",
-    "主人": "主人",
-    "控制者": "控制者",
-    "本编组主战者": "本编组主战者",
-}
+RANGE_PHRASES = {"任意": "任意角色"}
 
 #: 可以数人头的范围；只有这些范围才写「一名 / N名」。
-COUNTABLE = frozenset({"己方", "敌方", "全体", "任意", "关联对象", "本编组主战者"})
+COUNTABLE = frozenset({
+    "己方", "其他己方", "友方单位", "本编组", "敌方", "链式",
+    "全体", "任意", "关联对象", "本编组主战者",
+})
 
 #: 行动限制的玩家说法；引擎按这些键拦行动（见战斗核心的 _action_restricted）。
 ACTION_LIMIT_PHRASES = {
@@ -91,12 +78,17 @@ ACTION_LIMIT_PHRASES = {
 
 SORT_PHRASES = {
     "默认": "",
+    "参战位序": "参战位序",
     "随机": "随机",
     "血气比例从低到高": "血气比例最低",
     "神魂比例从低到高": "神魂比例最低",
+    "精神比例从低到高": "精神比例最低",
+    "护盾比例从低到高": "护盾比例最低",
+    "有效气血比例从低到高": "血气与护盾之和占血气上限的比例最低",
     "血气比例从高到低": "血气比例最高",
     "速度从高到低": "速度最高",
     "行动条从高到低": "行动条最前",
+    "负面层数从多到少": "负面状态总层数最多",
 }
 
 #: 技能与处理段的序号。现有说明用圈码，渲染沿用。
@@ -119,6 +111,12 @@ def _format_number(value: object) -> str:
 
 def _percent(value: object) -> str:
     return f"{_format_number (value )}%"
+
+
+def _percentage_bonus_text(attribute: object, value: object) -> str:
+    amount = float(value or 0)
+    direction = "降低" if amount < 0 else "提升"
+    return f"{direction}{_percent(abs(amount))}{attribute}"
 
 
 def _plain(value: object) -> object:
@@ -708,6 +706,8 @@ class CardText:
 
     def _effect_display(self, node: object, *, bullet_prefix: str | None = None) -> EffectDisplay:
         if isinstance(node, Mapping):
+            if "目标分支" in node:
+                return self._target_branch_display(node, bullet_prefix)
             mode = node.get("能力")
             if mode == "修改行动条":
                 return self._action_gauge_fields(node, bullet_prefix=bullet_prefix)
@@ -743,6 +743,28 @@ class CardText:
             if mode in self._BLOCK_ABILITIES or mode == "重复执行":
                 return self._inline_group(node, str(mode), bullet_prefix=bullet_prefix)
         text = self._effect(node)
+        return text if bullet_prefix is None else f"•{bullet_prefix}{text};"
+
+    def _target_branch_display(self, node: Mapping, bullet_prefix: str | None) -> EffectDisplay:
+        branch = node["目标分支"]
+        choices = branch["分支"]
+        effect = {key: value for key, value in node.items() if key != "目标分支"}
+        if len(choices) == 1 and not choices[0].get("条件"):
+            return self._effect_display(
+                {**effect, "目标": choices[0]["目标"]}, bullet_prefix=bullet_prefix,
+            )
+        weighted = branch.get("方式") == "权重"
+        heading = "从符合条件且有可选目标的项中按权重选一项" if weighted else "按顺序执行第一个符合条件且有可选目标的项"
+        alternatives = []
+        for choice in choices:
+            condition = self._conditions(choice["条件"]) if choice.get("条件") else ""
+            text = _effect_text(self._effect_display({**effect, "目标": choice["目标"]}))
+            qualifiers = f"若{condition}," if condition else ""
+            if weighted:
+                weight = max(0.0, float(choice.get("权重") or 1))
+                qualifiers += f"权重{_format_number(weight)},"
+            alternatives.append(f"{qualifiers}{text}")
+        text = f"{heading}:" + " / ".join(alternatives)
         return text if bullet_prefix is None else f"•{bullet_prefix}{text};"
 
     def _inline_block(self, nodes: object) -> EffectDisplay:
@@ -806,6 +828,8 @@ class CardText:
     def _effect(self, node: object) -> str:
         if not isinstance(node, Mapping):
             return self._flag("效果", str(node))
+        if "目标分支" in node:
+            return _effect_text(self._effect_display(node))
         ability = str(node.get("能力") or "")
         name = ABILITY_RENDERERS.get(ability)
         handler = getattr(self, name, None) if name else None
@@ -880,9 +904,16 @@ class CardText:
 
     def _target_fields(self, node: Mapping) -> TargetSelection:
         scope = str(node.get("范围") or "")
-        phrase = RANGE_PHRASES.get(scope)
-        if phrase is None:
+        if scope in TARGET_SCOPES:
+            phrase = RANGE_PHRASES.get(scope, scope)
+        else:
             phrase = self._flag("选择目标.范围", scope)
+        order = node.get("排序") or "默认"
+        orders = (order,) if isinstance(order, str) else order
+        order_text = [SORT_PHRASES.get(key, key) for key in orders if key != "随机"]
+        order_text = [label for label in order_text if label]
+        if "随机" in orders:
+            order_text.append("并列时随机" if order_text else "随机")
         count = node.get("数量")
         select_all = bool(node.get("选择全部"))
         countable = scope in COUNTABLE and not select_all
@@ -899,7 +930,7 @@ class CardText:
             identity=str(node.get("身份") or ""),
             status=str(node.get("拥有状态") or ""),
             relation=str(node.get("关联") or ""),
-            order=SORT_PHRASES.get(str(node.get("排序") or "默认"), ""),
+            order=",其次".join(order_text),
         )
 
     def _select_target(self, node: Mapping) -> str:
@@ -1405,7 +1436,7 @@ class CardText:
         return f"{source }按{percent }转成{target }"
 
     def _ability_percentage_bonus(self, node: Mapping) -> str:
-        return f"提升{_percent(node.get('百分比'))}{node.get('属性')}"
+        return _percentage_bonus_text(node.get("属性"), node.get("百分比"))
 
     def _ability_fixed_break(self, node: Mapping) -> str:
         del node
@@ -1884,9 +1915,12 @@ def _card_standing_lines(ability: StandingAbilityDisplay) -> list[str]:
     if kind == "固定破盾":
         return ["造成的伤害无视护盾."]
     if kind == "百分比加成":
-        return [f"提升{_format_number(fields.get('百分比', 0))}%{fields.get('属性', '')}."]
+        return [_percentage_bonus_text(fields.get("属性", ""), fields.get("百分比")) + "."]
     if kind == "固定目标优先":
-        return [f"目标优先:{fields.get('排序', '')}."]
+        return [
+            f"默认行动目标按{fields['排序']}选择.",
+            "多件选敌器律同装时,按最前孔位的选敌器律选择.技能效果指定选敌时,按该效果的规则选择.",
+        ]
     if kind == "固定属性加成":
         rows = [
             f"{'降低' if number < 0 else '提升'}{_format_number(abs(number))}{'%' if percent else ''}{name}"

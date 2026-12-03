@@ -26,9 +26,9 @@ from plugins.xiuxian.game.core.bloodline import BloodlineService
 from plugins.xiuxian.game.core.forging import ForgingService
 from plugins.xiuxian.game.core.growth import GrowthService
 from plugins.xiuxian.game.core.pool import PoolService, inverse_weighted_sample
+from plugins.xiuxian.game.core.data import sequence, strict_text
 
 from .contracts import EnemyDrop, EnemyGroup, EnemyInstance, EnemyReward, EnemyStatus
-from plugins.xiuxian.game.core.data import sequence, strict_text
 
 
 class EnemyService:
@@ -352,22 +352,7 @@ class EnemyService:
             key: _require_number(value.get("默认值"), f"属性.{key }.默认值")
             for key, value in self._attribute_definitions.items()
         }
-        overrides = (
-            {}
-            if role_name == "敌方修士"
-            else require_mapping(raw.get("属性覆盖") or {}, f"{name }.属性覆盖")
-        )
-        unknown = set(overrides) - set(self._attribute_definitions)
-        if unknown:
-            raise JsonDataError(
-                f"{name }.属性覆盖含未知属性:" + ",".join(sorted(unknown))
-            )
-        attributes.update(
-            {
-                str(key): _require_number(value, f"{name }.属性覆盖.{key }")
-                for key, value in overrides.items()
-            }
-        )
+        attributes.update(self._attribute_overrides(name, raw, role_name))
         # 种族由实体在设计时选定，不再从档次里随机抽。
         race = str(raw.get("种族") or "").strip()
         creation = {
@@ -524,9 +509,9 @@ class EnemyService:
         # 常驻基础只归一化「创建值 + 成长值」这六项；其余属性（速度、效果等）
         # 来自属性默认值与武器/功法加成，不能被 update 覆盖掉。
         standing = sources.standing_base()
-        for name in creation:
-            if name in standing:
-                attributes[name] = standing[name]
+        for attribute in creation:
+            if attribute in standing:
+                attributes[attribute] = standing[attribute]
         combatant = CombatantSpec(
             id=instance_id,
             content_id=str(raw.get("编号") or ""),
@@ -660,15 +645,35 @@ class EnemyService:
             return max(low, tier_low) <= min(high, tier_high)
         raise JsonDataError(f"{role_name } 没有阶梯:{required_tier }")
 
+    def _attribute_overrides(
+        self, name: str, raw: Mapping[str, object], role_name: str
+    ) -> dict[str, float]:
+        if role_name == "敌方修士":
+            if "属性覆盖" in raw:
+                raise JsonDataError(f"敌方修士 {name} 不能声明属性覆盖")
+            return {}
+        overrides = require_mapping(raw.get("属性覆盖"), f"{name}.属性覆盖")
+        unknown = set(overrides) - set(self._attribute_definitions)
+        if unknown:
+            raise JsonDataError(f"{name}.属性覆盖含未知属性:" + ",".join(sorted(unknown)))
+        return {
+            key: _require_number(value, f"{name}.属性覆盖.{key}")
+            for key, value in overrides.items()
+        }
+
     def _validate_definition(self, name: str, raw: Mapping[str, object]) -> None:
         role_name = strict_text(raw.get("角色规则"), f"{name }.角色规则")
         if role_name not in self._role_rules:
             raise JsonDataError(f"敌人 {name } 使用未知角色规则:{role_name }")
         positive_int(raw.get("权重"), f"{name }.权重")
         _range(raw.get("等级"), f"{name }.等级")
-        # 敌方修士的成长走角色规则 + 等级，属性覆盖本来就不读；数据里也不写这个键。
-        if role_name != "敌方修士":
-            require_mapping(raw.get("属性覆盖"), f"{name }.属性覆盖")
+        overrides = self._attribute_overrides(name, raw, role_name)
+        if role_name == "灵兽":
+            growth = require_mapping(raw.get("每级成长"), f"{name}.每级成长")
+            fixed = {"控制抵抗率", "韧性"}.intersection(overrides.keys() | growth.keys())
+            if fixed:
+                fields = "、".join(sorted(fixed))
+                raise JsonDataError(f"灵兽 {name} 的{fields}由阶梯固定，模板不能声明")
         loot = require_mapping(raw.get("战利品掉落"), f"{name }.战利品掉落")
         _range(loot.get("灵石"), f"{name }.战利品掉落.灵石")
         if "启用构筑掉落" in loot and not isinstance(loot["启用构筑掉落"], bool):

@@ -22,7 +22,6 @@ from plugins.xiuxian.game.core.retreat import (
     RetreatStarted,
 )
 from plugins.xiuxian.game.core.auto_travel import AutoTravelError, AutoTravelService
-
 from plugins.xiuxian.game.features.character_panel import ResourcePanel, load_resource_panel
 
 from .failures import (

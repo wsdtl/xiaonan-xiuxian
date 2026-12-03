@@ -53,10 +53,8 @@ class CombatMedicineSpec:
     stack_key: str
     medicine_id: str
     grade_id: str
-    resource: str
-    recovery_percent: float
+    recovery_percentages: Mapping[str, float]
     grade_order: int = 0
-    soul_percent: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -383,6 +381,7 @@ class CombatantResult:
     initial_max: Mapping[str, float] = field(default_factory=dict)
     health_max: float = 0.0
     spirit_max: float = 0.0
+    effective_speed: float | None = None
 
     @property
     def alive(self) -> bool:

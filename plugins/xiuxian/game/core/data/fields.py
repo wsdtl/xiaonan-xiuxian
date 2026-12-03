@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, ROUND_HALF_UP
 from collections.abc import Mapping, Sequence
 from typing import Any
 from types import MappingProxyType
@@ -185,15 +186,20 @@ def speech(value: object, label: str) -> Mapping[str, str]:
     )
 
 
+def round_resource(value: float) -> float:
+    """资源入账精度为百分之一，十进制四舍五入。"""
+    return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def bounded_number(
     value: object, maximum: object, label: str, error: type[Exception] = JsonDataError
 ) -> int | float:
-    """取一个夹在 [0, maximum] 里的数值；整数就回整数，否则保留三位小数。"""
+    """取一个夹在 [0, maximum] 里的数值；按资源精度四舍五入。"""
 
     raw = number(value, label, error)
     upper = number(maximum, f"{label }上限", error)
     bounded = min(max(0.0, float(raw)), max(0.0, float(upper)))
-    return int(bounded) if bounded.is_integer() else round(bounded, 3)
+    return round_resource(bounded)
 
 
 __all__ = [
@@ -208,6 +214,7 @@ __all__ = [
     "positive_int",
     "positive_number",
     "ratio",
+    "round_resource",
     "sequence",
     "speech",
     "strict_text",

@@ -81,7 +81,7 @@ QQ 统一身份由 `assist_router` 维护：官方 openid 解析到 internal_id�
 
 ## 打包发布
 
-图片资源通过 `plugins/xiuxian/static/images/` 单独交付。新检出后，先从完整工作区复制该目录，再打包。发布判据检查包内正式数据引用的图片及六张 256×256 PNG 活动开场图。
+图片资源通过 `plugins/xiuxian/static/images/` 单独交付。新检出后，先从完整工作区复制该目录，再打包。发布判据检查包内正式数据引用的图片及七张 256×256 PNG 活动开场图。
 
 ```bat
 .venv\Scripts\python.exe -X utf8 build.py

@@ -2,7 +2,6 @@
 
 from .contracts import CraftingPlan, MaterialPlanView, ShengpinError, ShengpinResult
 from .service import ShengpinFeature
-
 from .failures import UpgradeFailure, UpgradeUnknown
 
 __all__ = [

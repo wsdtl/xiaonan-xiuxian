@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
+from dataclasses import asdict
+from types import MappingProxyType
+from uuid import NAMESPACE_URL, uuid5
+
 from plugins.xiuxian.game.core.activity_shared import utc
 from plugins.xiuxian.game.core.database import replay_after_race
-
 from plugins.xiuxian.game.core.player_state import (
     StateTransitionPlan,
     PlayerStateConflictError,
@@ -12,13 +17,6 @@ from plugins.xiuxian.game.core.player_state import (
     StateContextUpdateCommand,
     StateTransitionCommand,
 )
-
-from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
-from dataclasses import asdict
-from types import MappingProxyType
-from uuid import NAMESPACE_URL, uuid5
-
 from plugins.xiuxian.game.core.data import (
     JsonDataError,
     JsonDataService,

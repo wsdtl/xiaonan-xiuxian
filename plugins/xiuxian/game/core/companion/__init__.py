@@ -38,7 +38,6 @@ from .contracts import (
     LocalCultivator,
 )
 from .service import CompanionService
-
 from .failures import CompanionFailure, CompanionUnknownFailure, CompanionStateChanged, GiftItemAmbiguous, GiftItemMissing, GiftItemNotInRing, GiftGradeAmbiguous, GiftGradeInvalid, GiftQuantity, GiftStockShort, GiftSyntax, MissingCompanion, CompanionAway, CompanionNotFound, CompanionRequestConflict
 
 __all__ = [

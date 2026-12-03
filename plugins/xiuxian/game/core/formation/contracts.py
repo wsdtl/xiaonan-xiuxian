@@ -10,6 +10,12 @@ from plugins.xiuxian.game.core.database import StateMutation
 from plugins.xiuxian.game.core.world import CraftFacility
 
 
+def fixed_grade_text(unbounded_grade: str, fixed_grades: tuple[str, ...]) -> str:
+    shown = ", ".join(fixed_grades)
+    prefix = f"{shown}按固定配方炼制." if shown else "当前品级使用固定配方."
+    return f"{prefix}只有{unbounded_grade}可以追加三相投入."
+
+
 class FormationError(ValueError):
     """阵法规则或请求无法完成。"""
 
@@ -18,6 +24,7 @@ class FormationError(ValueError):
         detail: str = "",
         *,
         reason: str = "",
+        player_text: str = "",
         limit: int = 0,
         name: str = "",
         grades: tuple[str, ...] = (),
@@ -25,6 +32,7 @@ class FormationError(ValueError):
     ) -> None:
         super().__init__(detail or reason)
         self.reason = reason
+        self.player_text = player_text
         self.limit = limit
         self.name = name
         self.grades = grades

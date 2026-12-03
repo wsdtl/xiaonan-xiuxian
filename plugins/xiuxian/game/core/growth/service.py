@@ -14,6 +14,7 @@ from plugins.xiuxian.game.core.data import (
     require_mapping,
     positive_int,
 )
+from plugins.xiuxian.game.core.data import number, strict_text
 
 from .contracts import (
     ExperienceAdvance,
@@ -22,7 +23,6 @@ from .contracts import (
     RealmDefinition,
     resolve_base_attribute_growth,
 )
-from plugins.xiuxian.game.core.data import number, strict_text
 
 class GrowthService:
     """为人物和道侣提供同一套等级、境界与属性成长计算。"""

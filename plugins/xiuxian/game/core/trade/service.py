@@ -6,12 +6,11 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database import replay_after_race
-
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from math import ceil
 
+from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.asset import AssetService, AssetStateError, InventoryAdjustment
 from plugins.xiuxian.game.core.character import (
     CharacterCultivationError,
@@ -36,8 +35,8 @@ from plugins.xiuxian.game.core.database import (
 )
 from plugins.xiuxian.game.core.location import LocationService, PlayerLocation
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
-
 from plugins.xiuxian.game.core.pagination import page_window
+
 from .pricing import plan_trade_cost, reference_unit_price
 from .contracts import (
     TradeCategorySummary,

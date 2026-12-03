@@ -12,9 +12,10 @@ from plugins.xiuxian.game.core.forging import (
     ForgingResult,
 )
 from plugins.xiuxian.game.core.forging import ForgingMaterial
+from plugins.xiuxian.game.failure import Failure
 
 
-class ForgingFeatureError(RuntimeError):
+class ForgingFeatureError(RuntimeError, Failure):
     """炼器玩法无法完成请求。"""
 
     def __init__(
@@ -22,11 +23,16 @@ class ForgingFeatureError(RuntimeError):
         detail: str = "",
         *,
         reason: str = "",
+        player_text: str = "",
         name: str = "",
     ) -> None:
         super().__init__(detail or reason)
         self.reason = reason
+        self.player_text = player_text
         self.name = name
+
+    def text(self) -> str:
+        return self.player_text or "暂时无法完成该操作,请稍后再试."
 
 
 ForgingKind = Literal["overview", "preview", "completed", "law_list"]
@@ -41,6 +47,9 @@ class ForgingEntry:
     preview: ForgingPreview | None = None
     result: ForgingResult | None = None
     laws: ForgingLawList | None = None
+    spirit_stone_unit: str = ""
+    minimum_grade_names: tuple[str, ...] = ()
+    material_names: tuple[str, ...] = ()
 
 
 __all__ = [

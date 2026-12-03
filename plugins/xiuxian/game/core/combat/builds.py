@@ -108,6 +108,7 @@ def validate_builds(
     if validator is None:
         validator = rule_validator(
             materialize(data.dataset("战斗字段定义")),
+            action_rules=materialize(data.dataset("战斗规则").get("行动")),
             five_elements=materialize(data.dataset("战斗规则").get("五行")),
         )
     base_attributes = _base_attributes(data)

@@ -11,6 +11,7 @@
 | 方法 | 输入 | 输出/副作用 | 错误 |
 | --- | --- | --- | --- |
 | `terrain_options` | 设施类型 | 地形候选 | 无 |
+| `terrain_name` | 产出池名 | 展示用地形名 | 无 |
 | `enter/view` | 人物/设施 | 生产页面 | ProductionFailure |
 | `collect/start/select_terrain/clear_terrain` | 人物/请求 | 生产操作 | ProductionFailure |
 

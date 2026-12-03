@@ -14,7 +14,6 @@ from .contracts import (
 )
 from .service import HunpeiFeature
 from .store import BirthRequestRow, BirthRequestStore
-
 from .failures import BirthFailure, BirthUnknown
 
 __all__ = [

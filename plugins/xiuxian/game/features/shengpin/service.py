@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database import replay_after_race
-
 from collections.abc import Mapping
 
+from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.alchemy import AlchemyError, AlchemyService
 from plugins.xiuxian.game.core.asset import AssetService, AssetStateError
 from plugins.xiuxian.game.core.asset import ItemRefError, parse_item_ref

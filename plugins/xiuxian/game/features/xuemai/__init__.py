@@ -8,7 +8,6 @@ from .contracts import (
     XuemaiError,
 )
 from .service import XuemaiFeature
-
 from .failures import BloodlineFailure, SuccessionUnknown
 
 __all__ = [

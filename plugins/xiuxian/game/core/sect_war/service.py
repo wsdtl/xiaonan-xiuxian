@@ -2,6 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence, Mapping
+import hashlib
+import json
+import math
+from collections import Counter
+from dataclasses import asdict, replace
+from functools import wraps
+from types import MappingProxyType
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
 from plugins.xiuxian.game.core.combat import (
     CombatantResult,
     CombatantSpec,
@@ -13,8 +24,6 @@ from plugins.xiuxian.game.core.combat import (
     CombatRequest,
     CombatService,
 )
-
-from collections.abc import Sequence, Mapping
 from plugins.xiuxian.game.core.database import (
     DatabaseMutation,
     SharedEntityRecord,
@@ -28,26 +37,11 @@ from plugins.xiuxian.game.core.database import (
     StateMutation,
     TransactionCommand,
 )
-
 from plugins.xiuxian.game.core.sect import SectMember, SectService
 from plugins.xiuxian.game.core.innate_treasure import InnateTreasureService
 from plugins.xiuxian.game.core.pagination import page_window
-
 from plugins.xiuxian.game.core.injury import PLAYER_KEY, InjuryService, companion_subject
-
-import hashlib
-import json
-import math
-import time
-from collections import Counter
-from dataclasses import asdict, replace
-from functools import wraps
-from types import MappingProxyType
-from datetime import datetime, timedelta, timezone
-from uuid import uuid4
-
 from plugins.xiuxian.game.core.database import BattleReportSink
-
 from plugins.xiuxian.game.core.activity import (
     ActivityFacts,
     ActivityLifecycle,
@@ -488,11 +482,12 @@ class SectWarService:
         if _now() >= _time(value["过期时间"]):
             raise CannotAccept()
         now = _now()
+        ends_at = now + timedelta(seconds=self._seconds)
         value.update(
             {
                 "状态": "战斗中",
                 "开始时间": now.isoformat(),
-                "结束时间": (now + timedelta(seconds=self._seconds)).isoformat(),
+                "结束时间": ends_at.isoformat(),
                 "胜方": result.winner_side or "平局",
                 "甲方存活": sum(item.alive for item in result.left_results),
                 "乙方存活": sum(item.alive for item in result.right_results),
@@ -536,14 +531,14 @@ class SectWarService:
         operations.extend(right_formation_operations)
         operations = list(self._state.merge_guard(source_guards, operations))
         # 先写战报：写失败就中止，玩家状态/行为都不动；
-        # 状态提交失败只会留下一条没人知道的孤儿战报，由 TTL 清掉。
+        # 状态提交失败的预写战报不会公开，由临时库按保留期清理。
         if self._battle_reports is not None:
             self._battle_reports.save(
                 report_id=record.entity_id,
                 kind="宗门战",
                 participants=(*left_ids, *right_ids),
-                finished_at=str(value.get("结束时间") or value.get("开始时间") or ""),
-                finished_timestamp=time.time(),
+                finished_at=ends_at.isoformat(),
+                finished_timestamp=ends_at.timestamp(),
                 report_json=json.dumps(
                     {"战报编号": record.entity_id, "战报": materialize(result.report or {})},
                     ensure_ascii=False,
@@ -557,6 +552,10 @@ class SectWarService:
             {"宗门战编号": record.entity_id, "战报编号": record.entity_id},
         )
         return await self._view(value)
+
+    async def report_is_committed(self, report_id: str) -> bool:
+        record = await self._db.get_shared_entity(ENTITY_TYPE, report_id)
+        return record is not None and record.value.get("战报编号") == report_id
 
     async def current(self, game_user_id: str, request_id: str = "") -> SectWarView:
         member = await self._member(game_user_id)
@@ -1150,10 +1149,8 @@ def _medicine_definitions(
                 stack.stack_key,
                 stack.medicine_id,
                 stack.grade_id,
-                stack.resource,
-                stack.recovery_percent,
+                stack.recovery_percentages,
                 stack.grade_order,
-                stack.soul_percent,
             )
     return tuple(definitions.values())
 

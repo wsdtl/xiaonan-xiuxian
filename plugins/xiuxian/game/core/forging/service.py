@@ -6,13 +6,12 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database import replay_after_race
-
 import math
 from collections.abc import Mapping, Sequence
 from math import ceil
 from types import MappingProxyType
 
+from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.asset import (
     AssetEntry,
     AssetService,
@@ -57,6 +56,13 @@ from plugins.xiuxian.game.core.innate_treasure import (
 )
 from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.world import WorldService
+from plugins.xiuxian.game.core.data import (
+    boolean,
+    number,
+    sequence,
+    strict_text,
+)
+from plugins.xiuxian.game.core.promotion import MaterialRequirement
 
 from .contracts import (
     ForgingAssessment,
@@ -77,13 +83,6 @@ from .contracts import (
     WeaponAdvance,
     WeaponStage,
 )
-from plugins.xiuxian.game.core.data import (
-    boolean,
-    number,
-    sequence,
-    strict_text,
-)
-from plugins.xiuxian.game.core.promotion import MaterialRequirement
 
 
 class ForgingService:
@@ -358,7 +357,11 @@ class ForgingService:
         normalized = request_text(game_user_id, "game_user_id", error=ForgingError)
         normalized_stage = str(stage or "").strip()
         if normalized_stage not in self._law_stages:
-            raise ForgingError(f"未知器律器阶:{normalized_stage or '<空>'}", reason="器阶无效")
+            raise ForgingError(
+                f"未知器律器阶:{normalized_stage or '<空>'}",
+                reason="器阶无效",
+                player_text="不支持该器律器阶.",
+            )
         environment = await self._environment(normalized)
         laws = sorted(
             (law for law in self._laws.values() if law.stage == normalized_stage),
@@ -395,7 +398,7 @@ class ForgingService:
         normalized = request_text(game_user_id, "game_user_id", error=ForgingError)
         request = request_text(request_id, "request_id", error=ForgingError)
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
-            raise ForgingError("炼制数量必须是正整数", reason="数量无效")
+            raise ForgingError("炼制数量必须是正整数", reason="数量无效", player_text="炼制数量必须是正整数.")
         law = self._resolve_law(identifier)
         committed = await self._database.committed_transaction(normalized, request)
         if committed is not None:
@@ -404,7 +407,11 @@ class ForgingService:
                 or committed.payload.get("器律编号") != law.law_id
                 or committed.payload.get("炼器数量") != quantity
             ):
-                raise ForgingConflictError("请求编号已经用于其他操作", reason="请求冲突")
+                raise ForgingConflictError(
+                    "请求编号已经用于其他操作",
+                    reason="请求冲突",
+                    player_text="此请求编号已用于其他操作,请重新发起炼制.",
+                )
             return self._replayed_result(normalized, law, committed.payload)
         environment = await self._environment(normalized)
         preview = await self.preview(normalized, law.law_id, quantity, environment=environment)
@@ -490,10 +497,14 @@ class ForgingService:
             )
         except StateConflictError as exc:
             raise ForgingConflictError(
-                "炼制所依赖的资产或位置已经变化,请重新审材", reason="状态变化",
+                "炼制所依赖的资产或位置已经变化,请重新审材", reason="状态变化", player_text="资产或位置已经变化,请重新审材.",
             ) from exc
         except IdempotencyConflictError as exc:
-            raise ForgingConflictError("请求编号已经用于其他操作", reason="请求冲突") from exc
+            raise ForgingConflictError(
+                "请求编号已经用于其他操作",
+                reason="请求冲突",
+                player_text="此请求编号已用于其他操作,请重新发起炼制.",
+            ) from exc
         except (AssetStateError, InventoryChangeError) as exc:
             raise ForgingMaterialError(str(exc)) from exc
         return ForgingResult(
@@ -642,7 +653,12 @@ class ForgingService:
         if law is None:
             law = self._laws.get(self._law_by_name.get(query, ""))
         if law is None:
-            raise ForgingError(f"器律[{query or '<空>'}]目前不存在", reason="器律找不到", name=query)
+            raise ForgingError(
+                f"器律[{query or '<空>'}]目前不存在",
+                reason="器律找不到",
+                player_text="没有找到器律" + (f"[{query}]" if query else "") + ",请核对名称或编号.",
+                name=query,
+            )
         return law
 
     def _load_laws(self) -> dict[str, ForgingLaw]:

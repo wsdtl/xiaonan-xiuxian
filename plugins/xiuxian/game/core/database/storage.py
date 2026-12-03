@@ -868,7 +868,9 @@ class SQLiteStateStore:
         self._require_initialized()
         columns = "SELECT state_key, value_json, version, updated_at FROM asset_state "
         by_owner = "WHERE game_user_id = ? AND state_type = 'weapon_instance' AND "
-        if token.isascii() and token.isdigit():
+        if token.isascii() and (token.isdigit() or (
+            token.startswith("WP") and len(token) == 6 and token[2:].isdigit()
+        )):
             condition = "json_extract(value_json, '$.编号') = ?"
         elif token.startswith("weapon-"):
             condition = "state_key = ?"

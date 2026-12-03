@@ -469,9 +469,9 @@ def _validate_number_prefixes(
         if not prefixes:
             raise JsonDataError(f"基础/定义/编号.json 没有登记{category }编号前缀")
         for entity_id, _ in _document_entries(document):
-            if len(entity_id) != digits or not entity_id.isdigit():
+            if len(entity_id) != digits or not entity_id[prefix_digits:].isdigit():
                 raise JsonDataError(
-                    f"{descriptor .section }编号不符合{digits }位数字规则:{entity_id }"
+                    f"{descriptor .section }编号须为登记前缀及数字流水,总长{digits }位:{entity_id }"
                 )
             if entity_id[:prefix_digits] not in prefixes:
                 raise JsonDataError(

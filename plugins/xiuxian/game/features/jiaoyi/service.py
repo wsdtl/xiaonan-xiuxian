@@ -12,9 +12,9 @@ from plugins.xiuxian.game.core.trade import (
     TradePurchaseResult,
     TradeService,
 )
+from plugins.xiuxian.game.core.trade import PageInvalid, QuerySyntax
 
 from .contracts import TradeQueryEntry
-from plugins.xiuxian.game.core.trade import PageInvalid, QuerySyntax
 
 _Result = TypeVar("_Result")
 

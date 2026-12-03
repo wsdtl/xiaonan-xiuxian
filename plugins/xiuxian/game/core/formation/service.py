@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database import replay_after_race
-
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
 
+from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.asset import (
     AssetEntry,
     AssetService,
@@ -62,8 +61,10 @@ from plugins.xiuxian.game.core.item_catalog import MATERIAL_CATEGORIES
 from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.promotion import MaterialRequirement
 from plugins.xiuxian.game.core.world import CraftFacility, WorldService
+from plugins.xiuxian.game.core.data import number
 
 from .contracts import (
+    fixed_grade_text,
     FormationActivationPlan,
     FormationArmResult,
     FormationAssessment,
@@ -87,7 +88,6 @@ from .contracts import (
     FormationStatus,
     FormationUnavailableError,
 )
-from plugins.xiuxian.game.core.data import number
 
 _CATEGORIES = MATERIAL_CATEGORIES
 # 品级名一律写全（规则：不许用短名，黄 要写 黄品）；档数、名称、编号与阶序全部取自
@@ -349,14 +349,14 @@ class FormationService:
     async def overview(self, game_user_id: str, page: int = 1) -> FormationOverview:
         normalized = request_text(game_user_id, "game_user_id", error=FormationError)
         if isinstance(page, bool) or not isinstance(page, int) or page < 1:
-            raise FormationError("页码必须是正整数", reason="页码无效")
+            raise FormationError("页码必须是正整数", reason="页码无效", player_text="页码必须是正整数.")
         environment = await self._environment(normalized)
         values = self.formations()
         window = page_window(len(values), page, self._page_limit)
         if page > window.page_count:
             raise FormationError(
                 f"页码超出范围:1至{window.page_count }",
-                reason="页码超限",
+                reason="页码超限", player_text=f"页码超出范围:1 至 {window.page_count}.",
                 limit=window.page_count,
             )
         selected = values[window.start : window.stop]
@@ -396,7 +396,9 @@ class FormationService:
         ):
             raise FormationUnavailableError(
                 f"城镇炼阵最高支持{self._town_max_grade_name}",
-                reason="城镇品级限制", name=self._town_max_grade_name,
+                reason="城镇品级限制",
+                player_text=f"城镇炼阵最高支持{self._town_max_grade_name}.",
+                name=self._town_max_grade_name,
             )
         request_expression = self._request_expression(
             value.formation.formation_id,
@@ -448,7 +450,11 @@ class FormationService:
                 or committed.payload.get("阵法编号") != formation.formation_id
                 or committed.payload.get("请求") != request_spec
             ):
-                raise FormationConflictError("请求编号已经用于其他操作", reason="请求冲突")
+                raise FormationConflictError(
+                    "请求编号已经用于其他操作",
+                    reason="请求冲突",
+                    player_text="此请求编号已用于其他操作,请重新发起炼制.",
+                )
             return self._replayed_result(normalized, formation, committed.payload)
         environment = await self._environment(normalized)
         preview = await self.preview(
@@ -533,10 +539,14 @@ class FormationService:
             )
         except StateConflictError as exc:
             raise FormationConflictError(
-                "炼制所依赖的资产或位置已经变化,请重新审材", reason="状态变化",
+                "炼制所依赖的资产或位置已经变化,请重新审材", reason="状态变化", player_text="资产或位置已经变化,请重新审材.",
             ) from exc
         except IdempotencyConflictError as exc:
-            raise FormationConflictError("请求编号已经用于其他操作", reason="请求冲突") from exc
+            raise FormationConflictError(
+                "请求编号已经用于其他操作",
+                reason="请求冲突",
+                player_text="此请求编号已用于其他操作,请重新发起炼制.",
+            ) from exc
         except (AssetStateError, InventoryChangeError) as exc:
             raise FormationMaterialError(str(exc)) from exc
         return FormationResult(
@@ -877,18 +887,26 @@ class FormationService:
         if investments:
             unknown = set(investments) - set(_CATEGORIES)
             if unknown:
-                raise FormationError(f"阵法辅材未知类别:{sorted (unknown )}", reason="三相类别无效")
+                raise FormationError(
+                    f"阵法辅材未知类别:{sorted (unknown )}",
+                    reason="三相类别无效",
+                    player_text="三相投入只接受兽宝,灵矿,灵植.",
+                )
             values = {}
             for key in _CATEGORIES:
                 value = investments.get(key, 0)
                 if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-                    raise FormationError(f"阵法辅材数量必须是非负整数:{key }", reason="三相投入无效")
+                    raise FormationError(
+                        f"阵法辅材数量必须是非负整数:{key }",
+                        reason="三相投入无效",
+                        player_text="三相投入必须是非负整数.",
+                    )
                 values[key] = value
             if grade_name in self._fixed_grades:
                 raise FormationError(
                     f"{','.join(self._fixed_grades)}按固定配方炼制,"
                     f"不能追加兽宝,灵矿,灵植三数;{self._unbounded_grade}才可追加",
-                    reason="固定品级不能追加", name=self._unbounded_grade,
+                    reason="固定品级不能追加", player_text=fixed_grade_text(self._unbounded_grade, self._fixed_grades), name=self._unbounded_grade,
                     grades=self._fixed_grades,
                 )
             short = [key for key in _CATEGORIES if values[key] < fixed[key]]
@@ -896,7 +914,9 @@ class FormationService:
                 minimum = "、".join(f"{key }{fixed [key ]}" for key in _CATEGORIES)
                 raise FormationError(
                     f"{self._top_grade_name}三相投入不得低于最低消耗:{minimum }",
-                    reason="三相低于最低消耗", name=grade_name,
+                    reason="三相低于最低消耗",
+                    player_text=f"{grade_name}三相投入不得低于最低消耗:" + ", ".join(f"{key} {fixed[key]}" for key in _CATEGORIES) + ".",
+                    name=grade_name,
                     minimum=tuple((key, fixed[key]) for key in _CATEGORIES),
                 )
             total = values
@@ -1113,7 +1133,12 @@ class FormationService:
         if value is None:
             value = self._formations.get(self._formation_by_name.get(query, ""))
         if value is None:
-            raise FormationError(f"未找到唯一阵法:{query or '<空>'}", reason="阵法找不到", name=query)
+            raise FormationError(
+                f"未找到唯一阵法:{query or '<空>'}",
+                reason="阵法找不到",
+                player_text="没有找到唯一的阵法" + (f"[{query}]" if query else "") + ",请核对名称或编号.",
+                name=query,
+            )
         return value
 
     def _load_fixed_costs(self) -> dict[str, Mapping[str, int]]:
@@ -1150,6 +1175,8 @@ class FormationService:
                 base = require_mapping(raw.get("基础"), f"阵法 {formation_id }.基础")
                 for key in ("承载", "冲击", "节点", "传导"):
                     number(base.get(key), f"阵法 {formation_id }.基础.{key }")
+                if base["传导"] <= 0:
+                    raise JsonDataError(f"阵法传导必须大于零:{formation_id }")
                 rotation = require_mapping(
                     raw.get("轮转"), f"阵法 {formation_id }.轮转"
                 )
@@ -1305,7 +1332,7 @@ class FormationService:
             return text
         raise FormationError(
             f"阵法品级必须是{','.join(self._grades )}",
-            reason="品级无效", grades=tuple(self._grades),
+            reason="品级无效", player_text=f"阵法品级必须是 {', '.join(self._grades)}.", grades=tuple(self._grades),
         )
 
     def _grade_order(self, value: str) -> int:

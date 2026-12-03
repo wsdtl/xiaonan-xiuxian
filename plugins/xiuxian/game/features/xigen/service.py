@@ -11,10 +11,9 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database import replay_after_race
-
 from collections.abc import Mapping
 
+from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.asset import AssetService, AssetStateError, InventoryAdjustment, InventoryInsufficientError
 from plugins.xiuxian.game.core.character import CharacterService, CharacterStateError
 from plugins.xiuxian.game.core.data import nonnegative_int, JsonDataService, nonempty_text

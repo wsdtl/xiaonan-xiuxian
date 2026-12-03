@@ -7,6 +7,7 @@ from types import MappingProxyType
 
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, strict_text
 
+from ..data import playable_category
 from .contracts import (
     ItemCatalogStatus,
     ItemDetail,
@@ -62,8 +63,8 @@ class ItemCatalogService:
             name = _required_text(value.get("名称"), f"{record.section} {item_id}.名称")
             description = str(value.get("说明") or "").strip()
             _validate_description(description, f"{record.section} {item_id}.说明")
-            category = record.number_category
-            section = record.section
+            category = playable_category(record.number_category)
+            section = playable_category(record.section)
             selected = _ENTITY_FIELDS.get(section, ())
             detail = ItemDetail(
                 item_id=item_id,

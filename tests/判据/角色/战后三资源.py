@@ -85,3 +85,21 @@ def test_absolute_delta_caps_and_persisted_soul(services, monkeypatch):
             assert resources["神魂"] == pytest.approx(spec.attributes["神魂上限"] - 11)
             assert delta.soul == resources["神魂"]
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(("value", "expected"), [(0.004, 0), (0.005, 0.01)])
+def test_battle_resources_use_the_same_cent_in_storage(services, value, expected):
+    core = services.core
+    uid = "resource-precision"
+
+    async def run():
+        await _create(core, uid)
+        for service, companion in ((core.character, False), (core.companion, True)):
+            plan = await service.plan_battle_settlement(uid, health=value, soul=value, spirit=value)
+            operations = (plan.operation,) if companion else plan.operations
+            await _commit(core, uid, operations, f"precision-{companion}")
+            read = await core.companion.active_instance(uid) if companion else await core.character.profile(uid)
+            resources = read.instance.resources if companion else read.resources
+            assert dict(resources) == {"血气": expected, "神魂": expected, "精神": expected}
+
+    asyncio.run(run())

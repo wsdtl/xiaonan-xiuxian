@@ -236,8 +236,31 @@ def _validate_target_branches(data: JsonDataService, result: Mapping[str, Any]) 
             )
 
 
+def validate_control_status_parameters(
+    definition: Mapping[str, Any], controls: Mapping[str, Any],
+) -> None:
+    kind = str(definition.get("控制类型") or "")
+    rule = controls.get(kind)
+    if rule is None or rule.get("即时"):
+        raise ValueError(f"未知持续控制类型:{kind}")
+    allowed_attributes = set(rule.get("属性", ()))
+    if allowed_attributes and not (definition.get("属性") or definition.get("效果")):
+        raise ValueError(f"公共控制{kind}必须填写负面属性参数")
+    for field in ("属性", "效果"):
+        values = definition.get(field, {})
+        if not isinstance(values, Mapping) or set(values) - allowed_attributes or any(
+            isinstance(value, bool) or not isinstance(value, (int, float)) or not value < 0
+            for value in values.values()
+        ):
+            raise ValueError(f"公共控制{kind}只能携带自身的负面属性参数")
+
+
 class _ControlStatusNameValidator(RuleSchemaValidator):
     """控制状态只写 `控制类型` 时，校验期以它作为 `名称` 交给旧字段契约。"""
+
+    def __init__(self, *, controls: Mapping[str, Any], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._controls = controls
 
     def validate_node(self, raw_node: Any, path: str, **kwargs: Any) -> None:
         if isinstance(raw_node, Mapping) and raw_node.get("能力") == "添加状态":
@@ -250,6 +273,10 @@ class _ControlStatusNameValidator(RuleSchemaValidator):
                         f"{path}.状态.控制状态只写控制类型,名称为旧写法"
                     )
                 if control_type and not name:
+                    try:
+                        validate_control_status_parameters(status, self._controls)
+                    except ValueError as exc:
+                        raise ValueError(f"{path}.状态:{exc}") from exc
                     raw_node = {
                         **raw_node,
                         "状态": {**status, "名称": control_type},
@@ -260,6 +287,7 @@ class _ControlStatusNameValidator(RuleSchemaValidator):
 def rule_validator(
     value: Mapping[str, Any],
     *,
+    action_rules: Mapping[str, Any],
     five_elements: Mapping[str, Any] | None = None,
 ) -> RuleSchemaValidator:
     """按战斗定义装配一份能力节点校验器；构筑与定义共用同一份词汇表。
@@ -278,6 +306,7 @@ def rule_validator(
         _require_mapping(declared, "五行").get("属性集合"), "五行.属性集合"
     )
     return _ControlStatusNameValidator(
+        controls=_require_mapping(action_rules.get("公共控制"), "行动规则.公共控制"),
         abilities=_require_mapping(value.get("原子能力"), "原子能力"),
         executor_categories=EXECUTOR_CATEGORIES,
         attributes=_require_mapping(value.get("属性"), "属性"),
@@ -356,7 +385,7 @@ def validate_battle_foundation(
         if "类型" in mutable and name not in {"恢复前", "获得护盾前", "资源恢复前"}:
             raise ValueError(f"事件.{name }没有可转化的共同结算语义")
     _validate_event_tags(value)
-    validator = rule_validator(value)
+    validator = rule_validator(value, action_rules=action_rules)
     validator.validate_definitions("战斗定义.原子能力")
     _validate_battle_environments(environments, validator)
     if not isinstance(formation_rules, FormationNodeRules):
@@ -665,7 +694,7 @@ def _validate_action_rules(
 ) -> None:
     """校验资源执行契约；缺失字段直接拒绝。
 
-    资源上限、恢复事件及加成属性由 `资源.json` 声明。`加成属性` 留空表示不做基准缩放；治疗效果与护盾强度的默认值为 100。
+    资源上限、恢复事件及加成属性由 `资源.json` 声明。`加成属性` 留空表示不做基准缩放；护盾强度的默认值为 100。
     """
 
     required = ("恢复前事件", "恢复后事件", "卡牌加成属性", "受疗加成属性")

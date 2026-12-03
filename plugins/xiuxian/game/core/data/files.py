@@ -73,6 +73,7 @@ class ReadRule:
     filename_matches_parent: bool = False
     directory_owner_depth: int = 0
     directory_pool: str = ""
+    semantic_scope: str = ""
 
     def matches(self, relative_path: str, file_id: str) -> bool:
         if self.matcher.fullmatch(relative_path) is None:
@@ -116,6 +117,7 @@ class DataReadRules:
             source_pool=rule.shape in {NUMBERED_ENTITY_POOL, NAMED_ENTITY_POOL},
             directory_owner=directory_owner,
             directory_pool=rule.directory_pool,
+            semantic_scope=rule.semantic_scope,
         )
 
 
@@ -131,6 +133,7 @@ class DocumentDescriptor:
     source_pool: bool = False
     directory_owner: str = ""
     directory_pool: str = ""
+    semantic_scope: str = ""
 
 
 @dataclass(frozen=True)
@@ -273,7 +276,7 @@ class JsonDataReader:
                     descriptor = read_rules.descriptor(relative_path, path.stem)
                     document = JsonDocument(
                         relative_path=relative_path,
-                        scope=_relative_scope(relative_path, scope),
+                        scope=descriptor.semantic_scope or _relative_scope(relative_path, scope),
                         file_id=path.stem,
                         value=value,
                         descriptor=descriptor,
@@ -341,7 +344,8 @@ class JsonDataReader:
                     raise JsonDataError(f"组件不能注册其他组件的文件:{plugin}")
                 parts = PurePosixPath(str(row["路径"])).parts
                 if str(row["路径"]) != ROUTING_RULES_PATH.as_posix() and (
-                    len(parts) < depth + 2 or parts[depth] not in {"定义", "规则", "内容", "展示"}
+                    len(parts) < depth + 2
+                    or row.get("语义分类", parts[depth]) not in {"定义", "规则", "内容", "展示"}
                 ):
                     raise JsonDataError(f"数据必须声明组件内语义分类:{row['路径']}")
                 rows.append(row)
@@ -444,6 +448,7 @@ def _parse_read_rule(
         "目录主体",
         "归属目录层级",
         "目录池",
+        "语义分类",
     }
     unknown = set(value) - allowed
     if unknown:
@@ -462,6 +467,7 @@ def _parse_read_rule(
         f"{path}.归属目录层级",
     )
     directory_pool = _optional_string(value.get("目录池"), f"{path}.目录池")
+    semantic_scope = _optional_string(value.get("语义分类"), f"{path}.语义分类")
     pattern_path = PurePosixPath(pattern)
     if pattern_path.is_absolute() or ".." in pattern_path.parts:
         raise JsonDataError(f"{path}.路径必须是 data 内相对路径")
@@ -513,6 +519,7 @@ def _parse_read_rule(
         filename_matches_parent=filename_matches_parent,
         directory_owner_depth=directory_owner_depth,
         directory_pool=directory_pool,
+        semantic_scope=semantic_scope,
     )
 
 

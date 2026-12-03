@@ -74,7 +74,6 @@ from .response_chain import (
 )
 from .service import CombatService
 from .service import prepare_weapon_momentum
-
 from .attribute_pipeline import final_speed
 from .attribute_pipeline import base_attribute_names
 from .attribute_pipeline import growth_attribute_names

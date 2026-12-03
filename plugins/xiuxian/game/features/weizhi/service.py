@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.location import LocationMissingError, LocationService
-
 import asyncio
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
+from plugins.xiuxian.game.core.location import LocationMissingError, LocationService
 from plugins.xiuxian.game.core.character import CharacterService
 from plugins.xiuxian.game.core.companion import CompanionError
 from plugins.xiuxian.game.core.character import CharacterPublicProfile
-
-from .contracts import CompanionView
 from plugins.xiuxian.game.core.companion import CompanionService, LocalCultivator
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, positive_int
 from plugins.xiuxian.game.core.player_state import PlayerStateService
@@ -24,6 +21,7 @@ from plugins.xiuxian.game.features.character_panel import CharacterPanel
 from plugins.xiuxian.game.features.character_panel import character_panel as build_character_panel
 from plugins.xiuxian.game.core.data import require_mapping
 
+from .contracts import CompanionView
 from .contracts import (
     StatusView,
     CurrentPositionView,

@@ -15,6 +15,8 @@ from plugins.xiuxian.game.core.data import (
     materialize,
     nonempty_text,
 )
+from plugins.xiuxian.game.core.data import boolean, number
+from plugins.xiuxian.game.core.data import clean_number
 
 from .contracts import (
     BattleMedicine,
@@ -24,8 +26,6 @@ from .contracts import (
     RecoveryMedicine,
     RecoveryMedicineStack,
 )
-from plugins.xiuxian.game.core.data import boolean, number
-from plugins.xiuxian.game.core.data import clean_number
 
 
 class MedicineService:
@@ -107,9 +107,9 @@ class MedicineService:
             raise JsonDataError("战丹只能在下一场正式战斗生效")
         if battle_rules.get("测试战斗生效") is not False:
             raise JsonDataError("战丹不得在测试战斗生效")
-        if battle_rules.get("正常结束清除") is not True:
-            raise JsonDataError("战丹必须在正式战斗正常创建后清除")
-        if battle_rules.get("创建失败或中止保留") is not True:
+        if battle_rules.get("成功开战清除") is not True:
+            raise JsonDataError("战丹必须在正式战斗开战事务成功时清除")
+        if battle_rules.get("创建失败保留") is not True:
             raise JsonDataError("战丹在正式战斗创建失败时必须保留")
         if battle_rules.get("人物与道侣独立") is not True:
             raise JsonDataError("人物与道侣必须独立寄存战丹")
@@ -199,9 +199,7 @@ class MedicineService:
                     medicine.grade_name,
                     medicine.grade_order,
                     entry.quantity,
-                    medicine.resource,
-                    medicine.recovery_percent,
-                    soul_percent=medicine.soul_percent,
+                    medicine.recovery_percentages,
                 )
             )
         return tuple(result)
@@ -229,37 +227,20 @@ class MedicineService:
         if raw is None:
             raise MedicineError("该丹药不是恢复丹")
         effect = require_mapping(raw.get("效果"), "恢复丹.效果")
-        effect_type = str(effect.get("类型") or "")
-        soul_base: object = None
-        if effect_type == "恢复血气神魂":
-            resource = "血气"
-            base = effect.get("恢复百分比")
-            soul_base = base
-        elif effect_type.startswith("恢复"):
-            resource = effect_type.removeprefix("恢复")
-            base = effect.get("恢复百分比")
-        else:
-            raise MedicineError("恢复丹效果类型无效")
-        if resource not in self._base_resources:
-            raise MedicineError("恢复丹资源类型无效")
+        base = effect.get("恢复百分比")
+        resources = self._recovery_resources[str(effect["类型"])]
         if isinstance(base, bool) or not isinstance(base, (int, float)) or base <= 0:
             raise JsonDataError(f"恢复丹 {normalized } 缺少正数恢复百分比")
         grade = self._asset.grade(grade_id)
         multiplier = float(grade.ability_multiplier)
-        soul_percent = (
-            round(float(soul_base) * multiplier, 4)
-            if isinstance(soul_base, (int, float)) and not isinstance(soul_base, bool)
-            else 0.0
-        )
+        percentage = round(float(base) * multiplier, 4)
         return RecoveryMedicine(
             normalized,
             nonempty_text(raw.get("名称"), "恢复丹.名称"),
             grade.grade_id,
             grade.name,
-            resource,
-            round(float(base) * multiplier, 4),
+            {resource: percentage for resource in resources},
             grade.order,
-            soul_percent,
         )
 
     def battle(self, medicine_id: str, grade_id: str) -> BattleMedicine:
@@ -439,6 +420,7 @@ class MedicineService:
         self._special.clear()
         validator = SchemaValidator()
         category_required, category_optional = self._medicine_category_contract()
+        self._recovery_resources: dict[str, tuple[str, ...]] = {}
         effect_contract = self._effect_contract()
 
         for medicine_id, raw in self._data.entities("丹药").items():
@@ -464,7 +446,7 @@ class MedicineService:
                 effect, required, optional, f"{label }.效果"
             )
             self._medicines[medicine_id] = raw
-            if effect_type in {"恢复血气", "恢复精神", "恢复血气神魂"}:
+            if effect_type in self._recovery_resources:
                 self._recovery[medicine_id] = raw
             elif effect_type == "寄存战丹":
                 self._battle[medicine_id] = raw
@@ -523,6 +505,11 @@ class MedicineService:
             effect_type = nonempty_text(entry.get("类型"), "效果.类型")
             if effect_type in contract:
                 raise JsonDataError(f"效果契约重复声明类型:{effect_type }")
+            if entry.get("执行器") == "恢复资源":
+                resources = _strings(entry.get("资源"), f"效果.{effect_type}.资源")
+                if len(set(resources)) != len(resources) or set(resources) - set(self._base_resources):
+                    raise JsonDataError(f"效果.{effect_type}包含重复或未知的恢复资源")
+                self._recovery_resources[effect_type] = resources
             contract[effect_type] = (
                 _strings(
                     entry.get("必填字段", []),

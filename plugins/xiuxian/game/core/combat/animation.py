@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from math import isfinite
 from typing import Any
 
 from .catalog import BattleReportCatalog
@@ -271,7 +272,8 @@ def _event_text(event: Mapping[str, Any], values: Mapping[str, Any]) -> str:
     details = [f"{item['label']}：{item.get('display', item.get('value', ''))}"
                for item in event.get("details") or ()
                if isinstance(item, Mapping) and item.get("label")
-               and item["label"] not in {"战报状态", "根链", "链根", "链窗口",
+               and item["label"] not in {"战报状态", "战报血气上限", "战报神魂上限",
+                                        "战报精神上限", "战报护盾容量", "根链", "链根", "链窗口",
                                         "响应条目", "响应顺序"}]
     return text + ("（" + "；".join(details) + "）" if details else "")
 
@@ -286,8 +288,15 @@ def _event_metadata(item: dict[str, Any], event: Mapping[str, Any]) -> None:
             item[field] = values[key]
     if item.get("type") in {"status_add", "status_remove", "status_stack", "status_sync"} and "战报状态" not in values:
         raise ValueError("状态事件缺少完整状态快照")
-    if "战报护盾容量" in values:
-        item["shield_max"] = values["战报护盾容量"]
+    if item.get("type") in {"status_add", "status_remove", "status_stack", "status_sync", "resource_limits"}:
+        for key, resource in (
+            ("战报血气上限", "health"), ("战报神魂上限", "soul"),
+            ("战报精神上限", "spirit"), ("战报护盾容量", "shield"),
+        ):
+            limit = values.get(key)
+            if type(limit) not in (int, float) or not isfinite(limit):
+                raise ValueError(f"战报资源上限缺失或无效:{item['kind']}.{key}")
+            item[f"{resource}_max"] = limit
     if "战报状态" in values:
         item["statuses_after"] = [status for raw in values["战报状态"]
                                   if (status := _status_snapshot(raw)) is not None]
@@ -497,15 +506,15 @@ def build_animation_view(
             target = _event_ref((event.get("target") or {}).get("id"), formation_map)
             item = None
             action_kinds = {"技能施放前", "普通攻击前", "追加攻击前"}
-            if kind in action_kinds or kind == "使用丹药后":
+            if kind in action_kinds or kind == "使用丹药前":
                 skill = _display_text(values.get("技能")) or {
                     "普通攻击前": "普通攻击",
                     "追加攻击前": "追加攻击",
-                    "使用丹药后": "服用丹药"}.get(kind, _display_text(event.get("ability")))
+                    "使用丹药前": "服用丹药"}.get(kind, _display_text(event.get("ability")))
                 item = {"t": action_t, "turn": turn, "type": "action",
                         "actor": source, "skill": skill,
                         "targets": [target] if target != "system" else [],
-                        "animation": "item" if kind == "使用丹药后" else ""}
+                        "animation": "item" if kind == "使用丹药前" else ""}
             elif kind == "造成伤害后":
                 soul = _require_number(values.get("神魂伤害"), 0.0)
                 health = _require_number(values.get("血气伤害"), 0.0)
@@ -654,7 +663,9 @@ def build_animation_view(
                     "type": "battle_end",
                     "winner": _result_side(report),
                 }
-            if item is None and kind == "行动结束" and "战报状态" in values:
+            if item is None and kind == "形态切换后":
+                item = {"t": 0, "turn": turn, "type": "resource_limits", "target": target}
+            if item is None and kind == "行动结束":
                 item = {"t": 0, "turn": turn, "type": "status_sync", "target": source}
             if item is None and event.get("compact_visible", True) and kind != "战斗开始" and kind not in {
                 "阵法展开", "阵法轮转后", "阵法冲击后", "阵法崩解后", "地势承伤后", "地势变化后"}:

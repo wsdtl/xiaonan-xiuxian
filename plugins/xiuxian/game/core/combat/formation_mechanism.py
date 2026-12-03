@@ -15,6 +15,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from plugins.xiuxian.game.core.data import round_resource
+
 from .contracts import CombatFormationResult
 from .damage import DamageRequest
 from .models import BattleContext, Fighter, PreparedFormation, RuntimeFormation
@@ -104,22 +106,9 @@ class FormationMechanism:
             capacity = max(1.0, formation.definition.capacity)
             value = max(0.0, formation.remaining_capacity / capacity * 100)
         elif field == "本场击杀数":
-            sides = {fighter.id: fighter.side for fighter in context.fighters}
-            value = sum(
-                1
-                for event in context.events
-                if event.kind == "击杀后"
-                and sides.get(event.source_id) == side
-                and sides.get(event.target_combatant_id) not in (None, side)
-            )
+            value = context.kills_by_side.get(side, 0)
         elif field == "本场死亡数":
-            own_ids = {fighter.id for fighter in own_team}
-            value = sum(
-                1
-                for event in context.events
-                if event.kind == "死亡后"
-                and event.target_combatant_id in own_ids
-            )
+            value = sum(context.deaths_by_fighter.get(fighter.id, 0) for fighter in own_team)
         elif field == "当前回合数":
             value = max(1, context.action_number)
         elif field == "当前形态":
@@ -177,14 +166,9 @@ class FormationMechanism:
             # 逐座提交：前座冲击或响应可能使本座崩解，或使主人全灭。
             if not self._formation_active(context, formation):
                 continue
-            interval = max(
-                1,
-                math.ceil(
-                    self._formation_base_cycle()
-                    / max(1.0, formation.definition.transmission)
-                ),
+            formation.next_rotation = (
+                context.action_number + self._formation_interval(formation.definition)
             )
-            formation.next_rotation = context.action_number + interval
             formation.rotations += 1
             enemies = context.right_team if formation.side == 0 else context.left_team
             enemy_formations = [
@@ -205,12 +189,15 @@ class FormationMechanism:
                 formation.rotations,
                 max(1, int(rotation.get("最高层") or 1)),
             )
+            detection_rule = rotation.get("检测") or {}
             detection, detection_values = self._formation_detection_multiplier(
-                context, formation, rotation.get("检测") or {}
+                context, formation, detection_rule
             )
             context.formation_values = {
-                "基础冲击": float(rotation.get("基础") or formation.definition.impact),
+                "基础冲击": formation.definition.impact,
                 "轮转层": float(layers),
+                "每层增幅": float(rotation.get("每层增幅") or 0),
+                "检测系数": float(detection_rule.get("系数") or 0),
                 "检测单位": float(detection_values.get("检测单位", 0.0)),
                 "检测倍率": float(detection),
             }
@@ -234,11 +221,17 @@ class FormationMechanism:
             primary_count = (
                 1 if enemy_formations else min(len(fighters), max(1, formation.definition.nodes))
             )
-            share = impact / max(1, primary_count)
+            impact = round_resource(impact)
+            allocated = 0.0
             carry = 0.0
             impact_results: list[dict[str, Any]] = []
             for index, target in enumerate(targets):
-                amount = share + carry if index < primary_count else carry
+                amount = carry
+                if index < primary_count:
+                    cumulative = round_resource(impact * (index + 1) / primary_count)
+                    amount = round_resource(cumulative - allocated + carry)
+                    allocated = cumulative
+                carry = 0.0
                 if amount <= 0:
                     continue
                 fighter_target = target if isinstance(target, Fighter) else None
@@ -254,7 +247,7 @@ class FormationMechanism:
                 if isinstance(target, RuntimeFormation):
                     before_capacity = max(0.0, target.remaining_capacity)
                     take = min(amount, before_capacity)
-                    target.remaining_capacity = before_capacity - take
+                    target.remaining_capacity = round_resource(before_capacity - take)
                     if target.remaining_capacity <= 0:
                         target.collapsed = True
                 else:
@@ -286,7 +279,7 @@ class FormationMechanism:
                                 rng=context.rng,
                             )
                             damage.settle(resolution, target)
-                carry = amount - take
+                carry = round_resource(amount - take)
                 if take > 0:
                     impact_facts = {
                         "阵法编号": formation.definition.instance_id
@@ -406,15 +399,12 @@ class FormationMechanism:
             return list(enemies)
         raise ValueError(f"未知阵法目标策略:{policy }")
 
+    def _formation_interval(self, definition: PreparedFormation) -> int:
+        return math.ceil(self._formation_base_cycle() / definition.transmission)
+
     def build(self, definition: PreparedFormation) -> RuntimeFormation:
-        interval = max(
-            1,
-            math.ceil(
-                self._formation_base_cycle()
-                / max(1.0, definition.transmission)
-            ),
-        )
-        return RuntimeFormation(definition, definition.capacity, interval)
+        interval = self._formation_interval(definition)
+        return RuntimeFormation(definition, round_resource(definition.capacity), interval)
 
     def deploy(self, context: BattleContext) -> None:
         for formation in sorted(
@@ -442,7 +432,7 @@ class FormationMechanism:
                     "品级": formation.definition.grade,
                     "方位": formation.definition.position,
                     "主人": formation.definition.owner_group,
-                    "阵基承载": formation.definition.capacity,
+                    "阵基承载": round_resource(formation.definition.capacity),
                     "阵眼冲击": formation.definition.impact,
                     "节点数量": formation.definition.nodes,
                 },
@@ -457,8 +447,8 @@ class FormationMechanism:
             grade=value.definition.grade,
             side=value.definition.side,
             position=value.definition.position,
-            capacity=round(value.definition.capacity, 3),
-            remaining_capacity=round(max(0.0, value.remaining_capacity), 3),
+            capacity=round_resource(value.definition.capacity),
+            remaining_capacity=value.remaining_capacity,
             impact=round(value.definition.impact, 3),
             nodes=value.definition.nodes,
             rotations=value.rotations,

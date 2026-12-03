@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-
 from collections.abc import Mapping
 from math import ceil
 
@@ -24,12 +23,12 @@ from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.player_state import PlayerStateService
 from plugins.xiuxian.game.core.sect import SectService
 from plugins.xiuxian.game.core.sect_assets import (DonateProductRequest, GrantProductRequest, SectAssetEntry, SectAssetError, SectAssetService)
-
 from plugins.xiuxian.game.item_reference import ItemRefError, parse_item_ref
 from plugins.xiuxian.game.features.sect_facility_buttons import project_dungeon_buttons
 from plugins.xiuxian.game.core.data import require_mapping
-from ..sect_access import require_cave
+from plugins.xiuxian.game.core.sect_assets import SectAssetFailure
 
+from ..sect_access import require_cave
 from .contracts import (
     WanzhenAction,
     WanzhenCandidate,
@@ -42,7 +41,6 @@ from .contracts import (
 from .failures import (
     CategoryInvalid, ClaimFormat, DonateFormat, EntryAmbiguous, FormationAmbiguous, FormationMissing, IssueFormat, LawAmbiguous, MedicineMissing, MemberAmbiguous, NotMember, QueryFormat,
 )
-from plugins.xiuxian.game.core.sect_assets import SectAssetFailure
 
 
 def _has_cjk(value: str) -> bool:

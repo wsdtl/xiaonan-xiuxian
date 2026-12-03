@@ -59,7 +59,7 @@ COVERS = ('plugins/xiuxian/game/core/exploration/', 'plugins/xiuxian/game/core/s
     "plugins/xiuxian/game/cmd/行动/探险/__init__.py",
     "plugins/xiuxian/game/cmd/行动/探险/reply.py",
     "plugins/xiuxian/game/features/tanxian/",
-    "plugins/xiuxian/game/cmd/查看与工具/角色/md_reply.py",
+    "plugins/xiuxian/game/cmd/查看与工具/角色/reply.py",
     "plugins/xiuxian/game/features/chakan_juese/contracts.py",
     "plugins/xiuxian/game/features/chakan_juese/service.py",
     "plugins/xiuxian/templates/探险-结束.md",

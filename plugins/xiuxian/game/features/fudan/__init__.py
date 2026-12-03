@@ -10,7 +10,6 @@ from .contracts import (
     MedicineUseResult,
 )
 from .service import MedicineFeature
-
 from .failures import (
     MedicineFailure,
     MedicineUnknown,

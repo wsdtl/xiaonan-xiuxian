@@ -197,7 +197,7 @@ def test_delivery_replay_and_failed_last_write(services, monkeypatch, kind):
             blood_max, soul_max = spec.attributes["血气上限"], spec.attributes["神魂上限"]
             await resources("soul-gap", blood_max, 1)
             soul_only = await services.features.fudan.use(MedicineUseRequest(person, "soul-only", target, item, "01"))
-            assert soul_only.recovered == 0 and soul_only.secondary_recovered > 0
+            assert soul_only.recovery["血气"]["实际恢复"] == 0 and soul_only.recovery["神魂"]["实际恢复"] > 0
             await resources("full", blood_max, soul_max)
             full = await _facts(core, person)
             with pytest.raises(MedicineFeatureError):
@@ -211,8 +211,8 @@ def test_delivery_replay_and_failed_last_write(services, monkeypatch, kind):
                 await resources("dual-gap", 1, 1)
                 boosted = await services.features.fudan.use(MedicineUseRequest(person, "boosted", target, item, "01"))
                 medicine = core.medicine.recovery(item, "01")
-                assert boosted.recovered / blood_max == pytest.approx(medicine.recovery_percent * 1.15 / 100)
-                assert boosted.secondary_recovered / soul_max == pytest.approx(medicine.soul_percent * 1.15 / 100)
+                assert boosted.recovery["血气"]["实际恢复"] / blood_max == pytest.approx(medicine.recovery_percentages["血气"] * 1.15 / 100, abs=0.005 / blood_max)
+                assert boosted.recovery["神魂"]["实际恢复"] / soul_max == pytest.approx(medicine.recovery_percentages["神魂"] * 1.15 / 100, abs=0.005 / soul_max)
                 from plugins.xiuxian.game.cmd.use_reply import completed_values
                 from plugins.xiuxian.game.md_branch import render_branch
 
@@ -221,17 +221,32 @@ def test_delivery_replay_and_failed_last_write(services, monkeypatch, kind):
                 assert saved_activation.pop("恢复增幅") == pytest.approx(0.15)
                 assert "结果" not in saved_activation
                 text = render_branch("使用-完成", completed_values(boosted))
-                pass  # 文本不设断言
-                await core.database.commit(TransactionCommand(
-                    person, "historical-recovery", "服丹",
-                    (StateMutation(person, "recovery_probe", "legacy", {"已记录": True}, 0),),
-                    {**committed.payload, "先天灵宝": {**saved_activation, "结果": "恢复量提高15%"}},
-                ))
-                legacy = await services.features.fudan.use(
-                    MedicineUseRequest(person, "historical-recovery", target, item, "01")
-                )
-                assert legacy.replayed
-                pass  # 文本不设断言
+                assert "血气" in text and "神魂" in text
+                assert "15%" in text
+
+                for request, field in (
+                    ("missing-recovery", "恢复明细"),
+                    ("missing-bonus", "先天灵宝"),
+                ):
+                    malformed = dict(committed.payload)
+                    if field == "恢复明细":
+                        del malformed[field]
+                    else:
+                        malformed[field] = {**saved_activation, "结果": "恢复量提高15%"}
+                    await core.database.commit(TransactionCommand(
+                        person, request, "服丹",
+                        (StateMutation(person, "recovery_probe", request, {"已记录": True}, 0),),
+                        malformed,
+                    ))
+                    with pytest.raises(MedicineFeatureError):
+                        await services.features.fudan.use(MedicineUseRequest(person, request, target, item, "01"))
+
+            battle_person, _ = await _prepare(services, target + "战丹")
+            battle_result = await _perform(services, battle_person, target + "战丹")
+            from plugins.xiuxian.game.cmd.use_reply import completed_values
+            from plugins.xiuxian.game.md_branch import render_branch
+            template = "使用-完成" if target == "人物" else "道侣使用-成功"
+            assert "已寄存为待战战丹" in render_branch(template, completed_values(battle_result))
     asyncio.run(run())
 
 

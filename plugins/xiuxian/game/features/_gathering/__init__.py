@@ -11,7 +11,6 @@ from .contracts import (
     HerbGatheringFeatureError,
 )
 from .service import GatheringFeature
-
 from .failures import GatheringFailure, GatheringUnknown
 
 __all__ = [

@@ -14,7 +14,7 @@ from pathlib import Path
 from plugins.xiuxian import web_pages
 
 COVERS = (
-    "plugins/xiuxian/game/web/contributions.py",
+    "plugins/xiuxian/game/pages.py",
     "文档/架构/页面/",
 )
 ALWAYS = True

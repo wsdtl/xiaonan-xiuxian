@@ -1,5 +1,10 @@
 """道侣结交玩法微服务。"""
 
+from plugins.xiuxian.game.core.companion import (
+    CompanionFailure,
+    CompanionUnknownFailure,
+)
+
 from .contracts import (
     CompanionAccessError,
     CompanionAction,
@@ -15,11 +20,6 @@ from .contracts import (
     CompanionView,
 )
 from .service import CompanionInteractionFeature
-
-from plugins.xiuxian.game.core.companion import (
-    CompanionFailure,
-    CompanionUnknownFailure,
-)
 
 __all__ = [
     "CompanionFailure",

@@ -4,7 +4,7 @@
 
 - 包：`plugins/xiuxian/game/core/data`
 - owner：正式 JSON 唯一快照、读取规则、实体/资源池索引、Schema 与字段校验
-- 公开面：`ContractSet`、`DefinitionSchemaValidator`、`JsonDataError`、`JsonDataService`、`JsonDataStatus`、`JsonEntity`、`JsonValue`、`NumberPrefix`、`SchemaError`、`SchemaValidator`、`base_resource_names`、`boolean`、`bounded_number`、`clean_number`、`five_elements`、`freeze_json`、`materialize`、`nonempty_text`、`nonnegative_int`、`number`、`number_prefixes`、`positive_int`、`positive_number`、`ratio`、`resource_cap_attribute`、`resource_cap_attributes`、`resource_caps`、`resource_definitions`、`sequence`、`speech`、`strict_text`
+- 公开面：`ContractSet`、`DefinitionSchemaValidator`、`JsonDataError`、`JsonDataService`、`JsonDataStatus`、`JsonEntity`、`JsonValue`、`NumberPrefix`、`SchemaError`、`SchemaValidator`、`base_resource_names`、`boolean`、`bounded_number`、`clean_number`、`five_elements`、`freeze_json`、`materialize`、`nonempty_text`、`nonnegative_int`、`number`、`number_prefixes`、`positive_int`、`positive_number`、`ratio`、`resource_cap_attribute`、`resource_cap_attributes`、`resource_caps`、`resource_definitions`、`round_resource`、`sequence`、`speech`、`strict_text`
 
 ## 公开函数
 
@@ -17,6 +17,7 @@
 | `entity_fields/pool_fields` | 字段选择 | 字段子集 | 字段错误 |
 | `pool_members/pools/resource_*` | 资源池 | 成员/上限/定义 | 缺池 |
 | `freeze_json/materialize` | JSON 值 | 冻结/物化副本 | 类型错误 |
+| `playable_category` | 实体类别 | 当前玩法类别 | 无 |
 | 字段函数 | 原始值 | 校验后的标量/容器 | `JsonDataError`/类型错误 |
 
 ## 错误出口

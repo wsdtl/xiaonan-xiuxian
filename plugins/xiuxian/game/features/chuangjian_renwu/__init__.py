@@ -9,7 +9,6 @@ from .contracts import (
     InvalidCreateCharacterError,
 )
 from .service import CreateCharacterFeature
-
 from .failures import CharacterFailure, CreationUnknown
 
 __all__ = [

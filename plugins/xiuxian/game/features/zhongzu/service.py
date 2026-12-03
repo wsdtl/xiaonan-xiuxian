@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from plugins.xiuxian.game.core.character import CharacterService
 from plugins.xiuxian.game.core.data import JsonDataService
 

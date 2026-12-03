@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-
 import random
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
+
+from plugins.xiuxian.game.core.data import round_resource
 
 from .attribute_pipeline import damage_after_bonus, total_damage_bonus
 from .models import Fighter, attribute_ratio
@@ -108,7 +109,7 @@ class DamageResolution:
 
     @property
     def actual_damage(self) -> float:
-        return self.shield_damage + self.health_damage + self.soul_damage
+        return round_resource(self.shield_damage + self.health_damage + self.soul_damage)
 
     def values(self) -> dict[str, Any]:
         value = self.breakdown
@@ -531,23 +532,24 @@ class DamageEngine:
         limited = max(0.0, after_block) * max(0.0, float(request.element_multiplier))
         if limited > 0 and damage_form_policy(request.damage_form).minimum_damage:
             limited = max(float(self.rules.get("最低伤害", 1)), limited)
+        limited = round_resource(limited)
         shield_before = target.shield
         shield_damage = 0.0 if request.bypass_shield else min(shield_before, limited)
-        shield_after = max(0.0, shield_before - shield_damage)
-        pending = max(0.0, limited - shield_damage)
+        shield_after = round_resource(max(0.0, shield_before - shield_damage))
+        pending = round_resource(max(0.0, limited - shield_damage))
         health_before = target.health
         soul_before = target.soul
         if request.resource == "神魂":
             health_after = health_before
             health_damage = 0.0
             soul_damage = min(max(0.0, soul_before), pending)
-            soul_after = max(0.0, soul_before - soul_damage)
+            soul_after = round_resource(max(0.0, soul_before - soul_damage))
         else:
             health_damage = min(max(0.0, health_before), pending)
-            health_after = max(0.0, health_before - health_damage)
+            health_after = round_resource(max(0.0, health_before - health_damage))
             soul_after = soul_before
             soul_damage = 0.0
-        overkill = max(0.0, pending - (health_damage + soul_damage))
+        overkill = round_resource(max(0.0, pending - (health_damage + soul_damage)))
         return _LandedDamage(
             limited,
             shield_before,
@@ -567,12 +569,13 @@ class DamageEngine:
         resolution: DamageResolution,
         minimum_resource: float,
     ) -> DamageResolution:
+        minimum = max(0.01, round_resource(minimum_resource)) if minimum_resource > 0 else 0.0
         if resolution.request.resource == "神魂":
-            floor = max(0.0, min(resolution.soul_before, float(minimum_resource)))
-            pending = max(0.0, resolution.breakdown.limited - resolution.shield_damage)
-            soul_damage = min(max(0.0, resolution.soul_before - floor), pending)
-            soul_after = max(floor, resolution.soul_before - soul_damage)
-            overkill = max(0.0, pending - soul_damage)
+            floor = max(0.0, min(resolution.soul_before, minimum))
+            pending = round_resource(max(0.0, resolution.breakdown.limited - resolution.shield_damage))
+            soul_damage = min(round_resource(max(0.0, resolution.soul_before - floor)), pending)
+            soul_after = round_resource(max(floor, resolution.soul_before - soul_damage))
+            overkill = round_resource(max(0.0, pending - soul_damage))
             return replace(
                 resolution,
                 defeated=False,
@@ -580,11 +583,11 @@ class DamageEngine:
                 soul_after=soul_after,
                 overkill=overkill,
             )
-        floor = max(0.0, min(resolution.health_before, float(minimum_resource)))
-        pending = max(0.0, resolution.breakdown.limited - resolution.shield_damage)
-        health_damage = min(max(0.0, resolution.health_before - floor), pending)
-        health_after = max(floor, resolution.health_before - health_damage)
-        overkill = max(0.0, pending - health_damage)
+        floor = max(0.0, min(resolution.health_before, minimum))
+        pending = round_resource(max(0.0, resolution.breakdown.limited - resolution.shield_damage))
+        health_damage = min(round_resource(max(0.0, resolution.health_before - floor)), pending)
+        health_after = round_resource(max(floor, resolution.health_before - health_damage))
+        overkill = round_resource(max(0.0, pending - health_damage))
         return replace(
             resolution,
             defeated=False,

@@ -11,6 +11,7 @@
 | 方法 | 输入 | 输出/副作用 | 错误 |
 | --- | --- | --- | --- |
 | `initialize()` | 无 | 装载阵法定义/品级 | 规则错误 |
+| `fixed_grade_text` | 可追加品级、固定配方品级 | 生成三相投入被拒绝时的玩家提示 | 无 |
 | `formations/definition/requirements` | 阵法 | 定义与材料需求 | Choice/Material 错误 |
 | `assess/preview/overview` | 人物/选择 | 评估/预览/总览 | Conflict/Unavailable |
 | `form/arm` | 成阵/布阵命令 | 事务结果/回执 | Conflict/Material |

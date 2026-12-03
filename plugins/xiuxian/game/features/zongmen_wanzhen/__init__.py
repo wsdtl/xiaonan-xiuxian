@@ -11,7 +11,6 @@ from .contracts import (
     WanzhenTransferResult,
 )
 from .service import WanzhenFeature
-
 from .failures import WanzhenFailure, WanzhenUnknown
 
 __all__ = [

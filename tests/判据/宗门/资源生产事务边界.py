@@ -57,7 +57,7 @@ COVERS = (
     "plugins/xiuxian/game/core/sect_production/",
     "plugins/xiuxian/game/core/asset/",
     "plugins/xiuxian/game/core/database/",
-    "plugins/xiuxian/game/cmd/宗门/production_md_reply.py",
+    "plugins/xiuxian/game/cmd/宗门/production_reply.py",
     "plugins/xiuxian/game/features/zongmen_shengchan/service.py",
     "plugins/xiuxian/templates/宗门生产当前地形.md",
     "plugins/xiuxian/templates/宗门生产地形说明.md",

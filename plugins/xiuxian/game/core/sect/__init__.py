@@ -12,7 +12,6 @@ from .contracts import (
     SectSnapshot,
 )
 from .service import SectService
-
 from .failures import InvitationMissing, NotMember, NotSurface, SectChanged, SectFailure, TargetBusy, TargetMissing, TargetNotFound
 
 __all__ = [

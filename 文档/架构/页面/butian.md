@@ -6,7 +6,7 @@
 - 路由：`/butian`
 - 菜单：特殊地点
 - 版式：`page`
-- 页面清单：`plugins/xiuxian/game/web/contributions.py`
+- 页面清单：`plugins/xiuxian/game/pages.py`
 
 ## 代码
 
@@ -32,7 +32,7 @@
 
 ## 阅读顺序
 
-1. `contributions.py` 的本页 PageSpec 与资源；
+1. `pages.py` 的本页 PageSpec 与资源；
 2. 本页数据模块的公开端点；
 3. 本页模板；
 4. 本页 `app.js` 的 `mount(root, ctx)` 与状态保护；

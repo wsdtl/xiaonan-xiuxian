@@ -14,16 +14,18 @@ export function mount(host, ctx) {
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  const numberFormat = new Intl.NumberFormat("en", {
+    useGrouping: false, maximumFractionDigits: 2, roundingMode: "halfExpand",
+  });
+
   function num(value) {
     const n = Number(value);
-    if (!Number.isFinite(n)) return "0";
-    const rounded = Math.round(n * 10) / 10;
-    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    return Number.isFinite(n) ? numberFormat.format(n === 0 ? 0 : n) : "0";
   }
   function sec(value) { return (Number(value || 0) / 1000).toFixed(1) + "s"; }
   function ratio(value) {
     const n = Number(value) || 0;
-    return Math.max(0, Math.min(100, n <= 1 ? n * 100 : n));
+    return Math.max(0, Math.min(100, n * 100));
   }
   function unitById(id) { return state.unitIndex.get(id); }
   function formationById(id) { return state.formationIndex.get(id); }
@@ -310,10 +312,21 @@ export function mount(host, ctx) {
     }
     play.addEventListener("click", function () { state.playing ? pause() : playLoop(); });
     reset.addEventListener("click", function () { pause(); resetVisual(); state.t = 0; state.cursor = 0; updateControls(); setPlayIcon(false); });
-    progress.addEventListener("click", function (event) {
+    function seekFromPointer(event) {
       const rect = progress.getBoundingClientRect();
       const ratioValue = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
       seek(ratioValue * state.duration);
+    }
+    progress.addEventListener("pointerdown", function (event) {
+      if (!event.isPrimary || event.button !== 0) return;
+      progress.setPointerCapture(event.pointerId);
+      seekFromPointer(event);
+    });
+    progress.addEventListener("pointermove", function (event) {
+      if (progress.hasPointerCapture(event.pointerId)) seekFromPointer(event);
+    });
+    progress.addEventListener("pointerup", function (event) {
+      if (progress.hasPointerCapture(event.pointerId)) seekFromPointer(event);
     });
     progress.addEventListener("keydown", function (event) {
       const step = state.duration * 0.05;
@@ -511,7 +524,7 @@ export function mount(host, ctx) {
     state.payload.units.forEach(function (unit) {
       const start = unit.start || {};
       const dead = (Number(start.health) || 0) <= 0 || (Number(start.soul) || 0) <= 0;
-      state.units.set(unit.id, { health: start.health, soul: start.soul, spirit: start.spirit, shield: start.shield, shieldMax: unit.max.shield, statuses: (unit.statuses || []).map(function (s) { return Object.assign({}, s); }), dead: dead });
+      state.units.set(unit.id, { health: start.health, soul: start.soul, spirit: start.spirit, shield: start.shield, max: Object.assign({}, unit.max), statuses: (unit.statuses || []).map(function (s) { return Object.assign({}, s); }), dead: dead });
     });
     state.payload.formations.forEach(function (formation) {
       state.formations.set(formation.id, { capacity: formation.start_capacity, start: formation.start_capacity, broken: false });
@@ -546,7 +559,7 @@ export function mount(host, ctx) {
     ["health", "soul", "spirit", "shield"].forEach(function (resource) {
       const row = card.querySelector(".bar." + resource);
       if (!row) return;
-      const maximum = Math.max(0, Number(resource === "shield" ? value.shieldMax : unit.max[resource]) || 0);
+      const maximum = Math.max(0, Number(value.max[resource]) || 0);
       const current = Math.max(0, Number(value[resource]) || 0);
       row.querySelector("i").style.width = (maximum > 0 ? Math.min(100, current / maximum * 100) : 0) + "%";
       row.title = resourceLabel(resource) + " " + num(current) + "/" + num(maximum);
@@ -700,12 +713,18 @@ export function mount(host, ctx) {
       throw new Error(TEXT.battleStatusSnapshotMissing);
     }
     if (!state.ui) return;
-    if (Number.isFinite(event.shield_max)) {
-      const owner = state.units.get(event.target || event.source);
-      if (owner) {
-        owner.shieldMax = event.shield_max;
-        if (!silent) paintUnit(event.target || event.source);
+    const unitId = event.target || event.source;
+    const owner = state.units.get(unitId);
+    if (owner) {
+      let limitsChanged = false;
+      for (const resource of ["health", "soul", "spirit", "shield"]) {
+        const limit = event[resource + "_max"];
+        if (Number.isFinite(limit) && owner.max[resource] !== limit) {
+          owner.max[resource] = limit;
+          limitsChanged = true;
+        }
       }
+      if (limitsChanged && !silent) paintUnit(unitId);
     }
     if (Array.isArray(event.statuses_after)) {
       const owner = state.units.get(event.target);

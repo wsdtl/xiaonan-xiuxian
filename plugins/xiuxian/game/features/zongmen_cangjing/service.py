@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from math import ceil
+
 from plugins.xiuxian.game.core.sect_library import (
     SectBorrowResult,
     SectLibraryConflictError,
@@ -10,10 +13,6 @@ from plugins.xiuxian.game.core.sect_library import (
     SectLibraryService,
     SectTechniqueLookupError,
 )
-
-from collections.abc import Mapping
-from math import ceil
-
 from plugins.xiuxian.game.core.character import CharacterCultivationError, CharacterService, CharacterStateError
 from plugins.xiuxian.game.core.data import (
     JsonDataService,
@@ -26,11 +25,12 @@ from plugins.xiuxian.game.core.database import LocationMutation
 from plugins.xiuxian.game.core.sect import SectService
 from plugins.xiuxian.game.features.sect_facility_buttons import project_dungeon_buttons
 from plugins.xiuxian.game.core.data import require_mapping
-from ..sect_access import require_cave
 
+from ..sect_access import require_cave
 from .failures import (
     LibraryRequestConflict, LibraryStateChanged, LibraryUnknown, TechniqueLookup,
-    BranchSyntax, BorrowSyntax, DuplicateTechnique, NoSlot, NotMember, ParkRestriction, SlotOverLimit, StateLimited,
+    BranchSyntax, BorrowSyntax, DuplicateTechnique, LibraryFailure, NoSlot,
+    NotMember, PageInvalid, ParkRestriction, SlotInvalid, SlotOverLimit, StateLimited,
 )
 from .contracts import (
     CangjingAction,
@@ -112,7 +112,7 @@ class CangjingFeature:
         action = parts[0]
         rest = parts[1].strip() if len(parts) > 1 else ""
         if action.isdecimal():
-            page = _positive_parameter(action, "页码无效")
+            page = _positive_parameter(action, PageInvalid)
             return CangjingEntry(page=await self.page(game_user_id, page))
         if action != "借阅":
             raise BranchSyntax()
@@ -129,7 +129,7 @@ class CangjingFeature:
             except SectLibraryError as exc:
                 raise _borrow_error(exc) from exc
             return CangjingEntry(technique=technique, slots=slots)
-        slot = _positive_parameter(words[1], "槽位无效")
+        slot = _positive_parameter(words[1], SlotInvalid)
         return CangjingEntry(
             borrowed=await self.borrow(game_user_id, request_id, identifier, slot),
         )
@@ -228,13 +228,13 @@ class CangjingFeature:
             raise _borrow_error(exc) from exc
 
 
-def _positive_parameter(value: str, kind: str) -> int:
+def _positive_parameter(value: str, error: type[LibraryFailure]) -> int:
     try:
         number = int(value) if value.isdecimal() else 0
     except ValueError:
         number = 0
     if number < 1:
-        raise CangjingFeatureError(kind=kind)
+        raise error()
     return number
 
 

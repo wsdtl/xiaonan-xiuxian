@@ -22,7 +22,6 @@ from plugins.xiuxian.game.core.exploration import (
 from plugins.xiuxian.game.core.auto_travel import AutoTravelError, AutoTravelService
 from plugins.xiuxian.game.core.location import LocationError
 from plugins.xiuxian.game.core.player_state import PlayerStateError
-
 from plugins.xiuxian.game.features.character_panel import ResourcePanel, load_resource_panel
 
 from .contracts import (

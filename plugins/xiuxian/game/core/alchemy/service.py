@@ -6,12 +6,11 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database import replay_after_race
-
 from collections.abc import Mapping, Sequence
 from math import ceil
 from types import MappingProxyType
 
+from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.asset import (
     AssetEntry,
     AssetService,
@@ -59,6 +58,8 @@ from plugins.xiuxian.game.core.innate_treasure import (
 from plugins.xiuxian.game.core.item_catalog import MATERIAL_CATEGORIES
 from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.world import WorldService
+from plugins.xiuxian.game.core.data import sequence, strict_text
+from plugins.xiuxian.game.core.promotion import MaterialRequirement
 
 from .contracts import (
     AlchemyAssessment,
@@ -76,8 +77,6 @@ from .contracts import (
     AlchemyTreasure,
     AlchemyStatus,
 )
-from plugins.xiuxian.game.core.data import sequence, strict_text
-from plugins.xiuxian.game.core.promotion import MaterialRequirement
 
 
 class AlchemyService:
@@ -259,9 +258,13 @@ class AlchemyService:
         normalized = request_text(game_user_id, "game_user_id", error=AlchemyError)
         normalized_category = str(category or "").strip()
         if normalized_category not in self._categories:
-            raise AlchemyError(f"未知丹药分类:{normalized_category or '<空>'}", reason="类别无效")
+            raise AlchemyError(
+                f"未知丹药分类:{normalized_category or '<空>'}",
+                reason="类别无效",
+                player_text="不支持该丹药类别.",
+            )
         if isinstance(page, bool) or not isinstance(page, int) or page < 1:
-            raise AlchemyError("页码必须是正整数", reason="页码无效")
+            raise AlchemyError("页码必须是正整数", reason="页码无效", player_text="页码必须是正整数.")
         environment = await self._environment(normalized)
         recipes = tuple(
             sorted(
@@ -277,7 +280,7 @@ class AlchemyService:
         if page > window.page_count:
             raise AlchemyError(
                 f"页码超出范围:1至{window.page_count }",
-                reason="页码超限",
+                reason="页码超限", player_text=f"页码超出范围:1 至 {window.page_count}.",
                 limit=window.page_count,
             )
         selected = recipes[window.start : window.stop]
@@ -329,7 +332,7 @@ class AlchemyService:
         normalized = request_text(game_user_id, "game_user_id", error=AlchemyError)
         request = request_text(request_id, "request_id", error=AlchemyError)
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
-            raise AlchemyError("炼制数量必须是正整数", reason="数量无效")
+            raise AlchemyError("炼制数量必须是正整数", reason="数量无效", player_text="炼制数量必须是正整数.")
         recipe = self._resolve_recipe(identifier)
         requested_grade = "" if recipe.no_grade else self._asset.grade(grade_name).grade_id
         committed = await self._database.committed_transaction(normalized, request)
@@ -340,7 +343,11 @@ class AlchemyService:
                 or committed.payload.get("炼丹数量") != quantity
                 or committed.payload.get("请求品级") != requested_grade
             ):
-                raise AlchemyConflictError("请求编号已经用于其他操作", reason="请求冲突")
+                raise AlchemyConflictError(
+                    "请求编号已经用于其他操作",
+                    reason="请求冲突",
+                    player_text="此请求编号已用于其他操作,请重新发起炼制.",
+                )
             return self._replayed_result(normalized, recipe, committed.payload)
         environment = await self._environment(normalized)
         preview = await self.preview(
@@ -426,10 +433,14 @@ class AlchemyService:
             )
         except StateConflictError as exc:
             raise AlchemyConflictError(
-                "炼制所依赖的资产或位置已经变化,请重新验药", reason="状态变化",
+                "炼制所依赖的资产或位置已经变化,请重新验药", reason="状态变化", player_text="资产或位置已经变化,请重新验药.",
             ) from exc
         except IdempotencyConflictError as exc:
-            raise AlchemyConflictError("请求编号已经用于其他操作", reason="请求冲突") from exc
+            raise AlchemyConflictError(
+                "请求编号已经用于其他操作",
+                reason="请求冲突",
+                player_text="此请求编号已用于其他操作,请重新发起炼制.",
+            ) from exc
         except (AssetStateError, InventoryChangeError) as exc:
             raise AlchemyMaterialError(str(exc)) from exc
         return AlchemyResult(
@@ -640,7 +651,12 @@ class AlchemyService:
         if recipe is None:
             recipe = self._recipes.get(self._recipe_by_medicine.get(query, ""))
         if recipe is None:
-            raise AlchemyError(f"丹药[{query or '<空>'}]目前不存在", reason="丹药找不到", name=query)
+            raise AlchemyError(
+                f"丹药[{query or '<空>'}]目前不存在",
+                reason="丹药找不到",
+                player_text="没有找到丹药" + (f"[{query}]" if query else "") + ",请核对名称或编号.",
+                name=query,
+            )
         return recipe
 
     def _load_recipes(self) -> dict[str, AlchemyRecipe]:

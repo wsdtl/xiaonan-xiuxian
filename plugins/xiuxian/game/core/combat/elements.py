@@ -6,6 +6,7 @@ import random
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import Any
+
 from plugins.xiuxian.game.core.data import require_mapping, number
 
 #: 参战者未生成根性时的默认五行：五根各 20、合计 100。

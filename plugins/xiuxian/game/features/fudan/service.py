@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from plugins.xiuxian.game.core.asset import (
     InventoryStack,
     AssetService,
@@ -9,9 +11,6 @@ from plugins.xiuxian.game.core.asset import (
     InventoryAdjustment,
     InventoryInsufficientError,
 )
-
-from collections.abc import Mapping
-
 from plugins.xiuxian.game.core.character import (
     CharacterCultivationError, CharacterMedicineSettingUnchangedError,
     CharacterNotFoundError, CharacterService,
@@ -42,7 +41,6 @@ from .contracts import (
     MedicineUseRequest,
     MedicineUseResult,
 )
-
 from .failures import AlreadyTarget, MedicineRequestConflict, MedicineStateChanged, NoCompanion, NotCreated
 
 
@@ -129,16 +127,14 @@ class MedicineFeature:
             if self._medicine.is_recovery(medicine_id):
                 definition = self._medicine.recovery(medicine_id, stack.grade.grade_id)
                 activation: dict[str, object] | None = None
-                recovery_percent = definition.recovery_percent
-                soul_percent = definition.soul_percent
+                percentages = definition.recovery_percentages
                 if target == "人物":
                     effect_value, treasure_guard = await self._innate_treasure.plan_effect(game_user_id, "恢复丹生效")
                     if effect_value is not None:
                         treasure = self._innate_treasure.resolve(treasure_guard.value["当前执掌"])
                         if effect_value.ability == "提高恢复量":
                             ratio = float(effect_value.values["比例"])
-                            recovery_percent *= 1 + ratio
-                            soul_percent *= 1 + ratio
+                            percentages = {resource: percent * (1 + ratio) for resource, percent in percentages.items()}
                             activation = {
                                 "编号": treasure.treasure_id,
                                 "名称": treasure.name,
@@ -148,28 +144,21 @@ class MedicineFeature:
                     profile = await self._character.profile(game_user_id)
                     plan = await self._character.plan_recovery(
                         game_user_id,
-                        resource=definition.resource,
-                        recovery_percent=recovery_percent,
-                        soul_percent=soul_percent,
+                        recovery_percentages=percentages,
                     )
                     operations = inventory.operations + (plan.operation, treasure_guard) + plan.source_operations
                     target_name = profile.name
                 else:
                     plan = await self._companion.plan_recovery(
                         game_user_id,
-                        resource=definition.resource,
-                        recovery_percent=definition.recovery_percent,
-                        soul_percent=definition.soul_percent,
+                        recovery_percentages=percentages,
                     )
                     operations = inventory.operations + plan.operations
                     target_name = self._companion.definition(
                         plan.companion_id
                     ).name
                 effect = "恢复"
-                resource = plan.resource
-                before, after, recovered = plan.before, plan.after, plan.recovered
-                secondary_resource = plan.secondary_resource
-                secondary_recovered = plan.secondary_recovered
+                recovery = plan.recovery
             elif self._medicine.is_battle(medicine_id):
                 activation = None
                 definition = self._medicine.battle(medicine_id, stack.grade.grade_id)
@@ -191,9 +180,8 @@ class MedicineFeature:
                     target_name = self._companion.definition(
                         plan.companion_id
                     ).name
-                effect, resource = "寄存战丹", ""
-                before = after = recovered = 0.0
-                secondary_resource, secondary_recovered = "", 0.0
+                effect = "寄存战丹"
+                recovery = {}
             else:
                 raise MedicineFeatureError("该丹药必须通过对应的专属功能使用")
             payload = {
@@ -207,12 +195,7 @@ class MedicineFeature:
                 "品级": definition.grade_id,
                 "品级名称": definition.grade_name,
                 "效果": effect,
-                "资源": resource,
-                "变化前": before,
-                "变化后": after,
-                "实际恢复": recovered,
-                "附加资源": secondary_resource,
-                "附加恢复": secondary_recovered,
+                "恢复明细": recovery,
                 "先天灵宝": activation,
             }
             receipt = await self._database.commit(
@@ -368,6 +351,9 @@ def _use_result(value: Mapping[str, object], *, replayed: bool) -> MedicineUseRe
     _require_text(value.get("目标编号"), "服丹事务.目标编号")
     if "先天灵宝" not in value:
         raise MedicineFeatureError("服丹事务缺少先天灵宝事实")
+    recovery = value.get("恢复明细")
+    if not isinstance(recovery, Mapping):
+        raise MedicineFeatureError("服丹事务恢复明细无效")
     return MedicineUseResult(
         _require_text(value.get("目标"), "服丹事务.目标"),
         _require_text(value.get("目标名称"), "服丹事务.目标名称"),
@@ -376,14 +362,9 @@ def _use_result(value: Mapping[str, object], *, replayed: bool) -> MedicineUseRe
         _require_text(value.get("品级"), "服丹事务.品级"),
         _require_text(value.get("品级名称"), "服丹事务.品级名称"),
         _require_text(value.get("效果"), "服丹事务.效果"),
-        _receipt_text(value, "资源"),
-        _require_number(value.get("变化前"), "服丹事务.变化前"),
-        _require_number(value.get("变化后"), "服丹事务.变化后"),
-        _require_number(value.get("实际恢复"), "服丹事务.实际恢复"),
+        dict(recovery),
         replayed,
         _payload_activation(value.get("先天灵宝")),
-        _receipt_text(value, "附加资源"),
-        _require_number(value.get("附加恢复"), "服丹事务.附加恢复"),
     )
 
 
@@ -395,14 +376,10 @@ def _payload_activation(value: object) -> RecoveryTreasure | None:
     name = _require_text(value.get("名称"), "服丹事务.先天灵宝.名称")
     _require_text(value.get("编号"), "服丹事务.先天灵宝.编号")
     _require_text(value.get("权柄"), "服丹事务.先天灵宝.权柄")
-    if "恢复增幅" in value:
-        ratio = _require_number(value["恢复增幅"], "服丹事务.先天灵宝.恢复增幅")
-        if ratio < 0:
-            raise MedicineFeatureError("服丹事务.先天灵宝.恢复增幅无效")
-        return RecoveryTreasure(name, bonus_ratio=ratio)
-    return RecoveryTreasure(
-        name, historical_summary=_require_text(value.get("结果"), "服丹事务.先天灵宝.结果"),
-    )
+    ratio = _require_number(value.get("恢复增幅"), "服丹事务.先天灵宝.恢复增幅")
+    if ratio < 0:
+        raise MedicineFeatureError("服丹事务.先天灵宝.恢复增幅无效")
+    return RecoveryTreasure(name, bonus_ratio=ratio)
 
 
 def _receipt_text(value: Mapping[str, object], key: str) -> str:

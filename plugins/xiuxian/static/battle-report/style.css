@@ -510,7 +510,7 @@
 [data-page="battle"] .speed-group { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--surface-3); border-radius: 11px; background: color-mix(in srgb, var(--surface-1) 45%, transparent); }
 [data-page="battle"] .speed-group button { padding: 5px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--miss); font-size: 12px; }
 [data-page="battle"] .speed-group button[aria-pressed="true"] { background: var(--gold); color: var(--bg); box-shadow: 0 2px 8px color-mix(in srgb, var(--gold) 18%, transparent); }
-[data-page="battle"] .progress { flex: 1 1 220px; height: 5px; min-width: 120px; border-radius: 99px; background: var(--surface-3); overflow: hidden; cursor: pointer; }
+[data-page="battle"] .progress { flex: 1 1 220px; height: 5px; min-width: 120px; border-radius: 99px; background: var(--surface-3); overflow: hidden; cursor: pointer; touch-action: none; }
 [data-page="battle"] .progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--ds-purple), var(--ds-gold)); }
 [data-page="battle"] .control-time { color: var(--ds-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 [data-page="battle"] button:focus-visible, [data-page="battle"] .progress:focus-visible, [data-page="battle"] a:focus-visible { outline: 2px solid var(--ds-gold); outline-offset: 2px; }

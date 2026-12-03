@@ -15,7 +15,6 @@ from plugins.xiuxian.game.core.data import (
 from plugins.xiuxian.game.core.item_catalog import ItemCatalogService, ItemNameAmbiguousError, ItemNotFoundError
 from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
-
 from plugins.xiuxian.game.item_reference import parse_item_ref
 
 from .failures import (
@@ -95,9 +94,10 @@ class UseGatewayFeature:
         if not isinstance(base, Mapping):
             raise JsonDataError("基础定义缺少编号定义")
         expected = {
-            str(row.get("前缀") or "").strip()
+            prefix
             for row in sequence(base.get("编号前缀"), "基础定义.编号前缀")
             if isinstance(row, Mapping)
+            and (prefix := str(row.get("前缀") or "").strip()).isdecimal()
         }
         missing = expected - set(profiles)
         extra = set(profiles) - expected

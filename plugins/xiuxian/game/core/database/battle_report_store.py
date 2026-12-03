@@ -9,10 +9,6 @@
 
 from __future__ import annotations
 
-from .battle_report import (
-    BattleReportSink,
-)
-
 import base64
 import binascii
 import sqlite3
@@ -22,6 +18,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from .battle_report import (
+    BattleReportSink,
+)
 from .storage import RetentionTableStore
 
 #: 战报本体的打包前缀：存进去前 zlib 最高级别压缩，读出来再解。战报比消息重得多，不压会撑爆库。
@@ -49,7 +48,7 @@ def _unpack(text: str) -> str:
 
 
 #: 战报类型：只有这几种会被登记，别的取值一律拒绝。
-KINDS = ("切磋", "宗门战", "探险")
+KINDS = ("切磋", "宗门战", "探险", "周本")
 
 
 @dataclass(frozen=True)
@@ -166,6 +165,14 @@ class BattleReportStore(RetentionTableStore):
         self.cleanup(now_timestamp=time.time())
         return BattleReportRow(identifier, kind, "\n".join(names), str(finished_at),
                                float(finished_timestamp), str(report_json), expires_at)
+
+    def discard_weekly_attempt(self, report_id: str) -> None:
+        """回收周本事务失败前预写的战报。"""
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                "DELETE FROM log_battle_reports WHERE report_id = ? AND kind = ?",
+                (report_id, "周本"),
+            )
 
     def load(self, report_id: str) -> BattleReportRow | None:
         """按编号取一份**尚未过期**的战报；过期或不存在的都回 None。"""

@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+import copy
+from dataclasses import replace
+from functools import partial
+import math
+import random
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
+
 from plugins.xiuxian.game.core.bloodline import BloodlineService
-from plugins.xiuxian.game.core.data import resource_cap_attribute
+from plugins.xiuxian.game.core.data import resource_cap_attribute, round_resource
 
 from .models import (
     EventFrame,
@@ -24,17 +33,6 @@ from .models import (
     StatusState,
     copy_skills,
 )
-
-
-import copy
-from dataclasses import replace
-from functools import partial
-import math
-import random
-import sys
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any
-
 from .contracts import (
     BattleEvent,
     CombatantResult,
@@ -1956,29 +1954,36 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             bloodline_percentages = {}
             bloodline_awaken_percentages = {}
         target_priority = self._collect_target_priority(snapshot.techniques)
-        health_max = max(1.0, attributes.get("血气上限", 1))
-        spirit_max = max(0.0, attributes.get("精神上限", 0))
-        soul_max = max(1.0, attributes.get("神魂上限", 0))
+        # 开场余额按常驻装配上限结算，战前状态随后才影响有效上限。
+        resource_limits = {"血气上限", "精神上限", "神魂上限"}
+        opening_attributes = (
+            self._effective_limits.apply(DerivationPipeline(derivation_rules).apply(derivation_base))
+            if any(rule.target in resource_limits for rule in overflow_rules)
+            else attributes
+        )
+        health_max = max(1.0, opening_attributes.get("血气上限", 1))
+        spirit_max = max(0.0, opening_attributes.get("精神上限", 0))
+        soul_max = max(0.0, opening_attributes.get("神魂上限", 0))
         fighter = Fighter(
             id=str(snapshot.id),
             name=str(snapshot.name or "无名参战者"),
             attributes=attributes,
             limits=self._effective_limits,
-            health=self._clamp(
+            health=round_resource(self._clamp(
                 health_max if snapshot.health is None else snapshot.health,
                 0,
                 health_max,
-            ),
-            spirit=self._clamp(
+            )),
+            spirit=round_resource(self._clamp(
                 spirit_max if snapshot.spirit is None else snapshot.spirit,
                 0,
                 spirit_max,
-            ),
-            soul=self._clamp(
+            )),
+            soul=round_resource(self._clamp(
                 soul_max if snapshot.soul is None else snapshot.soul,
                 0,
                 soul_max,
-            ),
+            )),
             statuses=[self._status_from_snapshot(value) for value in snapshot.statuses],
             momentum=snapshot.momentum,
             injuries=[
@@ -2041,7 +2046,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             growth_attributes=self._growth_attributes,
         )
         self._sync_derived_attack(fighter)
-        fighter.shield = self._clamp(snapshot.shield, 0, fighter.shield_max)
+        fighter.shield = round_resource(self._clamp(snapshot.shield, 0, fighter.shield_max))
         fighter.initial_resources = {
             "health": fighter.health, "soul": fighter.soul,
             "spirit": fighter.spirit, "shield": fighter.shield,
@@ -2158,6 +2163,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             initial_max=fighter.initial_max,
             health_max=fighter.health_max,
             spirit_max=fighter.spirit_max,
+            effective_speed=fighter.value("速度", 100),
             statuses=tuple(
                 BattleEngine._status_result(status)
                 for status in fighter.statuses
@@ -2608,7 +2614,8 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             "力量": float(actor.attributes.get("力量", 0.0))
         }
         for key in tuple(values):
-            current = actor.value(key)
+            # 派生规则自行读取溢出区间，输入必须保留封顶前的属性。
+            current = actor.value(key, apply_limit=False)
             stored = float(actor.attributes.get(key, values[key]))
             values[key] = values[key] + (current - stored)
         derived = DerivationPipeline(rules).apply(values)
@@ -3232,6 +3239,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         if not was_alive or target.alive or target.id in context.dead_reported:
             return False
         context.dead_reported.add(target.id)
+        context.deaths_by_fighter[target.id] = context.deaths_by_fighter.get(target.id, 0) + 1
         target.spirit = 0
         self._dispatch_event(
             context,
@@ -3244,6 +3252,8 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         )
         self._remove_source_lifetimes(context, target)
         if not target.alive:
+            if source.side != target.side:
+                context.kills_by_side[source.side] = context.kills_by_side.get(source.side, 0) + 1
             self._dispatch_event(
                 context,
                 kind="击杀后",
@@ -3259,31 +3269,36 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         self,
         context: BattleContext,
         fighter: Fighter,
-        resource: str,
-        amount: float,
         medicine: "CombatMedicineSpec",
+        recovery: list[dict[str, Any]],
     ) -> None:
-        """恢复丹结算：主资源一份；气血丹附带神魂时再补一份神魂。"""
-
-        node = {
-            "能力": "恢复资源",
-            # 丹药没有五行构成，不继承上一个技能/监听的属性倍率。
-            "属性构成": {},
-            "目标": {"能力": "选择目标", "范围": "自身"},
-            "资源": resource,
-            "数值": amount,
-        }
-        self._execute_mechanism(context, fighter, fighter, node, 1)
-        if medicine.soul_percent <= 0 or self._healing_blocked(fighter, "神魂"):
-            return
-        _current, soul_maximum = self._resource_values(fighter, "神魂")
-        soul_amount = soul_maximum * medicine.soul_percent / 100.0
-        if soul_amount <= 0:
-            return
-        soul_node = dict(node)
-        soul_node["资源"] = "神魂"
-        soul_node["数值"] = soul_amount
-        self._execute_mechanism(context, fighter, fighter, soul_node, 1)
+        for resource, percent in medicine.recovery_percentages.items():
+            before, maximum = self._resource_values(fighter, resource)
+            settlements = []
+            self._execute_mechanism(context, fighter, fighter, {
+                "能力": "恢复资源",
+                # 丹药没有五行构成。
+                "属性构成": {},
+                "目标": {"能力": "选择目标", "范围": "自身"},
+                "资源": resource,
+                "数值": maximum * percent / 100.0,
+            }, settlements_out=settlements)
+            if settlements:
+                for settlement in settlements:
+                    recovery.append({
+                        **settlement["结果"],
+                        "目标": settlement["目标"],
+                        "恢复比例": percent,
+                    })
+            else:
+                recovery.append({
+                    "资源": resource,
+                    "目标": fighter.id,
+                    "恢复比例": percent,
+                    "变化前数值": before,
+                    "变化后数值": before,
+                    "实际数值": 0.0,
+                })
 
     def _advance_lifecycles(self, context: BattleContext, actor: Fighter) -> None:
         kept_injuries = []
@@ -3317,29 +3332,24 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         return any(resource in self._control_definition(status).get("禁止恢复资源", ())
                    for status in fighter.statuses)
 
-    def _medicine_selection_key(
+    def _medicine_recovery_preview(
         self, fighter: Fighter, medicine: "CombatMedicineSpec"
-    ) -> tuple[float, float, int, str, str]:
-        """按当前资源与恢复倍率预计整颗丹药效果；不触发事件或消耗随机数。"""
-        percentages = {medicine.resource: medicine.recovery_percent}
-        if medicine.soul_percent > 0:
-            percentages["神魂"] = percentages.get("神魂", 0.0) + medicine.soul_percent
-        overflow = 0.0
-        restored = 0.0
-        for resource, percent in percentages.items():
+    ) -> dict[str, tuple[float, float]]:
+        """逐项预估实际恢复与溢出，不触发监听或消耗随机数。"""
+        preview = {}
+        for resource, percent in medicine.recovery_percentages.items():
             if self._healing_blocked(fighter, resource):
                 continue
             current, maximum = self._resource_values(fighter, resource)
-            amount = max(0.0, maximum * percent / 100.0 * fighter.medicine_multiplier)
             definition = self._resource_definition(resource)
-            amount *= self._recovery_multiplier(
-                fighter, definition, "加成属性", "卡牌加成属性", "受疗加成属性"
+            amount = maximum * (percent * fighter.medicine_multiplier) / 100.0
+            amount *= self._recovery_multiplier(fighter, definition, "加成属性", "卡牌加成属性")
+            amount = round_resource(
+                max(0.0, amount) * self._recovery_multiplier(fighter, definition, "受疗加成属性")
             )
-            applied = min(max(0.0, maximum - current), amount)
-            overflow += max(0.0, amount - applied)
-            restored += applied
-        return (overflow, -restored, medicine.grade_order,
-                medicine.medicine_id, medicine.stack_key)
+            applied = min(round_resource(max(0.0, maximum - current)), amount)
+            preview[resource] = (applied, amount - applied)
+        return preview
 
     def _use_medicine(self, context: BattleContext, fighter: Fighter) -> None:
         if not context.chain_active:
@@ -3352,83 +3362,60 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         while True:
             if not fighter.alive or self._action_restricted(context, fighter, "使用丹药"):
                 break
-            below: list[tuple[float, str, float, float]] = []
+            below = []
             for resource in resources:
                 current, maximum = self._resource_values(fighter, resource)
                 if maximum > 0 and current / maximum < fighter.medicine_threshold:
-                    below.append((current / maximum, resource, current, maximum))
+                    below.append((current / maximum, resource))
             if not below:
                 break
-            selected: tuple[float, str, float, float] | None = None
-            candidates: list[tuple[int, str, float]] = []
-            for ratio, resource, current, maximum in sorted(below):
-                found = []
-                for item_id, quantity in fighter.inventory.items():
-                    medicine = context.medicine_definitions.get(item_id)
-                    if (
-                        quantity > 0
-                        and medicine is not None
-                        and (
-                            medicine.resource == resource
-                            or (resource == "神魂" and medicine.soul_percent > 0)
-                        )
-                        and not self._healing_blocked(fighter, resource)
-                    ):
-                        found.append((medicine.grade_order, item_id, maximum))
-                if found:
-                    selected = (ratio, resource, current, maximum)
-                    candidates = found
-                    break
-            if selected is None:
+            candidates = []
+            for item_id, quantity in fighter.inventory.items():
+                medicine = context.medicine_definitions.get(item_id)
+                if quantity <= 0 or medicine is None:
+                    continue
+                preview = self._medicine_recovery_preview(fighter, medicine)
+                eligible = [
+                    deficit for deficit in below
+                    if preview.get(deficit[1], (0.0, 0.0))[0] > 0
+                ]
+                if not eligible:
+                    continue
+                # 先选能实际恢复的最低比例资源，再对比整颗丹的溢出与恢复量。
+                candidates.append((
+                    min(eligible),
+                    round_resource(sum(waste for _, waste in preview.values())),
+                    -round_resource(sum(applied for applied, _ in preview.values())),
+                    medicine.grade_order, medicine.medicine_id, item_id,
+                ))
+            if not candidates:
                 break
-            # 整颗丹药的多资源效果一起排序，实际恢复仍由恢复原子结算。
-            _grade, item_id, _maximum = min(
-                candidates,
-                key=lambda value: self._medicine_selection_key(
-                    fighter, context.medicine_definitions[value[1]]
-                ),
-            )
+            *_, item_id = min(candidates)
             definition = context.medicine_definitions[item_id]
             medicine = replace(
                 definition,
-                recovery_percent=definition.recovery_percent * fighter.medicine_multiplier,
-                soul_percent=definition.soul_percent * fighter.medicine_multiplier,
+                recovery_percentages={
+                    resource: percent * fighter.medicine_multiplier
+                    for resource, percent in definition.recovery_percentages.items()
+                },
             )
-            primary_resource = medicine.resource
-            before, primary_maximum = self._resource_values(fighter, primary_resource)
-            treatment = self._recovery_multiplier(
-                fighter, self._resource_definition(primary_resource),
-                "加成属性", "卡牌加成属性", "受疗加成属性",
-            )
-            soul_treatment = (
-                self._recovery_multiplier(
-                    fighter, self._resource_definition("神魂"),
-                    "加成属性", "卡牌加成属性", "受疗加成属性",
-                )
-                if medicine.soul_percent > 0 else None
-            )
-            # 治疗加成与受疗加成由恢复原子按资源定义统一结算，这里只给基础量，避免二次乘算。
-            amount = primary_maximum * medicine.recovery_percent / 100.0
-            soul_before = (
-                self._resource_values(fighter, "神魂")[0]
-                if medicine.soul_percent > 0
-                else None
-            )
+            recovery: list[dict[str, Any]] = []
             fighter.inventory[item_id] -= 1
             fighter.consumed_items[item_id] = fighter.consumed_items.get(item_id, 0) + 1
+            context.event("使用丹药前", fighter, fighter, f"{fighter.name}服用丹药", dispatch=False)
             context.begin_result_batch(
-                f"服丹:{context.action_number}:{fighter.id}:{primary_resource}"
+                f"服丹:{context.action_number}:{fighter.id}:{item_id}"
             )
             chain = ResponseChain(context.rng, root_id=context.current_root_chain_id, window="主动")
             self._register_chain(context, chain)
             use_entry = ResponseEntry(
-                entry_id=f"服丹:{context.action_number}:{fighter.id}:{primary_resource}",
+                entry_id=f"服丹:{context.action_number}:{fighter.id}:{item_id}",
                 owner_id=fighter.id,
                 response_id=90000,
                 name="服用丹药",
                 available=lambda: fighter.alive,
                 resolve=lambda: self._apply_recovery_medicine(
-                    context, fighter, primary_resource, amount, medicine
+                    context, fighter, medicine, recovery
                 ),
             )
             chain.activate(use_entry)
@@ -3445,33 +3432,21 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             if merged is not None:
                 context.pending_results.append(merged)
             self._drain_result_windows(context)
-            after, _ = self._resource_values(fighter, primary_resource)
-            soul_values = {}
-            if soul_before is not None:
-                soul_after, _ = self._resource_values(fighter, "神魂")
-                soul_values = {
-                    "神魂实际数值": round(soul_after - soul_before, 4),
-                    "神魂治疗倍率": soul_treatment,
-                }
+            restored = round_resource(sum(row["实际数值"] for row in recovery))
+            resources_used = tuple(dict.fromkeys(row["资源"] for row in recovery))
             context.event(
                 "使用丹药后",
                 fighter,
                 fighter,
-                f"{fighter .name }服用丹药恢复{primary_resource }"
-                + ("与神魂" if soul_before is not None else ""),
-                after - before,
+                f"{fighter.name}服用丹药恢复{'与'.join(resources_used)}",
+                restored,
                 values={
                     "丹药编号": medicine.medicine_id,
                     "品级编号": medicine.grade_id,
                     "堆叠键": item_id,
-                    "资源": primary_resource,
-                    "恢复比例": medicine.recovery_percent,
-                    "治疗倍率": treatment,
-                    "变化前数值": before,
-                    "变化后数值": after,
-                    "实际数值": after - before,
-                    **soul_values,
+                    "恢复明细": recovery,
                 },
-                tags=("丹药", "恢复", primary_resource)
-                + (("神魂",) if soul_before is not None else ()),
+                tags=("丹药", "恢复", *resources_used),
             )
+            if restored <= 0:
+                break

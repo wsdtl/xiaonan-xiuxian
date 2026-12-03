@@ -9,7 +9,6 @@ from .contracts import (
     ExplorationUserSummary,
 )
 from .service import ExplorationFeature
-
 from .failures import ExplorationFailure, ExplorationUnknown
 
 __all__ = [

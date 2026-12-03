@@ -5,18 +5,21 @@ from __future__ import annotations
 from pathlib import Path
 
 
+_ROOT = Path(__file__).resolve().parent
+_game_router = None
+
 def setup() -> None:
-    root = Path(__file__).resolve().parent
+    global _game_router
     from plugins.xiuxian.game.paths import GamePaths, set_current
 
     set_current(
         GamePaths(
             plugin="xiuxian",
-            data_dir=root / "data",
-            database_path=root / "database" / "game.db",
-            runtime_log_path=root / "database" / "runtime_log.db",
-            static_dir=root / "static",
-            templates_root=root.parent,
+            data_dir=_ROOT / "data",
+            database_path=_ROOT / "database" / "game.db",
+            runtime_log_path=_ROOT / "database" / "runtime_log.db",
+            static_dir=_ROOT / "static",
+            templates_root=_ROOT.parent,
         )
     )
 
@@ -24,15 +27,15 @@ def setup() -> None:
     import plugins.xiuxian.game.app  # noqa: F401
     import plugins.xiuxian.game.cmd  # noqa: F401 - 注册聊天命令
     from plugins.xiuxian.game.web.router import router as game_router
-    globals()["_game_router"] = game_router
+    _game_router = game_router
 
 
 def web_router():
-    return globals().get("_game_router")
+    return _game_router
 
 
 def web_pages():
-    from plugins.xiuxian.game.web.contributions import contributions
+    from plugins.xiuxian.game.pages import contributions
 
     return contributions()
 
@@ -47,7 +50,7 @@ def admin_router():
     return None
 
 
-static_dir = Path(__file__).resolve().parent / "static"
+static_dir = _ROOT / "static"
 legacy_web_paths = True
 
 __all__ = ["admin_router", "setup", "static_dir", "web_pages", "web_router", "web_views"]

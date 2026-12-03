@@ -1,5 +1,7 @@
 """位置查看玩法微服务。"""
 
+from plugins.xiuxian.game.core.character import CharacterPublicProfile
+
 from .contracts import (
     StatusView,
     CompanionView,
@@ -11,7 +13,6 @@ from .contracts import (
     NearbyWorldLocations,
     PositionAction,
 )
-from plugins.xiuxian.game.core.character import CharacterPublicProfile
 from .service import PositionFeature
 
 __all__ = [

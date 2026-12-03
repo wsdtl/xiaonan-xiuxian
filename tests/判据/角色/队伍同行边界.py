@@ -280,7 +280,7 @@ def test_sect_identity_admission_is_checked_at_commit_and_replay_survives_activi
         await core.sect.leave(target, "leave-sect")
         await core.sect.disband(successor, "disband-final")
         before = await _facts(core, (actor, successor, target))
-        from plugins.xiuxian.game.cmd.宗门.宗门同行.md_reply import operation_values
+        from plugins.xiuxian.game.cmd.宗门.宗门同行.reply import operation_values
         from plugins.xiuxian.game.features.zongmen_tongxing import SectFollowFeatureError
         from plugins.xiuxian.game.md_branch import render_branch
         for user, action, request in ((successor, "assemble", "follow-assemble"),

@@ -1,5 +1,7 @@
 """宗门关系玩法微服务。"""
 
+from plugins.xiuxian.game.core.sect import SectChanged, SectFailure
+
 from .contracts import (
     SectAction,
     SectFeatureError,
@@ -8,8 +10,6 @@ from .contracts import (
     SectPage,
 )
 from .service import SectFeature
-
-from plugins.xiuxian.game.core.sect import SectChanged, SectFailure
 
 __all__ = [
     "SectChanged",

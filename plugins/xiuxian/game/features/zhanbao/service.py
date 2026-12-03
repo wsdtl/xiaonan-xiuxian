@@ -18,6 +18,9 @@ from plugins.xiuxian.game.core.database import (
     BattleReportRow,
     BattleReportSummary,
 )
+from plugins.xiuxian.game.core.exploration import ExplorationService
+from plugins.xiuxian.game.core.duel import DuelService
+from plugins.xiuxian.game.core.sect_war import SectWarService
 
 
 class BattleReportLog(Protocol):
@@ -67,9 +70,15 @@ class BattleReportFeature:
         combat: CombatService,
         battle_log: BattleReportLog,
         data: JsonDataService,
+        exploration: ExplorationService,
+        duel: DuelService,
+        sect_war: SectWarService,
     ) -> None:
         self._combat = combat
         self._battle_log = battle_log
+        self._exploration = exploration
+        self._duel = duel
+        self._sect_war = sect_war
         self._section_limit = positive_int(
             data.dataset("我的战报列表规则")["列表"].get("每类上限"), "我的战报每类上限",
         )
@@ -103,12 +112,16 @@ class BattleReportFeature:
                 section = sect
             elif entry.kind == "切磋":
                 section = personal if len(entry.participants) <= 2 else team
-            elif entry.kind == "探险":
+            elif entry.kind in ("探险", "周本"):
                 section = personal if len(entry.participants) <= 1 else team
             else:
                 continue
-            if len(section) < limit:
-                section.append(entry)
+            if len(section) >= limit:
+                continue
+            participant = entry.participants[0] if entry.participants else ""
+            if not await self._available(entry.kind, entry.report_id, participant):
+                continue
+            section.append(entry)
             if len(personal) == len(team) == len(sect) == limit:
                 break
         return MyReportSections(tuple(personal), tuple(team), tuple(sect))
@@ -130,7 +143,7 @@ class BattleReportFeature:
         key = str(report_id or "").strip()
         if not key:
             return None
-        report = self._stored(key)
+        report = await self._stored(key)
         if report is None:
             return None
         try:
@@ -138,7 +151,7 @@ class BattleReportFeature:
         except ValueError as exc:
             raise BattleReportViewError("内容损坏") from exc
 
-    def _stored(self, key: str) -> Mapping[str, object] | None:
+    async def _stored(self, key: str) -> Mapping[str, object] | None:
         """按**战报编号**从非资产库取战报。
 
         战报是非资产数据：按编号存在非资产库（`log_battle_reports`），与谁发起、存在谁名下
@@ -149,6 +162,8 @@ class BattleReportFeature:
             row = self._battle_log.read_detail(key)
             if row is None:
                 return None
+            if not await self._available(row.kind, key, row.participants.partition("\n")[0]):
+                return None
             payload = json.loads(row.report_json)
         except BattleReportExpiredError as exc:
             raise BattleReportViewError("已过期") from exc
@@ -158,6 +173,15 @@ class BattleReportFeature:
         if not isinstance(report, Mapping):
             raise BattleReportViewError("内容损坏")
         return report
+
+    async def _available(self, kind: str, report_id: str, participant: str) -> bool:
+        if kind == "切磋":
+            return await self._duel.report_is_committed(report_id)
+        if kind == "宗门战":
+            return await self._sect_war.report_is_committed(report_id)
+        if kind == "探险":
+            return await self._exploration.report_is_unlocked(participant, report_id)
+        return True
 
     def _require_initialized(self) -> None:
         if not self._initialized:

@@ -48,8 +48,7 @@ class AutoMedicineRequest:
 @dataclass(frozen=True)
 class RecoveryTreasure:
     name: str
-    bonus_ratio: float | None = None
-    historical_summary: str = ""
+    bonus_ratio: float
 
 
 @dataclass(frozen=True)
@@ -61,14 +60,9 @@ class MedicineUseResult:
     grade_id: str
     grade_name: str
     effect: str
-    resource: str
-    before: float
-    after: float
-    recovered: float
+    recovery: dict[str, dict[str, float]]
     replayed: bool
     treasure_activation: RecoveryTreasure | None = None
-    secondary_resource: str = ""
-    secondary_recovered: float = 0.0
 
 
 @dataclass(frozen=True)

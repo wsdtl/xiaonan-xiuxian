@@ -16,11 +16,13 @@ class AlchemyError(ValueError):
         detail: str = "",
         *,
         reason: str = "",
+        player_text: str = "",
         limit: int = 0,
         name: str = "",
     ) -> None:
         super().__init__(detail or reason)
         self.reason = reason
+        self.player_text = player_text
         self.limit = limit
         self.name = name
 

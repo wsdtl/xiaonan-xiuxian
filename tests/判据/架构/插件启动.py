@@ -18,7 +18,7 @@ COVERS = (
     "plugins/xiuxian/__init__.py", "plugins/xiuxian/game/paths.py",
     "plugins/xiuxian/game/app.py",
     "plugins/xiuxian/game/cmd/command.py", "plugins/xiuxian/game/cmd/__init__.py",
-    "plugins/xiuxian/game/web/router.py", "plugins/xiuxian/game/web/pages.py",
+    "plugins/xiuxian/game/web/router.py", "plugins/xiuxian/game/pages.py",
     "plugins/xiuxian/game/web/",
     "api/pages.py", "api/shell.py",
 )
@@ -390,7 +390,7 @@ def _verify_release_resources(release: Path) -> None:
     plugin = release / "plugins" / "xiuxian"
     active_images = {
         f"static/images/active/{name}.png"
-        for name in ("闭关", "采药", "采矿", "探险", "切磋", "宗门战")
+        for name in ("闭关", "采药", "采矿", "探险", "切磋", "宗门战", "周本")
     }
     required = set(active_images)
     for path in (plugin / "data").rglob("*.json"):

@@ -9,7 +9,6 @@ from .contracts import (
     TongquetaiSettlement,
 )
 from .service import TongquetaiFeature
-
 from .contracts import SeveredTreasure
 from .failures import SeizeFailure, SeizeUnknown
 

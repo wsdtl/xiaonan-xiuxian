@@ -12,9 +12,10 @@ from plugins.xiuxian.game.core.alchemy import (
     AlchemyResult,
 )
 from plugins.xiuxian.game.core.alchemy import AlchemyMaterial
+from plugins.xiuxian.game.failure import Failure
 
 
-class AlchemyFeatureError(RuntimeError):
+class AlchemyFeatureError(RuntimeError, Failure):
     """炼丹玩法无法完成请求。"""
 
     def __init__(
@@ -22,13 +23,18 @@ class AlchemyFeatureError(RuntimeError):
         detail: str = "",
         *,
         reason: str = "",
+        player_text: str = "",
         limit: int = 0,
         name: str = "",
     ) -> None:
         super().__init__(detail or reason)
         self.reason = reason
+        self.player_text = player_text
         self.limit = limit
         self.name = name
+
+    def text(self) -> str:
+        return self.player_text or "暂时无法完成该操作,请稍后再试."
 
 
 AlchemyKind = Literal["overview", "recipes", "completed", "preview"]
@@ -43,6 +49,8 @@ class AlchemyEntry:
     preview: AlchemyPreview | None = None
     result: AlchemyResult | None = None
     recipes: AlchemyRecipeList | None = None
+    spirit_stone_unit: str = ""
+    minimum_grade_names: tuple[str, ...] = ()
 
 
 __all__ = [

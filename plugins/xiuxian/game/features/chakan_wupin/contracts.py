@@ -57,6 +57,7 @@ class GradePreview:
     listener_text: tuple[str, ...] = ()
     formation_stats: FormationStats | None = None
     card_text: tuple[str, ...] = ()
+    recovery_percentages: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -8,7 +8,6 @@ from .contracts import (
     SectTechnique,
 )
 from .service import CangjingFeature
-
 from .failures import (
     LibraryFailure,
     LibraryUnknown,

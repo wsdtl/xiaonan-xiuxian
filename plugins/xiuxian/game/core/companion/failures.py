@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-
 from plugins.xiuxian.game.failure import Failure
+
 from .contracts import CompanionError, CompanionFarewellError, CompanionGiftError, CompanionInvitationError
 
 

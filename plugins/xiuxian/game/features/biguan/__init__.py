@@ -10,7 +10,6 @@ from .contracts import (
     RetreatUserSummary,
 )
 from .service import RetreatFeature
-
 from .failures import RetreatFailure, RetreatUnknown
 
 __all__ = [

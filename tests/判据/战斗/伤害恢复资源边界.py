@@ -234,7 +234,7 @@ def test_damage_resolution_records_overkill(services):
 
 @pytest.mark.parametrize(
     ("defense", "effective_defense", "expected"),
-    [(50, 50, 200 / 3), (0, 0, 100), (-50, -50, 400 / 3), (-150, -100, 150)],
+    [(50, 50, 66.67), (0, 0, 100), (-50, -50, 133.33), (-150, -100, 150)],
 )
 def test_defense_can_cross_zero(services, defense, effective_defense, expected):
     engine, context, actor, target = _scene(services)
@@ -250,7 +250,7 @@ def test_defense_can_cross_zero(services, defense, effective_defense, expected):
     assert result.health_damage == pytest.approx(expected)
 
 
-@pytest.mark.parametrize(("defense", "expected"), [(50, 100), (-50, 400 / 3)])
+@pytest.mark.parametrize(("defense", "expected"), [(50, 100), (-50, 133.33)])
 def test_penetration_only_reduces_positive_defense(services, defense, expected):
     engine, context, actor, target = _scene(services)
     actor.attributes["比例穿透"] = 100

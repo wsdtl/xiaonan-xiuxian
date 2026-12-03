@@ -131,12 +131,7 @@ def total_damage_bonus(percentages: Mapping[str, float] | float) -> float:
 
 
 def treatment_multiplier(attributes: Mapping[str, object]) -> float:
-    """治疗倍率：治疗加成 × 受疗加成，两项各自不小于 0。
-
-    公式：
-        max(0, 治疗加成 / 100) * max(0, 受疗加成 / 100)
-    治疗方与受疗方是两个独立来源，必须各自夹 0 后再相乘；缺省各为 100（一倍）。
-    """
+    """战外恢复丹共用治疗加成与受疗加成，基准各为 100。"""
 
     treatment = max(0.0, float(attributes.get("治疗加成", 100.0)) / 100.0)
     received = max(0.0, float(attributes.get("受疗加成", 100.0)) / 100.0)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable
 from typing import TypeVar
 
-
+from plugins.xiuxian.game.core.asset import AssetService
 from plugins.xiuxian.game.core.forging import (
     ForgingError,
     ForgingMaterialError,
@@ -16,7 +16,6 @@ from plugins.xiuxian.game.core.forging import (
     ForgingService,
 )
 
-
 from .contracts import ForgingEntry, ForgingFeatureError
 
 _Result = TypeVar("_Result")
@@ -25,8 +24,9 @@ _Result = TypeVar("_Result")
 class ForgingFeature:
     """编排器律查阅、预览与炼制。"""
 
-    def __init__(self, forging: ForgingService) -> None:
+    def __init__(self, forging: ForgingService, asset: AssetService) -> None:
         self._forging = forging
+        self._asset = asset
         self._initialized = False
 
     def initialize(self) -> None:
@@ -48,7 +48,11 @@ class ForgingFeature:
         try:
             result = await self._forging.forge(game_user_id, request_id, identifier, quantity)
         except ForgingMaterialError:
-            return ForgingEntry("preview", preview=await self.preview(game_user_id, identifier, quantity))
+            return ForgingEntry(
+                "preview",
+                preview=await self.preview(game_user_id, identifier, quantity),
+                spirit_stone_unit=self._asset.spirit_stone_unit_grade_name(),
+            )
         except ForgingError as exc:
             raise self._failure(exc) from exc
         return ForgingEntry("completed", result=result)
@@ -61,8 +65,18 @@ class ForgingFeature:
             return ForgingEntry("overview", overview=await self.overview(game_user_id))
         if query in self._forging.law_stages():
             return ForgingEntry("law_list", laws=await self.laws(game_user_id, query))
+        preview = await self.preview(game_user_id, query)
+        grade_ids = tuple(str(row.get("最低品级") or "").strip() for row in preview.law.materials)
+        material_names = []
+        for row in preview.law.materials:
+            item_id = str(row.get("编号") or "")
+            material_names.append(self.material_name(item_id) if item_id else str(row["类别"]))
         return ForgingEntry(
-            "preview", preview=await self.preview(game_user_id, query)
+            "preview",
+            preview=preview,
+            spirit_stone_unit=self._asset.spirit_stone_unit_grade_name(),
+            minimum_grade_names=tuple(self._asset.grade(grade).name if grade else "" for grade in grade_ids),
+            material_names=tuple(material_names),
         )
 
     def _direct(self, query: str) -> tuple[str, int]:
@@ -72,10 +86,10 @@ class ForgingFeature:
             try:
                 quantity = int(parts[-1])
             except ValueError as exc:
-                raise ForgingFeatureError(reason="数量无效") from exc
+                raise ForgingFeatureError(reason="数量无效", player_text="炼制数量必须是正整数.") from exc
             parts = parts[:-1]
         if not parts:
-            raise ForgingFeatureError(reason="物品格式")
+            raise ForgingFeatureError(reason="物品格式", player_text="物品写法有误,请核对名称,品级或编号.")
         return " ".join(parts), quantity
 
     async def overview(self, game_user_id: str) -> ForgingOverview:
@@ -111,7 +125,7 @@ class ForgingFeature:
     @staticmethod
     def _failure(error: ForgingError) -> ForgingFeatureError:
         return ForgingFeatureError(
-            str(error), reason=error.reason, name=error.name,
+            str(error), reason=error.reason, name=error.name, player_text=error.player_text,
         )
 
 

@@ -19,6 +19,9 @@ import uuid
 
 import pytest
 
+from launch.adapter.local import LocalEventHandler
+from plugins.xiuxian.game import app, cmd  # noqa: F401 - 装载命令注册
+
 
 from plugins.xiuxian.game.core.asset import InventoryAdjustment
 
@@ -39,7 +42,18 @@ from plugins.xiuxian.game.core.forging import ForgingConflictError
 from plugins.xiuxian.game.core.formation import FormationConflictError
 
 
-COVERS = ('plugins/xiuxian/game/core/crafting.py', 'plugins/xiuxian/game/core/alchemy/', 'plugins/xiuxian/game/core/forging/', 'plugins/xiuxian/game/core/formation/', 'plugins/xiuxian/game/core/asset/', 'plugins/xiuxian/game/core/database/')
+COVERS = (
+    "plugins/xiuxian/game/core/crafting.py",
+    "plugins/xiuxian/game/core/alchemy/",
+    "plugins/xiuxian/game/core/forging/",
+    "plugins/xiuxian/game/core/formation/",
+    "plugins/xiuxian/game/core/asset/",
+    "plugins/xiuxian/game/core/database/",
+    "plugins/xiuxian/game/cmd/炼制/",
+    "plugins/xiuxian/game/features/liandan/",
+    "plugins/xiuxian/game/features/lianqi/",
+    "plugins/xiuxian/game/features/lianzhen/",
+)
 
 
 ALWAYS = False
@@ -101,6 +115,25 @@ def test_craft_cost_plan_is_shared() -> None:
     assert plan.stones == 29 and not plan.affordable
     assert plan_craft_cost(None, "炼丹", "黄品", 3, 0).affordable
     assert plan_craft_cost(None, "炼丹", "黄品", 3, 0).total_cost == 0
+
+
+def test_registered_craft_failures_do_not_write(services, monkeypatch):
+    monkeypatch.setattr(app, "_services", services)
+
+    async def run():
+        core = services.core
+        user = await _create(core)
+        saved = await core.database.list_for_user(user)
+        for index, command in enumerate(("炼丹 {", "炼器 702001 0", "炼阵 530001 黄品 1 1 1")):
+            request = f"craft-denied-{index}"
+            response = await LocalEventHandler.dispatch(
+                game_user_id=user, raw_message=command, event_id=request,
+            )
+            assert response.matched and len(response.replies) == 1
+            assert await core.database.committed_transaction(user, request) is None
+        assert await core.database.list_for_user(user) == saved
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize("kind", ["炼丹", "炼器", "炼阵"])

@@ -4,7 +4,7 @@
 
 - 包：`plugins/xiuxian/game/core/medicine`
 - owner：丹药定义、恢复/战斗/突破丹药、自动用药设置
-- 公开面：from_payload、medicine_resource、to_payload、breakthrough_medicine、BattleMedicine、MedicineError、MedicineService、MedicineStatus、PreparedBattleMedicine、RecoveryMedicine、RecoveryMedicineStack
+- 公开面：from_payload、to_payload、breakthrough_medicine、BattleMedicine、MedicineError、MedicineService、MedicineStatus、PreparedBattleMedicine、RecoveryMedicine、RecoveryMedicineStack
 
 ## 公开函数
 

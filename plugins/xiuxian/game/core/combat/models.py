@@ -13,7 +13,9 @@ import dataclasses
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from plugins.xiuxian.game.core.data import round_resource
 from plugins.xiuxian.game.core.formation import FormationNodeRules
+
 from .elements import default_five_elements
 from .loadout import CombatLoadout
 
@@ -842,7 +844,7 @@ class Fighter(RuntimeExtensions):
             value = StatusList(value)
         object.__setattr__(self, name, value)
 
-    def value(self, key: str, default: float = 0.0) -> float:
+    def value(self, key: str, default: float = 0.0, *, apply_limit: bool = True) -> float:
         """最终属性：唯一公式入口 attribute_pipeline。
 
         双份公式：本注释 + 文档/设计/角色与成长.md 第八节、
@@ -888,7 +890,7 @@ class Fighter(RuntimeExtensions):
                 float(self.attributes.get(key, default)) + flat_modifier,
                 total_percentage,
             )
-        if self.limits is not None:
+        if apply_limit and self.limits is not None:
             limit = self.limits.limit(key)
             if limit is not None:
                 result = limit.apply(result)
@@ -904,19 +906,19 @@ class Fighter(RuntimeExtensions):
 
     @property
     def health_max(self) -> float:
-        return max(1.0, self.value("血气上限", 1.0))
+        return round_resource(max(1.0, self.value("血气上限", 1.0)))
 
     @property
     def spirit_max(self) -> float:
-        return max(0.0, self.value("精神上限", 0.0))
+        return round_resource(max(0.0, self.value("精神上限", 0.0)))
 
     @property
     def shield_max(self) -> float:
-        return max(0.0, self.health_max * self.value("护盾上限", 0.0) / 100.0)
+        return round_resource(max(0.0, self.health_max * self.value("护盾上限", 0.0) / 100.0))
 
     @property
     def soul_max(self) -> float:
-        return max(0.0, self.value("神魂上限", 0.0))
+        return round_resource(max(0.0, self.value("神魂上限", 0.0)))
 
 
 def attribute_ratio(
@@ -932,7 +934,7 @@ def attribute_ratio(
 
     | 口径 | 基准 | 读法 |
     | --- | --- | --- |
-    | 加成 | 100 | `×比值`（伤害/治疗/护盾/受疗/受盾/普攻威力/技能威力/治疗效果/护盾强度） |
+    | 加成 | 100 | `×比值`（伤害/治疗/护盾/受疗/受盾/普攻威力/技能威力/护盾强度） |
     | 倍率 | 自身 | `×比值`（暴击伤害 150 = ×1.5、连击伤害 100 = ×1.0） |
     | 概率 | 0 | 百分点相抵（命中率是 100 = 必中，所以它自己那条写 100） |
     | 减免 | 0 | `- 比值`（伤害减免、格挡减伤、韧性、冷却缩减、精神消耗修正） |
@@ -1290,6 +1292,8 @@ class BattleContext(RuntimeExtensions):
     )
     #: 已播报过倒下的单位；同一单位一次生命只发一次「死亡后」。
     dead_reported: set[str] = dataclasses.field(default_factory=set)
+    deaths_by_fighter: dict[str, int] = dataclasses.field(default_factory=dict)
+    kills_by_side: dict[int, int] = dataclasses.field(default_factory=dict)
     # Runtime indexes are derived state. They are rebuilt when a transaction
     # restores team membership.
     fighters_by_id: dict[str, Fighter] = dataclasses.field(
@@ -1537,6 +1541,15 @@ class BattleContext(RuntimeExtensions):
         return self.fighters_by_id.get(str(fighter_id))
 
     @staticmethod
+    def report_resource_limits(fighter: Fighter) -> dict[str, float]:
+        return {
+            "战报血气上限": fighter.health_max,
+            "战报神魂上限": fighter.soul_max,
+            "战报精神上限": fighter.spirit_max,
+            "战报护盾容量": fighter.shield_max,
+        }
+
+    @staticmethod
     def report_statuses(fighter: Fighter) -> list[dict[str, Any]]:
         """记录当刻可展示的状态列表；同名不同来源的实例保持独立。"""
         values = []
@@ -1591,7 +1604,8 @@ class BattleContext(RuntimeExtensions):
             # `mechanics._dispatch_event` 走同一份筛选，不然这些事件会带着整本账进日志。
         if kind == "行动结束":
             event_values["战报状态"] = self.report_statuses(source)
-            event_values["战报护盾容量"] = source.shield_max
+        if kind in {"添加状态后", "移除状态后", "状态层数变化后", "形态切换后", "行动结束"}:
+            event_values.update(self.report_resource_limits(source if kind == "行动结束" else target))
         recorded = self.engine.recorded_facts if self.engine is not None else None
         self.event_count += 1
         if self.event_capture_filter is None or kind not in self.event_capture_filter:

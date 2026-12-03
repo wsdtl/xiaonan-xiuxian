@@ -12,7 +12,6 @@ from .contracts import (
     TradeStatus,
 )
 from .service import TradeService
-
 from .failures import CategoryMissing, PageInvalid, PurchaseSyntax, QuerySyntax, TradeFailure, TradeUnknown
 
 __all__ = [

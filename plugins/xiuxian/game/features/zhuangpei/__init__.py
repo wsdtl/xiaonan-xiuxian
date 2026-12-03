@@ -3,7 +3,6 @@
 from .codec import AssemblyCodeError, decode, encode
 from .contracts import ZhuangpeiFeatureError, ZhuangpeiResult
 from .service import ZhuangpeiFeature
-
 from .failures import AssemblyFailure, AssemblyRequestConflict, CodeInvalid, EntryInvalid, ImportFormat, ImportUnknown, NotCreated, ReadUnknown
 
 __all__ = [

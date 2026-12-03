@@ -9,7 +9,6 @@ from .contracts import (
     TeamPage,
 )
 from .service import TeamFeature
-
 from .failures import TeamChanged, TeamFailure
 
 __all__ = [

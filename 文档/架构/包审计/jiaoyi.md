@@ -13,7 +13,7 @@
 | `enter_query(id, text)` | 人物/命令 | 查询入口 | TradeFeatureError |
 | `overview/page` | 人物/分类/页码 | 总览/分页 | TradeFailure |
 | `purchase(command)` | 购买命令 | 结果/回执 | TradeFailure |
-| `purchase_command/reference` | 商品 | 命令原文 | 无 |
+| `purchase_command` / `purchase_reference` | 商品 | 命令原文 | 无 |
 
 ## 错误出口
 

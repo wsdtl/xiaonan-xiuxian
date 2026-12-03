@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+
 from plugins.xiuxian.game.core.combat import CombatantSpec
 from plugins.xiuxian.game.core.database import StateMutation
 from plugins.xiuxian.game.core.injury import InjuryState

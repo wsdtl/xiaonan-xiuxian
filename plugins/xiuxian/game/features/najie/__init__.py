@@ -12,7 +12,6 @@ from .contracts import (
     NajieSubcategorySummary,
 )
 from .service import NajieFeature
-
 from .failures import AssetUnavailable, NajieFailure
 
 __all__ = [

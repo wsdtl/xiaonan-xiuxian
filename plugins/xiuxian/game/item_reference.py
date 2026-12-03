@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import re
 
 
 class ItemRefError(ValueError):
@@ -84,6 +85,10 @@ def format_item_ref(ref: ItemRef) -> str:
     return text
 
 
+def _numbered(value: str) -> bool:
+    return value.isdigit() or re.fullmatch(r"(?:SK|IN|WP)[0-9]{4}", value) is not None
+
+
 def parse_item_ref(text: str, *, grades: Mapping[str, str] | None = None) -> ItemRef:
     """按统一语法解析；`grades` 是「品级名 → 编号」，用来认出中文品级。
 
@@ -122,7 +127,7 @@ def parse_item_ref(text: str, *, grades: Mapping[str, str] | None = None) -> Ite
         # 数字前缀只有在「剩下正好 6 位编号」时才算品级——否则 6 位物品编号会被误读成
         # 「2 位品级 + 4 位物品」。名称前缀按表认，或按约定「以品结尾的 2 字」。
         known = (prefix in grades) if grades is not None else prefix.endswith("品")
-        if prefix.isdigit() and rest.isdigit() and len(rest) == 6:
+        if prefix.isdigit() and _numbered(rest) and len(rest) == 6:
             grade = prefix
             item = rest
         elif known:
@@ -132,7 +137,7 @@ def parse_item_ref(text: str, *, grades: Mapping[str, str] | None = None) -> Ite
         raise ItemRefError("物品不能为空")
     # 同一条指称里不许混搭：物品用编号，品级与灵宝就必须也用编号；物品用中文名，它们就得用中文名。
     # 判据只看「这一整串是不是纯编号」——数量（个数）不在指称里，不会走到这里。
-    is_numeric = item.isdigit()
+    is_numeric = _numbered(item)
     if treasure and treasure.isdigit() != is_numeric:
         raise ItemRefError("同一指称里不能混搭:物品与灵宝要么都用编号,要么都用中文名")
     if grade and grade.isdigit() != is_numeric:

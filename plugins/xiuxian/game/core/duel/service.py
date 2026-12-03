@@ -1,6 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Sequence, Mapping
+import hashlib
+import json
+import time
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
 from plugins.xiuxian.game.core.database import (
     DatabaseMutation,
     DatabaseService,
@@ -11,7 +17,6 @@ from plugins.xiuxian.game.core.database import (
     StateMutation,
     TransactionCommand,
 )
-
 from plugins.xiuxian.game.core.combat import (
     CombatantSpec,
     CombatFieldSpec,
@@ -21,15 +26,7 @@ from plugins.xiuxian.game.core.combat import (
     CombatRequest,
     CombatService,
 )
-
-import hashlib
-import json
-import time
-from dataclasses import replace
-from datetime import UTC, datetime, timedelta
-
 from plugins.xiuxian.game.core.database import BattleReportSink
-
 from plugins.xiuxian.game.core.action_group import ActionGroupError, ActionGroupService
 from plugins.xiuxian.game.core.activity_shared import utc
 from plugins.xiuxian.game.core.character import CharacterService
@@ -51,6 +48,7 @@ from .failures import (
 
 CHALLENGE_STATE = "duel_challenge"
 OUTGOING_STATE = "duel_outgoing"
+_ACCEPTED_REPORT_STATE = "duel_accepted_report"
 
 
 class DuelService:
@@ -83,7 +81,7 @@ class DuelService:
         if self._initialized:
             raise RuntimeError("切磋核心已经初始化")
         self._database.register_temporary(
-            state_types=(CHALLENGE_STATE, OUTGOING_STATE),
+            state_types=(CHALLENGE_STATE, OUTGOING_STATE, _ACCEPTED_REPORT_STATE),
             business_types=("发起切磋", "接受切磋", "拒绝切磋", "撤回切磋"),
         )
         rules = self._data.dataset("玩法规则").get("切磋")
@@ -334,10 +332,14 @@ class DuelService:
                 *guards,
                 StateMutation(acceptor, CHALLENGE_STATE, "main", None, pending.version),
                 clear_outgoing,
+                StateMutation(challenge_id, _ACCEPTED_REPORT_STATE, "main", {"接受者": acceptor}, 0),
             ),
             payload={"切磋编号": challenge_id},
         )
         return _result(stored, replayed=False)
+
+    async def report_is_committed(self, report_id: str) -> bool:
+        return await self._database.get(StateAddress(report_id, _ACCEPTED_REPORT_STATE, "main")) is not None
 
     @replay_after_race()
     async def reject(self, game_user_id: str, request_id: str) -> None:

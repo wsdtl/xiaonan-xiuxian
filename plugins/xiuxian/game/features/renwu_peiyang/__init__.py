@@ -14,7 +14,6 @@ from .contracts import (
     WeaponGiftResult,
 )
 from .service import CharacterCultivationFeature
-
 from .failures import WeaponFailure, WeaponUnknown
 
 __all__ = [

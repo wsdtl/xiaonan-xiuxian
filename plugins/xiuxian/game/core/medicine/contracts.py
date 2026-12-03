@@ -1,4 +1,4 @@
-"""丹药核心微服务的稳定公共契约；寄存战丹载荷与恢复资源白名单也在这里定义。"""
+"""丹药核心微服务的稳定公共契约；寄存战丹载荷与恢复丹定义也在这里定义。"""
 
 from __future__ import annotations
 
@@ -28,10 +28,8 @@ class RecoveryMedicine:
     name: str
     grade_id: str
     grade_name: str
-    resource: str
-    recovery_percent: float
+    recovery_percentages: Mapping[str, float]
     grade_order: int
-    soul_percent: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -43,9 +41,7 @@ class RecoveryMedicineStack:
     grade_name: str
     grade_order: int
     quantity: int
-    resource: str
-    recovery_percent: float
-    soul_percent: float = 0.0
+    recovery_percentages: Mapping[str, float]
 
 
 @dataclass(frozen=True)
@@ -101,15 +97,6 @@ def to_payload(value: PreparedBattleMedicine | None) -> dict[str, str] | None:
     return {"编号": value.medicine_id, "品级": value.grade_id}
 
 
-def medicine_resource(value: object, error: type[Exception]) -> str:
-    """恢复资源白名单：恢复丹只能恢复血气或精神。"""
-
-    result = str(value or "").strip()
-    if result not in {"血气", "精神"}:
-        raise error("恢复资源只能是血气或精神")
-    return result
-
-
 __all__ = [
     "BattleMedicine",
     "BreakthroughMedicine",
@@ -119,6 +106,5 @@ __all__ = [
     "RecoveryMedicine",
     "RecoveryMedicineStack",
     "from_payload",
-    "medicine_resource",
     "to_payload",
 ]

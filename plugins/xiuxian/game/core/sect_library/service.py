@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.sect import SectMember, SectService
-
 from collections.abc import Mapping, Sequence
 
+from plugins.xiuxian.game.core.sect import SectMember, SectService
 from plugins.xiuxian.game.core.asset import AssetService, ItemRef, format_item_ref
 from plugins.xiuxian.game.core.data import (
     JsonDataError,

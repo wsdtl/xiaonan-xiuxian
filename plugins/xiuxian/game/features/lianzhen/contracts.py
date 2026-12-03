@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from typing import Literal
 
 from plugins.xiuxian.game.core.formation import FormationOverview, FormationPreview, FormationResult
+from plugins.xiuxian.game.failure import Failure
 
 
-class FormationCraftFeatureError(RuntimeError):
+class FormationCraftFeatureError(RuntimeError, Failure):
     """炼阵玩法无法完成请求。"""
 
     def __init__(
@@ -16,6 +17,7 @@ class FormationCraftFeatureError(RuntimeError):
         detail: str = "",
         *,
         reason: str = "",
+        player_text: str = "",
         limit: int = 0,
         name: str = "",
         grades: tuple[str, ...] = (),
@@ -23,10 +25,14 @@ class FormationCraftFeatureError(RuntimeError):
     ) -> None:
         super().__init__(detail or reason)
         self.reason = reason
+        self.player_text = player_text
         self.limit = limit
         self.name = name
         self.grades = grades
         self.minimum = minimum
+
+    def text(self) -> str:
+        return self.player_text or "暂时无法完成该操作,请稍后再试."
 
 
 FormationKind = Literal["overview", "preview", "completed"]
@@ -47,6 +53,7 @@ class FormationEntry:
     overview: FormationOverview | None = None
     preview: FormationPreview | None = None
     result: FormationResult | None = None
+    spirit_stone_unit: str = ""
 
 
 __all__ = [

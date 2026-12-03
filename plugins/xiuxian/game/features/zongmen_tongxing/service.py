@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+from plugins.xiuxian.game.core.character import CharacterPublicProfile, CharacterService
+from plugins.xiuxian.game.core.data import JsonDataService
+from plugins.xiuxian.game.core.location import LocationService
+from plugins.xiuxian.game.core.player_state import PlayerStateService
+from plugins.xiuxian.game.core.sect import SectConflictError, SectService
+from plugins.xiuxian.game.core.team import TeamService
+
 from .failures import (
     ActorBusy, FellowshipConflict, FollowNotStarted, FollowUnknown, NotFollowing, NotMember, NotSameLocation, TargetAmbiguous, TargetMissing, TargetNotFound, TargetNotFollowing,
 )
@@ -13,15 +20,7 @@ from .contracts import (
     SectFollowPage,
     SectFollowResult,
 )
-
-from plugins.xiuxian.game.core.character import CharacterPublicProfile, CharacterService
-from plugins.xiuxian.game.core.data import JsonDataService
-from plugins.xiuxian.game.core.location import LocationService
-from plugins.xiuxian.game.core.player_state import PlayerStateService
-from plugins.xiuxian.game.core.sect import SectConflictError, SectService
-from plugins.xiuxian.game.core.team import TeamService
 from ..sect_access import load_profiles
-
 from .presentation import actions, load_buttons
 
 

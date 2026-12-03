@@ -31,11 +31,11 @@ ALWAYS = False
 
 
 def test_unknown_error_code_uses_generic_failure_template():
-    from plugins.xiuxian.game.cmd.宗门.宗门战.reply import error_values
+    from plugins.xiuxian.game.cmd.宗门.宗门战.reply import failure_values
     from plugins.xiuxian.game.md_branch import render_branch
 
     code = "internal_error_code"
-    text = render_branch("宗门战-失败", error_values(code))
+    text = render_branch("宗门战-失败", failure_values(code))
 
     pass  # 文本不设断言
     assert code not in text

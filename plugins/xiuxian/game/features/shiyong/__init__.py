@@ -12,7 +12,6 @@ from .contracts import (
     UseRequest,
 )
 from .service import UseGatewayFeature
-
 from .failures import UseFailure, UseSyntax, UseUnknown
 
 __all__ = [

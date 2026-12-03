@@ -8,7 +8,6 @@ from .contracts import (
     SectFollowResult,
 )
 from .service import SectFollowFeature
-
 from .failures import (
     FollowFailure,
     FollowUnknown,

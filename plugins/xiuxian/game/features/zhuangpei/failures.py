@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from plugins.xiuxian.game.failure import Failure
-from .contracts import ZhuangpeiFeatureError
+
+from .contracts import AssemblyCodeError, ZhuangpeiFeatureError
 
 
 class AssemblyFailure(ZhuangpeiFeatureError, Failure):
     MESSAGE = ""
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, detail: str = "", *, reason: str = "") -> None:
+        super().__init__(detail, reason=reason)
 
     def text(self) -> str:
         return self.MESSAGE
@@ -38,7 +39,7 @@ class VersionUnsupported(AssemblyFailure):
     MESSAGE = "装配码版本不受支持,请重新导出."
 
 
-class CodeInvalid(AssemblyFailure):
+class CodeInvalid(AssemblyFailure, AssemblyCodeError):
     MESSAGE = "装配码格式错误,过长或损坏,请重新复制."
 
 
@@ -82,6 +83,9 @@ class StateLimited(AssemblyFailure):
 
 class StateChanged(AssemblyFailure):
     MESSAGE = "人物或道藏已经变化,请重新导入."
+
+    def __init__(self) -> None:
+        super().__init__(self.MESSAGE, reason="状态变化")
 
 
 class AssemblyRequestConflict(AssemblyFailure):

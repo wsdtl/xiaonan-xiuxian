@@ -40,13 +40,12 @@ class TargetCondition:
             }
             if self.status_category not in categories:
                 return False
-        health = float(getattr(target, "health", 0.0))
-        maximum = max(1.0, float(getattr(target, "attributes", {}).get("血气上限", 1.0)))
-        ratio = health / maximum
-        if self.health_ratio_at_most is not None and ratio > self.health_ratio_at_most:
-            return False
-        if self.health_ratio_at_least is not None and ratio < self.health_ratio_at_least:
-            return False
+        if self.health_ratio_at_most is not None or self.health_ratio_at_least is not None:
+            ratio = target.health / target.health_max
+            if self.health_ratio_at_most is not None and ratio > self.health_ratio_at_most:
+                return False
+            if self.health_ratio_at_least is not None and ratio < self.health_ratio_at_least:
+                return False
         if self.level_above_source and int(getattr(target, "level", 1)) <= int(
             getattr(source, "level", 1)
         ):
@@ -89,10 +88,8 @@ class TargetPriority:
     descending: bool = False
 
     def key(self, target) -> float:
-        attributes = getattr(target, "attributes", {})
         if self.field == "血气比例":
-            maximum = max(1.0, float(attributes.get("血气上限", 1.0)))
-            return float(getattr(target, "health", 0.0)) / maximum
+            return target.health / target.health_max
         if self.field == "护盾":
-            return float(getattr(target, "shield", 0.0))
-        return float(attributes.get(self.field, 0.0))
+            return target.shield
+        return target.value(self.field)

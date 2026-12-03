@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from .contracts import AutoMedicineSettingError
 from plugins.xiuxian.game.failure import Failure
+
+from .contracts import AutoMedicineSettingError
 
 
 class MedicineFailure(AutoMedicineSettingError, Failure):

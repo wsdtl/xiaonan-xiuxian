@@ -22,6 +22,7 @@ from .contracts import (
     FormationSnapshot,
     FormationStatus,
     FormationUnavailableError,
+    fixed_grade_text,
 )
 from .service import FormationService
 
@@ -48,4 +49,5 @@ __all__ = [
     "FormationSnapshot",
     "FormationStatus",
     "FormationUnavailableError",
+    "fixed_grade_text",
 ]

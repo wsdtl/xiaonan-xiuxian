@@ -51,15 +51,18 @@ def test_initial_dead_side_does_not_take_action(services, health, soul):
     assert sum(e.kind == "战斗结束" for e in result.events) == 1
 
 
-def test_positive_fractional_life_does_not_change_winner(services):
-    left = _unit("survivor", health=0.0001, soul=0.0001)
+@pytest.mark.parametrize(("resource", "settled", "winner"), [(0.004, 0, None), (0.005, 0.01, "left")])
+def test_fractional_life_settles_before_winner(services, resource, settled, winner):
+    left = _unit("survivor", health=resource, soul=resource)
     right = _unit("fallen", health=0)
     result = _run(services.core, [left], [right])
-    assert result.left.alive and result.winner_side == "left"
-    assert result.left.health == result.left.soul == 0.0001
+    assert result.winner_side == winner
+    assert result.left.alive == bool(settled)
+    assert result.left.health == result.left.soul == settled
     animation = services.core.combat.build_report_animation(result.report)
     survivor = next(unit for unit in animation["units"] if unit["id"] == left.id)
-    assert survivor["alive"] and survivor["start"]["health"] == 0.0001
+    assert survivor["alive"] == bool(settled)
+    assert survivor["start"]["health"] == settled
 
 
 def test_both_dead_and_action_limit_are_draws(services):
@@ -166,10 +169,23 @@ def test_effective_speed_breaks_ties_at_the_action_speed_floor(services):
     assert next(event.source_id for event in result.events if event.kind == "行动开始") == left.id
 
 
+@pytest.mark.parametrize(("base_speed", "bonus", "expected"), [
+    (1, 0, 25), (24, 0, 25), (900, 0, 300), (100, 23.5, 123.5),
+])
+def test_report_speed_uses_effective_battle_speed(services, base_speed, bonus, expected):
+    actor = _unit("speed-probe")
+    status = CombatStatusSpec("测试速度", "正面", 10, "整场战斗", modifiers=(("速度", bonus),))
+    actor = replace(actor, attributes={**actor.attributes, "速度": base_speed}, prepared_statuses=(status,))
+    result = _run(services.core, [actor], [_unit("opponent")], limit=1)
+    participant = next(row for row in result.report["participants"] if row["id"] == actor.id)
+    speed = next(row for row in participant["attributes"] if row["key"] == "速度")
+    assert speed["value"] == result.left.effective_speed == expected
+
+
 def test_report_replays_settled_opening_resources_and_capacity_expiry(services):
     core = services.core
     cap = CombatStatusSpec(
-        "临时扩盾", "正面", 1, "状态承受者行动", modifiers=(("护盾上限", 100),),
+        "临时扩盾", "正面", 1, "状态承受者行动", modifiers=(("护盾上限", 100), ("血气上限", 100), ("神魂上限", 200), ("精神上限", 300)),
     )
     shielded = _unit("shielded", health=1750, soul=1400, spirit=1300,
                      shield=2800, prepared_statuses=(cap,))
@@ -177,24 +193,29 @@ def test_report_replays_settled_opening_resources_and_capacity_expiry(services):
     animation = core.combat.build_report_animation(json.loads(json.dumps(result.report)))
     unit = next(row for row in animation["units"] if row["id"] == shielded.id)
     assert unit["start"] == {"health": 1000, "soul": 1000, "spirit": 1000, "shield": 2800}
-    assert unit["max"] == {"health": 1000, "soul": 1000, "spirit": 1000, "shield": 3000}
-    capacities = [
-        event["shield_max"] for event in animation["events"]
-        if event.get("target") == shielded.id and "shield_max" in event
-    ]
-    assert capacities and capacities[-1] == result.left.shield_max == 2000
+    assert unit["max"] == {"health": 1100, "soul": 1200, "spirit": 1300, "shield": 3300}
+    expiry = next(
+        event for event in animation["events"]
+        if event.get("target") == shielded.id and event["type"] == "status_remove"
+    )
+    for resource in ("health", "soul", "spirit", "shield"):
+        field = f"{resource}_max"
+        assert expiry[field] == getattr(result.left, field)
+    assert {key: expiry[key] for key in ("health_max", "soul_max", "spirit_max", "shield_max")} == {
+        "health_max": 1000, "soul_max": 1000, "spirit_max": 1000, "shield_max": 2000,
+    }
 
 
-def test_report_keeps_sub_millipoint_damage_in_replay(services):
+def test_report_keeps_settled_cent_damage_in_replay(services):
     core = services.core
-    target = _unit("target", health=0.0001, shield=0.0001)
+    target = _unit("target", health=0.005, shield=0.005)
     result = _run(core, [_killer()], [target], limit=1)
     animation = core.combat.build_report_animation(json.loads(json.dumps(result.report)))
     damage = next(event for event in animation["events"] if event["type"] == "damage")
     hit = next(event for event in result.report["events"] if event["kind"] == "造成伤害后")
-    assert hit["amount"] == 0.0002
-    assert damage["value"] == damage["shield_absorbed"] == 0.0001
-    assert damage["before"] == 0.0001 and damage["after"] == 0
+    assert hit["amount"] == 0.02
+    assert damage["value"] == damage["shield_absorbed"] == 0.01
+    assert damage["before"] == 0.01 and damage["after"] == 0
 
 
 @pytest.mark.parametrize(("maximum", "transferred"), [(100, 10), (10, 5)])

@@ -1,6 +1,5 @@
 from .contracts import XigenConflictError, XigenError, XigenResult
 from .service import XigenFeature
-
 from .failures import WashFailure, WashUnknown
 
 __all__ = [

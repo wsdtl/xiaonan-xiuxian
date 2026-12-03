@@ -1,7 +1,6 @@
 """公开装配工具：候选范围只筛选资料，聊天导入才修改执行者资产。"""
 
 import asyncio
-
 from collections.abc import Mapping
 
 from plugins.xiuxian.game.core.asset import AssetService, AssetStateError, CultivationOwnershipMissingError
@@ -22,10 +21,11 @@ from plugins.xiuxian.game.core.visibility import VisibilityService
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
 
 from .codec import SECTIONS, WEAPON, decode, encode, normalize
-from .contracts import Build, ZhuangpeiFeatureError, ZhuangpeiResult
+from .contracts import AssemblyCodeError, Build, ZhuangpeiFeatureError, ZhuangpeiResult
 from .failures import (
-    CategoryInvalid, EntryMissing, GradeInvalid,
-    AssemblyRequestConflict, DuplicateEntry, EntryInvalid, ImportFormat, ImportUnknown, NotCreated, NotPublic, SlotExceeded,
+    AssemblyRequestConflict, CategoryInvalid, CodeInvalid, DuplicateEntry, EntryInvalid,
+    EntryMissing, GradeInvalid, ImportFormat, ImportUnknown, NotCreated, NotPublic,
+    ReadUnknown, SlotExceeded, StateChanged,
 )
 
 IMPORT = "装配台整套导入"
@@ -257,7 +257,7 @@ class ZhuangpeiFeature:
         except CharacterNotFoundError as exc:
             raise NotCreated() from exc
         except (CharacterStateError, AssetStateError, JsonDataError) as exc:
-            raise ImportUnknown() from exc
+            raise ReadUnknown() from exc
         return ZhuangpeiResult(encode(normalized), self._entries(entries))
 
     async def import_from_text(
@@ -291,7 +291,10 @@ class ZhuangpeiFeature:
         self, game_user_id: str, request_id: str, code: str
     ) -> ZhuangpeiResult:
         # 先解析固定协议，再查回执；已经成功的请求不因库存消耗或目录变化重做。
-        build = decode(code)
+        try:
+            build = decode(code)
+        except AssemblyCodeError as exc:
+            raise CodeInvalid(str(exc), reason=exc.reason) from exc
         canonical = encode(build)
         replay = await self._replay(game_user_id, request_id, IMPORT, canonical)
         if replay is not None:
@@ -318,8 +321,11 @@ class ZhuangpeiFeature:
             replay = await self._replay(game_user_id, request_id, IMPORT, canonical)
             if replay is not None:
                 return self._result(replay, replayed=True)
-            reason = "请求冲突" if isinstance(exc, IdempotencyConflictError) else "状态变化"
-            raise ZhuangpeiFeatureError("人物或道藏已经变化,请重新导入", reason=reason) from exc
+            if isinstance(exc, IdempotencyConflictError):
+                raise AssemblyRequestConflict(
+                    "人物或道藏已经变化,请重新导入", reason="请求冲突",
+                ) from exc
+            raise StateChanged() from exc
         except (
             AssetStateError,
             CharacterStateError,

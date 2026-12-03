@@ -1,9 +1,10 @@
 // 装配台：编辑临时方案，生成或解析装配码。资格与资产消耗在聊天导入时由服务端决定。
+import { byId, el } from "../../lib/dom.js";
 import { TEXT, fillText } from "../../lib/text.js";
 import { createScopeWatch, publicScopesUrl } from "../../lib/tool.js";
 
 export function mount(root, ctx) {
-  const $ = (id) => root.querySelector("#" + id);
+  const $ = (id) => byId(root, id);
   const help = root.querySelector(".zp-help");
   if (help) {
     const summary = help.querySelector("summary");
@@ -47,12 +48,7 @@ export function mount(root, ctx) {
       }
     },
   });
-  function element(tag, text, className) {
-    const node = document.createElement(tag);
-    if (text !== undefined) node.textContent = text;
-    if (className) node.className = className;
-    return node;
-  }
+  const element = (tag, text, className) => el(tag, { text, class: className });
   function option(value, label) { const node = element("option", label); node.value = value; return node; }
   async function request(url, body) {
     const response = await fetch(url, body === undefined ? {cache: "no-store"} : {

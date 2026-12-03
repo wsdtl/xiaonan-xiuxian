@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from plugins.xiuxian.game.failure import Failure
 from plugins.xiuxian.game.core.gathering import GatheringError
+
 from .contracts import GatheringFeatureError, HerbGatheringFeatureError
 
 

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database import replay_after_race
-
 import hashlib
 import json
 import math
@@ -13,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+from plugins.xiuxian.game.core.database import replay_after_race
 from launch.log import logger
 from plugins.xiuxian.game.core.activity import (
     ActivityFacts,
@@ -493,7 +492,8 @@ class ExplorationService:
         battle_values: list[dict[str, object]] = []
         battle_report_ids: list[str] = []
         defeated_total = 0
-        battle_limit = 1 if command.single_battle else self.status().maximum_battles
+        status = self.status()
+        battle_limit = 1 if command.single_battle else status.maximum_battles
         for battle_index in range(1, battle_limit + 1):
             party = list(current.values())
             living = [
@@ -548,7 +548,7 @@ class ExplorationService:
                     left_team=tuple(left),
                     right_team=tuple(value.combatant for value in enemies),
                     seed=source.getrandbits(64),
-                    action_limit=self.status().action_limit,
+                    action_limit=status.action_limit,
                     report=CombatReportSpec(scene="探险"),
                     required_event_kinds=self._injury.settlement_event_kinds(),
                     medicine_definitions=_carried_medicine_definitions(
@@ -607,7 +607,7 @@ class ExplorationService:
                     "灵石": 0,
                     "掉落": {},
                     "武器": [],
-                    "消耗": {},
+                    "消耗": Counter(),
                     "状态快照": {},
                 }
                 for game_user_id in participants
@@ -696,6 +696,8 @@ class ExplorationService:
                 ]
                 user_results[value.owner_id]["消耗"].update(value.consumed_items)
                 detail[value.owner_id]["消耗"].update(value.consumed_items)
+                if not record["道侣"] and value.consumed_items:
+                    record["人物已服恢复丹"] = True
             for game_user_id in participants:
                 owner_results = [
                     value
@@ -721,13 +723,17 @@ class ExplorationService:
                 if self._battle_reports is None:
                     raise RuntimeError("普通探险核心缺少非资产战报库")
                 report_id = f"explore-{session_id }-{battle_index :02d}"
-                finished_at = datetime.now(timezone.utc).isoformat()
+                finished = (
+                    datetime.now(timezone.utc) if command.single_battle else
+                    started_at + timedelta(seconds=battle_index * status.seconds_per_battle)
+                )
+                finished_at = finished.isoformat()
                 self._battle_reports.save(
                     report_id=report_id,
                     kind="探险",
                     participants=participants,
                     finished_at=finished_at,
-                    finished_timestamp=datetime.now(timezone.utc).timestamp(),
+                    finished_timestamp=finished.timestamp(),
                     report_json=json.dumps(
                         {
                             "场景": "探险",
@@ -748,7 +754,7 @@ class ExplorationService:
 
         battle_count = len(battle_values)
         ends_at = started_at + timedelta(
-            seconds=battle_count * self.status().seconds_per_battle
+            seconds=battle_count * status.seconds_per_battle
         )
         for game_user_id in participants:
             _apply_treasure_reward(
@@ -779,7 +785,7 @@ class ExplorationService:
             "初始正式单位数": initial_unit_count,
             "同行道侣数": companion_count,
             "场数": battle_count,
-            "每场秒数": self.status().seconds_per_battle,
+            "每场秒数": status.seconds_per_battle,
             "开始时间": started_at.isoformat(),
             "结束时间": ends_at.isoformat(),
             "种子": seed,
@@ -909,14 +915,9 @@ class ExplorationService:
         ref = await self._session_for(game_user_id)
         owner, session_id, session = ref.owner, ref.session_id, ref.value
         current = utc(now, label="时间", naive="reject")
-        started = parse_time(session.get("开始时间"), "探险.开始时间", _require_text, ExplorationStateError)
         ends = parse_time(session.get("结束时间"), "探险.结束时间", _require_text, ExplorationStateError)
-        seconds = _require_positive_int(session.get("每场秒数"), "探险.每场秒数")
         total = _nonnegative_int(session.get("场数"), "探险.场数")
-        elapsed = max(0, int((current - started).total_seconds()))
-        unlocked = min(total, elapsed // seconds)
-        if current >= ends:
-            unlocked = total
+        unlocked = self._unlocked(session, current)
         battles = await self._battles(owner, session_id, unlocked)
         companion_count = _nonnegative_int(session.get("同行道侣数"), "探险.同行道侣数")
         if battles:
@@ -1083,6 +1084,25 @@ class ExplorationService:
             plan, owner=owner, request_id=request_id, session_id=session_id, record=settlement_value,
         )
 
+    async def report_is_unlocked(self, owner: str, report_id: str) -> bool:
+        """已结算会话以实际结算场次为准，进行中的会话按正式进度解封。"""
+        prefix, _, remainder = report_id.partition("-")
+        session_id, _, _ = remainder.partition("-")
+        if prefix != "explore" or not owner or not session_id:
+            return False
+        snapshots = await self._database.get_many((
+            StateAddress(owner, SESSION_STATE, session_id),
+            StateAddress(owner, SETTLEMENT_STATE, session_id),
+        ))
+        states = {snapshot.address.state_type: snapshot.value for snapshot in snapshots}
+        if SETTLEMENT_STATE in states:
+            return report_id in states[SETTLEMENT_STATE]["战报编号"]
+        session = states.get(SESSION_STATE)
+        if session is None:
+            return False
+        unlocked = self._unlocked(session, utc(None, label="时间", naive="reject"))
+        return report_id in session["战报编号"][:unlocked]
+
     def _unlocked(self, session: Mapping[str, object], now: datetime) -> int:
         """按时间解锁的场次数：已过秒数 ÷ 每场秒数，封顶总场数（到点就是全部）。"""
 
@@ -1109,9 +1129,6 @@ class ExplorationService:
         }
         weapons: dict[str, list[dict[str, object]]] = {
             game_user_id: [] for game_user_id in participants
-        }
-        stacks: dict[str, dict[str, int]] = {
-            game_user_id: {} for game_user_id in participants
         }
         characters: dict[str, dict[str, dict[str, object]]] = {
             game_user_id: {} for game_user_id in participants
@@ -1140,12 +1157,6 @@ class ExplorationService:
                         allow_empty=True,
                     )
                 )
-                for key, quantity in _require_mapping(
-                    per.get("消耗") or {}, "明细.消耗"
-                ).items():
-                    stacks[game_user_id][str(key)] = stacks[game_user_id].get(
-                        str(key), 0
-                    ) + int(quantity)
                 snapshot = _require_mapping(per.get("状态快照") or {}, "明细.状态快照")
                 if snapshot:
                     # 快照本身就是「累计到这一场为止」的，取最后一场的就是前缀的终局。
@@ -1157,15 +1168,20 @@ class ExplorationService:
         raw: dict[str, dict[str, object]] = {}
         for game_user_id in participants:
             template = _require_mapping(base.get(game_user_id) or {}, "用户结果[用户]")
+            treasure = template.get("先天灵宝")
+            if isinstance(treasure, Mapping) and "恢复增幅" in treasure and not any(
+                record.get("人物已服恢复丹") for record in characters[game_user_id].values()
+            ):
+                treasure = None
             raw[game_user_id] = {
                 "用户编号": game_user_id,
                 "人物": str(template.get("人物") or ""),
                 "角色": characters[game_user_id],
-                "消耗": stacks[game_user_id],
+                "消耗": {},
                 "掉落": drops[game_user_id],
                 "武器": weapons[game_user_id],
                 "灵石": stones[game_user_id],
-                "先天灵宝": template.get("先天灵宝"),
+                "先天灵宝": treasure,
             }
         return _normalize_user_results(raw, {})
 
@@ -1197,13 +1213,10 @@ class ExplorationService:
         reward: list[StateMutation] = []
         summaries: list[dict[str, object]] = []
         defeated = 0
+        opening_results = _require_mapping(session.get("用户结果"), "探险.用户结果")
         if unlocked:
             battles = await self._battles(owner, session_id, unlocked)
-            values = self._prefix_results(
-                battles,
-                participants,
-                _require_mapping(session.get("用户结果") or {}, "探险.用户结果"),
-            )
+            values = self._prefix_results(battles, participants, opening_results)
             settlement_plan = await self._plan_participant_settlements(
                 values, participants, session_id
             )
@@ -1228,6 +1241,18 @@ class ExplorationService:
                     weapon_experience=0,
                 )
                 result.extend(zero.operations)
+                opening = _require_mapping(opening_results.get(participant), "用户结果[用户]")
+                summaries.append({
+                    "用户编号": participant,
+                    "人物": opening["人物"],
+                    "角色": [],
+                    "掉落": [],
+                    "武器": [],
+                    "灵石": 0,
+                })
+        for summary in summaries:
+            opening = _require_mapping(opening_results.get(summary["用户编号"]), "用户结果[用户]")
+            summary["消耗"] = opening["消耗"]
         release: list[StateMutation] = []
         for participant in participants:
             release.append(
@@ -1524,14 +1549,17 @@ class ExplorationService:
         *,
         replayed: bool,
     ) -> ExplorationSettlement:
+        battle_count = _nonnegative_int(value.get("场数"), "结算.场数")
+        early = bool(value.get("提前结束"))
         users = tuple(
-            _user_summary(_require_mapping(raw, "结算.用户结果[]"))
-            # 提前结束没有战果，用户结果就是空表——这里必须允许空。
+            _user_summary(
+                _require_mapping(raw, "结算.用户结果[]"),
+                allow_empty_characters=early and battle_count == 0,
+            )
             for raw in _require_sequence(
                 value.get("用户结果"), "结算.用户结果", allow_empty=True
             )
         )
-        battle_count = _nonnegative_int(value.get("场数"), "结算.场数")
         total_battles = _nonnegative_int(
             value.get("总场数"), "结算.总场数"
         )
@@ -1549,7 +1577,7 @@ class ExplorationService:
             users=users,
             settled_at=parse_time(value.get("结算时间"), "结算.结算时间", _require_text, ExplorationStateError),
             replayed=replayed,
-            early=bool(value.get("提前结束")),
+            early=early,
             total_battles=total_battles,
             remaining_battles=max(0, total_battles - battle_count),
             battle_report_ids=(
@@ -1606,10 +1634,8 @@ def _medicine_definitions(
                 owner_stack_key,
                 stack.medicine_id,
                 stack.grade_id,
-                stack.resource,
-                stack.recovery_percent,
+                stack.recovery_percentages,
                 stack.grade_order,
-                stack.soul_percent,
             )
             previous = result.get(owner_stack_key)
             if previous is not None and previous != definition:
@@ -1775,7 +1801,9 @@ def _apply_treasure_reward(
                 "原品级": asset.grade(grade_id).name,
                 "额外数量": quantity,
             }
-    elif node == "恢复丹生效" and ability == "提高恢复量" and raw.get("消耗"):
+    elif node == "恢复丹生效" and ability == "提高恢复量" and any(
+        record.get("人物已服恢复丹") for record in raw["角色"].values()
+    ):
         effect = {"恢复增幅": float(values["比例"])}
     if effect:
         raw["先天灵宝"] = {
@@ -1833,7 +1861,9 @@ def _drop_rows(values: Mapping[tuple[str, str], int]) -> list[dict[str, object]]
     ]
 
 
-def _user_summary(value: Mapping[str, object]) -> ExplorationUserSummary:
+def _user_summary(
+    value: Mapping[str, object], *, allow_empty_characters: bool,
+) -> ExplorationUserSummary:
     characters = tuple(
         ExplorationCharacterSummary(
             _require_text(raw.get("名称"), "角色.名称"),
@@ -1876,7 +1906,9 @@ def _user_summary(value: Mapping[str, object]) -> ExplorationUserSummary:
         )
         for raw in (
             _require_mapping(item, "角色[]")
-            for item in _require_sequence(value.get("角色"), "用户.角色")
+            for item in _require_sequence(
+                value.get("角色"), "用户.角色", allow_empty=allow_empty_characters
+            )
         )
     )
     return ExplorationUserSummary(

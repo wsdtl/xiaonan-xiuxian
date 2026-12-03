@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-
 from plugins.xiuxian.game.core.asset import AssetService
 from plugins.xiuxian.game.core.character import CharacterService, CharacterStateError
 from plugins.xiuxian.game.core.gift import GiftResult, GiftSendCommand, GiftService

@@ -278,15 +278,9 @@ class CompanionMedicineSettingPlan:
 @dataclass(frozen=True)
 class CompanionRecoveryPlan:
     companion_id: str
-    resource: str
-    before: float
-    after: float
-    recovered: float
+    recovery: dict[str, dict[str, float]]
     operations: tuple[StateMutation, ...]
-    secondary_resource: str = ""
-    secondary_before: float = 0.0
-    secondary_after: float = 0.0
-    secondary_recovered: float = 0.0
+
 
 
 @dataclass(frozen=True)

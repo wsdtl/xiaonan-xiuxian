@@ -42,6 +42,7 @@ from .response_contract import audit_response_contract
 # 展示包生成仍需这些过程事件；业务结算的额外轨迹不扩充展示战报。
 _REPORT_RUNTIME_EVENT_KINDS = frozenset({
     "行动开始", "行动结束", "资源变化后", "技能施放前", "普通攻击前", "追加攻击前",
+    "使用丹药前",
 })
 
 
@@ -115,7 +116,7 @@ def prepare_weapon_momentum(
             "每次全场主行动最多触发": 1,
         }
     )
-    decay = int(body.get("掉层") or 2)
+    decay = int(body.get("掉层", 2))
     listeners.append(
         {
             "能力": "监听事件",
@@ -511,9 +512,9 @@ class CombatService:
                     primaries = [
                         value for value in members if value.group_role == "主战者"
                     ]
-                    if len(primaries) != 1:
+                    if not primaries:
                         raise ValueError(
-                            f"{side }阵法主人编组必须恰好有一名主战者:{owner }"
+                            f"{side }阵法主人编组必须至少有一名主战者:{owner }"
                         )
         instance_ids = [
             f"{side }:{formation .owner_group or 'unowned'}:{formation .formation_id }:{formation .position }:{index }"
@@ -655,6 +656,8 @@ class CombatService:
             runtime = runtime_by_id.get(value.id)
             display = metadata.get(value.id)
             attributes = dict(value.attributes)
+            if value.effective_speed is not None:
+                attributes["速度"] = value.effective_speed
             participants.append(
                 RuntimeBattleReportParticipant(
                     content_id=runtime.content_id if runtime else "",

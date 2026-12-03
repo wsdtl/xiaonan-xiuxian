@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable
 from typing import TypeVar
 
+from plugins.xiuxian.game.core.asset import AssetService
 from plugins.xiuxian.game.core.alchemy import (
     AlchemyOverview,
     AlchemyRecipeList,
@@ -14,9 +15,7 @@ from plugins.xiuxian.game.core.alchemy import (
     AlchemyMaterialError,
     AlchemyService,
 )
-
-
-from plugins.xiuxian.game.item_reference import parse_item_ref
+from plugins.xiuxian.game.item_reference import ItemRef, ItemRefError, parse_item_ref
 
 from .contracts import AlchemyEntry, AlchemyFeatureError
 
@@ -26,8 +25,9 @@ _Result = TypeVar("_Result")
 class AlchemyFeature:
     """编排炼丹查阅、预览与炼制。"""
 
-    def __init__(self, alchemy: AlchemyService) -> None:
+    def __init__(self, alchemy: AlchemyService, asset: AssetService) -> None:
         self._alchemy = alchemy
+        self._asset = asset
         self._initialized = False
 
     def initialize(self) -> None:
@@ -61,31 +61,41 @@ class AlchemyFeature:
                 "recipes", recipes=await self.recipes(game_user_id, parts[0], page)
             )
         return await self._finish(
-            game_user_id, "", parse_item_ref(query), 1, allow_refine=False
+            game_user_id, "", self._parse_item(query), 1, allow_refine=False
         )
 
-    def _direct(self, query: str) -> tuple[object, int]:
+    def _direct(self, query: str) -> tuple[ItemRef, int]:
         parts = str(query or "").strip().split()
         quantity = 1
         if len(parts) > 1 and parts[-1].isdecimal():
             try:
                 quantity = int(parts[-1])
             except ValueError as exc:
-                raise AlchemyFeatureError(reason="数量无效") from exc
+                raise AlchemyFeatureError(reason="数量无效", player_text="炼制数量必须是正整数.") from exc
             parts = parts[:-1]
         if not parts:
-            raise AlchemyFeatureError(reason="物品格式")
-        return parse_item_ref(" ".join(parts)), quantity
+            raise AlchemyFeatureError(reason="物品格式", player_text="物品写法有误,请核对名称,品级或编号.")
+        return self._parse_item(" ".join(parts)), quantity
+
+    @staticmethod
+    def _parse_item(query: str) -> ItemRef:
+        try:
+            return parse_item_ref(query)
+        except ItemRefError as exc:
+            raise AlchemyFeatureError(
+                str(exc), reason="物品格式",
+                player_text="物品写法有误,请核对名称,品级或编号.",
+            ) from exc
 
     def _page_number(self, value: str) -> int:
         if not value.isdecimal():
-            raise AlchemyFeatureError(reason="页码无效")
+            raise AlchemyFeatureError(reason="页码无效", player_text="页码必须是正整数.")
         try:
             page = int(value)
         except ValueError as exc:
-            raise AlchemyFeatureError(reason="页码无效") from exc
+            raise AlchemyFeatureError(reason="页码无效", player_text="页码必须是正整数.") from exc
         if page < 1:
-            raise AlchemyFeatureError(reason="页码无效")
+            raise AlchemyFeatureError(reason="页码无效", player_text="页码必须是正整数.")
         return page
 
     async def _finish(
@@ -109,7 +119,13 @@ class AlchemyFeature:
             else:
                 return AlchemyEntry("completed", result=result)
         preview = await self.preview(game_user_id, item, "黄品", quantity)
-        return AlchemyEntry("preview", preview=preview)
+        grade_ids = tuple(str(row.get("最低品级") or "").strip() for row in preview.recipe.materials) if not allow_refine else ()
+        return AlchemyEntry(
+            "preview",
+            preview=preview,
+            spirit_stone_unit=self._asset.spirit_stone_unit_grade_name(),
+            minimum_grade_names=tuple(self._asset.grade(grade).name if grade else "" for grade in grade_ids),
+        )
 
     async def overview(self, game_user_id: str) -> AlchemyOverview:
         return await self._call(self._alchemy.overview(game_user_id))
@@ -156,7 +172,7 @@ class AlchemyFeature:
     @staticmethod
     def _failure(error: AlchemyError) -> AlchemyFeatureError:
         return AlchemyFeatureError(
-            str(error), reason=error.reason, name=error.name,
+            str(error), reason=error.reason, name=error.name, player_text=error.player_text,
             limit=error.limit,
         )
 

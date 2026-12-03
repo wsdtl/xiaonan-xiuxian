@@ -11,7 +11,7 @@ from .files import freeze_json
 from .fields import boolean
 from .fields import clean_number
 from .fields import five_elements
-from .fields import bounded_number
+from .fields import bounded_number, round_resource
 from .fields import require_mapping
 from .fields import nonempty_text
 from .fields import nonnegative_int
@@ -29,7 +29,7 @@ from .schema import SchemaValidator
 from .service import JsonDataService
 from .service import base_resource_names
 from .service import materialize
-from .service import number_prefixes
+from .service import number_prefixes, playable_category
 from .service import resource_cap_attribute
 from .service import resource_cap_attributes
 from .service import resource_caps
@@ -49,6 +49,7 @@ __all__ = [
     "base_resource_names",
     "boolean",
     "bounded_number",
+    "round_resource",
     "clean_number",
     "five_elements",
     "freeze_json",
@@ -57,6 +58,7 @@ __all__ = [
     "nonnegative_int",
     "number",
     "number_prefixes",
+    "playable_category",
     "positive_int",
     "positive_number",
     "ratio",

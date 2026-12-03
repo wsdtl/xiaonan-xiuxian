@@ -16,7 +16,6 @@ from .contracts import (
     SectProductGain,
 )
 from .service import SectAssetService
-
 from .failures import SectAssetFailure
 
 __all__ = [

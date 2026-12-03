@@ -425,16 +425,10 @@ class CharacterMedicineSettingPlan:
 
 @dataclass(frozen=True)
 class CharacterRecoveryPlan:
-    resource: str
-    before: float
-    after: float
-    recovered: float
+    recovery: dict[str, dict[str, float]]
     operation: StateMutation
     source_operations: tuple[DatabaseMutation, ...]
-    secondary_resource: str = ""
-    secondary_before: float = 0.0
-    secondary_after: float = 0.0
-    secondary_recovered: float = 0.0
+
 
 
 @dataclass(frozen=True)

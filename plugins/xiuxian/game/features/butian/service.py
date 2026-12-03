@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from launch import logger
-
 from plugins.xiuxian.game.core.database import replay_after_race
-
 from plugins.xiuxian.game.core.asset import (
     InventoryStack,
     AssetService,
@@ -11,9 +11,6 @@ from plugins.xiuxian.game.core.asset import (
     AssetStateError,
     InventoryInsufficientError,
 )
-
-from collections.abc import Mapping
-
 from plugins.xiuxian.game.core.character import CharacterCultivationError, CharacterService, CharacterStateError
 from plugins.xiuxian.game.core.companion import (
     CompanionCultivationError,

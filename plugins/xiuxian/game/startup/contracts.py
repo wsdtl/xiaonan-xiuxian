@@ -6,6 +6,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Protocol
 
+from plugins.xiuxian.game.core.data import JsonDataService
+
 
 class _GuardOwner(Protocol):
     def validate_guard_rule(self, rule_name: str) -> None: ...
@@ -15,7 +17,9 @@ class StartupContractError(ValueError):
     """运行时组合不满足启动契约。"""
 
 
-def validate_startup_contracts(player_state: _GuardOwner, data: object | None = None) -> None:
+def validate_startup_contracts(
+    player_state: _GuardOwner, data: JsonDataService | None = None,
+) -> None:
     from plugins.xiuxian.game.cmd.command import registered_command_routes, registered_guard_rules
 
     validate_command_uniqueness(registered_command_routes())

@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 from plugins.xiuxian.game.core.database import replay_after_race
-
 from plugins.xiuxian.game.core.item_catalog import ItemDetail, ItemCatalogError, ItemCatalogService
-
 from plugins.xiuxian.game.core.asset import (
     InventoryStack,
     AssetService,
@@ -14,7 +12,6 @@ from plugins.xiuxian.game.core.asset import (
     InventoryChangeError,
     LawReserveMissingError,
 )
-
 from plugins.xiuxian.game.core.companion import (
     CompanionCultivationError,
     CompanionService,
@@ -32,6 +29,7 @@ from plugins.xiuxian.game.core.forging import ForgingService
 from plugins.xiuxian.game.core.growth import GrowthService, GrowthError
 from plugins.xiuxian.game.core.medicine import MedicineService
 from plugins.xiuxian.game.core.data import require_mapping
+from plugins.xiuxian.game.features.breakthrough_failures import FormatError, BreakthroughRequestConflict, MedicineMissing, MedicineNotInRing, WrongMedicine
 
 from .contracts import (
     CompanionBreakthroughCandidate,
@@ -46,7 +44,6 @@ from .contracts import (
     CompanionLawSlot,
     CompanionLawResult,
 )
-from plugins.xiuxian.game.features.breakthrough_failures import FormatError, BreakthroughRequestConflict, MedicineMissing, MedicineNotInRing, WrongMedicine
 
 
 class CompanionCultivationFeature:

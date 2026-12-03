@@ -14,6 +14,8 @@ from decimal import Decimal
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, boolean, nonnegative_int, sequence, strict_text
 from plugins.xiuxian.game.core.database import (
     DatabaseService,
+    IdempotencyConflictError,
+    StateConflictError,
     StateAddress,
     StateMutation,
     TransactionCommand,
@@ -249,15 +251,21 @@ class BloodlineService:
 
         dna, mutation = await self.companion_dna_mutation(companion_code, gender)
         if mutation is not None:
-            await self._database.commit(
-                TransactionCommand(
-                    game_user_id=companion_code,
-                    request_id="定道侣DNA:%s" % companion_code,
-                    business_type="血脉定道侣DNA",
-                    operations=(mutation,),
-                    payload={"DNA": dna},
+            try:
+                await self._database.commit(
+                    TransactionCommand(
+                        game_user_id=companion_code,
+                        request_id="定道侣DNA:%s" % companion_code,
+                        business_type="血脉定道侣DNA",
+                        operations=(mutation,),
+                        payload={"DNA": dna},
+                    )
                 )
-            )
+            except (IdempotencyConflictError, StateConflictError):
+                existing, pending = await self.companion_dna_mutation(companion_code, gender)
+                if pending is not None:
+                    raise
+                return existing
         return dna
 
     def rules(self) -> BloodlineRules:

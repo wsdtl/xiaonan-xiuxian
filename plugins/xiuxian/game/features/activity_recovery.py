@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from launch import logger
 from launch.log import C
-
 from plugins.xiuxian.game.core.database import DatabaseService, TransactionCommand
 from plugins.xiuxian.game.core.player_state import (
     STATE_KEY,

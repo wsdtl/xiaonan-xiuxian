@@ -6,8 +6,6 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database import replay_after_race
-
 import hashlib
 import math
 import random
@@ -15,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.activity import (
     ActivityFacts,
     ActivityLifecycle,
@@ -63,6 +62,7 @@ from plugins.xiuxian.game.core.player_state import (
 )
 from plugins.xiuxian.game.core.pool import ALLOW_REPEATS, PoolRequest, PoolService
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
+from plugins.xiuxian.game.core.data import boolean
 
 from .contracts import (
     RetreatSession,
@@ -80,7 +80,6 @@ from .contracts import (
     RetreatUserSummary,
     RetreatTreasure,
 )
-from plugins.xiuxian.game.core.data import boolean
 
 SESSION_STATE = "retreat_session"
 LATEST_STATE = "retreat_latest"

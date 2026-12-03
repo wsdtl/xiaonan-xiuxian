@@ -4,14 +4,12 @@ from plugins.xiuxian.game.core.duel import (
     DuelResult,
     DuelStartCommand,
 )
-
-from .service import DuelFeature
-
-
 from plugins.xiuxian.game.core.duel import (
     DuelFailure,
     DuelUnknown,
 )
+
+from .service import DuelFeature
 
 __all__ = [
     "DuelFailure",

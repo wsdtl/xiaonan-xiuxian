@@ -6,8 +6,8 @@ from plugins.xiuxian.game.core.action_group import ActionGroupService
 from plugins.xiuxian.game.core.asset import AssetService
 from plugins.xiuxian.game.core.data import JsonDataService
 from plugins.xiuxian.game.core.gathering import GatheringService
-from .._gathering import GatheringFeature
 
+from .._gathering import GatheringFeature
 from .contracts import OreGatheringFeatureError
 
 KIND = "采矿"

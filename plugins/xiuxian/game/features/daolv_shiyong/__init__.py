@@ -6,7 +6,6 @@ from .contracts import (
     DaolvShiyongResult,
 )
 from .service import DaolvShiyongFeature
-
 from .failures import CompanionUseFailure, CompanionUseUnknown
 
 __all__ = [

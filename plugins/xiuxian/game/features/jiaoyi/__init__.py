@@ -7,10 +7,6 @@ from plugins.xiuxian.game.core.trade import (
     TradePurchaseCommand,
     TradePurchaseResult,
 )
-
-from .contracts import TradeFeatureError
-from .service import TradeFeature
-
 from plugins.xiuxian.game.core.trade import (
     CategoryMissing,
     PurchaseSyntax,
@@ -18,6 +14,10 @@ from plugins.xiuxian.game.core.trade import (
     TradeFailure,
     TradeUnknown,
 )
+
+from .contracts import TradeFeatureError
+from .purchase_text import purchase_command, purchase_reference
+from .service import TradeFeature
 
 __all__ = [
     "CategoryMissing",
@@ -33,4 +33,6 @@ __all__ = [
     "TradeProduct",
     "TradePurchaseCommand",
     "TradePurchaseResult",
+    "purchase_command",
+    "purchase_reference",
 ]

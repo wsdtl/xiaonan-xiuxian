@@ -6,10 +6,7 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database import replay_after_race
-
 from random import Random
-
 import hashlib
 import math
 import random
@@ -17,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.activity_shared import (
     ActivityRetention,
     parse_time,

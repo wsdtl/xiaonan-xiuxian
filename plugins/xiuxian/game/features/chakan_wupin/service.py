@@ -37,7 +37,6 @@ from plugins.xiuxian.game.core.item_catalog import (
     weapon_display,
 )
 from plugins.xiuxian.game.core.medicine import MedicineService
-from plugins.xiuxian.game.features.button_definitions import button_command
 
 from .contracts import (
     BaikeCatalog,
@@ -208,6 +207,7 @@ class ItemInspectionFeature:
                 grades = (self._asset.grade("01"),)
             quantities = {value.grade_id: value.quantity for value in held}
         battle_medicine = detail.section == "丹药" and self._medicine.is_battle(detail.item_id)
+        recovery_medicine = detail.section == "丹药" and self._medicine.is_recovery(detail.item_id)
         previews: list[GradePreview] = []
         for grade in grades:
             if detail.section == "阵法":
@@ -226,7 +226,12 @@ class ItemInspectionFeature:
                 continue
 
             multiplier = float(grade.ability_multiplier)
-            if battle_medicine:
+            recovery_percentages = {}
+            if recovery_medicine:
+                recovery = self._medicine.recovery(detail.item_id, grade.grade_id)
+                recovery_percentages = recovery.recovery_percentages
+                fields = detail.fields
+            elif battle_medicine:
                 definition = self._medicine.battle(detail.item_id, grade.grade_id)
                 prepared = self._medicine.prepared_status(definition)
                 fields = {
@@ -261,6 +266,7 @@ class ItemInspectionFeature:
                     fields,
                     listener_text=listener_text,
                     card_text=card_text,
+                    recovery_percentages=recovery_percentages,
                 )
             )
         return tuple(previews)
@@ -289,18 +295,15 @@ class ItemInspectionFeature:
         for row in rows:
             if not isinstance(row, Mapping):
                 continue
-            if str(row.get("效果") or "").strip() != kind:
+            if row.get("前缀") != detail.item_id[:2] or row.get("效果") != kind:
                 continue
             location = str(row.get("地点") or "").strip()
             purposes: list[str] = []
             actions = row.get("帮助")
             if isinstance(actions, Sequence) and not isinstance(actions, (str, bytes)):
                 for action in actions:
-                    if not isinstance(action, Mapping):
-                        continue
-                    command = button_command(action)
-                    if command.startswith("帮助 "):
-                        name = command.removeprefix("帮助 ").strip()
+                    if isinstance(action, str) and action.startswith("帮助 "):
+                        name = action.removeprefix("帮助 ").strip()
                         if name and name not in purposes:
                             purposes.append(name)
             return location, tuple(purposes or [kind])

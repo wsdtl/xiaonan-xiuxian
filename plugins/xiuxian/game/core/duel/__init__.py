@@ -2,13 +2,10 @@
 
 from .contracts import DuelChallenge, DuelError, DuelResult, DuelStartCommand
 from .service import DuelService
-
-
 from .failures import (
     DuelFailure,
     DuelUnknown,
 )
-
 from .failures import TargetMissing
 
 __all__ = [

@@ -9,7 +9,6 @@ from plugins.xiuxian.game.core.sect_facilities import (
 )
 
 from .service import SectFacilityFeature, SectFacilityFeatureError
-
 from .failures import (
     FacilityFailure,
     FacilityUnknown,

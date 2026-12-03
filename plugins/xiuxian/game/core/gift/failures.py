@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from .contracts import GiftError
 from plugins.xiuxian.game.failure import Failure
+
+from .contracts import GiftError
 
 
 class GiftFailure(GiftError, Failure):

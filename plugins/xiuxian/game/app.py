@@ -13,10 +13,6 @@ game/app.py 是唯一组合根，只负责创建顺序与依赖注入。
 from __future__ import annotations
 
 import os
-
-
-from plugins.xiuxian.game.core.transaction_log import TransactionLogService
-
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -67,6 +63,7 @@ from .core.sect_progress import SectProgressService
 from .core.sect_war import SectWarService
 from .core.team import TeamService
 from .core.trade import TradeService
+from .core.transaction_log import TransactionLogService
 from .core.visibility import VisibilityService
 from .core.world import WorldService
 from .core.astral import AstralService
@@ -96,6 +93,7 @@ from .features.qiecuo import DuelFeature
 from .features.renwu_peiyang import CharacterCultivationFeature
 from .features.tiandao_huishou import TiandaoHuishouFeature
 from .features.tanxian import ExplorationFeature
+from .features.zhouben import WeeklyFeature
 from .features.tongquetai import TongquetaiFeature
 from .features.tuoguan import HostingFeature
 from .features.weizhi import PositionFeature
@@ -196,6 +194,7 @@ class FeatureServices:
     daolv_peiyang: CompanionCultivationFeature
     daolv_shiyong: DaolvShiyongFeature
     tanxian: ExplorationFeature
+    zhouben: WeeklyFeature
     xuemai: XuemaiFeature
     hunpei: HunpeiFeature
     duiwu: TeamFeature
@@ -905,7 +904,9 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     xiantian_lingbao.initialize()
     qiecuo = DuelFeature(duel, character)
     zengsong = GiftFeature(gift, item_catalog, character, asset)
-    zhanbao = BattleReportFeature(combat, battle_reports, data=data)
+    zhanbao = BattleReportFeature(
+        combat, battle_reports, data=data, exploration=exploration, duel=duel, sect_war=sect_war,
+    )
     zhanbao.initialize()
     wangye = WangyeFeature(visibility)
     zhuangpei = ZhuangpeiFeature(data, asset, character, database, player_state, combat, visibility)
@@ -928,15 +929,17 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     duiwu.initialize()
     tanxian = ExplorationFeature(data, exploration, asset, action_group, auto_travel)
     tanxian.initialize()
+    zhouben = WeeklyFeature(data, database, action_group, player_state, growth, character,
+                            companion, asset, forging, combat, battle_reports)
     biguan = RetreatFeature(data, retreat, asset, action_group, auto_travel)
     biguan.initialize()
     caiyao = HerbGatheringFeature(data, gathering, asset, action_group)
     caiyao.initialize()
     caikuang = OreGatheringFeature(data, gathering, asset, action_group)
     caikuang.initialize()
-    lianqi = ForgingFeature(forging)
+    lianqi = ForgingFeature(forging, asset)
     lianqi.initialize()
-    liandan = AlchemyFeature(alchemy)
+    liandan = AlchemyFeature(alchemy, asset)
     liandan.initialize()
     lianzhen = FormationCraftFeature(formation, asset)
     lianzhen.initialize()
@@ -973,6 +976,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         daolv_peiyang=daolv_peiyang,
         daolv_shiyong=daolv_shiyong,
         tanxian=tanxian,
+        zhouben=zhouben,
         xuemai=xuemai,
         hunpei=hunpei,
         duiwu=duiwu,

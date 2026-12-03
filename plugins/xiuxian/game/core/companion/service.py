@@ -36,17 +36,17 @@ from plugins.xiuxian.game.core.data import (
     resource_caps,
 )
 from plugins.xiuxian.game.core.data import (
-    clean_number,
     five_elements,
     number,
     positive_number,
+    round_resource,
     ratio,
 )
 from plugins.xiuxian.game.core.database import DatabaseService, StateAddress, StateMutation
 from plugins.xiuxian.game.core.forging import ForgingService
 from plugins.xiuxian.game.core.growth import GrowthError, GrowthService
 from plugins.xiuxian.game.core.medicine import PreparedBattleMedicine
-from plugins.xiuxian.game.core.medicine import breakthrough_medicine, from_payload, medicine_resource, to_payload
+from plugins.xiuxian.game.core.medicine import breakthrough_medicine, from_payload, to_payload
 from plugins.xiuxian.game.core.growth import UnitResources
 from plugins.xiuxian.game.core.world import (
     WORLD_CONTRACT_DATASET,
@@ -54,6 +54,7 @@ from plugins.xiuxian.game.core.world import (
     LocationQuery,
     WorldService,
 )
+from plugins.xiuxian.game.core.data import boolean, strict_text
 
 from .contracts import (
     ActiveCompanion,
@@ -91,7 +92,6 @@ from .contracts import (
 from .failures import (
     AgainInvitationGenderMismatch, CompanionRejected, FarewellTargetMismatch, FirstInvitationGenderMismatch, GiftGradeInvalid, GiftQuantity, InvitationAffectionLow, NoCompanion, OtherCompanionActive,
 )
-from plugins.xiuxian.game.core.data import boolean, strict_text
 
 RELATION_STATE = "companion_relation"
 ACTIVE_STATE = "companion_active"
@@ -1047,9 +1047,7 @@ class CompanionService:
         self,
         game_user_id: str,
         *,
-        resource: str,
-        recovery_percent: float,
-        soul_percent: float = 0.0,
+        recovery_percentages: Mapping[str, float],
     ) -> CompanionRecoveryPlan:
         """按当前同行道侣的资源上限生成一次主动恢复。"""
 
@@ -1066,52 +1064,23 @@ class CompanionService:
                 raise CompanionCultivationError("道侣血脉已经变化,请重试")
             dna_operation = StateMutation(before.companion_id, "companion_dna", "main", dna_snapshot.value, dna_snapshot.version)
         spec = await self._combatant_for_instance(game_user_id, before, dna)
-        normalized_resource = medicine_resource(resource, CompanionCultivationError)
-        percent = positive_number(
-            recovery_percent, "恢复百分比", error=CompanionCultivationError
-        )
-        maximum = number(
-            spec.attributes.get(f"{normalized_resource }上限"),
-            f"道侣{normalized_resource }上限",
-            preserve=True,
-        )
-        current_value = bounded_number(
-            before.resources.get(normalized_resource),
-            maximum,
-            f"道侣当前{normalized_resource }",
-        )
-        soul_has_gap = (normalized_resource == "血气" and soul_percent > 0
-                        and float(before.resources["神魂"]) < float(spec.attributes["神魂上限"]))
-        if current_value >= maximum and not soul_has_gap:
-            raise CompanionCultivationError(f"道侣{normalized_resource }已满", reason="资源已满")
-        after_value = min(
-            maximum,
-            current_value
-            + maximum * percent / 100 * treatment_multiplier(spec.attributes),
-        )
         resources = dict(before.resources)
-        resources[normalized_resource] = clean_number(after_value)
-        secondary_resource = ""
-        secondary_before = secondary_after = secondary_recovered = 0.0
-        if normalized_resource == "血气" and soul_percent > 0:
-            soul_maximum = number(
-                spec.attributes.get("神魂上限"), "道侣神魂上限", preserve=True
+        recovery = {}
+        multiplier = treatment_multiplier(spec.attributes)
+        has_gap = False
+        for resource, ratio in recovery_percentages.items():
+            maximum = number(spec.attributes.get(f"{resource}上限"), f"{resource}上限", preserve=True)
+            current_value = bounded_number(resources.get(resource), maximum, f"当前{resource}")
+            percent = positive_number(ratio, "恢复百分比", error=CompanionCultivationError)
+            after_value = bounded_number(
+                current_value + maximum * percent / 100 * multiplier, maximum, f"恢复后{resource}",
             )
-            soul_before = bounded_number(before.resources.get("神魂"), soul_maximum, "道侣当前神魂")
-            if soul_before < soul_maximum:
-                soul_percent_value = positive_number(
-                    soul_percent, "神魂恢复百分比", error=CompanionCultivationError
-                )
-                soul_after = min(
-                    soul_maximum,
-                    soul_before
-                    + soul_maximum * soul_percent_value / 100 * treatment_multiplier(spec.attributes),
-                )
-                resources["神魂"] = clean_number(soul_after)
-                secondary_resource = "神魂"
-                secondary_before = soul_before
-                secondary_after = soul_after
-                secondary_recovered = soul_after - soul_before
+            restored = round_resource(after_value - current_value)
+            has_gap |= restored > 0
+            resources[resource] = after_value
+            recovery[resource] = {"变化前": current_value, "变化后": after_value, "实际恢复": restored}
+        if not has_gap:
+            raise CompanionCultivationError(f"道侣{'与'.join(recovery)}已满", reason="资源已满")
         after = replace(
             before,
             resources=MappingProxyType(resources),
@@ -1119,18 +1088,11 @@ class CompanionService:
         )
         return CompanionRecoveryPlan(
             before.companion_id,
-            normalized_resource,
-            current_value,
-            after_value,
-            after_value - current_value,
+            recovery,
             self._active_instance_operations(game_user_id, current, after) + (
                 dna_operation,
                 StateMutation(game_user_id, RELATION_STATE, before.companion_id, relation.value, relation.version),
             ),
-            secondary_resource,
-            secondary_before,
-            secondary_after,
-            secondary_recovered,
         )
 
     async def plan_battle_medicine(

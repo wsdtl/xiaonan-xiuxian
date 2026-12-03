@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from plugins.xiuxian.game.core.data import round_resource
+
 from .catalog import BattleReportCatalog
 from .contracts import (
     BattleEvent,
@@ -404,7 +406,7 @@ def _participant_report(
         if kind in damage_kinds:
             damage = damage + event.amount
         if kind in recovery_kinds:
-            recovery = recovery + event.amount
+            recovery += event.values["复活恢复总量"] if kind == "复活后" else event.amount
         if event.ability:
             abilities.add(event.ability)
     abilities.update(
@@ -560,7 +562,7 @@ def _event_report(
     )
     details = []
     for key, value in event.values.items():
-        if key == "技能键":
+        if key == "技能键" or (key == "方式" and event.kind == "行动条变化后"):
             continue
         signature = (
             (key, type(value), value) if type(value) in _DETAIL_SCALAR_TYPES else None
@@ -760,6 +762,14 @@ def _detail_text(key: str, value: Any, catalog: BattleReportCatalog) -> str:
             return f"{_number_text (float (value ))} 倍"
         return _number_text(float(value))
     if isinstance(value, Sequence) and not isinstance(value, str | bytes):
+        if key == "恢复明细":
+            parts = []
+            for row in value:
+                text = f'{row["资源"]} {_number_text(float(row["实际数值"]))}'
+                if "治疗倍率" in row:
+                    text += f'（{_number_text(float(row["治疗倍率"]))} 倍）'
+                parts.append(text)
+            return "、".join(parts)
         return "、".join(str(item) for item in value)
     return str(value)
 
@@ -795,7 +805,7 @@ def _percent_text(value: float) -> str:
 
 
 def _number_text(value: float) -> str:
-    rounded = round(float(value), 2)
+    rounded = round_resource(value)
     return (
         str(int(rounded))
         if rounded.is_integer()

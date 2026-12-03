@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.core.database import replay_after_race
-
 from collections.abc import Mapping
 
+from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.bloodline import BloodlineService
 from plugins.xiuxian.game.core.character import CharacterNotFoundError, CharacterService, CharacterStateError
 from plugins.xiuxian.game.core.database import DatabaseService, TransactionCommand, StateConflictError, IdempotencyConflictError

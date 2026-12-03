@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 
-from plugins.xiuxian.game.core.combat import BattleEvent, CombatantResult, CombatInjurySpec
+from plugins.xiuxian.game.core.combat import BattleEvent, CombatantResult, CombatInjurySpec, StatusResult
 from plugins.xiuxian.game.core.data import (
     ContractSet,
     JsonDataError,
@@ -66,6 +66,7 @@ class InjuryService:
         self._initialized = False
         self._definitions: Mapping[str, _Definition] = MappingProxyType({})
         self._external_definitions: tuple[_Definition, ...] = ()
+        self._external_by_name: dict[str, _Definition] = {}
         self._self_by_realm: Mapping[str, tuple[_Definition, ...]] = MappingProxyType(
             {}
         )
@@ -106,10 +107,35 @@ class InjuryService:
             self._data.dataset("角色字段契约").get("角色字段契约"),
             "角色/规则/角色字段契约.json",
         )
+        combat_fields = self._data.dataset("战斗字段定义")
+        events = combat_fields["事件"]
+        attributes = combat_fields["属性"]
         definitions = {}
         for injury_id, value in self._data.entities("伤势").items():
             contract.validate(value, "伤势", f"伤势 {injury_id }")
-            definitions[injury_id] = self._definition(injury_id, value)
+            definition = self._definition(injury_id, value)
+            prefix = f"伤势 {injury_id}"
+            if definition.category == "境界自生":
+                trigger = definition.trigger
+                kind = trigger.get("类型")
+                if kind == "事件累计":
+                    event = _require_text(trigger.get("事件"), f"{prefix}.触发.事件")
+                    if event not in events:
+                        raise JsonDataError(f"{prefix}.触发.事件未登记:{event}")
+                    if trigger.get("角色") not in ("来源", "承受者"):
+                        raise JsonDataError(f"{prefix}.触发.角色必须是来源或承受者")
+                    _require_positive_int(trigger.get("次数"), f"{prefix}.触发.次数")
+                elif kind == "资源归零":
+                    if trigger.get("资源") not in ("血气", "精神"):
+                        raise JsonDataError(f"{prefix}.触发.资源必须是血气或精神")
+                else:
+                    raise JsonDataError(f"{prefix}.触发.类型不合法:{kind}")
+            else:
+                matcher = definition.matcher
+                for attribute in _require_texts(matcher.get("属性任一", ()), f"{prefix}.匹配.属性任一"):
+                    if attribute not in attributes:
+                        raise JsonDataError(f"{prefix}.匹配.属性任一包含未登记属性:{attribute}")
+            definitions[injury_id] = definition
         external_values = tuple(
             sorted(
                 (
@@ -138,7 +164,10 @@ class InjuryService:
             raise JsonDataError(f"每个境界必须恰好拥有{expected }种自生伤势")
 
         self._definitions = MappingProxyType(definitions)
-        self._external_definitions = external_values
+        self._external_definitions = tuple(value for value in external_values if value.matcher)
+        self._external_by_name = {
+            value.match_status: value for value in external_values if not value.matcher
+        }
         self._self_by_realm = MappingProxyType(
             {
                 realm_id: tuple(
@@ -149,11 +178,14 @@ class InjuryService:
                 for realm_id, values in by_realm.items()
             }
         )
-        self._settlement_event_kinds = tuple(sorted({
+        settlement_events = {
             _require_text(value.trigger.get("事件"), "伤势.触发.事件")
             for value in definitions.values()
             if value.trigger.get("类型") == "事件累计"
-        }))
+        }
+        if "行动结束" in settlement_events:
+            settlement_events.add("行动跳过后")
+        self._settlement_event_kinds = tuple(sorted(settlement_events))
         self._initialized = True
         return self.status()
 
@@ -297,21 +329,20 @@ class InjuryService:
         enemies = frozenset(str(value) for value in enemy_ids)
         candidates: list[tuple[_Definition, InjurySource]] = []
         for status in combatant_result.statuses:
-            definition = next(
-                (
-                    value
-                    for value in self._external_definitions
-                    if value.match_status == status.name
-                    or self._matches_external(value.matcher, status)
-                ),
-                None,
-            )
             if (
-                definition is None
-                or status.category != "负面"
+                status.category != "负面"
                 or status.remaining_turns <= 0
                 or status.source not in enemies
             ):
+                continue
+            definition = self._external_by_name.get(status.name)
+            if definition is None:
+                definition = next(
+                    (value for value in self._external_definitions
+                     if self._matches_external(value.matcher, status)),
+                    None,
+                )
+            if definition is None:
                 continue
             candidates.append(
                 (
@@ -346,7 +377,7 @@ class InjuryService:
         return self._apply_candidates(state, candidates)
 
     @staticmethod
-    def _matches_external(matcher: Mapping[str, object], status: str) -> bool:
+    def _matches_external(matcher: Mapping[str, object], status: StatusResult) -> bool:
         if matcher.get("兜底") is True:
             return True
         attributes = set(
@@ -358,7 +389,8 @@ class InjuryService:
             )
         )
         return bool(
-            attributes.intersection(status.modifiers)
+            any(status.modifiers.get(key, 0) < 0 or status.percentage_modifiers.get(key, 0) < 0
+                for key in attributes)
             or limits.intersection(status.action_limits)
         )
 
@@ -508,13 +540,22 @@ class InjuryService:
         event_name = _require_text(trigger.get("事件"), "伤势.触发.事件")
         role = _require_text(trigger.get("角色"), "伤势.触发.角色")
         required = _require_positive_int(trigger.get("次数"), "伤势.触发.次数")
-        count = Counter(
-            event.kind
+        skipped_actions = {
+            (event.source_id, event.turn)
             for event in events
-            if (role == "来源" and event.source_id == result.id)
-            or (role == "承受者" and event.target_combatant_id == result.id)
+            if event.kind == "行动跳过后"
+        } if event_name == "行动结束" else set()
+        count = sum(
+            1
+            for event in events
+            if event.kind == event_name
+            and (event_name not in {"资源消耗后", "恢复后"} or event.amount > 0)
+            and (event_name != "资源变化后" or event.amount != 0)
+            and (event.source_id, event.turn) not in skipped_actions
+            and ((role == "来源" and event.source_id == result.id)
+                 or (role == "承受者" and event.target_combatant_id == result.id))
         )
-        return count[event_name] >= required
+        return count >= required
 
     def _entry(self, value: Mapping[str, object]) -> InjuryEntry:
         injury_id = _require_text(value.get("编号"), "伤势状态.编号")

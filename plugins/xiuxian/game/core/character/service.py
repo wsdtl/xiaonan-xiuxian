@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+import math
+import random
+import re
+import uuid
+from collections.abc import Mapping, Sequence
+from types import MappingProxyType
+from typing import TYPE_CHECKING
+
 from plugins.xiuxian.game.core.bloodline import BloodlineService
 from plugins.xiuxian.game.core.database import (
     StateSnapshot,
@@ -17,16 +25,8 @@ from plugins.xiuxian.game.core.database import (
 )
 from plugins.xiuxian.game.core.asset import AssetService, AssetStateError
 from plugins.xiuxian.game.core.growth import UnitResources
+from plugins.xiuxian.game.core.data import playable_category
 from plugins.xiuxian.game.core.asset import ItemRefError, parse_item_ref
-
-import math
-import random
-import re
-import uuid
-from collections.abc import Mapping, Sequence
-from types import MappingProxyType
-from typing import TYPE_CHECKING
-
 from plugins.xiuxian.game.core.combat import (
     CombatantSpec,
     CombatBuildRef,
@@ -53,17 +53,17 @@ from plugins.xiuxian.game.core.data import (
     resource_caps,
 )
 from plugins.xiuxian.game.core.data import (
-    clean_number,
     five_elements,
     number,
     positive_number,
+    round_resource,
     ratio,
 )
 from plugins.xiuxian.game.core.forging import ForgingError, ForgingService
 from plugins.xiuxian.game.core.growth import GrowthError, GrowthService
 from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.medicine import PreparedBattleMedicine
-from plugins.xiuxian.game.core.medicine import breakthrough_medicine, from_payload, medicine_resource, to_payload
+from plugins.xiuxian.game.core.medicine import breakthrough_medicine, from_payload, to_payload
 from plugins.xiuxian.game.core.player_state import PlayerStateService
 
 if TYPE_CHECKING:
@@ -1048,9 +1048,7 @@ class CharacterService:
         self,
         game_user_id: str,
         *,
-        resource: str,
-        recovery_percent: float,
-        soul_percent: float = 0.0,
+        recovery_percentages: Mapping[str, float],
     ) -> CharacterRecoveryPlan:
         """按人物资源上限生成一次主动恢复。"""
 
@@ -1071,62 +1069,28 @@ class CharacterService:
             member.version if member else 0, check_only=True,
         ))
         spec = await self.combatant(user)
-        normalized_resource = medicine_resource(resource, CharacterCultivationError)
-        percent = positive_number(
-            recovery_percent, "恢复百分比", error=CharacterCultivationError
-        )
-        attributes = spec.attributes
         resources = dict(_state_mapping(character.get("资源"), "人物.资源"))
-        maximum = number(
-            attributes.get(f"{normalized_resource }上限"),
-            f"{normalized_resource }上限",
-            preserve=True,
-        )
-        before = bounded_number(
-            resources.get(normalized_resource), maximum, f"当前{normalized_resource }"
-        )
-        soul_has_gap = (normalized_resource == "血气" and soul_percent > 0
-                        and float(resources["神魂"]) < float(attributes["神魂上限"]))
-        if before >= maximum and not soul_has_gap:
-            raise CharacterCultivationError(f"人物{normalized_resource }已满", reason="资源已满")
-        after = min(
-            maximum,
-            before + maximum * percent / 100 * treatment_multiplier(attributes),
-        )
-        resources[normalized_resource] = clean_number(after)
-        secondary_resource = ""
-        secondary_before = secondary_after = secondary_recovered = 0.0
-        if normalized_resource == "血气" and soul_percent > 0:
-            soul_maximum = number(
-                attributes.get("神魂上限"), "神魂上限", preserve=True
+        recovery = {}
+        multiplier = treatment_multiplier(spec.attributes)
+        has_gap = False
+        for resource, ratio in recovery_percentages.items():
+            maximum = number(spec.attributes.get(f"{resource}上限"), f"{resource}上限", preserve=True)
+            current = bounded_number(resources.get(resource), maximum, f"当前{resource}")
+            percent = positive_number(ratio, "恢复百分比", error=CharacterCultivationError)
+            after_value = bounded_number(
+                current + maximum * percent / 100 * multiplier, maximum, f"恢复后{resource}",
             )
-            soul_before = bounded_number(resources.get("神魂"), soul_maximum, "当前神魂")
-            if soul_before < soul_maximum:
-                soul_percent_value = positive_number(
-                    soul_percent, "神魂恢复百分比", error=CharacterCultivationError
-                )
-                soul_after = min(
-                    soul_maximum,
-                    soul_before
-                    + soul_maximum * soul_percent_value / 100 * treatment_multiplier(attributes),
-                )
-                resources["神魂"] = clean_number(soul_after)
-                secondary_resource = "神魂"
-                secondary_before = soul_before
-                secondary_after = soul_after
-                secondary_recovered = soul_after - soul_before
+            restored = round_resource(after_value - current)
+            has_gap |= restored > 0
+            resources[resource] = after_value
+            recovery[resource] = {"变化前": current, "变化后": after_value, "实际恢复": restored}
+        if not has_gap:
+            raise CharacterCultivationError(f"人物{'与'.join(recovery)}已满", reason="资源已满")
         character["资源"] = resources
         return CharacterRecoveryPlan(
-            normalized_resource,
-            before,
-            after,
-            after - before,
+            recovery,
             StateMutation(user, "character", "main", character, snapshot.version),
             tuple(source_operations),
-            secondary_resource,
-            secondary_before,
-            secondary_after,
-            secondary_recovered,
         )
 
     async def plan_identity_change(
@@ -1729,7 +1693,7 @@ class CharacterService:
             record = self._data.entity_record(
                 normalized_category, normalized_content_id
             )
-            if record.number_category != normalized_category:
+            if playable_category(record.number_category) != normalized_category:
                 raise CharacterCultivationError("修行编号类别不匹配")
             grade = self._asset.grade(grade_id)
         except (AssetStateError, JsonDataError, ValueError) as exc:
@@ -2103,10 +2067,10 @@ class CharacterService:
         self, owner: str, token: str,
     ) -> tuple[Mapping[str, object], ...]:
         snapshots = await self._database.find_weapon_instances(owner, token)
-        if snapshots and token.startswith("weapon-"):
+        if token.startswith("weapon-") or (token.isascii() and token.isdigit()):
             return tuple(self._weapon_instance_view(snapshot) for snapshot in snapshots)
         content_ids = {
-            content_id for content_id, definition in self._data.entities("武器").items()
+            content_id for content_id, definition in self._data.playable_entities("武器").items()
             if str(definition.get("名称") or "") == token
         }
         by_uid = {snapshot.address.state_key: snapshot for snapshot in snapshots}

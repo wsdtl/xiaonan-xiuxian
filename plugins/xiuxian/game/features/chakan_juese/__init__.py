@@ -6,7 +6,6 @@ from .contracts import (
     CharacterOverviewResult,
 )
 from .service import CharacterOverviewFeature
-
 from .failures import ViewUnavailable
 
 __all__ = [
