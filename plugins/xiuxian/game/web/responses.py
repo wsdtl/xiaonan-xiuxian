@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+
 from fastapi.responses import JSONResponse
-
 from message.md_templates import MarkdownTemplateError
-
 from plugins.xiuxian.game.app import current_game_services
+from plugins.xiuxian.game.core.data import JsonDataService
 from plugins.xiuxian.game.features.wangye import WangyeScope
 
 
@@ -34,7 +34,7 @@ def page_text(page: str, keys: tuple[str, ...]) -> Callable[[str], str]:
     return render
 
 
-def _page_sentence(data, page: str, key: str) -> str:
+def _page_sentence(data: JsonDataService, page: str, key: str) -> str:
     dataset = page + "网页文案"
     values = data.dataset(dataset).get(page)
     if not isinstance(values, Mapping) or key not in values:
@@ -45,7 +45,7 @@ def _page_sentence(data, page: str, key: str) -> str:
     return text
 
 
-def validate_page_texts(data) -> None:
+def validate_page_texts(data: JsonDataService) -> None:
     """启动校验：每个已登记的网页文案键都要在数据集里有非空句子。"""
 
     problems: list[str] = []

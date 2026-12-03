@@ -2,13 +2,12 @@
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.innate_treasure import InnateTreasure
 from plugins.xiuxian.game.features.xiantian_lingbao import InnateTreasureFeatureError
-from .pages import page_path
 
+from ..pages import page_path
 from .responses import (
     PAGE_HEADERS,
     failure,

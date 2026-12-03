@@ -11,10 +11,9 @@ from __future__ import annotations
 from fastapi import APIRouter
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-
 from plugins.xiuxian.game.app import current_game_services
-from .pages import page_path
 
+from ..pages import page_path
 from .responses import PAGE_HEADERS
 
 

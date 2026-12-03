@@ -6,10 +6,9 @@ from dataclasses import asdict
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-
 from plugins.xiuxian.game.app import current_game_services
-from .pages import page_path
 
+from ..pages import page_path
 from .responses import PAGE_HEADERS
 
 

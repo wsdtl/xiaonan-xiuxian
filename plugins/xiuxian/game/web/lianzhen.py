@@ -3,19 +3,18 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from launch import logger
-
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.core.sect_facilities import SectFormationPreview
-from .pages import page_path
+from plugins.xiuxian.game.presentation import formation_stat_values
 
+from ..pages import page_path
 from .responses import (
     PAGE_HEADERS,
     failure,
     page_text,
     select_public_scope,
 )
-from plugins.xiuxian.game.presentation import formation_stat_values
 
 router = APIRouter(prefix=page_path("lianzhen"))
 

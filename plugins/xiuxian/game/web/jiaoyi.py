@@ -7,15 +7,14 @@
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.features.jiaoyi import TradeError
-from plugins.xiuxian.game.features.jiaoyi.purchase_text import purchase_command
+from plugins.xiuxian.game.features.jiaoyi import purchase_command
 from plugins.xiuxian.game.navigation_labels import page_button_label
 
-from .pages import page_path
+from ..pages import page_path
 from .responses import PAGE_HEADERS, failure, page_text, select_public_scope
 
 router = APIRouter(prefix=page_path("jiaoyi"))

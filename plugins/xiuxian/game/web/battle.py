@@ -18,12 +18,11 @@ from pathlib import Path
 from api import PageView
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
-
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.zhanbao import BattleReportViewError
-from .pages import page_spec, page_path
 
+from ..pages import page_spec, page_path
 from .responses import PAGE_HEADERS, page_text
 
 

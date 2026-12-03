@@ -8,14 +8,13 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from launch import logger
-
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.innate_treasure import InnateTreasureEffect
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.item_reference import ItemRef, format_item_ref
 from plugins.xiuxian.game.features.zongmen_wanzhen import SectAssetFailure, WanzhenFailure, WanzhenFeatureError
-from .pages import page_path
 
+from ..pages import page_path
 from .responses import (
     PAGE_HEADERS,
     failure,
