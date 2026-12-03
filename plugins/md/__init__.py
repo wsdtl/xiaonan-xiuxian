@@ -26,7 +26,8 @@ def setup() -> None:
     global _registered
     if _registered:
         return
-    MessageHandler.command("md", block=True)(md_reply)
+    # plugin 置空 = 全局命令，不受「消息只路由到主插件」的过滤，群聊私聊都能用。
+    MessageHandler.command("md", block=True, metadata={"plugin": ""})(md_reply)
     _registered = True
 
 
