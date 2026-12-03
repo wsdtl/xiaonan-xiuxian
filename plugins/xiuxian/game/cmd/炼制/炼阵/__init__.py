@@ -20,7 +20,10 @@ async def _send_entry(entry: FormationEntry) -> None:
             actions=pagination_actions("formation", "炼阵目录", page.page, page.page_count),
         )
     elif entry.preview is not None:
-        await send_player_markdown(reply.preview_values(entry.preview), exit_key="炼阵-预览")
+        await send_player_markdown(
+            reply.preview_values(entry.preview, spirit_stone_unit=entry.spirit_stone_unit),
+            exit_key="炼阵-预览",
+        )
     elif entry.result is not None:
         await send_player_markdown(reply.completed_values(entry.result), exit_key="炼阵-成阵")
     else:
@@ -45,7 +48,7 @@ async def formation_root(game_user_id: str, message: str, message_context: Messa
     try:
         entry = await feature.enter(game_user_id, message_context.request_id, message)
     except (FormationCraftFeatureError, ValueError) as exc:
-        await send_craft_error("炼阵", exc, command="炼阵")
+        await send_craft_error(exc, command="炼阵")
         return
     await _send_entry(entry)
 
@@ -68,7 +71,7 @@ async def formation_catalog(game_user_id: str, message: str) -> None:
     try:
         entry = await feature.enter_catalog(game_user_id, message)
     except (FormationCraftFeatureError, ValueError) as exc:
-        await send_craft_error("炼阵", exc, command="炼阵目录")
+        await send_craft_error(exc, command="炼阵目录")
         return
     await _send_entry(entry)
 

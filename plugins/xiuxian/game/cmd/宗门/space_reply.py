@@ -1,7 +1,6 @@
 """芥子空间回执与宗门广场的 Markdown 字段。"""
 
 from message.md_templates import markdown_literal
-
 from plugins.xiuxian.game.features.jiezhi import JiezhiError, SpaceEntryResult, SpaceView, space_failure
 
 

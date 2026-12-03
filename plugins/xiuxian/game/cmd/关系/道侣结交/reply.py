@@ -125,6 +125,6 @@ def farewell_values(result: CompanionFarewellResult) -> dict[str, object]:
     }
 
 
-def error_values(error: Exception) -> dict[str, object]:
+def failure_values(error: Exception) -> dict[str, object]:
     failure = error if isinstance(error, CompanionFailure) else CompanionUnknownFailure()
     return {"原因": failure.text()}

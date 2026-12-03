@@ -6,9 +6,8 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from launch.config import config
-from plugins.xiuxian.game.web.pages import battle_report_url
+from plugins.xiuxian.game.pages import battle_report_url
 from message.md_templates import markdown_literal
-
 from plugins.xiuxian.game.features.zhanbao import MyReport, MyReportSections
 
 

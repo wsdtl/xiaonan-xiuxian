@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from launch.adapter import MessageContext
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.duiwu import TeamFeatureError
@@ -10,7 +9,7 @@ from plugins.xiuxian.game.features.duiwu import TeamFeatureError
 from ...actions import action_calls
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
-from . import md_reply
+from . import reply
 
 
 @GameCommand.command(
@@ -43,7 +42,7 @@ async def team_command(
         entry = await feature.enter(game_user_id, message_context.request_id, message)
     except TeamFeatureError as exc:
         await send_player_markdown(
-            md_reply.failure_values(exc),
+            reply.failure_values(exc),
             exit_key="队伍-失败",
         )
         return
@@ -51,13 +50,13 @@ async def team_command(
         await send_player_markdown({}, exit_key="队伍-格式错误")
     elif entry.kind == "page" and entry.page is not None:
         await send_player_markdown(
-            md_reply.page_values(entry.page),
+            reply.page_values(entry.page),
             exit_key="队伍-页面",
             calls=action_calls(feature.page_actions(entry.page)),
         )
     elif entry.kind == "operation" and entry.operation is not None:
         await send_player_markdown(
-            md_reply.operation_values(entry.operation),
+            reply.operation_values(entry.operation),
             exit_key="队伍-操作",
         )
 

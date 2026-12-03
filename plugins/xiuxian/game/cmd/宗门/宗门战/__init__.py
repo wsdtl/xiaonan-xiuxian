@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-
 from message import ActionCall
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.zongmen_zhan import SectWarError
+from launch.adapter import MessageContext
 
 from ...battle_flow import run_active_battle
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
 from . import reply
 
 #: 接受开战的占位表情；换图只改这一处。
@@ -86,9 +85,9 @@ async def _view(game_user_id: str, message_context: MessageContext, raw: str) ->
                 use_exit_fallback=True,
             )
             return
-        await send_player_markdown(reply.error_values(usage=True), exit_key="宗门战-失败")
+        await send_player_markdown(reply.failure_values(usage=True), exit_key="宗门战-失败")
     except SectWarError as exc:
-        await send_player_markdown(reply.error_values(exc), exit_key="宗门战-失败")
+        await send_player_markdown(reply.failure_values(exc), exit_key="宗门战-失败")
 
 
 @GameCommand.command(

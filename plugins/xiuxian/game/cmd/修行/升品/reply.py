@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.item_reference import ItemRef, format_item_ref
 from plugins.xiuxian.game.features.shengpin import (
@@ -11,6 +10,7 @@ from plugins.xiuxian.game.features.shengpin import (
     ShengpinError,
     ShengpinResult,
 )
+from plugins.xiuxian.game.features.shengpin import UpgradeFailure, UpgradeUnknown
 
 
 def upgraded_values(result: ShengpinResult) -> dict[str, object]:
@@ -67,12 +67,10 @@ def plan_values(result: CraftingPlan | MaterialPlanView) -> dict[str, object]:
     }
 
 
-def error_values(error: ShengpinError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.shengpin import UpgradeFailure, UpgradeUnknown
-
+def failure_values(error: ShengpinError) -> dict[str, object]:
     if isinstance(error, UpgradeFailure):
         return {"原因": error.text()}
     return {"原因": UpgradeUnknown().text()}
 
 
-__all__ = ["error_values", "plan_values", "upgraded_values"]
+__all__ = ["failure_values", "plan_values", "upgraded_values"]

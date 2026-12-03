@@ -58,6 +58,6 @@ def page_values(
     }
 
 
-def error_values(error: Exception) -> dict[str, object]:
+def failure_values(error: Exception) -> dict[str, object]:
     failure = error if isinstance(error, SectFailure) else SectChanged()
     return {"原因": failure.text()}

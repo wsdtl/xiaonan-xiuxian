@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from launch.adapter import MessageContext
+
 from ...command import GameCommand
 from .. import production_common
-from launch.adapter import MessageContext
 
 
 @GameCommand.command(

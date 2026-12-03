@@ -6,20 +6,21 @@ from launch import logger
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
-from plugins.xiuxian.game.features.chakan_juese import CharacterOverviewError
+from plugins.xiuxian.game.features.chakan_juese import CharacterOverviewError, ViewUnavailable
 from plugins.xiuxian.game.features.chuangjian_renwu import (
     CharacterExistsError,
     CreateCharacterFormatError,
     InvalidCreateCharacterError,
 )
 from plugins.xiuxian.game.features.daolv_peiyang import CompanionCultivationFeatureError
+from launch.adapter import MessageContext
+from plugins.xiuxian.game.features.chuangjian_renwu import CharacterFailure, CreationUnknown
 
 from ...command import GameCommand
 from ...companion_page import send_companion_page
 from ...character_overview import overview_values
-from .md_reply import created_values
+from .reply import created_values
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
 
 
 @GameCommand.command(
@@ -57,8 +58,6 @@ async def create_character(
         await send_player_markdown({}, exit_key="创建人物-格式错误")
         return
     except InvalidCreateCharacterError as exc:
-        from plugins.xiuxian.game.features.chuangjian_renwu import CharacterFailure, CreationUnknown
-
         failure = exc if isinstance(exc, CharacterFailure) else CreationUnknown()
         if isinstance(failure, CreationUnknown):
             logger.exception("创建人物失败: 用户 {} 请求 {}", game_user_id, message_context.request_id)
@@ -98,7 +97,6 @@ async def show_character(game_user_id: str) -> None:
         await send_player_markdown({}, exit_key="存档-位置缺失")
         return
     except CharacterOverviewError:
-        from .failures import ViewUnavailable
         await send_player_markdown(
             {"原因": ViewUnavailable().text()},
             exit_key="人物-失败",

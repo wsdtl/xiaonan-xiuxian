@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-
-from ...actions import pagination_actions
-
 from message import SendAction
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.najie import (
@@ -15,6 +12,9 @@ from plugins.xiuxian.game.features.najie import (
     NajieStateError,
 )
 from plugins.xiuxian.game.item_reference import ItemRef, format_item_ref
+from plugins.xiuxian.game.features.najie import AssetUnavailable, NajieFailure
+
+from ...actions import pagination_actions
 
 
 def home_values(view: NajieHome) -> dict[str, object]:
@@ -93,8 +93,6 @@ def page_values(view: NajiePage) -> dict[str, object]:
 
 
 def failure_values(error: NajieQueryError | NajieStateError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.najie import AssetUnavailable, NajieFailure
-
     if isinstance(error, NajieFailure):
         return {"原因": error.text()}
     return {"原因": AssetUnavailable().text()}

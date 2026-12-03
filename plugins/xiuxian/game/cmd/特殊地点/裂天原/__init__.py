@@ -3,12 +3,13 @@ from __future__ import annotations
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.butian import ButianConflictError, ButianError
+from launch.adapter import MessageContext
+from message.md_templates import markdown_literal
+from plugins.xiuxian.game.features.butian import MendFailure, MendUnknown
 
 from ...command import GameCommand
 from . import reply
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
-from message.md_templates import markdown_literal
 
 
 @GameCommand.command(
@@ -34,8 +35,6 @@ async def correct_breakthrough(
             game_user_id, message_context.request_id, message
         )
     except Exception as exc:
-        from plugins.xiuxian.game.features.butian import MendFailure, MendUnknown
-
         failure = exc if isinstance(exc, MendFailure) else MendUnknown()
         if isinstance(failure, MendUnknown):
             logger.exception("补天失败: 用户 {} 请求 {}", game_user_id, message_context.request_id)

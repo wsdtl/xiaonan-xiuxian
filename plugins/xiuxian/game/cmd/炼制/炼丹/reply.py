@@ -10,7 +10,6 @@ from plugins.xiuxian.game.features.liandan import (
 )
 
 from ...presentation import percentage_values
-from .. import grade_name, spirit_stone_unit
 
 
 def overview_values(value: AlchemyOverview) -> dict[str, object]:
@@ -45,7 +44,10 @@ def recipe_values(value: AlchemyRecipeList) -> dict[str, object]:
     }
 
 
-def preview_values(value: AlchemyPreview, *, catalog: bool) -> dict[str, object]:
+def preview_values(
+    value: AlchemyPreview, *, catalog: bool, spirit_stone_unit: str,
+    minimum_grade_names: tuple[str, ...],
+) -> dict[str, object]:
     return {
         "设施": markdown_literal(value.facility.name) if value.facility else "",
         "名称": markdown_literal(value.recipe.medicine_name),
@@ -53,7 +55,7 @@ def preview_values(value: AlchemyPreview, *, catalog: bool) -> dict[str, object]
         "数量": value.quantity,
         "可炼制": value.can_refine,
         "灵石消耗": value.spirit_stone_cost,
-        "灵石单位": markdown_literal(spirit_stone_unit()),
+        "灵石单位": markdown_literal(spirit_stone_unit),
         "材料节省": percentage_values(value.facility.material_saving_bp if value.facility else None),
         "材料": [
             {
@@ -70,10 +72,10 @@ def preview_values(value: AlchemyPreview, *, catalog: bool) -> dict[str, object]
         "所需材料": [
             {
                 "分类": markdown_literal(str(row["类别"])),
-                "品级": markdown_literal(grade_name(row.get("最低品级"))),
+                "品级": markdown_literal(grade_name),
                 "数量": row["数量"],
             }
-            for row in value.recipe.materials
+            for row, grade_name in zip(value.recipe.materials, minimum_grade_names, strict=True)
         ] if catalog else [],
         "缺少材料": [
             {

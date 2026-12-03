@@ -6,8 +6,8 @@ from collections.abc import Callable, Iterable
 from typing import Protocol, TypeVar
 
 from message.contracts import ActionCall, SendAction
+from plugins.xiuxian.game.features.weizhi import PositionAction
 
-from ..features.weizhi import PositionAction
 from ..navigation_labels import navigation_button_label, page_button_label
 
 

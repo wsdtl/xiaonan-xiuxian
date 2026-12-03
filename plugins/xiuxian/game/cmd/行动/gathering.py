@@ -8,17 +8,17 @@ from datetime import datetime
 
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features._gathering import GatheringFeature, GatheringFeatureError
+from launch import logger
+from launch.adapter import MessageContext, ReplyTarget
+from plugins.xiuxian.game.paths import current
+from message import Header
+from plugins.xiuxian.game.features._gathering import GatheringFailure, GatheringUnknown
 
 from ..access_guard import is_hosting
 from ..message_dispatch import build_player_markdown, send_player_markdown, send_player_message
 from ..system_dispatch import send_system_message
 from .timing import wait_until
-from launch import logger
-from launch.adapter import MessageContext, ReplyTarget
-from plugins.xiuxian.game.paths import current
-from message import Header
 from . import gathering_reply as reply
-from plugins.xiuxian.game.features._gathering import GatheringFailure, GatheringUnknown
 
 #: 到点推送用的后台任务；持有强引用，避免被 GC 提前回收。
 _TASKS: set[asyncio.Task] = set()

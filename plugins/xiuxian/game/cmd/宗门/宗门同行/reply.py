@@ -3,6 +3,7 @@
 
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.zongmen_tongxing import SectFollowPage, SectFollowResult
+from plugins.xiuxian.game.features.zongmen_tongxing import FollowFailure, FollowUnknown
 
 
 _STATES = ("可加入", "同行中", "宗主", "宗主未召集", "等待召集")
@@ -35,7 +36,5 @@ def operation_values(result: SectFollowResult) -> dict[str, object]:
 
 
 def failure_values(error: object) -> dict[str, object]:
-    from plugins.xiuxian.game.features.zongmen_tongxing import FollowFailure, FollowUnknown
-
     failure = error if isinstance(error, FollowFailure) else FollowUnknown()
     return {"原因": failure.text()}

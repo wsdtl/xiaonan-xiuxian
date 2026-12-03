@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from launch import logger
 from message.md_templates import markdown_literal
-
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.features.tongquetai import (
@@ -13,11 +12,11 @@ from plugins.xiuxian.game.features.tongquetai import (
     TongquetaiRequest,
 )
 from launch.adapter import MessageContext
+from plugins.xiuxian.game.features.tongquetai import SeizeFailure, SeizeUnknown
 
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
-from .md_reply import preview_actions, preview_values, settlement_values
-from plugins.xiuxian.game.features.tongquetai import SeizeFailure, SeizeUnknown
+from .reply import preview_actions, preview_values, settlement_values
 
 
 @GameCommand.command(

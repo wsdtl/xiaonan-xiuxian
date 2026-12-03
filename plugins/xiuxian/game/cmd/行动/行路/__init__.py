@@ -8,15 +8,15 @@ from plugins.xiuxian.game.features.xinglu import (
     TravelQueryError,
     TravelRequest,
 )
+from message import SendAction
+from message.md_templates import markdown_literal
+from launch import logger
+from launch.adapter import MessageContext
 
 from ...command import GameCommand
 from ...actions import navigation_button_label, position_actions
 from ...message_dispatch import send_player_markdown
 from ...presentation import location_coordinates_values
-from message import SendAction
-from message.md_templates import markdown_literal
-from launch import logger
-from launch.adapter import MessageContext
 
 
 def _map_actions() -> tuple[SendAction, ...]:
@@ -59,7 +59,7 @@ async def travel(
         if exc.reason == "查询异常":
             logger.exception("行路查询失败，事件编号 {}", message_context.request_id)
         await send_player_markdown(
-            _query_failure_values(exc), exit_key="去-未找到",
+            {"原因": markdown_literal(exc.text())}, exit_key="去-未找到",
             actions=_map_actions(), use_exit_fallback=True,
         )
         return
@@ -103,26 +103,6 @@ async def travel(
         actions=position_actions(services.features.weizhi.position_actions(destination)),
         use_exit_fallback=True,
     )
-
-
-def _query_failure_values(error: TravelQueryError) -> dict[str, object]:
-    query = error.world_query
-    xy = query.xy if query else None
-    origin = query.origin_xy if query else None
-    return {
-        "坐标格式错误": error.reason == "坐标格式错误",
-        "目的地格式错误": error.reason == "目的地格式错误",
-        "未建档": error.reason == "未建档",
-        "特殊空间": error.reason == "特殊空间",
-        "已在目的地": error.reason == "已在目的地",
-        "查询异常": error.reason == "查询异常",
-        "地点不存在": error.reason == "地点不存在",
-        "坐标越界": error.reason == "坐标越界",
-        "路线不可达": error.reason == "路线不可达",
-        "地点": markdown_literal(query.name) if query else "",
-        "终点": {"横坐标": xy[0], "纵坐标": xy[1]} if xy is not None else {},
-        "起点": {"横坐标": origin[0], "纵坐标": origin[1]} if origin is not None else {},
-    }
 
 
 __all__ = []

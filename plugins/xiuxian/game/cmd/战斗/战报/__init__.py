@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-
 from plugins.xiuxian.game.app import current_game_services
 
 from ...command import GameCommand
-from . import md_reply
+from . import reply
 from ...message_dispatch import send_player_markdown
 
 
@@ -14,7 +13,7 @@ from ...message_dispatch import send_player_markdown
     cmd="战报",
     metadata={
         "scope": "通用",
-        "guard_rule": "空闲或活动中",
+        "guard_rule": "已创建",
         "help": {
             "category": "战斗",
             "usage": ("战报",),
@@ -27,6 +26,6 @@ async def show_my_reports_page(game_user_id: str) -> None:
     feature = current_game_services().features.zhanbao
     sections = await feature.my_report_sections(game_user_id)
     await send_player_markdown(
-        md_reply.report_values(sections, section_limit=feature.section_limit),
+        reply.report_values(sections, section_limit=feature.section_limit),
         exit_key="战报-列表",
     )

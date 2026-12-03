@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.item_reference import ItemRef, format_item_ref
-
 from plugins.xiuxian.game.presentation import display_number, formation_stat_values, format_duration
 
 if TYPE_CHECKING:

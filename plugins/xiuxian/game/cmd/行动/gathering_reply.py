@@ -10,6 +10,7 @@ from plugins.xiuxian.game.features._gathering import (
     GatheringSettlement,
     GatheringStarted,
 )
+
 from ..presentation import format_duration, item_reference, span_seconds
 
 

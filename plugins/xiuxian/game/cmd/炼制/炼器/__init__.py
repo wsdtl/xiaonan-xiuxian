@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from launch.adapter import MessageContext
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.features.lianqi import ForgingEntry, ForgingFeature, ForgingFeatureError
+from plugins.xiuxian.game.features.lianqi import ForgingEntry, ForgingFeatureError
 
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
@@ -12,16 +12,17 @@ from .. import send_craft_error
 from . import reply
 
 
-async def _send_entry(
-    feature: ForgingFeature, entry: ForgingEntry, *, catalog: bool = False,
-) -> None:
+async def _send_entry(entry: ForgingEntry, *, catalog: bool = False) -> None:
     if entry.overview is not None:
         await send_player_markdown(reply.overview_values(entry.overview), exit_key="炼器-总览")
     elif entry.laws is not None:
         await send_player_markdown(reply.law_values(entry.laws), exit_key="炼器-器律")
     elif entry.preview is not None:
         await send_player_markdown(
-            reply.preview_values(entry.preview, catalog=catalog, material_name=feature.material_name),
+            reply.preview_values(
+                entry.preview, catalog=catalog, material_names=entry.material_names,
+                spirit_stone_unit=entry.spirit_stone_unit, minimum_grade_names=entry.minimum_grade_names,
+            ),
             exit_key="炼器-预览",
         )
     elif entry.result is not None:
@@ -48,9 +49,9 @@ async def forging_root(game_user_id: str, message: str, message_context: Message
     try:
         entry = await feature.enter_direct(game_user_id, message_context.request_id, message)
     except (ValueError, ForgingFeatureError) as exc:
-        await send_craft_error("炼器", exc, command="炼器")
+        await send_craft_error(exc, command="炼器")
         return
-    await _send_entry(feature, entry)
+    await _send_entry(entry)
 
 
 @GameCommand.command(
@@ -71,9 +72,9 @@ async def forging_catalog(game_user_id: str, message: str) -> None:
     try:
         entry = await feature.enter_catalog(game_user_id, message)
     except (ValueError, ForgingFeatureError) as exc:
-        await send_craft_error("炼器", exc, command="炼器目录")
+        await send_craft_error(exc, command="炼器目录")
         return
-    await _send_entry(feature, entry, catalog=True)
+    await _send_entry(entry, catalog=True)
 
 
 __all__ = []

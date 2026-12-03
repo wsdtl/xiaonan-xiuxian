@@ -2,16 +2,16 @@
 
 
 from launch import logger
-from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.features.zhuangpei import AssemblyCodeError, ZhuangpeiFeatureError
 from launch.adapter import MessageContext
-from plugins.xiuxian.game.web.pages import public_page_url
 from message import SendAction
+from plugins.xiuxian.game.app import current_game_services
+from plugins.xiuxian.game.features.zhuangpei import AssemblyFailure, ImportUnknown, ReadUnknown, ZhuangpeiFeatureError
+from plugins.xiuxian.game.pages import public_page_url
 
-from ...command import GameCommand
-from .md_reply import scheme_values
 from ...actions import navigation_button_label
+from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
+from .reply import scheme_values
 
 
 @GameCommand.fullmatch(
@@ -56,11 +56,11 @@ async def my_assembly(game_user_id: str) -> None:
             exit_key="我的装配-页面",
         )
     except ZhuangpeiFeatureError as exc:
-        if exc.reason != "未创建":
+        failure = exc if isinstance(exc, AssemblyFailure) else ReadUnknown()
+        if isinstance(failure, ReadUnknown):
             logger.exception("装配读取失败: 用户 {}", game_user_id)
-        from plugins.xiuxian.game.features.zhuangpei import NotCreated, ReadUnknown
         await send_player_markdown(
-            {"原因": (NotCreated() if exc.reason == "未创建" else ReadUnknown()).text()},
+            {"原因": failure.text()},
             exit_key="我的装配-失败",
         )
 
@@ -91,19 +91,9 @@ async def import_assembly(
             exit_key="导入装配-成功",
         )
     except ZhuangpeiFeatureError as exc:
-        from plugins.xiuxian.game.features.zhuangpei import AssemblyRequestConflict, CodeInvalid, EntryInvalid, ImportFormat, ImportUnknown
-
-        if isinstance(exc, AssemblyCodeError):
-            failure = CodeInvalid()
-        elif exc.reason == "格式错误":
-            failure = ImportFormat()
-        elif exc.reason == "请求冲突":
-            failure = AssemblyRequestConflict()
-        elif exc.reason == "条目无效":
-            failure = EntryInvalid()
-        else:
+        failure = exc if isinstance(exc, AssemblyFailure) else ImportUnknown()
+        if isinstance(failure, ImportUnknown):
             logger.exception("装配导入失败: 用户 {} 请求 {}", game_user_id, message_context.request_id)
-            failure = ImportUnknown()
         await send_player_markdown(
             {"原因": failure.text()},
             exit_key="导入装配-失败",

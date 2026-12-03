@@ -10,10 +10,10 @@ from plugins.xiuxian.game.features.zongmen_sheshi import (
     SectAlchemyPreview, SectCraftResult, SectFacilityFeatureError, SectFacilityPage,
     SectForgingPreview, SectFormationPreview,
 )
+from plugins.xiuxian.game.features.zongmen_sheshi import FacilityFailure, FacilityUnknown, FixedGrade, PageInvalid, ThreePhasesInvalid
 
 from ..actions import pagination_actions
 from ..message_dispatch import send_player_markdown
-from plugins.xiuxian.game.features.zongmen_sheshi import FacilityFailure, FacilityUnknown, FixedGrade, PageInvalid, ThreePhasesInvalid
 from ..presentation import formation_stat_values
 
 

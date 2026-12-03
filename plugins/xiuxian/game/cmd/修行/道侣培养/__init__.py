@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from launch import logger
 from message import SendAction
-
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.daolv_peiyang import (
     CompanionBreakthroughRequest,
@@ -12,13 +11,14 @@ from plugins.xiuxian.game.features.daolv_peiyang import (
     CompanionCultivationFeatureError,
 )
 from plugins.xiuxian.game.features.daolv_shiyong import DaolvShiyongError
+from plugins.xiuxian.game.features.breakthrough_failures import BreakthroughFailure
+from launch.adapter import MessageContext
+from plugins.xiuxian.game.features.daolv_shiyong import CompanionUseFailure, CompanionUseUnknown
 
 from ...command import GameCommand
 from ...use_reply import completed_values, redirect_label
-from plugins.xiuxian.game.features.breakthrough_failures import BreakthroughFailure
 from ...breakthrough_reply import send_rejection, success_values
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
 
 
 @GameCommand.command(
@@ -95,8 +95,6 @@ async def use_on_companion(
                 use_exit_fallback=True,
             )
     except DaolvShiyongError as exc:
-        from plugins.xiuxian.game.features.daolv_shiyong import CompanionUseFailure, CompanionUseUnknown
-
         failure = exc if isinstance(exc, CompanionUseFailure) else CompanionUseUnknown()
         if isinstance(failure, CompanionUseUnknown):
             logger.exception("道侣使用失败: 用户 {} 请求 {}", game_user_id, message_context.request_id)

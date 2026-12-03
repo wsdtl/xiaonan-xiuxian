@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-
 from launch import logger
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.qiecuo import DuelError, DuelStartCommand
+from message import ActionCall
+from launch.adapter import MessageContext
+from plugins.xiuxian.game.features.qiecuo import DuelFailure, DuelUnknown
 
 from ...battle_flow import run_active_battle
 from ...command import GameCommand
-from message import ActionCall
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
 from . import reply
 
 #: 主动开战的占位表情：换图只改这一个路径。
@@ -29,8 +29,6 @@ def _invitation_calls() -> dict[str, ActionCall]:
 
 
 async def _send_failure(error: Exception, request_id: str) -> None:
-    from plugins.xiuxian.game.features.qiecuo import DuelFailure, DuelUnknown
-
     failure = error if isinstance(error, DuelFailure) else DuelUnknown()
     if isinstance(failure, DuelUnknown):
         logger.opt(exception=error).error("切磋请求异常，请求={}", request_id)

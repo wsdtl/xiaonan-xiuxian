@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.core.sect_production import SectProductionResult, SectProductionView
-
-from plugins.xiuxian.game.features.zongmen_shengchan.terrain_text import terrain_name
+from plugins.xiuxian.game.features.zongmen_shengchan import terrain_name
 
 from ..presentation import format_duration, item_reference
 

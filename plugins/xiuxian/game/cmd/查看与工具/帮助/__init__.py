@@ -8,7 +8,7 @@ from . import branches  # noqa: F401
 from plugins.xiuxian.game.app import current_game_services
 
 from ...command import GameCommand
-from . import md_reply
+from . import reply
 
 
 @GameCommand.command(
@@ -25,7 +25,7 @@ from . import md_reply
     },
 )
 async def help_command(message: str) -> None:
-    await md_reply.send_help(message)
+    await reply.send_help(message)
 
 
 @GameCommand.command(
@@ -41,7 +41,7 @@ async def id_help_command(message: str) -> None:
     """将用法参数中的正式实体名称替换为编号。"""
 
     aliases = current_game_services().features.chakan_wupin.id_alias_table()
-    await md_reply.send_help(message, nav="help", aliases=aliases)
+    await reply.send_help(message, nav="help", aliases=aliases)
 
 
 __all__ = []

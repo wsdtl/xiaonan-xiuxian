@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from plugins.xiuxian.game.features.chuangjian_renwu import CreateCharacterResult
 from message.md_templates import markdown_literal
 

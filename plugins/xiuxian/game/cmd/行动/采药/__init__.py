@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from ...command import GameCommand
 from launch.adapter import MessageContext
+
+from ...command import GameCommand
 from .. import gathering
 
 #: 主动触发的开场表情：占位图，换图只改这一个路径。

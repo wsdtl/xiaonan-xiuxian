@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from launch import logger
 from launch.adapter import MessageContext
-
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.xuemai import XuemaiError
+from message.md_templates import markdown_literal
+from plugins.xiuxian.game.features.xuemai import BloodlineFailure, SuccessionUnknown
 
 from ...command import GameCommand
 from . import input
 from ...message_dispatch import send_player_markdown
-from message.md_templates import markdown_literal
 
 _SUBCOMMANDS = ("族谱",)
 
@@ -41,8 +41,6 @@ async def xuemai(game_user_id: str, message: str) -> None:
     except XuemaiError as exc:
         if not exc.reason:
             logger.exception("族谱查询失败: 用户 {}", game_user_id)
-        from plugins.xiuxian.game.features.xuemai import BloodlineFailure, SuccessionUnknown
-
         failure = exc if isinstance(exc, BloodlineFailure) else SuccessionUnknown()
         await send_player_markdown(
             {"原因": failure.text()},
@@ -92,8 +90,6 @@ async def succession(game_user_id: str, message: str, message_context: MessageCo
     try:
         result = await feature.succession(game_user_id, child, message_context.request_id)
     except XuemaiError as exc:
-        from plugins.xiuxian.game.features.xuemai import BloodlineFailure, SuccessionUnknown
-
         failure = exc if isinstance(exc, BloodlineFailure) else SuccessionUnknown()
         if isinstance(failure, SuccessionUnknown):
             logger.exception("传位失败: 用户 {} 请求 {}", game_user_id, message_context.request_id)

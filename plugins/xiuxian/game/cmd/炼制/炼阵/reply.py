@@ -5,7 +5,6 @@ from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.lianzhen import FormationOverview, FormationPreview, FormationResult
 
 from ...presentation import formation_stat_values, percentage_values
-from .. import spirit_stone_unit
 
 
 def overview_values(value: FormationOverview) -> dict[str, object]:
@@ -24,7 +23,7 @@ def overview_values(value: FormationOverview) -> dict[str, object]:
     }
 
 
-def preview_values(value: FormationPreview) -> dict[str, object]:
+def preview_values(value: FormationPreview, *, spirit_stone_unit: str) -> dict[str, object]:
     return {
         "设施": markdown_literal(value.facility.name) if value.facility else "",
         "名称": markdown_literal(value.formation.name),
@@ -32,7 +31,7 @@ def preview_values(value: FormationPreview) -> dict[str, object]:
         **formation_stat_values(value),
         "可炼制": value.can_form,
         "灵石消耗": value.spirit_stone_cost,
-        "灵石单位": markdown_literal(spirit_stone_unit()),
+        "灵石单位": markdown_literal(spirit_stone_unit),
         "材料节省": percentage_values(value.facility.material_saving_bp if value.facility else None),
         "阵核": [{"名称": markdown_literal(name)} for name in value.core_names],
         "三相材料": [

@@ -51,13 +51,11 @@ def completed_values(result: object) -> dict[str, object]:
             "道侣服丹": result.target == "道侣",
             "品级": markdown_literal(result.grade_name),
             "名称": markdown_literal(result.medicine_name),
-            "已寄存": result.effect == "寄存",
-            "资源": markdown_literal(result.resource),
-            "实际恢复": _number(result.recovered),
-            "额外恢复": {
-                "资源": markdown_literal(result.secondary_resource),
-                "实际恢复": _number(result.secondary_recovered),
-            } if result.secondary_recovered > 0 else None,
+            "已寄存": result.effect == "寄存战丹",
+            "恢复明细": [
+                {"资源": markdown_literal(resource), "实际恢复": _number(row["实际恢复"])}
+                for resource, row in result.recovery.items()
+            ],
         }
     else:
         raise RuntimeError(f"使用完成消息缺少结果投影: {type(result).__name__}")
@@ -66,7 +64,7 @@ def completed_values(result: object) -> dict[str, object]:
         activation = result.treasure_activation
         if activation is not None:
             ratio = activation.bonus_ratio if isinstance(result, MedicineUseResult) else None
-            historical = activation.historical_summary if isinstance(result, MedicineUseResult) else activation.summary
+            historical = activation.summary if isinstance(result, CharacterEquipResult) else ""
             values["灵宝介入"] = {
                 "名称": markdown_literal(activation.name),
                 "恢复增幅": recovery_bonus_values(ratio),

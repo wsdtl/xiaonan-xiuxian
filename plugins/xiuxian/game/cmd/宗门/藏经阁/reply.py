@@ -4,8 +4,8 @@
 from message import SendAction
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.zongmen_cangjing import (
-    CangjingFeatureError,
     CangjingPage,
+    LibraryFailure,
     SectBorrowResult,
     SectTechnique,
 )
@@ -47,7 +47,5 @@ def borrowed_values(value: SectBorrowResult) -> dict[str, object]:
     return {**technique_values(value.technique), "槽位": value.slot}
 
 
-def failure_values(error: CangjingFeatureError) -> dict[str, object]:
-    from .failures import failure_for
-
-    return {"原因": failure_for(error).text()}
+def failure_values(error: LibraryFailure) -> dict[str, object]:
+    return {"原因": error.text()}

@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from launch import logger
-from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.features.zongmen_cangjing import CangjingFeatureError
-
-from ...command import GameCommand
-from . import reply
-from ...actions import dungeon_page_actions
-from ...message_dispatch import send_player_markdown
 from launch.adapter import MessageContext
+from plugins.xiuxian.game.app import current_game_services
+from plugins.xiuxian.game.features.zongmen_cangjing import CangjingFeatureError, LibraryFailure, LibraryUnknown
+
+from ...actions import dungeon_page_actions
+from ...command import GameCommand
+from ...message_dispatch import send_player_markdown
+from . import reply
 
 
 @GameCommand.command(
@@ -39,13 +39,11 @@ async def cangjing(
     try:
         entry = await feature.enter(game_user_id, message_context.request_id, message)
     except CangjingFeatureError as exc:
-        from plugins.xiuxian.game.features.zongmen_cangjing import LibraryFailure, LibraryUnknown
-
         failure = exc if isinstance(exc, LibraryFailure) else LibraryUnknown()
         if isinstance(failure, LibraryUnknown):
             logger.exception("藏经阁操作失败: 用户 {} 请求 {}", game_user_id, message_context.request_id)
         await send_player_markdown(
-            {"原因": failure.text()},
+            reply.failure_values(failure),
             exit_key="藏经阁-失败",
         )
         return

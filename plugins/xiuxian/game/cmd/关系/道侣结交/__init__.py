@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.daolv_jiejiao import CompanionFailure, CompanionInteractionError
+from launch.adapter import MessageContext
 
 from ...command import GameCommand
-from . import md_reply
+from . import reply
 from ...actions import action_calls
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
 
 
 @GameCommand.fullmatch(
@@ -30,10 +30,10 @@ async def companion_roster(game_user_id: str) -> None:
     try:
         views = await feature.roster(game_user_id)
     except (CompanionFailure, CompanionInteractionError, ValueError) as exc:
-        await send_player_markdown(md_reply.error_values(exc), exit_key="道侣-失败")
+        await send_player_markdown(reply.failure_values(exc), exit_key="道侣-失败")
         return
     await send_player_markdown(
-        {**md_reply.roster_values(views), "道侣名册": md_reply.roster_actions(views)},
+        {**reply.roster_values(views), "道侣名册": reply.roster_actions(views)},
         exit_key="道侣-名册",
     )
 
@@ -58,13 +58,13 @@ async def converse_companion(game_user_id: str, message: str) -> None:
         result = await feature.converse_from_text(game_user_id, message)
         actions = feature.actions("交谈", result.view)
         await send_player_markdown(
-            md_reply.conversation_values(result),
+            reply.conversation_values(result),
             exit_key="交谈-成功",
             calls=action_calls(actions),
             use_exit_fallback=True,
         )
     except (CompanionFailure, CompanionInteractionError) as exc:
-        await send_player_markdown(md_reply.error_values(exc), exit_key="交谈-失败")
+        await send_player_markdown(reply.failure_values(exc), exit_key="交谈-失败")
 
 
 @GameCommand.command(
@@ -93,13 +93,13 @@ async def gift_companion(
         )
         actions = feature.actions("赠礼", result.view)
         await send_player_markdown(
-            md_reply.gift_values(result),
+            reply.gift_values(result),
             exit_key="赠予-成功",
             calls=action_calls(actions),
             use_exit_fallback=True,
         )
     except (CompanionFailure, CompanionInteractionError, ValueError) as exc:
-        await send_player_markdown(md_reply.error_values(exc), exit_key="赠予-失败")
+        await send_player_markdown(reply.failure_values(exc), exit_key="赠予-失败")
 
 
 @GameCommand.command(
@@ -126,13 +126,13 @@ async def invite_companion(
         )
         actions = feature.actions("邀约", result.view)
         await send_player_markdown(
-            md_reply.invitation_values(result),
+            reply.invitation_values(result),
             exit_key="邀约-成功",
             calls=action_calls(actions),
             use_exit_fallback=True,
         )
     except (CompanionFailure, CompanionInteractionError, ValueError) as exc:
-        await send_player_markdown(md_reply.error_values(exc), exit_key="邀约-失败")
+        await send_player_markdown(reply.failure_values(exc), exit_key="邀约-失败")
 
 
 @GameCommand.command(
@@ -159,13 +159,13 @@ async def farewell_companion(
         )
         actions = feature.farewell_actions(result.definition.companion_id)
         await send_player_markdown(
-            md_reply.farewell_values(result),
+            reply.farewell_values(result),
             exit_key="暂别-成功",
             calls=action_calls(actions),
             use_exit_fallback=True,
         )
     except (CompanionFailure, CompanionInteractionError, ValueError) as exc:
-        await send_player_markdown(md_reply.error_values(exc), exit_key="暂别-失败")
+        await send_player_markdown(reply.failure_values(exc), exit_key="暂别-失败")
 
 
 __all__ = []

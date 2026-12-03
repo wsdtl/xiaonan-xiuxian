@@ -1,7 +1,7 @@
 """切磋邀约和战报的 Markdown 字段。"""
 
 
-from plugins.xiuxian.game.web.pages import battle_report_url
+from plugins.xiuxian.game.pages import battle_report_url
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.qiecuo import DuelChallenge, DuelResult
 

@@ -5,11 +5,12 @@ from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.fanben import FanbenConflictError, FanbenError
 from plugins.xiuxian.game.features.yixing import YixingConflictError, YixingError
+from launch.adapter import MessageContext
+from plugins.xiuxian.game.features.yixing import ShapeFailure, ShapeUnknown
 
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
 from ...presentation import race_values
-from launch.adapter import MessageContext
 
 
 async def _send_failure(
@@ -17,8 +18,6 @@ async def _send_failure(
     error: YixingError | FanbenError | YixingConflictError | FanbenConflictError,
     context: MessageContext,
 ) -> None:
-    from plugins.xiuxian.game.features.yixing import ShapeFailure, ShapeUnknown
-
     if isinstance(error, ShapeFailure):
         failure = error
     else:

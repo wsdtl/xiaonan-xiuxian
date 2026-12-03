@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from launch.paths import public_url
 from message import SendAction
 

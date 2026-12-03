@@ -5,6 +5,7 @@ from __future__ import annotations
 from message import SendAction
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.xiantian_lingbao import InnateTreasureFeatureError, InnateTreasureView
+from plugins.xiuxian.game.features.xiantian_lingbao import TreasureFailure, TreasureUnknown
 
 from ...actions import pagination_actions
 from ...presentation import innate_treasure_values
@@ -58,8 +59,6 @@ def view_values(view: InnateTreasureView) -> dict[str, object]:
 
 
 def failure_values(error: InnateTreasureFeatureError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.xiantian_lingbao import TreasureFailure, TreasureUnknown
-
     failure = error if isinstance(error, TreasureFailure) else TreasureUnknown()
     return {"原因": failure.text()}
 

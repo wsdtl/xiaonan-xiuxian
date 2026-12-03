@@ -15,6 +15,7 @@ from launch.adapter import MessageContext, ReplyTarget
 from plugins.xiuxian.game.paths import current
 from message import Header
 from message.md_templates import markdown_literal
+from plugins.xiuxian.game.features.biguan import RetreatFailure, RetreatUnknown
 
 from ...access_guard import is_hosting
 from ...command import GameCommand
@@ -26,7 +27,6 @@ from ...message_dispatch import (
 from ...system_dispatch import send_system_message
 from ..timing import wait_until
 from . import reply
-from plugins.xiuxian.game.features.biguan import RetreatFailure, RetreatUnknown
 
 #: 主动闭关的开场表情：占位图，换图只改这一个路径。
 STICKER = "static/images/active/闭关.png"

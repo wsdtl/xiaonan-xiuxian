@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
+from launch.adapter import MessageContext
 from launch.paths import public_url
-
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.wangye import VisibilityError
-from plugins.xiuxian.game.web.pages import public_page_url
+from plugins.xiuxian.game.pages import public_page_url
 
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
 
 
 async def _set_web_public(
@@ -21,12 +20,7 @@ async def _set_web_public(
         committed = await feature.set_public(game_user_id, request_id, enabled)
     except VisibilityError as exc:
         await send_player_markdown(
-            {
-                "操作公开": enabled,
-                "未建档": exc.reason == "未建档",
-                "状态变化": exc.reason == "状态变化",
-                "请求冲突": exc.reason == "请求冲突",
-            },
+            {"操作公开": enabled, "原因": exc.text()},
             exit_key="网页工具-开关失败",
         )
         return

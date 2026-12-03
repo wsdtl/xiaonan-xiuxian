@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from launch import logger
 from launch.adapter import MessageContext
-
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.hunpei import HunpeiError
+from plugins.xiuxian.game.features.hunpei import BirthFailure, BirthUnknown
 
 from ...command import GameCommand
 from . import input, reply
@@ -14,8 +14,6 @@ from ...message_dispatch import send_player_markdown
 
 
 async def _send_failure(branch: str, error: HunpeiError, context: MessageContext) -> None:
-    from plugins.xiuxian.game.features.hunpei import BirthFailure, BirthUnknown
-
     failure = error if isinstance(error, BirthFailure) else BirthUnknown()
     if isinstance(failure, BirthUnknown):
         logger.exception("婚配操作失败: 用户 {} 请求 {}", context.game_user_id, context.request_id)

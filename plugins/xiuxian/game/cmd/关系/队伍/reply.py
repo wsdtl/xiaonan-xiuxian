@@ -3,6 +3,7 @@
 
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.duiwu import TeamOperationResult, TeamPage
+from plugins.xiuxian.game.features.duiwu import TeamChanged, TeamFailure
 
 
 _OPERATIONS = ("邀请", "接受", "拒绝", "离开", "请离", "移交", "解散")
@@ -41,7 +42,5 @@ def operation_values(result: TeamOperationResult) -> dict[str, object]:
 
 
 def failure_values(error: object) -> dict[str, object]:
-    from plugins.xiuxian.game.features.duiwu import TeamFailure, TeamChanged
-
     failure = error if isinstance(error, TeamFailure) else TeamChanged()
     return {"原因": failure.text()}

@@ -7,7 +7,7 @@ from plugins.xiuxian.game.core.location import LocationMissingError
 
 from ...actions import position_actions
 from ...command import GameCommand
-from .md_reply import cultivators_values, current_position_values, locations_values, overview_values
+from .reply import cultivators_values, current_position_values, locations_values, overview_values
 from ...message_dispatch import send_player_markdown
 
 

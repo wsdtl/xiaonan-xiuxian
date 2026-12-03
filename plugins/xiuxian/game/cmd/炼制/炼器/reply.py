@@ -1,14 +1,11 @@
 """炼器与只读器律目录的模板字段。"""
 
-from collections.abc import Callable
-
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.lianqi import (
     ForgingLawList, ForgingMaterial, ForgingOverview, ForgingPreview, ForgingResult,
 )
 
 from ...presentation import percentage_values
-from .. import grade_name, spirit_stone_unit
 
 
 def overview_values(value: ForgingOverview) -> dict[str, object]:
@@ -46,7 +43,8 @@ def _material_values(material: ForgingMaterial) -> dict[str, object]:
 
 
 def preview_values(
-    value: ForgingPreview, *, catalog: bool, material_name: Callable[[str], str],
+    value: ForgingPreview, *, catalog: bool, spirit_stone_unit: str,
+    minimum_grade_names: tuple[str, ...], material_names: tuple[str, ...],
 ) -> dict[str, object]:
     return {
         "设施": markdown_literal(value.facility.name) if value.facility else "",
@@ -55,19 +53,18 @@ def preview_values(
         "数量": value.quantity,
         "可炼制": value.can_forge,
         "灵石消耗": value.spirit_stone_cost,
-        "灵石单位": markdown_literal(spirit_stone_unit()),
+        "灵石单位": markdown_literal(spirit_stone_unit),
         "材料节省": percentage_values(value.facility.material_saving_bp if value.facility else None),
         "兽宝": [_material_values(item) for item in value.beast_materials],
         "矿材": [_material_values(item) for item in value.mineral_materials],
         "目录": catalog,
         "所需材料": [
             {
-                "名称": markdown_literal(material_name(item_id) if item_id else str(row["类别"])),
-                "最低品级": markdown_literal(grade_name(row.get("最低品级"))),
+                "名称": markdown_literal(name),
+                "最低品级": markdown_literal(grade_name),
                 "数量": row["数量"],
             }
-            for row in value.law.materials
-            for item_id in (str(row.get("编号") or ""),)
+            for row, grade_name, name in zip(value.law.materials, minimum_grade_names, material_names, strict=True)
         ] if catalog else [],
         "缺少材料": [
             {"分类": markdown_literal(row.category), "要求": markdown_literal(row.trait),

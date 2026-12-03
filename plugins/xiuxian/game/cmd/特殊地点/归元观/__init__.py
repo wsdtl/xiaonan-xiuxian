@@ -4,10 +4,11 @@ from launch import logger
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.xigen import XigenConflictError, XigenError
+from launch.adapter import MessageContext
+from plugins.xiuxian.game.features.xigen import WashFailure, WashUnknown
 
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
 
 
 @GameCommand.command(
@@ -40,8 +41,6 @@ async def reroll_elements(
             exit_key="洗根-成功",
         )
     except (XigenError, XigenConflictError) as exc:
-        from plugins.xiuxian.game.features.xigen import WashFailure, WashUnknown
-
         failure = exc if isinstance(exc, WashFailure) else WashUnknown()
         if isinstance(failure, WashUnknown):
             logger.exception("洗根失败: 用户 {} 请求 {}", game_user_id, message_context.request_id)

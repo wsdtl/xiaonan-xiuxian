@@ -4,10 +4,11 @@ from launch import logger
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.duihuan import DuihuanConflictError, DuihuanError
+from launch.adapter import MessageContext
+from plugins.xiuxian.game.features.duihuan import ExchangeFailure, ExchangeUnknown
 
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
 
 
 @GameCommand.command(
@@ -50,8 +51,6 @@ async def redeem_code(
             exit_key="兑换-成功",
         )
     except (DuihuanError, DuihuanConflictError) as exc:
-        from plugins.xiuxian.game.features.duihuan import ExchangeFailure, ExchangeUnknown
-
         failure = exc if isinstance(exc, ExchangeFailure) else ExchangeUnknown()
         if isinstance(failure, ExchangeUnknown):
             # 兑换码可能出现在底层异常文本中，只记录诊断类型和请求编号。

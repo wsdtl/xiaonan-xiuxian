@@ -5,11 +5,9 @@ from math import copysign
 from urllib.parse import quote
 
 from launch.paths import public_url
-from plugins.xiuxian.game.web.pages import public_page_url
+from plugins.xiuxian.game.pages import public_page_url
 from message import SendAction
 from plugins.xiuxian.game.core.combat import listener_display, listener_lines
-
-from ...actions import navigation_button_label
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.chakan_wupin import (
     GradePreview,
@@ -21,6 +19,7 @@ from plugins.xiuxian.game.features.chakan_wupin import (
     describe_weapon_timing,
 )
 
+from ...actions import navigation_button_label
 from ...presentation import display_number
 
 _CARD_SECTIONS = frozenset({"功法", "真意", "器律"})
@@ -362,11 +361,13 @@ def _signed_attribute(name: str, value: int | float) -> dict[str, object]:
 
 def _medicine_grade(preview: GradePreview, has_grade: bool) -> dict[str, object]:
     effect = preview.fields.get("效果", {})
-    recovery = effect.get("恢复百分比")
     return {
         "品级": markdown_literal(preview.name) if has_grade else "",
         "数量": preview.quantity,
-        "恢复": {"百分比": display_number(recovery)} if recovery is not None else None,
+        "恢复": [
+            {"资源": markdown_literal(resource), "百分比": display_number(percent)}
+            for resource, percent in preview.recovery_percentages.items()
+        ],
         "永久属性": [
             _signed_attribute(name, value)
             for name, value in effect.get("永久属性", {}).items()

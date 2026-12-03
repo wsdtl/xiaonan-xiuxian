@@ -1,14 +1,15 @@
 """宗门灵脉、灵田命令。"""
 
+from typing import Literal
+
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.zongmen_shengchan import (
     ProductionFailure, ProductionUnknown, SectProductionFeatureError,
 )
 
-from . import production_md_reply
+from . import production_reply
 from ..message_dispatch import send_player_markdown
-from typing import Literal
 
 
 async def dispatch(
@@ -31,27 +32,27 @@ async def dispatch(
     if entry.kind == "view" and entry.view is not None:
         view = entry.view
         await send_player_markdown(
-            production_md_reply.viewed_values(view),
+            production_reply.viewed_values(view),
             exit_key="灵田-页面" if command == "灵田" else "灵脉-页面",
         )
     elif entry.kind == "terrains" and entry.view is not None:
         await send_player_markdown(
-            production_md_reply.terrain_values(entry.view),
+            production_reply.terrain_values(entry.view),
             exit_key="灵田-选地形" if command == "灵田" else "灵脉-选地形",
         )
     elif entry.kind == "started" and entry.result is not None:
         await send_player_markdown(
-            production_md_reply.viewed_values(entry.result.view),
+            production_reply.viewed_values(entry.result.view),
             exit_key="灵田-开启" if command == "灵田" else "灵脉-开启",
         )
     elif entry.kind == "collected" and entry.result is not None:
         await send_player_markdown(
-            production_md_reply.settlement_values(entry.result),
+            production_reply.settlement_values(entry.result),
             exit_key="灵田-收取" if command == "灵田" else "灵脉-收取",
         )
     elif entry.kind == "placed" and entry.result is not None:
         await send_player_markdown(
-            production_md_reply.settlement_values(entry.result),
+            production_reply.settlement_values(entry.result),
             exit_key="灵田-地形" if command == "灵田" else "灵脉-地形",
         )
 

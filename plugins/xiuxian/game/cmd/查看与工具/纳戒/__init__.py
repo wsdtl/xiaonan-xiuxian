@@ -6,7 +6,7 @@ from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.najie import NajieQueryError, NajieStateError
 
 from ...command import GameCommand
-from .md_reply import failure_values, home_values, page_actions, page_values
+from .reply import failure_values, home_values, page_actions, page_values
 from ...message_dispatch import send_player_markdown
 
 

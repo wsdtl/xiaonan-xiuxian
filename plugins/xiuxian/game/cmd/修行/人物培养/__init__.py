@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.renwu_peiyang import (
@@ -9,15 +11,14 @@ from plugins.xiuxian.game.features.renwu_peiyang import (
     CharacterCultivationConflictError,
     CharacterCultivationFeatureError,
 )
+from plugins.xiuxian.game.features.breakthrough_failures import BreakthroughFailure
+from launch.adapter import MessageContext
+from message.md_templates import markdown_literal
+from plugins.xiuxian.game.features.renwu_peiyang import WeaponFailure, WeaponUnknown
 
 from ...command import GameCommand
-from plugins.xiuxian.game.features.breakthrough_failures import BreakthroughFailure
 from ...breakthrough_reply import send_rejection, success_values
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
-from collections.abc import Mapping
-
-from message.md_templates import markdown_literal
 
 
 _WEAPON_REJECTIONS = (
@@ -31,8 +32,6 @@ async def _send_weapon_failure(
     error: CharacterCultivationFeatureError | CharacterCultivationConflictError,
     context: MessageContext,
 ) -> None:
-    from plugins.xiuxian.game.features.renwu_peiyang import WeaponFailure, WeaponUnknown
-
     failure = error if isinstance(error, WeaponFailure) else WeaponUnknown()
     if isinstance(failure, WeaponUnknown):
         logger.exception("武器操作失败: 用户 {} 请求 {}", context.game_user_id, context.request_id)

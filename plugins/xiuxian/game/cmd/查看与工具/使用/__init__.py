@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-
 from launch import logger
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.item_reference import ItemRefError
 from plugins.xiuxian.game.features.shiyong import UseError
 from plugins.xiuxian.game.features.shiyong import UseSyntax
+from launch.adapter import MessageContext
+from plugins.xiuxian.game.features.shiyong import UseFailure, UseUnknown
 
 from ...branching import branch_values
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
 from ...use_reply import completed_values, redirect_label
-from launch.adapter import MessageContext
 
 
 @GameCommand.command(
@@ -95,7 +95,5 @@ def _redirect_values(kind: str) -> dict[str, bool]:
 
 
 def _failure_values(error: UseError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.shiyong import UseFailure, UseUnknown
-
     failure = error if isinstance(error, UseFailure) else UseUnknown()
     return {"原因": failure.text(), "其他失败": isinstance(failure, UseUnknown)}

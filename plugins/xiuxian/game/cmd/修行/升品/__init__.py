@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.shengpin import ShengpinError
+from launch.adapter import MessageContext
 
 from ...command import GameCommand
-from .md_reply import error_values, plan_values, upgraded_values
+from .reply import failure_values, plan_values, upgraded_values
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
 
 
 @GameCommand.command(
@@ -39,7 +38,7 @@ async def upgrade(
             game_user_id, message_context.request_id, message
         )
     except ShengpinError as exc:
-        await send_player_markdown(error_values(exc), exit_key="升品-失败")
+        await send_player_markdown(failure_values(exc), exit_key="升品-失败")
         return
     await send_player_markdown(upgraded_values(value), exit_key="升品-成功")
 
@@ -71,7 +70,7 @@ async def plan(
     try:
         value = await feature.enter_plan(game_user_id, message)
     except ShengpinError as exc:
-        await send_player_markdown(error_values(exc), exit_key="升品方案-失败")
+        await send_player_markdown(failure_values(exc), exit_key="升品方案-失败")
         return
     await send_player_markdown(plan_values(value), exit_key="升品方案-页面")
 

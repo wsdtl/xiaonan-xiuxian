@@ -4,6 +4,7 @@ from datetime import datetime
 
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.tuoguan import HostingResult
+from plugins.xiuxian.game.features.tuoguan import HostingFailure, HostingUnknown
 
 
 def _local_time(value: datetime | None) -> str | None:
@@ -47,8 +48,6 @@ def result_values(value: HostingResult, game_user_id: str) -> dict[str, object]:
     }
 
 
-def error_values(error: object, *, activity_limit: int | None = None) -> dict[str, object]:
-    from plugins.xiuxian.game.features.tuoguan import HostingFailure, HostingUnknown
-
+def failure_values(error: object, *, activity_limit: int | None = None) -> dict[str, object]:
     failure = error if isinstance(error, HostingFailure) else HostingUnknown()
     return {"原因": failure.text()}

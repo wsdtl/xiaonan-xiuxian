@@ -44,7 +44,7 @@ async def hosting_command(
         )
     except HostingFeatureError as exc:
         await send_player_markdown(
-            reply.error_values(exc),
+            reply.failure_values(exc),
             exit_key="托管-失败",
         )
 
@@ -76,7 +76,7 @@ async def resume_hosting(
         )
     except HostingFeatureError as exc:
         await send_player_markdown(
-            reply.error_values(exc),
+            reply.failure_values(exc),
             exit_key="继续托管-失败",
         )
 
@@ -109,7 +109,7 @@ async def cancel_hosting(
         )
     except HostingFeatureError as exc:
         await send_player_markdown(
-            reply.error_values(exc),
+            reply.failure_values(exc),
             exit_key="取消托管-失败",
         )
 

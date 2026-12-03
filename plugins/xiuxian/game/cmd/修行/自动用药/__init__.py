@@ -10,10 +10,10 @@ from plugins.xiuxian.game.features.fudan import (
     MedicineFailure,
     MedicineUnknown,
 )
+from launch.adapter import MessageContext
 
 from ...command import GameCommand
 from ...message_dispatch import send_player_markdown
-from launch.adapter import MessageContext
 
 
 async def _setting(

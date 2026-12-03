@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-
 from ...branching import (
     BRANCH_PATTERN,
     BranchParseError,
+    BranchUnknown,
     branch_values,
     parse_branches,
 )
@@ -25,8 +25,6 @@ async def choose_branch(raw_message: str) -> None:
     try:
         commands = parse_branches(raw_message)
     except BranchParseError as exc:
-        from ...branching import BranchUnknown
-
         failure = exc if hasattr(exc, "text") else BranchUnknown()
         await send_player_markdown(
             {"原因": failure.text()},

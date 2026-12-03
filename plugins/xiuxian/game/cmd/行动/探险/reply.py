@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from plugins.xiuxian.game.web.pages import battle_report_url
+from plugins.xiuxian.game.pages import battle_report_url
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.character_panel import ResourcePanel
 from plugins.xiuxian.game.features.tanxian import (
@@ -12,6 +12,7 @@ from plugins.xiuxian.game.features.tanxian import (
     ExplorationSettlement,
     ExplorationStarted,
 )
+from plugins.xiuxian.game.features.tanxian import ExplorationFailure, ExplorationUnknown
 
 from ...character_overview import resource_values
 from ...presentation import (
@@ -23,8 +24,6 @@ from ...presentation import (
 
 
 def failure_values(error: ExplorationFeatureError) -> dict[str, object]:
-    from plugins.xiuxian.game.features.tanxian import ExplorationFailure, ExplorationUnknown
-
     failure = error if isinstance(error, ExplorationFailure) else ExplorationUnknown()
     return {"原因": failure.text()}
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from plugins.xiuxian.game.web.pages import public_page_url
+from plugins.xiuxian.game.pages import public_page_url
 from message import SendAction
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
@@ -10,7 +10,7 @@ from plugins.xiuxian.game.app import current_game_services
 from ...command import GameCommand
 from ...actions import navigation_button_label
 from ...message_dispatch import send_player_markdown
-from .md_reply import location_links
+from .reply import location_links
 
 
 @GameCommand.command(

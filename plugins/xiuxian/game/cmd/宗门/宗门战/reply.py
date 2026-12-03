@@ -2,9 +2,10 @@
 
 from datetime import UTC, datetime
 
-from plugins.xiuxian.game.web.pages import battle_report_url
+from plugins.xiuxian.game.pages import battle_report_url
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.zongmen_zhan import SectWarView
+from plugins.xiuxian.game.features.zongmen_zhan import SectWarFailure, SectWarUnknown
 
 from ...presentation import format_duration, span_seconds
 
@@ -29,8 +30,6 @@ def view_values(value: SectWarView) -> dict[str, object]:
     }
 
 
-def error_values(error: object | None = None, *, usage: bool = False) -> dict[str, object]:
-    from plugins.xiuxian.game.features.zongmen_zhan import SectWarFailure, SectWarUnknown
-
+def failure_values(error: object | None = None, *, usage: bool = False) -> dict[str, object]:
     failure = error if isinstance(error, SectWarFailure) else SectWarUnknown()
     return {"原因": failure.text()}

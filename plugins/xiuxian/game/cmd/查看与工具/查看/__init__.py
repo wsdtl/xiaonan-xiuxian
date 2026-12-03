@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.features.chakan_juese import CharacterOverviewError
 from plugins.xiuxian.game.features.chakan_wupin import ItemGradeQueryError, ItemInspectionResult
+from plugins.xiuxian.game.features.chakan_juese import ViewUnavailable
 
 from ...actions import position_actions
 from ...command import GameCommand
 from ...companion_page import send_companion_page
-from . import md_reply
+from . import reply
 from ...character_overview import overview_values
 from ...message_dispatch import send_player_markdown
 
@@ -46,7 +46,6 @@ async def inspect_entity(game_user_id: str, message: str) -> None:
             await send_player_markdown({}, exit_key="存档-位置缺失")
             return
         except CharacterOverviewError:
-            from plugins.xiuxian.game.features.chakan_juese import ViewUnavailable
             await send_player_markdown({"原因": ViewUnavailable().text()}, exit_key="查看-失败")
             return
         race = features.zhongzu.find(overview.character.race)
@@ -78,7 +77,7 @@ async def inspect_entity(game_user_id: str, message: str) -> None:
     try:
         result = await features.chakan_wupin.inspect(query, game_user_id)
     except ItemGradeQueryError as exc:
-        await send_player_markdown(md_reply.invalid_grade_values(exc), exit_key="查看-品级无效")
+        await send_player_markdown(reply.invalid_grade_values(exc), exit_key="查看-品级无效")
         return
     detail = result.detail
     if detail is not None and detail.section == "道侣":
@@ -138,8 +137,8 @@ async def _send_definition(result: ItemInspectionResult) -> None:
     if result.detail is None:
         raise ValueError("查看定义缺少实体")
     await send_player_markdown(
-        md_reply.definition_values(result),
+        reply.definition_values(result),
         exit_key="查看-定义",
-        actions=(md_reply.baike_action(result.detail.item_id),),
-        use_exit_fallback=result.detail.section not in md_reply.NAVIGABLE_DEFINITION_SECTIONS,
+        actions=(reply.baike_action(result.detail.item_id),),
+        use_exit_fallback=result.detail.section not in reply.NAVIGABLE_DEFINITION_SECTIONS,
     )

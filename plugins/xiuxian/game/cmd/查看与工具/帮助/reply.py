@@ -5,8 +5,8 @@ from collections.abc import Mapping
 from launch.paths import public_url
 from message import ActionCall
 from message.md_templates import markdown_literal
-from plugins.xiuxian.game.cmd.help_registry import CommandHelpEntry, help_registry
 
+from ...help_registry import CommandHelpEntry, help_registry
 from ...message_dispatch import send_player_markdown
 
 

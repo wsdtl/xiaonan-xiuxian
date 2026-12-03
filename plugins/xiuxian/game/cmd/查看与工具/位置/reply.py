@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.core.companion import LocalCultivator
 from plugins.xiuxian.game.features.weizhi import (
     CurrentPositionView, NearbyCultivatorPage, NearbyOverview, NearbyWorldLocations,
 )
+
 from ...presentation import location_coordinates_values, surface_location_values
 
 

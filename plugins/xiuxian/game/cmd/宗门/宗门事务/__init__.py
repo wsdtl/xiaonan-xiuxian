@@ -5,15 +5,15 @@ from __future__ import annotations
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.jiezhi import JiezhiError
 from plugins.xiuxian.game.features.zongmen import SectFailure, SectFeatureError
+from message.md_templates import markdown_literal
+from launch import logger
+from launch.adapter import MessageContext
 
 from ...actions import action_calls
 from ...command import GameCommand
 from .. import space_reply
 from . import reply
 from ...message_dispatch import send_player_markdown
-from message.md_templates import markdown_literal
-from launch import logger
-from launch.adapter import MessageContext
 
 
 @GameCommand.command(
@@ -49,7 +49,7 @@ async def sect_command(
         entry = await feature.enter(game_user_id, message_context.request_id, message)
     except (SectFailure, SectFeatureError) as exc:
         await send_player_markdown(
-            reply.error_values(exc),
+            reply.failure_values(exc),
             exit_key="宗门-失败",
         )
         return
@@ -207,7 +207,7 @@ async def join_sect(
         result = await feature.accept(game_user_id, message_context.request_id)
     except (SectFailure, SectFeatureError) as exc:
         await send_player_markdown(
-            {**reply.error_values(exc), "正在同行": False},
+            {**reply.failure_values(exc), "正在同行": False},
             exit_key="加入宗门-失败",
         )
         return
@@ -263,7 +263,7 @@ async def quit_sect(
         await feature.leave(game_user_id, message_context.request_id)
     except (SectFailure, SectFeatureError) as exc:
         await send_player_markdown(
-            {**reply.error_values(exc), "处理失败": False}, exit_key="退出宗门-失败",
+            {**reply.failure_values(exc), "处理失败": False}, exit_key="退出宗门-失败",
         )
         return
     except Exception:

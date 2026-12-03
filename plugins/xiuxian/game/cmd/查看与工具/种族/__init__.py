@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.web.pages import public_page_url
+from plugins.xiuxian.game.pages import public_page_url
 from message import SendAction
 from message.md_templates import markdown_literal
 
