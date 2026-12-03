@@ -2766,11 +2766,10 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             )
             for plugin, resource in plugins:
                 amount = plugin * target_multiplier
-                if (
+                is_skill_direct = (
                     source.current_skill
                     and str(effect.get("伤害形式") or "直接") == "直接"
-                ):
-                    amount *= max(0.0, self._percent(source, "技能威力"))
+                )
                 resolution = self._apply_damage(
                     context,
                     source,
@@ -2792,6 +2791,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                         if relation
                         else None
                     ),
+                    power_attribute="技能威力" if is_skill_direct else "",
                 )
                 success = resolution.actual_damage > 0 or success
                 if (

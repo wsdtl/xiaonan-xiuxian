@@ -28,7 +28,6 @@ __all__ = [
     "PercentageParts",
     "awaken_percentage",
     "base_attribute_names",
-    "damage_after_bonus",
     "final_base_attribute",
     "final_nonbase",
     "final_speed",
@@ -136,14 +135,3 @@ def treatment_multiplier(attributes: Mapping[str, object]) -> float:
     treatment = max(0.0, float(attributes.get("治疗加成", 100.0)) / 100.0)
     received = max(0.0, float(attributes.get("受疗加成", 100.0)) / 100.0)
     return treatment * received
-
-
-def damage_after_bonus(base_damage: float, total_bonus: float, reduction: float = 0.0) -> float:
-    """基础伤害经过增减伤。
-
-    公式：
-        base_damage * (1 + total_bonus) * (1 - reduction)
-    总增伤只乘一次；减免以小数比率独立相乘，不混入增伤总和。
-    """
-
-    return float(base_damage) * (1.0 + float(total_bonus)) * (1.0 - float(reduction))

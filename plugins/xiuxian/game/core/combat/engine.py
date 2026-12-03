@@ -3062,9 +3062,10 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 return False
             if target_anchor and target.id == target_anchor[0] and target.side != target_anchor[1]:
                 return False
-            power = max(0.0, self._percent(source, "普通攻击威力"))
+            power = 1.0
             applied = self._deal_attack(
-                context, source, target, power, "普通攻击", tags=("普通攻击",)
+                context, source, target, power, "普通攻击", tags=("普通攻击",),
+                power_attribute="普通攻击威力",
             )
             self._dispatch_event(
                 context,
@@ -3177,6 +3178,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         allow_followups: bool = True,
         raw_amount: float | None = None,
         can_lifesteal: bool = True,
+        power_attribute: str = "",
     ) -> float:
         raw = max(
             0.0,
@@ -3199,6 +3201,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             can_block=can_block,
             tags=tuple(tags),
             can_lifesteal=can_lifesteal,
+            power_attribute=power_attribute,
         )
         if (
             allow_followups
@@ -3216,6 +3219,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 "连击",
                 tags=(*tags, "连击", "派生伤害"),
                 allow_followups=False,
+                power_attribute=power_attribute,
             )
         return resolution.actual_damage
 

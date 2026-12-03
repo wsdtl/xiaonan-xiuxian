@@ -9,7 +9,7 @@ from typing import Any
 
 from plugins.xiuxian.game.core.data import round_resource
 
-from .attribute_pipeline import damage_after_bonus, total_damage_bonus
+from .attribute_pipeline import total_damage_bonus
 from .models import Fighter, attribute_ratio
 
 
@@ -25,7 +25,9 @@ class DamageRequest:
     can_critical: bool = True
     can_block: bool = True
     bypass_shield: bool = False
-    #: 五行等规则层的伤害倍率；在最终落地前独立乘一次。
+    #: 本次攻击的威力加成属性名（如「普通攻击威力」「技能威力」），进增伤区相加；空表示无。
+    power_attribute: str = ""
+    #: 五行等规则层的伤害倍率；在增伤区之后、减伤区之前独立乘一次。
     element_multiplier: float = 1.0
 
 
@@ -77,8 +79,11 @@ class DamageBreakdown:
     effective_defense: float
     defense_multiplier: float
     after_defense: float
-    rate_multiplier: float
-    after_rates: float
+    bonus: float
+    after_bonus: float
+    after_element: float
+    reduction: float
+    after_reduction: float
     block_chance: float
     block_roll: float | None
     limited: float
@@ -125,8 +130,11 @@ class DamageResolution:
             "有效防御": value.effective_defense,
             "防御倍率": value.defense_multiplier,
             "防御后伤害": value.after_defense,
-            "伤害倍率": value.rate_multiplier,
-            "增减伤后伤害": value.after_rates,
+            "增伤": value.bonus,
+            "增伤后伤害": value.after_bonus,
+            "五行后伤害": value.after_element,
+            "减伤": value.reduction,
+            "减伤后伤害": value.after_reduction,
             "格挡率": value.block_chance,
             "格挡判定值": value.block_roll,
             "格挡": self.blocked,
@@ -179,22 +187,25 @@ def _missed_resolution(
     """
 
     empty = DamageBreakdown(
-        raw,
-        hit_chance,
-        hit_roll,
-        0.0,
-        None,
-        1.0,
-        raw,
-        0.0,
-        0.0,
-        1.0,
-        raw,
-        1.0,
-        raw,
-        0.0,
-        None,
-        0.0,
+        raw=raw,
+        hit_chance=hit_chance,
+        hit_roll=hit_roll,
+        critical_chance=0.0,
+        critical_roll=None,
+        critical_multiplier=1.0,
+        after_critical=raw,
+        defense=0.0,
+        effective_defense=0.0,
+        defense_multiplier=1.0,
+        after_defense=raw,
+        bonus=0.0,
+        after_bonus=raw,
+        after_element=raw,
+        reduction=0.0,
+        after_reduction=raw,
+        block_chance=0.0,
+        block_roll=None,
+        limited=0.0,
     )
     return DamageResolution(
         request,
@@ -233,22 +244,25 @@ def _blocked_resolution(
     """
 
     empty = DamageBreakdown(
-        raw,
-        hit_chance,
-        hit_roll,
-        0.0,
-        None,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        block_chance,
-        block_roll,
-        0.0,
+        raw=raw,
+        hit_chance=hit_chance,
+        hit_roll=hit_roll,
+        critical_chance=0.0,
+        critical_roll=None,
+        critical_multiplier=1.0,
+        after_critical=0.0,
+        defense=0.0,
+        effective_defense=0.0,
+        defense_multiplier=1.0,
+        after_defense=0.0,
+        bonus=0.0,
+        after_bonus=0.0,
+        after_element=0.0,
+        reduction=0.0,
+        after_reduction=0.0,
+        block_chance=block_chance,
+        block_roll=block_roll,
+        limited=0.0,
     )
     return DamageResolution(
         request,
@@ -294,10 +308,11 @@ class DamageEngine:
     ) -> DamageResolution:
         """按固定顺序走一遍伤害流水线。
 
-        输出倍率 → 命中 → 格挡 → 暴击 → 防御 → 增减伤 → 边界与落地，每段各自成
-        函数（`_*_stage`），判定值（命中 / 格挡 / 暴击）统一走 `judge`；没有传
-        `judge` 时按 `rng.random() < 概率` 自己判。格挡成功则伤害归 0，短路后续
-        伤害段（只免伤害，不影响攻击附带的控制/负面效果）。
+        输出倍率 → 命中 → 格挡 → 暴击 → 防御 → 增伤 → 五行 → 减伤 → 边界与落地，
+        每段各自成函数（`_*_stage`），判定值（命中 / 格挡 / 暴击）统一走 `judge`；
+        没有传 `judge` 时按 `rng.random() < 概率` 自己判。格挡成功则伤害归 0，短路
+        后续伤害段（只免伤害，不影响攻击附带的控制/负面效果）。增伤区所有增伤属性
+        相加、封底 -100%；减伤区只有伤害减免、封顶 80%。
         """
 
         if source.ignore_shield and not request.bypass_shield:
@@ -325,10 +340,12 @@ class DamageEngine:
         defense, effective_defense, defense_multiplier, after_defense = (
             self._defense_stage(request, source, target, after_critical)
         )
-        rate_multiplier, after_rates = self._rate_stage(
-            request, source, target, after_defense
+        bonus, after_bonus = self._bonus_stage(request, source, after_defense)
+        after_element = after_bonus * max(0.0, float(request.element_multiplier))
+        reduction, after_reduction = self._reduction_stage(
+            request, target, after_element
         )
-        landed = self._land_stage(request, target, after_rates)
+        landed = self._land_stage(request, target, after_reduction)
 
         breakdown = DamageBreakdown(
             raw=raw,
@@ -342,8 +359,11 @@ class DamageEngine:
             effective_defense=effective_defense,
             defense_multiplier=defense_multiplier,
             after_defense=after_defense,
-            rate_multiplier=rate_multiplier,
-            after_rates=after_rates,
+            bonus=bonus,
+            after_bonus=after_bonus,
+            after_element=after_element,
+            reduction=reduction,
+            after_reduction=after_reduction,
             block_chance=block_chance,
             block_roll=block_roll,
             limited=landed.limited,
@@ -500,40 +520,52 @@ class DamageEngine:
         after_defense = after_critical * defense_multiplier
         return defense, effective_defense, defense_multiplier, after_defense
 
-    def _rate_stage(
+    def _bonus_stage(
         self,
         request: DamageRequest,
         source: Fighter,
-        target: Fighter,
         after_defense: float,
     ) -> tuple[float, float]:
-        """增减伤：`真实` 规则跳过这一段，其余依次乘增伤与独立减免倍率，再按上下限截断。
+        """增伤区：所有增伤属性直接相加，可负，封底 -100%。
 
-        双份公式：
-            总增伤 = 所有来源直接相加
-            伤害 = 防御后基础伤害 × (1 + 总增伤) × (1 - 有效减免率)
-        对应 文档/设计/战斗规则总纲.md 第 19/25 条；
-        公式入口为 attribute_pipeline.total_damage_bonus / damage_after_bonus。
+        总增伤 = 伤害加成 + 本次攻击的威力加成（普攻威力/技能威力，相对 100 的偏移）。
+        封底 -100%：负增幅即减伤，最低把伤害压到 0，不会出现负伤害。
+        `真实` 规则跳过这一段。
         """
 
         if request.defense_rule == "真实":
             return 1.0, after_defense
-        bonus = total_damage_bonus(
-            (self._percent(source, "伤害加成") - 1.0) * 100.0
-        )
+        percentages: dict[str, float] = {
+            "伤害加成": (self._percent(source, "伤害加成") - 1.0) * 100.0
+        }
+        if request.power_attribute:
+            percentages["威力加成"] = (
+                self._percent(source, request.power_attribute) - 1.0
+            ) * 100.0
+        bonus = total_damage_bonus(percentages)
+        bonus = max(-1.0, bonus)
+        after_bonus = after_defense * (1.0 + bonus)
+        return bonus, after_bonus
+
+    def _reduction_stage(
+        self,
+        request: DamageRequest,
+        target: Fighter,
+        after_element: float,
+    ) -> tuple[float, float]:
+        """减伤区：只有「伤害减免」，封顶 80%，负减免作易伤。
+
+        `真实` 规则跳过这一段。
+        """
+
+        if request.defense_rule == "真实":
+            return 1.0, after_element
         reduction = min(
             self._percent(target, "伤害减免"),
             self._attribute_max_ratio("伤害减免"),
         )
-        after_rates = damage_after_bonus(after_defense, bonus, reduction)
-        maximum = float(self.rules.get("最高伤害倍率", 400)) / 100.0
-        if after_defense > 0:
-            rate_multiplier = self._clamp(after_rates / after_defense, 0.0, maximum)
-            after_rates = after_defense * rate_multiplier
-        else:
-            rate_multiplier = 0.0
-            after_rates = 0.0
-        return rate_multiplier, after_rates
+        after_reduction = after_element * (1.0 - reduction)
+        return reduction, after_reduction
 
     def _block_stage(
         self,
@@ -571,14 +603,14 @@ class DamageEngine:
         return block_chance, block_roll, blocked
 
     def _land_stage(
-        self, request: DamageRequest, target: Fighter, after_rates: float
+        self, request: DamageRequest, target: Fighter, after_reduction: float
     ) -> _LandedDamage:
         """边界与落地：先托底到最低伤害，再依次扣护盾、扣血气、记过量。
 
         护盾与血气的扣减顺序决定「护盾伤害 + 血气伤害 = 实际伤害」，不要调换。
         """
 
-        limited = max(0.0, after_rates) * max(0.0, float(request.element_multiplier))
+        limited = max(0.0, after_reduction)
         if limited > 0 and damage_form_policy(request.damage_form).minimum_damage:
             limited = max(float(self.rules.get("最低伤害", 1)), limited)
         limited = round_resource(limited)
