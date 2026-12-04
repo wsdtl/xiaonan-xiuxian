@@ -807,6 +807,12 @@ class NumericCondition:
 
     def text(self) -> str:
         op = _COMPARISON_TEXT.get(self.comparison, self.comparison)
+        # 0/1 标记型计量（`焚诀蓄势`/`护体已用`）玩家关心「有还是没有」，
+        # 「为1」读不出这件事办没办。计数型不会走到这里——遍历里的累加已经在
+        # `_iteration_rank` 被读成「第N名」了。
+        right = str(self.right)
+        if op == "为" and right in ("1", "0"):
+            return f"{self.left}{'已获得' if right == '1' else '未获得'}"
         return f"{self.left}{op}{self.right}"
 
 

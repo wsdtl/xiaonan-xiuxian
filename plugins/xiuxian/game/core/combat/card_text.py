@@ -472,6 +472,16 @@ class CardText:
                 limits.append((kind, int(count)))
         return tuple(limits)
 
+    def _strip_card_prefix(self, label: str) -> str:
+        """去掉和卡名重复的系列前缀：`炎帝·焚诀` 这张卡上的 `炎帝·焚诀蓄势` → `焚诀蓄势`。
+
+        卡面整页都在讲同一个人的功法，前缀每行重复一遍只是噪音。
+        """
+        head = str(self.entity.get("名称") or "").split("·", 1)[0]
+        if head and label.startswith(head + "·"):
+            return label[len(head) + 1:]
+        return label
+
     @staticmethod
     def _counter_display(name: object) -> str:
         """计量在正文里的名字；兵势档只留「兵势」，不把内部键写进卡面。"""
@@ -1204,13 +1214,13 @@ class CardText:
                 # 目标是谁由节点自己的「目标」决定，语义仍是「谁的哪项属性」。
                 owner = "自身" if source == "自身属性" else self._display_target(node.get("目标"))
             case "构筑计量":
-                reference = self._counter_display(node.get("计量"))
+                reference = self._strip_card_prefix(self._counter_display(node.get("计量")))
             case "状态层数":
                 reference = str(node.get("状态"))
             case "事件事实":
                 reference = str(node.get("事实"))
             case "战斗记录" | "保存结果":
-                reference = str(node.get("名称"))
+                reference = self._strip_card_prefix(str(node.get("名称")))
             case "行动条":
                 owner = "自身"
             case "技能冷却":
@@ -1835,15 +1845,25 @@ class CardText:
         # 「自身的[X]清零」里「自身」是默认主语；卡面本来就在讲自己的计量，
         # 省掉后读作「[X]清零」。归属是别人时仍写全。
         prefix = f"{owner}的" if str(owner) != "自身" else ""
+        # 计量名前面常带卡名前缀（`炎帝·焚诀蓄势`），而卡面整页都在讲这个人的功法，
+        # 前缀每行重复一遍只是噪音；卡名首段与之相同时去掉。
+        label = self._strip_card_prefix(str(name_))
+        amount_text = str(amount).strip()
         if value is None:
-            text = f"{prefix}[{name_}]{way}"
-        elif way == "设为" and str(amount).strip() in ("0", "0.0"):
-            # 「设为0」在战斗里就是这件事翻篇了，写清零比写数字直白。
-            text = f"{prefix}[{name_}]清零"
+            text = f"{prefix}[{label}]{way}"
+        elif way == "设为" and amount_text in ("0", "0.0"):
+            # 「设为0」多半是这件事翻篇了。但**记为0**和**清除标记**是两种语义：
+            # 要玩家读到「解除」而不是一个数字。
+            text = f"{prefix}[{label}]解除"
+        elif way == "设为" and amount_text == "1":
+            # 0/1 的标记型计量，玩家关心的是「有还是没有」，不是数字。
+            text = f"{prefix}[{label}]获得"
+        elif way == "累加":
+            text = f"{prefix}[{label}]+{amount_text}"
         elif way == "追加记入":
-            text = f"将{amount}追加记入{prefix}[{name_}]"
+            text = f"将{amount}追加记入{prefix}[{label}]"
         else:
-            text = f"{prefix}[{name_}]{way}{amount}"
+            text = f"{prefix}[{label}]{way}{amount}"
         if node.get("保留数量") is not None:
             text += f"(只留最近{_format_number (node ['保留数量'])}条)"
         return text

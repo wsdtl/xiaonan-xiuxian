@@ -187,11 +187,14 @@ class CombatService:
         )
         self._build_count = sum(build_counts.values())
         report_dataset = materialize(self._data.dataset("战斗页面文案"))
+        # 事件标签的释义住在定义文件里（与本文件同级的 `事件标签.json`），
+        # 作者加一个新标签时在定义里写一句，卡面直接用它，不需要另维护展示词表。
+        field_dataset = materialize(self._data.dataset("战斗字段定义"))
         # 卡面与武器卡面共用同一份事件短语；基础属性集合来自人物.json。
         configure_display_text(
             event_phrases=report_dataset.get("事件短语"),
             base_attributes=foundation["基础属性"],
-            tag_phrases=report_dataset.get("标签"),
+            tag_phrases=field_dataset.get("事件标签"),
         )
         report_catalog = BattleReportCatalog.from_mapping(
             report_dataset["战报"], foundation["属性"]
