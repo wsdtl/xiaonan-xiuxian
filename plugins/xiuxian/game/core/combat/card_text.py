@@ -437,7 +437,7 @@ class CardText:
             if not parts:
                 return ""
             sentences.extend(parts)
-        return ".".join(sentences)
+        return "。".join(sentences)
 
     def _short_name(self, value: object) -> str:
         """技能名在 JSON 里是 `卡名·短名`，文本里只写短名。"""
@@ -2161,8 +2161,9 @@ class CardText:
         if not lines:
             return ""
         scope = self._target(node.get("目标"))
-        # 句号用半角：调用方按 `.` 断行，用全角会整段挤成一行。
-        return f"对{scope}逐个结算." + ".".join(line.rstrip(".") for line in lines)
+        # 分句符用中文句号：半角 `.` 会和小数点撞车（`0.55` 被切成 `0.` `55`），
+        # 输出时再由 `_ascii` 统一转半角。
+        return f"对{scope}逐个结算。" + "。".join(line.rstrip("。") for line in lines)
 
     def _rank_index(self, cond: object) -> bool:
         """是不是「第几名」的索引条件。"""
@@ -2365,9 +2366,10 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
         if text:
             lines.append(f"发动:{text}")
     if skill.sentence:
-        # 成句按句号断行：一段到底在 QQ 里滚屏难读，一句一行还能扫。
+        # 成句按中文句号断行：一段到底在 QQ 里滚屏难读，一句一行还能扫。
+        # 用 `。` 而不是 `.` 分割——半角点会切断小数（`0.55` → `0.` + `55`）。
         lines.extend(
-            _ascii(part.strip()) + "." for part in skill.sentence.split(".") if part.strip()
+            _ascii(part.strip()) + "." for part in skill.sentence.split("。") if part.strip()
         )
     else:
         for effect in skill.effects:
