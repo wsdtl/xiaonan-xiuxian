@@ -420,21 +420,24 @@ class CardText:
         effects = skill.get("效果")
         if not isinstance(effects, Sequence) or isinstance(effects, (str, bytes)):
             return ""
-        iterate = [
-            item for item in effects
-            if isinstance(item, Mapping) and item.get("能力") == "遍历目标"
-        ]
-        if len(iterate) != 1:
-            return ""
-        # 除这一个遍历之外只允许「记账/清零」这类不上卡面的前导，别的不压。
-        others = [item for item in effects if item is not iterate[0]]
-        if any(
-            not isinstance(item, Mapping)
-            or item.get("能力") not in ("记录战斗事实", "修改构筑计量")
-            for item in others
-        ):
-            return ""
-        return self._iterate_sentence(iterate[0])
+        sentences: list[str] = []
+        for item in effects:
+            if not isinstance(item, Mapping):
+                return ""
+            if item.get("能力") == "遍历目标":
+                sentence = self._iterate_sentence(item)
+                if not sentence:
+                    return ""
+                sentences.append(sentence)
+                continue
+            # 记账/清零是账本，不上卡面。
+            if item.get("能力") in ("记录战斗事实", "修改构筑计量"):
+                continue
+            parts = self._sentence_effects([item])
+            if not parts:
+                return ""
+            sentences.extend(parts)
+        return ".".join(sentences)
 
     def _short_name(self, value: object) -> str:
         """技能名在 JSON 里是 `卡名·短名`，文本里只写短名。"""
@@ -2182,7 +2185,13 @@ class CardText:
                 return []
             kind = item.get("能力")
             if kind == "造成伤害":
-                parts.append(self._sentence_damage(item))
+                # 伤害本体只有「多少」，句子里还要有「对谁」。
+                body = self._sentence_damage(item)
+                target = str(self._display_target(item.get("目标")))
+                # 遍历体内「当前目标」就是本轮那一个，写成「其」；遍历外不改。
+                if self._ranked_meters and target == "当前目标":
+                    target = "其"
+                parts.append(f"对{target}造成{body}" if target else body)
                 continue
             if kind == "条件执行":
                 conds = "且".join(
@@ -2198,7 +2207,14 @@ class CardText:
                     text += f";否则{','.join(no)}"
                 parts.append(text)
                 continue
-            return []
+            # 其余效果类能力直接用现成渲染，去掉缩进与换行压成一句。
+            # 结构类（遍历/重复/事务）会产出多行，压不了就整条放弃，
+            # 让调用方回退到原来的列表渲染。
+            text = self._effect(item)
+            if not text or "\n" in text or "●" in text:
+                return []
+            # 「重复2次:…」这种冒号引导压成逗号，句子才连得上。
+            parts.append(text.strip().replace(":", "，", 1))
         return parts
 
     def _sentence_damage(self, node: Mapping) -> str:
@@ -2207,6 +2223,13 @@ class CardText:
         完整说法「相当于…之和」在一条句子里出现五六次就压垮阅读，成句里用系数直写。
         """
 
+        # 系数式伤害（`攻击系数`/`神识系数`）走现成写法：两段系数与两种资源一一对应，
+        # 那里已经处理好了，重写只会丢信息。
+        if "攻击系数" in node or "神识系数" in node:
+            effect = self._damage_fields(node)
+            detail = effect.details_text()
+            body = effect.body()
+            return f"{body}({detail})" if detail else body
         value = node.get("数值")
         if isinstance(value, Mapping) and value.get("能力") == "计算数值":
             pieces = []
@@ -2225,25 +2248,31 @@ class CardText:
         if resource == "血气":
             resource = ""
         form = str(node.get("伤害形式") or "")
-        return f"{body}的{resource}{form}伤害"
+        detail = self._damage_fields(node).details_text()
+        text = f"{body}的{resource}{form}伤害"
+        return f"{text}({detail})" if detail else text
 
     def _sentence_condition(self, cond: object) -> str:
-        """非索引条件读作「有[焚诀蓄势]」。"""
+        """条件进句子：战斗记录的 0/1 读「有/无」，其余走现成条件渲染。"""
 
-        if not isinstance(cond, Mapping) or cond.get("能力") != "数值条件":
+        if not isinstance(cond, Mapping):
             return ""
-        left = cond.get("左值")
-        if not isinstance(left, Mapping) or left.get("来源") != "战斗记录":
+        if cond.get("能力") == "数值条件":
+            left = cond.get("左值")
+            if isinstance(left, Mapping) and left.get("来源") == "战斗记录":
+                name = self._strip_card_prefix(str(left.get("名称") or ""))
+                if name:
+                    right = cond.get("右值")
+                    if right == 1:
+                        return f"有[{name}]"
+                    if right == 0:
+                        return f"无[{name}]"
+                    return f"[{name}]为{_format_number(right)}"
+        # 状态条件 / 标签条件 / 类型条件 等：用现成渲染，多行或不成立就放弃。
+        text = self._condition(cond)
+        if not text or "\n" in text or "●" in text:
             return ""
-        name = self._strip_card_prefix(str(left.get("名称") or ""))
-        if not name:
-            return ""
-        right = cond.get("右值")
-        if right == 1:
-            return f"有[{name}]"
-        if right == 0:
-            return f"无[{name}]"
-        return f"[{name}]为{_format_number(right)}"
+        return text.strip()
 
     def _ability_iterate_targets(self, node: Mapping) -> str:
         # 挤在一行里的遍历（嵌在重复/尝试/事务里）也要能读「第N名」。
