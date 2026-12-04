@@ -56,7 +56,7 @@ from .card_display import (
     _shortfall_text,
     _without_self_prefix,
 )
-from .display_text import event_phrase, is_base_attribute
+from .display_text import event_phrase, is_base_attribute, tag_phrase
 from .fixed_rules import FixedDamageRule
 from .foundation import DEFAULT_TARGET_SCOPE
 from .targeting import TARGET_SCOPES
@@ -1108,7 +1108,9 @@ class CardText:
             if fact == "状态类别":
                 return f"本次状态属{value}"
             if fact == "资源":
-                return f"涉及{value}资源"
+                # 「涉及血气资源」是引擎在问「这一下动的是哪条命」，玩家只关心打在哪。
+                # 三种资源是三条独立的命，说清落点才算说完。
+                return f"这一下打的是{value}"
             if fact == "行动类型":
                 return f"本次行动是{value}"
             if fact == "伤害形式":
@@ -1135,11 +1137,12 @@ class CardText:
             "数量至少": "至少",
         }.get(str(node.get("关系") or ""), str(node.get("关系") or ""))
         labels = node.get("事件标签")
-        rendered = (
-            _join([f"[{item }]" for item in labels])
-            if isinstance(labels, Sequence)
-            else ""
-        )
+        # 标签是作者给伤害分类的内部词（`炎帝回尺`/`炎帝主莲`），玩家读不懂。
+        # 词表里登记过就用整句话替换；没登记的保留方括号原名，不猜它的意思。
+        if isinstance(labels, Sequence):
+            rendered = _join([tag_phrase(item) or f"[{item}]" for item in labels])
+        else:
+            rendered = ""
         if relation in ("为空", "数量至少"):
             count = (
                 f"{_format_number (node .get ('数量'))}个"
@@ -1149,9 +1152,9 @@ class CardText:
             return f"标签{relation }{count }"
         # 「本次事件的标签包含全部:[X]」把字段名念了一遍；玩家只关心带了什么标签。
         if relation == "包含全部":
-            return f"带{rendered }标签"
+            return rendered
         if relation == "包含任一":
-            return f"带{rendered }中任一标签"
+            return f"{rendered}(任一)"
         return f"标签{relation }:{rendered }"
 
     def _condition_group(self, node: Mapping) -> str:

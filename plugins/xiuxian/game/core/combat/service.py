@@ -191,6 +191,7 @@ class CombatService:
         configure_display_text(
             event_phrases=report_dataset.get("事件短语"),
             base_attributes=foundation["基础属性"],
+            tag_phrases=report_dataset.get("标签"),
         )
         report_catalog = BattleReportCatalog.from_mapping(
             report_dataset["战报"], foundation["属性"]

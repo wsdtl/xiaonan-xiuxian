@@ -15,14 +15,20 @@ from types import MappingProxyType
 
 _EVENT_PHRASES: Mapping[str, str] = MappingProxyType({})
 _BASE_ATTRIBUTES: frozenset[str] = frozenset()
+_TAG_PHRASES: Mapping[str, str] = MappingProxyType({})
 
 
 def configure(
     *,
     event_phrases: Mapping[str, object],
     base_attributes: Iterable[object],
+    tag_phrases: Mapping[str, object] | None = None,
 ) -> None:
-    """装入展示词表；只接受非空字符串键值。"""
+    """装入展示词表；只接受非空字符串键值。
+
+    `tag_phrases` 是事件标签的玩家说法（如 `炎帝回尺` -> 「这一下出自焰分噬浪尺」）。
+    它可缺省：缺省时标签按原名加方括号显示，行为与加词表前一致。
+    """
 
     if not isinstance(event_phrases, Mapping) or not event_phrases:
         raise ValueError("展示.事件短语必须是非空对象")
@@ -45,9 +51,23 @@ def configure(
     if not names:
         raise ValueError("展示.基础属性不能为空")
 
-    global _EVENT_PHRASES, _BASE_ATTRIBUTES
+    tags: dict[str, str] = {}
+    for tag, phrase in (tag_phrases or {}).items():
+        name = str(tag or "")
+        text = str(phrase or "")
+        if name and text:
+            tags[name] = text
+
+    global _EVENT_PHRASES, _BASE_ATTRIBUTES, _TAG_PHRASES
     _EVENT_PHRASES = MappingProxyType(phrases)
     _BASE_ATTRIBUTES = frozenset(names)
+    _TAG_PHRASES = MappingProxyType(tags)
+
+
+def tag_phrase(tag: object) -> str | None:
+    """事件标签 -> 玩家说法；未登记返回 None（由调用方保留原标签名）。"""
+
+    return _TAG_PHRASES.get(str(tag or ""))
 
 
 def event_phrase(event: object) -> str | None:

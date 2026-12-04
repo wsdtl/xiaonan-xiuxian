@@ -389,6 +389,12 @@ def _event_text(event: Mapping[str, Any], values: Mapping[str, Any]) -> str:
                 return f"{actor}[{name}]+{step}"
             if delta < 0:
                 return f"{actor}[{name}]{step}"
+    #: 「战斗结束」原来走通用分支，把 details 拼成
+    #: 「炎帝萧炎取胜（结果:分出胜负;行动数:5）」——括号里两个都是统计字段，
+    #: 玩家只需要知道谁赢了。行动数交给战报页的头图去显示。
+    if kind == "战斗结束":
+        winner = _display_text((event.get("target") or {}).get("name"))
+        return f"{winner}取胜" if winner else "战斗结束"
     if kind in _DAMAGE_KINDS:
         amount = str(displays.get("实际伤害") or "")
         if amount and amount not in _NOISE_DISPLAYS:
