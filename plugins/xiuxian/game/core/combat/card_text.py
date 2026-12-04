@@ -2451,6 +2451,12 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
         tail = f"{tail},{','.join(limits)}" if tail else ",".join(limits)
     if tail:
         head += f"({tail})"
+    # 单个效果直接接在主句后面成一句；「依次执行:」+ 缩进列表只在真有多步时才用。
+    # 真意的 90% 都只有一条效果，这一句让它们从两行并成一行。
+    if len(listener.effects) == 1:
+        only = _effect_text(listener.effects[0])
+        if only and "\n" not in only:
+            return [f"{head},{only.strip()}"]
     head += ",依次执行:"
     lines = [head]
     for effect in listener.effects:
