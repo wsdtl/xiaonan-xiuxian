@@ -1654,6 +1654,9 @@ class CardText:
             return AtomicChange(kind, "", bullet_prefix=bullet_prefix)
         if kind in ("转移资源", "复制技能"):
             source = self._display_target(node.get("来源目标"))
+            # `事件来源` 是引擎取值词，跟触发技能统一叫触发者。
+            if str(source) == "事件来源":
+                source = "触发者"
             destination = self._display_target(node.get("接收目标"))
             resource = kind == "转移资源"
             return AtomicChange(
@@ -1673,7 +1676,7 @@ class CardText:
             target = node.get("目标")
             return AtomicChange(
                 kind, self._skill_selection(node["技能"]) if field == "技能" else "",
-                target=self._display_target(target) if field == "目标" and target else "本次事件的目标",
+                target=self._display_target(target) if field == "目标" and target else "这一下的目标",
                 mode=field, value=str(node.get("值") or "指定行动") if field == "行动" else "",
                 default_value=bool(node.get("控制类型")), bullet_prefix=bullet_prefix,
             )
@@ -1807,7 +1810,7 @@ class CardText:
             if isinstance(labels, Sequence)
             else ""
         )
-        return f"为本次事件{way }事件标签:{rendered }"
+        return f"给这一下{way}标签:{rendered }"
 
     def _ability_cancel_event(self, node: Mapping) -> str:
         return self._atomic_change(node, "取消事件").text()
@@ -1974,7 +1977,7 @@ class CardText:
         return self._atomic_change(node, "修改行动意图").text()
 
     def _ability_convert_event(self, node: Mapping) -> str:
-        return f"将本次事件转化为{node .get ('事件')}"
+        return f"将这一下转化为{node .get ('事件')}"
 
     def _ability_modify_check(self, node: Mapping) -> str:
         way = {

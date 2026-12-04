@@ -553,18 +553,20 @@ class AtomicChange:
                 source = "触发者" if str(self.target) == "事件来源" else str(self.target)
                 return f"将{source}受到的{amount}伤害转移出去"
             case "取消事件":
-                return "无效本次事件"
+                return "取消这一下"
             case "转移资源":
                 return f"将{self.target}的{self.value}点{self.reference}转移给{self.destination}"
             case "复制技能":
                 return f"将{self.target}的{self.reference}复制给{self.destination}"
             case "修改事件数值":
+                # 「本次事件的数值」是引擎里的说法；玩家只看到某一下伤害，
+                # 条件与效果里统一叫「这一下」。
                 if self.mode == "乘算":
-                    return f"本次事件的数值×{self.value}%"
+                    return f"这一下的数值×{self.value}%"
                 verb = "设为" if self.mode == "设置" else self.mode
-                return f"本次事件的数值{verb}{self.value}"
+                return f"这一下的数值{verb}{self.value}"
             case "修改事件目标":
-                return f"将本次事件的目标改为{self.target}"
+                return f"将这一下的目标改为{self.target}"
             case "修改行动意图":
                 match self.mode:
                     case "取消":
