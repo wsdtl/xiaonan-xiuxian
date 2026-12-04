@@ -1422,6 +1422,12 @@ class CardText:
         self, node: Mapping, *, bullet_prefix: str | None = None,
     ) -> AddStatusEffect:
         target = self._display_target(node.get("目标"))
+        # 跟 `造成伤害` 一致：有上限时目标写「至多N名」，「全体」由这个上限接管。
+        raw_cap = int(node.get("最多目标", 0) or 0)
+        cap_in_target = False
+        if raw_cap and str(target).endswith("全体"):
+            target = f"至多{raw_cap}名{str(target)[:-2]}"
+            cap_in_target = True  # 目标里已经写了「至多N名」，括号里不必再说一遍
         holder = node.get("状态") if isinstance(node.get("状态"), Mapping) else {}
         unit = str(holder.get("持续单位") or "")
         remaining = holder.get("剩余行动")
@@ -1444,7 +1450,7 @@ class CardText:
         return AddStatusEffect(
             target=target,
             name=str(holder.get("名称") or holder.get("控制类型")),
-            limit=int(node.get("最多目标", 0) or 0),
+            limit=0 if cap_in_target else raw_cap,
             duration_unit=unit,
             duration=duration,
             duration_owner=owner,
