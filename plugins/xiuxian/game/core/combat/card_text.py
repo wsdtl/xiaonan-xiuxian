@@ -1344,6 +1344,11 @@ class CardText:
         # `事件来源` 是引擎取值词，跟「触发技能」统一叫触发者。
         if str(target) == "事件来源":
             target = "触发者"
+        # 「对敌方全体…(最多2个目标)」两句在打架：全体和上限同时出现，玩家不知道
+        # 到底打几个。有上限时直接写「至多N名」，「全体」这层就由括号接管。
+        cap = int(node.get("最多目标", 0) or 0)
+        if cap and str(target).endswith("全体"):
+            target = f"至多{cap}名{str(target)[:-2]}"
         value = self._display_value(node.get("数值")) if not coefficients else ""
         form = node.get("伤害形式")
         # `资源` 缺省就是血气（`mechanics` 的缺省），写出来是噪音；神魂 / 精神 / 护盾
@@ -2223,12 +2228,16 @@ class CardText:
                 target = str(self._display_target(item.get("目标")))
                 if target == "事件来源":
                     target = "触发者"
+                cap = int(item.get("最多目标", 0) or 0)
+                if cap and target.endswith("全体"):
+                    target = f"至多{cap}名{target[:-2]}"
                 # 遍历体内「当前目标」就是本轮那一个，写成「其」；遍历外不改。
                 if self._ranked_meters and target == "当前目标":
                     target = "其"
                 parts.append(f"对{target}造成{body}" if target else body)
                 if repeat > 1:
-                    parts[-1] += f"×{repeat}"
+                    # 「×2」读不出是「打两次」还是「叠两层」；这里明确是层数。
+                    parts[-1] += f",叠{repeat}层"
                 continue
             if kind == "重复执行" and str(item.get("次数")) in ("1", "1.0"):
                 # 「重复1次」是包装：它本来就挂在条件里，执行一次就是执行。
@@ -2261,8 +2270,15 @@ class CardText:
                 return []
             # 「重复2次:…」这种冒号引导压成逗号，句子才连得上。
             text = text.strip().replace(":", "，", 1)
-            parts.append(f"{text}×{repeat}" if repeat > 1 else text)
+            parts.append(f"{text},叠{repeat}层" if repeat > 1 else text)
         return parts
+
+    @staticmethod
+    def _drop_target_cap(detail: str) -> str:
+        """从限定串里去掉「最多N个目标」；别把「第2个起每目标×0.75」一起删了。"""
+
+        parts = [part for part in detail.split(",") if not part.strip().startswith("最多")]
+        return ",".join(part for part in parts if part.strip())
 
     def _sentence_damage(self, node: Mapping) -> str:
         """成句里的伤害写法：`300%攻击+210%神识的伤害`。
@@ -2275,6 +2291,9 @@ class CardText:
         if "攻击系数" in node or "神识系数" in node:
             effect = self._damage_fields(node)
             detail = effect.details_text()
+            # 目标已写成「至多N名」时，details 里的「最多N个目标」是同一条信息的第二次。
+            if int(node.get("最多目标", 0) or 0):
+                detail = self._drop_target_cap(detail)
             body = effect.body()
             return f"{body}({detail})" if detail else body
         value = node.get("数值")
@@ -2296,6 +2315,9 @@ class CardText:
             resource = ""
         form = str(node.get("伤害形式") or "")
         detail = self._damage_fields(node).details_text()
+        # 目标已经写成「至多N名」时，details 里的「最多N个目标」是同一条信息的第二次。
+        if int(node.get("最多目标", 0) or 0):
+            detail = self._drop_target_cap(detail)
         text = f"{body}的{resource}{form}伤害"
         return f"{text}({detail})" if detail else text
 
