@@ -411,8 +411,30 @@ class CardText:
             maximum_uses=skill.get("使用次数"),
             costs=tuple(self._effect_display(cost) for cost in skill.get("额外代价") or ()),
             effects=tuple(self._require_sequence(skill.get("效果"))),
-            sentence=str(skill.get("成句") or ""),
+            sentence=str(skill.get("成句") or "") or self._skill_sentence(skill),
         )
+
+    def _skill_sentence(self, skill: Mapping) -> str:
+        """技能正文能不能整个压成句子。只处理「单个遍历目标」的结构，别的一律返回空。"""
+
+        effects = skill.get("效果")
+        if not isinstance(effects, Sequence) or isinstance(effects, (str, bytes)):
+            return ""
+        iterate = [
+            item for item in effects
+            if isinstance(item, Mapping) and item.get("能力") == "遍历目标"
+        ]
+        if len(iterate) != 1:
+            return ""
+        # 除这一个遍历之外只允许「记账/清零」这类不上卡面的前导，别的不压。
+        others = [item for item in effects if item is not iterate[0]]
+        if any(
+            not isinstance(item, Mapping)
+            or item.get("能力") not in ("记录战斗事实", "修改构筑计量")
+            for item in others
+        ):
+            return ""
+        return self._iterate_sentence(iterate[0])
 
     def _short_name(self, value: object) -> str:
         """技能名在 JSON 里是 `卡名·短名`，文本里只写短名。"""
@@ -2070,9 +2092,165 @@ class CardText:
         body = " / ".join(self._effect(item) for item in options)
         return f"{head }({body })"
 
+    def _iterate_sentence(self, node: Mapping) -> str:
+        """把「遍历 + 索引分支」压成句子；结构认不出来时返回空串，走原来的列表渲染。
+
+        数据里这类技能是三层固定结构，都能识别：
+        1. else-if 链——`不成立效果` 又是 `条件执行` 时，那是下一档，不是「否则」；
+        2. 分段索引——`[段序]为N` 是段落标签（读作「第N名」），不是条件；
+        3. 同构段合并——结构相同、没有分支的连续段，合一句「第2至4名依次…」。
+        """
+
+        # 遍历内只看条件执行链；前面的清零/累加是账本，已经不上卡面。
+        head = next(
+            (item for item in node.get("效果") or ()
+             if isinstance(item, Mapping) and item.get("能力") == "条件执行"),
+            None,
+        )
+        if head is None:
+            return ""
+        stages: list[tuple[int | None, list[str]]] = []
+        current: object = head
+        while isinstance(current, Mapping) and current.get("能力") == "条件执行":
+            rank = None
+            for cond in current.get("条件") or ():
+                if self._rank_index(cond):
+                    rank = int(cond.get("右值") or 0)
+                    break
+            stages.append((rank, self._sentence_effects(current.get("成立效果") or ())))
+            tail = current.get("不成立效果") or ()
+            current = tail[0] if len(tail) == 1 and isinstance(tail[0], Mapping) else None
+        if isinstance(current, Mapping):
+            stages.append((None, self._sentence_effects([current])))
+
+        # 索引必须从 1 开始且连续，否则不是分段表，别硬压。
+        ranks = [rank for rank, _ in stages if rank is not None]
+        if not ranks or ranks != list(range(1, len(ranks) + 1)):
+            return ""
+        if not stages or stages[-1][0] is not None:
+            return ""
+
+        def plain(body: list[str]) -> bool:
+            return len(body) == 1 and ";" not in body[0] and "," not in body[0]
+
+        lines: list[str] = []
+        index = 0
+        while index < len(stages):
+            rank, body = stages[index]
+            if rank is not None and plain(body):
+                stop = index
+                while (
+                    stop + 1 < len(stages)
+                    and stages[stop + 1][0] == (stages[stop][0] or 0) + 1
+                    and plain(stages[stop + 1][1])
+                ):
+                    stop += 1
+                if stop > index:
+                    merged = ",".join(stages[k][1][0] for k in range(index, stop + 1))
+                    lines.append(f"第{rank}至{stages[stop][0]}名依次:{merged}")
+                    index = stop + 1
+                    continue
+            label = f"第{rank}名" if rank else "其余"
+            if body:
+                lines.append(f"{label}:{','.join(body)}")
+            index += 1
+
+        if not lines:
+            return ""
+        scope = self._target(node.get("目标"))
+        # 句号用半角：调用方按 `.` 断行，用全角会整段挤成一行。
+        return f"对{scope}逐个结算." + ".".join(line.rstrip(".") for line in lines)
+
+    def _rank_index(self, cond: object) -> bool:
+        """是不是「第几名」的索引条件。"""
+
+        if not isinstance(cond, Mapping) or cond.get("能力") != "数值条件":
+            return False
+        left = cond.get("左值")
+        if not isinstance(left, Mapping) or left.get("来源") != "战斗记录":
+            return False
+        return self._strip_card_prefix(str(left.get("名称") or "")).endswith("段序")
+
+    def _sentence_effects(self, nodes: object) -> list[str]:
+        """效果数组压成短语；只认伤害与状态条件，其他一律放弃（返回空表）。"""
+
+        if not isinstance(nodes, Sequence) or isinstance(nodes, (str, bytes)):
+            return []
+        parts: list[str] = []
+        for item in nodes:
+            if not isinstance(item, Mapping):
+                return []
+            kind = item.get("能力")
+            if kind == "造成伤害":
+                parts.append(self._sentence_damage(item))
+                continue
+            if kind == "条件执行":
+                conds = "且".join(
+                    text for text in (self._sentence_condition(c) for c in item.get("条件") or ())
+                    if text
+                )
+                yes = self._sentence_effects(item.get("成立效果") or ())
+                no = self._sentence_effects(item.get("不成立效果") or ())
+                if not conds or not yes:
+                    return []
+                text = f"{conds}时{','.join(yes)}"
+                if no:
+                    text += f";否则{','.join(no)}"
+                parts.append(text)
+                continue
+            return []
+        return parts
+
+    def _sentence_damage(self, node: Mapping) -> str:
+        """成句里的伤害写法：`300%攻击+210%神识的伤害`。
+
+        完整说法「相当于…之和」在一条句子里出现五六次就压垮阅读，成句里用系数直写。
+        """
+
+        value = node.get("数值")
+        if isinstance(value, Mapping) and value.get("能力") == "计算数值":
+            pieces = []
+            for side in ("左值", "右值"):
+                read = value.get(side)
+                if not isinstance(read, Mapping):
+                    continue
+                percent = read.get("百分比")
+                if percent is None:
+                    continue
+                pieces.append(f"{_format_number(percent)}%{read.get('属性') or ''}")
+            body = "+".join(pieces) if pieces else self._value(value)
+        else:
+            body = f"{_format_number(value) if isinstance(value, (int, float)) else self._value(value)}点"
+        resource = str(node.get("资源") or "")
+        if resource == "血气":
+            resource = ""
+        form = str(node.get("伤害形式") or "")
+        return f"{body}的{resource}{form}伤害"
+
+    def _sentence_condition(self, cond: object) -> str:
+        """非索引条件读作「有[焚诀蓄势]」。"""
+
+        if not isinstance(cond, Mapping) or cond.get("能力") != "数值条件":
+            return ""
+        left = cond.get("左值")
+        if not isinstance(left, Mapping) or left.get("来源") != "战斗记录":
+            return ""
+        name = self._strip_card_prefix(str(left.get("名称") or ""))
+        if not name:
+            return ""
+        right = cond.get("右值")
+        if right == 1:
+            return f"有[{name}]"
+        if right == 0:
+            return f"无[{name}]"
+        return f"[{name}]为{_format_number(right)}"
+
     def _ability_iterate_targets(self, node: Mapping) -> str:
         # 挤在一行里的遍历（嵌在重复/尝试/事务里）也要能读「第N名」。
         with self._rank_scope(node):
+            sentence = self._iterate_sentence(node)
+            if sentence:
+                return sentence
             body = self._block(node.get("效果"))
         return f"对{self ._target (node .get ('目标'))}逐个执行:{body}"
 
