@@ -1688,7 +1688,9 @@ class CardText:
         if kind == "追加攻击":
             target = self._display_target(node.get("目标"))
             return AtomicChange(
-                kind, "", target="伤害来源" if str(target) == "事件来源" else target,
+                # 全篇同一个受事者有五种叫法（其/触发者/伤害来源/当前目标/该角色）。
+                # 「触发者」已经被用在「对触发者施展」里，统一到它。
+                kind, "", target="触发者" if str(target) == "事件来源" else target,
                 value=_format_number(node.get("威力倍率")), bullet_prefix=bullet_prefix,
             )
         mode = str(node.get("方式") or "")
@@ -2279,6 +2281,12 @@ class CardText:
                 return []
             # 「重复2次:…」这种冒号引导压成逗号，句子才连得上。
             text = text.strip().replace(":", "，", 1)
+            if kind == "添加状态":
+                # 别的卡写 `[蛊虫]×2`，不写层数的那几张读者会怀疑漏了一行。
+                # 一律标出来，1 层也标，口径才齐。
+                text = _attach_repeat(text, repeat)
+                parts.append(text)
+                continue
             if repeat > 1:
                 # 层数紧贴状态名：`施加[蛊虫]×2(整场战斗,最多6层)`。
                 # 写成 `[蛊虫](…) ,叠2层` 时，读者要跨过整段限定才看见「×2」，
