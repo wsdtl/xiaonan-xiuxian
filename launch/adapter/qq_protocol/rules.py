@@ -8,9 +8,14 @@ from dataclasses import dataclass, field
 from re import Pattern
 from typing import Any
 
-TextCommands = str | list[str] | tuple[str, ...]
-RegexCommands = Pattern | list[Pattern] | tuple[Pattern, ...]
-
+from ..base_handler import (
+    RegexCommands,
+    TextCommands,
+    normalize_regex_commands,
+    normalize_text_commands,
+    replace_owned,
+    split_command,
+)
 
 @dataclass(frozen=True)
 class QqCommandRule:
@@ -107,7 +112,7 @@ class QqCommandRegistry:
             QqCommandMatch(rule=rule, command=command_text, message="")
             for rule in self.fullmatch_rules.get(command_text, [])
         ]
-        command, message = _split_command(command_text)
+        command, message = split_command(command_text)
         matched.extend(
             QqCommandMatch(rule=rule, command=command, message=message)
             for rule in self.command_rules.get(command, [])
@@ -177,7 +182,7 @@ class QqCommandRegistry:
         if prefix:
             self._replace_rule(self.regex_rules, prefix.casefold(), rule)
         else:
-            self.regex_fallback = self._replace_owned(self.regex_fallback, rule)
+            self.regex_fallback = replace_owned(self.regex_fallback, rule)
 
     @staticmethod
     def _replace_rule(
@@ -185,17 +190,7 @@ class QqCommandRegistry:
         key: str,
         rule: QqCommandRule,
     ) -> None:
-        registry[key] = QqCommandRegistry._replace_owned(registry.get(key, []), rule)
-
-    @staticmethod
-    def _replace_owned(
-        rules: list[QqCommandRule], rule: QqCommandRule
-    ) -> list[QqCommandRule]:
-        owner = rule.metadata.get("plugin"), rule.func.__module__
-        return [
-            value for value in rules
-            if (value.metadata.get("plugin"), value.func.__module__) != owner
-        ] + [rule]
+        registry[key] = replace_owned(registry.get(key, []), rule)
 
     def _make_rule(
         self,
@@ -230,24 +225,6 @@ class QqCommandRegistry:
         return matched
 
 
-def normalize_text_commands(value: TextCommands) -> list[str]:
-    """按声明顺序整理字符串命令。"""
-
-    commands = list(value) if isinstance(value, (list, tuple)) else [value]
-    if any(not isinstance(command, str) for command in commands):
-        raise TypeError("fullmatch 和 command 注册器只支持字符串命令")
-    return commands
-
-
-def normalize_regex_commands(value: RegexCommands) -> list[Pattern]:
-    """按声明顺序整理正则命令。"""
-
-    commands = list(value) if isinstance(value, (list, tuple)) else [value]
-    if any(not isinstance(command, re.Pattern) for command in commands):
-        raise TypeError("regex 注册器只支持 re.Pattern")
-    return commands
-
-
 def _append_regex_match(
     matched: list[tuple[QqCommandRule, re.Match]],
     seen_rules: set[int],
@@ -267,13 +244,6 @@ def _append_regex_match(
 
 def _rule_order(rule: QqCommandRule) -> tuple[int, int]:
     return -rule.priority, rule.order
-
-
-def _split_command(raw_message: str) -> tuple[str, str]:
-    parts = raw_message.split(maxsplit=1)
-    if len(parts) == 1:
-        return raw_message, ""
-    return parts[0], parts[1].strip()
 
 
 def _extract_literal_prefix(source: str) -> str:

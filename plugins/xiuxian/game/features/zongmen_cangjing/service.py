@@ -25,6 +25,7 @@ from plugins.xiuxian.game.core.database import LocationMutation
 from plugins.xiuxian.game.core.sect import SectService
 from plugins.xiuxian.game.features.sect_facility_buttons import project_dungeon_buttons
 from plugins.xiuxian.game.core.data import require_mapping
+from ...core.service_base import InitializedService
 
 from ..sect_access import require_cave
 from .failures import (
@@ -40,7 +41,7 @@ from .contracts import (
 )
 
 
-class CangjingFeature:
+class CangjingFeature(InitializedService):
     """只编排藏经阁核心，不拥有功法或宗门关系。"""
 
     def __init__(
@@ -52,20 +53,22 @@ class CangjingFeature:
         location: LocationService,
         player_state: PlayerStateService,
     ) -> None:
+        super().__init__(
+            "藏经阁玩法尚未初始化",
+            "藏经阁玩法已经初始化",
+        )
         self._data = data
         self._library = library
         self._sect = sect
         self._character = character
         self._location = location
         self._player_state = player_state
-        self._initialized = False
         self._buttons: tuple[Mapping[str, str], ...] = ()
         self._page_limit = 0
         self._guard_rule = ""
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("藏经阁玩法已经初始化")
+        self._require_uninitialized()
         if not self._library.status().initialized:
             raise RuntimeError("藏经阁核心必须先于藏经阁玩法启动")
         rule = require_mapping(

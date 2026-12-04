@@ -30,7 +30,7 @@ def _resolve_internal_id(*, official_bot_key: str, platform_user_id: str) -> str
 
 def _resolve_account_qq(*, internal_id: str) -> str:
     try:
-        return service.resolve_account_qq(internal_id=internal_id)
+        return service.identity.account_qq(internal_id)
     except Exception:  # noqa: BLE001 - 查询失败按未知处理
         return ""
 
@@ -79,9 +79,7 @@ def _display_profile(
     *, official_bot_key: str, platform_user_id: str, group_openid: str = ""
 ) -> dict:
     try:
-        return service.display_profile(
-            openid=platform_user_id, group_openid=group_openid
-        )
+        return service.identity.display_profile(platform_user_id, group_openid)
     except Exception:  # noqa: BLE001 - 展示资料失败不能拖垮命令
         return {}
 

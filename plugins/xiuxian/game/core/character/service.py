@@ -69,6 +69,7 @@ from plugins.xiuxian.game.core.player_state import PlayerStateService
 if TYPE_CHECKING:
     from plugins.xiuxian.game.core.sect_library import SectLibraryService
 
+from ..service_base import InitializedService
 from .races import load_races
 from .contracts import (
     CreationIntent,
@@ -134,7 +135,7 @@ def _apply_speed_percentage(
     )
 
 
-class CharacterService:
+class CharacterService(InitializedService):
     """拥有玩家角色状态写权限的唯一核心服务。"""
 
     def __init__(
@@ -149,6 +150,10 @@ class CharacterService:
         bloodline: BloodlineService,
         sect_library: SectLibraryService | None = None,
     ) -> None:
+        super().__init__(
+            "角色核心微服务尚未初始化",
+            "角色核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
         self._player_state = player_state
@@ -159,7 +164,6 @@ class CharacterService:
         self._sect_library = sect_library
         #: 血脉核心：规则、DNA 与觉醒倍率都由它解释；角色不再接收玩法回调。
         self._bloodline = bloodline
-        self._initialized = False
         self._role_rule: Mapping[str, object] = {}
         self._gender_values: tuple[str, ...] = ()
         self._grade_values: frozenset[str] = frozenset()
@@ -176,8 +180,7 @@ class CharacterService:
         return self._bloodline
 
     def initialize(self) -> CharacterStatus:
-        if self._initialized:
-            raise RuntimeError("角色核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据服务必须先于角色服务启动")
         if not self._database.status().initialized:
@@ -1073,10 +1076,10 @@ class CharacterService:
         recovery = {}
         multiplier = treatment_multiplier(spec.attributes)
         has_gap = False
-        for resource, ratio in recovery_percentages.items():
+        for resource, recovery_ratio in recovery_percentages.items():
             maximum = number(spec.attributes.get(f"{resource}上限"), f"{resource}上限", preserve=True)
             current = bounded_number(resources.get(resource), maximum, f"当前{resource}")
-            percent = positive_number(ratio, "恢复百分比", error=CharacterCultivationError)
+            percent = positive_number(recovery_ratio, "恢复百分比", error=CharacterCultivationError)
             after_value = bounded_number(
                 current + maximum * percent / 100 * multiplier, maximum, f"恢复后{resource}",
             )
@@ -2498,10 +2501,6 @@ class CharacterService:
             category: [None] * positive_int(slots.get(category), f"{category }槽位")
             for category in self._data.build_card_sections()
         }
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("角色核心微服务尚未初始化")
 
 
 def _state_mapping(value: object, label: str) -> Mapping[str, object]:

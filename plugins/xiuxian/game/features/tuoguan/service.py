@@ -16,6 +16,7 @@ from plugins.xiuxian.game.core.hosting import (
     HostingService,
 )
 from plugins.xiuxian.game.core.data import JsonDataService, resource_caps
+from ...core.service_base import InitializedService
 
 from .contracts import HostingResult
 from .planner import RESOURCE_NAMES, LeaderPlanInputs, plan_batch
@@ -27,22 +28,24 @@ from .failures import (
 HEAVY_INJURY_STACKS = 3
 
 
-class HostingFeature:
+class HostingFeature(InitializedService):
     def __init__(
         self, data: JsonDataService, hosting: HostingService, database: DatabaseService,
         character: CharacterService, injury: InjuryService, medicine: MedicineService,
     ) -> None:
+        super().__init__(
+            "托管玩法微服务尚未初始化",
+            "托管玩法微服务已经初始化",
+        )
         self._data = data
         self._hosting = hosting
         self._database = database
         self._character = character
         self._injury = injury
         self._medicine = medicine
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("托管玩法微服务已经初始化")
+        self._require_uninitialized()
         if not self._hosting.status().initialized:
             raise RuntimeError("托管核心必须先于托管玩法启动")
         self._initialized = True
@@ -50,11 +53,9 @@ class HostingFeature:
     async def start(
         self, game_user_id: str, request_id: str, activities: tuple[str, ...]
     ) -> HostingResult:
-        try:
-            session = await self._hosting.start(game_user_id, request_id, activities)
-        except HostingError as exc:
-            raise _hosting_failure(exc) from exc
-        return HostingResult("开启", session)
+        return await self._session(
+            "开启", self._hosting.start(game_user_id, request_id, activities)
+        )
 
     async def current(self, game_user_id: str) -> HostingResult:
         try:
@@ -67,18 +68,25 @@ class HostingFeature:
         return HostingResult("查看", latest, active=False)
 
     async def resume(self, game_user_id: str, request_id: str) -> HostingResult:
-        try:
-            session = await self._hosting.resume(game_user_id, request_id)
-        except HostingError as exc:
-            raise _hosting_failure(exc) from exc
-        return HostingResult("继续", session)
+        return await self._session(
+            "继续", self._hosting.resume(game_user_id, request_id)
+        )
 
     async def cancel(self, game_user_id: str, request_id: str) -> HostingResult:
+        return await self._session(
+            "取消", self._hosting.cancel(game_user_id, request_id), active=False
+        )
+
+    async def _session(self, label: str, call, *, active: bool = True) -> HostingResult:
+        """三个托管操作共用的收尾：转调核心、换异常、包回执。"""
+
         try:
-            session = await self._hosting.cancel(game_user_id, request_id)
+            session = await call
         except HostingError as exc:
             raise _hosting_failure(exc) from exc
-        return HostingResult("取消", session, active=False)
+        if active:
+            return HostingResult(label, session)
+        return HostingResult(label, session, active=False)
 
     async def active_plans(self) -> tuple[HostingSession, ...]:
         return await self._hosting.active_plans()
@@ -231,6 +239,7 @@ def _remaining_activities(session: HostingSession) -> dict[str, int]:
     for activity in session.activities:
         counts[activity] = counts.get(activity, 0) + 1
     return counts
+
 
 def _hosting_failure(error: HostingError) -> HostingFailure:
     code = error.code

@@ -118,7 +118,7 @@ def test_craft_cost_plan_is_shared() -> None:
 
 
 def test_registered_craft_failures_do_not_write(services, monkeypatch):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def run():
         core = services.core

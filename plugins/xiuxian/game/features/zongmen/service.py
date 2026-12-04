@@ -110,7 +110,7 @@ class SectFeature:
             member.role,
             sect.name,
             names.get(sect.leader_user_id, sect.leader_user_id),
-            f"芥子空间 · {sect .space_name }",
+            f"芥子空间 · {sect.space_name}",
             sect.space_id,
             space_name=sect.space_name,
             members=tuple(
@@ -286,53 +286,49 @@ class SectFeature:
     async def transfer(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
-        replay = await self._operation_replay(game_user_id, request_id, "transfer", "转让", target=target)
-        if replay is not None:
-            return replay
-        member = await self._resolve_member(game_user_id, target)
-        try:
-            await self._sect.transfer(game_user_id, member.game_user_id, request_id)
-        except SectFailure:
-            raise
-        except SectConflictError as exc:
-            raise SectChanged() from exc
-        return SectOperationResult("转让", member.name, await self.page(game_user_id))
+        return await self._against_member(
+            game_user_id, target, request_id, "transfer", "转让",
+            lambda member: self._sect.transfer(game_user_id, member.game_user_id, request_id),
+        )
 
     async def appoint_elder(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
-        replay = await self._operation_replay(game_user_id, request_id, "appoint_elder", "任命长老", target=target)
-        if replay is not None:
-            return replay
-        member = await self._resolve_member(game_user_id, target)
-        try:
-            await self._sect.appoint_elder(
-                game_user_id, member.game_user_id, request_id
-            )
-        except SectFailure:
-            raise
-        except SectConflictError as exc:
-            raise SectChanged() from exc
-        return SectOperationResult(
-            "任命长老", member.name, await self.page(game_user_id)
+        return await self._against_member(
+            game_user_id, target, request_id, "appoint_elder", "任命长老",
+            lambda member: self._sect.appoint_elder(game_user_id, member.game_user_id, request_id),
         )
 
     async def remove_elder(
         self, game_user_id: str, target: str, request_id: str
     ) -> SectOperationResult:
-        replay = await self._operation_replay(game_user_id, request_id, "remove_elder", "罢免长老", target=target)
+        return await self._against_member(
+            game_user_id, target, request_id, "remove_elder", "罢免长老",
+            lambda member: self._sect.remove_elder(game_user_id, member.game_user_id, request_id),
+        )
+
+    async def _against_member(
+        self, game_user_id: str, target: str, request_id: str,
+        business: str, label: str, action,
+    ) -> SectOperationResult:
+        """对某个成员的宗门操作共用骨架：重放 → 解析称谓 → 转调核心 → 回执。
+
+        `action` 收已解析的成员，由调用方直接把要调的核心方法传进来。
+        """
+
+        replay = await self._operation_replay(
+            game_user_id, request_id, business, label, target=target
+        )
         if replay is not None:
             return replay
         member = await self._resolve_member(game_user_id, target)
         try:
-            await self._sect.remove_elder(game_user_id, member.game_user_id, request_id)
+            await action(member)
         except SectFailure:
             raise
         except SectConflictError as exc:
             raise SectChanged() from exc
-        return SectOperationResult(
-            "罢免长老", member.name, await self.page(game_user_id)
-        )
+        return SectOperationResult(label, member.name, await self.page(game_user_id))
 
     async def disband(self, game_user_id: str, request_id: str) -> SectOperationResult:
         replay = await self._operation_replay(game_user_id, request_id, "disband", "解散")

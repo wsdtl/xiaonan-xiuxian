@@ -29,13 +29,14 @@ from plugins.xiuxian.game.core.item_catalog import (
 )
 from plugins.xiuxian.game.core.location import LocationService
 
+from ..service_base import InitializedService
 from .contracts import GiftError, GiftResult, GiftSendCommand
 from .failures import (
     CategoryForbidden, CharacterMissing, DifferentPlaces, GiftAssetChanged, GiftRequestConflict, GiftSelf, GiftSyntax, GiftUnknown, GradeInvalid, GradeMissing, InvalidQuantity, ItemMissing, ItemShort, QuantityLimit, StonesShort, TargetAmbiguous, TargetMissing,
 )
 
 
-class GiftService:
+class GiftService(InitializedService):
 
     def __init__(
         self,
@@ -46,19 +47,21 @@ class GiftService:
         asset: AssetService,
         item_catalog: ItemCatalogService,
     ) -> None:
+        super().__init__(
+            "玩家赠送核心尚未初始化",
+            "玩家赠送核心已经初始化",
+        )
         self._data = data
         self._database = database
         self._location = location
         self._character = character
         self._asset = asset
         self._item_catalog = item_catalog
-        self._initialized = False
         self._allowed: frozenset[str] = frozenset()
         self._maximum_quantity = 0
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("玩家赠送核心已经初始化")
+        self._require_uninitialized()
         rules = self._data.dataset("赠送规则").get("玩家赠送")
         if not isinstance(rules, Mapping):
             raise JsonDataError("玩法/关系/赠送/规则/玩家赠送.json 必须是对象")
@@ -222,9 +225,6 @@ class GiftService:
         if command.target_user_id.strip() != value.get("接收者") or not matches:
             raise GiftRequestConflict()
 
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("玩家赠送核心尚未初始化")
 
     def _result(self, value: Mapping[str, object], *, replayed: bool) -> GiftResult:
         """把落库的赠送事实转成公共结果，并补上展示用的两个名字。

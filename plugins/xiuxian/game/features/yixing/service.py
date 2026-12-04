@@ -4,7 +4,7 @@ from collections.abc import Mapping
 
 from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.asset import (
-    AssetService, AssetStateError, InventoryAdjustment, InventoryInsufficientError,
+    AssetService, AssetStateError, InventoryInsufficientError,
 )
 from plugins.xiuxian.game.core.character import CharacterService, CharacterStateError
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, nonempty_text
@@ -20,6 +20,7 @@ from plugins.xiuxian.game.core.medicine import MedicineService
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 
+from ..medicine_consumption import consume_lowest_medicine
 from .contracts import YixingConflictError, YixingError, YixingResult
 from .failures import MissingMedicine, PlaceLimited, ShapeUnknown, StateChanged, StateLimited
 
@@ -79,13 +80,9 @@ class YixingFeature:
                 raise PlaceLimited(self._medicine_name)
             plan = await self._character.plan_gender_change(game_user_id)
             profile = await self._character.profile(game_user_id)
-            stacks = await self._asset.inventory_stacks(game_user_id, self._medicine_id)
-            if not stacks:
-                raise MissingMedicine(self._medicine_name)
-            stack = min(stacks, key=lambda value: value.grade.order)
-            inventory = await self._asset.plan_inventory_changes(
-                game_user_id,
-                (InventoryAdjustment(self._medicine_id, stack.grade.grade_id, -1),),
+            inventory, _stack = await consume_lowest_medicine(
+                self._asset, game_user_id, self._medicine_id, self._medicine_name,
+                missing=MissingMedicine,
             )
             payload = {
                 "人物名称": profile.name,

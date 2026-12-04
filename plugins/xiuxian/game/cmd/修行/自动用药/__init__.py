@@ -35,7 +35,7 @@ async def _setting(
             exit_key=failure_exit,
         )
         return
-    except Exception:
+    except Exception:  # noqa: BLE001 - 设置失败也回复提示，不抛给调用方
         logger.exception("自动用药设置异常，账号={}，请求={}", game_user_id, request_id)
         await send_player_markdown(
             {"原因": MedicineUnknown().text()},

@@ -9,7 +9,6 @@ import sqlite3
 from contextlib import closing
 
 import pytest
-from launch.adapter.command_guard import registered_command_guards
 
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.core.character import CharacterCreateCommand
@@ -90,9 +89,11 @@ def test_inspection_reads_character_identity_and_legacy_space_fallback(services)
 
 def test_dedicated_log_captures_integrity_checks_across_lifecycle(services):
     from plugins.xiuxian.game.cmd.access_guard import GAME_GUARD_NAME, SPACE_GUARD_NAME
+    from plugins.xiuxian.game.cmd.game_guard import registered_game_guards
 
     guard_names = {GAME_GUARD_NAME, SPACE_GUARD_NAME}
-    assert guard_names.isdisjoint(entry.name for entry in registered_command_guards())
+    # 游戏守卫注册在游戏层容器里，不在 launch 的命令级守卫表。
+    assert guard_names.isdisjoint(entry.name for entry in registered_game_guards())
     database_path = services.core.database.path
     asyncio.run(_create(services.core, "log-probe", "告警修士"))
     asyncio.run(_create(services.core, "broken-state", "损档修士"))
@@ -103,7 +104,7 @@ def test_dedicated_log_captures_integrity_checks_across_lifecycle(services):
 
     app.initialize_game_services()
     try:
-        assert [entry.name for entry in registered_command_guards() if entry.name in guard_names] == [
+        assert [entry.name for entry in registered_game_guards() if entry.name in guard_names] == [
             GAME_GUARD_NAME, SPACE_GUARD_NAME,
         ]
         core = app.current_game_services().core
@@ -129,7 +130,7 @@ def test_dedicated_log_captures_integrity_checks_across_lifecycle(services):
         )))
     finally:
         app.shutdown_game_services()
-    assert guard_names.isdisjoint(entry.name for entry in registered_command_guards())
+    assert guard_names.isdisjoint(entry.name for entry in registered_game_guards())
 
     log_path = database_path.with_name("save-integrity.log")
     lines = log_path.read_text(encoding="utf-8").splitlines()

@@ -64,45 +64,21 @@ def _collect_modules() -> tuple[tuple[str, ...], frozenset[str]]:
         if has_router:
             routers.add(name)
 
-    def keep(name: str) -> bool:
-        return not (
-            name == "game"
-            or name.startswith("game.")
-            or name == "plugins"
-            or name.startswith("plugins.")
-        )
-
     for folder in config.router.module_groups:
-        if not keep(folder):
-            continue
-        modules.extend(
-            f"{folder}.{child}"
-            for child in _package_children(folder)
-            if keep(f"{folder}.{child}")
-        )
+        modules.extend(f"{folder}.{child}" for child in _package_children(folder))
 
     for folder in config.router.router_folders:
-        if not keep(folder):
-            continue
         _require_package(folder)
         add(folder, has_router=True)
 
-    modules.extend(name for name in config.router.modules if keep(name))
+    modules.extend(config.router.modules)
 
     for folder in config.router.router_groups:
-        if not keep(folder):
-            continue
         _require_package(folder)
         add(folder, has_router=True)
-        modules.extend(
-            f"{folder}.{child}"
-            for child in _package_children(folder)
-            if keep(f"{folder}.{child}")
-        )
+        modules.extend(f"{folder}.{child}" for child in _package_children(folder))
 
     for folder in config.router.router_child_folders:
-        if not keep(folder):
-            continue
         for child in _package_children(folder):
             add(f"{folder}.{child}", has_router=True)
 
@@ -115,13 +91,22 @@ def module_tag(module_name: str) -> str:
     return module_name.rsplit(".", 1)[-1]
 
 
-def FastAPIIncludeRouter(app) -> None:
-    """导入配置模块并挂载路由，重复调用时保持幂等。"""
+def FastAPIIncludeRouter(app, *, install_pages=None) -> None:
+    """导入配置模块并挂载路由，重复调用时保持幂等。
+
+    先导入全部模块、再统一挂载：插件的页面/路由声明发生在导入阶段
+    （例如向声明表追加页面），只有等所有导入完成后统一 include，
+    才能把后追加的路由一并挂上。
+
+    `install_pages` 由调用方（main）注入：它负责把页面声明装进平台 router，
+    并返回该 router 供这里一并挂载。launch 不认识 api，只认这个回调。
+    """
 
     if getattr(app.state, "business_router_loaded", False):
         return
 
     modules, routers = _collect_modules()
+    loaded: list[tuple[str, object]] = []
     for module_name in modules:
         try:
             module = import_module(module_name)
@@ -130,13 +115,21 @@ def FastAPIIncludeRouter(app) -> None:
                 C.join(C.fail("业务模块加载失败"), C.kv("module", module_name))
             )
             raise
-
+        loaded.append((module_name, module))
         if module_name not in routers:
             logger.opt(colors=True).success(
                 C.join(C.ok("已导入业务模块"), C.kv("module", module_name))
             )
-            continue
 
+    # 所有模块导入完毕：先让调用方把期间登记的页面装进平台路由，再统一挂载。
+    if install_pages is not None:
+        platform_router = install_pages()
+        if platform_router is not None:
+            app.include_router(platform_router, tags=["platform"])
+
+    for module_name, module in loaded:
+        if module_name not in routers:
+            continue
         router = getattr(module, "router", None)
         if router is None:
             raise AttributeError(f"路由模块未暴露 router：{module_name}")

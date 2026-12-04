@@ -75,17 +75,6 @@ def _require_positive_int(source: CustomConfigSource, name: str, default: int) -
     return value
 
 
-game_config = load_game_config()
-
-
-__all__ = [
-    "GameConfig",
-    "GameDatabaseConfig",
-    "GameRuntimeLogConfig",
-    "game_config",
-    "load_game_config",
-]
-
 #: 正式存档的固定位置（相对项目根）；测试/脚本禁止直连。
 _PROTECTED_SAVE_RELATIVE = (
     "database/game.db",
@@ -96,18 +85,12 @@ _PROTECTED_SAVE_RELATIVE = (
 
 
 def protected_save_paths() -> tuple[Path, ...]:
-    """正式存档绝对路径；组件模式同时保护组件数据库。"""
+    """正式存档绝对路径；同时保护当前组件数据库。"""
+
+    from .paths import current
 
     paths = [(config.base_dir / item).resolve() for item in _PROTECTED_SAVE_RELATIVE]
-    try:
-        from .paths import current, is_configured
-
-        if is_configured():
-            paths.extend(
-                [current().database_path.resolve(), current().runtime_log_path.resolve()]
-            )
-    except Exception:
-        pass
+    paths.extend([current().database_path.resolve(), current().runtime_log_path.resolve()])
     return tuple(dict.fromkeys(paths))
 
 
@@ -127,3 +110,19 @@ def ensure_test_database(path: Path | str, *, label: str = "游戏库") -> None:
             f"{label}指向正式存档（{path}）：GAME_TEST_MODE=1 时禁止使用正式库，"
             "请把 DATABASE_PATH / RUNTIME_LOG_DATABASE_PATH 指到 _输出/临时 下。"
         )
+
+
+#: 进程内唯一一份游戏配置；导入即读取，运行期不再变。
+game_config = load_game_config()
+
+
+__all__ = [
+    "GameConfig",
+    "GameDatabaseConfig",
+    "GameRuntimeLogConfig",
+    "ensure_test_database",
+    "game_config",
+    "is_protected_save",
+    "load_game_config",
+    "protected_save_paths",
+]

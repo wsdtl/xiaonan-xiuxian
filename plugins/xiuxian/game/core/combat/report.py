@@ -21,6 +21,29 @@ from .contracts import (
 
 _DETAIL_SCALAR_TYPES = frozenset((str, int, float, bool, type(None)))
 
+#: 只供引擎自用的内部字段：响应链编号、以及动画画血条用的资源上限快照。
+#:
+#: 玩家读不出信息，也不影响理解战况——一次普攻原来要报 21 个字段，其中 11 个是这类。
+#: 引擎的事件轨迹里有它们，调试照旧；玩家战报按这个标记跳过。
+#: 判据：这些名字在 `数据/战斗/定义/事件.json` 的「携带事实」里只作为内部标识出现，
+#: 没有任何一条事件把它当玩家可读事实登记。
+INTERNAL_DETAIL_LABELS = frozenset(
+    {
+        "根链",
+        "链根",
+        "链窗口",
+        "响应ID",
+        "响应条目",
+        "响应顺序",
+        "战报状态",
+        "战报血气上限",
+        "战报神魂上限",
+        "战报精神上限",
+        "战报护盾容量",
+        "构筑实例",
+    }
+)
+
 
 @dataclass(frozen=True)
 class RuntimeBattleReportParticipant:
@@ -564,6 +587,11 @@ def _event_report(
     for key, value in event.values.items():
         if key == "技能键" or (key == "方式" and event.kind == "行动条变化后"):
             continue
+        # 「来源」「目标」在引擎里存的是战斗者编号（B/P），玩家只认名字。
+        if key in ("来源", "目标") and isinstance(value, str):
+            known = participants.get(value)
+            if known is not None:
+                value = known.name
         signature = (
             (key, type(value), value) if type(value) in _DETAIL_SCALAR_TYPES else None
         )
@@ -577,6 +605,8 @@ def _event_report(
                 "label": str(key),
                 "value": _json_value(value),
                 "display": _detail_text(str(key), value, catalog),
+                # 内部字段留着给动画取编号，但标出来，展示层按这个跳过。
+                "internal": str(key) in INTERNAL_DETAIL_LABELS,
             }
             if detail_cache is not None and signature is not None:
                 detail_cache[signature] = detail

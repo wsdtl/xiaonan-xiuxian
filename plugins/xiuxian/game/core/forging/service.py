@@ -64,6 +64,7 @@ from plugins.xiuxian.game.core.data import (
 )
 from plugins.xiuxian.game.core.promotion import MaterialRequirement
 
+from ..service_base import InitializedService
 from .contracts import (
     ForgingAssessment,
     ForgingConflictError,
@@ -85,7 +86,7 @@ from .contracts import (
 )
 
 
-class ForgingService:
+class ForgingService(InitializedService):
     """炼器内容、武器成长和炼制事务的唯一解释入口。"""
 
     def __init__(
@@ -97,13 +98,16 @@ class ForgingService:
         location: LocationService,
         innate_treasure: InnateTreasureService,
     ) -> None:
+        super().__init__(
+            "炼器核心微服务尚未初始化",
+            "炼器核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
         self._asset = asset
         self._world = world
         self._location = location
         self._innate_treasure = innate_treasure
-        self._initialized = False
         self._weapon_rule: Mapping[str, object] = MappingProxyType({})
         self._stages: tuple[WeaponStage, ...] = ()
         self._stage_by_name: Mapping[str, WeaponStage] = MappingProxyType({})
@@ -112,8 +116,7 @@ class ForgingService:
         self._cost_rules: CraftCostRules | None = None
 
     def initialize(self) -> ForgingStatus:
-        if self._initialized:
-            raise RuntimeError("炼器核心微服务已经初始化")
+        self._require_uninitialized()
         for ready, label in (
             (self._data.status().loaded, "JSON 数据微服务"),
             (self._database.status().initialized, "核心数据库"),
@@ -712,10 +715,6 @@ class ForgingService:
             or forging.get("失败") != "不消耗不产出"
         ):
             raise JsonDataError("炼器核心只支持一次产出一份器律并收入器藏")
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("炼器核心微服务尚未初始化")
 
 
 def _material_payload(material: ForgingMaterial) -> dict[str, object]:

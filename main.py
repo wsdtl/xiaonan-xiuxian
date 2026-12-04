@@ -8,8 +8,6 @@ import uvicorn
 from fastapi import FastAPI
 from loguru import logger
 
-from api.page_contrib import mount_plugin_pages, mount_plugin_views
-from api.pages import unregister_component
 from launch import (
     LOGGING_CONFIG,
     FastAPIAllowed,
@@ -17,9 +15,22 @@ from launch import (
     config,
     lifespan,
 )
-from launch.mount import NoCacheStaticFiles
-from launch.plugins import runtime as plugin_runtime
+from launch.mount import NoCacheStaticFiles, PageAssetFiles
 from launch.static_alias import StaticAliasMiddleware
+
+
+def install_platform_pages():
+    """把 import 阶段登记的页面装进平台 router，交给 launch 一并挂载。
+
+    平台页面的声明权在 api；装配时机在 launch。这里只做一次转交，
+    让 launch 不必认识 api。
+    """
+
+    from api.page_contrib import install as install_pages
+    from api.router import router as platform_router
+
+    install_pages(platform_router)
+    return platform_router
 
 
 def ensure_certs_dir() -> Path:
@@ -70,18 +81,26 @@ def create_app() -> FastAPI:
         debug=config.project.debug,
         lifespan=lifespan,
     )
-    plugin_runtime.load(remove_pages=unregister_component)
     FastAPIAllowed(app)
-    app.add_middleware(StaticAliasMiddleware, enabled=True)
-    FastAPIIncludeRouter(app)
-    plugin_runtime.mount(app)
-    for key, pages, legacy in plugin_runtime.page_contributions():
-        mount_plugin_pages(app, key, pages, legacy=legacy)
-    for key, views, legacy in plugin_runtime.page_views():
-        mount_plugin_views(app, key, views, legacy=legacy)
+    # 图片公开地址 static/images/... 改写到组件静态目录。
+    app.add_middleware(StaticAliasMiddleware)
+    FastAPIIncludeRouter(app, install_pages=install_platform_pages)
+    # 页面资源：/g/xiuxian/web/（正文 html 由页面路由提供，不在此暴露）；
+    # 公共静态资源（图片等）：/g/xiuxian/static/；
+    # 平台资源固定 /static/platform/。
+    app.mount(
+        "/g/xiuxian/web",
+        PageAssetFiles(directory=str(config.base_dir / "plugins" / "xiuxian" / "web")),
+        name="xiuxian-web",
+    )
+    app.mount(
+        "/g/xiuxian/static",
+        NoCacheStaticFiles(directory=str(config.base_dir / "plugins" / "xiuxian" / "static")),
+        name="xiuxian-static",
+    )
     app.mount(
         "/static/platform",
-        NoCacheStaticFiles(directory=config.base_dir / "static" / "platform"),
+        NoCacheStaticFiles(directory=str(config.base_dir / "static" / "platform")),
         name="platform-static",
     )
     return app

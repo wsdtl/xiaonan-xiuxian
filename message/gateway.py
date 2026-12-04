@@ -22,17 +22,23 @@ class MessageGateway(Protocol):
     ) -> bool: ...
 
 
-_gateway: MessageGateway | None = None
+#: 已注册的网关；用字典承载，读写都不必写 global。
+#: 测试可直接 `setattr(gateway, "_GATEWAY", {"current": 假网关})` 替换。
+_GATEWAY: dict[str, MessageGateway | None] = {"current": None}
 
 
 def bind_gateway(gateway: MessageGateway) -> None:
-    global _gateway
+    """驱动器启动时注册实际网关。"""
+
     if not isinstance(gateway, MessageGateway):
         raise TypeError("消息网关必须实现 send_message")
-    _gateway = gateway
+    _GATEWAY["current"] = gateway
 
 
 def require_gateway() -> MessageGateway:
-    if _gateway is None:
+    """取已注册的网关；未注册直接报错，避免静默丢消息。"""
+
+    current = _GATEWAY["current"]
+    if current is None:
         raise RuntimeError("消息网关尚未注册；请先启动 launch 驱动器")
-    return _gateway
+    return current

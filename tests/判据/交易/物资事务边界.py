@@ -382,7 +382,7 @@ def test_shop_item_opens_menu_before_purchase(services, monkeypatch, category, b
     from plugins.xiuxian.game import app
     from plugins.xiuxian.game.cmd import access_guard
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def run():
         core = services.core
@@ -413,7 +413,6 @@ def test_shop_item_opens_menu_before_purchase(services, monkeypatch, category, b
 
 
 def test_gift_and_redemption_command_receipts(services, monkeypatch):
-    from urllib.parse import quote
 
     from launch.adapter.local import LocalEventHandler
     from launch.adapter.qq_protocol.render import render_qq_message
@@ -422,7 +421,7 @@ def test_gift_and_redemption_command_receipts(services, monkeypatch):
     from plugins.xiuxian.game import app
     from plugins.xiuxian.game.cmd import access_guard
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def dispatch(user, command, request):
         dispatched = await LocalEventHandler.dispatch(game_user_id=user, raw_message=command, event_id=request)

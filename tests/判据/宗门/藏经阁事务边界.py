@@ -16,7 +16,6 @@ import uuid
 
 import pytest
 from dataclasses import replace as replace_page
-from urllib.parse import quote
 
 from launch.adapter.local import LocalEventHandler
 from launch.adapter.qq_protocol.render import render_qq_message
@@ -158,7 +157,7 @@ def test_last_guard_failure_rolls_back_and_retry(services, monkeypatch):
 
 
 def test_registered_command_uses_markdown_and_preserves_transactions(services, monkeypatch):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def dispatch(user, text, *, request=""):
         result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=text, event_id=request)

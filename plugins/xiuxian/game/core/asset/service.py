@@ -28,6 +28,7 @@ from plugins.xiuxian.game.core.database import (
 )
 from plugins.xiuxian.game.core.item_catalog import MATERIAL_CATEGORIES, MATERIAL_CATEGORY_SET
 
+from ..service_base import InitializedService
 from ..data import playable_category
 from ...item_reference import ItemRef, format_item_ref, parse_item_ref
 from .contracts import (
@@ -76,13 +77,16 @@ _DERIVED_SUBCATEGORY_SOURCES = {
 }
 
 
-class AssetService:
+class AssetService(InitializedService):
     """解释玩家资产，并为跨领域事务生成普通物品变更计划。"""
 
     def __init__(self, data: JsonDataService, database: DatabaseService) -> None:
+        super().__init__(
+            "玩家资产核心微服务尚未初始化",
+            "玩家资产核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
-        self._initialized = False
         self._categories: tuple[AssetCategory, ...] = ()
         self._category_by_state: dict[str, str] = {}
         self._subcategory_rules: dict[tuple[str, str], Mapping[str, object]] = {}
@@ -94,8 +98,7 @@ class AssetService:
         self._sort_rules = AssetSortRules(False, False, False, False)
 
     def initialize(self) -> AssetStatus:
-        if self._initialized:
-            raise RuntimeError("玩家资产核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于玩家资产服务启动")
         if not self._database.status().initialized:
@@ -254,7 +257,7 @@ class AssetService:
 
     SPIRIT_STONE_ID = "230001"
 
-    def _spirit_stone_units(self) -> dict[str, int]:
+    def spirit_stone_units(self) -> dict[str, int]:
         """品级编号 -> 黄品当量（货币面值，与阵法的材料权重分开）。"""
 
         rows = self._data.dataset("基础定义").get("品级")
@@ -272,11 +275,6 @@ class AssetService:
                 raise AssetStateError(f"灵石规则缺少品级:{grade_id }")
         return units
 
-    def spirit_stone_units(self) -> dict[str, int]:
-        """品级编号 -> 黄品当量（公开给玩法层复用）。"""
-
-        return self._spirit_stone_units()
-
     def spirit_stone_unit_grade_name(self) -> str:
         """灵石计价单位：品级表里「灵石面值」最小的品级名。
 
@@ -285,7 +283,7 @@ class AssetService:
         """
 
         self._require_initialized()
-        units = self._spirit_stone_units()
+        units = self.spirit_stone_units()
         base_id = min(
             units, key=lambda grade_id: (units[grade_id], self._grades[grade_id].order)
         )
@@ -295,7 +293,7 @@ class AssetService:
         """把纳戒里的灵石按品级折成黄品当量。"""
 
         self._require_initialized()
-        units = self._spirit_stone_units()
+        units = self.spirit_stone_units()
         total = 0
         for stack in await self.inventory_stacks(game_user_id, self.SPIRIT_STONE_ID):
             total += stack.quantity * units[stack.grade.grade_id]
@@ -311,7 +309,7 @@ class AssetService:
             raise InventoryChangeError("灵石变化必须是整数")
         if delta == 0:
             return InventoryMutationPlan((), ())
-        units = self._spirit_stone_units()
+        units = self.spirit_stone_units()
         ordered = sorted(units, key=lambda grade_id: self._grades[grade_id].order)
         held = {
             stack.grade.grade_id: stack.quantity
@@ -1459,10 +1457,6 @@ class AssetService:
                 f"纳戒资产必须且只能命中一个小类:{category }/{field }={value }"
             )
         return matches[0]
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("玩家资产核心微服务尚未初始化")
 
 
 def _equipped_content(

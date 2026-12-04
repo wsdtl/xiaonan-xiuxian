@@ -21,6 +21,7 @@ from plugins.xiuxian.game.core.database import (
 from plugins.xiuxian.game.core.exploration import ExplorationService
 from plugins.xiuxian.game.core.duel import DuelService
 from plugins.xiuxian.game.core.sect_war import SectWarService
+from ...core.service_base import InitializedService
 
 
 class BattleReportLog(Protocol):
@@ -58,11 +59,14 @@ class BattleReportViewError(ValueError):
     """战报读取请求或保存的内容无法生成画面。"""
 
     def __init__(self, reason: str) -> None:
-        super().__init__(reason)
+        super().__init__(
+            "战报页面玩法微服务尚未初始化",
+            "战报页面玩法微服务已经初始化",
+        )
         self.reason = reason
 
 
-class BattleReportFeature:
+class BattleReportFeature(InitializedService):
     """按战报编号供应页面要的那一份画面。"""
 
     def __init__(
@@ -74,6 +78,10 @@ class BattleReportFeature:
         duel: DuelService,
         sect_war: SectWarService,
     ) -> None:
+        super().__init__(
+            "战报页面玩法微服务尚未初始化",
+            "战报页面玩法微服务已经初始化",
+        )
         self._combat = combat
         self._battle_log = battle_log
         self._exploration = exploration
@@ -89,8 +97,7 @@ class BattleReportFeature:
         return self._section_limit
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("战报页面玩法微服务已经初始化")
+        self._require_uninitialized()
         if not self._combat.status().initialized:
             raise RuntimeError("战斗核心必须先于战报页面玩法启动")
         self._initialized = True
@@ -182,10 +189,6 @@ class BattleReportFeature:
         if kind == "探险":
             return await self._exploration.report_is_unlocked(participant, report_id)
         return True
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("战报页面玩法微服务尚未初始化")
 
 
 def _report_entry(row: BattleReportSummary) -> MyReport:

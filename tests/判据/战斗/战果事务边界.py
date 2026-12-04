@@ -173,7 +173,9 @@ def test_exploration_loot_is_conserved_and_weapon_experience_is_per_role(
 
     async def run():
         suffix = uuid.uuid4().hex[:8]
-        users = tuple(await asyncio.gather(*(_create(core, suffix, chr(ord("甲") + i)) for i in range(count))))
+        # 逐个建角色：并发写会争 SQLite 写锁，超时后报 readonly。
+        # 真实流程里角色是一个一个建的，不需要并发。
+        users = tuple([await _create(core, suffix, chr(ord("甲") + i)) for i in range(count)])
         owner = users[0]
         if companion_only:
             companion = core.companion._new_instance(core.companion.definition("500001"), None)
@@ -238,7 +240,7 @@ def test_exploration_loot_is_conserved_and_weapon_experience_is_per_role(
     ("injury_id", "treasure_id"), ((None, "540007"), ("620019", "540018"), (None, "540006")),
 )
 def test_active_exploration_executes_and_stores_one_battle(services, monkeypatch, injury_id, treasure_id):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     core = services.core
     execute = core.combat.execute
     calls = 0
@@ -600,7 +602,7 @@ def test_duel_invites_are_exclusive_and_accept_checks_live_admission(services, m
 
 
 def test_exploration_commands_stop_on_missing_active_session_index(services, monkeypatch):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     core = services.core
 
     async def run():

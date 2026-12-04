@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from math import ceil
 
+from ...core.service_base import InitializedService
 from plugins.xiuxian.game.core.asset import (
     AssetCategory,
     AssetEntry,
@@ -28,16 +29,18 @@ from .contracts import (
 )
 
 
-class NajieFeature:
+class NajieFeature(InitializedService):
     """只组合资产视图，不拥有任何资产写权限。"""
 
     def __init__(self, assets: AssetService) -> None:
+        super().__init__(
+            "纳戒玩法微服务尚未初始化",
+            "纳戒玩法微服务已经初始化",
+        )
         self._assets = assets
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("纳戒玩法微服务已经初始化")
+        self._require_uninitialized()
         if not self._assets.status().initialized:
             raise RuntimeError("玩家资产核心微服务必须先于纳戒玩法启动")
         self._initialized = True

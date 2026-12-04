@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plugins.xiuxian import web_pages
+from api.page_contrib import declared_pages
 
 COVERS = (
     "plugins/xiuxian/game/pages.py",
@@ -25,7 +25,7 @@ DOCS = ROOT / "文档" / "架构" / "页面"
 
 def test_every_page_has_a_code_map():
     missing: list[str] = []
-    for contribution in web_pages():
+    for contribution in declared_pages():
         spec = contribution.spec
         path = DOCS / f"{spec.key}.md"
         if not path.is_file():

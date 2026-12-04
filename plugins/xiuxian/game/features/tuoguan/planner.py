@@ -31,6 +31,7 @@ class HostingBatchPlan:
     units: int
     reason: str
 
+
 LOW_RESOURCE = 0.40
 HIGH_RESOURCE = 0.60
 RECOVERY_TARGET = 0.80

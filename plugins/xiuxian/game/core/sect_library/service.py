@@ -27,6 +27,7 @@ from plugins.xiuxian.game.core.database import (
 )
 from plugins.xiuxian.game.core.growth import GrowthService
 
+from ..service_base import InitializedService
 from .contracts import (
     SectBorrowPlan,
     SectBorrowResult,
@@ -43,7 +44,7 @@ from .contracts import (
 INVALIDATION_CONDITIONS = ("退出宗门", "被逐出宗门", "宗门解散")
 
 
-class SectLibraryService:
+class SectLibraryService(InitializedService):
     """藏经阁只共享功法使用权，不改变个人道藏所有权。"""
 
     def __init__(
@@ -54,16 +55,18 @@ class SectLibraryService:
         asset: AssetService,
         growth: GrowthService,
     ) -> None:
+        super().__init__(
+            "藏经阁核心尚未初始化",
+            "藏经阁核心已经初始化",
+        )
         self._data = data
         self._database = database
         self._sect = sect
         self._asset = asset
         self._growth = growth
-        self._initialized = False
 
     def initialize(self) -> SectLibraryStatus:
-        if self._initialized:
-            raise RuntimeError("藏经阁核心已经初始化")
+        self._require_uninitialized()
         rule = require_mapping(
             self._data.dataset("藏经阁借阅规则").get("藏经阁"), "宗门/藏经阁.json"
         )
@@ -320,10 +323,6 @@ class SectLibraryService:
         if member is None:
             raise SectLibraryMembershipError("尚未加入宗门")
         return member
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("藏经阁核心尚未初始化")
 
 
 def _require_mapping(value: object, label: str) -> Mapping[str, object]:

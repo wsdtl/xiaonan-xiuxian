@@ -16,27 +16,30 @@ from plugins.xiuxian.game.core.data import (
 )
 from plugins.xiuxian.game.core.sect import SectService
 
+from ..service_base import InitializedService
 from .contracts import SectProgressError, SectProgressSnapshot, SectProgressStatus
 
 
-class SectProgressService:
+class SectProgressService(InitializedService):
     """不保存宗门等级；每次根据当前成员的个人贡献计算。"""
 
     def __init__(
         self, data: JsonDataService, sect: SectService, character: CharacterService
     ) -> None:
+        super().__init__(
+            "宗门贡献等级核心尚未初始化",
+            "宗门贡献等级核心已经初始化",
+        )
         self._data = data
         self._sect = sect
         self._character = character
-        self._initialized = False
         self._thresholds: tuple[int, ...] = ()
         self._production: tuple[float, ...] = ()
         self._gathering: tuple[float, ...] = ()
         self._facility_cost: tuple[float, ...] = ()
 
     def initialize(self) -> SectProgressStatus:
-        if self._initialized:
-            raise RuntimeError("宗门贡献等级核心已经初始化")
+        self._require_uninitialized()
         raw = require_mapping(
             self._data.dataset("宗门创造规则").get("宗门"), "宗门.json"
         )
@@ -65,7 +68,7 @@ class SectProgressService:
         return SectProgressStatus(self._initialized, len(self._thresholds))
 
     async def snapshot(self, sect_id: str) -> SectProgressSnapshot:
-        self._require()
+        self._require_initialized()
         normalized = _require_text(sect_id, "sect_id")
         members = await self._sect.members(normalized)
         total = sum(
@@ -96,10 +99,6 @@ class SectProgressService:
             self._facility_cost[level_index],
             (max(0, next_threshold - total) if next_threshold is not None else None),
         )
-
-    def _require(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("宗门贡献等级核心尚未初始化")
 
 
 def _positive_or_zero_ints(value: object, label: str) -> tuple[int, ...]:

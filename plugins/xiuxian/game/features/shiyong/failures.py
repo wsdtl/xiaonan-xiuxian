@@ -5,7 +5,6 @@ from __future__ import annotations
 from plugins.xiuxian.game.failure import Failure
 
 from .contracts import UseError
-from .contracts import UseError
 
 
 class UseFailure(UseError, Failure):

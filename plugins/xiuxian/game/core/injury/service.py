@@ -20,6 +20,7 @@ from plugins.xiuxian.game.core.data import (
 )
 from plugins.xiuxian.game.core.database import DatabaseService, StateAddress, StateMutation
 
+from ..service_base import InitializedService
 from .contracts import (
     InjuryChange,
     InjuryEntry,
@@ -53,7 +54,7 @@ class _Definition:
     treatment_priority: int
 
 
-class InjuryService:
+class InjuryService(InitializedService):
     """长期伤势的唯一状态所有者。
 
     双份设定：本注释 + 文档/设计/长期伤势体系.md。
@@ -61,9 +62,12 @@ class InjuryService:
     """
 
     def __init__(self, data: JsonDataService, database: DatabaseService) -> None:
+        super().__init__(
+            "长期伤势核心尚未初始化",
+            "长期伤势核心已经初始化",
+        )
         self._data = data
         self._database = database
-        self._initialized = False
         self._definitions: Mapping[str, _Definition] = MappingProxyType({})
         self._external_definitions: tuple[_Definition, ...] = ()
         self._external_by_name: dict[str, _Definition] = {}
@@ -76,8 +80,7 @@ class InjuryService:
         self._settlement_event_kinds: tuple[str, ...] = ()
 
     def initialize(self) -> InjuryStatus:
-        if self._initialized:
-            raise RuntimeError("长期伤势核心已经初始化")
+        self._require_uninitialized()
         if not self._database.status().initialized:
             raise RuntimeError("核心数据库必须先于长期伤势核心启动")
         rules = _require_mapping(
@@ -639,10 +642,6 @@ class InjuryService:
                 "伤势.治疗优先级",
             ),
         )
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("长期伤势核心尚未初始化")
 
 
 def companion_subject(companion_id: str) -> str:

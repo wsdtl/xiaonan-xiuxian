@@ -132,6 +132,7 @@ __all__ = [
     "PayCostEffect",
     "TriggerSkillEffect",
     "EffectDisplay",
+    "EffectHeading",
     "EffectSequence",
     "FormEffect",
     "StatusAttributeChange",

@@ -31,7 +31,7 @@ class QqSendTarget:
     def __post_init__(self) -> None:
         conversation_type = str(self.conversation_type or "").strip().lower()
         if conversation_type not in {CONVERSATION_PRIVATE, CONVERSATION_GROUP}:
-            raise ValueError(f"未知 QQ 会话类型：{self .conversation_type }")
+            raise ValueError(f"未知 QQ 会话类型：{self.conversation_type}")
         object.__setattr__(self, "conversation_type", conversation_type)
         object.__setattr__(
             self, "platform_user_id", str(self.platform_user_id or "").strip()

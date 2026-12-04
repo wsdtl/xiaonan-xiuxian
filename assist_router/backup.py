@@ -9,20 +9,18 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sqlite3
 import tempfile
-from contextlib import closing
-from datetime import datetime
 from pathlib import Path
-from tempfile import NamedTemporaryFile
-from zoneinfo import ZoneInfo
 
 from launch import C, logger
 from launch.config import config
-
-BACKUP_INTERVAL_SECONDS = 6 * 3600
-KEEP_BACKUPS = 14
-BACKUP_DIR_NAME = "backups"
+from launch.db_backup import (
+    BACKUP_INTERVAL_SECONDS,
+    KEEP_BACKUPS,
+    backup_database as _backup_database,
+    integrity_ok,
+    start_backup as _start_backup,
+)
 
 
 def _temporary_roots() -> tuple[Path, ...]:
@@ -65,54 +63,10 @@ def backup_database(source: Path | str, *, keep: int = KEEP_BACKUPS) -> Path | N
     """用 SQLite backup API 复制身份库；源库不存在时返回 None。
 
     复制件先写同目录临时文件，复制完成并自查通过后才换成正式文件名；
-    旧备份按时间戳保留最近 keep 份。
+    旧备份按时间戳保留最近 keep 份。核心逻辑在 `launch.db_backup`。
     """
 
-    if keep < 1:
-        raise ValueError("备份至少保留一份")
-    source_path = Path(source).expanduser()
-    if not source_path.is_file():
-        return None
-    source_path = source_path.resolve()
-    target_dir = source_path.parent / BACKUP_DIR_NAME
-    target_dir.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=target_dir, suffix=".tmp", delete=False) as temporary:
-        pending = Path(temporary.name)
-    try:
-        with closing(
-            sqlite3.connect(f"{source_path.as_uri()}?mode=ro", uri=True, timeout=5)
-        ) as source_connection, closing(
-            sqlite3.connect(pending, timeout=5)
-        ) as target_connection:
-            source_connection.backup(target_connection)
-        archive = target_dir if _integrity_ok(pending) else target_dir / "quarantine"
-        archive.mkdir(exist_ok=True)
-        stamp = datetime.now(ZoneInfo(config.project.timezone)).strftime(
-            "%Y%m%d-%H%M%S-%f"
-        )
-        target = archive / f"{source_path.stem}-{stamp}.db"
-        pending.replace(target)
-    finally:
-        pending.unlink(missing_ok=True)
-    _prune(archive, source_path.stem, keep)
-    return target
-
-
-def _integrity_ok(path: Path) -> bool:
-    try:
-        with closing(
-            sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=5)
-        ) as connection:
-            row = connection.execute("PRAGMA integrity_check").fetchone()
-    except sqlite3.Error:
-        return False
-    return bool(row) and str(row[0]).lower() == "ok"
-
-
-def _prune(directory: Path, stem: str, keep: int) -> None:
-    backups = sorted(directory.glob(f"{stem}-*.db"))
-    for old in backups[:-keep]:
-        old.unlink(missing_ok=True)
+    return _backup_database(source, validate=integrity_ok, keep=keep)
 
 
 def start_backup(source: Path | str, *, keep: int = KEEP_BACKUPS) -> asyncio.Task | None:
@@ -120,23 +74,13 @@ def start_backup(source: Path | str, *, keep: int = KEEP_BACKUPS) -> asyncio.Tas
 
     if not should_backup(source):
         return None
-    source_path = Path(source).expanduser()
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return None
-
-    async def _run() -> None:
-        while True:
-            try:
-                await asyncio.to_thread(backup_database, source_path, keep=keep)
-            except Exception:  # noqa: BLE001 - 备份失败不能拖垮主服务
-                logger.opt(colors=True).warning(
-                    C.join(C.warn("辅助路由身份库备份失败，主服务继续运行"))
-                )
-            await asyncio.sleep(BACKUP_INTERVAL_SECONDS)
-
-    return loop.create_task(_run(), name="assist-router-backup")
+    return _start_backup(
+        source,
+        validate=integrity_ok,
+        keep=keep,
+        warn_text="辅助路由身份库备份失败，主服务继续运行",
+        task_name="assist-router-backup",
+    )
 
 
 async def stop_backup(task: asyncio.Task | None) -> None:

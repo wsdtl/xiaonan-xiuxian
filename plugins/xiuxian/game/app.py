@@ -20,7 +20,7 @@ from launch import C, OnEvent, Scheduler, config, logger
 from launch.log import FILE_FORMAT
 
 from .config import ensure_test_database, game_config
-from .paths import current, is_configured
+from .paths import current
 from .core.action_group import ActionGroupService
 from .core.activity import ActivityLifecycleService
 from .core.alchemy import AlchemyService
@@ -248,15 +248,13 @@ def _log_service_ready(title: str, *details: str) -> None:
 
 def _storage_paths() -> tuple[Path, Path]:
     # 测试模式绝不允许连正式存档：忘改路径的脚本在这里就停，而不是写坏库。
-    runtime_paths = current() if is_configured() else None
-    database_path = (
-        runtime_paths.database_path if runtime_paths is not None else game_config.database.path
-    )
-    runtime_log_path = (
-        runtime_paths.runtime_log_path
-        if runtime_paths is not None
-        else game_config.runtime_log.path
-    )
+    if os.environ.get("GAME_TEST_MODE") == "1":
+        database_path = game_config.database.path
+        runtime_log_path = game_config.runtime_log.path
+    else:
+        paths = current()
+        database_path = paths.database_path
+        runtime_log_path = paths.runtime_log_path
     ensure_test_database(database_path, label="资产库")
     ensure_test_database(runtime_log_path, label="非资产库")
     return database_path, runtime_log_path
@@ -1020,24 +1018,25 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
     )
 
 
-_services: GameServices | None = None
-_save_integrity_log_id: int | None = None
+#: 进程唯一的游戏微服务集合；装配与释放都只碰这一处。
+#: 用字典承载，读写都不必写 global。
+_STATE: dict[str, object] = {"services": None, "save_log_id": None}
 
 
 def current_game_services() -> GameServices:
     """取得当前进程唯一的游戏微服务集合。"""
 
-    if _services is None:
+    services = _STATE["services"]
+    if services is None:
         raise RuntimeError("游戏微服务尚未初始化；请检查 game.app 启动注册")
-    return _services
+    return services  # type: ignore[return-value]
 
 
 @OnEvent.connect(priority=1000)
 def initialize_game_services() -> None:
     """在其他游戏入口运行前完成全部微服务装配。"""
 
-    global _services, _save_integrity_log_id
-    if _services is not None:
+    if _STATE["services"] is not None:
         raise RuntimeError("游戏微服务已经初始化")
     from launch.adapter.request_scope import (
     register_request_scope,
@@ -1052,7 +1051,7 @@ def initialize_game_services() -> None:
 
     log_dir = config.log.dir
     if os.environ.get("GAME_TEST_MODE") == "1":
-        database_path = current().database_path if is_configured() else game_config.database.path
+        database_path = game_config.database.path
         ensure_test_database(database_path, label="资产库")
         log_dir = database_path.parent
     log_id = logger.add(
@@ -1082,8 +1081,8 @@ def initialize_game_services() -> None:
         finally:
             logger.remove(log_id)
         raise
-    _services = services
-    _save_integrity_log_id = log_id
+    _STATE["services"] = services
+    _STATE["save_log_id"] = log_id
 
 
 @OnEvent.connect(priority=900)
@@ -1118,8 +1117,6 @@ async def cleanup_game_history() -> None:
 def shutdown_game_services() -> None:
     """在具体玩法停止后释放本进程的游戏微服务集合。"""
 
-    global _services, _save_integrity_log_id
-
     from launch.adapter.request_scope import unregister_request_scope
 
     from .cmd.access_guard import unregister_game_access_guard
@@ -1127,13 +1124,15 @@ def shutdown_game_services() -> None:
     unregister_request_scope(open_request_connections)
     unregister_game_access_guard()
     try:
-        if _services is not None:
-            _services.core.database.close()
+        services = _STATE["services"]
+        if services is not None:
+            services.core.database.close()  # type: ignore[attr-defined]
     finally:
-        _services = None
-        if _save_integrity_log_id is not None:
-            logger.remove(_save_integrity_log_id)
-            _save_integrity_log_id = None
+        _STATE["services"] = None
+        log_id = _STATE["save_log_id"]
+        if log_id is not None:
+            logger.remove(log_id)  # type: ignore[arg-type]
+            _STATE["save_log_id"] = None
 
 
 __all__ = [

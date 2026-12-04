@@ -14,6 +14,7 @@ from plugins.xiuxian.game.core.data import (
 from plugins.xiuxian.game.core.growth import GrowthService
 from plugins.xiuxian.game.core.world import WorldService
 
+from ..service_base import InitializedService
 from .contracts import (
     CultivationTransferError,
     CultivationTransferStatus,
@@ -21,7 +22,7 @@ from .contracts import (
 )
 
 
-class CultivationTransferService:
+class CultivationTransferService(InitializedService):
     """只负责正式规则和纯数值，不持有角色状态。
 
     规则读取世界功能配置，经验曲线由成长核心提供。
@@ -31,10 +32,13 @@ class CultivationTransferService:
     def __init__(
         self, data: JsonDataService, growth: GrowthService, world: WorldService
     ) -> None:
+        super().__init__(
+            "修为转移核心微服务尚未初始化",
+            "修为转移核心微服务已经初始化",
+        )
         self._data = data
         self._growth = growth
         self._world = world
-        self._initialized = False
         self._function = ""
         self._medicine_id = ""
         self._minimum_level = 0
@@ -43,8 +47,7 @@ class CultivationTransferService:
         self._severed_rate = 0
 
     def initialize(self) -> CultivationTransferStatus:
-        if self._initialized:
-            raise RuntimeError("修为转移核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于修为转移核心启动")
         if not self._growth.status().initialized:
@@ -155,10 +158,6 @@ class CultivationTransferService:
             math.floor(cultivation * self._protected_rate / 100),
             math.floor(cultivation * effective_severed_rate / 100),
         )
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("修为转移核心微服务尚未初始化")
 
 
 def _rate(value: object, label: str) -> int:

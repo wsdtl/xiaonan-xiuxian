@@ -23,6 +23,7 @@ from plugins.xiuxian.game.core.auto_travel import AutoTravelError, AutoTravelSer
 from plugins.xiuxian.game.core.location import LocationError
 from plugins.xiuxian.game.core.player_state import PlayerStateError
 from plugins.xiuxian.game.features.character_panel import ResourcePanel, load_resource_panel
+from ...core.service_base import InitializedService
 
 from .contracts import (
     ExplorationEntry,
@@ -33,7 +34,7 @@ from .failures import (
 )
 
 
-class ExplorationFeature:
+class ExplorationFeature(InitializedService):
     def __init__(
         self,
         data: JsonDataService,
@@ -42,17 +43,19 @@ class ExplorationFeature:
         action_group: ActionGroupService,
         auto_travel: AutoTravelService,
     ) -> None:
+        super().__init__(
+            "探险玩法尚未初始化",
+            "探险玩法已经初始化",
+        )
         self._data = data
         self._enemy_numbers: dict[str, str] = {}
         self._exploration = exploration
         self._asset = asset
         self._action_group = action_group
         self._auto_travel = auto_travel
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("探险玩法已经初始化")
+        self._require_uninitialized()
         if not self._exploration.status().initialized:
             raise RuntimeError("探险核心必须先于玩法微服务启动")
         if not self._action_group.status().initialized:

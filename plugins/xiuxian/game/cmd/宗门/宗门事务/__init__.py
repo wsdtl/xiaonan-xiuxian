@@ -68,12 +68,12 @@ async def sect_command(
             space = current_game_services().features.jiezhi
             try:
                 entered = await space.enter(
-                    game_user_id, f"{message_context .request_id }:space"
+                    game_user_id, f"{message_context.request_id}:space"
                 )
                 view = await space.view(game_user_id)
             except JiezhiError:
                 pass
-            except Exception:
+            except Exception:  # noqa: BLE001 - 空间进入失败不挡宗门创建
                 logger.exception("创建宗门后的空间进入失败，账号={}", game_user_id)
             else:
                 await send_player_markdown(
@@ -101,7 +101,7 @@ async def _space_enter(game_user_id: str, message_context: MessageContext) -> No
             space_reply.failure_values(exc), exit_key="进入宗门-失败",
         )
         return
-    except Exception:
+    except Exception:  # noqa: BLE001 - 命令兜底：失败回错误提示
         logger.exception("进入宗门空间失败，账号={}", game_user_id)
         await send_player_markdown(space_reply.failure_values(), exit_key="进入宗门-失败")
         return
@@ -150,7 +150,7 @@ async def _space_leave(game_user_id: str, message_context: MessageContext) -> No
             space_reply.failure_values(exc), exit_key="离开宗门-失败",
         )
         return
-    except Exception:
+    except Exception:  # noqa: BLE001 - 命令兜底：失败回错误提示
         logger.exception("离开宗门空间失败，账号={}", game_user_id)
         await send_player_markdown(space_reply.failure_values(), exit_key="离开宗门-失败")
         return
@@ -213,12 +213,12 @@ async def join_sect(
         return
     try:
         entered = await space.enter(
-            game_user_id, f"{message_context .request_id }:space"
+            game_user_id, f"{message_context.request_id}:space"
         )
         view = await space.view(game_user_id)
     except JiezhiError:
         pass
-    except Exception:
+    except Exception:  # noqa: BLE001 - 命令兜底：失败回错误提示
         logger.exception("加入宗门后的空间进入失败，账号={}", game_user_id)
     else:
         await send_player_markdown(
@@ -266,7 +266,7 @@ async def quit_sect(
             {**reply.failure_values(exc), "处理失败": False}, exit_key="退出宗门-失败",
         )
         return
-    except Exception:
+    except Exception:  # noqa: BLE001 - 命令兜底：失败回错误提示
         logger.exception("退出宗门事务失败，账号={}，请求={}", game_user_id, message_context.request_id)
         await send_player_markdown({"原因": "当前无法退出宗门,请稍后重试."}, exit_key="退出宗门-失败")
         return

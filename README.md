@@ -34,14 +34,15 @@ database/                     平台身份库与备份（不进版本库）
 plugins/xiuxian/game/core/     跨玩法公共微服务
 plugins/xiuxian/game/features/ 具体玩法微服务
 plugins/xiuxian/game/cmd/      聊天命令、按钮与消息回执
-plugins/xiuxian/game/web/      公开页面、HTTP 路由与数据响应
+plugins/xiuxian/game/api/      HTTP 路由与数据响应
 plugins/xiuxian/game/startup/  启动契约
 plugins/xiuxian/game/app.py    唯一组合根
 launch/        Local、QQ、HTTP、生命周期与统一身份端口
 api/           平台统一入口：页面注册、主人 session、公开/后台壳
 assist_router/ QQ openid / group_openid 与真实 QQ 号/群号对齐
 message/       通用消息协议
-plugins/xiuxian/static/        展示页面
+plugins/xiuxian/web/           展示页面（每页一目录：正文、样式、脚本）
+plugins/xiuxian/static/        图片资源
 plugins/status/             服务器状态命令（无 manifest，status/状态）
 tools/         数据生成器与原始参数（按需，不强制）
 tests/         判据与运行器
@@ -104,3 +105,16 @@ QQ 统一身份由 `assist_router` 维护：官方 openid 解析到 internal_id�
 判据在 `tests/判据/`，按域分目录。日常按变更选择，阶段收口可显式使用 `--all --reason "阶段收口"`。选择和覆盖规则见 [判据说明](tests/说明.md)。
 
 `pytest` 不在 `requirements.txt` 里，需单独安装。所有判据使用独立临时数据库，不读取或修改 `database/`。判据挡下改动时先改做法，不改判据口径。
+
+## 静态检查
+
+`ruff` 同样不在 `requirements.txt` 里，需单独安装：
+
+```powershell
+.venv\Scripts\python.exe -m pip install ruff
+.venv\Scripts\python.exe -m ruff check .
+```
+
+规则集与理由在 `pyproject.toml` 的 `[tool.ruff.lint]`：只开 `F`（未定义名、未使用导入、重复定义、`__all__` 里的幽灵名）、`BLE`（裸 `except` 必须显式 `# noqa: BLE001 - 原因`）、`A`（遮蔽内建名必须显式说明）。格式类规则一律不开——这个项目的行长与导入顺序有大量有意为之的取舍。
+
+推送与 PR 由 `.github/workflows/ci.yml` 跑一次全量判据加静态检查，本地不必重复跑全量。

@@ -23,6 +23,7 @@ from plugins.xiuxian.game.core.retreat import (
 )
 from plugins.xiuxian.game.core.auto_travel import AutoTravelError, AutoTravelService
 from plugins.xiuxian.game.features.character_panel import ResourcePanel, load_resource_panel
+from ...core.service_base import InitializedService
 
 from .failures import (
     ActivityConflict, AlreadyArrived, FellowsBusy, FellowsChanged, LeaderExits, LeaderStarts, NotRetreating, RetreatUnknown, TravelUnavailable,
@@ -33,7 +34,7 @@ from .contracts import (
 )
 
 
-class RetreatFeature:
+class RetreatFeature(InitializedService):
     def __init__(
         self,
         data: JsonDataService,
@@ -42,16 +43,18 @@ class RetreatFeature:
         action_group: ActionGroupService,
         auto_travel: AutoTravelService,
     ) -> None:
+        super().__init__(
+            "闭关玩法尚未初始化",
+            "闭关玩法已经初始化",
+        )
         self._data = data
         self._retreat = retreat
         self._asset = asset
         self._action_group = action_group
         self._auto_travel = auto_travel
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("闭关玩法已经初始化")
+        self._require_uninitialized()
         if not self._retreat.status().initialized:
             raise RuntimeError("闭关核心必须先于闭关玩法启动")
         if not self._action_group.status().initialized:

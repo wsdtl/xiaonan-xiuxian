@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import replace
 
 from launch.config import config
@@ -43,7 +42,8 @@ registry = QqCommandRegistry()
 driver_runtime = QqDriverRuntime()
 
 # 当前正在运行的传输数量；归零时才真正释放共享资源。
-_running_transports = 0
+# 用单元素列表承载，读写都不必写 global。
+_running_transports = [0]
 
 
 def registry_log_parts() -> list[str]:
@@ -59,14 +59,13 @@ def registry_log_parts() -> list[str]:
 async def start_dispatch_runtime(transport: str) -> None:
     """启动共享派发运行时；第二个传输只增加引用计数。"""
 
-    global _running_transports
-    _running_transports += 1
-    if _running_transports > 1:
+    _running_transports[0] += 1
+    if _running_transports[0] > 1:
         logger.opt(colors=True).debug(
             C.join(
                 C.ok("QQ 派发运行时已被其他传输启动"),
                 C.kv("transport", transport),
-                C.kv("refs", _running_transports),
+                C.kv("refs", _running_transports[0]),
             )
         )
         return
@@ -82,17 +81,16 @@ async def start_dispatch_runtime(transport: str) -> None:
 async def stop_dispatch_runtime(transport: str) -> None:
     """停止共享派发运行时；仅最后一个传输会真正释放资源。"""
 
-    global _running_transports
-    if _running_transports <= 0:
+    if _running_transports[0] <= 0:
         return
 
-    _running_transports -= 1
-    if _running_transports > 0:
+    _running_transports[0] -= 1
+    if _running_transports[0] > 0:
         logger.opt(colors=True).debug(
             C.join(
                 C.ok("QQ 派发运行时仍被其他传输使用"),
                 C.kv("transport", transport),
-                C.kv("refs", _running_transports),
+                C.kv("refs", _running_transports[0]),
             )
         )
         return
@@ -349,7 +347,7 @@ def matched_commands_text(items: list[QqCommandMatch]) -> str:
         return "-"
     text = "、".join(commands[:3])
     if len(commands) > 3:
-        text = f"{text } 等{len (commands )}个"
+        text = f"{text} 等{len(commands)}个"
     return text
 
 

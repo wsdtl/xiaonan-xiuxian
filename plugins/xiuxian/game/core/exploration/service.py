@@ -85,11 +85,11 @@ from plugins.xiuxian.game.core.medicine import MedicineService, RecoveryMedicine
 from plugins.xiuxian.game.core.player_state import (
     PlayerStateConflictError,
     PlayerStateService,
-    StateSlot,
     StateTransitionCommand,
 )
 from plugins.xiuxian.game.core.world import LocationQuery, LocationView, WorldService
 
+from ..service_base import InitializedService
 from .contracts import (
     ExplorationSession,
     ExplorationSettlementPlan,
@@ -119,7 +119,7 @@ ACTIVITY_RETENTION = ActivityRetention(
 )
 
 
-class ExplorationService:
+class ExplorationService(InitializedService):
     """拥有普通探险会话及逐场结果的唯一核心边界。"""
 
     def __init__(
@@ -141,6 +141,10 @@ class ExplorationService:
         injury: InjuryService | None = None,
         battle_reports: BattleReportSink | None = None,
     ) -> None:
+        super().__init__(
+            "探险核心尚未初始化",
+            "探险核心已经初始化",
+        )
         self._data = data
         self._database = database
         self._world = world
@@ -157,7 +161,6 @@ class ExplorationService:
         self._medicine = medicine
         self._injury = injury
         self._battle_reports = battle_reports
-        self._initialized = False
         self._rules: Mapping[str, object] = {}
         self._maximum_participants = 0
         self._state_id = ""
@@ -165,8 +168,7 @@ class ExplorationService:
         self._optional_tiers: tuple[str, ...] = ()
 
     def initialize(self) -> ExplorationStatus:
-        if self._initialized:
-            raise RuntimeError("探险核心已经初始化")
+        self._require_uninitialized()
         if self._medicine is None or not self._medicine.status().initialized:
             raise RuntimeError("丹药核心必须先于探险核心启动")
         if self._injury is None or not self._injury.status().initialized:
@@ -1504,23 +1506,18 @@ class ExplorationService:
         return ExplorationSession(owner, session_id, snapshot.value)
 
     async def _require_active(self, game_user_id: str, session_id: str) -> None:
-        behavior = await self._exploration_behavior(game_user_id)
+        behavior = await self._player_state.behavior_of(_user_id(game_user_id), self._state_id)
         if behavior is None:
             raise ExplorationNoActiveError("当前没有进行中的探险")
         if behavior.context.get("探险编号") != session_id:
             raise ExplorationStateError("当前行为与最近探险不一致")
-
-    async def _exploration_behavior(self, game_user_id: str) -> StateSlot | None:
-        state = await self._player_state.current(_user_id(game_user_id))
-        behavior = state.states.get("行为") if state is not None else None
-        return behavior if behavior is not None and behavior.state_id == self._state_id else None
 
     async def _latest(self, game_user_id: str) -> tuple[str, str]:
         snapshot = await self._database.get(
             StateAddress(_user_id(game_user_id), LATEST_STATE, LATEST_KEY)
         )
         if snapshot is None:
-            if await self._exploration_behavior(game_user_id) is not None:
+            if await self._player_state.behavior_of(_user_id(game_user_id), self._state_id) is not None:
                 raise ExplorationStateError("探险中缺少最近探险记录")
             raise ExplorationNoActiveError("当前没有可查看的探险")
         value = _require_mapping(snapshot.value, "最近探险")
@@ -1591,10 +1588,6 @@ class ExplorationService:
                 )
             ),
         )
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("探险核心尚未初始化")
 
 
 def _attach_inventory(

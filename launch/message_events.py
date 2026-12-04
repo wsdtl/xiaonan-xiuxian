@@ -328,7 +328,7 @@ def _native_keyboard_interactions(keyboard: object) -> tuple[MessageInteraction,
                 MessageInteraction(
                     kind="action",
                     action_id=str(
-                        button.get("id") or f"native-{len (interactions )+1 }"
+                        button.get("id") or f"native-{len(interactions) + 1}"
                     ),
                     label=label,
                     data=data,

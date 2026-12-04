@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.features.butian import ButianConflictError, ButianError
 from launch.adapter import MessageContext
-from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.butian import MendFailure, MendUnknown
 
 from ...command import GameCommand
@@ -34,7 +32,7 @@ async def correct_breakthrough(
         result = await feature.apply_from_text(
             game_user_id, message_context.request_id, message
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - 命令兜底：失败回错误提示
         failure = exc if isinstance(exc, MendFailure) else MendUnknown()
         if isinstance(failure, MendUnknown):
             logger.exception("补天失败: 用户 {} 请求 {}", game_user_id, message_context.request_id)

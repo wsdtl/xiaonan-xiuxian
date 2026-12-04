@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from inspect import isawaitable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -12,6 +13,7 @@ from launch.message_events import emit_message_event, event_from_incoming
 
 from ..identity import resolve_internal_id
 from .client import client
+from .queue_utils import drop_pending
 from .dedupe import QqEventDeduplicator
 from .event import QqMessageEvent
 
@@ -288,25 +290,17 @@ class QqDriverRuntime:
             )
 
     async def _drain_event_queue(self) -> None:
-        queue = self._event_queue
-        if queue is None:
-            return
-        try:
-            await asyncio.wait_for(
-                queue.join(), timeout=self.settings.shutdown_drain_seconds
-            )
-        except asyncio.TimeoutError:
-            dropped = await self._drop_waiting_events(queue)
-            logger.opt(colors=True).warning(
-                C.join(
-                    C.warn("QQ 事件队列关闭等待超时"),
-                    C.kv("dropped", dropped),
-                    C.kv("waiting", queue.qsize()),
-                )
-            )
+        await self._drain(self._event_queue, "QQ 事件队列关闭等待超时", self._drop_waiting_events)
 
     async def _drain_interaction_queue(self) -> None:
-        queue = self._interaction_queue
+        await self._drain(self._interaction_queue, "QQ 按钮 ACK 队列关闭等待超时", drop_pending)
+
+    async def _drain(self, queue, timeout_message: str, drop) -> None:
+        """两条队列关闭时的同一套动作：等 join，超时就丢掉剩余项并记一条警告。
+
+        `drop` 有的同步（直接清队列）有的异步（还要归还等待计数），两种都接。
+        """
+
         if queue is None:
             return
         try:
@@ -314,10 +308,12 @@ class QqDriverRuntime:
                 queue.join(), timeout=self.settings.shutdown_drain_seconds
             )
         except asyncio.TimeoutError:
-            dropped = _drop_waiting_interactions(queue)
+            dropped = drop(queue)
+            if isawaitable(dropped):
+                dropped = await dropped
             logger.opt(colors=True).warning(
                 C.join(
-                    C.warn("QQ 按钮 ACK 队列关闭等待超时"),
+                    C.warn(timeout_message),
                     C.kv("dropped", dropped),
                     C.kv("waiting", queue.qsize()),
                 )
@@ -390,17 +386,6 @@ async def _cancel_tasks(tasks: set[asyncio.Task]) -> None:
     if running:
         await asyncio.gather(*running, return_exceptions=True)
     tasks.clear()
-
-
-def _drop_waiting_interactions(queue: asyncio.Queue[str]) -> int:
-    dropped = 0
-    while True:
-        try:
-            queue.get_nowait()
-        except asyncio.QueueEmpty:
-            return dropped
-        queue.task_done()
-        dropped += 1
 
 
 __all__ = ["QqDriverRuntime", "QqRuntimeSettings"]

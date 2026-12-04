@@ -10,24 +10,27 @@ from plugins.xiuxian.game.core.database import DatabaseMutation
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateConflictError
 from plugins.xiuxian.game.core.team import TeamConflictError, TeamService
 
+from ..service_base import InitializedService
 from .contracts import ActionGroup, ActionGroupError, ActionGroupServiceStatus
 
 
-class ActionGroupService:
+class ActionGroupService(InitializedService):
     def __init__(
         self, data: JsonDataService, team: TeamService, sect: SectService, player_state: PlayerStateService
     ) -> None:
+        super().__init__(
+            "行动编排核心微服务尚未初始化",
+            "行动编排核心微服务已经初始化",
+        )
         self._data = data
         self._team = team
         self._sect = sect
         self._player_state = player_state
-        self._initialized = False
         self._common_actions: tuple[str, ...] = ()
         self._common_action_set: frozenset[str] = frozenset()
 
     def initialize(self) -> ActionGroupServiceStatus:
-        if self._initialized:
-            raise RuntimeError("行动编排核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据服务必须先于行动编排核心启动")
         if not self._team.status().initialized:
@@ -149,10 +152,6 @@ class ActionGroupService:
 
     async def participants(self, game_user_id: str) -> tuple[str, ...]:
         return (await self.resolve(game_user_id)).participant_user_ids
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("行动编排核心微服务尚未初始化")
 
 
 def _actions(value: object, label: str) -> tuple[str, ...]:

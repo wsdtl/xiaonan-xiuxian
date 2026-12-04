@@ -15,6 +15,7 @@ from plugins.xiuxian.game.core.asset import (
 )
 from plugins.xiuxian.game.core.bloodline import BloodlineService
 from plugins.xiuxian.game.core.character import CharacterService
+from plugins.xiuxian.game.core.plain import plain
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService
 from plugins.xiuxian.game.core.combat import (
     CombatService,
@@ -37,6 +38,7 @@ from plugins.xiuxian.game.core.item_catalog import (
     weapon_display,
 )
 from plugins.xiuxian.game.core.medicine import MedicineService
+from ...core.service_base import InitializedService
 
 from .contracts import (
     BaikeCatalog,
@@ -57,7 +59,7 @@ from .contracts import (
 _RACE_PREFIX = "55"
 
 
-class ItemInspectionFeature:
+class ItemInspectionFeature(InitializedService):
     """把实体查询结果交给命令层，不携带命令或消息协议依赖。"""
 
     def __init__(
@@ -71,6 +73,10 @@ class ItemInspectionFeature:
         bloodline: BloodlineService,
         medicine: MedicineService,
     ) -> None:
+        super().__init__(
+            "查看实体玩法微服务尚未初始化",
+            "查看实体玩法微服务已经初始化",
+        )
         self._catalog = catalog
         self._data = data
         self._combat = combat
@@ -79,12 +85,10 @@ class ItemInspectionFeature:
         self._formation = formation
         self._bloodline = bloodline
         self._medicine = medicine
-        self._initialized = False
         self._enemy_ids: frozenset[str] | None = None
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("查看实体玩法微服务已经初始化")
+        self._require_uninitialized()
         if not self._catalog.status().initialized:
             raise RuntimeError("实体查询微服务必须先于查看实体玩法启动")
         if not self._combat.status().initialized:
@@ -688,6 +692,7 @@ def _entity_references(value: object) -> Iterator[str]:
     elif isinstance(value, str) and value.isdigit() and len(value) == 6:
         yield value
 
+
 _GRADE_SECTIONS = frozenset({"丹药", "功法", "真意", "器律", "阵法"})
 _SCALE_KEYS = frozenset(
     {
@@ -704,16 +709,8 @@ _SCALE_KEYS = frozenset(
 )
 
 
-def _plain(value: object) -> object:
-    if isinstance(value, Mapping):
-        return {str(key): _plain(raw) for key, raw in value.items()}
-    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-        return [_plain(raw) for raw in value]
-    return value
-
-
 def _scale_fields(fields: Mapping[str, object], multiplier: float) -> dict[str, object]:
-    value = _plain(fields)
+    value = plain(fields)
     assert isinstance(value, dict)
     _scale_node(value, multiplier)
     return value

@@ -202,54 +202,61 @@ class TeamFeature:
         return TeamOperationResult("拒绝", inviter.name, await self.page(game_user_id))
 
     async def leave(self, game_user_id: str, request_id: str) -> TeamOperationResult:
-        replay = await self._operation_replay(game_user_id, request_id, "离开队伍", "离开")
-        if replay is not None:
-            return replay
-        await self._require_mutable(game_user_id)
-        try:
-            await self._team.leave(game_user_id, request_id)
-        except TeamError as exc:
-            raise _team_failure(exc.code) from exc
-        return TeamOperationResult("离开", "", await self.page(game_user_id))
+        return await self._operate(
+            game_user_id, request_id, "离开队伍", "离开",
+            lambda: self._team.leave(game_user_id, request_id),
+        )
 
     async def kick(
         self, game_user_id: str, target: str, request_id: str
     ) -> TeamOperationResult:
-        replay = await self._operation_replay(game_user_id, request_id, "请离队伍成员", "请离", target)
-        if replay is not None:
-            return replay
-        await self._require_mutable(game_user_id)
-        profile = await self._resolve_member(game_user_id, target)
-        try:
-            await self._team.kick(game_user_id, profile.game_user_id, request_id)
-        except TeamError as exc:
-            raise _team_failure(exc.code) from exc
-        return TeamOperationResult("请离", profile.name, await self.page(game_user_id))
+        return await self._operate(
+            game_user_id, request_id, "请离队伍成员", "请离",
+            lambda profile: self._team.kick(game_user_id, profile.game_user_id, request_id),
+            target=target,
+        )
 
     async def transfer(
         self, game_user_id: str, target: str, request_id: str
     ) -> TeamOperationResult:
-        replay = await self._operation_replay(game_user_id, request_id, "移交队长", "移交", target)
-        if replay is not None:
-            return replay
-        await self._require_mutable(game_user_id)
-        profile = await self._resolve_member(game_user_id, target)
-        try:
-            await self._team.transfer(game_user_id, profile.game_user_id, request_id)
-        except TeamError as exc:
-            raise _team_failure(exc.code) from exc
-        return TeamOperationResult("移交", profile.name, await self.page(game_user_id))
+        return await self._operate(
+            game_user_id, request_id, "移交队长", "移交",
+            lambda profile: self._team.transfer(game_user_id, profile.game_user_id, request_id),
+            target=target,
+        )
 
     async def disband(self, game_user_id: str, request_id: str) -> TeamOperationResult:
-        replay = await self._operation_replay(game_user_id, request_id, "解散队伍", "解散")
+        return await self._operate(
+            game_user_id, request_id, "解散队伍", "解散",
+            lambda: self._team.disband(game_user_id, request_id),
+        )
+
+    async def _operate(
+        self, game_user_id: str, request_id: str, business: str, label: str,
+        action, target: str = "",
+    ) -> TeamOperationResult:
+        """四个队伍操作共用的骨架：重放 → 锁定 → 转调核心 → 回执。
+
+        `action` 收一个已解析的成员（无目标的操作收零个参数），
+        由调用方直接把要调的核心方法传进来，保持「一眼看出调了什么」。
+        """
+
+        replay = await self._operation_replay(game_user_id, request_id, business, label, target)
         if replay is not None:
             return replay
         await self._require_mutable(game_user_id)
+        if not target:
+            try:
+                await action()
+            except TeamError as exc:
+                raise _team_failure(exc.code) from exc
+            return TeamOperationResult(label, "", await self.page(game_user_id))
+        profile = await self._resolve_member(game_user_id, target)
         try:
-            await self._team.disband(game_user_id, request_id)
+            await action(profile)
         except TeamError as exc:
             raise _team_failure(exc.code) from exc
-        return TeamOperationResult("解散", "", await self.page(game_user_id))
+        return TeamOperationResult(label, profile.name, await self.page(game_user_id))
 
     async def _active_invitation(
         self, game_user_id: str, *, allow_expired: bool = False

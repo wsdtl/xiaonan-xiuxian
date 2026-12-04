@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from launch import logger
-from message.md_templates import markdown_literal
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.core.location import LocationMissingError
 from plugins.xiuxian.game.features.chakan_juese import CharacterOverviewError, ViewUnavailable

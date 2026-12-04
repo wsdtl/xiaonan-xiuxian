@@ -142,7 +142,7 @@ async def run_command_guards(context: CommandGuardContext) -> CommandGuardDecisi
         except Exception:  # noqa: BLE001 - a broken guard must fail closed
             return CommandGuardDecision.block(
                 _guard_error_message(),
-                reason=f"命令守卫执行失败：{entry .name }",
+                reason=f"命令守卫执行失败：{entry.name}",
             )
 
         normalized = _normalize_decision(decision)

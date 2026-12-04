@@ -28,7 +28,7 @@ from message.md_templates import MarkdownTemplateError
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.cmd import access_guard
 from plugins.xiuxian.game.cmd.宗门.万珍殿.reply import page_values
-from plugins.xiuxian.game.web.wanzhen import _effect_view, wanzhen_data
+from plugins.xiuxian.game.api.wanzhen import _effect_view, wanzhen_data
 from plugins.xiuxian.game.md_branch import render_branch
 
 
@@ -152,7 +152,7 @@ def test_failed_final_write_and_concurrent_retry(services,monkeypatch,action):
 
 
 def test_registered_command_uses_markdown_and_preserves_transactions(services, monkeypatch):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def dispatch(user, text, *, request=""):
         result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=text, event_id=request)

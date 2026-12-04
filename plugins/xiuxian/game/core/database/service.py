@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 
+from ..service_base import InitializedService
 from .contracts import (
     StorageCounts,
     CommittedTransaction,
@@ -55,17 +56,20 @@ def replay_after_race(command_parameter: str | None = None, *, user_parameter: s
     return decorate
 
 
-class DatabaseService:
+class DatabaseService(InitializedService):
     """为所有玩法提供异步状态读取和原子事务提交。"""
 
     def __init__(self, path: str | Path, *, busy_timeout_ms: int = 5000,
                  temporary_path: str | Path | None = None,
                  log_writer: TransactionLogWriter | None = None) -> None:
+        super().__init__(
+            "核心数据库尚未初始化",
+            "核心数据库已经初始化",
+        )
         self._store = SQLiteStateStore(
             path, busy_timeout_ms=busy_timeout_ms, temporary_path=temporary_path,
             log_writer=log_writer,
         )
-        self._initialized = False
         self._transaction_planner = None
         self._transaction_validator: TransactionValidator | None = None
 
@@ -80,8 +84,7 @@ class DatabaseService:
     def initialize(self) -> DatabaseStatus:
         """启动时建表；服务运行期间不改变结构。"""
 
-        if self._initialized:
-            raise RuntimeError("核心数据库已经初始化")
+        self._require_uninitialized()
         self._store.initialize()
         self._initialized = True
         return self.status()
@@ -125,17 +128,21 @@ class DatabaseService:
         return await asyncio.to_thread(self._store.scan_state_types, state_types)
 
     async def count_weapon_instances(self, owner: str) -> int:
+        self._require_initialized()
         return await asyncio.to_thread(self._store.count_weapon_instances, owner)
 
     async def first_weapon_instance(self, owner: str, *, exclude: str) -> str | None:
+        self._require_initialized()
         return await asyncio.to_thread(self._store.first_weapon_instance, owner, exclude)
 
     async def find_weapon_instances(self, owner: str, token: str, *, limit: int = -1) -> tuple[StateSnapshot, ...]:
+        self._require_initialized()
         return await asyncio.to_thread(self._store.find_weapon_instances, owner, token, limit)
 
     async def weapon_inventory_page(
         self, owner: str, *, offset: int, limit: int, equipped_first: bool, content_descending: bool,
     ) -> tuple[str, int, tuple[StateSnapshot, ...]]:
+        self._require_initialized()
         return await asyncio.to_thread(
             self._store.weapon_inventory_page, owner, offset, limit, equipped_first, content_descending
         )
@@ -312,10 +319,6 @@ class DatabaseService:
 
     def close(self) -> None:
         self._initialized = False
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("核心数据库尚未初始化")
 
 
 __all__ = ["DatabaseService", "replay_after_race"]

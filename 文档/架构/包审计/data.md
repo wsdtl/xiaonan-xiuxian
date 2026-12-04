@@ -4,7 +4,7 @@
 
 - 包：`plugins/xiuxian/game/core/data`
 - owner：正式 JSON 唯一快照、读取规则、实体/资源池索引、Schema 与字段校验
-- 公开面：`ContractSet`、`DefinitionSchemaValidator`、`JsonDataError`、`JsonDataService`、`JsonDataStatus`、`JsonEntity`、`JsonValue`、`NumberPrefix`、`SchemaError`、`SchemaValidator`、`base_resource_names`、`boolean`、`bounded_number`、`clean_number`、`five_elements`、`freeze_json`、`materialize`、`nonempty_text`、`nonnegative_int`、`number`、`number_prefixes`、`positive_int`、`positive_number`、`ratio`、`resource_cap_attribute`、`resource_cap_attributes`、`resource_caps`、`resource_definitions`、`round_resource`、`sequence`、`speech`、`strict_text`
+- 公开面：`ContractSet`、`DefinitionSchemaValidator`、`JsonDataError`、`JsonDataService`、`JsonDataStatus`、`JsonEntity`、`JsonValue`、`NumberPrefix`、`SchemaError`、`SchemaValidator`、`base_resource_names`、`boolean`、`bounded_number`、`clean_number`、`five_elements`、`freeze_json`、`materialize`、`nonempty_text`、`nonnegative_int`、`number`、`number_prefixes`、`positive_int`、`positive_number`、`ratio`、`require_mapping`、`resource_cap_attribute`、`resource_cap_attributes`、`resource_caps`、`resource_definitions`、`round_resource`、`sequence`、`speech`、`strict_text`
 
 ## 公开函数
 

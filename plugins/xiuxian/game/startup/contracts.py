@@ -27,7 +27,7 @@ def validate_startup_contracts(
         player_state.validate_guard_rule(rule_name)
     if data is not None:
         # 网页文案键由页面模块导入时登记；这里逐键核对数据集，缺键或空句直接拒绝启动。
-        from plugins.xiuxian.game.web.responses import validate_page_texts
+        from plugins.xiuxian.game.api.responses import validate_page_texts
 
         validate_page_texts(data)
 

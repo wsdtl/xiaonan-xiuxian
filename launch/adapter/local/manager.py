@@ -10,7 +10,7 @@ from launch.log import C, logger
 from launch.message_events import emit_message_event, event_from_outgoing
 from message import render_local_message
 
-from ..context import SendOptions, SendRequest, current_reply_target
+from ..context import SendOptions, SendRequest, normalize_send_request
 from .event import LocalCommandEvent
 
 current_local_event: ContextVar[LocalCommandEvent | None] = ContextVar(
@@ -75,15 +75,15 @@ class LocalReplyManager:
         if result is None:
             if is_log:
                 logger.opt(colors=True).warning(
-                    f"{C .warn ('本地回复失败，缺少本地分发上下文')} {C .kv ('user','-')}"
+                    f"{C.warn('本地回复失败，缺少本地分发上下文')} {C.kv('user', ' - ')}"
                 )
             return False
 
-        request = self._normalize_request(message, is_log, request_id)
+        request = normalize_send_request(message, is_log, request_id)
         if request.target is not None and request.target.adapter != "local":
             if request.options.log:
                 logger.opt(colors=True).warning(
-                    f"{C .warn ('本地回复失败，目标驱动器不匹配')} {C .kv ('adapter',request .target .adapter )}"
+                    f"{C.warn('本地回复失败，目标驱动器不匹配')} {C.kv('adapter', request.target.adapter)}"
                 )
             return False
 
@@ -113,23 +113,6 @@ class LocalReplyManager:
         return True
 
     @staticmethod
-    def _normalize_request(
-        message: object,
-        is_log: bool,
-        request_id: object | None,
-    ) -> SendRequest:
-        """把普通 message 和显式 SendRequest 统一成发送请求。"""
-
-        if isinstance(message, SendRequest):
-            return message
-
-        return SendRequest(
-            message=message,
-            target=current_reply_target(),
-            options=SendOptions(log=is_log),
-            request_id=request_id,
-        )
-
     @staticmethod
     def _reply_game_user_id(request: SendRequest, fallback: str) -> str:
         """优先使用显式回复目标上的游戏用户身份。"""

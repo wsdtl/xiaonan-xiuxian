@@ -6,7 +6,7 @@ import hashlib
 import random
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from types import MappingProxyType
 
 from plugins.xiuxian.game.core.sect import SectMember, SectService
@@ -41,6 +41,7 @@ from plugins.xiuxian.game.core.sect_assets import SectAssetError, SectAssetServi
 from plugins.xiuxian.game.core.sect_progress import SectProgressService
 from plugins.xiuxian.game.core.scaled_quantity import scaled_quantity
 
+from ..service_base import InitializedService
 from .plan import plan_production_cycles
 from .contracts import (
     SectProductionError,
@@ -57,7 +58,7 @@ _TERRAIN_KEY = "选定地形"
 _LEADER_DENIED = "只有宗主可以操作宗门资源"
 
 
-class SectProductionService:
+class SectProductionService(InitializedService):
     """宗门资源设施的唯一生产核心。"""
 
     def __init__(
@@ -72,6 +73,10 @@ class SectProductionService:
         progress: SectProgressService,
         player_state: PlayerStateService,
     ) -> None:
+        super().__init__(
+            "宗门资源生产核心尚未初始化",
+            "宗门资源生产核心已经初始化",
+        )
         self._data = data
         self._database = database
         self._sect = sect
@@ -82,13 +87,11 @@ class SectProductionService:
         self._progress = progress
         self._player_state = player_state
         self._guard_rules: dict[str, str] = {}
-        self._initialized = False
         self._facilities: Mapping[str, SectProductionFacility] = MappingProxyType({})
         self._rule_version = ""
 
     def initialize(self) -> SectProductionStatus:
-        if self._initialized:
-            raise RuntimeError("宗门资源生产核心已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于宗门资源生产核心启动")
         raw = dict(self._data.dataset("产出周期").get("周期"))
@@ -301,7 +304,7 @@ class SectProductionService:
         return member, tuple(guards)
 
     def _facility(self, kind: str) -> SectProductionFacility:
-        self._require()
+        self._require_initialized()
         facility = self._facilities.get(str(kind or "").strip())
         if facility is None:
             raise SectProductionError("未知宗门资源设施")
@@ -483,10 +486,6 @@ class SectProductionService:
             ) != ("灵植",):
                 raise JsonDataError("灵田产出必须是灵植")
 
-    def _require(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("宗门资源生产核心尚未初始化")
-
 
 def _state_value(
     sect_id: str,
@@ -519,7 +518,6 @@ def _selected_terrain(
     if stored and stored not in facility.terrain_options:
         raise SectProductionError("生产状态包含未定义地形")
     return stored
-
 
 
 def _terrain_choice(facility: SectProductionFacility, value: str) -> str:

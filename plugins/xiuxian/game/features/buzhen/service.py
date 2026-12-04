@@ -9,19 +9,22 @@ from plugins.xiuxian.game.core.formation import (
     FormationService,
 )
 
+from ...core.service_base import InitializedService
 from .contracts import FormationArmFeatureError
 
 
-class FormationArmFeature:
+class FormationArmFeature(InitializedService):
     """编排待战阵法的选择与准备。"""
 
     def __init__(self, formation: FormationService) -> None:
+        super().__init__(
+            "布阵玩法尚未初始化",
+            "布阵玩法已经初始化",
+        )
         self._formation = formation
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("布阵玩法已经初始化")
+        self._require_uninitialized()
         if not self._formation.status().initialized:
             raise RuntimeError("阵法核心必须先于布阵玩法启动")
         self._initialized = True

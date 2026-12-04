@@ -208,3 +208,23 @@ def current_reply_target() -> ReplyTarget | None:
     if context is None:
         return None
     return context.reply_target
+
+
+def normalize_send_request(
+    message: object,
+    is_log: bool = True,
+    request_id: object | None = None,
+) -> SendRequest:
+    """把普通 message 和显式 SendRequest 统一成发送请求。
+
+    各驱动器的 send 入口都先过这里，免得两处各写一遍同样的包装。
+    """
+
+    if isinstance(message, SendRequest):
+        return message
+    return SendRequest(
+        message=message,
+        target=current_reply_target(),
+        options=SendOptions(log=is_log),
+        request_id=request_id,
+    )

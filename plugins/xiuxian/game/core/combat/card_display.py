@@ -130,10 +130,20 @@ class ResourceEffect:
     bullet_prefix: str | None
 
     def text(self) -> str:
+        value = str(self.value)
+        # 数值本身常常写成「当前目标当前护盾×25%」，主语和目标已经出现在句首，
+        # 直接拼就是「当前目标消耗当前目标当前护盾×25%点护盾」——三个主语。
+        for prefix in (f"{self.target}当前", f"{self.target}"):
+            if value.startswith(prefix):
+                value = value[len(prefix):]
+                break
+        # 数值里已经点名了资源（「护盾×25%」）时句尾不再重复；但「血气上限×10%」
+        # 里的「血气」只是属性名的一部分，仍要补出「点血气」。
+        unit = "" if f"{self.resource}×" in value else f"点{self.resource}"
         if self.mode == "设置资源":
-            return f"将{self.target}的{self.resource}设为{self.value}"
+            return f"将{self.target}的{self.resource}设为{value}"
         if self.mode == "消耗资源":
-            return f"{self.target}消耗{self.value}点{self.resource}" + _shortfall_text(self.shortfall)
+            return f"{self.target}消耗{value}{unit}" + _shortfall_text(self.shortfall)
         restrictions = []
         if self.limit:
             restrictions.append(f"最多{self.limit}个目标")
@@ -142,7 +152,7 @@ class ResourceEffect:
         if self.total_limit:
             restrictions.append(f"总量上限{self.total_limit}")
         suffix = f"({_join(restrictions)})" if restrictions else ""
-        return f"{self.target}恢复{self.value}点{self.resource}{suffix}"
+        return f"{self.target}恢复{value}{unit}{suffix}"
 
 
 @dataclass(frozen=True)
@@ -194,7 +204,8 @@ class AddStatusEffect:
             details.append(f"最多{self.stack_limit}层")
         details.extend(attribute.text() for attribute in self.attributes)
         suffix = f"({_join(details)})" if details else ""
-        return f"{self.target}获得[{self.name}]{suffix}"
+        # 「当前目标获得[X]」没有动作，读起来像目标自己长出来的；补个动词。
+        return f"对{self.target}施加[{self.name}]{suffix}"
 
 
 @dataclass(frozen=True)
@@ -214,19 +225,30 @@ class DamageEffect:
     falloff: str
     overflow: str
     bullet_prefix: str | None
+    #: 这一下打的是哪条命（血气 / 神魂 / 精神 / 护盾）。缺省或 `血气` 是绝大多数，
+    #: 写出来全是噪音；神魂 / 精神 / 护盾必须写——打神魂和打血气是两种威胁，
+    #: 同形的句子会让玩家按气血去算（`佛怒火莲` 的 `蓄焰灼魂` 就吃过这个亏）。
+    resource: str = ""
 
     def text(self) -> str:
         if self.double:
             body = f"{self.value}点双资源伤害,同时削减气血与神魂"
         elif self.coefficients:
-            parts = []
-            if self.attack:
-                parts.append(f"{self.attack}倍攻击的血气伤害")
-            if self.soul:
-                parts.append(f"{self.soul}倍神识的神魂伤害")
-            body = "与".join(parts) or "0伤害"
+            # 两段系数与两种资源**一一对应**：攻击系数打血气、神识系数打神魂。
+            # 两段并存时必须逐段点名资源——合并成「同时削减气血与神魂」会丢掉这个
+            # 对应关系，玩家不知道哪段打哪条命，而神魂是第二条命，读错资源等于整套
+            # 数值判断失效。只有一段时按那一段的资源命名：气血是缺省（不写），
+            # 神魂必须写。
+            if self.attack and self.soul:
+                body = f"{self.attack}倍攻击的血气伤害与{self.soul}倍神识的神魂伤害"
+            elif self.soul:
+                body = f"{self.soul}倍神识的神魂伤害"
+            elif self.attack:
+                body = f"{self.attack}倍攻击的伤害"
+            else:
+                body = "0伤害"
         else:
-            body = f"{self.value}的{self.form}伤害"
+            body = f"{self.value}的{self.resource}{self.form}伤害"
         details = [
             name for enabled, name in (
                 (self.ignore_defense, "无视防御"), (self.critical, "可暴击"),
@@ -250,6 +272,9 @@ class TriggerSkillEffect:
     ignore_cost: bool
     ignore_cooldown: bool
     bullet_prefix: str | None
+    #: 被调用技能的效果摘要。卡面写「令自身施展[三千雷动]」而不说它做什么，
+    #: 玩家得往上翻到那个能力条目才知道；能查到就附一句。
+    summary: str = ""
 
     def text(self) -> str:
         marks = _join([
@@ -258,7 +283,10 @@ class TriggerSkillEffect:
             ) if enabled
         ])
         suffix = f"({marks})" if marks else ""
-        return f"令{self.target}施展{self.skill}{suffix}"
+        body = f"令{self.target}施展{self.skill}"
+        if self.summary:
+            body += f",{self.summary}"
+        return body + suffix
 
 
 @dataclass(frozen=True)
@@ -315,11 +343,21 @@ class InlineEffectGroup:
         alternate = _effect_text(self.alternate) if self.alternate is not None else ""
         match self.kind:
             case "条件执行":
+                # `若A则若B则X否则Y否则若C则Z` 这样的嵌套原本压成一句，四个「否则」
+                # 连排，玩家读不出层级。三条以上分支时摊成 `●条件: 结果` 列表，
+                # 内层用缩进归属外层——和卡牌的「●N次: 效果」一个读法。
+                # 只有 if-else 两句时保持原句，摊开反而更占版面。
+                chain = _condition_chain(self)
+                if len(chain) >= 3:
+                    return "\n".join(chain)
                 judge = "且".join(c if isinstance(c, str) else c.text() for c in self.conditions)
                 return f"若{judge},则{primary}" + (f";否则{alternate}" if self.alternate is not None else "")
             case "遍历":
                 return f"对{self.target}逐个执行:{primary}"
             case "重复执行":
+                # 次数写 1 时「重复」二字只会让人以为要再做一次；直接给效果。
+                if not self.flag and str(self.argument).strip() == "1":
+                    return primary
                 cap = "至多" if self.flag else ""
                 return f"{cap}重复{self.argument}次:{primary}"
             case "事务执行":
@@ -338,6 +376,54 @@ class InlineEffectGroup:
 
 def _effect_text(effect: EffectDisplay) -> str:
     return effect if isinstance(effect, str) else effect.text()
+
+
+def _unwrap_single(node: EffectDisplay | None) -> EffectDisplay | None:
+    """把只包一个步骤的 `EffectSequence` 拆开。
+
+    引擎里 `否则` 常常写成 `[{条件执行...}]` 这种单元素数组，转换后是
+    `EffectSequence(steps=(条件执行,))`；不解包就会被当成普通文本拼成一串
+    `●A: ●B: ...`，层级全丢。
+    """
+    while isinstance(node, EffectSequence) and len(node.steps) == 1:
+        node = node.steps[0]
+    return node
+
+
+def _condition_chain(group: "InlineEffectGroup", depth: int = 0) -> list[str]:
+    """把 if / else-if 链摊成 `●条件：结果` 列表。
+
+    `条件执行` 允许把另一个 `条件执行` 放进 then 或 else，渲染时就串成
+    `若A则若B则X;否则Y;否则若C则Z`。这里把 else 链拉平，then 里的条件用缩进归属，
+    玩家从上往下读就知道每一层在哪个条件下成立。
+    """
+    branches: list[str] = []
+    indent = "  " * depth
+    node: EffectDisplay | None = _unwrap_single(group)
+    while isinstance(node, InlineEffectGroup) and node.kind == "条件执行":
+        judge = "且".join(c if isinstance(c, str) else c.text() for c in node.conditions)
+        body = _unwrap_single(node.primary)
+        if isinstance(body, InlineEffectGroup) and body.kind == "条件执行":
+            branches.append(f"{indent}●{judge}:")
+            branches.extend(_condition_chain(body, depth + 1))
+        else:
+            # 分支自己已经用 `●` 起头，外面再套一层 `(...)` 只是多一层壳；
+            # 多步骤之间用「,再」断开，比 `(A;然后B)` 好读。
+            if isinstance(body, EffectSequence) and len(body.steps) > 1:
+                steps = [step if isinstance(step, str) else step.text() for step in body.steps]
+                # 同一分支里「对当前目标造成 A,再对当前目标造成 B」把主语说了两遍；
+                # 第二步起省掉，读者知道还是同一个人。这是碧蓝幻想技能描述的写法。
+                head = steps[0]
+                repeats = [s[len("对当前目标"):] if s.startswith("对当前目标") else s
+                           for s in steps[1:]]
+                tail = "".join(f",再{s}" for s in repeats)
+                branches.append(f"{indent}●{judge}: {head}{tail}")
+            else:
+                branches.append(f"{indent}●{judge}: {_effect_text(body)}")
+        node = _unwrap_single(node.alternate)
+    if node is not None:
+        branches.append(f"{indent}●其余: {_effect_text(node)}")
+    return branches
 
 
 @dataclass(frozen=True)
@@ -495,21 +581,31 @@ class ValueRead:
         reference, owner = self.reference, self.owner
         match self.kind:
             case "自身属性":
-                source = f"{owner}{reference}"
+                # 「自身攻击×300%」里「自身」是默认主语，省掉读作「攻击×300%」；
+                # 目标一侧仍写「目标的攻击」，两者不会混。
+                source = f"{reference}" if str(owner) == "自身" else f"{owner}{reference}"
             case "目标属性":
-                source = f"{owner}的{reference}"
+                # `_without_self_prefix` 会把「自身」剥掉（避免和资源效果的目标重复），
+                # 剥完 owner 变空，这里再拼「的」就成了「的血气上限×14%」。
+                owner_text = str(owner)
+                source = f"{owner_text}的{reference}" if owner_text else reference
             case "构筑计量":
                 source = f"[{reference}]"
             case "状态层数":
                 source = f"[{reference}]层数"
             case "事件事实":
-                source = f"本次事件的‹{reference}›"
+                source = f"本次事件的[{reference}]"
             case "本次数值":
-                source = "本次事件的数值"
+                source = "本次数值"
             case "战斗记录":
-                source = f"{owner}记录的‹{reference}›"
+                # 卡面主语默认就是技能主人，条件里再写「自身的[X]等于1」每行一遍
+                # 只是噪音；省略后是「[X]等于1」。目标是别人时仍写全，避免混淆。
+                if str(owner) == "自身":
+                    source = f"[{reference}]"
+                else:
+                    source = f"{owner}的[{reference}]"
             case "保存结果":
-                source = f"‹{reference}›"
+                source = f"[{reference}]"
             case "当前资源":
                 source = f"{owner}当前{reference}"
             case "损失资源":
@@ -596,6 +692,15 @@ def _without_self_prefix(value: DisplayValue) -> DisplayValue:
     return value
 
 
+#: 比较词的书面写法。`等于` / `大于等于` 是编程语感，中文里说「为」「达到」。
+_COMPARISON_TEXT = {
+    "等于": "为",
+    "大于等于": "达到",
+    "小于等于": "不超过",
+    "不等于": "不为",
+}
+
+
 @dataclass(frozen=True)
 class NumericCondition:
     left: DisplayValue
@@ -603,7 +708,8 @@ class NumericCondition:
     right: DisplayValue
 
     def text(self) -> str:
-        return f"{self.left}{self.comparison}{self.right}"
+        op = _COMPARISON_TEXT.get(self.comparison, self.comparison)
+        return f"{self.left}{op}{self.right}"
 
 
 @dataclass(frozen=True)
@@ -614,8 +720,16 @@ class StatusCondition:
     stacks: str
 
     def text(self) -> str:
-        prefix = f"{self.owner}的[{self.name}]"
-        return f"{prefix}层数{self.comparison}{self.stacks}" if self.comparison else prefix
+        # 卡面主语默认就是技能持有者，条件行首再写一遍「自身的」是噪音；
+        # 目标是别人时「目标的」必须留（含不含自己在这里是两种构筑）。
+        owner = "" if str(self.owner) == "自身" else str(self.owner)
+        if not self.comparison:
+            # 没有层数比较时原样返回「当前目标的[青莲灼烧]」，没有谓语，
+            # 读不出是「有还是无」；补成一句能读的。
+            return f"{owner}带有[{self.name}]"
+        op = _COMPARISON_TEXT.get(self.comparison, self.comparison)
+        prefix = f"{owner}的[{self.name}]" if owner else f"[{self.name}]"
+        return f"{prefix}层数{op}{self.stacks}"
 
 
 ListenerCondition = ProbabilityCondition | NumericCondition | StatusCondition | str
@@ -629,6 +743,9 @@ class ListenerDisplay:
     conditions: tuple[ListenerCondition, ...]
     limits: tuple[tuple[str, int], ...]
     effects: tuple[EffectDisplay, ...]
+    #: 事件名（`事件短语.json` 的键）。`event` 是译好的时机短语，方向、有没有承受位
+    #: 这类判断要按事件名查，不能拿短语反推。
+    event_key: str = ""
 
 
 @dataclass(frozen=True)

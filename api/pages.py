@@ -10,7 +10,7 @@ access 决定它进公开菜单还是主人后台。公开页与后台页都由�
 from __future__ import annotations
 
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 Access = Literal["public", "owner"]
@@ -65,6 +65,16 @@ class PageSpec:
         object.__setattr__(self, "menu_group", menu_group)
         object.__setattr__(self, "menu_label", menu_label)
         object.__setattr__(self, "plugin", plugin)
+
+    def derive(self, **changes: object) -> PageSpec:
+        """按现有身份派生一个新页面，只覆盖显式给出的字段。
+
+        用于详情页这类「同属一个页面族、只换路径」的场景：
+
+            spec.derive(path=f"{spec.path}/{{report_id}}")
+        """
+
+        return replace(self, **changes)
 
     @property
     def label(self) -> str:
@@ -146,34 +156,6 @@ class PageRegistry:
 registry = PageRegistry()
 
 
-def register_page(spec: PageSpec) -> PageSpec:
-    """注册一个页面入口；重复 key 或重复 path 都会抛 ValueError。"""
-
-    return registry.register(spec)
-
-
-def unregister_component(plugin: str) -> None:
-    registry.remove_component(plugin)
-
-
-def page_specs() -> tuple[PageSpec, ...]:
-    return registry.all()
-
-
-def public_pages() -> tuple[PageSpec, ...]:
-    return registry.by_access("public")
-
-
-def owner_pages() -> tuple[PageSpec, ...]:
-    return registry.by_access("owner")
-
-
-def grouped_pages(
-    access: Access, plugin: str | None = None
-) -> tuple[tuple[str, tuple[PageSpec, ...]], ...]:
-    return registry.grouped(access, plugin)
-
-
 #: 平台自己的页面入口；游戏页面由组件注册，不在这里。
 BUILTIN_PAGES: tuple[PageSpec, ...] = (
     PageSpec("home", "首页", "/", access="public", audience="所有访客", menu_group="门户", menu_label="首页"),
@@ -195,11 +177,5 @@ __all__ = [
     "BUILTIN_PAGES",
     "PageRegistry",
     "PageSpec",
-    "grouped_pages",
-    "owner_pages",
-    "page_specs",
-    "public_pages",
-    "register_page",
     "registry",
-    "unregister_component",
 ]

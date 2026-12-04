@@ -21,6 +21,7 @@ from plugins.xiuxian.game.core.database import (
     replay_after_race,
 )
 from plugins.xiuxian.game.core.trade import TradeService
+from ...core.service_base import InitializedService
 
 _PREVIEW_STATE = "weapon_recycle_preview"
 _PREVIEW_BUSINESS = "预览武器回收"
@@ -31,23 +32,25 @@ class WeaponRecycleError(ValueError):
     """无法生成确认单或完成武器回收。"""
 
 
-class TiandaoHuishouFeature:
+class TiandaoHuishouFeature(InitializedService):
     """编排单件武器回收，资产变更由所属核心规划。"""
 
     def __init__(
         self, data: JsonDataService, character: CharacterService, assets: AssetService,
         database: DatabaseService, trade: TradeService,
     ) -> None:
+        super().__init__(
+            "天道回收尚未初始化",
+            "天道回收已经初始化",
+        )
         self._data = data
         self._character = character
         self._assets = assets
         self._database = database
         self._trade = trade
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("天道回收已经初始化")
+        self._require_uninitialized()
         rule = require_mapping(
             self._data.dataset("天道回收规则").get("武器回收"), "天道回收.武器回收",
         )

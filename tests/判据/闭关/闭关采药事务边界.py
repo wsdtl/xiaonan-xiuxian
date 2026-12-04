@@ -160,7 +160,7 @@ async def _settle(core, kind, owner, request="settle", now=None):
 def test_hosted_gathering_settles_completed_labor_units(
     services, monkeypatch, kind, elapsed, with_companion, expected_units,
 ):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     clock = START
     real_utc = gathering_service.utc
 
@@ -320,7 +320,7 @@ async def _states(core, users):
 
 
 def test_startup_recovers_active_gathering_without_releasing_hosted_activity(services, monkeypatch):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     register_game_access_guard()
     try:
         async def run():

@@ -17,6 +17,7 @@ from plugins.xiuxian.game.core.data import positive_number
 from plugins.xiuxian.game.core.database import DatabaseService, StateAddress, StateMutation
 from plugins.xiuxian.game.core.item_catalog import MATERIAL_CATEGORY_SET
 
+from ..service_base import InitializedService
 from .contracts import (
     InnateTreasure,
     InnateTreasureCollection,
@@ -51,20 +52,22 @@ _ABILITY_FIELDS = {
 }
 
 
-class InnateTreasureService:
+class InnateTreasureService(InitializedService):
     """先天灵宝的唯一规则解释和状态写入边界。"""
 
     def __init__(self, data: JsonDataService, database: DatabaseService) -> None:
+        super().__init__(
+            "先天灵宝核心微服务尚未初始化",
+            "先天灵宝核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
-        self._initialized = False
         self._treasures: Mapping[str, InnateTreasure] = MappingProxyType({})
         self._by_name: Mapping[str, str] = MappingProxyType({})
         self._page_limit = 0
 
     def initialize(self) -> InnateTreasureStatus:
-        if self._initialized:
-            raise RuntimeError("先天灵宝核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于先天灵宝核心启动")
         if not self._database.status().initialized:
@@ -259,10 +262,6 @@ class InnateTreasureService:
             "数值上限": "不超过原业务上限",
         }:
             raise JsonDataError("先天灵宝数值规则必须保证正向效果至少实际生效一次")
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("先天灵宝核心微服务尚未初始化")
 
 
 def _treasure(treasure_id: str, value: object) -> InnateTreasure:

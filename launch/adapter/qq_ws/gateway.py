@@ -74,7 +74,7 @@ def build_identify(
     return {
         "op": OP_IDENTIFY,
         "d": {
-            "token": f"QQBot {access_token }",
+            "token": f"QQBot {access_token}",
             "intents": int(intents),
             "shard": [int(shard[0]), int(shard[1])],
             "properties": {
@@ -92,7 +92,7 @@ def build_resume(access_token: str, session_id: str, seq: int) -> dict[str, Any]
     return {
         "op": OP_RESUME,
         "d": {
-            "token": f"QQBot {access_token }",
+            "token": f"QQBot {access_token}",
             "session_id": str(session_id),
             "seq": int(seq),
         },
@@ -130,7 +130,7 @@ def payload_opcode(payload: dict[str, Any]) -> int:
         return int(payload.get("op"))
     except (TypeError, ValueError) as exc:
         raise QqGatewayPayloadError(
-            f"网关 payload 缺少合法 op：{payload .get ('op')!r }"
+            f"网关 payload 缺少合法 op：{payload.get('op')!r}"
         ) from exc
 
 
@@ -167,7 +167,7 @@ def hello_interval_ms(payload: dict[str, Any]) -> int:
     except (TypeError, ValueError) as exc:
         raise QqGatewayPayloadError("Hello payload 缺少 heartbeat_interval") from exc
     if interval <= 0:
-        raise QqGatewayPayloadError(f"Hello heartbeat_interval 非法：{interval }")
+        raise QqGatewayPayloadError(f"Hello heartbeat_interval 非法：{interval}")
     return interval
 
 
@@ -232,8 +232,8 @@ def named_intents(names: tuple[str, ...] | list[str]) -> int:
         intents |= INTENT_FLAGS[key]
     if unknown:
         raise ValueError(
-            f"QQ_WS_INTENTS 含未知 intent：{'、'.join (unknown )}；"
-            f"可用值：{'、'.join (sorted (INTENT_FLAGS ))}"
+            f"QQ_WS_INTENTS 含未知 intent：{'、'.join(unknown)}；"
+            f"可用值：{'、'.join(sorted(INTENT_FLAGS))}"
         )
     if not intents:
         raise ValueError("QQ_WS_INTENTS 未解析出任何 intent")

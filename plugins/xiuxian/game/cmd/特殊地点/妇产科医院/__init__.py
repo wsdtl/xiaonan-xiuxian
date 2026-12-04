@@ -9,7 +9,7 @@ from plugins.xiuxian.game.features.hunpei import HunpeiError
 from plugins.xiuxian.game.features.hunpei import BirthFailure, BirthUnknown
 
 from ...command import GameCommand
-from . import input, reply
+from . import input, reply  # noqa: A004 - 业务模块名，不是内建
 from ...message_dispatch import send_player_markdown
 
 

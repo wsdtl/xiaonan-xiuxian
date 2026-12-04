@@ -217,6 +217,7 @@ def failure_for(error: SectFacilityFeatureError) -> FacilityFailure:
         return GradeInvalid(error.grades)
     return FacilityUnknown()
 
+
 def failure_for_domain(error: object) -> FacilityFailure:
     reason = getattr(error, "reason", "")
     if reason == "三相投入无效":

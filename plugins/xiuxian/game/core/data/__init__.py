@@ -62,6 +62,7 @@ __all__ = [
     "positive_int",
     "positive_number",
     "ratio",
+    "require_mapping",
     "resource_cap_attribute",
     "resource_cap_attributes",
     "resource_caps",

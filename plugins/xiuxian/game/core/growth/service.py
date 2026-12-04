@@ -16,6 +16,7 @@ from plugins.xiuxian.game.core.data import (
 )
 from plugins.xiuxian.game.core.data import number, strict_text
 
+from ..service_base import InitializedService
 from .contracts import (
     ExperienceAdvance,
     GrowthError,
@@ -24,20 +25,23 @@ from .contracts import (
     resolve_base_attribute_growth,
 )
 
-class GrowthService:
+
+class GrowthService(InitializedService):
     """为人物和道侣提供同一套等级、境界与属性成长计算。"""
 
     def __init__(self, data: JsonDataService) -> None:
+        super().__init__(
+            "成长核心微服务尚未初始化",
+            "成长核心微服务已经初始化",
+        )
         self._data = data
-        self._initialized = False
         self._character_rule: Mapping[str, object] = {}
         self._cultivator_rule: Mapping[str, object] = {}
         self._base_attribute_percentage_bases: Mapping[str, str] = MappingProxyType({})
         self._realms: dict[str, RealmDefinition] = {}
 
     def initialize(self) -> GrowthStatus:
-        if self._initialized:
-            raise RuntimeError("成长核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于成长核心启动")
         rules = self._data.dataset("角色规则")
@@ -299,10 +303,6 @@ class GrowthService:
 
         self._require_initialized()
         return self._base_attribute_percentage_bases
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("成长核心微服务尚未初始化")
 
 
 __all__ = ["GrowthService"]

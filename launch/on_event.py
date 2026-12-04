@@ -34,24 +34,20 @@ class OnEvent:
     def connect(priority: int = 0) -> Callable:
         """登记服务启动回调。"""
 
-        def wrapper(func: Callable):
-            OnEvent.connect_list.append(
-                EventCallback(
-                    priority=priority,
-                    order=next(OnEvent._order_counter),
-                    func=func,
-                )
-            )
-            return func
-
-        return wrapper
+        return OnEvent._register(OnEvent.connect_list, priority)
 
     @staticmethod
     def disconnect(priority: int = 0) -> Callable:
         """登记服务关闭回调。"""
 
+        return OnEvent._register(OnEvent.disconnect_list, priority)
+
+    @staticmethod
+    def _register(target: list[EventCallback], priority: int) -> Callable:
+        """把回调追加到指定清单；顺序号在同一计数器里递增，跨清单也可比。"""
+
         def wrapper(func: Callable):
-            OnEvent.disconnect_list.append(
+            target.append(
                 EventCallback(
                     priority=priority,
                     order=next(OnEvent._order_counter),

@@ -45,13 +45,30 @@ class NoCacheStaticFiles(StaticFiles):
         return response
 
 
+class PageAssetFiles(NoCacheStaticFiles):
+    """页面资源目录：只对外提供样式与脚本。
+
+    页面目录里还住着两类不该外露的文件：
+    - 正文 HTML 要拼进平台页头页尾再返回，裸文件会让访客绕过导航、主题与 CSRF 保护；
+    - `api.py` 是页面数据接口的源码，不该被下载。
+    所以这里把 `.html`、`.py` 等一律挡在门外。
+    """
+
+    BLOCKED_SUFFIXES = (".html", ".htm", ".py", ".pyc", ".pyo")
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        if path.lower().endswith(self.BLOCKED_SUFFIXES):
+            return Response("Not Found", status_code=404)
+        return await super().get_response(path, scope)
+
+
 def FastAPIMount(app: FastAPI) -> None:
     """挂载项目静态资源；重复调用时保持幂等。"""
 
     static_dir = current_static_dir()
     static_dir.mkdir(parents=True, exist_ok=True)
 
-    if any(getattr(route, "path", "") == "/static" for route in app.routes):
+    if _has_path(app, "/static"):
         return
 
     app.mount("/static", NoCacheStaticFiles(directory=str(static_dir)), name="static")

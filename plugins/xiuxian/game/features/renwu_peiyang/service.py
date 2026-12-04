@@ -36,7 +36,8 @@ from plugins.xiuxian.game.core.innate_treasure import (
 from plugins.xiuxian.game.core.item_catalog import ItemCatalogError, ItemCatalogService
 from plugins.xiuxian.game.core.medicine import MedicineError, MedicineService
 from plugins.xiuxian.game.core.data import require_mapping
-from plugins.xiuxian.game.features.breakthrough_failures import FormatError, BreakthroughRequestConflict, MedicineMissing, MedicineNotInRing
+from plugins.xiuxian.game.features.breakthrough_failures import BreakthroughRequestConflict, FormatError, MedicineMissing, lowest_inventory_stack
+from ...core.service_base import InitializedService
 
 from .failures import (
     GiftSelf, KeepWeapon, MissingWeapon, StateLimited, TargetMissing, WeaponAmbiguous, WeaponUnknown,
@@ -57,7 +58,7 @@ from .contracts import (
 )
 
 
-class CharacterCultivationFeature:
+class CharacterCultivationFeature(InitializedService):
     """组合核心服务完成人物培养，不拥有角色状态。"""
 
     def __init__(
@@ -73,6 +74,10 @@ class CharacterCultivationFeature:
         innate_treasure: InnateTreasureService,
         player_state: PlayerStateService,
     ) -> None:
+        super().__init__(
+            "人物培养玩法微服务尚未初始化",
+            "人物培养玩法微服务已经初始化",
+        )
         self._data = data
         self._character = character
         self._assets = assets
@@ -86,8 +91,7 @@ class CharacterCultivationFeature:
         self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("人物培养玩法微服务已经初始化")
+        self._require_uninitialized()
         for ready, label in (
             (self._character.status().initialized, "角色核心"),
             (self._assets.status().initialized, "资产核心"),
@@ -463,10 +467,7 @@ class CharacterCultivationFeature:
     async def _lowest_inventory_stack(
         self, game_user_id: str, item_id: str
     ) -> InventoryStack:
-        stacks = await self._assets.inventory_stacks(game_user_id, item_id)
-        if not stacks:
-            raise MedicineNotInRing()
-        return stacks[0]
+        return await lowest_inventory_stack(self._assets, game_user_id, item_id)
 
     def _resolve_medicine(self, identifier: str) -> str:
         """突破丹按丹药核心解析：基础物品目录里没有丹药这一类。"""
@@ -618,10 +619,6 @@ class CharacterCultivationFeature:
                 ) from None
             return matches[0]
         return query
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("人物培养玩法微服务尚未初始化")
 
 
 def _activation_from(value: object) -> InnateTreasureActivation | None:

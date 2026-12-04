@@ -19,7 +19,6 @@ import pytest
 
 import launch.adapter.identity as identity_port
 from assist_router import binding
-from assist_router.commands import render_binding_reply
 from assist_router.identity import IdentityStore
 from plugins.xiuxian.game.cmd import message_dispatch
 from launch.adapter.context import (
@@ -46,20 +45,6 @@ COVERS = (
     "plugins/xiuxian/game/cmd/后台入口/天道后台/__init__.py",
     "plugins/xiuxian/game/cmd/message_dispatch.py",
 )
-
-_PORT_GLOBALS = {
-    "internal_id": "_internal_id_resolver",
-    "openid_by_internal_id": "_openid_by_internal_id_resolver",
-    "openid_by_qq": "_openid_by_qq_resolver",
-    "qq_uin": "_qq_uin_resolver",
-    "qq_group": "_qq_group_resolver",
-    "display_profile": "_display_profile_resolver",
-    "account_internal_id": "_account_internal_id_resolver",
-    "account_qq": "_account_qq_resolver",
-    "bind_qq": "_bind_qq_resolver",
-    "bind_group": "_bind_group_resolver",
-}
-
 
 def _group_context(group_id: str) -> SimpleNamespace:
     return SimpleNamespace(
@@ -89,7 +74,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setitem(
         config.custom, "OWNER_INTERNAL_ID", json.dumps([owner["internal_id"]])
     )
-    saved = {name: getattr(identity_port, attr) for name, attr in _PORT_GLOBALS.items()}
+    saved = dict(identity_port._RESOLVERS)
 
     def account_internal_id(*, identifier):
         value = str(identifier or "").strip()
@@ -126,9 +111,7 @@ def env(tmp_path, monkeypatch):
         yield SimpleNamespace(store=store, owner=owner, group=group)
     finally:
         identity_port.clear_identity_resolver()
-        restore = {name: value for name, value in saved.items() if value is not None}
-        if restore:
-            identity_port.register_identity_resolver(**restore)
+        identity_port._RESOLVERS.update(saved)
         store.close()
 
 

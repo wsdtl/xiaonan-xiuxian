@@ -24,7 +24,7 @@ from .codec import SECTIONS, WEAPON, decode, encode, normalize
 from .contracts import AssemblyCodeError, Build, ZhuangpeiFeatureError, ZhuangpeiResult
 from .failures import (
     AssemblyRequestConflict, CategoryInvalid, CodeInvalid, DuplicateEntry, EntryInvalid,
-    EntryMissing, GradeInvalid, ImportFormat, ImportUnknown, NotCreated, NotPublic,
+    EntryMissing, GradeInvalid, ImportFormat, NotCreated, NotPublic,
     ReadUnknown, SlotExceeded, StateChanged,
 )
 

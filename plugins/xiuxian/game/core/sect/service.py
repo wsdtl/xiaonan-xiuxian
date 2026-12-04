@@ -32,6 +32,7 @@ from plugins.xiuxian.game.core.database import (
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateConflictError
 from plugins.xiuxian.game.core.location import LocationService
 
+from ..service_base import InitializedService
 from .contracts import (
     PublicSectFollowState,
     SectConflictError,
@@ -89,7 +90,7 @@ def _replayable(method):
     return run
 
 
-class SectService:
+class SectService(InitializedService):
 
     def __init__(
         self,
@@ -98,11 +99,14 @@ class SectService:
         player_state: PlayerStateService,
         location: LocationService,
     ) -> None:
+        super().__init__(
+            "宗门核心微服务尚未初始化",
+            "宗门核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
         self._player_state = player_state
         self._location = location
-        self._initialized = False
         self._maximum_followers = 0
         self._invitation_seconds = 0
         self._guard_rule = ""
@@ -116,8 +120,7 @@ class SectService:
         self._space_name_suffix = ""
 
     def initialize(self) -> SectServiceStatus:
-        if self._initialized:
-            raise RuntimeError("宗门核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据服务必须先于宗门核心启动")
         if not self._database.status().initialized:
@@ -1257,10 +1260,6 @@ class SectService:
         ):
             raise NameInvalid(self._name_min, self._name_max)
         return name
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("宗门核心微服务尚未初始化")
 
 
 def _require_text(value: object) -> str:

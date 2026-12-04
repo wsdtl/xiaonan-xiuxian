@@ -28,10 +28,11 @@ from plugins.xiuxian.game.core.growth import GrowthService
 from plugins.xiuxian.game.core.pool import PoolService, inverse_weighted_sample
 from plugins.xiuxian.game.core.data import sequence, strict_text
 
+from ..service_base import InitializedService
 from .contracts import EnemyDrop, EnemyGroup, EnemyInstance, EnemyReward, EnemyStatus
 
 
-class EnemyService:
+class EnemyService(InitializedService):
     """拥有敌人 JSON 的解释权，不持有运行中的敌人状态。"""
 
     def __init__(
@@ -43,13 +44,16 @@ class EnemyService:
         forging: ForgingService,
         bloodline: BloodlineService,
     ) -> None:
+        super().__init__(
+            "敌人核心尚未初始化",
+            "敌人核心已经初始化",
+        )
         self._data = data
         self._pool = pool
         self._growth = growth
         self._asset = asset
         self._forging = forging
         self._bloodline = bloodline
-        self._initialized = False
         self._definitions: Mapping[str, Mapping[str, object]] = MappingProxyType({})
         self._definitions_by_section: dict[str, Mapping[str, Mapping[str, object]]] = {}
         self._role_rules: Mapping[str, Mapping[str, object]] = MappingProxyType({})
@@ -62,8 +66,7 @@ class EnemyService:
         self._races: Mapping[str, Mapping[str, object]] = MappingProxyType({})
 
     def initialize(self) -> EnemyStatus:
-        if self._initialized:
-            raise RuntimeError("敌人核心已经初始化")
+        self._require_uninitialized()
         role_rules = self._data.dataset("角色规则")
         self._five_element_rules = require_mapping(
             self._data.dataset("战斗规则").get("五行"), "战斗/规则/五行.json"
@@ -686,10 +689,6 @@ class EnemyService:
                 raise JsonDataError(f"敌人 {name } 使用未知构筑:{build_id }")
         elif "构筑" in raw:
             raise JsonDataError(f"敌人 {name } 不是修士,不能声明构筑")
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("敌人核心尚未初始化")
 
 
 def _tier(role: Mapping[str, object], level: int, label: str) -> Mapping[str, object]:

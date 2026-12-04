@@ -33,7 +33,7 @@ async def hosting_watchdog() -> None:
             if session.status == "运行中":
                 await hosting.plan_next_batch(session)
                 await run_hosting_plan(session.session_id)
-    except Exception:
+    except Exception:  # noqa: BLE001 - 巡检失败只记日志，下轮继续
         logger.exception("托管巡检失败")
 
 
@@ -51,7 +51,7 @@ def schedule_plan(session: HostingSession) -> None:
         "date",
         run_date=run_date,
         args=(session.session_id,),
-        id=f"{JOB_PREFIX }{session .session_id }",
+        id=f"{JOB_PREFIX}{session.session_id}",
         replace_existing=True,
         misfire_grace_time=86400,
     )
@@ -70,7 +70,7 @@ async def schedule_active_plan(session: HostingSession) -> None:
 
 
 def cancel_plan(session_id: str) -> None:
-    job_id = f"{JOB_PREFIX }{str (session_id or '').strip ()}"
+    job_id = f"{JOB_PREFIX}{str(session_id or '').strip()}"
     if not Scheduler.instance.running:
         return
     job = Scheduler.instance.get_job(job_id)

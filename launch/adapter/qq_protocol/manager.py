@@ -26,11 +26,12 @@ from ..context import (
     SendOptions,
     SendRequest,
     current_message_context,
-    current_reply_target,
+    normalize_send_request,
 )
 from .client import client
 from .event import QqMessageEvent
 from .keyboard import validate_keyboard
+from .queue_utils import drop_pending
 from .render import render_qq_message
 from .target import QqSendTarget
 
@@ -99,7 +100,7 @@ class QqReplyManager:
         self._send_queue = asyncio.Queue(maxsize=self.MAX_WAITING_REPLIES)
         for index in range(self.SEND_WORKERS):
             task = asyncio.create_task(
-                self._send_worker(index), name=f"qq-send-worker-{index }"
+                self._send_worker(index), name=f"qq-send-worker-{index}"
             )
             self._send_tasks.add(task)
             task.add_done_callback(self._send_tasks.discard)
@@ -129,7 +130,7 @@ class QqReplyManager:
                     queue.join(), timeout=self.SHUTDOWN_DRAIN_SECONDS
                 )
             except asyncio.TimeoutError:
-                dropped = self._drop_waiting_replies(queue)
+                dropped = drop_pending(queue)
                 logger.opt(colors=True).warning(
                     C.join(
                         C.warn("QQ 回复队列关闭等待超时，丢弃剩余回复"),
@@ -159,20 +160,6 @@ class QqReplyManager:
             return
         executor.shutdown(wait=True, cancel_futures=True)
 
-    @staticmethod
-    def _drop_waiting_replies(queue: asyncio.Queue[QqQueuedReply]) -> int:
-        """丢弃还没有被 worker 取走的回复项，保证 queue.join() 不残留。"""
-
-        dropped = 0
-        while True:
-            try:
-                queue.get_nowait()
-            except asyncio.QueueEmpty:
-                return dropped
-
-            queue.task_done()
-            dropped += 1
-
     async def send(
         self,
         message: object,
@@ -190,12 +177,12 @@ class QqReplyManager:
             raise TypeError(
                 "QQ 驱动器只接受公共消息对象"
             )
-        request = self._normalize_request(message, is_log, request_id)
+        request = normalize_send_request(message, is_log, request_id)
         target = self._send_target_from_request(request)
         if target is None:
             if request.options.log:
                 logger.opt(colors=True).warning(
-                    f"{C .warn ('QQ 发送失败，缺少 QQ 发送目标')}"
+                    f"{C.warn('QQ 发送失败，缺少 QQ 发送目标')}"
                 )
             return False
 
@@ -246,23 +233,6 @@ class QqReplyManager:
         return True
 
     @staticmethod
-    def _normalize_request(
-        message: object,
-        is_log: bool,
-        request_id: object | None,
-    ) -> SendRequest:
-        """把普通 message 和显式 SendRequest 统一成发送请求。"""
-
-        if isinstance(message, SendRequest):
-            return message
-
-        return SendRequest(
-            message=message,
-            target=current_reply_target(),
-            options=SendOptions(log=is_log),
-            request_id=request_id,
-        )
-
     @staticmethod
     def _send_target_from_request(request: SendRequest) -> QqSendTarget | None:
         """从显式目标或当前事件中取出 QQ 发送目标。"""
@@ -347,12 +317,12 @@ class QqReplyManager:
 
         try:
             await self._run_sync(client.get_access_token)
-            logger.opt(colors=True).debug(f"{C .ok ('QQ access token 已预热')}")
+            logger.opt(colors=True).debug(f"{C.ok('QQ access token 已预热')}")
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - 预热失败不能阻止服务启动
             logger.opt(colors=True, exception=exc).warning(
-                f"{C .warn ('QQ access token 预热失败')}"
+                f"{C.warn('QQ access token 预热失败')}"
             )
 
     async def _send_direct(self, item: QqQueuedReply) -> bool:
@@ -533,7 +503,7 @@ class QqReplyManager:
             return QqReplyManager._with_common_fields(
                 QqReplyManager._media_payload(message, target), message
             )
-        raise ValueError(f"QQ 回复协议 kind 不支持：{kind }")
+        raise ValueError(f"QQ 回复协议 kind 不支持：{kind}")
 
     @staticmethod
     def _markdown_payload(message: dict) -> dict:
@@ -736,7 +706,7 @@ class QqReplyManager:
             # 拿不到昵称（例如非消息触发的主动推送）才回退芯片。
             context = current_message_context()
             name = str(getattr(context, "sender_nickname", "") or "").strip()
-            return f"@{name }" if name else f"<@{target .platform_user_id }>"
+            return f"@{name}" if name else f"<@{target.platform_user_id}>"
         if value.startswith("<@"):
             return value
         if value.startswith("@"):
@@ -764,9 +734,9 @@ class QqReplyManager:
             # 整张卡的版式会散（宗门那张卡就是这样）；加粗开头时贴上去也会把 at 和人物头挤在同一行。
             # 这种时候称呼单独占一行；其余情况紧贴（帮助那张卡的正例样子）。
         if text[0].isspace() or text[0] in ">#|-`*" or (text[0].isdigit() and "." in text[:3]):
-            return f"{mention_text }\n{text }"
+            return f"{mention_text}\n{text}"
             # 其余情况紧贴（帮助那张卡的正例样子）。
-        return f"{mention_text }{text }"
+        return f"{mention_text}{text}"
 
     @staticmethod
     def _read_media_bytes(message: object) -> bytes:

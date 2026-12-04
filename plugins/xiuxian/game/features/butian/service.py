@@ -30,6 +30,7 @@ from plugins.xiuxian.game.core.location import LocationError, LocationService
 from plugins.xiuxian.game.core.medicine import MedicineError, MedicineService
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
+from ...core.service_base import InitializedService
 
 from .contracts import ButianError, ButianResult
 from .failures import (
@@ -37,7 +38,7 @@ from .failures import (
 )
 
 
-class ButianFeature:
+class ButianFeature(InitializedService):
     def __init__(
         self,
         data: JsonDataService,
@@ -50,6 +51,10 @@ class ButianFeature:
         world: WorldService,
         database: DatabaseService,
     ) -> None:
+        super().__init__(
+            "补天玩法尚未初始化",
+            "补天玩法已经初始化",
+        )
         self._data, self._medicine, self._character, self._companion, self._asset = (
             data,
             medicine,
@@ -63,14 +68,12 @@ class ButianFeature:
             world,
             database,
         )
-        self._initialized = False
         self._medicine_id = ""
         self._location_function = ""
         self._guard_rule = ""
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("补天玩法已经初始化")
+        self._require_uninitialized()
         rule = self._world.feature_config("补天")
         self._medicine_id = nonempty_text(rule.get("丹药"), "补天.丹药")
         self._location_function = "补天"

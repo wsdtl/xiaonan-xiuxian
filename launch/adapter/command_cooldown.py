@@ -108,12 +108,12 @@ async def _check(context: CommandGuardContext) -> CommandGuardDecision:
         now = time.monotonic()
         name = str(metadata.get(COOLDOWN_NAME_FIELD) or key)
         # 冷却按「人 × 命令」算：键必须带上 game_user_id，否则所有人共用一条冷却（第③条真跑抓到过）。
-        table_key = f"{context .game_game_user_id }\0{key }"
+        table_key = f"{context.game_user_id }\0{key }"
         last = _windows.get(table_key)
         if last is not None and now - last[0] < window:
             logger.debug(
                 f"命令冷却中：{last [1 ]} 还剩 {window -(now -last [0 ]):.1f}s"
-                f" game_user_id={context .game_game_user_id }"
+                f" game_user_id={context.game_user_id }"
             )
             return CommandGuardDecision.block()
         _sweep(now)

@@ -10,6 +10,7 @@ from plugins.xiuxian.game.core.location import (
     LocationService,
 )
 from plugins.xiuxian.game.core.player_state import PlayerStateService
+from ...core.service_base import InitializedService
 from plugins.xiuxian.game.core.world import (
     JourneyQuery,
     LocationQuery,
@@ -25,7 +26,7 @@ from .contracts import (
 )
 
 
-class TravelFeature:
+class TravelFeature(InitializedService):
     """即时完成一次行程，不持有路线或人物状态。"""
 
     def __init__(
@@ -36,16 +37,18 @@ class TravelFeature:
         action_group: ActionGroupService,
         player_state: PlayerStateService,
     ) -> None:
+        super().__init__(
+            "行路玩法微服务尚未初始化",
+            "行路玩法微服务已经初始化",
+        )
         self._world = world
         self._character = character
         self._location = location
         self._action_group = action_group
         self._player_state = player_state
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("行路玩法微服务已经初始化")
+        self._require_uninitialized()
         if not self._world.status().initialized:
             raise RuntimeError("世界核心必须先于行路玩法启动")
         if not self._character.status().initialized:

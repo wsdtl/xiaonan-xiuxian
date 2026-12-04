@@ -20,6 +20,7 @@ from plugins.xiuxian.game.core.database import (
 )
 from plugins.xiuxian.game.core.player_state import STATE_KEY, STATE_TYPE
 from plugins.xiuxian.game.core.transaction_log import RECEIPT_TTL_SECONDS, TransactionLogService
+from ...core.service_base import InitializedService
 
 @dataclass(frozen=True)
 class MaintenanceReport:
@@ -30,7 +31,7 @@ class MaintenanceReport:
     temporary_records: int = 0
 
 
-class MaintenanceFeature:
+class MaintenanceFeature(InitializedService):
     """只做保留阈值内的删除，不参与玩法结算。"""
 
     def __init__(
@@ -41,17 +42,19 @@ class MaintenanceFeature:
         battle_reports: BattleReportStore,
         activities: tuple[ActivityRetention, ...],
     ) -> None:
+        super().__init__(
+            "维护微服务尚未初始化",
+            "维护微服务已经初始化",
+        )
         self._data = data
         self._database = database
         self._transaction_log = transaction_log
         self._battle_reports = battle_reports
         self._activities = activities
-        self._initialized = False
         self._activity_key_threshold = 0
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("维护微服务已经初始化")
+        self._require_uninitialized()
         if not self._database.status().initialized:
             raise RuntimeError("核心数据库必须先于维护微服务启动")
         rules = self._data.dataset("维护规则").get("维护")

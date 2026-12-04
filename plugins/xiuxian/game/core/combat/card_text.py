@@ -14,8 +14,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 import json
 
+from ..plain import plain
 from .card_display import (
     ActionGaugeEffect,
     AddStatusEffect,
@@ -91,6 +93,10 @@ SORT_PHRASES = {
     "负面层数从多到少": "负面状态总层数最多",
 }
 
+#: 会在卡面上单独成条（`①[名称]` + 正文）的技能能力名。被调技能落在这里面时，
+#: 触发段不再附效果摘要——同一段正文在一张卡上出现两次，玩家会读成做两次。
+CARD_SKILL_KINDS = frozenset({"主动技能", "应对技能"})
+
 #: 技能与处理段的序号。现有说明用圈码，渲染沿用。
 ORDINALS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 
@@ -119,30 +125,51 @@ def _percentage_bonus_text(attribute: object, value: object) -> str:
     return f"{direction}{_percent(abs(amount))}{attribute}"
 
 
-def _plain(value: object) -> object:
-    """把 mappingproxy 之类的只读容器摊成普通 dict/list。
-
-    `ItemDetail.fields` 是 `MappingProxyType`，嵌套值也可能是只读视图，`json.dumps`
-    直接吃会报 `Object of type mappingproxy is not JSON serializable`。
-    """
-
-    if isinstance(value, Mapping):
-        return {str(key): _plain(item) for key, item in value.items()}
-    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-        return [_plain(item) for item in value]
-    return value
-
-
 def _fingerprint(value: object) -> str:
     """比较两段能力树是否一模一样，用来识别「成败分支同内容」这种写法。"""
 
-    return json.dumps(_plain(value), ensure_ascii=False, sort_keys=True)
+    return json.dumps(plain(value), ensure_ascii=False, sort_keys=True)
 
 
 def _is_nodes(value: object) -> bool:
     """判断一个字段是能力节点还是普通值。"""
 
     return isinstance(value, Mapping) and isinstance(value.get("能力"), str)
+
+
+def _countable_iteration(node: Mapping) -> bool:
+    """`遍历目标` 的范围是不是可数的——只有可数才配「第N名」。"""
+
+    target = node.get("目标")
+    if not _is_nodes(target) or str(target.get("能力") or "") != "选择目标":
+        return False
+    return str(target.get("范围") or "") in COUNTABLE or bool(target.get("选择全部"))
+
+
+def _accumulated_meters(node: Mapping) -> frozenset[str]:
+    """`遍历目标` 的直接效果里由「累加」驱动的计量名。
+
+    只看直接子项（`顺序执行` 摊开一层）：`累加` 藏在条件分支里时，它数的未必是遍历
+    名次，译成「第N名」就是猜（`玩家语言映射.md` C1' 的边界条款）。
+    """
+
+    if not _countable_iteration(node):
+        return frozenset()
+    names: set[str] = set()
+    pending = list(node.get("效果") or ())
+    while pending:
+        child = pending.pop(0)
+        if not isinstance(child, Mapping):
+            continue
+        ability = str(child.get("能力") or "")
+        if ability == "顺序执行":
+            pending[:0] = list(child.get("效果") or ())
+            continue
+        if ability == "记录战斗事实" and str(child.get("方式") or "") == "累加":
+            names.add(str(child.get("名称") or ""))
+        elif ability == "修改构筑计量" and str(child.get("方式") or "") == "增加":
+            names.add(str(child.get("计量") or ""))
+    return frozenset(name for name in names if name)
 
     #: 能力名（`定义/原子能力.json` 的数据键）→ 渲染方法名。
     #:
@@ -231,6 +258,8 @@ class CardText:
         self.controls = controls or {}
         self.unknown: list[str] = []
         self.statuses: dict[str, Mapping] = {}
+        #: 当前所在 `遍历目标` 里由「累加」驱动的计量名；这些计量在正文里读作「第N名」。
+        self._ranked_meters: frozenset[str] = frozenset()
         self._collect_terms()
 
         # —— 词条登记 ——————————————————————————————————————————————
@@ -619,8 +648,9 @@ class CardText:
             lines: list[EffectDisplay] = [EffectHeading("遍历开始", prefix, target=target)]
             inner = node.get("效果")
             if isinstance(inner, Sequence) and not isinstance(inner, (str, bytes)):
-                for item in inner:
-                    lines.append(self._effect_line(item))
+                with self._rank_scope(node):
+                    for item in inner:
+                        lines.append(self._effect_line(item))
             return lines
         if ability == "条件执行":
             # 「若〈判据〉则：」+ 成立效果分条；不成立再起一句。
@@ -743,7 +773,9 @@ class CardText:
             if mode in self._BLOCK_ABILITIES or mode == "重复执行":
                 return self._inline_group(node, str(mode), bullet_prefix=bullet_prefix)
         text = self._effect(node)
-        return text if bullet_prefix is None else f"•{bullet_prefix}{text};"
+        # 空前缀不加项目符号：`_require_sequence` 的 prefix 默认是空串，
+        # 用 `is None` 判断会让每个单步骤都凭空多出 `•` 和 `;`。
+        return text if not bullet_prefix else f"•{bullet_prefix}{text};"
 
     def _target_branch_display(self, node: Mapping, bullet_prefix: str | None) -> EffectDisplay:
         branch = node["目标分支"]
@@ -765,7 +797,9 @@ class CardText:
                 qualifiers += f"权重{_format_number(weight)},"
             alternatives.append(f"{qualifiers}{text}")
         text = f"{heading}:" + " / ".join(alternatives)
-        return text if bullet_prefix is None else f"•{bullet_prefix}{text};"
+        # 空前缀不加项目符号：`_require_sequence` 的 prefix 默认是空串，
+        # 用 `is None` 判断会让每个单步骤都凭空多出 `•` 和 `;`。
+        return text if not bullet_prefix else f"•{bullet_prefix}{text};"
 
     def _inline_block(self, nodes: object) -> EffectDisplay:
         if not isinstance(nodes, Sequence) or isinstance(nodes, (str, bytes)):
@@ -790,8 +824,10 @@ class CardText:
                     conditions=conditions, bullet_prefix=bullet_prefix,
                 )
             case "遍历目标" | "遍历":
+                with self._rank_scope(node):
+                    block = self._inline_block(node.get("效果"))
                 return InlineEffectGroup(
-                    "遍历", self._inline_block(node.get("效果")),
+                    "遍历", block,
                     target=self._display_target(node.get("目标")), bullet_prefix=bullet_prefix,
                 )
             case "重复执行":
@@ -837,6 +873,40 @@ class CardText:
             return self._flag("原子能力", ability)
         return handler(node)
 
+    @contextmanager
+    def _rank_scope(self, node: Mapping) -> Iterator[None]:
+        """进入 `遍历目标`：这一层由「累加」驱动的计量在正文里读作「第N名」。"""
+
+        names = _accumulated_meters(node)
+        saved = self._ranked_meters
+        if names:
+            self._ranked_meters = saved | names
+        try:
+            yield
+        finally:
+            self._ranked_meters = saved
+
+    def _iteration_rank(self, node: Mapping) -> str:
+        """条件行是不是「遍历的第几名」。
+
+        `●[炎帝·火莲段序]为1:` 里的名字是内部账本名，卡上没有定义、战报里也看不见
+        （`玩家语言映射.md` C1'）；它数的就是「现在打到第几名」，所以直接说第几名。
+        """
+
+        left = node.get("左值")
+        if not _is_nodes(left) or str(left.get("能力") or "") != "读取数值":
+            return ""
+        if str(left.get("来源") or "") != "战斗记录":
+            return ""
+        if str(left.get("名称") or "") not in self._ranked_meters:
+            return ""
+        if str(node.get("比较") or "") != "等于":
+            return ""
+        right = node.get("右值")
+        if not isinstance(right, (int, float)) or isinstance(right, bool):
+            return ""
+        return f"第{_format_number(right)}名"
+
     def _conditions(self, nodes: object) -> str:
         if not isinstance(nodes, Sequence) or isinstance(nodes, (str, bytes)):
             return self._flag("条件", "不是数组")
@@ -860,7 +930,7 @@ class CardText:
         序列与映射**不能直接 `str()`**：那会把 `('烙印',)`、`{'行动': …}`、
         `mappingproxy(…)` 这些 **Python 内部表现的 `repr`** 印到卡面上；而且同一个值
         在不同读取路径下包装不同（`MappingProxy` 还是展开深拷贝后的普通字典），正文
-        就跟着变。序列按中文顿号连写，映射写成 `‹键=值›`。
+        就跟着变。序列按中文顿号连写，映射写成 `[键=值]`。
         """
 
         if _is_nodes(node):
@@ -869,11 +939,11 @@ class CardText:
             return _format_number(node)
         if isinstance(node, Mapping):
             return (
-                "‹"
+                "["
                 + ",".join(
                     f"{key }={self ._value (value )}" for key, value in node.items()
                 )
-                + "›"
+                + "]"
             )
         if isinstance(node, (list, tuple)):
             return ",".join(self._value(item) for item in node)
@@ -981,7 +1051,10 @@ class CardText:
     def _condition_chance_fields(self, node: Mapping) -> ProbabilityCondition:
         return ProbabilityCondition(self._display_value(node.get("概率")))
 
-    def _condition_number_fields(self, node: Mapping) -> NumericCondition:
+    def _condition_number_fields(self, node: Mapping) -> NumericCondition | str:
+        rank = self._iteration_rank(node)
+        if rank:
+            return rank
         return NumericCondition(
             self._display_value(node.get("左值")),
             str(node.get("比较") or ""),
@@ -1001,7 +1074,8 @@ class CardText:
         return self._condition_chance_fields(node).text()
 
     def _condition_number(self, node: Mapping) -> str:
-        return self._condition_number_fields(node).text()
+        fields = self._condition_number_fields(node)
+        return fields if isinstance(fields, str) else fields.text()
 
     def _condition_status(self, node: Mapping) -> str:
         return self._condition_status_fields(node).text()
@@ -1018,8 +1092,23 @@ class CardText:
         return self._condition(node)
 
     def _condition_event_fact(self, node: Mapping) -> str:
+        # 「事实」是引擎字段名（行动类型 / 状态类别 / 资源 / 伤害形式），
+        # 直接拼成「行动类型等于技能」玩家读不懂；按字段换成一句话。
+        fact = str(node.get("事实") or "")
+        value = self._value(node.get("值"))
         relation = str(node.get("比较") or "等于")
-        return f"{node['事实']}{relation}{self._value(node['值'])}"
+        if relation == "等于":
+            if fact == "状态类别":
+                return f"本次状态属{value}"
+            if fact == "资源":
+                return f"涉及{value}资源"
+            if fact == "行动类型":
+                return f"本次行动是{value}"
+            if fact == "伤害形式":
+                return f"本次伤害形式是{value}"
+        if fact == "状态类别":
+            return f"状态类别{relation}{value}"
+        return f"{fact}{relation}{value}"
 
     def _condition_type(self, node: Mapping) -> str:
         # 引擎的缺省：`对象` 省略按「目标」（`mechanics._condition_type`），所以正文照写。
@@ -1050,8 +1139,13 @@ class CardText:
                 if relation == "数量至少"
                 else ""
             )
-            return f"本次事件的事件标签{relation }{count }"
-        return f"本次事件的事件标签{relation }:{rendered }"
+            return f"标签{relation }{count }"
+        # 「本次事件的标签包含全部:[X]」把字段名念了一遍；玩家只关心带了什么标签。
+        if relation == "包含全部":
+            return f"带{rendered }标签"
+        if relation == "包含任一":
+            return f"带{rendered }中任一标签"
+        return f"标签{relation }:{rendered }"
 
     def _condition_group(self, node: Mapping) -> str:
         raw = str(node.get("关系") or "")
@@ -1096,8 +1190,9 @@ class CardText:
         match source:
             case "自身属性" | "目标属性":
                 reference = str(node.get("属性"))
-                if source == "自身属性":
-                    owner = "自身"
+                # 「目标属性」原来没给 owner，渲染成「的血气上限×10%」——缺主语。
+                # 目标是谁由节点自己的「目标」决定，语义仍是「谁的哪项属性」。
+                owner = "自身" if source == "自身属性" else self._display_target(node.get("目标"))
             case "构筑计量":
                 reference = self._counter_display(node.get("计量"))
             case "状态层数":
@@ -1166,6 +1261,11 @@ class CardText:
         target = self._display_target(node.get("目标"))
         value = self._display_value(node.get("数值")) if not coefficients else ""
         form = node.get("伤害形式")
+        # `资源` 缺省就是血气（`mechanics` 的缺省），写出来是噪音；神魂 / 精神 / 护盾
+        # 必须写，否则一条打神魂的伤害句和打气血的完全同形。
+        resource = str(node.get("资源") or "")
+        if resource == "血气":
+            resource = ""
         attack = float(node.get("攻击系数", 0) or 0) if coefficients else 0
         soul = float(node.get("神识系数", 0) or 0) if coefficients else 0
         falloff = float(node.get("群体衰减", 1.0) or 1.0)
@@ -1186,6 +1286,7 @@ class CardText:
             falloff=_format_number(falloff) if falloff < 1 else "",
             overflow=_format_number(overflow) if overflow > 0 else "",
             bullet_prefix=bullet_prefix,
+            resource=resource,
         )
 
     def _ability_deal_damage(self, node: Mapping) -> str:
@@ -1547,13 +1648,51 @@ class CardText:
         self, node: Mapping, *, bullet_prefix: str | None = None,
     ) -> TriggerSkillEffect:
         target = self._display_target(node.get("目标"))
+        skill = self._skill_selection(node.get("技能"))
         return TriggerSkillEffect(
             "触发者" if str(target) == "事件来源" else target,
-            self._skill_selection(node.get("技能")),
+            skill,
             bool(node.get("忽略代价")),
             bool(node.get("忽略冷却")),
             bullet_prefix,
+            self._skill_summary(skill),
         )
+
+    def _skill_summary(self, skill: object) -> str:
+        """被调技能的摘要：只在**本卡没写过它**时附。
+
+        被调技能在本卡已经单独成条（`①[三千雷动]` 下面就是它的正文）时，触发段再抄
+        一遍摘要，玩家会读成「做两次」——「令自身施展[三千雷动],自身行动延后25点」
+        紧跟在「①[三千雷动] 自身行动延后25点」后面就是这么来的。
+        跨卡引用（本卡查不到定义）查不到就留空，不编。
+        """
+
+        name = str(skill).strip()
+        if name.startswith("[") and name.endswith("]"):
+            name = name[1:-1]
+        abilities = self.entity.get("能力") if isinstance(self.entity, Mapping) else None
+        #: 只记账、不产生可见结果的效果，当摘要没有信息量。
+        bookkeeping = {"记录战斗事实", "修改构筑计量", "触发技能"}
+        for ability in abilities or ():
+            if not isinstance(ability, Mapping) or ability.get("名称") != name:
+                continue
+            if str(ability.get("能力") or "") in CARD_SKILL_KINDS:
+                # 卡上已有独立的技能条目：这些效果在 `①[名称]` 下面已经排过一遍
+                # （有的按分条排版，措辞与本摘要的内联写法不完全同形，但说的是同一件事，
+                # 玩家照样会读成做两次），不再重复。
+                return ""
+            effects = ability.get("效果")
+            if isinstance(effects, Mapping):
+                effects = [effects]
+            rows = [e for e in (effects or ()) if isinstance(e, Mapping)]
+            # 先找有实际结果的（伤害、恢复、状态），都没有才退回第一条，
+            # 否则会把「[护体已用]设为1」这种记账当成技能说明。
+            ordered = [e for e in rows if e.get("能力") not in bookkeeping] + rows
+            for effect in ordered:
+                text = self._effect(effect)
+                if text:
+                    return text.splitlines()[0]
+        return ""
 
     def _ability_trigger_skill(self, node: Mapping) -> str:
         return self._trigger_skill_fields(node).text()
@@ -1561,10 +1700,10 @@ class CardText:
     def _ability_record_combat_fact(self, node: Mapping) -> str:
         """「把当时的某个值记进一份历史」。
 
-        原句式 `记录{owner}的‹史›为[值]（追加）（保留8条）` 读起来像
+        原句式 `记录{owner}的[史]为[值]（追加）（保留8条）` 读起来像
         「把值赋给史」，实际是**追加一条当时的快照**；两个括号挤在一起也分不清
         哪个是方式、哪个是保留上限。改成一句能读懂的：
-        `将当时的[太乙归元]追加记入自身的‹逆生史›（只留最近8条）`。
+        `将当时的[太乙归元]追加记入自身的[逆生史]（只留最近8条）`。
         """
 
         # 引擎的缺省：`归属` 省略 = 效果来源自己（`_ability_record_fact` 取 `[source]`）；
@@ -1572,7 +1711,7 @@ class CardText:
         owner = self._target(node.get("归属")) if node.get("归属") else "自身"
         way = {
             "追加": "追加记入",
-            "覆盖": "覆盖为",
+            "覆盖": "设为",
             "累加": "累加",
             "清空": "清空",
         }.get(str(node.get("方式") or "追加"), "记入")
@@ -1580,16 +1719,22 @@ class CardText:
         # 「当时的」只对**读取出来的量**成立（读计量/读血气…）；值是常量时不能这么说
         # （实测战丹写成「将当时的1累加进…」不通）。
         is_read = isinstance(value, Mapping) and value.get("能力") == "读取数值"
+        name_ = node.get("名称")
+        # 句式统一成「谁的那个量 做什么 多少」：原来「把1覆盖为自身的[X]」是
+        # 英文语序直译，读起来像把 1 搬进了某个槽。
+        amount = f"当时的{self._value(value)}" if is_read else self._value(value)
+        # 「自身的[X]清零」里「自身」是默认主语；卡面本来就在讲自己的计量，
+        # 省掉后读作「[X]清零」。归属是别人时仍写全。
+        prefix = f"{owner}的" if str(owner) != "自身" else ""
         if value is None:
-            text = f"{way }{owner }的‹{node .get ('名称')}›"
-        elif is_read:
-            text = (
-                f"将当时的{self ._value (value )}{way }{owner }的‹{node .get ('名称')}›"
-            )
+            text = f"{prefix}[{name_}]{way}"
+        elif way == "设为" and str(amount).strip() in ("0", "0.0"):
+            # 「设为0」在战斗里就是这件事翻篇了，写清零比写数字直白。
+            text = f"{prefix}[{name_}]清零"
+        elif way == "追加记入":
+            text = f"将{amount}追加记入{prefix}[{name_}]"
         else:
-            # 「累加」要带「进」，否则「把1累加自身的‹X›」不成句。
-            link = "进" if way == "累加" else ""
-            text = f"把{self ._value (value )}{way }{link }{owner }的‹{node .get ('名称')}›"
+            text = f"{prefix}[{name_}]{way}{amount}"
         if node.get("保留数量") is not None:
             text += f"(只留最近{_format_number (node ['保留数量'])}条)"
         return text
@@ -1599,7 +1744,7 @@ class CardText:
         way = "解除" if str(node.get("方式") or "建立") == "解除" else "建立"
         left = self._target(node.get("一方"))
         right = self._target(node.get("另一方"))
-        return f"在{left }与{right }之间{way }关联‹{node .get ('名称')}›"
+        return f"在{left }与{right }之间{way }关联[{node .get ('名称')}]"
 
     def _ability_modify_skill(self, node: Mapping) -> str:
         target = self._target(node.get("目标"))
@@ -1633,7 +1778,7 @@ class CardText:
     def _ability_modify_battle_rule(self, node: Mapping) -> str:
         name = node.get("名称")
         if node.get("方式") == "移除":
-            return f"移除战场规则‹{name }›"
+            return f"移除战场规则[{name }]"
         body = node.get("规则")
         inner = ""
         if isinstance(body, Mapping):
@@ -1648,18 +1793,18 @@ class CardText:
                 ]
                 if clauses:
                     inner = "(" + ";".join(clauses) + ")"
-        return f"添加战场规则‹{name }›" + (f":{inner }" if inner else "")
+        return f"添加战场规则[{name }]" + (f":{inner }" if inner else "")
 
     def _ability_save_result(self, node: Mapping) -> str:
         """把某一步的结果存下来给后面用。
 
-        原句 `记为‹逆生果›` 没说值从哪来——读的人得自己猜。实际上 `来源`
+        原句 `记为[逆生果]` 没说值从哪来——读的人得自己猜。实际上 `来源`
         只有两种：`上个效果`（141 处）与 `指定值`（13 处）。
         """
 
         if str(node.get("来源") or "") == "指定值":
-            return f"把{self ._value (node .get ('值'))}存为‹{node .get ('名称')}›"
-        return f"把上一步的结果存为‹{node .get ('名称')}›"
+            return f"把{self ._value (node .get ('值'))}存为[{node .get ('名称')}]"
+        return f"把上一步的结果存为[{node .get ('名称')}]"
 
     def _form_fields(self, node: Mapping, *, bullet_prefix: str | None = None) -> FormEffect:
         target = self._display_target(node.get("目标"))
@@ -1685,14 +1830,14 @@ class CardText:
         """名字与后缀不能硬拼。
 
         原句 `将敌方的阵营改为{阵营}方` 遇上以「方」收尾的名字会叠成
-        「改为己方方」（实测 1 处）。把名字放进 `‹›`、阵营二字明写，就不会粘。
+        「改为己方方」（实测 1 处）。把名字放进 `[]`、阵营二字明写，就不会粘。
         """
 
         target = self._target(node.get("目标"))
         field = str(node.get("字段") or "")
         if node.get("归属目标"):
             return f"将{target }的{field }改到{self ._target (node ['归属目标'])}"
-        return f"将{target }的{field }改到‹{node .get ('阵营')}›"
+        return f"将{target }的{field }改到[{node .get ('阵营')}]"
 
     def _ability_replay_effect(self, node: Mapping) -> str:
         # 引擎的缺省：`范围` 省略 = 上个效果（`_ability_replay_effect`）。
@@ -1767,7 +1912,10 @@ class CardText:
         return f"{head }({body })"
 
     def _ability_iterate_targets(self, node: Mapping) -> str:
-        return f"对{self ._target (node .get ('目标'))}逐个执行:{self ._block (node .get ('效果'))}"
+        # 挤在一行里的遍历（嵌在重复/尝试/事务里）也要能读「第N名」。
+        with self._rank_scope(node):
+            body = self._block(node.get("效果"))
+        return f"对{self ._target (node .get ('目标'))}逐个执行:{body}"
 
     def _ability_repeat(self, node: Mapping) -> str:
         times = self._value(node.get("次数"))
@@ -1855,26 +2003,80 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
     return lines
 
 
-def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = False) -> list[str]:
-    head = "每当"
-    if show_observer and listener.observer:
-        head += f"(观察角色:{listener.observer})"
+#: 事件当事人里**没有**承受位的事件：`_event_parties` 的「承受者」取事件目标，而这几种
+#: 事件的目标位是空的（或根本不是「挨打的那个人」）。`承受者` 视角碰上它们时不能机械改
+#: 被动式，否则会读出「自身被行动开始」这种句子（`玩家语言映射.md` A1 的边界条款）。
+NO_RECEIVER_EVENTS = frozenset({
+    "战斗开始", "战场形成", "行动开始", "行动结束", "行动决策前",
+    "死亡后", "击杀后", "阵法轮转后",
+})
+
+#: 「承受者」视角的被动式措辞。只有事件里确有承受位、且原短语是主动式时才换词。
+PASSIVE_EVENT_PHRASES = {
+    "造成伤害前": "受到伤害前",
+    "造成伤害后": "受到伤害后",
+    "恢复前": "被恢复前",
+    "恢复后": "被恢复后",
+}
+
+#: 需要点明「这一下是它推出去的」的事件。其余事件（`行动开始`…）本身说的就是行动者
+#: 自己的动作，再加「出手」会变成「自身出手行动开始时」。
+ACTOR_DAMAGE_EVENTS = frozenset({"造成伤害前", "造成伤害后"})
+
+
+def _passive_phrase(phrase: str) -> str:
+    """主动式事件短语改被动位；没登记的原样返回。"""
+
+    mapped = PASSIVE_EVENT_PHRASES.get(phrase)
+    if mapped is not None:
+        return mapped
+    return phrase.replace("造成", "受到")
+
+
+def _listener_trigger(listener: ListenerDisplay) -> str:
+    """触发主句「每当〈谁〉〈时点〉」，`玩家语言映射.md` A 组的唯一实现。
+
+    主语由「观察角色 × 阵营关系」译出。观察角色是事件当事人的位次，**不是措辞**：
+    数据里 `观察角色=承受者` + `事件=造成伤害前` 说的是「自身**即将受到**伤害前」，
+    原来无条件写「自身」，等于把防反卡渲染成输出前置——玩家会把整张卡用错方向。
+    """
+
     camp = "任意角色" if listener.camp == "任意" else listener.camp
-    head += f"{camp}{listener.event}"
+    event = listener.event
+    if listener.observer == "承受者":
+        if listener.event_key in NO_RECEIVER_EVENTS:
+            # 没有承受位：「每有角色死亡后」，不是「每当自身死亡后」。
+            return f"每有角色{event}" if not camp else f"每当{camp}{event}"
+        return f"每当{camp or '自身'}{_passive_phrase(event)}"
+    if listener.observer == "行动者" and listener.event_key in ACTOR_DAMAGE_EVENTS:
+        # 「自身出手造成伤害前」——「出手」是唯一能区分「我推出去的」和「打在我身上」的字。
+        return f"每当{camp}行动{event}" if camp else f"每当自身出手{event}"
+    # 来源（以及阵营已写明的任意己方 / 任意敌方）：阵营作主语，没有阵营就是持有者自己。
+    return f"每当{camp}{event}" if camp else f"每当自身{event}"
+
+
+def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = False) -> list[str]:
+    # 观察角色现在**无条件**参与生成（见 `_listener_trigger`）。`show_observer` 是旧签名
+    # 留下来的开关，保留只为调用方不改：方向写错不是「显示不开」的问题，是语义反了。
+    del show_observer
+    head = _listener_trigger(listener)
+    # 条件与次数本来各带一个括号，输出成「(带[X]标签)(整场最多1次)」两个括号连排；
+    # 合成一个括号，用逗号分隔——主句只剩「谁·何时」，限定都退到括号里。
     conditions = [condition if isinstance(condition, str) else condition.text()
                   for condition in listener.conditions]
-    if conditions:
-        head += "且" + "且".join(conditions)
-    if listener.limits:
-        parts = []
-        for kind, count in listener.limits:
-            if kind == "同一连锁" and count == 0:
-                parts.append("同一连锁不限次数")
-            elif kind == "整场":
-                parts.append(f"整场最多发动{count}次")
-            else:
-                parts.append(f"限{count}次")
-        head += "(" + ",".join(parts) + ")"
+    limits: list[str] = []
+    for kind, count in listener.limits:
+        if kind == "同一连锁" and count == 0:
+            limits.append("同一连锁不限次数")
+        elif kind == "整场":
+            limits.append(f"整场最多发动{count}次")
+        else:
+            limits.append(f"限{count}次")
+    tail = "且".join(conditions)
+    if limits:
+        tail = f"{tail},{','.join(limits)}" if tail else ",".join(limits)
+    if tail:
+        head += f"({tail})"
     head += ",依次执行:"
     lines = [head]
     for effect in listener.effects:
@@ -1892,26 +2094,29 @@ def _card_standing_lines(ability: StandingAbilityDisplay) -> list[str]:
     if kind == "固定增伤":
         damage = ability.fixed_damage
         multiplier = damage.multiplier if damage is not None else fields.get("伤害倍率", "")
-        line = f"伤害 ×{_format_number(multiplier)}"
+        gain = f"伤害 ×{_format_number(multiplier)}"
         condition = damage.condition if damage is not None else None
+        # 条件是「什么情况下才生效」，不是和效果并列的事实——放前面说成「XX时」，
+        # 写成 `伤害 ×1.3 · 目标等级高于自身` 会被读成「伤害×1.3，且对方等级更高」。
+        limits: list[str] = []
         if condition is not None:
             if condition.gender:
-                line += f" · 目标性别为{condition.gender}"
+                limits.append(f"目标性别为{condition.gender}")
             if condition.status:
-                line += f" · 目标带{condition.status}"
+                limits.append(f"目标带{condition.status}")
             if condition.status_category:
-                line += f" · 目标带{condition.status_category}状态"
+                limits.append(f"目标带{condition.status_category}状态")
             if condition.has_shield is True:
-                line += " · 目标有护盾"
+                limits.append("目标有护盾")
             if condition.has_shield is False:
-                line += " · 目标无护盾"
+                limits.append("目标无护盾")
             if condition.health_ratio_at_most is not None:
-                line += f" · 目标血气不高于{_format_number(condition.health_ratio_at_most * 100)}%"
+                limits.append(f"目标血气不高于{_format_number(condition.health_ratio_at_most * 100)}%")
             if condition.health_ratio_at_least is not None:
-                line += f" · 目标血气不低于{_format_number(condition.health_ratio_at_least * 100)}%"
+                limits.append(f"目标血气不低于{_format_number(condition.health_ratio_at_least * 100)}%")
             if condition.level_above_source:
-                line += " · 目标等级高于自身"
-        return [line]
+                limits.append("目标等级高于自身")
+        return [f"{'且'.join(limits)}时,{gain}" if limits else gain]
     if kind == "固定破盾":
         return ["造成的伤害无视护盾."]
     if kind == "百分比加成":
@@ -2021,6 +2226,7 @@ def _listener_display(renderer: CardText, node: Mapping) -> ListenerDisplay:
         camp, event, fragments,
         renderer._listener_limits(node),
         tuple(renderer._require_sequence(node.get("效果"))),
+        str(node.get("事件") or ""),
     )
 
 

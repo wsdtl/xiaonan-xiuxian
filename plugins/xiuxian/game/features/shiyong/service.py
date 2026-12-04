@@ -16,6 +16,7 @@ from plugins.xiuxian.game.core.item_catalog import ItemCatalogService, ItemNameA
 from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 from plugins.xiuxian.game.item_reference import parse_item_ref
+from ...core.service_base import InitializedService
 
 from .failures import (
     AmbiguousItem, ExtraPosition, ExtraTarget, GradeMissing, InvalidSelection, InvalidSlot, InvalidTarget, MissingPosition, MissingTarget, UnsupportedCategory, UnknownItem, UseSyntax, UseUnknown,
@@ -36,7 +37,7 @@ _TARGETS = {"无", "人物或道侣"}
 _POSITIONS = {"无", "人物修行槽", "武器孔"}
 
 
-class UseGatewayFeature:
+class UseGatewayFeature(InitializedService):
     """跨域使用路由；不拥有任何领域结算。"""
 
     def __init__(
@@ -47,6 +48,10 @@ class UseGatewayFeature:
         world: WorldService,
         ports: Mapping[str, UsePort],
     ) -> None:
+        super().__init__(
+            "使用网关尚未初始化",
+            "使用网关已经初始化",
+        )
         self._data = data
         self._items = items
         self._location = location
@@ -56,8 +61,7 @@ class UseGatewayFeature:
         self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("使用网关已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于使用网关启动")
         if not self._items.status().initialized:
@@ -73,12 +77,12 @@ class UseGatewayFeature:
             mode = str(value.get("方式") or "").strip()
             effect = str(value.get("效果") or "").strip()
             if len(prefix) != 2 or not prefix.isdecimal():
-                raise JsonDataError(f"使用规则前缀必须是 2 位数字:{prefix }")
+                raise JsonDataError(f"使用规则前缀必须是 2 位数字:{prefix}")
             group = profiles.setdefault(prefix, {})
             if effect in group:
-                raise JsonDataError(f"使用规则效果重复:{prefix } {effect }")
+                raise JsonDataError(f"使用规则效果重复:{prefix} {effect}")
             if mode not in _MODES:
-                raise JsonDataError(f"使用规则方式不合法:{prefix } {mode }")
+                raise JsonDataError(f"使用规则方式不合法:{prefix} {mode}")
             if mode == "执行":
                 profile = self._execute_profile(prefix, effect, value, grades)
             else:
@@ -86,9 +90,9 @@ class UseGatewayFeature:
                     prefix, effect, value, mode
                 )
             if not effect and group:
-                raise JsonDataError(f"使用规则同前缀必须用效果区分:{prefix }")
+                raise JsonDataError(f"使用规则同前缀必须用效果区分:{prefix}")
             if effect and "" in group:
-                raise JsonDataError(f"使用规则同前缀不能用空效果混排:{prefix }")
+                raise JsonDataError(f"使用规则同前缀不能用空效果混排:{prefix}")
             group[effect] = profile
         base = self._data.dataset("基础定义").get("编号")
         if not isinstance(base, Mapping):
@@ -104,7 +108,7 @@ class UseGatewayFeature:
         if missing or extra:
             raise JsonDataError(
                 "使用规则前缀与编号定义不一致:"
-                f"缺 {sorted (missing )},多 {sorted (extra )}"
+                f"缺 {sorted(missing)},多 {sorted(extra)}"
             )
         self._profiles = profiles
         self._initialized = True
@@ -214,7 +218,7 @@ class UseGatewayFeature:
     def _option_commands(self, display: str, options: object) -> tuple[str, ...]:
         result = []
         for option in options:
-            parts = [f"使用 {display }"]
+            parts = [f"使用 {display}"]
             if option.target:
                 parts.append(option.target)
             if option.position:
@@ -355,13 +359,13 @@ class UseGatewayFeature:
         position = str(value.get("位置") or "无").strip()
         grade = str(value.get("品级") or "可选").strip()
         if port not in self._ports:
-            raise JsonDataError(f"使用规则端口不存在:{prefix } {port }")
+            raise JsonDataError(f"使用规则端口不存在:{prefix} {port}")
         if target not in _TARGETS:
-            raise JsonDataError(f"使用规则目标不合法:{prefix } {target }")
+            raise JsonDataError(f"使用规则目标不合法:{prefix} {target}")
         if position not in _POSITIONS:
-            raise JsonDataError(f"使用规则位置不合法:{prefix } {position }")
+            raise JsonDataError(f"使用规则位置不合法:{prefix} {position}")
         if grade not in grades:
-            raise JsonDataError(f"使用规则品级不合法:{prefix } {grade }")
+            raise JsonDataError(f"使用规则品级不合法:{prefix} {grade}")
         return UseProfile(
             prefix=prefix,
             mode="执行",
@@ -388,7 +392,7 @@ class UseGatewayFeature:
             for command in sequence(value.get("帮助") or (), help_field)
         )
         if mode in {"重定向", "暂缓"} and not commands:
-            raise JsonDataError(f"使用规则重定向缺少帮助:{prefix }")
+            raise JsonDataError(f"使用规则重定向缺少帮助:{prefix}")
         return UseProfile(
             prefix=prefix,
             mode=mode,
@@ -405,10 +409,6 @@ class UseGatewayFeature:
         if len(raw) == 1:
             return require_mapping(next(iter(raw.values())), "使用规则")
         raise JsonDataError("使用规则数据集必须有且只有一个文件")
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("使用网关尚未初始化")
 
 
 __all__ = ["UseGatewayFeature"]

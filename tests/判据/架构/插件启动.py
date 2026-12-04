@@ -24,96 +24,6 @@ COVERS = (
 )
 ROOT = Path(__file__).resolve().parents[3]
 
-CHECK = r"""
-import asyncio
-import re
-import sys
-from launch.config import config
-from main import create_app
-
-keys = sys.argv[1]
-config.custom["PLUGINS_ENABLED"] = keys
-from dataclasses import replace
-object.__setattr__(config, "router", replace(config.router,
-    modules=[], module_groups=[], router_folders=["assist_router", "api"],
-    router_groups=[], router_child_folders=[]))
-if keys == '["missing_plugin"]':
-    try:
-        create_app()
-    except ValueError as exc:
-        assert "missing_plugin" in str(exc)
-    else:
-        raise AssertionError("缺失插件应阻止启动")
-    raise SystemExit(0)
-
-app = create_app()
-assert ("plugins.xiuxian" in sys.modules) == ("xiuxian" in keys)
-assert ("plugins.status" in sys.modules) == ("status" in keys)
-from launch.adapter.local import LocalEventHandler
-assert bool(LocalEventHandler.command_rules.get("status")) == ("status" in keys)
-assert all(rule.metadata["plugin"] == "status" for rule in LocalEventHandler.command_rules.get("status", ()))
-assert all("plugin" not in rule.metadata for rule in LocalEventHandler.command_rules["bq"])
-if "xiuxian" in keys:
-    assert all(rule.metadata["plugin"] == "xiuxian" for rule in LocalEventHandler.fullmatch_rules["人物"])
-
-async def get(path):
-    messages = []
-    async def receive():
-        return {"type": "http.request", "body": b"", "more_body": False}
-    async def send(message):
-        messages.append(message)
-    await app({
-        "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
-        "http_version": "1.1", "method": "GET", "scheme": "http",
-        "path": path, "raw_path": path.encode(), "query_string": b"",
-        "root_path": "", "headers": [(b"host", b"testserver")],
-        "client": ("127.0.0.1", 51000), "server": ("testserver", 80),
-    }, receive, send)
-    start = messages[0]
-    body = b"".join(item.get("body", b"") for item in messages[1:])
-    return start["status"], dict(start["headers"]), body
-
-async def check():
-    assert (await get("/"))[0] == 200
-    assert (await get("/g/xiuxian/static/tool/info/index.html"))[0] == 404
-    for asset in ("shell.css", "shell.js"):
-        status, headers, _ = await get("/static/platform/" + asset)
-        assert status == 200, (keys, asset)
-        assert headers[b"cache-control"] == b"no-cache"
-        assert (await get("/g/xiuxian/static/platform/" + asset))[0] == 404
-    pages = {
-        "assembly": "tool/zhuangpei", "baike": "tool/baike", "battle": "",
-        "battle/demo": "battle-report",
-        "butian": "tool/butian", "jiaoyi": "tool/jiaoyi", "lianzhen": "tool/lianzhen",
-        "lingbao": "tool/lingbao", "tongquetai": "tool/tongquetai",
-        "wanzhen": "tool/wanzhen", "world-map": "world-map", "info": "tool/info",
-    }
-    for prefix in ("", "/g/xiuxian"):
-        for path, assets in pages.items():
-            status, headers, body = await get(f"{prefix}/{path}")
-            assert status == (200 if "xiuxian" in keys else 404)
-            if status != 200:
-                continue
-            assert body.count(b'id="main"') == 1 and body.count(b"<!doctype html>") == 1
-            assert headers[b"cache-control"] == b"no-store"
-            assert b"frame-ancestors 'none'" in headers[b"content-security-policy"]
-            for asset in ("theme.css", "ui.css", "shell.css", "theme.js", "shell.js"):
-                assert f"/static/platform/{asset}".encode() in body, (path, asset)
-            # 页面引用的插件资源（模块、样式、脚本）必须都能取到。
-            for url in sorted(set(re.findall(rb'(/g/xiuxian/static/[^"\']+)', body))):
-                assert (await get(url.decode()))[0] == 200, (path, url)
-            if not assets:
-                continue
-            module = f"/g/xiuxian/static/{assets}/app.js"
-            assert f'data-module="{module}"'.encode() in body or module.encode() in body, path
-    for prefix in ("", "/g/xiuxian"):
-        for path in ("lingtian", "visibility"):
-            assert (await get(f"{prefix}/{path}"))[0] == 404, (prefix, path)
-
-asyncio.run(check())
-"""
-
-
 RELEASE_CHECK = r"""
 import asyncio
 from pathlib import Path
@@ -128,7 +38,6 @@ config.custom.update(
     ASSIST_ROUTER_DB=str(temporary / "assist_router.db"),
     DATABASE_PATH=str(temporary / "game.db"),
     RUNTIME_LOG_DATABASE_PATH=str(temporary / "runtime_log.db"),
-    PLUGINS_ENABLED='["xiuxian","status"]',
 )
 
 from assist_router import service
@@ -139,9 +48,6 @@ from message import render_local_message
 
 app = create_app()
 from plugins.xiuxian.game.app import current_game_services
-from plugins.xiuxian.game.paths import reset_current
-
-reset_current()
 
 
 async def reply(command):
@@ -158,9 +64,7 @@ async def check():
         services = current_game_services()
         assert services.core.database.path == temporary / "game.db"
         assert (temporary / "runtime_log.db").is_file()
-        config.custom["DEFAULT_PLUGIN"] = "status"
         assert render_qq_message(await reply("status"))["kind"] == "text"
-        config.custom["DEFAULT_PLUGIN"] = "xiuxian"
         message = await reply("帮助")
         local = render_local_message(message)
         qq = render_qq_message(message)
@@ -179,24 +83,6 @@ async def check():
 
 asyncio.run(check())
 """
-
-
-@pytest.mark.parametrize(
-    "keys", (
-        '[]', '["status"]', '["xiuxian"]', '["xiuxian","status"]',
-        '["status","xiuxian"]', '["missing_plugin"]',
-    )
-)
-def test_real_app_uses_plugin_allowlist(keys):
-    result = subprocess.run(
-        [sys.executable, "-X", "utf8", "-c", CHECK, keys],
-        cwd=ROOT,
-        env={**os.environ, "GAME_TEST_MODE": "1", "DEFAULT_PLUGIN": "status"},
-        capture_output=True,
-        encoding="utf-8",
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
 
 
 @pytest.mark.parametrize("copied", (None, "内容被截断"))
@@ -529,7 +415,7 @@ def test_platform_command_rejection_keeps_callbacks_unexecuted(monkeypatch, fail
             pass  # 文本不设断言
 
         with monkeypatch.context() as options:
-            options.setattr(gateway, "_gateway", SimpleNamespace(send_message=capture))
+            options.setattr(gateway, "_GATEWAY", {"current": SimpleNamespace(send_message=capture)})
             assert await processor.process_message_event(event)
 
         ((payload, options),) = sent
@@ -545,43 +431,6 @@ def test_platform_command_rejection_keeps_callbacks_unexecuted(monkeypatch, fail
         asyncio.run(run())
     finally:
         unregister_command_guard(command)
-
-
-def test_failed_plugin_setup_removes_registrations(monkeypatch, tmp_path):
-    from types import SimpleNamespace
-
-    import api
-    from api.pages import unregister_component
-    from launch.adapter import MessageHandler
-    from launch.adapter.local import LocalEventHandler
-    from launch.config import config
-    from launch.on_event import OnEvent
-    from launch.plugins import PluginRuntime
-    from launch.schedulers import Scheduler
-
-    folder = tmp_path / "broken"
-    folder.mkdir()
-    (folder / "__init__.py").touch()
-    monkeypatch.setitem(config.custom, "PLUGINS_ENABLED", '["broken"]')
-    baseline = (list(OnEvent.connect_list), list(OnEvent.disconnect_list), list(Scheduler.jobs))
-
-    def setup():
-        MessageHandler.fullmatch("故障判据")(lambda: None)
-        api.register_page(api.PageSpec("broken-test", "故障页", "/g/broken/test", plugin="broken"))
-        OnEvent.connect()(lambda: None)
-        OnEvent.disconnect()(lambda: None)
-        Scheduler.job("interval", minutes=30, id="broken-test")(lambda: None)
-        raise RuntimeError("setup failed")
-
-    monkeypatch.setattr("launch.plugins.importlib.import_module", lambda _: SimpleNamespace(setup=setup))
-    runtime = PluginRuntime(root=tmp_path)
-    with pytest.raises(RuntimeError, match="setup failed"):
-        runtime.load(remove_pages=unregister_component)
-    assert not LocalEventHandler.fullmatch_rules.get("故障判据")
-    assert api.registry.get("broken-test") is None
-    assert (OnEvent.connect_list, OnEvent.disconnect_list, Scheduler.jobs) == baseline
-    with pytest.raises(RuntimeError, match="重启"):
-        runtime.load(remove_pages=unregister_component)
 
 
 def test_battle_theme_colors_exist_in_both_themes():
@@ -609,7 +458,7 @@ def test_page_text_keys_are_checked_at_startup():
     import pytest
 
     from message.md_templates import MarkdownTemplateError
-    from plugins.xiuxian.game.web import responses
+    from plugins.xiuxian.game.api import responses
 
     class _Data:
         def dataset(self, name):

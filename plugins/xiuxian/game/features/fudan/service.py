@@ -31,6 +31,7 @@ from plugins.xiuxian.game.core.innate_treasure import (
 )
 from plugins.xiuxian.game.core.medicine import MedicineError, MedicineService, PreparedBattleMedicine
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
+from ...core.service_base import InitializedService
 
 from .contracts import (
     RecoveryTreasure,
@@ -44,7 +45,7 @@ from .contracts import (
 from .failures import AlreadyTarget, MedicineRequestConflict, MedicineStateChanged, NoCompanion, NotCreated
 
 
-class MedicineFeature:
+class MedicineFeature(InitializedService):
     """只编排正式核心服务，不拥有角色或物品状态。"""
 
     def __init__(
@@ -57,6 +58,10 @@ class MedicineFeature:
         database: DatabaseService,
         innate_treasure: InnateTreasureService,
     ) -> None:
+        super().__init__(
+            "服丹玩法尚未初始化",
+            "服丹玩法已经初始化",
+        )
         self._medicine = medicine
         self._character = character
         self._companion = companion
@@ -64,11 +69,9 @@ class MedicineFeature:
         self._player_state = player_state
         self._database = database
         self._innate_treasure = innate_treasure
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("服丹玩法已经初始化")
+        self._require_uninitialized()
         for ready, label in (
             (self._medicine.status().initialized, "丹药核心"),
             (self._character.status().initialized, "角色核心"),

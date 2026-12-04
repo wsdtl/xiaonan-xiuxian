@@ -22,37 +22,25 @@ def default_paths() -> GamePaths:
     """组件本地资源优先；根目录只作为旧工作区的最后回退。"""
 
     component_root = config.base_dir / "plugins" / "xiuxian"
-    root_data = config.base_dir / "data"
-    root_static = config.base_dir / "static"
-    root_database = config.base_dir / "database"
-    data_dir = component_root / "data" if (component_root / "data").is_dir() else root_data
-    static_dir = (
-        component_root / "static"
-        if (component_root / "static").is_dir()
-        else root_static
-    )
-    database_path = (
-        component_root / "database" / "game.db"
-        if (component_root / "database").is_dir()
-        else root_database / "game.db"
-    )
-    runtime_log_path = (
-        component_root / "database" / "runtime_log.db"
-        if (component_root / "database").is_dir()
-        else root_database / "runtime_log.db"
-    )
+    root = config.base_dir
+
+    # 组件里建了同名目录就用组件那份，否则回退到项目根的同名目录（旧工作区布局）。
+    def pick(subdir: str, *parts: str) -> Path:
+        if (component_root / subdir).is_dir():
+            return component_root.joinpath(subdir, *parts)
+        return root.joinpath(subdir, *parts)
+
     return GamePaths(
         plugin="xiuxian",
-        data_dir=data_dir,
-        database_path=database_path,
-        runtime_log_path=runtime_log_path,
-        static_dir=static_dir,
+        data_dir=pick("data"),
+        database_path=pick("database", "game.db"),
+        runtime_log_path=pick("database", "runtime_log.db"),
+        static_dir=pick("static"),
         templates_root=config.base_dir / "plugins",
     )
 
 
 _current: GamePaths = default_paths()
-_configured = False
 
 
 def current() -> GamePaths:
@@ -65,29 +53,9 @@ def static_path(*parts: str) -> Path:
     return current().static_dir.joinpath(*parts)
 
 
-def is_configured() -> bool:
-    return _configured
-
-
-def set_current(paths: GamePaths) -> None:
-    if not isinstance(paths, GamePaths):
-        raise TypeError("set_current 只接受 GamePaths")
-    global _current, _configured
-    _current = paths
-    _configured = True
-
-
-def reset_current() -> None:
-    global _current, _configured
-    _current = default_paths()
-    _configured = False
-
-
 __all__ = [
     "GamePaths",
     "current",
     "default_paths",
-    "is_configured",
-    "reset_current",
-    "set_current",
+    "static_path",
 ]

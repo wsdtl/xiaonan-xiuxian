@@ -2,7 +2,31 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from re import Pattern
 from typing import Any
+
+#: 命令可接受的文本形式：一条、多条列表或多条元组。
+TextCommands = str | list[str] | tuple[str, ...]
+#: 命令可接受的正则形式：一条、多条列表或多条元组。
+RegexCommands = Pattern | list[Pattern] | tuple[Pattern, ...]
+
+
+def normalize_text_commands(value: TextCommands) -> list[str]:
+    """按声明顺序整理字符串命令。"""
+
+    commands = list(value) if isinstance(value, (list, tuple)) else [value]
+    if any(not isinstance(command, str) for command in commands):
+        raise TypeError("fullmatch 和 command 注册器只支持字符串命令")
+    return commands
+
+
+def normalize_regex_commands(value: RegexCommands) -> list["Pattern"]:
+    """按声明顺序整理正则命令。"""
+
+    commands = list(value) if isinstance(value, (list, tuple)) else [value]
+    if any(not isinstance(command, Pattern) for command in commands):
+        raise TypeError("regex 注册器只支持 re.Pattern")
+    return commands
 
 
 class BaseAdapter(ABC):
@@ -63,3 +87,30 @@ class BaseMessageHandler(BaseAdapter):
     @abstractmethod
     def regex(*args, **kwargs) -> Callable:
         """注册完整消息正则回调。"""
+
+
+def split_command(raw_message: str) -> tuple[str, str]:
+    """按第一个空格拆出命令片段和业务参数文本。"""
+
+    parts = raw_message.split(maxsplit=1)
+    if len(parts) == 1:
+        return raw_message, ""
+    return parts[0], parts[1].strip()
+
+
+def replace_owned(rules: list, rule: object) -> list:
+    """同插件同模块注册的新规则替换旧的，其余原样保留、新规则追加在末尾。
+
+    两个驱动器的规则对象都带 `metadata["plugin"]` 和 `func.__module__`，
+    所以这一条去重逻辑可以共用。
+    """
+
+    owner = (
+        rule.metadata.get("plugin"),  # type: ignore[attr-defined]
+        rule.func.__module__,  # type: ignore[attr-defined]
+    )
+    return [
+        value
+        for value in rules
+        if (value.metadata.get("plugin"), value.func.__module__) != owner
+    ] + [rule]

@@ -6,6 +6,7 @@ from collections.abc import Awaitable
 from typing import TypeVar
 
 from plugins.xiuxian.game.core.asset import AssetService
+from ...core.service_base import InitializedService
 from plugins.xiuxian.game.core.forging import (
     ForgingError,
     ForgingMaterialError,
@@ -21,17 +22,19 @@ from .contracts import ForgingEntry, ForgingFeatureError
 _Result = TypeVar("_Result")
 
 
-class ForgingFeature:
+class ForgingFeature(InitializedService):
     """编排器律查阅、预览与炼制。"""
 
     def __init__(self, forging: ForgingService, asset: AssetService) -> None:
+        super().__init__(
+            "炼器玩法尚未初始化",
+            "炼器玩法已经初始化",
+        )
         self._forging = forging
         self._asset = asset
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("炼器玩法已经初始化")
+        self._require_uninitialized()
         if not self._forging.status().initialized:
             raise RuntimeError("炼器核心必须先于炼器玩法启动")
         self._initialized = True

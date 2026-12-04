@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from plugins.xiuxian.game.core.data import nonempty_text
 
+from ..service_base import InitializedService
 from .contracts import (
     ACTIVITY_PHASES,
     ActivityFacts,
@@ -15,15 +16,17 @@ from .contracts import (
 )
 
 
-class ActivityLifecycleService:
+class ActivityLifecycleService(InitializedService):
     """只计算公共生命周期，不拥有任何玩法状态。"""
 
     def __init__(self) -> None:
-        self._initialized = False
+        super().__init__(
+            "异步玩法生命周期核心尚未初始化",
+            "异步玩法生命周期核心已经初始化",
+        )
 
     def initialize(self) -> ActivityLifecycleStatus:
-        if self._initialized:
-            raise RuntimeError("异步玩法生命周期核心已经初始化")
+        self._require_uninitialized()
         self._initialized = True
         return self.status()
 

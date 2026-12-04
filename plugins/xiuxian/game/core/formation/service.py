@@ -63,6 +63,7 @@ from plugins.xiuxian.game.core.promotion import MaterialRequirement
 from plugins.xiuxian.game.core.world import CraftFacility, WorldService
 from plugins.xiuxian.game.core.data import number
 
+from ..service_base import InitializedService
 from .contracts import (
     fixed_grade_text,
     FormationActivationPlan,
@@ -94,7 +95,7 @@ _CATEGORIES = MATERIAL_CATEGORIES
 # data/基础/定义/品级.json，见 _load_grade_table，代码不另存一份。
 _PREPARED_STATE = "prepared_formation"
 _PREPARED_KEY = "main"
-class FormationService:
+class FormationService(InitializedService):
     """阵法定义、材料投入、阵藏转换和战斗快照的唯一入口。"""
 
     def __init__(
@@ -106,13 +107,16 @@ class FormationService:
         location: LocationService,
         innate_treasure: InnateTreasureService,
     ) -> None:
+        super().__init__(
+            "阵法核心微服务尚未初始化",
+            "阵法核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
         self._asset = asset
         self._world = world
         self._location = location
         self._innate_treasure = innate_treasure
-        self._initialized = False
         self._rules: Mapping[str, object] = MappingProxyType({})
         self._grades: tuple[str, ...] = ()
         self._grade_rows: Mapping[str, Mapping[str, object]] = MappingProxyType({})
@@ -132,8 +136,7 @@ class FormationService:
         self._page_limit = 0
 
     def initialize(self) -> FormationStatus:
-        if self._initialized:
-            raise RuntimeError("阵法核心微服务已经初始化")
+        self._require_uninitialized()
         for ready, label in (
             (self._data.status().loaded, "JSON 数据微服务"),
             (self._database.status().initialized, "核心数据库"),
@@ -1379,10 +1382,6 @@ class FormationService:
             (key, _decimal_text(raw.get(key), f"待战阵法.投入.{key }"))
             for key in _CATEGORIES
         )
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("阵法核心微服务尚未初始化")
 
 
 def _materials_hint(entry: object) -> str:

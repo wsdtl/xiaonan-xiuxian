@@ -61,6 +61,7 @@ from plugins.xiuxian.game.core.world import WorldService
 from plugins.xiuxian.game.core.data import sequence, strict_text
 from plugins.xiuxian.game.core.promotion import MaterialRequirement
 
+from ..service_base import InitializedService
 from .contracts import (
     AlchemyAssessment,
     AlchemyConflictError,
@@ -79,7 +80,7 @@ from .contracts import (
 )
 
 
-class AlchemyService:
+class AlchemyService(InitializedService):
     """炼药内容、选材、品级与炼制事务的唯一解释入口。"""
 
     def __init__(
@@ -91,13 +92,16 @@ class AlchemyService:
         location: LocationService,
         innate_treasure: InnateTreasureService,
     ) -> None:
+        super().__init__(
+            "炼丹核心微服务尚未初始化",
+            "炼丹核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
         self._asset = asset
         self._world = world
         self._location = location
         self._innate_treasure = innate_treasure
-        self._initialized = False
         self._recipes: Mapping[str, AlchemyRecipe] = MappingProxyType({})
         self._recipe_by_name: Mapping[str, str] = MappingProxyType({})
         self._recipe_by_medicine: Mapping[str, str] = MappingProxyType({})
@@ -109,8 +113,7 @@ class AlchemyService:
         self._page_limit = 0
 
     def initialize(self) -> AlchemyStatus:
-        if self._initialized:
-            raise RuntimeError("炼丹核心微服务已经初始化")
+        self._require_uninitialized()
         for ready, label in (
             (self._data.status().loaded, "JSON 数据微服务"),
             (self._database.status().initialized, "核心数据库"),
@@ -715,10 +718,6 @@ class AlchemyService:
                 self._asset.minimum_grade(
                     raw.get("最低品级"), f"丹药 {recipe .name }.材料.最低品级"
                 )
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("炼丹核心微服务尚未初始化")
 
 
 def _material_payload(material: AlchemyMaterial | None) -> dict[str, object] | None:

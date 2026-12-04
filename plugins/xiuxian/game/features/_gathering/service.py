@@ -21,13 +21,14 @@ from plugins.xiuxian.game.core.gathering import (
 )
 from plugins.xiuxian.game.core.location import LocationError
 from plugins.xiuxian.game.core.player_state import PlayerStateError
+from ...core.service_base import InitializedService
 
 from .contracts import GatheringEntry, GatheringFeatureError
 from .failures import (
     ActivityConflict, FellowsAway, FellowsBusy, FellowsChanged, GatheringUnknown, HostingControls, LeaderSettles, LeaderStarts, NoResource, NotGathering, SpecialSpace,
 )
 
-class GatheringFeature:
+class GatheringFeature(InitializedService):
     """采集活动链路：开始、看进度、结算；按绑定区分采药与采矿。"""
 
     def __init__(
@@ -39,18 +40,20 @@ class GatheringFeature:
         asset: AssetService,
         action_group: ActionGroupService,
     ) -> None:
+        super().__init__(
+            f"{kind}玩法尚未初始化",
+            f"{kind}玩法已经初始化",
+        )
         self.kind = kind
         self._error_cls = error_cls
         self._data = data
         self._gathering = gathering
         self._asset = asset
         self._action_group = action_group
-        self._initialized = False
 
     def initialize(self) -> None:
         kind = self.kind
-        if self._initialized:
-            raise RuntimeError(f"{kind}玩法已经初始化")
+        self._require_uninitialized()
         self._gathering.mode_status(kind)
         if not self._action_group.status().initialized:
             raise RuntimeError(f"行动编排核心必须先于{kind}玩法启动")

@@ -17,25 +17,28 @@ from plugins.xiuxian.game.core.formation import (
 from plugins.xiuxian.game.core.asset import AssetService, InventoryChangeError, ItemRefError
 from plugins.xiuxian.game.core.item_catalog import MATERIAL_CATEGORIES
 from plugins.xiuxian.game.item_reference import parse_item_ref
+from ...core.service_base import InitializedService
 
 from .contracts import FormationCraftFeatureError, FormationEntry, FormationRequest
 
 _Result = TypeVar("_Result")
 
 
-class FormationCraftFeature:
+class FormationCraftFeature(InitializedService):
     """编排阵法目录、预览与个人炼制。"""
 
     def __init__(
         self, formation: FormationService, asset: AssetService
     ) -> None:
+        super().__init__(
+            "炼阵玩法尚未初始化",
+            "炼阵玩法已经初始化",
+        )
         self._formation = formation
         self._asset = asset
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("炼阵玩法已经初始化")
+        self._require_uninitialized()
         if not self._formation.status().initialized:
             raise RuntimeError("阵法核心必须先于炼阵玩法启动")
         self._initialized = True

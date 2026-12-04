@@ -14,6 +14,7 @@ from plugins.xiuxian.game.core.data import (
     sequence,
 )
 
+from ..service_base import InitializedService
 from .contracts import (
     AstralPhase,
     AstralState,
@@ -27,19 +28,21 @@ DATA_NAME = "航道"
 DATASET = "航道"
 
 
-class AstralService:
+class AstralService(InitializedService):
     """读取航道数据，按 UTC 时间返回当前航段。"""
 
     def __init__(self, data: JsonDataService) -> None:
+        super().__init__(
+            "航道核心尚未初始化",
+            "航道核心已经初始化",
+        )
         self._data = data
-        self._initialized = False
         self._epoch: datetime | None = None
         self._cycle_seconds = 0
         self._phases: tuple[AstralPhase, ...] = ()
 
     def initialize(self) -> AstralStatus:
-        if self._initialized:
-            raise RuntimeError("航道核心已经初始化")
+        self._require_uninitialized()
         raw = self._data.dataset(DATASET).get(DATA_NAME)
         if not isinstance(raw, Mapping):
             raise JsonDataError("世界/规则/航道.json 必须是对象")

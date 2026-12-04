@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from random import Random
 
-from plugins.xiuxian.game.core.scaled_quantity import scaled_quantity
-from plugins.xiuxian.game.core.time_units import completed_units
+# 本模块把这两个纯计算转给 service 用，不是多余导入。
+from plugins.xiuxian.game.core.scaled_quantity import scaled_quantity  # noqa: F401
+from plugins.xiuxian.game.core.time_units import completed_units  # noqa: F401
+
 
 
 @dataclass(frozen=True)

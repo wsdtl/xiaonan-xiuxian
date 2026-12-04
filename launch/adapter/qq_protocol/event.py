@@ -333,7 +333,7 @@ def _replace_mentions_with_ids(text: str, mentions: Any) -> str:
         if token in you_ids:
             return " "
         value = mention_ids.get(token) or token
-        return f" {value } " if value else " "
+        return f" {value} " if value else " "
 
     return MENTION_RE.sub(replace, text)
 
@@ -402,7 +402,7 @@ def rewrite_mentions_to_qq(
         if not value or value == mention_id:
             continue
         text = re.sub(
-            rf"(?<![0-9A-Za-z]){re .escape (mention_id )}(?![0-9A-Za-z])",
+            rf"(?<![0-9A-Za-z]){re.escape(mention_id)}(?![0-9A-Za-z])",
             value,
             text,
         )

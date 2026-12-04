@@ -46,6 +46,7 @@ async def _reply(command: binding.BindCommand, game_user_id: str, message_contex
     )
     await send(RawText(render_binding_reply(result)), mention=MENTION_NONE)
 
+
 _BINDING_METADATA = {
     "scope": "后台",
     "guard_rule": "始终可用",

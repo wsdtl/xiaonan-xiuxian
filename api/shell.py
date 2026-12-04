@@ -15,7 +15,7 @@ from launch.config import config
 from launch.paths import static_url
 
 from .auth import PlatformSession
-from .pages import PageSpec, grouped_pages, registry
+from .pages import PageSpec, registry
 
 Layout = Literal["page", "wide", "full", "bare"]
 
@@ -57,6 +57,13 @@ def page_headers(image_sources: Sequence[str] = ()) -> dict[str, str]:
 CSP = _csp()
 PAGE_HEADERS = page_headers()
 
+#: JSON 响应统一头；与 HTML 页面头并列，放在同一处，避免各路由手写。
+JSON_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+}
+
 _ICONS = {
     "dark": '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a.6.6 0 0 0-.8-.7A9.7 9.7 0 1 0 21.2 15.4a.6.6 0 0 0-.7-.8Z"/></svg>',
     "light": '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6" fill="currentColor"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>',
@@ -74,9 +81,9 @@ def _brand() -> str:
 
 
 def _nav(session: PlatformSession | None, current: str) -> str:
-    groups = [(name, pages, False) for name, pages in grouped_pages("public")]
+    groups = [(name, pages, False) for name, pages in registry.grouped("public")]
     if session is not None:
-        groups += [(name, pages, True) for name, pages in grouped_pages("owner")]
+        groups += [(name, pages, True) for name, pages in registry.grouped("owner")]
     parts: list[str] = []
     for name, pages, owner in groups:
         if len(pages) == 1 and not owner:
@@ -195,7 +202,7 @@ def render_page(
     modules: Sequence[str] = (),
     module: str = "",
 ) -> str:
-    """把已注册页面的正文装进平台框架；插件和平台页面都走这里。"""
+    """把已注册页面的正文装进平台框架；插件页面与平台页面都走这里。"""
 
     return _document(
         title=f"{_brand()} · {page.title}",
@@ -212,7 +219,7 @@ def render_page(
 
 def _cards(access: str) -> str:
     blocks: list[str] = []
-    for group, pages in grouped_pages(access):  # type: ignore[arg-type]
+    for group, pages in registry.grouped(access):  # type: ignore[arg-type]
         cards = "".join(
             f'<a class="xn-card" href="{_e(page.path)}">'
             f'<span class="xn-card-kicker">{_e(group)}</span>'
@@ -231,7 +238,9 @@ def _cards(access: str) -> str:
 
 
 def _home_page() -> PageSpec:
-    return registry.get("home") or PageSpec("home", "首页", "/")
+    """门户页身份；`home` 由 BUILTIN_PAGES 注册，此处直接取。"""
+
+    return registry.get("home")
 
 
 def render_public_portal(session: PlatformSession | None) -> str:
@@ -325,33 +334,9 @@ def render_admin_page(session: PlatformSession) -> str:
     )
 
 
-def render_public_plugin_page(
-    page: PageSpec,
-    *,
-    body: str,
-    session: PlatformSession | None,
-    layout: Layout = "page",
-    stylesheets: tuple[str, ...] = (),
-    scripts: tuple[str, ...] = (),
-    modules: tuple[str, ...] = (),
-    module: str = "",
-) -> str:
-    """插件页面入口：正文与同源资源装进平台框架。"""
-
-    return render_page(
-        page,
-        body=body,
-        session=session,
-        layout=layout,
-        stylesheets=stylesheets,
-        scripts=scripts,
-        modules=modules,
-        module=module,
-    )
-
-
 __all__ = [
     "CSP",
+    "JSON_HEADERS",
     "PAGE_HEADERS",
     "SHELL_CSS",
     "SHELL_JS",
@@ -359,6 +344,5 @@ __all__ = [
     "render_admin_page",
     "render_login_page",
     "render_page",
-    "render_public_plugin_page",
     "render_public_portal",
 ]

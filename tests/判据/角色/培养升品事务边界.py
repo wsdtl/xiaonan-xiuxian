@@ -315,11 +315,11 @@ def test_registered_admission_is_atomic_and_old_requests_replay(services, monkey
 
 def test_assembly_web_uses_stable_public_error_messages(services, monkeypatch):
     from plugins.xiuxian.game import app
-    from plugins.xiuxian.game.web.assembly import (
+    from plugins.xiuxian.game.api.assembly import (
         assembly_content, assembly_data, assembly_scheme,
     )
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def post(*chunks):
         pending = iter(chunks)
@@ -585,7 +585,7 @@ def test_state_guard_projects_activity_slot_and_resource_denials(services, rende
 
 @pytest.fixture
 def render_command(services, monkeypatch):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def dispatch(user, command, *, event_id="", exits=None):
         result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=command, event_id=event_id)

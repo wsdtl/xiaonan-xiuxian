@@ -148,6 +148,7 @@ class BaikeDetail:
     fields: Mapping[str, object]
     references: tuple[BaikeReference, ...] = ()
 
+
 __all__ = [
     "BaikeCatalog",
     "BaikeDetail",

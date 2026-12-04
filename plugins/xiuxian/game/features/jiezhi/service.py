@@ -145,7 +145,7 @@ class JiezhiFeature:
             if policy == "宗门根" and exc.code in {"未入宗门", "无空间"}:
                 return None
             return SpaceDenial("enter_failed", exc)
-        except Exception:
+        except Exception:  # noqa: BLE001 - 空间路由失败返回拒绝，不中断命令
             logger.exception("宗门空间路由失败，账号={}，请求={}，策略={}", game_user_id, request_id, policy)
             return SpaceDenial("enter_failed")
         return None

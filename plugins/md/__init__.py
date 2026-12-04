@@ -6,6 +6,9 @@ from launch.adapter import MessageHandler
 from message import RenderedTemplate, send
 
 
+@MessageHandler.command(
+    "md", block=True, help={"category": "测试", "usage": ["md <文本>"]}
+)
 async def md_reply(message: str = "") -> None:
     if not (message or "").strip():
         await send(
@@ -19,16 +22,4 @@ async def md_reply(message: str = "") -> None:
     await send(RenderedTemplate(message, ()))
 
 
-_registered = False
-
-
-def setup() -> None:
-    global _registered
-    if _registered:
-        return
-    # plugin 置空 = 全局命令，不受「消息只路由到主插件」的过滤，群聊私聊都能用。
-    MessageHandler.command("md", block=True, metadata={"plugin": ""})(md_reply)
-    _registered = True
-
-
-__all__ = ["setup"]
+__all__ = ["md_reply"]

@@ -24,6 +24,7 @@ from plugins.xiuxian.game.core.promotion import (
     PromotionService,
 )
 from plugins.xiuxian.game.core.world import CRAFT_KINDS
+from ...core.service_base import InitializedService
 
 from .contracts import CraftingPlan, MaterialPlanView, ShengpinError, ShengpinResult
 from .failures import (
@@ -31,7 +32,7 @@ from .failures import (
 )
 
 
-class ShengpinFeature:
+class ShengpinFeature(InitializedService):
     """只编排升品核心与资产核心，不直接读写 SQLite。"""
 
     def __init__(
@@ -44,6 +45,10 @@ class ShengpinFeature:
         forging: ForgingService,
         formation: FormationService,
     ) -> None:
+        super().__init__(
+            "升品玩法尚未初始化",
+            "升品玩法已经初始化",
+        )
         self._data = data
         self._asset = asset
         self._database = database
@@ -54,8 +59,7 @@ class ShengpinFeature:
         self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("升品玩法已经初始化")
+        self._require_uninitialized()
         for ready, label in (
             (self._data.status().loaded, "JSON 数据微服务"),
             (self._asset.status().initialized, "玩家资产核心"),
@@ -340,10 +344,6 @@ class ShengpinFeature:
             int(payload.get("升品后灵石", payload.get("升阶后灵石")) or 0),
             replayed,
         )
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("升品玩法尚未初始化")
 
 
 __all__ = ["ShengpinFeature"]

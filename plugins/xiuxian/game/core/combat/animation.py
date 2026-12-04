@@ -42,6 +42,40 @@ def _result_side(report: Mapping[str, Any]) -> str:
     return {"victory": "left", "defeat": "right"}.get(code, "draw")
 
 
+#: 玩家视图不显示的事件，但引擎必须照旧记录。
+#:
+#: **不要把这些加进 `战报.json` 的「紧凑隐藏类型」**：那一项同时是引擎的事件捕获过滤，
+#: 加进去等于让引擎丢掉轨迹（`终局收尾边界` 判据就是这么被搞红的）。
+#: 这里只挡展示，不动结算。
+_QUIET_KINDS = frozenset(
+    {
+        # 同一笔伤害的中间环节，信息已并进「造成伤害后」那一句
+        "暴击后",
+        "护盾吸收后",
+        "护盾破碎后",
+        "受到致命伤害",
+        "死亡后",
+        "击杀后",
+        # 正常冷却推进是内部计数器，只有拉条/缩减才值得写（暂未细分）
+        "技能冷却变化后",
+        "技能冷却完成后",
+        # 施法的耗神已并进「耗费N点精神施展[X]」，这条是同一动作的副作用记录
+        "资源消耗后",
+    }
+)
+
+#: 报出来等于没报的值：零、否、原始倍率。没发生的事不占版面。
+_NOISE_DISPLAYS = frozenset({"0", "0.0", "否", "1 倍", "0%", ""})
+
+#: 带「实际伤害」的事件都以结果为句；这几个是伤害结算的中间环节与终局判定。
+_DAMAGE_KINDS = frozenset(
+    {
+        "造成伤害后", "暴击后", "格挡后", "护盾吸收后", "护盾破碎后",
+        "受到致命伤害", "死亡后", "击杀后",
+    }
+)
+
+
 def _details(event: Mapping[str, Any]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for item in event.get("details") or ():
@@ -257,9 +291,137 @@ def _environment(report: Mapping[str, Any]) -> dict[str, Any] | None:
 
 
 def _event_text(event: Mapping[str, Any], values: Mapping[str, Any]) -> str:
-    """上下文与可读事实均来自后台，不让页面补施放或成功结论。"""
+    """一条事件的人话。
+
+    伤害类直接给结果句（谁打谁、多少、什么资源），不堆字段——一次普攻原来要报
+    21 个「字段：值」，玩家读不出一句完整的因果。其余事件按事实清单补在括号里，
+    跳过零值与「否」这类默认值：没发生的事不值得占一行。
+    """
     kind = _display_text(event.get("kind"))
     text = _display_text(event.get("text"))
+    displays = {
+        str(item["label"]): item.get("display", item.get("value", ""))
+        for item in event.get("details") or ()
+        if isinstance(item, Mapping) and item.get("label")
+    }
+    #: 施法、普攻这类事件原来只写时机名（「技能施放前」），没有主谓宾。
+    #: 句式照游戏王卡面：施动者在先，受动者用「对…」提到动词前。
+    if kind in ("技能施放前", "技能施放后", "普通攻击前", "普通攻击后"):
+        actor = _display_text((event.get("source") or {}).get("name"))
+        skill = _display_text(displays.get("技能"))
+        target = _display_text((event.get("target") or {}).get("name"))
+        aimed = f"对{target}" if target and target != actor else ""
+        cost = str(displays.get("精神消耗") or "")
+        if kind.startswith("技能"):
+            if kind.endswith("前"):
+                # 耗神和施展是同一个动作，原来拆成「消耗14点精神」+「施展[X]」两行，
+                # 中间没有任何战斗信息，纯噪音；合成一句。
+                paid = f"耗费{cost}点精神" if cost and cost not in _NOISE_DISPLAYS else ""
+                body = f"{actor}{paid}{aimed}施展[{skill}]" if skill else f"{actor}{paid}{aimed}施展技能"
+            else:
+                # 「完成[X]」不带来任何信息，只会把一次施法拆成两行；不写。
+                return ""
+        else:
+            body = f"{actor}{aimed}普通攻击" if kind.endswith("前") else ""
+        return body
+    #: 资源消耗/恢复：原来报「资源：精神；变化前数值：320；变化后数值：318」，
+    #: 玩家只关心「谁、扣了多少、哪项」。
+    if kind in ("资源消耗后", "资源恢复后"):
+        actor = _display_text((event.get("source") or {}).get("name"))
+        resource = _display_text(displays.get("资源"))
+        amount = str(displays.get("实际数值") or "")
+        if not amount or amount in _NOISE_DISPLAYS:
+            return ""  # 没实际变化就没有可说的
+        verb = "消耗" if kind == "资源消耗后" else "恢复"
+        return f"{actor}{verb}{amount}点{resource}"
+    #: 获得护盾 / 施加状态：原来把资源、层数、持续单位全平铺，读不出主谓宾。
+    if kind == "获得护盾后":
+        actor = _display_text((event.get("source") or {}).get("name"))
+        amount = str(displays.get("实际数值") or "")
+        if amount and amount not in _NOISE_DISPLAYS:
+            return f"{actor}获得{amount}点护盾"
+    if kind in ("添加状态后", "添加状态失败后"):
+        actor = _display_text((event.get("source") or {}).get("name"))
+        target = _display_text((event.get("target") or {}).get("name"))
+        status = _display_text(displays.get("状态"))
+        if kind == "添加状态失败后":
+            reason = _display_text(displays.get("原因"))
+            return f"{actor}对{target}施加[{status}]失败({reason})" if reason \
+                else f"{actor}对{target}施加[{status}]失败"
+        if status:
+            stacks = str(displays.get("状态层数") or "")
+            remain = str(displays.get("剩余行动") or "")
+            notes = []
+            if stacks and stacks not in _NOISE_DISPLAYS:
+                notes.append(f"{stacks}层")
+            if remain and remain not in _NOISE_DISPLAYS:
+                notes.append(f"持续{remain}次行动")
+            tail = f"({','.join(notes)})" if notes else ""
+            return f"{actor}对{target}施加[{status}]{tail}"
+    if kind == "移除状态后":
+        actor = _display_text((event.get("source") or {}).get("name"))
+        status = _display_text(displays.get("状态"))
+        if status:
+            return f"{actor}身上的[{status}]结束"
+    #: 「应对发动后」原来是 `应对：造成伤害前；来源：B；目标：B`，玩家读不出谁在做什么。
+    #: 它是反击的起因——少了这句，「试炼者普通攻击」和「炎帝施展技能」之间就没有因果。
+    if kind == "应对发动后":
+        actor = _display_text((event.get("source") or {}).get("name"))
+        # `应对` 的值是时机（造成伤害前/受到伤害后），主语仍是炎帝自己，
+        # 拼成「在造成伤害前发动应对」读不出谁打谁；只说被动触发了。
+        return f"{actor}的应对被触发"
+    #: 构筑计量（焚诀蓄势、护体已用这类）原来从不进事件流，施法后一片空白。
+    #: 引擎现在记了，这里写成玩家能读的：谁的哪个计量变成了几。
+    if kind in ("构筑计量变化后", "战斗记录变化后"):
+        actor = _display_text((event.get("source") or {}).get("name"))
+        name = _display_text(displays.get("计量") or displays.get("记录名称"))
+        before = str(displays.get("变化前数值") or "")
+        after = str(displays.get("变化后数值") or "")
+        if name:
+            # 计量是内部状态条，写成「由0变为1」像在念日志；用 +N/-N 表示它动了，
+            # 读者不必知道 0 和 1 分别代表什么，也知道「有个东西被点亮/用掉了」。
+            try:
+                delta = float(after) - float(before)
+            except (TypeError, ValueError):
+                delta = 0.0
+            step = f"{delta:g}"
+            if delta > 0:
+                return f"{actor}[{name}]+{step}"
+            if delta < 0:
+                return f"{actor}[{name}]{step}"
+    if kind in _DAMAGE_KINDS:
+        amount = str(displays.get("实际伤害") or "")
+        if amount and amount not in _NOISE_DISPLAYS:
+            source = _display_text((event.get("source") or {}).get("name"))
+            target = _display_text((event.get("target") or {}).get("name"))
+            resource = _display_text(displays.get("资源")) or "气血"
+            form = _display_text(displays.get("伤害形式"))
+            # 暴击/护盾吸收/未命中原本各发一条事件，同一笔伤害要报三遍；
+            # 收进这一句，事件流里那几条就不再单独出现。
+            marks: list[str] = []
+            if displays.get("暴击") == "是":
+                ratio = _display_text(displays.get("暴击倍率")).replace(" ", "")
+                marks.append(f"暴击{ratio}" if ratio and ratio != "1倍" else "暴击")
+            if displays.get("格挡") == "是":
+                marks.append("被格挡")
+            shield = str(displays.get("护盾伤害") or "")
+            if shield and shield not in _NOISE_DISPLAYS:
+                marks.append(f"护盾吸收{shield}")
+            if form and form != "直接":
+                marks.append(form)
+            # 「受到致命伤害」与「造成伤害后」是同一笔，合成一句并标出来。
+            if kind == "受到致命伤害" or str(displays.get("伤害后血气") or "") == "0":
+                marks.insert(0, "致命")
+            suffix = f"({','.join(marks)})" if marks else ""
+            head = "" if kind == "造成伤害后" else f"{kind}:"
+            # 持续伤害（灼烧一类）的施加者与被伤害者是同一人，写成
+            # 「试炼者对试炼者造成伤害」像是自己打自己；改写成承受句，
+            # 并带上「伤害段」里的状态名，否则读不出是谁在扣血。
+            if source == target:
+                segment = _display_text(displays.get("伤害段"))
+                tag = f"[{segment}]" if segment else ""
+                return f"{source}受到{tag}{amount}点{resource}伤害"
+            return f"{head}{source}对{target}造成{amount}点{resource}伤害{suffix}"
     segment = _display_text(values.get("伤害段"))
     if not text or text == kind:
         title = _display_text(event.get("kind_label"), kind)
@@ -268,13 +430,17 @@ def _event_text(event: Mapping[str, Any], values: Mapping[str, Any]) -> str:
             title = " · ".join(value for value in (ability, segment) if value)
         names = [_display_text((event.get("source") or {}).get("name")),
                  title, _display_text((event.get("target") or {}).get("name"))]
-        text = " · ".join(value for value in names if value)
+        # 自身事件（消耗、加状态）源和目标是同一个人，写两遍读起来像对话；
+        # 只留一次，用空格分隔，别让人以为是「甲对乙做了什么」。
+        if len(names) == 3 and names[0] and names[0] == names[2]:
+            text = f"{names[0]} {title}"
+        else:
+            text = " · ".join(value for value in names if value)
     details = [f"{item['label']}：{item.get('display', item.get('value', ''))}"
                for item in event.get("details") or ()
                if isinstance(item, Mapping) and item.get("label")
-               and item["label"] not in {"战报状态", "战报血气上限", "战报神魂上限",
-                                        "战报精神上限", "战报护盾容量", "根链", "链根", "链窗口",
-                                        "响应条目", "响应顺序"}]
+               and not item.get("internal")
+               and str(item.get("display", item.get("value", ""))) not in _NOISE_DISPLAYS]
     return text + ("（" + "；".join(details) + "）" if details else "")
 
 
@@ -675,6 +841,12 @@ def build_animation_view(
                 _event_metadata(item, event)
                 if kind == "行动结束":
                     item["text"] = ""
+                # 拼不出人话的通知（零消耗、纯内部记账）不占一行。
+                if item.get("type") == "notice" and not item.get("text"):
+                    continue
+                # 安静类型只挡展示，引擎照旧记录。
+                if kind in _QUIET_KINDS:
+                    continue
                 item["_order"] = event_index
                 item["t"] = max(last_t + paced["事件"], action_t + paced["事件"])
                 mapped.append(item)

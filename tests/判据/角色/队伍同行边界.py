@@ -69,7 +69,7 @@ def test_sect_follow_command_projects_actions_and_operations(services, monkeypat
     from plugins.xiuxian.game import app
     from plugins.xiuxian.game.cmd import access_guard
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def render(user, request, argument, exits, *, member_ids=()):
         command = f"宗门同行 {argument}" if argument else "宗门同行"
@@ -280,9 +280,7 @@ def test_sect_identity_admission_is_checked_at_commit_and_replay_survives_activi
         await core.sect.leave(target, "leave-sect")
         await core.sect.disband(successor, "disband-final")
         before = await _facts(core, (actor, successor, target))
-        from plugins.xiuxian.game.cmd.宗门.宗门同行.reply import operation_values
         from plugins.xiuxian.game.features.zongmen_tongxing import SectFollowFeatureError
-        from plugins.xiuxian.game.md_branch import render_branch
         for user, action, request in ((successor, "assemble", "follow-assemble"),
                                        (target, "join", "follow-join"),
                                        (target, "leave", "follow-leave")):

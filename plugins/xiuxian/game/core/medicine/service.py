@@ -18,6 +18,7 @@ from plugins.xiuxian.game.core.data import (
 from plugins.xiuxian.game.core.data import boolean, number
 from plugins.xiuxian.game.core.data import clean_number
 
+from ..service_base import InitializedService
 from .contracts import (
     BattleMedicine,
     BreakthroughMedicine,
@@ -28,13 +29,16 @@ from .contracts import (
 )
 
 
-class MedicineService:
+class MedicineService(InitializedService):
     """统一解释恢复丹、战丹与主动服丹边界。"""
 
     def __init__(self, data: JsonDataService, asset: AssetService) -> None:
+        super().__init__(
+            "丹药核心微服务尚未初始化",
+            "丹药核心微服务已经初始化",
+        )
         self._data = data
         self._asset = asset
-        self._initialized = False
         self._rules: Mapping[str, object] = {}
         self._recovery: dict[str, Mapping[str, object]] = {}
         self._battle: dict[str, Mapping[str, object]] = {}
@@ -49,8 +53,7 @@ class MedicineService:
         self._base_resources: tuple[str, ...] = ()
 
     def initialize(self) -> MedicineStatus:
-        if self._initialized:
-            raise RuntimeError("丹药核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于丹药核心启动")
         if not self._asset.status().initialized:
@@ -536,10 +539,6 @@ class MedicineService:
         if normalized not in self._all():
             raise MedicineError(f"丹药不存在:{normalized }")
         return normalized
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("丹药核心微服务尚未初始化")
 
 
 def breakthrough_medicine(

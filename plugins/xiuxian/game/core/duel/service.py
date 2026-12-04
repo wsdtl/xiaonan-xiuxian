@@ -41,6 +41,7 @@ from plugins.xiuxian.game.core.data import (
 from plugins.xiuxian.game.core.player_state import PlayerStateService
 from plugins.xiuxian.game.core.formation import FormationService
 
+from ..service_base import InitializedService
 from .contracts import DuelChallenge, DuelError, DuelResult, DuelStartCommand
 from .failures import (
     AlreadyInvited, DuelRequestConflict, DuelStateChanged, FellowshipConflict, InvalidRoster, InvitedLeaderLimited, MissingTarget, NoInvitation, NoWithdrawableInvitation, ParticipantBusy, ReportUnavailable, RosterChanged, RosterOverlap, SelfTarget, StarterLeaderLimited, TargetInvited, TargetMissing,
@@ -51,7 +52,7 @@ OUTGOING_STATE = "duel_outgoing"
 _ACCEPTED_REPORT_STATE = "duel_accepted_report"
 
 
-class DuelService:
+class DuelService(InitializedService):
 
     def __init__(
         self,
@@ -65,6 +66,10 @@ class DuelService:
         combat: CombatService,
         battle_reports: BattleReportSink | None = None,
     ) -> None:
+        super().__init__(
+            "切磋核心尚未初始化",
+            "切磋核心已经初始化",
+        )
         self._data = data
         self._database = database
         self._character = character
@@ -74,12 +79,10 @@ class DuelService:
         self._formation = formation
         self._combat = combat
         self._battle_reports = battle_reports
-        self._initialized = False
         self._rules: Mapping[str, object] = {}
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("切磋核心已经初始化")
+        self._require_uninitialized()
         self._database.register_temporary(
             state_types=(CHALLENGE_STATE, OUTGOING_STATE, _ACCEPTED_REPORT_STATE),
             business_types=("发起切磋", "接受切磋", "拒绝切磋", "撤回切磋"),
@@ -522,10 +525,6 @@ class DuelService:
             raise DuelStateChanged() from exc
         except IdempotencyConflictError as exc:
             raise DuelRequestConflict() from exc
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("切磋核心尚未初始化")
 
 
 def _challenge_id(game_user_id: str, target: str, request_id: str) -> str:

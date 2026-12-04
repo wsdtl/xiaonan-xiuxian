@@ -32,6 +32,7 @@ from plugins.xiuxian.game.core.database import (
 )
 from plugins.xiuxian.game.core.item_catalog import ItemCatalogError, ItemCatalogService
 from plugins.xiuxian.game.core.pool import PoolService
+from ...core.service_base import InitializedService
 
 from .contracts import DuihuanGrant, DuihuanResult
 from .failures import CodeUnavailable, ExchangeRequestConflict, ExchangeStateChanged, ExchangeSyntax, ExchangeUnknown
@@ -39,7 +40,7 @@ from .failures import CodeUnavailable, ExchangeRequestConflict, ExchangeStateCha
 BUSINESS = "兑换码"
 CODE_PATTERN = re.compile(r"[A-Z0-9]{3,32}")
 
-class DuihuanFeature:
+class DuihuanFeature(InitializedService):
     def __init__(
         self,
         data: JsonDataService,
@@ -49,6 +50,10 @@ class DuihuanFeature:
         pool: PoolService,
         catalog: ItemCatalogService,
     ) -> None:
+        super().__init__(
+            "兑换码玩法尚未初始化",
+            "兑换码玩法已经初始化",
+        )
         self._data, self._character, self._asset, self._database = (
             data,
             character,
@@ -56,15 +61,13 @@ class DuihuanFeature:
             database,
         )
         self._pool, self._catalog = pool, catalog
-        self._initialized = False
         self._types: dict[str, Mapping[str, object]] = {}
         self._codes: dict[str, Mapping[str, object]] = {}
         self._max_grants = 0
         self._max_quantity = 0
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("兑换码玩法已经初始化")
+        self._require_uninitialized()
         rules = self._data.dataset("兑换码发放类型")
         rows = rules.get("发放类型")
         if not isinstance(rows, (list, tuple)):
@@ -189,30 +192,30 @@ class DuihuanFeature:
     ) -> list[tuple[str, str, str, int]]:
         raw = row.get("发放")
         if not isinstance(raw, (list, tuple)) or not raw:
-            raise JsonDataError(f"兑换码 {row .get ('编号')} 的发放是空的")
+            raise JsonDataError(f"兑换码 {row.get('编号')} 的发放是空的")
         if len(raw) > self._max_grants:
             raise JsonDataError(
-                f"兑换码 {row .get ('编号')} 一次发放超过 {self._max_grants } 条"
+                f"兑换码 {row.get('编号')} 一次发放超过 {self._max_grants} 条"
             )
         lowest = self._asset.grades()[0].grade_id
         out: list[tuple[str, str, str, int]] = []
         for item in raw:
             if not isinstance(item, Mapping):
-                raise JsonDataError(f"兑换码 {row .get ('编号')} 的发放项必须是对象")
+                raise JsonDataError(f"兑换码 {row.get('编号')} 的发放项必须是对象")
             kind = str(item.get("类型") or "")
             rule = self._types.get(kind)
             if rule is None:
-                raise JsonDataError(f"发放类型没有登记:{kind }")
+                raise JsonDataError(f"发放类型没有登记:{kind}")
             for field in rule.get("必填字段") or ():
                 if item.get(field) in (None, ""):
-                    raise JsonDataError(f"发放 {kind } 缺必填字段:{field }")
+                    raise JsonDataError(f"发放 {kind} 缺必填字段:{field}")
             quantity = item.get("数量")
             if (
                 not isinstance(quantity, int)
                 or isinstance(quantity, bool)
                 or not 1 <= quantity <= self._max_quantity
             ):
-                raise JsonDataError(f"发放数量必须是 1 到 {self._max_quantity } 的整数")
+                raise JsonDataError(f"发放数量必须是 1 到 {self._max_quantity} 的整数")
             grade = str(item.get("品级") or lowest)
             if kind == "灵石":
                 out.append((kind, "", "", quantity))
@@ -265,7 +268,7 @@ class DuihuanFeature:
         count = int(item.get("数量") or 0)
         seed = int.from_bytes(
             hashlib.sha256(
-                f"{row .get ('编号')}:{game_user_id }".encode("utf-8")
+                f"{row.get('编号')}:{game_user_id}".encode("utf-8")
             ).digest()[:8],
             "big",
         )
@@ -273,7 +276,7 @@ class DuihuanFeature:
         if full_pool:
             members = self._full_category_members(full_pool)
             if not members:
-                raise JsonDataError(f"兑换码全类别没有候选:{full_pool }")
+                raise JsonDataError(f"兑换码全类别没有候选:{full_pool}")
             return tuple(random.Random(seed).sample(members, k=count))
         pools = self._pool_names(item)
         return tuple(
@@ -302,12 +305,12 @@ class DuihuanFeature:
                         members = self._full_category_members(full_pool)
                         if not members:
                             raise JsonDataError(
-                                f"兑换码 {code_id } 的全类别 {full_pool } 是空的"
+                                f"兑换码 {code_id} 的全类别 {full_pool} 是空的"
                             )
                         count = int(item.get("数量") or 0)
                         if count > len(members):
                             raise JsonDataError(
-                                f"兑换码 {code_id } 的全类别只装得下 {len (members )} 件,抽不满 {count } 件"
+                                f"兑换码 {code_id} 的全类别只装得下 {len(members)} 件,抽不满 {count} 件"
                             )
                         for member in members:
                             self._inventory_item(code_id, member)
@@ -319,7 +322,7 @@ class DuihuanFeature:
                         values = self._data.pool_members((name,), section)
                         if not values:
                             raise JsonDataError(
-                                f"兑换码 {code_id } 的随机池 {name } 是空的"
+                                f"兑换码 {code_id} 的随机池 {name} 是空的"
                             )
                         for member in values:
                             members.setdefault(str(member), section)
@@ -328,7 +331,7 @@ class DuihuanFeature:
                     count = int(item.get("数量") or 0)
                     if count > len(members):
                         raise JsonDataError(
-                            f"兑换码 {code_id } 的随机池只装得下 {len (members )} 件,抽不满 {count } 件"
+                            f"兑换码 {code_id} 的随机池只装得下 {len(members)} 件,抽不满 {count} 件"
                         )
 
     def _inventory_item(self, code_id: str, item_id: str) -> None:
@@ -342,7 +345,7 @@ class DuihuanFeature:
             self._catalog.inspect_entity(item_id)
         except ItemCatalogError as exc:
             raise JsonDataError(
-                f"兑换码 {code_id } 的物品编号 {item_id } 不在物品目录里"
+                f"兑换码 {code_id} 的物品编号 {item_id} 不在物品目录里"
             ) from exc
 
 

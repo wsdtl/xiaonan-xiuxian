@@ -99,20 +99,12 @@ def render_status() -> str:
     return _status_message().content
 
 
+@MessageHandler.command(
+    "status", block=True, help={"category": "测试", "usage": ["status"]}
+)
+@MessageHandler.command("状态", block=True)
 async def status_reply() -> None:
     await send(await asyncio.to_thread(_status_message))
 
 
-_registered = False
-
-
-def setup() -> None:
-    global _registered
-    if _registered:
-        return
-    MessageHandler.command("status", block=True)(status_reply)
-    MessageHandler.command("状态", block=True)(status_reply)
-    _registered = True
-
-
-__all__ = ["render_status", "setup", "status_reply"]
+__all__ = ["render_status", "status_reply"]

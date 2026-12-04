@@ -19,6 +19,7 @@ class TradeFeatureError(RuntimeError):
         self.available = available
         self.required = required
 
+
 TradeKind = Literal["overview", "page"]
 
 

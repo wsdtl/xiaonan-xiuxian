@@ -68,42 +68,42 @@ class SectProductionFeature:
         raise FormatError(kind)
 
     async def view(self, kind: str, game_user_id: str) -> SectProductionView:
-        try:
-            return await self._production.view(kind, game_user_id)
-        except SectProductionError as exc:
-            raise _production_failure(exc, kind) from exc
+        return await self._wrapped(kind, self._production.view(kind, game_user_id))
 
     async def collect(
         self, kind: str, game_user_id: str, request_id: str
     ) -> SectProductionResult:
-        try:
-            return await self._production.collect(kind, game_user_id, request_id, start=False)
-        except SectProductionError as exc:
-            raise _production_failure(exc, kind) from exc
+        return await self._wrapped(
+            kind, self._production.collect(kind, game_user_id, request_id, start=False)
+        )
 
     async def start(
         self, kind: str, game_user_id: str, request_id: str
     ) -> SectProductionResult:
-        try:
-            return await self._production.collect(kind, game_user_id, request_id, start=True)
-        except SectProductionError as exc:
-            raise _production_failure(exc, kind) from exc
+        return await self._wrapped(
+            kind, self._production.collect(kind, game_user_id, request_id, start=True)
+        )
 
     async def select_terrain(
         self, kind: str, game_user_id: str, request_id: str, terrain: str
     ) -> SectProductionResult:
-        try:
-            return await self._production.select_terrain(
-                kind, game_user_id, request_id, terrain
-            )
-        except SectProductionError as exc:
-            raise _production_failure(exc, kind) from exc
+        return await self._wrapped(
+            kind,
+            self._production.select_terrain(kind, game_user_id, request_id, terrain),
+        )
 
     async def clear_terrain(
         self, kind: str, game_user_id: str, request_id: str
     ) -> SectProductionResult:
+        return await self._wrapped(
+            kind, self._production.clear_terrain(kind, game_user_id, request_id)
+        )
+
+    async def _wrapped(self, kind: str, call):
+        """把核心抛出的生产错误换成玩法层的具体异常。"""
+
         try:
-            return await self._production.clear_terrain(kind, game_user_id, request_id)
+            return await call
         except SectProductionError as exc:
             raise _production_failure(exc, kind) from exc
 

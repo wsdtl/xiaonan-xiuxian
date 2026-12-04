@@ -18,10 +18,9 @@ from launch.adapter.identity import (
     resolve_account_internal_id,
     resolve_account_qq,
 )
+from api.auth import OWNER_INTERNAL_PATTERN, QQ_PATTERN
 from launch.config import config
 
-#: QQ 号/群号只接受 5-12 位数字，避免把昵称或命令误当号码。
-QQ_PATTERN = re.compile(r"^\d{5,12}$")
 #: br@目标 或 br@目标 QQ号；目标由按钮给 internal_id，真实 @ 由驱动器换成 openid/QQ。
 BR_AT_PATTERN = re.compile(r"^br@(?P<target>\S+)(?:\s+(?P<qq>\S+))?$")
 
@@ -55,9 +54,6 @@ class BindResult:
     reason: BindReason
     target: str = ""
     number: str = ""
-
-
-OWNER_INTERNAL_PATTERN = re.compile(r"^[23456789abcdefghjkmnpqrstuvwxyz]{4}$")
 
 
 def _owner_entries() -> tuple[str, ...]:

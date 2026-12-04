@@ -29,7 +29,8 @@ from plugins.xiuxian.game.core.forging import ForgingService
 from plugins.xiuxian.game.core.growth import GrowthService, GrowthError
 from plugins.xiuxian.game.core.medicine import MedicineService
 from plugins.xiuxian.game.core.data import require_mapping
-from plugins.xiuxian.game.features.breakthrough_failures import FormatError, BreakthroughRequestConflict, MedicineMissing, MedicineNotInRing, WrongMedicine
+from plugins.xiuxian.game.features.breakthrough_failures import BreakthroughRequestConflict, FormatError, MedicineMissing, WrongMedicine, lowest_inventory_stack
+from ...core.service_base import InitializedService
 
 from .contracts import (
     CompanionBreakthroughCandidate,
@@ -46,7 +47,7 @@ from .contracts import (
 )
 
 
-class CompanionCultivationFeature:
+class CompanionCultivationFeature(InitializedService):
     """只操作当前同行道侣；不提供功法、真意手动装配。"""
 
     def __init__(
@@ -60,6 +61,10 @@ class CompanionCultivationFeature:
         forging: ForgingService,
         database: DatabaseService,
     ) -> None:
+        super().__init__(
+            "道侣培养玩法微服务尚未初始化",
+            "道侣培养玩法微服务已经初始化",
+        )
         self._data = data
         self._companion = companion
         self._assets = assets
@@ -71,8 +76,7 @@ class CompanionCultivationFeature:
         self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("道侣培养玩法微服务已经初始化")
+        self._require_uninitialized()
         for ready, label in (
             (self._companion.status().initialized, "道侣核心"),
             (self._assets.status().initialized, "资产核心"),
@@ -319,10 +323,7 @@ class CompanionCultivationFeature:
     async def _lowest_inventory_stack(
         self, game_user_id: str, item_id: str
     ) -> InventoryStack:
-        stacks = await self._assets.inventory_stacks(game_user_id, item_id)
-        if not stacks:
-            raise MedicineNotInRing()
-        return stacks[0]
+        return await lowest_inventory_stack(self._assets, game_user_id, item_id)
 
     def _resolve_item(self, identifier: str, category: str) -> ItemDetail:
         try:
@@ -351,10 +352,6 @@ class CompanionCultivationFeature:
                 ) from None
             return matches[0]
         return query
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("道侣培养玩法微服务尚未初始化")
 
 
 __all__ = ["CompanionCultivationFeature"]

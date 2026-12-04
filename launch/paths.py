@@ -13,16 +13,19 @@ from .config import DEFAULT_PUBLIC_HOST, config
 PROJECT_DIR: Path = config.base_dir
 STATIC_DIR: Path = PROJECT_DIR / "static"
 STATIC_URL_PREFIX = "/static"
-_current_static: Path = STATIC_DIR
+
+#: 当前生效的 static 目录；组件装载时改写，装载方与读取方都只碰这一处。
+_current: dict[str, Path] = {"static": STATIC_DIR}
 
 
 def current_static_dir() -> Path:
-    return _current_static
+    return _current["static"]
 
 
 def set_static_dir(path: Path | str) -> None:
-    global _current_static
-    _current_static = Path(path).expanduser().resolve()
+    """切换当前 static 目录；组件装载时调用。"""
+
+    _current["static"] = Path(path).expanduser().resolve()
 
 
 def static_path(*parts: object) -> Path:

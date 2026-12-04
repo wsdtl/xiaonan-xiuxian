@@ -3,14 +3,10 @@
 组件模式下，游戏资源归 `/g/<plugin>/static/`，平台只保留 `/static/platform/`。
 正式数据与聊天消息里的图片地址写作 `static/images/...`（发给 QQ 的公开链接），这里在
 ASGI 层改写到组件目录；页面脚本与样式一律直接用 `/g/<plugin>/static/`，不走别名。
-
-旧单游戏模式不启用：`main.create_app` 只在组件模式下挂载本中间件，中间件自身
-也以 `plugin_mode()` 作为默认开关。
 """
 
 from __future__ import annotations
 
-from launch.plugins import plugin_mode
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 COMPONENT_KEY = "xiuxian"
@@ -44,7 +40,7 @@ class StaticAliasMiddleware:
     ) -> None:
         self.app = app
         self.plugin = plugin
-        self.enabled = plugin_mode() if enabled is None else enabled
+        self.enabled = True if enabled is None else enabled
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if self.enabled and scope["type"] == "http":

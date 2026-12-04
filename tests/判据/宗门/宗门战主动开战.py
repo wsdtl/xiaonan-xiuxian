@@ -178,7 +178,7 @@ def _run(
     monkeypatch.setattr(game_app, "current_game_services", lambda: services)
     monkeypatch.setattr(宗门战, "current_game_services", lambda: services)
     monkeypatch.setattr(message_dispatch, "send", player_send)
-    monkeypatch.setattr(gateway, "_gateway", SimpleNamespace(send_message=system_send))
+    monkeypatch.setattr(gateway, "_GATEWAY", {"current": SimpleNamespace(send_message=system_send)})
 
     target = _target()
     context = _context(target)

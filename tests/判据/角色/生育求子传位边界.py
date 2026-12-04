@@ -201,7 +201,7 @@ def test_genealogy_and_succession_registered_commands(services, monkeypatch):
     from plugins.xiuxian.game import app
     from plugins.xiuxian.game.cmd import access_guard
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def dispatch(user, command, event_id=""):
         result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=command, event_id=event_id)
@@ -270,7 +270,7 @@ def test_special_location_registered_markdown_routes(services, monkeypatch):
     from plugins.xiuxian.game import app
     from plugins.xiuxian.game.cmd import access_guard
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def dispatch(user, text, event_id=""):
         result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=text, event_id=event_id)

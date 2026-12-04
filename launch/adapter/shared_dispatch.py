@@ -138,6 +138,8 @@ class MessageDispatchMixin:
                     "sender_nickname": context.sender_nickname,
                     "reply_target": context.reply_target,
                     "match": item.match,
+                    # 本次命中规则的元数据；游戏守卫按它判断，不能用注册时那份。
+                    "metadata": item.rule.metadata,
                 },
             )
         finally:

@@ -34,6 +34,7 @@ from plugins.xiuxian.game.core.database import (
     TransactionCommand,
 )
 
+from ..service_base import InitializedService
 from .contracts import (
     PublicTeamState,
     TeamConflictError,
@@ -49,7 +50,7 @@ INVITATION_STATE = "team_invite"
 MAIN_KEY = "main"
 
 
-class TeamService:
+class TeamService(InitializedService):
     """拥有队伍聚合和队伍邀请写权限的唯一核心服务。"""
 
     def __init__(
@@ -58,10 +59,13 @@ class TeamService:
         database: DatabaseService,
         player_state: PlayerStateService,
     ) -> None:
+        super().__init__(
+            "队伍核心微服务尚未初始化",
+            "队伍核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
         self._player_state = player_state
-        self._initialized = False
         self._maximum_players = 0
         self._invitation_seconds = 0
         self._allow_single = False
@@ -77,8 +81,7 @@ class TeamService:
         self._guard_rule = ""
 
     def initialize(self) -> TeamServiceStatus:
-        if self._initialized:
-            raise RuntimeError("队伍核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据服务必须先于队伍核心启动")
         if not self._database.status().initialized:
@@ -712,10 +715,6 @@ class TeamService:
 
     def _context(self, team_id: str, role: str) -> dict[str, str]:
         return {self._team_id_field: team_id, self._role_field: role}
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("队伍核心微服务尚未初始化")
 
 
 def _team_id(game_user_id: str, request_id: str) -> str:

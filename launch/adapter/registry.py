@@ -105,7 +105,7 @@ def qq_transport() -> str:
     value = str(config.adapter.qq_transport or DEFAULT_QQ_TRANSPORT).strip().lower()
     if value not in QQ_TRANSPORTS:
         raise ValueError(
-            f"QQ_TRANSPORT 只能是 {'/'.join (QQ_TRANSPORTS )}，当前值是：{value }"
+            f"QQ_TRANSPORT 只能是 {' / '.join(QQ_TRANSPORTS)}，当前值是：{value}"
         )
     return value
 
@@ -136,46 +136,64 @@ class MessageHandler:
     """
 
     @staticmethod
-    def fullmatch(
-        cmd,
-        *,
-        priority: int = 0,
-        block: bool = False,
-        metadata: dict[str, Any] | None = None,
-    ) -> Callable:
+    def fullmatch(cmd, *, priority: int = 0, block: bool = False,
+                  metadata: dict[str, Any] | None = None, help: Any = None) -> Callable:  # noqa: A002
         """注册必须完整匹配整条消息的回调。"""
 
-        return MessageHandler._register(
-            "fullmatch", cmd, priority=priority, block=block, metadata=metadata
+        return MessageHandler._make(
+            "fullmatch", cmd, priority=priority, block=block, metadata=metadata, help=help
         )
 
     @staticmethod
-    def command(
-        cmd,
-        *,
-        priority: int = 0,
-        block: bool = False,
-        metadata: dict[str, Any] | None = None,
-    ) -> Callable:
+    def command(cmd, *, priority: int = 0, block: bool = False,
+                metadata: dict[str, Any] | None = None, help: Any = None) -> Callable:  # noqa: A002
         """注册命令词加参数的回调。"""
 
-        return MessageHandler._register(
-            "command", cmd, priority=priority, block=block, metadata=metadata
+        return MessageHandler._make(
+            "command", cmd, priority=priority, block=block, metadata=metadata, help=help
         )
 
     @staticmethod
-    def regex(
+    def regex(cmd, *, priority: int = 0, block: bool = False,
+              metadata: dict[str, Any] | None = None, help: Any = None) -> Callable:  # noqa: A002
+        """注册完整消息正则回调。"""
+
+        return MessageHandler._make(
+            "regex", cmd, priority=priority, block=block, metadata=metadata, help=help
+        )
+
+    @staticmethod
+    def _make(
+        method_name: str,
         cmd,
         *,
         priority: int = 0,
         block: bool = False,
         metadata: dict[str, Any] | None = None,
+        help: Any = None,  # noqa: A002 - CLI 参数名，与 --help 约定一致
     ) -> Callable:
-        """注册完整消息正则回调。"""
+        """三种注册器共有的入口：先登记帮助，再复制到各适配器。"""
 
+        MessageHandler._register_help(cmd, help)
         return MessageHandler._register(
-            "regex", cmd, priority=priority, block=block, metadata=metadata
+            method_name, cmd, priority=priority, block=block, metadata=metadata
         )
+
+    @staticmethod
+    def _register_help(commands: Any, help_spec: Any) -> None:
+        """可选：把命令帮助登记到框架层注册表；不传则跳过。"""
+
+        if help_spec is None:
+            return
+        from launch.commands.help import HelpSpec, help_registry
+
+        if isinstance(help_spec, HelpSpec):
+            spec = help_spec
+        elif isinstance(help_spec, dict):
+            spec = HelpSpec(**help_spec)
+        else:
+            raise TypeError(f"help 必须是 HelpSpec 或 dict：{help_spec!r}")
+        help_registry.register(commands, spec)
 
     @staticmethod
     def _register(
@@ -189,11 +207,7 @@ class MessageHandler:
         """把三种注册器共有的复制逻辑集中到一个地方。"""
 
         def wrapper(func: Callable) -> Callable:
-            from launch.plugins import active_plugin
-
             owned = dict(metadata or {})
-            if plugin := active_plugin():
-                owned.setdefault("plugin", plugin)
             for spec in enabled_adapter_specs():
                 registrar = getattr(spec.handler, method_name)
                 registrar(

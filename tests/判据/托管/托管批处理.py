@@ -238,7 +238,7 @@ def test_gathering_guard_failures_block_dispatch(services, monkeypatch, fault, n
     async def unexpected(*_args, **_kwargs):
         pytest.fail("被守卫拒绝的采药命令进入了业务")
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     monkeypatch.setattr(gathering, "render", unexpected)
 
     async def run():
@@ -286,7 +286,7 @@ def test_gathering_guard_failures_block_dispatch(services, monkeypatch, fault, n
 
 
 def test_hosting_start_does_not_touch_pity(services, monkeypatch):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     register_game_access_guard()
     try:
         async def run():
@@ -359,7 +359,7 @@ def test_hosting_start_does_not_touch_pity(services, monkeypatch):
 def test_hosted_activity_progress_is_read_only(
     services, monkeypatch, activity, end_command, feature_name, expected_notice
 ):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def dispatch(user, command, request):
         result = await dispatch_local_message(game_user_id=user, raw_message=command, event_id=request)
@@ -424,7 +424,7 @@ def test_hosted_activity_progress_is_read_only(
 
 
 def test_cancel_releases_active_behavior_to_idle(services, monkeypatch):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     register_game_access_guard()
     try:
         async def run():
@@ -518,7 +518,7 @@ def test_cancel_keeps_autonomous_followers_same_activity(services):
 
 
 def test_expire_releases_active_behavior_to_idle(services, monkeypatch):
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     register_game_access_guard()
     try:
         async def run():

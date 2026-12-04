@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from plugins.xiuxian.game.failure import Failure
+
+if TYPE_CHECKING:
+    from plugins.xiuxian.game.core.asset import AssetService, InventoryStack
 
 
 class BreakthroughFailure(Failure):
@@ -104,3 +109,18 @@ def failure_for(reason: str, level: int | None, realm: str) -> BreakthroughFailu
     if reason == "请求冲突":
         return BreakthroughRequestConflict()
     return BreakthroughUnknown()
+
+
+
+async def lowest_inventory_stack(
+    assets: AssetService, game_user_id: str, item_id: str
+) -> InventoryStack:
+    """取纳戒里该物品品级最低的一堆；没有就按「纳戒中没有这枚丹药」失败。
+
+    道侣突破与任务培养突破都要这一步，逻辑只有一条，放这里共用。
+    """
+
+    stacks = await assets.inventory_stacks(game_user_id, item_id)
+    if not stacks:
+        raise MedicineNotInRing()
+    return stacks[0]

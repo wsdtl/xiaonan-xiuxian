@@ -31,7 +31,7 @@ from message.md_templates import MarkdownTemplateError
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.cmd import access_guard, message_dispatch
 from plugins.xiuxian.game.cmd.宗门 import refining_reply
-from plugins.xiuxian.game.web import lianzhen as formation_site
+from plugins.xiuxian.game.api import lianzhen as formation_site
 from plugins.xiuxian.game.config import ensure_test_database
 from plugins.xiuxian.game.md_branch import render_branch
 
@@ -227,7 +227,7 @@ def test_registered_facility_commands_render_real_pages_and_commit_once(
     async def header(*args, **kwargs):
         return Header(enabled=False)
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     monkeypatch.setattr(message_dispatch, "player_header", header)
 
     async def dispatch(command, user, event_id=""):

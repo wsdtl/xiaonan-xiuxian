@@ -56,6 +56,7 @@ from plugins.xiuxian.game.core.world import (
 )
 from plugins.xiuxian.game.core.data import boolean, strict_text
 
+from ..service_base import InitializedService
 from .contracts import (
     ActiveCompanion,
     ActiveCompanionInstance,
@@ -100,7 +101,7 @@ ACTIVE_KEY = "main"
 _AFFECTION_QUANTUM = Decimal("0.1")
 
 
-class CompanionService:
+class CompanionService(InitializedService):
     """拥有道侣静态身份和玩家个人道侣状态的核心边界。
 
     双份设定：本注释 + 文档/设计/角色与成长.md。
@@ -116,13 +117,16 @@ class CompanionService:
         bloodline: BloodlineService,
         world: WorldService,
     ) -> None:
+        super().__init__(
+            "道侣核心微服务尚未初始化",
+            "道侣核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
         self._growth = growth
         self._forging = forging
         self._bloodline = bloodline
         self._world = world
-        self._initialized = False
         self._rules: CompanionRules | None = None
         self._definitions: Mapping[str, CompanionDefinition] = MappingProxyType({})
         self._by_name: Mapping[str, str] = MappingProxyType({})
@@ -136,8 +140,7 @@ class CompanionService:
         self._races: Mapping[str, Mapping[str, object]] = MappingProxyType({})
 
     def initialize(self) -> CompanionStatus:
-        if self._initialized:
-            raise RuntimeError("道侣核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据服务必须先于道侣核心启动")
         if not self._database.status().initialized:
@@ -1068,10 +1071,10 @@ class CompanionService:
         recovery = {}
         multiplier = treatment_multiplier(spec.attributes)
         has_gap = False
-        for resource, ratio in recovery_percentages.items():
+        for resource, recovery_ratio in recovery_percentages.items():
             maximum = number(spec.attributes.get(f"{resource}上限"), f"{resource}上限", preserve=True)
             current_value = bounded_number(resources.get(resource), maximum, f"当前{resource}")
-            percent = positive_number(ratio, "恢复百分比", error=CompanionCultivationError)
+            percent = positive_number(recovery_ratio, "恢复百分比", error=CompanionCultivationError)
             after_value = bounded_number(
                 current_value + maximum * percent / 100 * multiplier, maximum, f"恢复后{resource}",
             )
@@ -2028,10 +2031,6 @@ class CompanionService:
             return int(creation.get("初始年龄") or 16)
         except (TypeError, ValueError):
             return 16
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("道侣核心微服务尚未初始化")
 
 
 def _relation_value(relation: CompanionRelation) -> dict[str, object]:

@@ -23,7 +23,6 @@ _COMPONENT_ROOT = Path(__file__).resolve().parents[1] / "plugins" / "xiuxian"
 set_static_dir(_COMPONENT_ROOT / "static")
 
 import plugins.xiuxian.game as game
-import plugins.xiuxian.game.config
 from plugins.xiuxian.game import app
 from plugins.xiuxian.game.core.data import JsonDataService
 from launch.config import config

@@ -65,6 +65,7 @@ from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerSta
 from plugins.xiuxian.game.core.location import LocationMissingError, LocationService
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 from plugins.xiuxian.game.item_reference import ItemRefError, parse_item_ref
+from ...core.service_base import InitializedService
 
 from .contracts import (
     CompanionAccessError,
@@ -89,7 +90,16 @@ from .presentation import (
 _AFFECTION_QUANTUM = Decimal("0.1")
 
 
-class CompanionInteractionFeature:
+
+def _companion_query(raw_message: str) -> str:
+    """把指令正文当道侣称谓解析；正文为空时报「没说是哪位道侣」。"""
+
+    query = str(raw_message or "").strip()
+    if not query:
+        raise MissingCompanion()
+    return query
+
+class CompanionInteractionFeature(InitializedService):
     """组合核心服务完成道侣结交，不持有第二份关系状态。"""
 
     def __init__(
@@ -105,6 +115,10 @@ class CompanionInteractionFeature:
         innate_treasure: InnateTreasureService,
         player_state: PlayerStateService,
     ) -> None:
+        super().__init__(
+            "道侣结交玩法微服务尚未初始化",
+            "道侣结交玩法微服务已经初始化",
+        )
         self._data = data
         self._companion = companion
         self._item_catalog = item_catalog
@@ -120,8 +134,7 @@ class CompanionInteractionFeature:
         self._random = random.SystemRandom()
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("道侣结交玩法微服务已经初始化")
+        self._require_uninitialized()
         for status, label in (
             (self._companion.status().initialized, "道侣核心"),
             (self._item_catalog.status().initialized, "物品查询核心"),
@@ -189,9 +202,7 @@ class CompanionInteractionFeature:
     async def invite_from_text(
         self, game_user_id: str, request_id: str, raw_message: str
     ) -> CompanionInvitationResult:
-        query = str(raw_message or "").strip()
-        if not query:
-            raise MissingCompanion()
+        query = _companion_query(raw_message)
         return await self.invite(
             CompanionInvitationRequest(game_user_id, request_id, query)
         )
@@ -199,9 +210,7 @@ class CompanionInteractionFeature:
     async def farewell_from_text(
         self, game_user_id: str, request_id: str, raw_message: str
     ) -> CompanionFarewellResult:
-        query = str(raw_message or "").strip()
-        if not query:
-            raise MissingCompanion()
+        query = _companion_query(raw_message)
         return await self.farewell(
             CompanionFarewellRequest(game_user_id, request_id, query)
         )
@@ -733,10 +742,6 @@ class CompanionInteractionFeature:
 
     def _choice(self, values: tuple[str, ...]) -> str:
         return self._random.choice(values)
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("道侣结交玩法微服务尚未初始化")
 
 
 def _now() -> str:

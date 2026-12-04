@@ -58,12 +58,13 @@ from plugins.xiuxian.game.core.innate_treasure import (
 )
 from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.player_state import (
-    PlayerStateConflictError, PlayerStateService, StateSlot, StateTransitionCommand,
+    PlayerStateConflictError, PlayerStateService, StateTransitionCommand,
 )
 from plugins.xiuxian.game.core.pool import ALLOW_REPEATS, PoolRequest, PoolService
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 from plugins.xiuxian.game.core.data import boolean
 
+from ..service_base import InitializedService
 from .contracts import (
     RetreatSession,
     RetreatCharacterSummary,
@@ -124,7 +125,7 @@ class _RetreatDraft:
     admission_guards: list[StateMutation] = field(default_factory=list)
 
 
-class RetreatService:
+class RetreatService(InitializedService):
     """拥有闭关会话、预计算结果和最终结算的唯一核心边界。"""
 
     def __init__(
@@ -143,6 +144,10 @@ class RetreatService:
         innate_treasure: InnateTreasureService,
         astral: AstralService,
     ) -> None:
+        super().__init__(
+            "闭关核心尚未初始化",
+            "闭关核心已经初始化",
+        )
         self._data = data
         self._database = database
         self._world = world
@@ -156,7 +161,6 @@ class RetreatService:
         self._injury = injury
         self._innate_treasure = innate_treasure
         self._astral = astral
-        self._initialized = False
         self._rules: Mapping[str, object] = {}
         self._maximum_participants = 0
         self._state_id = ""
@@ -168,8 +172,7 @@ class RetreatService:
         self._active_seconds = 0
 
     def initialize(self) -> RetreatStatus:
-        if self._initialized:
-            raise RuntimeError("闭关核心已经初始化")
+        self._require_uninitialized()
         if not self._activity.status().initialized:
             raise RuntimeError("异步玩法生命周期核心必须先于闭关核心启动")
         if not self._injury.status().initialized:
@@ -953,7 +956,7 @@ class RetreatService:
             StateAddress(_user_id(game_user_id), LATEST_STATE, LATEST_KEY)
         )
         if latest is None:
-            if await self._retreat_behavior(game_user_id) is not None:
+            if await self._player_state.behavior_of(_user_id(game_user_id), self._state_id) is not None:
                 raise RetreatStateError("闭关中缺少最近闭关记录")
             raise RetreatInactiveError("当前没有可查看的闭关")
         value = _require_mapping(latest.value, "最近闭关")
@@ -968,13 +971,8 @@ class RetreatService:
             await self._require_active(game_user_id, session_id)
         return RetreatSession(owner, session_id, session.value)
 
-    async def _retreat_behavior(self, game_user_id: str) -> StateSlot | None:
-        state = await self._player_state.current(_user_id(game_user_id))
-        behavior = state.states.get("行为") if state is not None else None
-        return behavior if behavior is not None and behavior.state_id == self._state_id else None
-
     async def _require_active(self, game_user_id: str, session_id: str) -> None:
-        behavior = await self._retreat_behavior(game_user_id)
+        behavior = await self._player_state.behavior_of(_user_id(game_user_id), self._state_id)
         if behavior is None:
             raise RetreatInactiveError("当前没有进行中的闭关")
         if str(behavior.context.get("闭关编号") or "").strip() != session_id:
@@ -999,10 +997,6 @@ class RetreatService:
             parse_time(value.get("出关时间"), "闭关结算.出关时间", _require_text, RetreatStateError),
             replayed,
         )
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("闭关核心尚未初始化")
 
 
 def _user_summary(data: JsonDataService, value: Mapping[str, object]) -> RetreatUserSummary:

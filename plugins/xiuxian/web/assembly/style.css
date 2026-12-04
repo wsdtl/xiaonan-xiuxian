@@ -1,0 +1,50 @@
+/* 装配台：左候选、右方案的双栏工作台。颜色只用平台主题变量。 */
+[data-page="assembly"] .zp-wide { flex: 1 1 100%; }
+[data-page="assembly"] .zp-scope-alert { margin: 0 0 12px; }
+[data-page="assembly"] .zp-scope-alert a { color: var(--accent); }
+[data-page="assembly"] .zp-help { flex: 1 1 100%; }
+[data-page="assembly"] .zp-help > summary { display: none; }
+@media (max-width: 560px) {
+  [data-page="assembly"] .zp-help { padding-top: 8px; border-top: 1px solid var(--line); }
+  [data-page="assembly"] .zp-help > summary { display: list-item; cursor: pointer; color: var(--text-2); font-size: 13px; }
+  [data-page="assembly"] .zp-help:not([open]) { padding-bottom: 0; }
+}
+[data-page="assembly"] .zp-workspace { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+[data-page="assembly"] .zp-workspace > .xn-panel + .xn-panel { margin-top: 0; }
+[data-page="assembly"] .zp-scheme { position: sticky; top: calc(var(--header-h) + 12px); max-height: calc(100dvh - var(--header-h) - 24px); overflow: auto; }
+[data-page="assembly"] .zp-search { flex: 1 1 220px; }
+[data-page="assembly"] .zp-search .xn-input { flex: 1; }
+[data-page="assembly"] .zp-hint { margin: 14px 0 10px; }
+[data-page="assembly"] .zp-candidates { display: grid; gap: 8px; }
+[data-page="assembly"] .zp-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+[data-page="assembly"] .zp-card.is-placed { border-color: var(--accent-line); background: var(--accent-soft); }
+[data-page="assembly"] .zp-card h3 { font-family: var(--font-body); font-size: 15px; font-weight: 600; }
+[data-page="assembly"] .zp-card .xn-item-meta, [data-page="assembly"] .zp-card details { grid-column: 1; }
+[data-page="assembly"] .zp-card > .xn-btn { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+[data-page="assembly"] .zp-card summary { color: var(--accent); font-size: 13px; cursor: pointer; }
+[data-page="assembly"] .zp-card details p { margin-top: 6px; color: var(--text-2); font-size: 13.5px; white-space: pre-line; }
+[data-page="assembly"] .zp-group + .zp-group { margin-top: 14px; }
+[data-page="assembly"] .zp-group h3 { margin-bottom: 8px; color: var(--gold); font-size: 14px; letter-spacing: 0.2em; }
+[data-page="assembly"] .zp-slots { display: grid; gap: 6px; }
+[data-page="assembly"] .zp-slot-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+[data-page="assembly"] .zp-slot { overflow: hidden; padding: 8px 12px; border: 1px dashed var(--line-2); border-radius: var(--radius-s); background: transparent; color: var(--text-2); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+[data-page="assembly"] .zp-slot.is-filled { border-style: solid; background: var(--surface-2); color: var(--text); }
+[data-page="assembly"] .zp-slot[aria-pressed="true"] { border: 1px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); color: var(--text); }
+[data-page="assembly"] .zp-generate { width: 100%; margin: 16px 0 12px; }
+[data-page="assembly"] .zp-code { margin-bottom: 10px; }
+[data-page="assembly"] .zp-code .xn-textarea { font-family: var(--font-mono); font-size: 13px; }
+[data-page="assembly"] .zp-open { margin: 14px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+[data-page="assembly"] .zp-open summary { color: var(--text-2); cursor: pointer; }
+[data-page="assembly"] .zp-open[open] summary { margin-bottom: 10px; }
+[data-page="assembly"] .zp-scheme .xn-note + .xn-note { margin-top: 6px; }
+[data-page="assembly"] .zp-foot { margin-top: 16px; text-align: center; }
+[data-page="assembly"] .xn-status.is-error { color: var(--danger); }
+
+@media (max-width: 900px) {
+  [data-page="assembly"] .zp-workspace { grid-template-columns: 1fr; }
+  [data-page="assembly"] .zp-scheme { position: static; max-height: none; }
+}
+@media (max-width: 560px) {
+  [data-page="assembly"] .zp-card { grid-template-columns: 1fr; }
+  [data-page="assembly"] .zp-card > .xn-btn { grid-column: 1; grid-row: auto; justify-self: start; }
+}

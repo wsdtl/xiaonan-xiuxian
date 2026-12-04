@@ -16,16 +16,12 @@ IdentityResolver = Callable[..., str | None]
 IdentityProfileResolver = Callable[..., dict[str, object] | None]
 IdentityBindingResolver = Callable[..., dict[str, object]]
 
-_internal_id_resolver: IdentityResolver | None = None
-_openid_by_internal_id_resolver: IdentityResolver | None = None
-_openid_by_qq_resolver: IdentityResolver | None = None
-_qq_uin_resolver: IdentityResolver | None = None
-_qq_group_resolver: IdentityResolver | None = None
-_display_profile_resolver: IdentityProfileResolver | None = None
-_account_internal_id_resolver: IdentityResolver | None = None
-_account_qq_resolver: IdentityResolver | None = None
-_bind_qq_resolver: IdentityBindingResolver | None = None
-_bind_group_resolver: IdentityBindingResolver | None = None
+#: 绑定端口在解析器缺失或抛错时的统一回报。
+_IDENTITY_UNAVAILABLE: dict[str, object] = {"ok": False, "reason": "identity_unavailable"}
+
+#: 已注册的解析器；键与 `register_identity_resolver` 的关键字同名。
+#: 用一张表而不是十个模块变量：注册和清空都只碰这一处。
+_RESOLVERS: dict[str, Callable[..., object] | None] = {}
 
 
 def register_identity_resolver(
@@ -43,117 +39,109 @@ def register_identity_resolver(
 ) -> None:
     """注册用户/群身份解析器与绑定端口；只覆盖传入的那一部分。"""
 
-    global _internal_id_resolver, _openid_by_internal_id_resolver, _openid_by_qq_resolver, _qq_uin_resolver, _qq_group_resolver
-    global _display_profile_resolver, _account_internal_id_resolver, _account_qq_resolver
-    global _bind_qq_resolver, _bind_group_resolver
-    if internal_id is not None:
-        _internal_id_resolver = internal_id
-    if openid_by_internal_id is not None:
-        _openid_by_internal_id_resolver = openid_by_internal_id
-    if openid_by_qq is not None:
-        _openid_by_qq_resolver = openid_by_qq
-    if qq_uin is not None:
-        _qq_uin_resolver = qq_uin
-    if qq_group is not None:
-        _qq_group_resolver = qq_group
-    if display_profile is not None:
-        _display_profile_resolver = display_profile
-    if account_internal_id is not None:
-        _account_internal_id_resolver = account_internal_id
-    if account_qq is not None:
-        _account_qq_resolver = account_qq
-    if bind_qq is not None:
-        _bind_qq_resolver = bind_qq
-    if bind_group is not None:
-        _bind_group_resolver = bind_group
+    provided = {
+        "internal_id": internal_id,
+        "openid_by_internal_id": openid_by_internal_id,
+        "openid_by_qq": openid_by_qq,
+        "qq_uin": qq_uin,
+        "qq_group": qq_group,
+        "display_profile": display_profile,
+        "account_internal_id": account_internal_id,
+        "account_qq": account_qq,
+        "bind_qq": bind_qq,
+        "bind_group": bind_group,
+    }
+    # 只覆盖显式传入的项；None 表示"不改这一项"。
+    for name, func in provided.items():
+        if func is not None:
+            _RESOLVERS[name] = func
 
 
 def clear_identity_resolver() -> None:
     """清空解析器；主要供测试和热重载使用。"""
 
-    global _internal_id_resolver, _openid_by_internal_id_resolver, _openid_by_qq_resolver, _qq_uin_resolver, _qq_group_resolver
-    global _display_profile_resolver, _account_internal_id_resolver, _account_qq_resolver
-    global _bind_qq_resolver, _bind_group_resolver
-    _internal_id_resolver = None
-    _openid_by_internal_id_resolver = None
-    _openid_by_qq_resolver = None
-    _qq_uin_resolver = None
-    _qq_group_resolver = None
-    _display_profile_resolver = None
-    _account_internal_id_resolver = None
-    _account_qq_resolver = None
-    _bind_qq_resolver = None
-    _bind_group_resolver = None
+    _RESOLVERS.clear()
+
+
+def _resolver(name: str) -> Callable[..., object] | None:
+    """取一个已注册的解析器；未注册返回 None，由调用方失败关闭。"""
+
+    return _RESOLVERS.get(name)
+
+
+def _resolve_text(name: str, warn: str, /, **kwargs: object) -> str:
+    """调用一个返回文本的解析器：未注册、抛错、空值一律给空串。
+
+    `warn` 是异常日志的标题；`kwargs` 原样透传，值统一转成去空白的字符串。
+    """
+
+    resolver = _resolver(name)
+    if resolver is None:
+        return ""
+    try:
+        value = resolver(**{key: str(item or "") for key, item in kwargs.items()})
+    except Exception:  # noqa: BLE001 - 身份解析失败不能拖垮协议命令
+        logger.opt(colors=True).exception(
+            C.join(
+                C.warn(warn),
+                *(C.kv(key, str(item or "-")) for key, item in kwargs.items()),
+            )
+        )
+        return ""
+    return str(value or "").strip()
+
+
+def _resolve_mapping(
+    name: str, warn: str, fallback: dict[str, object], /, **kwargs: object
+) -> dict[str, object]:
+    """调用一个返回字典的解析器；未注册、抛错、非字典一律给 `fallback`。"""
+
+    resolver = _resolver(name)
+    if resolver is None:
+        return dict(fallback)
+    try:
+        value = resolver(**{key: str(item or "") for key, item in kwargs.items()})
+    except Exception:  # noqa: BLE001 - 展示资料失败不能拖垮协议命令
+        logger.opt(colors=True).exception(
+            C.join(
+                C.warn(warn),
+                *(C.kv(key, str(item or "-")) for key, item in kwargs.items()),
+            )
+        )
+        return dict(fallback)
+    return dict(value) if isinstance(value, dict) else dict(fallback)
 
 
 def resolve_internal_id(*, official_bot_key: str, platform_user_id: str) -> str:
     """官方 platform_user_id -> internal_id；未接入或冲突时返回空串。"""
 
-    if _internal_id_resolver is None:
-        return ""
-    try:
-        value = _internal_id_resolver(
-            official_bot_key=str(official_bot_key or ""),
-            platform_user_id=str(platform_user_id or ""),
-        )
-    except Exception:  # noqa: BLE001 - 身份解析失败不能拖垮 QQ 命令
-        logger.opt(colors=True).exception(
-            C.join(
-                C.warn("内部身份解析失败"),
-                C.kv("bot", official_bot_key or "-"),
-                C.kv("platform_user_id", platform_user_id or "-"),
-            )
-        )
-        return ""
-    return str(value or "").strip()
+    return _resolve_text(
+        "internal_id", "内部身份解析失败",
+        official_bot_key=official_bot_key, platform_user_id=platform_user_id,
+    )
 
 
 def resolve_openid_by_internal_id(internal_id: str) -> str:
     """internal_id -> 当前 openid；主动推送的唯一通道解析。"""
 
-    if _openid_by_internal_id_resolver is None:
-        return ""
-    try:
-        return str(
-            _openid_by_internal_id_resolver(internal_id=str(internal_id or "")) or ""
-        ).strip()
-    except Exception:  # noqa: BLE001 - 主动推送解析失败必须失败关闭
-        logger.opt(colors=True).exception(C.warn("内部 ID 反查 openid 失败"))
-        return ""
+    return _resolve_text(
+        "openid_by_internal_id", "内部 ID 反查 openid 失败", internal_id=internal_id,
+    )
 
 
 def resolve_openid_by_qq(qq_uin: str) -> str:
     """QQ 号 -> 当前 openid；只用于出站 @ 的最后一跳。"""
 
-    if _openid_by_qq_resolver is None:
-        return ""
-    try:
-        return str(_openid_by_qq_resolver(qq_uin=str(qq_uin or "")) or "").strip()
-    except Exception:  # noqa: BLE001 - @ 解析失败不能拖垮发送
-        logger.opt(colors=True).exception(C.warn("QQ 号反查 openid 失败"))
-        return ""
+    return _resolve_text("openid_by_qq", "QQ 号反查 openid 失败", qq_uin=qq_uin)
 
 
 def resolve_qq_uin(*, official_bot_key: str, platform_user_id: str) -> str:
     """官方 platform_user_id -> QQ 号；未接入或解析失败时返回空串。"""
 
-    if _qq_uin_resolver is None:
-        return ""
-    try:
-        value = _qq_uin_resolver(
-            official_bot_key=str(official_bot_key or ""),
-            platform_user_id=str(platform_user_id or ""),
-        )
-    except Exception:  # noqa: BLE001 - 身份解析失败不能拖垮 QQ 命令
-        logger.opt(colors=True).exception(
-            C.join(
-                C.warn("用户身份解析失败"),
-                C.kv("bot", official_bot_key or "-"),
-                C.kv("platform_user_id", platform_user_id or "-"),
-            )
-        )
-        return ""
-    return str(value or "").strip()
+    return _resolve_text(
+        "qq_uin", "用户身份解析失败",
+        official_bot_key=official_bot_key, platform_user_id=platform_user_id,
+    )
 
 
 def resolve_route_fields(
@@ -187,23 +175,10 @@ def resolve_route_fields(
 def resolve_qq_group_id(*, official_bot_key: str, group_openid: str) -> str:
     """官方 group_openid -> QQ 群号；未接入或解析失败时返回空串。"""
 
-    if _qq_group_resolver is None:
-        return ""
-    try:
-        value = _qq_group_resolver(
-            official_bot_key=str(official_bot_key or ""),
-            group_openid=str(group_openid or ""),
-        )
-    except Exception:  # noqa: BLE001 - 身份解析失败不能拖垮 QQ 命令
-        logger.opt(colors=True).exception(
-            C.join(
-                C.warn("群身份解析失败"),
-                C.kv("bot", official_bot_key or "-"),
-                C.kv("group_openid", group_openid or "-"),
-            )
-        )
-        return ""
-    return str(value or "").strip()
+    return _resolve_text(
+        "qq_group", "群身份解析失败",
+        official_bot_key=official_bot_key, group_openid=group_openid,
+    )
 
 
 def resolve_identity_profile(
@@ -214,88 +189,44 @@ def resolve_identity_profile(
 ) -> dict[str, object]:
     """取消息头展示资料；未接入或失败时返回空字典，调用方自行兜底。"""
 
-    if _display_profile_resolver is None:
-        return {}
-    try:
-        value = _display_profile_resolver(
-            official_bot_key=str(official_bot_key or ""),
-            platform_user_id=str(platform_user_id or ""),
-            group_openid=str(group_openid or ""),
-        )
-    except Exception:  # noqa: BLE001 - 展示资料失败不能拖垮 QQ 命令
-        logger.opt(colors=True).exception(
-            C.join(
-                C.warn("身份展示资料解析失败"),
-                C.kv("bot", official_bot_key or "-"),
-                C.kv("platform_user_id", platform_user_id or "-"),
-            )
-        )
-        return {}
-    return dict(value) if isinstance(value, dict) else {}
+    return _resolve_mapping(
+        "display_profile", "身份展示资料解析失败", {},
+        official_bot_key=official_bot_key,
+        platform_user_id=platform_user_id,
+        group_openid=group_openid,
+    )
 
 
 def resolve_account_internal_id(*, identifier: str) -> str:
     """用户代码 / QQ 号 / openid -> internal_id；只读，不建号。"""
 
-    if _account_internal_id_resolver is None:
-        return ""
-    try:
-        return str(
-            _account_internal_id_resolver(identifier=str(identifier or "")) or ""
-        ).strip()
-    except Exception:  # noqa: BLE001 - 目标解析失败按不存在处理
-        logger.opt(colors=True).exception(C.warn("目标内部 ID 解析失败"))
-        return ""
+    return _resolve_text(
+        "account_internal_id", "目标内部 ID 解析失败", identifier=identifier,
+    )
 
 
 def resolve_account_qq(*, internal_id: str) -> str:
     """internal_id -> 当前 QQ 号；只读，用于 br 不静默覆盖已有绑定。"""
 
-    if _account_qq_resolver is None:
-        return ""
-    try:
-        return str(
-            _account_qq_resolver(internal_id=str(internal_id or "")) or ""
-        ).strip()
-    except Exception:  # noqa: BLE001 - 查询失败按未知处理
-        logger.opt(colors=True).exception(C.warn("目标账号 QQ 查询失败"))
-        return ""
+    return _resolve_text("account_qq", "目标账号 QQ 查询失败", internal_id=internal_id)
 
 
 def bind_qq(*, internal_id: str, qq_uin: str) -> dict[str, object]:
     """按 internal_id 绑定 QQ；冲突由身份库判定，不覆盖。"""
 
-    if _bind_qq_resolver is None:
-        return {"ok": False, "reason": "identity_unavailable"}
-    try:
-        value = _bind_qq_resolver(
-            internal_id=str(internal_id or ""), qq_uin=str(qq_uin or "")
-        )
-    except Exception:  # noqa: BLE001 - 身份库失败按未绑定处理
-        logger.opt(colors=True).exception(C.warn("QQ 绑定失败"))
-        return {"ok": False, "reason": "identity_unavailable"}
-    return dict(value) if isinstance(value, dict) else {
-        "ok": False,
-        "reason": "identity_unavailable",
-    }
+    return _resolve_mapping(
+        "bind_qq", "QQ 绑定失败", _IDENTITY_UNAVAILABLE,
+        internal_id=internal_id, qq_uin=qq_uin,
+    )
 
 
 def bind_group(*, group_id: str, qq_group_id: str) -> dict[str, object]:
     """按群代码绑定 QQ 群号；冲突由身份库判定，不覆盖。"""
 
-    if _bind_group_resolver is None:
-        return {"ok": False, "reason": "identity_unavailable"}
-    try:
-        value = _bind_group_resolver(
-            group_id=str(group_id or ""), qq_group_id=str(qq_group_id or "")
-        )
-    except Exception:  # noqa: BLE001 - 身份库失败按未绑定处理
-        logger.opt(colors=True).exception(C.warn("群号绑定失败"))
-        return {"ok": False, "reason": "identity_unavailable"}
-    return dict(value) if isinstance(value, dict) else {
-        "ok": False,
-        "reason": "identity_unavailable",
-    }
+    return _resolve_mapping(
+        "bind_group", "群号绑定失败", _IDENTITY_UNAVAILABLE,
+        group_id=group_id, qq_group_id=qq_group_id,
+    )
 
 
 __all__ = [

@@ -315,7 +315,6 @@ def _source_key(source: object) -> str:
 
 #: 进程内单例；路由与依赖共用同一个会话表。
 service = PlatformAuth()
-auth_service = service
 
 
 def session_payload(session: PlatformSession) -> dict[str, object]:
@@ -336,15 +335,11 @@ __all__ = [
     "CSRF_HEADER_NAME",
     "LOGIN_MAX_FAILURES",
     "LOGIN_WINDOW_SECONDS",
-    "OWNER_CONFIG_KEY",
     "OwnerConfigError",
-    "PASSWORD_CONFIG_KEY",
     "PlatformAuth",
     "PlatformSession",
-    "QQ_PATTERN",
     "SESSION_COOKIE_NAME",
     "SESSION_TTL_SECONDS",
-    "auth_service",
     "console_password",
     "owner_accounts",
     "owner_internal_ids",

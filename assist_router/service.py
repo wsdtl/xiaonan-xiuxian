@@ -170,9 +170,6 @@ class AssistRouterService:
         account = self.identity.account_by_openid(platform_user_id)
         return str(account.get("qq_uin") or "") if account else ""
 
-    def resolve_account_qq(self, *, internal_id: str) -> str:
-        return self.identity.account_qq(internal_id)
-
     def resolve_openid_by_internal_id(self, *, internal_id: str) -> str:
         account = self.identity.account_by_id(internal_id)
         return str(account.get("openid") or "") if account else ""
@@ -186,11 +183,6 @@ class AssistRouterService:
     ) -> str:
         group = self.identity.group_by_openid(group_openid)
         return str(group.get("qq_group_id") or "") if group else ""
-
-    def display_profile(
-        self, *, openid: str, group_openid: str = ""
-    ) -> dict[str, object]:
-        return self.identity.display_profile(openid, group_openid)
 
     def resolve_account_internal_id(self, *, identifier: str) -> str:
         """按用户代码、QQ 号或 openid 找到 internal_id；不建号。"""

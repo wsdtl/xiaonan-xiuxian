@@ -49,7 +49,7 @@ from plugins.xiuxian.game.features.xigen import XigenError, XigenConflictError
 
 
 from plugins.xiuxian.game.features.butian import ButianError, ButianConflictError
-from plugins.xiuxian.game.web.butian import butian_data
+from plugins.xiuxian.game.api.butian import butian_data
 
 
 from plugins.xiuxian.game.features.renwu_peiyang import CharacterBreakthroughRequest
@@ -260,7 +260,7 @@ def test_root_reroll_renders_structured_and_legacy_receipts(services, monkeypatc
     async def header(*_args, **_kwargs):
         return Header(enabled=False)
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     monkeypatch.setattr(message_dispatch, "player_header", header)
 
     async def render(user, request, exits):
@@ -325,7 +325,7 @@ def test_taisu_commands_project_committed_changes(services, monkeypatch):
     async def header(*_args, **_kwargs):
         return Header(enabled=False)
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     monkeypatch.setattr(message_dispatch, "player_header", header)
 
     async def render(user, command, event, exits):
@@ -391,7 +391,7 @@ def test_special_location_registered_markdown_routes(services, monkeypatch):
     from plugins.xiuxian.game import app
     from plugins.xiuxian.game.cmd import access_guard
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def dispatch(user, text, event_id=""):
         result = await LocalEventHandler.dispatch(game_user_id=user, raw_message=text, event_id=event_id)
@@ -464,7 +464,7 @@ def test_battle_medicine_inspection_uses_prepared_status_facts(services, monkeyp
     from plugins.xiuxian.game import app
     from plugins.xiuxian.game.cmd import access_guard
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
     user = "battle-medicine-inspection"
 
     async def run():

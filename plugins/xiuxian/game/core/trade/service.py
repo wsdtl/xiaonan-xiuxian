@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from math import ceil
 
 from plugins.xiuxian.game.core.database import replay_after_race
 from plugins.xiuxian.game.core.asset import AssetService, AssetStateError, InventoryAdjustment
@@ -37,6 +36,7 @@ from plugins.xiuxian.game.core.location import LocationService, PlayerLocation
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
 from plugins.xiuxian.game.core.pagination import page_window
 
+from ..service_base import InitializedService
 from .pricing import plan_trade_cost, reference_unit_price
 from .contracts import (
     TradeCategorySummary,
@@ -70,7 +70,7 @@ class _Store:
     listings: tuple[_Listing, ...]
 
 
-class TradeService:
+class TradeService(InitializedService):
     """解释地点通用货架，并原子交换人物灵石与商品。"""
 
     def __init__(
@@ -82,21 +82,23 @@ class TradeService:
         character: CharacterService,
         asset: AssetService,
     ) -> None:
+        super().__init__(
+            "地点交易核心尚未初始化",
+            "地点交易核心已经初始化",
+        )
         self._data = data
         self._database = database
         self._world = world
         self._location = location
         self._character = character
         self._asset = asset
-        self._initialized = False
         self._stores: dict[str, _Store] = {}
         self._currency = ""
         self._maximum_quantity = 0
         self._page_size = 0
 
     def initialize(self) -> TradeStatus:
-        if self._initialized:
-            raise RuntimeError("地点交易核心已经初始化")
+        self._require_uninitialized()
         for ready, label in (
             (self._data.status().loaded, "JSON数据"),
             (self._database.status().initialized, "数据库核心"),
@@ -617,10 +619,6 @@ class TradeService:
             return self._stores[location.location_name]
         except KeyError as exc:
             raise TradeError("当前位置缺少正式商店货架") from exc
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("地点交易核心尚未初始化")
 
 
 @dataclass(frozen=True)

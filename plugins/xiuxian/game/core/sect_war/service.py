@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Sequence, Mapping
 import hashlib
 import json
-import math
 from collections import Counter
 from dataclasses import asdict, replace
 from functools import wraps
@@ -65,6 +64,7 @@ from plugins.xiuxian.game.core.player_state import PlayerStateService, StateTran
 from plugins.xiuxian.game.core.formation import FormationError, FormationService
 from plugins.xiuxian.game.core.world import WorldService
 
+from ..service_base import InitializedService
 from .contracts import SectWarCombatants, SectWarError, SectWarHistoryPage, SectWarStatus, SectWarView
 from .failures import (
     ActiveExists, CannotAccept, CannotReject, CannotWithdraw, FollowRequired, FormationMissing, NoActive, NotEnded, BookNotFound, NotMember, NotParticipant, OfficerRequired, ParticipantLimit, SectChanged, TargetInvalid, ActorBusy, RequestConflict,
@@ -102,7 +102,7 @@ def _replayable(business: str):
     return decorate
 
 
-class SectWarService:
+class SectWarService(InitializedService):
 
     def __init__(
         self,
@@ -123,6 +123,10 @@ class SectWarService:
         innate_treasure: InnateTreasureService,
         battle_reports: BattleReportSink | None = None,
     ) -> None:
+        super().__init__(
+            "宗门战核心尚未初始化",
+            "宗门战核心已经初始化",
+        )
         self._data = data
         self._db = database
         self._sect = sect
@@ -139,7 +143,6 @@ class SectWarService:
         self._injury = injury
         self._innate_treasure = innate_treasure
         self._battle_reports = battle_reports
-        self._initialized = False
         self._seconds = 0
         self._maximum = 0
         self._actions = 0
@@ -149,8 +152,7 @@ class SectWarService:
         self._guard_rule = ""
 
     def initialize(self) -> SectWarStatus:
-        if self._initialized:
-            raise RuntimeError("宗门战核心已经初始化")
+        self._require_uninitialized()
         if not self._innate_treasure.status().initialized:
             raise RuntimeError("先天灵宝核心必须先于宗门战核心启动")
         if not self._activity.status().initialized:

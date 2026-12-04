@@ -66,7 +66,7 @@ class CommandAdmission:
         if rule_name != "始终可用" and request_id:
             try:
                 committed = await self._database.committed_transaction(game_user_id, request_id)
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - 读不到原请求事实就拒绝执行
                 logger.opt(exception=error).warning("读取原请求事实失败,拒绝执行")
                 return AccessResult("检查失败", fixed=True)
             if committed is not None:
@@ -76,7 +76,7 @@ class CommandAdmission:
         if isinstance(hosting_metadata, dict):
             try:
                 snapshot = await self._player_state.current(game_user_id)
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - 读不到原请求事实就拒绝执行
                 logger.opt(colors=True, exception=error).warning(
                     C.warn("读取玩家状态失败,跳过托管检查") + f" user_id={game_user_id}"
                 )
@@ -112,5 +112,6 @@ class CommandAdmission:
             )
             return AccessResult("检查失败", fixed=True)
         return AccessResult(result.reason, result.failures, result.allowed)
+
 
 __all__ = ["AccessResult", "CommandAdmission", "StateGuardFailure", "StateGuardFailureKind"]

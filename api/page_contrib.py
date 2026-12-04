@@ -1,13 +1,21 @@
-"""页面贡献契约：插件声明一次，框架自动挂载页面与资源。"""
+"""页面声明契约：记录页面身份、正文与资源，不碰路由。
+
+`PluginWeb` 装饰器调用 `declare_page` / `declare_view` 把页面记进 `_DECLARATIONS`；
+`api/router.py` 启动时调 `install()` 把它们装成真实路由。
+声明阶段不需要知道 router，装配阶段不需要知道插件，两者单向依赖。
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from .pages import PageSpec, register_page, registry
+from .deps import current_session
+from .pages import PageSpec, registry
+from .shell import page_headers, render_page
 
 
 @dataclass(frozen=True)
@@ -24,10 +32,12 @@ class PageContribution:
 
 @dataclass(frozen=True)
 class PageView:
-    """动态详情页：有页面身份与路由，但不进菜单注册表。"""
+    """动态详情页：有页面身份与路由，但不进菜单注册表。
+
+    路由取 `spec.path`（带 `{参数}`），不另存一份。
+    """
 
     spec: PageSpec
-    path: str
     body: str
     layout: str = "page"
     stylesheets: tuple[str, ...] = ()
@@ -35,110 +45,91 @@ class PageView:
     image_sources: tuple[str, ...] = ()
 
 
-def _render_handler(
-    spec: PageSpec,
-    plugin: str,
-    body: str,
-    layout: str,
-    stylesheets: tuple[str, ...],
-    module: str,
-    image_sources: tuple[str, ...],
-):
-    def render(request: Request) -> HTMLResponse:
-        from .deps import current_session
-        from .shell import page_headers, render_public_plugin_page
-        from launch.paths import static_url
+#: (插件 key, 页面)；顺序即装配顺序。
+_DECLARATIONS: list[tuple[str, PageContribution | PageView]] = []
 
-        prefix = f"/g/{plugin}"
-        document = render_public_plugin_page(
-            spec,
-            body=body,
+
+def declared_pages() -> tuple[PageContribution, ...]:
+    """已登记的菜单页（不含动态详情页）；判据据此核对页面文档。"""
+
+    return tuple(
+        item for _plugin, item in _DECLARATIONS
+        if isinstance(item, PageContribution)
+    )
+
+
+def _check_body(body: str, label: str) -> None:
+    if not body.strip():
+        raise ValueError(f"页面正文为空：{label}")
+
+
+def declare_page(plugin: str, contribution: PageContribution) -> None:
+    """登记一个菜单页；此时只记录，不改动任何 router。"""
+
+    if not isinstance(contribution, PageContribution):
+        raise TypeError("页面贡献必须是 PageContribution")
+    _check_body(contribution.body, contribution.spec.key)
+    registered = registry.get(contribution.spec.key)
+    if registered is None:
+        registry.register(contribution.spec)
+    elif registered != contribution.spec:
+        raise RuntimeError(f"PageSpec 不一致：{contribution.spec.key}")
+    _DECLARATIONS.append((plugin, contribution))
+
+
+def declare_view(plugin: str, view: PageView) -> None:
+    """登记一个动态详情页；此时只记录，不改动任何 router。"""
+
+    if not isinstance(view, PageView):
+        raise TypeError("动态页面必须是 PageView")
+    if not view.spec.path.startswith("/") or "{" not in view.spec.path:
+        raise ValueError(f"动态页面路径必须带参数：{view.spec.path}")
+    _check_body(view.body, view.spec.key)
+    _DECLARATIONS.append((plugin, view))
+
+
+def _handler(plugin: str, item: PageContribution | PageView) -> Callable:
+    """把一条声明变成 FastAPI 处理函数。"""
+
+    def render(request: Request) -> HTMLResponse:
+        # 页面资源与正文同目录，统一挂在 `/g/<plugin>/web/` 下。
+        prefix = f"/g/{plugin}/web"
+        document = render_page(
+            item.spec,
+            body=item.body,
             session=current_session(request),
-            layout=layout,
-            stylesheets=tuple(prefix + static_url(path) for path in stylesheets),
-            module=prefix + static_url(module) if module else "",
+            layout=item.layout,
+            stylesheets=tuple(f"{prefix}/{p.lstrip('/')}" for p in item.stylesheets),
+            module=f"{prefix}/{item.module.lstrip('/')}" if item.module else "",
         )
-        return HTMLResponse(document, headers=page_headers(image_sources))
+        return HTMLResponse(document, headers=page_headers(item.image_sources))
 
     return render
 
 
-def mount_plugin_pages(
-    app: object,
-    plugin: str,
-    contributions: tuple[PageContribution, ...] | list[PageContribution],
-    *,
-    legacy: bool = False,
-) -> None:
-    """由框架生成页面路由与资源引用；插件只声明清单。"""
+def install(router: APIRouter) -> None:
+    """把已登记的页面装进给定 router；由 `api/router.py` 启动时调用一次。"""
 
-    items = tuple(contributions)
-    for contribution in items:
-        if not isinstance(contribution, PageContribution):
-            raise TypeError("页面贡献必须是 PageContribution")
-        registered = registry.get(contribution.spec.key)
-        if registered is None:
-            register_page(contribution.spec)
-        elif registered != contribution.spec:
-            raise RuntimeError(f"PageSpec 不一致：{contribution.spec.key}")
-        if not contribution.body.strip():
-            raise ValueError(f"页面正文为空：{contribution.spec.key}")
-    router = APIRouter()
-    for contribution in items:
-        router.add_api_route(
-            contribution.spec.path,
-            _render_handler(
-                contribution.spec,
-                plugin,
-                contribution.body,
-                contribution.layout,
-                contribution.stylesheets,
-                contribution.module,
-                contribution.image_sources,
-            ),
-            methods=["GET"],
-            include_in_schema=False,
-        )
-    app.include_router(router)
-    if legacy:
-        app.include_router(router, prefix=f"/g/{plugin}")
+    # 按插件归组：每个插件一个子 router。
+    grouped: dict[str, list[PageContribution | PageView]] = {}
+    for plugin, item in _DECLARATIONS:
+        grouped.setdefault(plugin, []).append(item)
+
+    for plugin, items in grouped.items():
+        plugin_router = APIRouter()
+        for item in items:
+            plugin_router.add_api_route(
+                item.spec.path, _handler(plugin, item),
+                methods=["GET"], include_in_schema=False,
+            )
+        router.include_router(plugin_router)
 
 
-def mount_plugin_views(
-    app: object,
-    plugin: str,
-    views: tuple[PageView, ...] | list[PageView],
-    *,
-    legacy: bool = False,
-) -> None:
-    """挂载不进菜单的动态详情页；页面身份仍用于平台壳。"""
-
-    items = tuple(views)
-    router = APIRouter()
-    for view in items:
-        if not isinstance(view, PageView):
-            raise TypeError("动态页面必须是 PageView")
-        if not view.path.startswith("/") or "{" not in view.path:
-            raise ValueError(f"动态页面路径必须带参数：{view.path}")
-        if not view.body.strip():
-            raise ValueError(f"动态页面正文为空：{view.spec.key}")
-        router.add_api_route(
-            view.path,
-            _render_handler(
-                view.spec,
-                plugin,
-                view.body,
-                view.layout,
-                view.stylesheets,
-                view.module,
-                view.image_sources,
-            ),
-            methods=["GET"],
-            include_in_schema=False,
-        )
-    app.include_router(router)
-    if legacy:
-        app.include_router(router, prefix=f"/g/{plugin}")
-
-
-__all__ = ["PageContribution", "PageView", "mount_plugin_pages", "mount_plugin_views"]
+__all__ = [
+    "PageContribution",
+    "PageView",
+    "declare_page",
+    "declare_view",
+    "declared_pages",
+    "install",
+]

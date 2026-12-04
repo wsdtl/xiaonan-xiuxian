@@ -10,6 +10,7 @@ from plugins.xiuxian.game.core.character import CharacterNotFoundError, Characte
 from plugins.xiuxian.game.core.database import DatabaseService, TransactionCommand, StateConflictError, IdempotencyConflictError
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
 from plugins.xiuxian.game.core.data import JsonDataError, strict_text
+from ...core.service_base import InitializedService
 
 from .failures import (
     NewbornAmbiguous, NewbornMissing, NotCreated, SuccessionRequestConflict, SuccessionStateChanged, SuccessionStateLimited, SuccessionUnknown,
@@ -23,7 +24,7 @@ from .contracts import (
 )
 
 
-class XuemaiFeature:
+class XuemaiFeature(InitializedService):
     """组合核心服务完成血脉族谱，不持有第二份状态。"""
 
     def __init__(
@@ -33,6 +34,10 @@ class XuemaiFeature:
         bloodline: BloodlineService,
         player_state: PlayerStateService,
     ) -> None:
+        super().__init__(
+            "血脉玩法微服务尚未初始化",
+            "血脉玩法微服务已经初始化",
+        )
         self._character = character
         self._database = database
         self._bloodline = bloodline
@@ -42,8 +47,7 @@ class XuemaiFeature:
     def initialize(self) -> None:
         """校验依赖核心已启动。"""
 
-        if self._initialized:
-            raise RuntimeError("血脉玩法微服务已经初始化")
+        self._require_uninitialized()
         for ready, label in (
             (self._bloodline.status().initialized, "血脉核心"),
             (self._character.status().initialized, "角色核心"),
@@ -53,9 +57,6 @@ class XuemaiFeature:
                 raise RuntimeError(f"{label }必须先于血脉玩法启动")
         self._initialized = True
 
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("血脉玩法微服务尚未初始化")
 
     def _entry(self, raw: Mapping[str, object]) -> GenealogyEntry:
         return GenealogyEntry(

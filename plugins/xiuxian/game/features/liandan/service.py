@@ -16,23 +16,26 @@ from plugins.xiuxian.game.core.alchemy import (
     AlchemyService,
 )
 from plugins.xiuxian.game.item_reference import ItemRef, ItemRefError, parse_item_ref
+from ...core.service_base import InitializedService
 
 from .contracts import AlchemyEntry, AlchemyFeatureError
 
 _Result = TypeVar("_Result")
 
 
-class AlchemyFeature:
+class AlchemyFeature(InitializedService):
     """编排炼丹查阅、预览与炼制。"""
 
     def __init__(self, alchemy: AlchemyService, asset: AssetService) -> None:
+        super().__init__(
+            "炼丹玩法尚未初始化",
+            "炼丹玩法已经初始化",
+        )
         self._alchemy = alchemy
         self._asset = asset
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("炼丹玩法已经初始化")
+        self._require_uninitialized()
         if not self._alchemy.status().initialized:
             raise RuntimeError("炼丹核心必须先于炼丹玩法启动")
         self._initialized = True

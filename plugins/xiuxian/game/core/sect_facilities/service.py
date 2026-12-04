@@ -52,6 +52,7 @@ from plugins.xiuxian.game.core.sect_progress import SectProgressService
 from plugins.xiuxian.game.core.world import CRAFT_KINDS
 from plugins.xiuxian.game.core.player_state import PlayerStateConflictError, PlayerStateService, PlayerStateError
 
+from ..service_base import InitializedService
 from .contracts import (
     SectAlchemyPreview,
     SectCraftResult,
@@ -70,7 +71,7 @@ from .contracts import (
 _FACILITY_TYPES = CRAFT_KINDS
 
 
-class SectFacilityService:
+class SectFacilityService(InitializedService):
     """宗门建筑规则与生产事务的唯一核心，城镇设施不经过此核心。"""
 
     def __init__(
@@ -87,6 +88,10 @@ class SectFacilityService:
         progress: SectProgressService | None = None,
         player_state: PlayerStateService | None = None,
     ) -> None:
+        super().__init__(
+            "炼制核心尚未初始化",
+            "炼制核心已经初始化",
+        )
         self._data = data
         self._database = database
         self._sect = sect
@@ -100,7 +105,6 @@ class SectFacilityService:
         self._player_state = player_state
         self._guard_rules: dict[str, str] = {}
         self._special_cost = 0
-        self._initialized = False
         self._facilities: dict[str, SectFacility] = {}
         self._base_cost: dict[str, int] = {}
         self._grade_multiplier: dict[str, int] = {}
@@ -109,8 +113,7 @@ class SectFacilityService:
         self._page_limit = 0
 
     def initialize(self) -> SectFacilityStatus:
-        if self._initialized:
-            raise RuntimeError("炼制核心已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据服务必须先于炼制核心启动")
         self._page_limit = self._data.page_limit()
@@ -184,14 +187,14 @@ class SectFacilityService:
         return SectFacilityStatus(self._initialized, tuple(self._facilities.values()))
 
     def facility(self, facility_type: str) -> SectFacility:
-        self._require()
+        self._require_initialized()
         try:
             return self._facilities[str(facility_type).strip()]
         except KeyError as exc:
             raise SectFacilityError("未知炼制") from exc
 
     def cost(self, facility_type: str, grade_or_stage: str) -> int:
-        self._require()
+        self._require_initialized()
         facility = self.facility(facility_type)
         key = str(grade_or_stage or "").strip()
         if key not in facility.supported_grades:
@@ -321,22 +324,19 @@ class SectFacilityService:
         self, game_user_id: str, identifier: str
     ) -> SectForgingPreview:
         context = await self._context(game_user_id)
-        member, entries, stones = context.member, context.entries, context.stones
-        assessment = self._forging.assess(identifier, entries)
+        assessment = self._forging.assess(identifier, context.entries)
         cost = self.cost("炼器", assessment.law.stage)
-        cost = await self._discounted_cost(member.sect_id, cost)
-        return SectForgingPreview(
-            self.facility("炼器"), member.role, stones, cost, assessment
+        return await self._preview(
+            "炼器", context, cost, SectForgingPreview, assessment
         )
 
     async def preview_alchemy(
         self, game_user_id: str, identifier: str, grade: str = "黄品"
     ) -> SectAlchemyPreview:
         context = await self._context(game_user_id)
-        member, entries, stones = context.member, context.entries, context.stones
         assessment = self._alchemy.assess(
             identifier,
-            entries,
+            context.entries,
             grade,
             maximum_grade=self.facility("炼丹").supported_grades[-1],
         )
@@ -345,9 +345,8 @@ class SectFacilityService:
             if assessment.medicine_grade_id
             else self._special_cost
         )
-        cost = await self._discounted_cost(member.sect_id, cost)
-        return SectAlchemyPreview(
-            self.facility("炼丹"), member.role, stones, cost, assessment
+        return await self._preview(
+            "炼丹", context, cost, SectAlchemyPreview, assessment
         )
 
     async def preview_formation(
@@ -358,11 +357,10 @@ class SectFacilityService:
         investments: Mapping[str, int] | None = None,
     ) -> SectFormationPreview:
         context = await self._context(game_user_id)
-        member, entries, stones = context.member, context.entries, context.stones
         assessment = self._formation.assess(
             identifier,
             grade,
-            entries,
+            context.entries,
             investments,
             maximum_grade=self.facility("炼阵").supported_grades[-1],
         )
@@ -372,9 +370,27 @@ class SectFacilityService:
         cost = self.cost("炼阵", grade_key)
         if grade_key == "圣品":
             cost += sum(item.required for item in assessment.requirements) * 1_000
-        cost = await self._discounted_cost(member.sect_id, cost)
-        return SectFormationPreview(
-            self.facility("炼阵"), member.role, stones, cost, assessment
+        return await self._preview(
+            "炼阵", context, cost, SectFormationPreview, assessment
+        )
+
+    async def _preview(
+        self,
+        facility_type: str,
+        context: SectFacilityContext,
+        cost: int,
+        preview_type: type,
+        assessment: object,
+    ) -> object:
+        """三种炼制预览共用的头尾：打宗门折扣，再按同一顺序装配回执。"""
+
+        cost = await self._discounted_cost(context.member.sect_id, cost)
+        return preview_type(
+            self.facility(facility_type),
+            context.member.role,
+            context.stones,
+            cost,
+            assessment,
         )
 
     async def _discounted_cost(self, sect_id: str, cost: int) -> int:
@@ -693,7 +709,7 @@ class SectFacilityService:
         return result
 
     def _require_runtime(self) -> None:
-        self._require()
+        self._require_initialized()
         if any(
             value is None
             for value in (
@@ -709,10 +725,6 @@ class SectFacilityService:
             )
         ):
             raise RuntimeError("炼制核心没有装配生产依赖")
-
-    def _require(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("炼制核心尚未初始化")
 
 
 def _require_texts(value: object, label: str) -> tuple[str, ...]:

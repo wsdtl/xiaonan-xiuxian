@@ -301,7 +301,7 @@ def test_registered_duel_runs_real_battle_and_projects_receipt(services, monkeyp
     from plugins.xiuxian.game.core.character import CharacterCreateCommand
     from plugins.xiuxian.game.core.database import StateAddress
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def dispatch(user, command, event_id=""):
         result = await LocalEventHandler.dispatch(

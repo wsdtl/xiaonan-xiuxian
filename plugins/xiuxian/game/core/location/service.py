@@ -21,6 +21,7 @@ from plugins.xiuxian.game.core.database import (
 )
 from plugins.xiuxian.game.core.world import JourneyQuery, LocationQuery, WorldService
 
+from ..service_base import InitializedService
 from .contracts import (
     GroupLocationMoveCommand,
     GroupLocationMoveResult,
@@ -37,7 +38,7 @@ from .contracts import (
 )
 
 
-class LocationService:
+class LocationService(InitializedService):
     """拥有玩家地表位置写权限和空间范围查询权的唯一核心服务。"""
 
     def __init__(
@@ -46,10 +47,13 @@ class LocationService:
         database: DatabaseService,
         world: WorldService,
     ) -> None:
+        super().__init__(
+            "玩家位置核心微服务尚未初始化",
+            "玩家位置核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
         self._world = world
-        self._initialized = False
         self._radius_meters = 0
         self._page_size = 0
         self._visible_limit = 0
@@ -57,8 +61,7 @@ class LocationService:
         self._cell_size_meters = 0
 
     def initialize(self) -> LocationServiceStatus:
-        if self._initialized:
-            raise RuntimeError("玩家位置核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据服务必须先于玩家位置服务启动")
         if not self._database.status().initialized:
@@ -472,10 +475,6 @@ class LocationService:
         return GroupLocationMoveResult(
             owner, participants, origin, destination, origin != destination, True
         )
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("玩家位置核心微服务尚未初始化")
 
 
 def _surface(record: object) -> PlayerLocation:

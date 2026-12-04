@@ -12,7 +12,15 @@ from typing import Any, ClassVar
 from launch.log import C, logger
 from launch.message_events import emit_message_event, event_from_incoming
 
-from ..base_handler import BaseMessageHandler
+from ..base_handler import (
+    BaseMessageHandler,
+    RegexCommands,
+    TextCommands,
+    normalize_regex_commands,
+    normalize_text_commands,
+    replace_owned,
+    split_command,
+)
 from ..context import (
     CONVERSATION_PRIVATE,
     MessageContext,
@@ -22,10 +30,6 @@ from ..request_scope import request_scope
 from ..shared_dispatch import MessageDispatchMixin
 from .event import LocalCommandEvent, local_command_event
 from .manager import LocalDispatchResult, current_local_event, local_manager
-
-TextCommands = str | list[str] | tuple[str, ...]
-RegexCommands = Pattern | list[Pattern] | tuple[Pattern, ...]
-
 
 @dataclass(frozen=True)
 class LocalCommandRule:
@@ -157,12 +161,8 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
     ) -> Callable:
         """注册完整消息回调。"""
 
-        return LocalEventHandler._callback_wrapper(
-            LocalEventHandler._normalize_text_commands(cmd),
-            LocalEventHandler._register_fullmatch_command,
-            priority,
-            block,
-            metadata,
+        return LocalEventHandler._make(
+            "fullmatch", cmd, priority=priority, block=block, metadata=metadata
         )
 
     @staticmethod
@@ -174,12 +174,8 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
     ) -> Callable:
         """注册命令词加参数回调。"""
 
-        return LocalEventHandler._callback_wrapper(
-            LocalEventHandler._normalize_text_commands(cmd),
-            LocalEventHandler._register_command,
-            priority,
-            block,
-            metadata,
+        return LocalEventHandler._make(
+            "command", cmd, priority=priority, block=block, metadata=metadata
         )
 
     @staticmethod
@@ -191,12 +187,38 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
     ) -> Callable:
         """注册完整消息正则回调。"""
 
+        return LocalEventHandler._make(
+            "regex", cmd, priority=priority, block=block, metadata=metadata
+        )
+
+    @staticmethod
+    def _make(
+        kind: str,
+        cmd: TextCommands | RegexCommands,
+        *,
+        priority: int,
+        block: bool,
+        metadata: dict[str, Any] | None,
+    ) -> Callable:
+        """三种注册器共有的入口：先归一化命令，再交对应注册函数。"""
+
+        # kind -> (归一化函数, 注册函数)；三种注册器只有这两处不同。
+        normalize, register = {
+            "fullmatch": (
+                normalize_text_commands,
+                LocalEventHandler._register_fullmatch_command,
+            ),
+            "command": (
+                normalize_text_commands,
+                LocalEventHandler._register_command,
+            ),
+            "regex": (
+                normalize_regex_commands,
+                LocalEventHandler._register_regex_command,
+            ),
+        }[kind]
         return LocalEventHandler._callback_wrapper(
-            LocalEventHandler._normalize_regex_commands(cmd),
-            LocalEventHandler._register_regex_command,
-            priority,
-            block,
-            metadata,
+            normalize(cmd), register, priority, block, metadata
         )
 
     @staticmethod
@@ -211,7 +233,7 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
             LocalCommandMatch(rule=rule, command=command_text, message="")
             for rule in LocalEventHandler.fullmatch_rules.get(command_text, [])
         ]
-        command, message = LocalEventHandler._split_command(command_text)
+        command, message = split_command(command_text)
         matched.extend(
             LocalCommandMatch(rule=rule, command=command, message=message)
             for rule in LocalEventHandler.command_rules.get(command, [])
@@ -310,15 +332,6 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
         )
 
     @staticmethod
-    def _split_command(raw_message: str) -> tuple[str, str]:
-        """按第一个空格拆出命令片段和业务参数文本。"""
-
-        parts = raw_message.split(maxsplit=1)
-        if len(parts) == 1:
-            return raw_message, ""
-        return parts[0], parts[1].strip()
-
-    @staticmethod
     def _register_command(
         cmd: str,
         func: Callable,
@@ -334,7 +347,7 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
         rule = LocalEventHandler._make_rule(
             func=func, priority=priority, block=block, metadata=metadata
         )
-        LocalEventHandler.command_rules[command] = LocalEventHandler._replace_owned(
+        LocalEventHandler.command_rules[command] = replace_owned(
             LocalEventHandler.command_rules.get(command, []), rule
         )
 
@@ -354,7 +367,7 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
         rule = LocalEventHandler._make_rule(
             func=func, priority=priority, block=block, metadata=metadata
         )
-        LocalEventHandler.fullmatch_rules[command] = LocalEventHandler._replace_owned(
+        LocalEventHandler.fullmatch_rules[command] = replace_owned(
             LocalEventHandler.fullmatch_rules.get(command, []), rule
         )
 
@@ -378,23 +391,13 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
         )
         if prefix:
             key = prefix.casefold()
-            LocalEventHandler.regex_rules[key] = LocalEventHandler._replace_owned(
+            LocalEventHandler.regex_rules[key] = replace_owned(
                 LocalEventHandler.regex_rules.get(key, []), rule
             )
         else:
-            LocalEventHandler.regex_fallback = LocalEventHandler._replace_owned(
+            LocalEventHandler.regex_fallback = replace_owned(
                 LocalEventHandler.regex_fallback, rule
             )
-
-    @staticmethod
-    def _replace_owned(
-        rules: list[LocalCommandRule], rule: LocalCommandRule
-    ) -> list[LocalCommandRule]:
-        owner = rule.metadata.get("plugin"), rule.func.__module__
-        return [
-            value for value in rules
-            if (value.metadata.get("plugin"), value.func.__module__) != owner
-        ] + [rule]
 
     @staticmethod
     def _make_rule(
@@ -480,21 +483,3 @@ class LocalEventHandler(MessageDispatchMixin, BaseMessageHandler):
             index += 1
 
         return "".join(prefix)
-
-    @staticmethod
-    def _normalize_text_commands(value: TextCommands) -> list[str]:
-        """按声明顺序整理字符串命令。"""
-
-        commands = list(value) if isinstance(value, (list, tuple)) else [value]
-        if any(not isinstance(command, str) for command in commands):
-            raise TypeError("fullmatch 和 command 注册器只支持字符串命令")
-        return commands
-
-    @staticmethod
-    def _normalize_regex_commands(value: RegexCommands) -> list[Pattern]:
-        """按声明顺序整理正则命令。"""
-
-        commands = list(value) if isinstance(value, (list, tuple)) else [value]
-        if any(not isinstance(command, re.Pattern) for command in commands):
-            raise TypeError("regex 注册器只支持 re.Pattern")
-        return commands

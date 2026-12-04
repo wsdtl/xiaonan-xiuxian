@@ -22,8 +22,8 @@ from .deps import require_csrf, require_owner
 from .monitor_presentation import image_type, image_url, markdown_html, safe_url
 from launch.paths import static_url
 
-from .pages import PageSpec, registry
-from .shell import PAGE_HEADERS, render_page
+from .pages import registry
+from .shell import JSON_HEADERS, PAGE_HEADERS, render_page
 
 router = APIRouter()
 
@@ -124,7 +124,7 @@ def _page(session: PlatformSession) -> str:
 <div class="xn-row"><button class="xn-btn is-primary" type="submit">发送</button><output class="xn-note" id="result" aria-live="polite"></output></div>
 </form>
 </div>"""
-    spec = registry.get("console") or PageSpec("console", "平台聊天台", "/admin/console", access="owner")
+    spec = registry.get("console")
     return render_page(
         spec,
         body=body,
@@ -157,13 +157,13 @@ def console_recent(
                 for address, (kind, label) in _qq_contacts(snapshot).items()
             ],
         },
-        headers={"Cache-Control": "no-store"},
+        headers=dict(JSON_HEADERS),
     )
 
 
 @router.get("/admin/console/media/{flow_id}")
 def console_media(flow_id: int, _: PlatformSession = Depends(require_owner)) -> Response:
-    headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+    headers = dict(JSON_HEADERS)
     record = next((item for item in monitor.recent(limit=DEFAULT_LIMIT) if item.flow_id == flow_id), None)
     if record is not None and (media_type := image_type(record.image)):
         return Response(record.image, media_type=media_type, headers=headers)
@@ -185,19 +185,19 @@ async def console_execute(
         return JSONResponse(
             {"detail": "命令须为 1 至 4000 字的文本"},
             status_code=400,
-            headers={"Cache-Control": "no-store"},
+            headers=dict(JSON_HEADERS),
         )
     actor = _first_owner()
     if not actor:
         return JSONResponse({"detail": "没有可用的主人身份"}, status_code=409,
-                            headers={"Cache-Control": "no-store"})
+                            headers=dict(JSON_HEADERS))
     result = await _dispatch(actor, command.strip())
     return JSONResponse(
         {
             "ok": True, "matched": result.matched, "actor": actor,
             "matched_count": result.matched_count, "event_id": result.event.event_id,
         },
-        headers={"Cache-Control": "no-store"},
+        headers=dict(JSON_HEADERS),
     )
 
 
@@ -209,7 +209,7 @@ async def console_send(
     address = payload.get("target")
     content = payload.get("content")
     contacts = _qq_contacts(monitor.recent(limit=DEFAULT_LIMIT))
-    headers = {"Cache-Control": "no-store"}
+    headers = dict(JSON_HEADERS)
     if not isinstance(address, str) or address not in contacts:
         return JSONResponse({"detail": "QQ 会话不可用"}, status_code=400, headers=headers)
     if not isinstance(content, str) or not content.strip() or len(content) > 4000:

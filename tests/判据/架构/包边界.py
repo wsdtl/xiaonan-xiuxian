@@ -47,14 +47,14 @@ RULES = (
     ("plugins.xiuxian.game.core", (
         "plugins.xiuxian.game.features.",
         "plugins.xiuxian.game.cmd.",
-        "plugins.xiuxian.game.web.",
+        "plugins.xiuxian.game.api.",
     )),
     ("plugins.xiuxian.game.features", (
         "plugins.xiuxian.game.cmd.",
-        "plugins.xiuxian.game.web.",
+        "plugins.xiuxian.game.api.",
     )),
-    ("plugins.xiuxian.game.cmd", ("plugins.xiuxian.game.web.",)),
-    ("plugins.xiuxian.game.web", ("plugins.xiuxian.game.cmd.",)),
+    ("plugins.xiuxian.game.cmd", ("plugins.xiuxian.game.api.",)),
+    ("plugins.xiuxian.game.api", ("plugins.xiuxian.game.cmd.",)),
 )
 
 

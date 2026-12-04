@@ -60,7 +60,7 @@ def build_use_ports(
         target = await cultivation_target(request)
         options = tuple(UseOption("", slot, str(slot)) for slot in target.slots)
         return UseDescription(
-            display=f"{request .grade }{target .name }",
+            display=f"{request.grade}{target.name}",
             options=options,
             position_default="1" if options else "",
         )
@@ -100,7 +100,7 @@ def build_use_ports(
         )
 
     async def describe_fudan(request: UseRequest) -> UseDescription:
-        return UseDescription(display=f"{request .grade }{request .name }")
+        return UseDescription(display=f"{request.grade}{request.name}")
 
     async def execute_fudan(request: UseRequest) -> object:
         try:

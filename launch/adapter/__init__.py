@@ -9,12 +9,6 @@
 
 from .base_handler import BaseAdapter
 from .base_handler import BaseMessageHandler
-from .command_guard import CommandGuardContext
-from .command_guard import CommandGuardDecision
-from .command_guard import register_command_guard
-from .command_guard import registered_command_guards
-from .command_guard import run_command_guards
-from .command_guard import unregister_command_guard
 from .context import MENTION_DEFAULT
 from .context import MENTION_NONE
 from .context import MENTION_SENDER
@@ -46,8 +40,6 @@ __all__ = (
     "AdapterSpec",
     "BaseAdapter",
     "BaseMessageHandler",
-    "CommandGuardContext",
-    "CommandGuardDecision",
     "Depends",
     "MENTION_DEFAULT",
     "MENTION_NONE",
@@ -63,8 +55,4 @@ __all__ = (
     "dispatch_local_message",
     "enabled_adapter_names",
     "enabled_adapter_specs",
-    "register_command_guard",
-    "registered_command_guards",
-    "run_command_guards",
-    "unregister_command_guard",
 )

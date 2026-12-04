@@ -7,7 +7,6 @@ from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 import dataclasses
 from dataclasses import dataclass
-from dataclasses import dataclass
 from typing import Any
 
 #: 主题色是平台主题变量名（static/platform/theme.css 的 `--<名>`），不是具体色值。

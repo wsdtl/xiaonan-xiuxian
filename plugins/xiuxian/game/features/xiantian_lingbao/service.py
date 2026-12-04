@@ -9,6 +9,7 @@ from plugins.xiuxian.game.core.database import (
     TransactionCommand,
 )
 from plugins.xiuxian.game.core.innate_treasure import InnateTreasureError, InnateTreasureService
+from ...core.service_base import InitializedService
 
 from .failures import PageInvalid, PageOutOfRange, TreasureUnknown
 from .contracts import (
@@ -19,7 +20,7 @@ from .contracts import (
 )
 
 
-class InnateTreasureFeature:
+class InnateTreasureFeature(InitializedService):
     """只编排灵宝核心，不复制收藏和槽位状态。"""
 
     def __init__(
@@ -27,14 +28,17 @@ class InnateTreasureFeature:
         treasures: InnateTreasureService,
         database: DatabaseService,
     ) -> None:
+        super().__init__(
+            "先天灵宝玩法微服务尚未初始化",
+            "先天灵宝玩法微服务已经初始化",
+        )
         self._treasures = treasures
         self._database = database
         self._initialized = False
         self._page_limit = 0
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("先天灵宝玩法微服务已经初始化")
+        self._require_uninitialized()
         if not self._treasures.status().initialized:
             raise RuntimeError("先天灵宝核心必须先于玩法微服务启动")
         if not self._database.status().initialized:
@@ -142,10 +146,6 @@ class InnateTreasureFeature:
         except InnateTreasureError as exc:
             raise TreasureUnknown() from exc
         return InnateTreasureEquipResult(plan.treasure, receipt.replayed)
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("先天灵宝玩法微服务尚未初始化")
 
 
 __all__ = ["InnateTreasureFeature"]

@@ -109,7 +109,7 @@ def test_selected_terrain_opens_shared_head_menu(services, monkeypatch, kind):
     from plugins.xiuxian.game import app
     from plugins.xiuxian.game.cmd import access_guard
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def run():
         core = services.core

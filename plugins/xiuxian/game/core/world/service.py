@@ -14,6 +14,7 @@ from plugins.xiuxian.game.core.data import (
     JsonDataError, JsonDataService, positive_int, require_mapping, strict_text,
 )
 
+from ..service_base import InitializedService
 from .contracts import (
     CRAFT_KINDS,
     JourneyPlan,
@@ -53,12 +54,15 @@ _REGION_FIELDS = frozenset({"类别", "坐标带", "说明"})
 _TERRAIN_ZONE_FIELDS = frozenset({"名称", "地形", "坐标带"})
 
 
-class WorldService:
+class WorldService(InitializedService):
     """解析地点、区域、地形和地表海拔，不持有玩家位置。"""
 
     def __init__(self, data: JsonDataService) -> None:
+        super().__init__(
+            "世界地点服务尚未初始化",
+            "世界地点服务已经初始化",
+        )
         self._data = data
-        self._initialized = False
         self._meters_per_li = 0
         self._locations: Mapping[str, Mapping[str, object]] = {}
         self._regions: Mapping[str, Mapping[str, object]] = {}
@@ -80,8 +84,7 @@ class WorldService:
         self._journey: JourneyPlanner | None = None
 
     def initialize(self) -> WorldStatus:
-        if self._initialized:
-            raise RuntimeError("世界地点服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据服务必须先于世界地点服务启动")
 
@@ -623,10 +626,6 @@ class WorldService:
                     raise JsonDataError(f"地形分区重叠:{xy } -> {previous },{name }")
                 self._terrain_by_xy[xy] = (name, terrain)
         _require_full_coverage(self._terrain_by_xy, self._bounds, "地形分区")
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("世界地点服务尚未初始化")
 
 
 def _surface_grid(value: object) -> tuple[tuple[int, ...], ...]:

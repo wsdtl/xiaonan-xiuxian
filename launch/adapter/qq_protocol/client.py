@@ -106,7 +106,7 @@ class QqOpenApiClient:
         """按 QQ OpenAPI 消息载荷回复 C2C 私聊消息。"""
 
         return self._post_openapi(
-            f"/v2/users/{platform_user_id }/messages",
+            f"/v2/users/{platform_user_id}/messages",
             self._reply_payload(payload, message_id, event_id, is_wakeup=is_wakeup),
         )
 
@@ -117,7 +117,7 @@ class QqOpenApiClient:
         if not value:
             return {}
         return self._put_openapi(
-            f"/interactions/{value }",
+            f"/interactions/{value}",
             {"code": int(code)},
             log_title="QQ 按钮回调已确认",
         )
@@ -133,7 +133,7 @@ class QqOpenApiClient:
         url = str(result.get("url") or "").strip()
         if not url:
             raise RuntimeError(
-                f"QQ 网关接口未返回 url：{json .dumps (result ,ensure_ascii =False )}"
+                f"QQ 网关接口未返回 url：{json.dumps(result, ensure_ascii=False)}"
             )
 
         limit = (
@@ -155,7 +155,7 @@ class QqOpenApiClient:
         """上传 C2C 私聊图片，返回发消息接口可使用的 file_info。"""
 
         return self._upload_image_file_info(
-            f"/v2/users/{platform_user_id }/files", image_bytes
+            f"/v2/users/{platform_user_id}/files", image_bytes
         )
 
     def upload_c2c_media(
@@ -184,7 +184,7 @@ class QqOpenApiClient:
         """按 QQ OpenAPI 消息载荷回复群消息。"""
 
         return self._post_openapi(
-            f"/v2/groups/{group_openid }/messages",
+            f"/v2/groups/{group_openid}/messages",
             self._reply_payload(payload, message_id, event_id),
         )
 
@@ -192,7 +192,7 @@ class QqOpenApiClient:
         """上传群聊图片，返回发消息接口可使用的 file_info。"""
 
         return self._upload_image_file_info(
-            f"/v2/groups/{group_openid }/files", image_bytes
+            f"/v2/groups/{group_openid}/files", image_bytes
         )
 
     def upload_group_media(
@@ -248,7 +248,7 @@ class QqOpenApiClient:
         file_info = str(result.get("file_info") or "").strip()
         if not file_info:
             raise RuntimeError(
-                f"QQ 图片上传未返回 file_info：{json .dumps (result ,ensure_ascii =False )}"
+                f"QQ 图片上传未返回 file_info：{json.dumps(result, ensure_ascii=False)}"
             )
         return file_info
 
@@ -360,7 +360,7 @@ class QqOpenApiClient:
             self.api_base + path,
             payload,
             {
-                "Authorization": f"QQBot {token }",
+                "Authorization": f"QQBot {token}",
                 "Content-Type": "application/json",
             },
         )
@@ -370,7 +370,7 @@ class QqOpenApiClient:
         result = json.loads(raw) if raw else {}
         if isinstance(result, dict) and int(result.get("code") or 0) != 0:
             raise RuntimeError(
-                f"QQ OpenAPI 返回异常：{json .dumps (result ,ensure_ascii =False )}"
+                f"QQ OpenAPI 返回异常：{json.dumps(result, ensure_ascii=False)}"
             )
 
         logger.opt(colors=True).debug(
@@ -475,13 +475,13 @@ class QqOpenApiClient:
             {"Content-Type": "application/json"},
         )
         if status_code >= 400:
-            raise RuntimeError(f"获取 QQ access_token 失败：{status_code } {raw }")
+            raise RuntimeError(f"获取 QQ access_token 失败：{status_code} {raw}")
 
         data = json.loads(raw)
         token = str(data.get("access_token") or "").strip()
         expires_in = int(data.get("expires_in") or 0)
         if not token:
-            raise RuntimeError(f"获取 QQ access_token 返回异常：{raw }")
+            raise RuntimeError(f"获取 QQ access_token 返回异常：{raw}")
 
         self._access_token = token
         self._access_token_expires_at = time.time() + expires_in
@@ -586,7 +586,7 @@ class QqOpenApiError(RuntimeError):
         self.headers = {
             str(key).lower(): str(value) for key, value in (headers or {}).items()
         }
-        super().__init__(f"QQ 发消息失败：{status_code } {detail }")
+        super().__init__(f"QQ 发消息失败：{status_code} {detail}")
 
 
 class QqOpenApiTransportError(RuntimeError):
@@ -595,7 +595,7 @@ class QqOpenApiTransportError(RuntimeError):
     def __init__(self, detail: str, *, retryable: bool) -> None:
         self.detail = detail
         self.retryable = retryable
-        super().__init__(f"QQ HTTP 请求失败：{detail }")
+        super().__init__(f"QQ HTTP 请求失败：{detail}")
 
 
 client = QqOpenApiClient()

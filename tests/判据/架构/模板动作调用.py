@@ -133,7 +133,7 @@ def test_registered_branch_menu_projects_prefill_links(services, monkeypatch):
     from plugins.xiuxian.game import app
     from plugins.xiuxian.game import cmd  # noqa: F401 - 装载正式命令注册
 
-    monkeypatch.setattr(app, "_services", services)
+    monkeypatch.setattr(app, "_STATE", {"services": services, "save_log_id": None})
 
     async def run():
         result = await LocalEventHandler.dispatch(game_user_id="branch-choice", raw_message="去|前往 天衡城")

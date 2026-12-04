@@ -3944,6 +3944,21 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             after = clamp(after, minimum, maximum)
             context.ability_counters[key] = after
             changed = changed or before != after
+            # 平常的计量增减原来不发事件，玩家看到「施展焚诀」之后一片空白。
+            # 只补一条记录，结算逻辑不动。
+            if before != after:
+                self._dispatch_event(
+                    context,
+                    kind="构筑计量变化后",
+                    source=fighter,
+                    target=fighter,
+                    values={
+                        "计量": name,
+                        "变化前数值": before,
+                        "变化后数值": after,
+                    },
+                    tags=("计量",),
+                )
             if after >= maximum and before < maximum:
                 self._dispatch_event(
                     context,
@@ -4326,6 +4341,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         for owner in owners:
             key = (owner.id, name)
             values = context.records.setdefault(key, [])
+            before = list(values)
             if mode == "清空":
                 values.clear()
             elif mode == "覆盖":
@@ -4337,6 +4353,29 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             else:
                 values.append(copy.deepcopy(value))
                 del values[:-limit]
+            # 「记录战斗事实」原来只改内部状态、不发事件，玩家看到「施展焚诀」
+            # 之后一片空白。只在值真的变了时补一条：初始化到 0 是纯噪声，
+            # 每回合都会刷一遍（实测「[护体已用]变为0」）。
+            before_value = before[-1] if before else None
+            after_value = values[-1] if values else None
+            meaningful = (
+                after_value is not None
+                and (after_value != before_value)
+                and (before_value is not None or after_value != 0)
+            )
+            if meaningful:
+                self._dispatch_event(
+                    context,
+                    kind="战斗记录变化后",
+                    source=owner,
+                    target=owner,
+                    values={
+                        "记录名称": name,
+                        "变化前数值": before_value if before_value is not None else 0,
+                        "变化后数值": after_value,
+                    },
+                    tags=("记录",),
+                )
         return True
 
     def _ability_modify_relation(

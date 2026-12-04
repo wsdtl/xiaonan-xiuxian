@@ -35,6 +35,7 @@ from plugins.xiuxian.game.core.database import (
 from plugins.xiuxian.game.core.location import LocationError, LocationService
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
+from ...core.service_base import InitializedService
 
 from .failures import (
     BirthRequestConflict, BirthStateChanged, BirthStateLimited, BirthUnknown, CannotChooseSelf, ExistingRequest, GenealogyFull, MissingTarget, NoBirthMedicine, NoCompanion, NoRequest, NotCreated, RequestExpired, RequestHandled, RequestOwner, RequestProcessing, TargetAway,
@@ -70,7 +71,7 @@ def _operation_error(error: Exception) -> HunpeiError:
     return BirthUnknown()
 
 
-class HunpeiFeature:
+class HunpeiFeature(InitializedService):
     """组合核心服务完成生育，不持有第二份关系状态。"""
 
     def __init__(
@@ -87,6 +88,10 @@ class HunpeiFeature:
         *,
         runtime_log_path: Path,
     ) -> None:
+        super().__init__(
+            "婚配玩法微服务尚未初始化",
+            "婚配玩法微服务已经初始化",
+        )
         self._data = data
         self._character = character
         self._companion = companion
@@ -109,8 +114,7 @@ class HunpeiFeature:
         self._genders: GenderDefinition | None = None
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("婚配玩法微服务已经初始化")
+        self._require_uninitialized()
         for ready, label in (
             (self._character.status().initialized, "角色核心"),
             (self._companion.status().initialized, "道侣核心"),
@@ -164,9 +168,6 @@ class HunpeiFeature:
         self._require_initialized()
         return self._ask_seconds
 
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("婚配玩法微服务尚未初始化")
 
     def _is_parent_pair(self, first: str, second: str) -> bool:
         """两位是否正好是数据显式定义的父方/母方。"""

@@ -14,8 +14,12 @@ from launch.adapter.command_cooldown import (
     COOLDOWN_KEY_FIELD,
     COOLDOWN_NAME_FIELD,
 )
+from launch.adapter.context import MENTION_NONE
+from launch.adapter.depends import call_with_dependencies
+from message import send
 
 from ..paths import current as current_game_paths
+from .game_guard import GameGuardContext, run_game_guards
 from .help_registry import HelpSpec, help_registry
 
 COMMAND_SCOPES = frozenset({"通用", "专属", "后台"})
@@ -149,10 +153,27 @@ def _register(
             ]
         if help_spec is not None:
             help_registry.register(route_names, help_spec, source_module=source_module)
+
+        # 游戏守卫在 handler 外层执行（游戏层，不经过框架分发）：
+        # 框架层只负责命令匹配与 block 优先级，不认识玩家状态/空间这类游戏规则。
+        async def wrapped(**context: Any) -> None:
+            # 优先用本次命中规则的元数据：注册时那份不含运行时改动。
+            decision = await run_game_guards(
+                GameGuardContext(
+                    message_context=context["message_context"],
+                    command_metadata=context.get("metadata") or command_metadata,
+                )
+            )
+            if decision.blocked:
+                if decision.reply is not None:
+                    await send(decision.reply, mention=MENTION_NONE)
+                return
+            await call_with_dependencies(func, context)
+
         for route in routes:
             registrar(
                 cmd=route, priority=priority, block=block, metadata=command_metadata
-            )(func)
+            )(wrapped)
         _registered_commands.append(_RegisteredCommand(route_names, scope, source_module, guard_rule))
         return func
 

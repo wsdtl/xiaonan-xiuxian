@@ -17,6 +17,7 @@ from plugins.xiuxian.game.core.data import (
     strict_text,
 )
 
+from ..service_base import InitializedService
 from .contracts import (
     MaterialPlan,
     MaterialRequirement,
@@ -27,13 +28,16 @@ from .contracts import (
 )
 
 
-class PromotionService:
+class PromotionService(InitializedService):
     """升品规则、报价与材料缺口方案的唯一解释入口。"""
 
     def __init__(self, data: JsonDataService, asset: AssetService) -> None:
+        super().__init__(
+            "升品核心微服务尚未初始化",
+            "升品核心微服务已经初始化",
+        )
         self._data = data
         self._asset = asset
-        self._initialized = False
         self._allowed_categories: tuple[str, ...] = ()
         self._max_grade_id = ""
         self._allow_jump = False
@@ -42,8 +46,7 @@ class PromotionService:
         self._line_limit = 0
 
     def initialize(self) -> PromotionStatus:
-        if self._initialized:
-            raise RuntimeError("升品核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于升品核心启动")
         if not self._asset.status().initialized:
@@ -91,9 +94,6 @@ class PromotionService:
             self._batch_limit,
         )
 
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("升品核心微服务尚未初始化")
 
     def _unit_cost(self, target_grade_id: str) -> int:
         units = self._asset.spirit_stone_units()

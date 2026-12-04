@@ -25,6 +25,7 @@ from plugins.xiuxian.game.core.database import (
     TransactionCommand,
 )
 
+from ..service_base import InitializedService
 from .contracts import (
     PlayerStateCharacterMissingError,
     PlayerStateConflictError,
@@ -55,13 +56,16 @@ STATE_FILES = {
 CHARACTER_REQUIREMENTS = frozenset({"不限", "未创建", "已创建"})
 
 
-class PlayerStateService:
+class PlayerStateService(InitializedService):
     """解释状态定义、检查守卫并原子更新三槽快照。"""
 
     def __init__(self, data: JsonDataService, database: DatabaseService) -> None:
+        super().__init__(
+            "玩家状态核心微服务尚未初始化",
+            "玩家状态核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
-        self._initialized = False
         self._initial_states: Mapping[str, str] = MappingProxyType({})
         self._states: Mapping[str, Mapping[str, Mapping[str, Any]]] = MappingProxyType(
             {}
@@ -72,8 +76,7 @@ class PlayerStateService:
         self._base_resources: frozenset[str] = frozenset()
 
     def initialize(self) -> PlayerStateServiceStatus:
-        if self._initialized:
-            raise RuntimeError("玩家状态核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据服务必须先于玩家状态服务启动")
         if not self._database.status().initialized:
@@ -190,6 +193,19 @@ class PlayerStateService:
             version=snapshot.version,
             updated_at=snapshot.updated_at,
         )
+
+    async def behavior_of(self, game_user_id: str, state_id: str) -> StateSlot | None:
+        """取玩家当前的「行为」槽，仅当它正属于 `state_id` 点名的那套玩法。
+
+        探险与闭关都要判断「我此刻是不是在跑」，两处都从 `行为` 槽读、再看
+        `state_id` 对不对，逻辑一模一样，所以收在这里。
+        """
+
+        state = await self.current(game_user_id)
+        behavior = state.states.get("行为") if state is not None else None
+        if behavior is None or behavior.state_id != state_id:
+            return None
+        return behavior
 
     async def session_active(
         self,
@@ -889,10 +905,6 @@ class PlayerStateService:
             }
             for state_type, slot in snapshot.states.items()
         }
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("玩家状态核心微服务尚未初始化")
 
 
 def _rule_needs_reading(rule: Mapping[str, Any]) -> bool:

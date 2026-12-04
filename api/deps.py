@@ -17,7 +17,7 @@ from .auth import (
     PlatformSession,
     service,
 )
-from .pages import owner_pages
+from .pages import registry
 
 
 def current_session(request: Request) -> PlatformSession | None:
@@ -42,7 +42,7 @@ def require_owner(request: Request, response: Response) -> PlatformSession:
     path = request.url.path.rstrip("/") or "/"
     if request.method == "GET" and (
         path in {"/admin", "/assist-router"}
-        or any(page.path == path for page in owner_pages())
+        or any(page.path == path for page in registry.by_access("owner"))
     ):
         target = request.url.path
         if request.url.query:
@@ -68,12 +68,7 @@ def require_csrf(
 ) -> PlatformSession:
     """写操作依赖：必须已登录且带正确 CSRF token。"""
 
-    token = (
-        request.headers.get(CSRF_HEADER_NAME)
-        or request.headers.get(CSRF_HEADER_NAME.lower())
-        or request.headers.get("x-csrftoken")
-        or ""
-    )
+    token = request.headers.get(CSRF_HEADER_NAME) or ""
     origin = str(request.headers.get("origin") or "").rstrip("/")
     expected = str(request.base_url).rstrip("/")
     if origin and origin != expected:

@@ -10,7 +10,7 @@ from typing import Any
 
 from ..context import current_message_context
 from .event import QqMessageEvent
-from .manager import current_qq_event
+from .manager import current_qq_event as _qq_event_var
 from .target import QqSendTarget
 
 
@@ -26,7 +26,7 @@ def current_qq_event() -> QqMessageEvent:
             return driver_target
         raise RuntimeError("当前 QQ 上下文缺少事件")
 
-    event = current_qq_event.get()
+    event = _qq_event_var.get()
     if isinstance(event, QqMessageEvent):
         return event
     raise RuntimeError("当前消息不是 QQ 上下文")

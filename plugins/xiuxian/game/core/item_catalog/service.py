@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, strict_text
 
+from ..service_base import InitializedService
 from ..data import playable_category
 from .contracts import (
     ItemCatalogStatus,
@@ -36,12 +38,15 @@ _ENTITY_FIELDS = {
 }
 
 
-class ItemCatalogService:
+class ItemCatalogService(InitializedService):
     """启动时从 JSON 快照建立正式编号实体的编号和名称索引。"""
 
     def __init__(self, data: JsonDataService) -> None:
+        super().__init__(
+            "物品查询微服务尚未初始化",
+            "物品查询微服务已经初始化",
+        )
         self._data = data
-        self._initialized = False
         self._items: dict[str, ItemDetail] = {}
         self._entities: dict[str, ItemDetail] = {}
         self._names: dict[str, tuple[ItemSummary, ...]] = {}
@@ -49,8 +54,7 @@ class ItemCatalogService:
         self._categories: dict[str, tuple[ItemSummary, ...]] = {}
 
     def initialize(self) -> ItemCatalogStatus:
-        if self._initialized:
-            raise RuntimeError("物品查询微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于物品查询微服务启动")
 
@@ -129,34 +133,52 @@ class ItemCatalogService:
         return self._names.get(_normalize(name), ())
 
     def inspect(self, identifier: str) -> ItemDetail:
-        self._require_initialized()
-        query = str(identifier or "").strip()
-        if not query:
-            raise ItemNotFoundError("物品编号或名称不能为空")
-        if query in self._items:
-            return self._items[query]
-        candidates = self.find_by_name(query)
-        if not candidates:
-            raise ItemNotFoundError(f"未找到物品:{query}")
-        if len(candidates) > 1:
-            raise ItemNameAmbiguousError(query, candidates)
-        return self._items[candidates[0].item_id]
+        return self._lookup(
+            identifier,
+            table=self._items,
+            by_name=self.find_by_name,
+            empty="物品编号或名称不能为空",
+            missing="未找到物品",
+        )
 
     def inspect_entity(self, identifier: str) -> ItemDetail:
         """按正式编号或名称查看任意编号实体。"""
 
+        return self._lookup(
+            identifier,
+            table=self._entities,
+            by_name=self.find_entities_by_name,
+            empty="编号或名称不能为空",
+            missing="未找到编号或名称",
+            collapse_whitespace=True,
+        )
+
+    def _lookup(
+        self,
+        identifier: str,
+        *,
+        table: Mapping[str, ItemDetail],
+        by_name: Callable[[str], tuple[ItemSummary, ...]],
+        empty: str,
+        missing: str,
+        collapse_whitespace: bool = False,
+    ) -> ItemDetail:
+        """按编号直取，退化为按名称找唯一项；两套表共用这一段。"""
+
         self._require_initialized()
-        query = " ".join(str(identifier or "").split())
+        query = str(identifier or "").strip()
+        if collapse_whitespace:
+            query = " ".join(str(identifier or "").split())
         if not query:
-            raise ItemNotFoundError("编号或名称不能为空")
-        if query in self._entities:
-            return self._entities[query]
-        candidates = self.find_entities_by_name(query)
+            raise ItemNotFoundError(empty)
+        if query in table:
+            return table[query]
+        candidates = by_name(query)
         if not candidates:
-            raise ItemNotFoundError(f"未找到编号或名称:{query}")
+            raise ItemNotFoundError(f"{missing}:{query}")
         if len(candidates) > 1:
             raise ItemNameAmbiguousError(query, candidates)
-        return self._entities[candidates[0].item_id]
+        return table[candidates[0].item_id]
 
     def find_entities_by_name(self, name: str) -> tuple[ItemSummary, ...]:
         self._require_initialized()
@@ -165,10 +187,6 @@ class ItemCatalogService:
     def category(self, category: str) -> tuple[ItemSummary, ...]:
         self._require_initialized()
         return self._categories.get(str(category or "").strip(), ())
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("物品查询微服务尚未初始化")
 
 
 def _normalize(value: object) -> str:

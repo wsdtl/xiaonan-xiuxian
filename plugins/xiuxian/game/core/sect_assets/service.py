@@ -56,6 +56,7 @@ from plugins.xiuxian.game.core.innate_treasure import (
     InnateTreasureService,
 )
 
+from ..service_base import InitializedService
 from .contracts import (
     SectAssetEntry,
     SectAssetError,
@@ -80,7 +81,7 @@ from .failures import (
 WANZHEN_TYPE = "宗门万珍殿"
 
 
-class SectAssetService:
+class SectAssetService(InitializedService):
     """保存宗门公共资源，不拥有成员关系或个人资产。"""
 
     def __init__(
@@ -94,6 +95,10 @@ class SectAssetService:
         location: LocationService,
         player_state: PlayerStateService,
     ) -> None:
+        super().__init__(
+            "宗门公共资产核心尚未初始化",
+            "宗门公共资产核心已经初始化",
+        )
         self._data = data
         self._database = database
         self._sect = sect
@@ -103,14 +108,12 @@ class SectAssetService:
         self._location = location
         self._player_state = player_state
         self._guard_rule = ""
-        self._initialized = False
         self._products: tuple[str, ...] = ()
         self._contribution_price_field = ""
         self._contribution_divisor = 0
 
     def initialize(self) -> SectAssetStatus:
-        if self._initialized:
-            raise RuntimeError("宗门公共资产核心已经初始化")
+        self._require_uninitialized()
         if not self._innate_treasure.status().initialized:
             raise RuntimeError("先天灵宝核心必须先于宗门公共资产核心启动")
         wanzhen = require_mapping(
@@ -796,10 +799,6 @@ class SectAssetService:
         if member is None:
             raise NotMember()
         return member
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("宗门公共资产核心尚未初始化")
 
 
 def _require_texts(value: object, label: str) -> tuple[str, ...]:

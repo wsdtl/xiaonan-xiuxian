@@ -55,7 +55,11 @@ class Scheduler:
         """
 
         def wrapper(func: Callable):
-            Scheduler._check_job_id(func, kwargs)
+            if not kwargs.get("id"):
+                raise ValueError(
+                    f"定时任务 {func.__module__}.{func.__name__} 必须传入 id，例如："
+                    f' @Scheduler.job("interval", minutes=3, id="{func.__name__}")'
+                )
             # 这里不启动任务。模块导入可能发生在事件循环创建前，统一由
             # lifespan 在启动阶段安装，才能保证调度器绑定当前循环。
             Scheduler.jobs.append(
@@ -68,15 +72,3 @@ class Scheduler:
             return func
 
         return wrapper
-
-    @staticmethod
-    def _check_job_id(func: Callable, kwargs: dict) -> None:
-        """检查定时任务是否传入 id。"""
-
-        if kwargs.get("id"):
-            return
-
-        raise ValueError(
-            f"定时任务 {func.__module__}.{func.__name__} 必须传入 id，例如："
-            f' @Scheduler.job("interval", minutes=3, id="{func.__name__}")'
-        )

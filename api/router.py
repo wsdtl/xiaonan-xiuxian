@@ -29,7 +29,9 @@ from .auth import (
     session_payload,
 )
 from .deps import current_session, require_csrf, require_owner
+from .monitor import router as monitor_router
 from .shell import (
+    JSON_HEADERS,
     PAGE_HEADERS,
     render_admin_page,
     render_login_page,
@@ -37,12 +39,7 @@ from .shell import (
 )
 
 router = APIRouter()
-
-_JSON_HEADERS = {
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "same-origin",
-}
+router.include_router(monitor_router)
 
 
 def _html(response: str, status_code: int = 200) -> HTMLResponse:
@@ -50,7 +47,7 @@ def _html(response: str, status_code: int = 200) -> HTMLResponse:
 
 
 def _json(payload: object, status_code: int = 200) -> JSONResponse:
-    return JSONResponse(payload, status_code=status_code, headers=dict(_JSON_HEADERS))
+    return JSONResponse(payload, status_code=status_code, headers=dict(JSON_HEADERS))
 
 
 def _is_secure(request: Request) -> bool:
@@ -229,9 +226,5 @@ def admin_page(
 
     return _html(render_admin_page(session))
 
-
-from .monitor import router as monitor_router
-
-router.include_router(monitor_router)
 
 __all__ = ["router"]

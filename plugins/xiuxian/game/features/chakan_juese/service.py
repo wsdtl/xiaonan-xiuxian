@@ -18,6 +18,7 @@ from plugins.xiuxian.game.core.location import LocationService
 from plugins.xiuxian.game.core.player_state import PlayerStateService
 from plugins.xiuxian.game.core.sect import SectService
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
+from ...core.service_base import InitializedService
 
 from .contracts import (
     CharacterOverviewError,
@@ -26,7 +27,7 @@ from .contracts import (
 )
 
 
-class CharacterOverviewFeature:
+class CharacterOverviewFeature(InitializedService):
     """组合角色资产、位置与当前玩家状态。"""
 
     def __init__(
@@ -42,6 +43,10 @@ class CharacterOverviewFeature:
         companion: CompanionService,
         sect: SectService,
     ) -> None:
+        super().__init__(
+            "查看角色玩法微服务尚未初始化",
+            "查看角色玩法微服务已经初始化",
+        )
         self._character = character
         self._player_state = player_state
         self._world = world
@@ -52,11 +57,9 @@ class CharacterOverviewFeature:
         self._bloodline = bloodline
         self._companion = companion
         self._sect = sect
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("查看角色玩法微服务已经初始化")
+        self._require_uninitialized()
         if not self._character.status().initialized:
             raise RuntimeError("角色核心微服务必须先于查看角色玩法启动")
         if not self._player_state.status().initialized:

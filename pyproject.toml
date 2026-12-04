@@ -1,0 +1,30 @@
+[project]
+name = "xiaonan-xiuxian"
+version = "0.0.0"
+description = "QQ 文字修仙游戏：JSON 住规则与内容，Python 只做读取、编排、结算与展示"
+requires-python = ">=3.12"
+
+# 依赖不在这里声明：`requirements.txt` 是唯一来源，逐条锁死并注明用途。
+# 这份文件只负责「项目叫什么」和「工具怎么配」。
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+# 运行期产物与历史备份不是源码，不参与检查。
+extend-exclude = ["_输出", ".history", "pytest-of-*", "plugins/xiuxian/database"]
+
+[tool.ruff.lint]
+# 只开「Python 静态能确定的错」和项目已有的三条纪律：
+#   F   —— 未定义名、未使用导入、重复定义、__all__ 里的幽灵名
+#   BLE —— 裸 except：允许，但必须显式 noqa 说明为什么兜底
+#   A   —— 遮蔽内建名：允许，但必须显式 noqa 说明为什么不能改名
+# 格式类（E501 行长、I001 导入排序、E402 延迟导入）一律不开：
+# 这个项目的行长与导入顺序有大量有意为之的取舍，交给格式工具会和业务改动混在一起。
+select = ["F", "BLE", "A"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+# 判据里 `payload = await render(...)` 常只为触发副作用，断言走副作用而非返回值。
+"tests/**" = ["F841"]
+# 包里要么用 __all__ 声明转发，要么是空壳入口；这两种都由人工核对，不靠 lint。
+"**/__init__.py" = ["F401"]

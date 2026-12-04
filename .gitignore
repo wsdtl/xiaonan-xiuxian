@@ -46,3 +46,9 @@ pip-unpack-*/
 
 # 图片打包产物（手动归档，不进版本库）
 /图片.zip
+
+# 静态检查缓存
+.ruff_cache/
+
+# 测试覆盖率数据
+.coverage

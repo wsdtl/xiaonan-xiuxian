@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.command_admission import StateGuardFailure, StateGuardFailureKind
-from launch.adapter import (
-    CommandGuardContext,
-    CommandGuardDecision,
-    register_command_guard,
-    unregister_command_guard,
+from .game_guard import (
+    GameGuardContext,
+    GameGuardDecision,
+    register_game_guard,
+    unregister_game_guard,
 )
 from message import RawImage, RawMedia, RawText, RenderedTemplate
 from message.md_templates import markdown_literal
@@ -24,11 +24,11 @@ async def is_hosting(game_user_id: str) -> bool:
     return await current_game_services().command_admission.is_hosting(game_user_id)
 
 
-async def game_access_guard(context: CommandGuardContext) -> CommandGuardDecision:
+async def game_access_guard(context: GameGuardContext) -> GameGuardDecision:
     metadata = context.command_metadata
     plugin = current_game_paths().plugin
     if metadata.get("plugin") != plugin:
-        return CommandGuardDecision.allow()
+        return GameGuardDecision.allow()
     rule_name = str(metadata.get("guard_rule") or "").strip()
     if not rule_name:
         return _block_fixed("缺少规则")
@@ -42,10 +42,10 @@ async def game_access_guard(context: CommandGuardContext) -> CommandGuardDecisio
         hosting_metadata=metadata.get("hosting"),
     )
     if result.allowed:
-        return CommandGuardDecision.allow()
+        return GameGuardDecision.allow()
     if result.fixed:
         return _block_fixed(result.reason)
-    return CommandGuardDecision.block(
+    return GameGuardDecision.block(
         _blocked_message(result.failures),
         reason=result.reason,
     )
@@ -56,21 +56,21 @@ def register_game_access_guard() -> None:
 
     from .space_guard import _space_guard
 
-    register_command_guard(
+    register_game_guard(
         GAME_GUARD_NAME, game_access_guard, priority=GAME_GUARD_PRIORITY
     )
-    register_command_guard(SPACE_GUARD_NAME, _space_guard, priority=100)
+    register_game_guard(SPACE_GUARD_NAME, _space_guard, priority=100)
 
 
 def unregister_game_access_guard() -> None:
     """随游戏微服务关闭移除守卫。"""
 
-    unregister_command_guard(SPACE_GUARD_NAME)
-    unregister_command_guard(GAME_GUARD_NAME)
+    unregister_game_guard(SPACE_GUARD_NAME)
+    unregister_game_guard(GAME_GUARD_NAME)
 
 
-def _block_fixed(reason: str) -> CommandGuardDecision:
-    return CommandGuardDecision.block(_blocked_message(fixed=reason), reason=reason)
+def _block_fixed(reason: str) -> GameGuardDecision:
+    return GameGuardDecision.block(_blocked_message(fixed=reason), reason=reason)
 
 
 def _failure_values(failure: StateGuardFailure, *, first: bool) -> dict[str, object]:

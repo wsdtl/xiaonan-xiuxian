@@ -47,8 +47,9 @@ def local_command_event(
 ) -> LocalCommandEvent:
     """构造本地命令事件；未传 event_id 时由驱动器生成。"""
 
+    # event_id 留空时由 __post_init__ 生成，这里不重复造。
     return LocalCommandEvent(
-        event_id=event_id or f"local-{uuid4().hex}",
+        event_id=event_id,
         game_user_id=game_user_id,
         raw_message=raw_message,
         sender_nickname=sender_nickname,

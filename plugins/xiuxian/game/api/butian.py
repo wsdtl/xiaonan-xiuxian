@@ -1,0 +1,59 @@
+"""裂天原补天的只读看板。
+
+页面**只负责挑**：节点与候选丹都由核心算，页面把结论摆整齐、把要发的命令原文渲染出来。
+能不能读某个人的数据，由全局的「网页资源」开关说话——没开的人在这里读不到（连名字都不列）。
+"""
+
+from fastapi import APIRouter
+from launch import logger
+from plugins.xiuxian.game.app import current_game_services
+from plugins.xiuxian.game.features.butian import ButianError
+
+from ..pages import page_path
+from .responses import failure, ok, page_text, public_scope_or_empty
+from fastapi.responses import JSONResponse
+
+router = APIRouter(prefix=page_path("butian"))
+
+_LABELS = (
+    "标题", "说明", "挑人", "当前境界", "可补正", "不可补正", "候选丹", "丹药",
+    "没有丹", "命令", "道侣", "没有道侣",
+)
+_TEXT_KEYS = (
+    *_LABELS, "范围未公开", "查询失败", "缺少节点", "已经补正", "非纯突破", "来源不符", "节点查询失败",
+)
+_TEXT = page_text("补天", _TEXT_KEYS)
+
+
+
+@router.get("/data")
+async def butian_data(scope: str = "") -> JSONResponse:
+    text = _TEXT
+    services = current_game_services()
+    feature = services.features.butian
+    try:
+        picked = await public_scope_or_empty(scope, {
+            "scope": "",
+            "targets": [],
+            "candidates": [],
+            "medicine_id": "",
+        }, text)
+        if picked.empty is not None:
+            return picked.empty
+        game_user_id, scopes = picked.game_user_id, picked.scopes
+        value = await feature.page(game_user_id)
+        value["ui"] = {key: text(key) for key in _LABELS}
+        for target in value["targets"]:
+            for candidate in target["legal"]:
+                candidate["command"] = f"补天 {target['kind']} {target['realm_id']} {candidate['id']}"
+            if target["reason"]:
+                target["reason"] = text(target["reason"])
+        value["scopes"] = scopes
+        value["scope"] = picked.scope
+        return ok(value)
+    except ButianError:
+        logger.exception("补天网页查询失败")
+        return failure(text("查询失败"))
+
+
+__all__ = ["router"]

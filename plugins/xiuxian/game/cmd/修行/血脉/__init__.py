@@ -10,7 +10,7 @@ from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.xuemai import BloodlineFailure, SuccessionUnknown
 
 from ...command import GameCommand
-from . import input
+from . import input  # noqa: A004 - 业务模块名，不是内建
 from ...message_dispatch import send_player_markdown
 
 _SUBCOMMANDS = ("族谱",)

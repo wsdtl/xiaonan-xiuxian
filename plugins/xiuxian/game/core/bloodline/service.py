@@ -21,6 +21,7 @@ from plugins.xiuxian.game.core.database import (
     TransactionCommand,
 )
 
+from ..service_base import InitializedService
 from .dna import breed, configure_sexes, dna_matches_gender, random_dna
 from .gender import GenderDefinition, load_gender_definition
 from .rules import (
@@ -48,20 +49,22 @@ class BloodlineStatus:
     bloodline_count: int
 
 
-class BloodlineService:
+class BloodlineService(InitializedService):
     """血脉规则、DNA 与族谱状态的公共入口。"""
 
     def __init__(self, data: JsonDataService, database: DatabaseService) -> None:
+        super().__init__(
+            "血脉核心微服务尚未初始化",
+            "血脉核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
-        self._initialized = False
         self._rules: BloodlineRules | None = None
         self._genders: GenderDefinition | None = None
         self._random = random.SystemRandom()
 
     def initialize(self) -> BloodlineStatus:
-        if self._initialized:
-            raise RuntimeError("血脉核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据服务必须先于血脉核心启动")
         if not self._database.status().initialized:
@@ -102,24 +105,32 @@ class BloodlineService:
     async def _snapshot(self, owner: str, state_type: str):
         return await self._database.get(StateAddress(owner, state_type, "main"))
 
+    async def _saved_dna(
+        self, owner: str, state_type: str, gender: str, subject: str
+    ) -> tuple[object, str]:
+        """读已存的 DNA 快照并校验；快照不存在时返回 (None, "") 交给调用方生成。"""
+
+        snapshot = await self._snapshot(owner, state_type)
+        if snapshot is None:
+            return None, ""
+        value = (
+            dict(snapshot.value) if isinstance(snapshot.value, Mapping) else {}
+        )
+        dna = str(value.get("DNA") or "")
+        if set(snapshot.value) != {"DNA"} or not dna_matches_gender(
+            dna, gender, self._genders
+        ):
+            raise JsonDataError(f"{subject} DNA 状态字段或性别无效")
+        return snapshot, dna
+
     async def plan_dna(
         self, game_user_id: str, gender: str
     ) -> tuple[str, StateMutation | None]:
         """给建人物用：返回 DNA 与要并进同一笔事务的写入操作。"""
 
         self._require_initialized()
-        snapshot = await self._snapshot(game_user_id, DNA_STATE_TYPE)
-        value = (
-            dict(snapshot.value)
-            if snapshot is not None and isinstance(snapshot.value, Mapping)
-            else {}
-        )
-        dna = str(value.get("DNA") or "")
+        snapshot, dna = await self._saved_dna(game_user_id, DNA_STATE_TYPE, gender, "人物")
         if snapshot is not None:
-            if set(snapshot.value) != {"DNA"} or not dna_matches_gender(
-                dna, gender, self._genders
-            ):
-                raise JsonDataError("人物 DNA 状态字段或性别无效")
             return dna, None
         dna = self.random_dna(gender)
         return dna, StateMutation(
@@ -224,18 +235,10 @@ class BloodlineService:
         """道侣 DNA 计划：首次固定，已有合法事实不重复写入。"""
 
         self._require_initialized()
-        snapshot = await self._snapshot(companion_code, COMPANION_DNA_STATE_TYPE)
-        value = (
-            dict(snapshot.value)
-            if snapshot is not None and isinstance(snapshot.value, Mapping)
-            else {}
+        snapshot, dna = await self._saved_dna(
+            companion_code, COMPANION_DNA_STATE_TYPE, gender, "道侣"
         )
-        dna = str(value.get("DNA") or "")
         if snapshot is not None:
-            if set(snapshot.value) != {"DNA"} or not dna_matches_gender(
-                dna, gender, self._genders
-            ):
-                raise JsonDataError("道侣 DNA 状态字段或性别无效")
             return dna, None
         dna = self.random_dna(gender)
         return dna, StateMutation(
@@ -338,10 +341,6 @@ class BloodlineService:
         randomizer: random.Random | None = None,
     ) -> str:
         return breed(father, mother, gender, randomizer or self._random, genders=self._genders)
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("血脉核心微服务尚未初始化")
 
 
 __all__ = ["BloodlineService", "BloodlineStatus"]

@@ -59,6 +59,7 @@ from plugins.xiuxian.game.core.sect import SectService
 from plugins.xiuxian.game.core.sect_progress import SectProgressService
 from plugins.xiuxian.game.core.world import LocationQuery, LocationView, WorldService
 
+from ..service_base import InitializedService
 from .plan import completed_units, plan_drop_hits, scaled_quantity
 from .contracts import (
     GatheringSession,
@@ -141,8 +142,7 @@ class _GatheringDraft:
     admission_guards: list[StateMutation] = field(default_factory=list)
 
 
-
-class GatheringService:
+class GatheringService(InitializedService):
     """拥有采药与采矿会话、结果快照和最终结算的唯一核心边界。"""
 
     def __init__(
@@ -161,6 +161,10 @@ class GatheringService:
         progress: SectProgressService,
         astral: AstralService,
     ) -> None:
+        super().__init__(
+            "采集核心尚未初始化",
+            "采集核心已经初始化",
+        )
         self._data = data
         self._database = database
         self._world = world
@@ -174,12 +178,10 @@ class GatheringService:
         self._progress = progress
         self._innate_treasure = innate_treasure
         self._astral = astral
-        self._initialized = False
         self._modes: dict[str, _Mode] = {}
 
     def initialize(self) -> GatheringStatus:
-        if self._initialized:
-            raise RuntimeError("采集核心已经初始化")
+        self._require_uninitialized()
         if not self._innate_treasure.status().initialized:
             raise RuntimeError("先天灵宝核心必须先于采集核心启动")
         if not self._sect.status().initialized or not self._progress.status().initialized:
@@ -932,10 +934,6 @@ class GatheringService:
             return self._modes[normalized]
         except KeyError as exc:
             raise ValueError(f"未知采集玩法:{normalized or '<空>'}") from exc
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("采集核心尚未初始化")
 
 
 def _parse_mode(kind: str, value: object) -> _Mode:

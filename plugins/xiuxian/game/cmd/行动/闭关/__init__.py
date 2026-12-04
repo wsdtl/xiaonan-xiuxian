@@ -14,7 +14,6 @@ from launch import logger
 from launch.adapter import MessageContext, ReplyTarget
 from plugins.xiuxian.game.paths import current
 from message import Header
-from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.biguan import RetreatFailure, RetreatUnknown
 
 from ...access_guard import is_hosting

@@ -27,6 +27,7 @@ from plugins.xiuxian.game.item_reference import ItemRefError, parse_item_ref
 from plugins.xiuxian.game.features.sect_facility_buttons import project_dungeon_buttons
 from plugins.xiuxian.game.core.data import require_mapping
 from plugins.xiuxian.game.core.sect_assets import SectAssetFailure
+from ...core.service_base import InitializedService
 
 from ..sect_access import require_cave
 from .contracts import (
@@ -47,7 +48,7 @@ def _has_cjk(value: str) -> bool:
     return any("\u4e00" <= ch <= "\u9fff" for ch in value)
 
 
-class WanzhenFeature:
+class WanzhenFeature(InitializedService):
     """只编排万珍殿核心，不拥有个人资产或成员关系。"""
 
     def __init__(
@@ -61,6 +62,10 @@ class WanzhenFeature:
         innate_treasure: InnateTreasureService,
         asset: AssetService,
     ) -> None:
+        super().__init__(
+            "万珍殿玩法尚未初始化",
+            "万珍殿玩法已经初始化",
+        )
         self._data = data
         self._assets = assets
         self._asset = asset
@@ -69,15 +74,13 @@ class WanzhenFeature:
         self._location = location
         self._player_state = player_state
         self._innate_treasure = innate_treasure
-        self._initialized = False
         self._buttons: tuple[Mapping[str, str], ...] = ()
         self._page_limit = 0
         self._guard_rule = ""
         self._categories: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("万珍殿玩法已经初始化")
+        self._require_uninitialized()
         if not self._assets.status().initialized:
             raise RuntimeError("宗门公共资产核心必须先于万珍殿玩法启动")
         rule = require_mapping(
@@ -598,17 +601,7 @@ class WanzhenFeature:
             ))
             return self._transfer_result(result)
         except (SectAssetError, WanzhenFeatureError) as exc:
-            try:
-                replay = await self._assets.replay_transfer(game_user_id, request_id, spec)
-            except SectAssetFailure:
-                raise
-            except SectAssetError as replay_error:
-                raise WanzhenFeatureError(str(replay_error), reason=replay_error.reason) from replay_error
-            if replay is not None:
-                return self._transfer_result(replay)
-            if isinstance(exc, (SectAssetFailure, WanzhenFeatureError)):
-                raise
-            raise WanzhenFeatureError(str(exc), reason=exc.reason) from exc
+            return await self._transfer_failure(exc, game_user_id, request_id, spec)
 
     async def grant(
         self, game_user_id: str, request_id: str, target: str,
@@ -633,17 +626,7 @@ class WanzhenFeature:
             ))
             return self._transfer_result(result)
         except (SectAssetError, WanzhenFeatureError) as exc:
-            try:
-                replay = await self._assets.replay_transfer(game_user_id, request_id, spec)
-            except SectAssetFailure:
-                raise
-            except SectAssetError as replay_error:
-                raise WanzhenFeatureError(str(replay_error), reason=replay_error.reason) from replay_error
-            if replay is not None:
-                return self._transfer_result(replay)
-            if isinstance(exc, (SectAssetFailure, WanzhenFeatureError)):
-                raise
-            raise WanzhenFeatureError(str(exc), reason=exc.reason) from exc
+            return await self._transfer_failure(exc, game_user_id, request_id, spec)
 
     async def claim(
         self, game_user_id: str, request_id: str, entry_key: str, quantity: int, *,
@@ -667,17 +650,24 @@ class WanzhenFeature:
             ))
             return self._transfer_result(result)
         except (SectAssetError, WanzhenFeatureError) as exc:
-            try:
-                replay = await self._assets.replay_transfer(game_user_id, request_id, spec)
-            except SectAssetFailure:
-                raise
-            except SectAssetError as replay_error:
-                raise WanzhenFeatureError(str(replay_error), reason=replay_error.reason) from replay_error
-            if replay is not None:
-                return self._transfer_result(replay)
-            if isinstance(exc, (SectAssetFailure, WanzhenFeatureError)):
-                raise
-            raise WanzhenFeatureError(str(exc), reason=exc.reason) from exc
+            return await self._transfer_failure(exc, game_user_id, request_id, spec)
+
+    async def _transfer_failure(
+        self, exc: Exception, game_user_id: str, request_id: str, spec: Mapping[str, object],
+    ):
+        """万珍殿三个流转入口共用的失败处理：先看是不是已提交过，再换成本层异常。"""
+
+        try:
+            replay = await self._assets.replay_transfer(game_user_id, request_id, spec)
+        except SectAssetFailure:
+            raise
+        except SectAssetError as replay_error:
+            raise WanzhenFeatureError(str(replay_error), reason=replay_error.reason) from replay_error
+        if replay is not None:
+            return self._transfer_result(replay)
+        if isinstance(exc, (SectAssetFailure, WanzhenFeatureError)):
+            raise
+        raise WanzhenFeatureError(str(exc), reason=exc.reason) from exc
 
     def _resolve_content(self, category: str, identifier: str) -> str:
         normalized_category = str(category or "").strip()

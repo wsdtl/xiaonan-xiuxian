@@ -32,6 +32,7 @@ from plugins.xiuxian.game.core.data import (
 )
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateConflictError, StateTransitionCommand
 
+from ..service_base import InitializedService
 from .contracts import (
     HostingActivity,
     HostingError,
@@ -53,7 +54,7 @@ EXECUTE_END = "执行结束"
 PHASES = frozenset({WAIT_START, WAIT_END, EXECUTE_START, EXECUTE_END})
 
 
-class HostingService:
+class HostingService(InitializedService):
 
     def __init__(
         self,
@@ -62,11 +63,14 @@ class HostingService:
         player_state: PlayerStateService,
         action_group: ActionGroupService,
     ) -> None:
+        super().__init__(
+            "托管核心微服务尚未初始化",
+            "托管核心微服务已经初始化",
+        )
         self._data = data
         self._database = database
         self._player_state = player_state
         self._action_group = action_group
-        self._initialized = False
         self._control_states: Mapping[str, str] = MappingProxyType({})
         self._mode_names: Mapping[str, str] = MappingProxyType({})
         self._role_names: Mapping[str, str] = MappingProxyType({})
@@ -79,8 +83,7 @@ class HostingService:
         self._maximum_batch_units = 0
 
     def initialize(self) -> HostingServiceStatus:
-        if self._initialized:
-            raise RuntimeError("托管核心微服务已经初始化")
+        self._require_uninitialized()
         if not self._database.status().initialized:
             raise RuntimeError("核心数据库必须先于托管核心启动")
         if not self._player_state.status().initialized:
@@ -1334,10 +1337,6 @@ class HostingService:
             current,
             session.batch_units or 1,
         )
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("托管核心微服务尚未初始化")
 
 
 def _activity_counts(activities: Sequence[str]) -> dict[str, int]:

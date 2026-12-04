@@ -7,6 +7,7 @@ from typing import Protocol
 
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, require_mapping, sequence, strict_text
 from plugins.xiuxian.game.core.item_catalog import ItemCatalogService, ItemNameAmbiguousError, ItemNotFoundError
+from ...core.service_base import InitializedService
 
 from .contracts import (
     DaolvShiyongError,
@@ -30,12 +31,16 @@ _EXECUTE_PREFIXES = {"10", "12", "70"}
 _REDIRECT_PREFIX = "14"
 
 
-class DaolvShiyongFeature:
+class DaolvShiyongFeature(InitializedService):
     """道侣使用的一次解析与路由。"""
 
     def __init__(
         self, data: JsonDataService, items: ItemCatalogService, ports: DaolvUsePorts
     ) -> None:
+        super().__init__(
+            "道侣使用玩法尚未初始化",
+            "道侣使用玩法已经初始化",
+        )
         self._data = data
         self._items = items
         self._ports = ports
@@ -43,8 +48,7 @@ class DaolvShiyongFeature:
         self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("道侣使用玩法已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于道侣使用玩法启动")
         if not self._items.status().initialized:
@@ -135,10 +139,6 @@ class DaolvShiyongFeature:
             raise DaolvShiyongError("器律不接受品级", code="extra_grade")
         result = await self._ports.law(game_user_id, request_id, item_id, slot)
         return DaolvShiyongResult("law", law=result)
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("道侣使用玩法尚未初始化")
 
 
 def _parse_ref(value: str):

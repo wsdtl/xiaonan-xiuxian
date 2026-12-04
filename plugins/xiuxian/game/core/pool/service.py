@@ -9,6 +9,7 @@ from threading import RLock
 
 from plugins.xiuxian.game.core.data import JsonDataService
 
+from ..service_base import InitializedService
 from .contracts import (
     ALLOW_REPEATS,
     EXPAND_DEDUPLICATED,
@@ -23,12 +24,15 @@ from .selection import inverse_weighted_sample
 WEIGHTED_SECTIONS = frozenset({"敌人", "基础物品", "功法", "真意", "丹药"})
 
 
-class PoolService:
+class PoolService(InitializedService):
     """从 JSON 数据微服务展开候选，并执行统一逆权重抽取。"""
 
     def __init__(self, data: JsonDataService) -> None:
+        super().__init__(
+            "资源池微服务尚未初始化",
+            "资源池微服务已经初始化",
+        )
         self._data = data
-        self._initialized = False
         self._candidate_lock = RLock()
         self._candidate_cache: dict[
             tuple[tuple[str, ...], str, bool, bool],
@@ -41,8 +45,7 @@ class PoolService:
         self._weights: dict[str, dict[str, int]] = {}
 
     def initialize(self) -> PoolStatus:
-        if self._initialized:
-            raise RuntimeError("资源池微服务已经初始化")
+        self._require_uninitialized()
         if not self._data.status().loaded:
             raise RuntimeError("JSON 数据微服务必须先于资源池微服务启动")
         for section in sorted(WEIGHTED_SECTIONS):

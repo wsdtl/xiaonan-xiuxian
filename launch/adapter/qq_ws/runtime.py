@@ -193,7 +193,7 @@ class QqGatewayRuntime:
                     return
                 task = asyncio.create_task(
                     self._shard_loop(index, shards),
-                    name=f"qq-ws-shard-{index }",
+                    name=f"qq-ws-shard-{index}",
                 )
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
@@ -282,7 +282,7 @@ class QqGatewayRuntime:
                 # 而 READY 会立刻把 seq 填上，放到鉴权之后就会发出 d=1。
                 heartbeat_task = asyncio.create_task(
                     self._heartbeat_loop(connection, session, interval_ms),
-                    name=f"qq-ws-heartbeat-{shard_id }",
+                    name=f"qq-ws-heartbeat-{shard_id}",
                 )
 
                 result = await self._authenticate(
@@ -380,7 +380,7 @@ class QqGatewayRuntime:
                         C.kv("attempts", closed_without_ready),
                         C.kv(
                             "cooldown",
-                            f"{self .settings .auth_failure_cooldown_seconds :.0f}s",
+                            f"{self.settings.auth_failure_cooldown_seconds :.0f}s",
                         ),
                     )
                 )
@@ -428,7 +428,7 @@ class QqGatewayRuntime:
         message = gateway.loads(payload)
         if gateway.payload_opcode(message) != gateway.OP_HELLO:
             raise WebSocketProtocolError(
-                f"网关首条 opcode 不是 Hello：{message .get ('op')!r }"
+                f"网关首条 opcode 不是 Hello：{message.get('op')!r}"
             )
         return gateway.hello_interval_ms(message)
 
@@ -738,7 +738,7 @@ class QqGatewayRuntime:
     ) -> None:
         """记录一次连接级失败，不抛给调用方。"""
 
-        detail = f"{type (exc ).__name__ }: {exc }"
+        detail = f"{type(exc).__name__}: {exc}"
         self.stats.failures.append(detail)
         parts = [C.fail(title)]
         if shard is not None:

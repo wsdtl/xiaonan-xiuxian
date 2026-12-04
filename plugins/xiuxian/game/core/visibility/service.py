@@ -15,6 +15,7 @@ from plugins.xiuxian.game.core.database import (
     TransactionCommand,
 )
 
+from ..service_base import InitializedService
 from .contracts import VisibilityConflictError, VisibilityError, VisibilityScope
 
 #: 开关的索引：一人一行。
@@ -22,15 +23,17 @@ ENTITY = "web_public"
 BUSINESS = "网页资源公开"
 
 
-class VisibilityService:
+class VisibilityService(InitializedService):
     def __init__(self, database: DatabaseService, character: CharacterService) -> None:
+        super().__init__(
+            "网页可见性核心尚未初始化",
+            "网页可见性核心已经初始化",
+        )
         self._database = database
         self._character = character
-        self._initialized = False
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("网页可见性核心已经初始化")
+        self._require_uninitialized()
         if not self._database.status().initialized:
             raise RuntimeError("核心数据库必须先于网页可见性核心启动")
         if not self._character.status().initialized:
@@ -101,10 +104,6 @@ class VisibilityService:
                 return replay(committed)
             raise VisibilityError("状态变化") from exc
         return enabled
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("网页可见性核心尚未初始化")
 
 
 __all__ = ["VisibilityService"]

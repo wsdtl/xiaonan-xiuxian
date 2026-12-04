@@ -21,6 +21,7 @@ from uuid import uuid4
 
 from plugins.xiuxian.game.core.data import freeze_json
 
+from ..service_base import InitializedService
 from .asset_rows import ASSET_TYPES, migrate_asset_rows
 from .contracts import (
     StorageCounts,
@@ -260,13 +261,6 @@ _PLAYER_STATE_COLUMNS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _rename_legacy_column(connection, table: str, old: str, new: str) -> None:
-    """按声明演进列名；来源列存在且目标列缺失时执行改名。"""
-    actual = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
-    if old in actual and new not in actual:
-        connection.execute(f"ALTER TABLE {table} RENAME COLUMN {old} TO {new}")
-
-
 def _sync_columns(
     connection, table: str, expected: tuple[tuple[str, str], ...]
 ) -> None:
@@ -489,7 +483,7 @@ class RetentionTableStore:
             connection.close()
 
 
-class SQLiteStateStore:
+class SQLiteStateStore(InitializedService):
     """玩家状态、位置与幂等事务的 SQLite 仓储。"""
 
     def __init__(self, path: Path | str, *, busy_timeout_ms: int = 5000,
@@ -504,11 +498,13 @@ class SQLiteStateStore:
         self.busy_timeout_ms = max(1, int(busy_timeout_ms))
         self._log_writer = log_writer
         self._write_lock = RLock()
-        self._initialized = False
+        super().__init__(
+            "核心数据库尚未初始化",
+            "核心数据库已经初始化",
+        )
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("核心数据库已经初始化")
+        self._require_uninitialized()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.temporary_path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.temporary_path)) as temporary, temporary:
@@ -584,14 +580,6 @@ class SQLiteStateStore:
                 CREATE INDEX IF NOT EXISTS ix_shared_member_entity
                 ON shared_member(entity_type, entity_id, join_order, game_user_id);
                 """)
-            # 列名演进必须先于补列；否则带 PRIMARY KEY 的目标列无法 ADD。
-            for table in (
-                "player_state",
-                "player_location",
-                "player_space",
-                "shared_member",
-            ):
-                _rename_legacy_column(connection, table, "user_id", "game_user_id")
             # 老库补缺列（新库由上面的 DDL 一次到位）；只补列，O(1)，不碰任何行。
             _sync_columns(connection, "player_state", _PLAYER_STATE_COLUMNS)
             migrate_asset_rows(connection)
@@ -1388,7 +1376,7 @@ class SQLiteStateStore:
                     self._receipt_scope(), transaction_id, command.game_user_id,
                     command.request_id, command.business_type, packed, committed_at,
                 )
-            except Exception:
+            except Exception:  # noqa: BLE001 - 事务已提交，流水写入失败不能回滚
                 from launch.log import logger
 
                 logger.exception("事务已提交，展示流水写入失败：{}", transaction_id)
@@ -1401,10 +1389,6 @@ class SQLiteStateStore:
             replayed=False,
             changes=tuple(changes),
         )
-
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("核心数据库尚未初始化")
 
     @contextmanager
     def _connect(self, *, reusable: bool = False) -> Iterator[sqlite3.Connection]:

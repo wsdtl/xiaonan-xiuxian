@@ -20,6 +20,7 @@ from plugins.xiuxian.game.core.world import LocationQuery, LocationView, WorldSe
 from plugins.xiuxian.game.features.character_panel import CharacterPanel
 from plugins.xiuxian.game.features.character_panel import character_panel as build_character_panel
 from plugins.xiuxian.game.core.data import require_mapping
+from ...core.service_base import InitializedService
 
 from .contracts import CompanionView
 from .contracts import (
@@ -36,7 +37,7 @@ from .contracts import (
 from .presentation import ButtonTemplate, load_position_presentation, render_action
 
 
-class PositionFeature:
+class PositionFeature(InitializedService):
     """组合位置、世界、人物公开摘要、状态和本地修士。"""
 
     def __init__(
@@ -50,6 +51,10 @@ class PositionFeature:
         team: TeamService,
         sect: SectService,
     ) -> None:
+        super().__init__(
+            "位置查看玩法微服务尚未初始化",
+            "位置查看玩法微服务已经初始化",
+        )
         self._data = data
         self._world = world
         self._location = location
@@ -66,8 +71,7 @@ class PositionFeature:
         self._buttons: tuple[ButtonTemplate, ...] = ()
 
     def initialize(self) -> None:
-        if self._initialized:
-            raise RuntimeError("位置查看玩法微服务已经初始化")
+        self._require_uninitialized()
         for initialized, label in (
             (self._world.status().initialized, "世界核心"),
             (self._location.status().initialized, "玩家位置核心"),
@@ -456,9 +460,6 @@ class PositionFeature:
     def _visible_functions(self, functions: Sequence[str]) -> tuple[str, ...]:
         return tuple(value for value in functions if value in self._function_actions)
 
-    def _require_initialized(self) -> None:
-        if not self._initialized:
-            raise RuntimeError("位置查看玩法微服务尚未初始化")
 
     def _actions_for(
         self, page: str, *, surface: bool = True
