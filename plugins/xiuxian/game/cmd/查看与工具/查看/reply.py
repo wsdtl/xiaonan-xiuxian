@@ -203,12 +203,18 @@ def _weapon_values(display: WeaponDisplay) -> dict[str, object]:
                 }
                 for group in momentum.groups
             ],
-            "机制行": [
-                markdown_literal(line)
-                for line in listener_lines(
-                    listener_display({"监听": momentum.mechanics}), show_observer=True
-                )
-            ],
+            # 作者写好了玩家可读路线时优先用它：`能力` 里带条件或多事件的监听
+            # 会整条落进 `mechanics` 原文，卡面就是一段代码，作者自己也读不懂。
+            "机制行": (
+                [markdown_literal(line) for line in momentum.route]
+                if momentum.route
+                else [
+                    markdown_literal(line)
+                    for line in listener_lines(
+                        listener_display({"监听": momentum.mechanics}), show_observer=True
+                    )
+                ]
+            ),
             "档位": [
                 {
                     "起始档": display_number(tier.start),

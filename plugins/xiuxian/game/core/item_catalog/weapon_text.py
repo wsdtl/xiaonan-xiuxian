@@ -128,6 +128,10 @@ class WeaponMomentum:
     groups: tuple[MomentumGroup, ...]
     tiers: tuple[MomentumTier, ...]
     mechanics: tuple[Mapping, ...] = ()
+    #: 作者写好的玩家可读路线。`能力` 里的监听如果超出解析器能识别的形态
+    #: （带条件、带记录变量、多事件嵌套），会整条落进 `mechanics` 原文兜底，
+    #: 卡面就变成一段代码。路线非空时优先显示它，引擎执行仍然只看 `能力`。
+    route: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -222,6 +226,11 @@ def _momentum_display(momentum: Mapping) -> WeaponMomentum:
                 continue
         grouped.append(MomentumTier(value, value, timing, effects))
 
+    route = tuple(
+        str(line).strip()
+        for line in (momentum.get("路线") or ())
+        if str(line).strip()
+    )
     return WeaponMomentum(
         str(momentum.get("计量") or ""),
         int(momentum.get("上限") or 0),
@@ -229,6 +238,7 @@ def _momentum_display(momentum: Mapping) -> WeaponMomentum:
         changes,
         tuple(grouped),
         tuple(mechanics),
+        route,
     )
 
 
