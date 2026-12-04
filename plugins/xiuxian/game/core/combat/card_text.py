@@ -1176,7 +1176,7 @@ class CardText:
             if fact == "状态类别":
                 return f"本次状态属{value}"
             if fact == "资源":
-                # 「涉及血气资源」是引擎在问「这一下动的是哪条命」，玩家只关心打在哪。
+                # 「涉及血气资源」是引擎在问「该次事件动的是哪条命」，玩家只关心打在哪。
                 # 三种资源是三条独立的命，说清落点才算说完。
                 return f"这一下打的是{value}"
             if fact == "行动类型":
@@ -1676,7 +1676,7 @@ class CardText:
             target = node.get("目标")
             return AtomicChange(
                 kind, self._skill_selection(node["技能"]) if field == "技能" else "",
-                target=self._display_target(target) if field == "目标" and target else "这一下的目标",
+                target=self._display_target(target) if field == "目标" and target else "本次事件的目标",
                 mode=field, value=str(node.get("值") or "指定行动") if field == "行动" else "",
                 default_value=bool(node.get("控制类型")), bullet_prefix=bullet_prefix,
             )
@@ -1977,7 +1977,7 @@ class CardText:
         return self._atomic_change(node, "修改行动意图").text()
 
     def _ability_convert_event(self, node: Mapping) -> str:
-        return f"将这一下转化为{node .get ('事件')}"
+        return f"将本次事件转化为{node .get ('事件')}"
 
     def _ability_modify_check(self, node: Mapping) -> str:
         way = {
@@ -2554,7 +2554,7 @@ PASSIVE_EVENT_PHRASES = {
     "恢复后": "被恢复后",
 }
 
-#: 需要点明「这一下是它推出去的」的事件。其余事件（`行动开始`…）本身说的就是行动者
+#: 需要点明「该次事件是它推出去的」的事件。其余事件（`行动开始`…）本身说的就是行动者
 #: 自己的动作，再加「出手」会变成「自身出手行动开始时」。
 ACTOR_DAMAGE_EVENTS = frozenset({"造成伤害前", "造成伤害后"})
 

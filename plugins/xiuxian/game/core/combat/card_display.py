@@ -257,7 +257,7 @@ class DamageEffect:
     falloff: str
     overflow: str
     bullet_prefix: str | None
-    #: 这一下打的是哪条命（血气 / 神魂 / 精神 / 护盾）。缺省或 `血气` 是绝大多数，
+    #: 该次事件打的是哪条命（血气 / 神魂 / 精神 / 护盾）。缺省或 `血气` 是绝大多数，
     #: 写出来全是噪音；神魂 / 精神 / 护盾必须写——打神魂和打血气是两种威胁，
     #: 同形的句子会让玩家按气血去算（`佛怒火莲` 的 `蓄焰灼魂` 就吃过这个亏）。
     resource: str = ""
@@ -553,20 +553,20 @@ class AtomicChange:
                 source = "触发者" if str(self.target) == "事件来源" else str(self.target)
                 return f"将{source}受到的{amount}伤害转移出去"
             case "取消事件":
-                return "取消这一下"
+                return "无效本次事件"
             case "转移资源":
                 return f"将{self.target}的{self.value}点{self.reference}转移给{self.destination}"
             case "复制技能":
                 return f"将{self.target}的{self.reference}复制给{self.destination}"
             case "修改事件数值":
                 # 「本次事件的数值」是引擎里的说法；玩家只看到某一下伤害，
-                # 条件与效果里统一叫「这一下」。
+                # 条件与效果里统一叫该次事件。
                 if self.mode == "乘算":
-                    return f"这一下的数值×{self.value}%"
+                    return f"本次事件的数值×{self.value}%"
                 verb = "设为" if self.mode == "设置" else self.mode
-                return f"这一下的数值{verb}{self.value}"
+                return f"本次事件的数值{verb}{self.value}"
             case "修改事件目标":
-                return f"将这一下的目标改为{self.target}"
+                return f"将本次事件的目标改为{self.target}"
             case "修改行动意图":
                 match self.mode:
                     case "取消":
@@ -665,13 +665,13 @@ class ValueRead:
             case "状态层数":
                 source = f"[{reference}]层数"
             case "事件事实":
-                # 「本次事件的[伤害前血气]」把字段名整个端出来。改成「这一下的X」，
+                # 「本次事件的[伤害前血气]」把字段名整个端出来。改成「该次事件的X」，
                 # 指代对象是条件所挂的那一次事件，玩家能对上号。
-                source = f"这一下的{reference}"
+                source = f"本次事件的[{reference}]"
             case "本次数值":
-                # 拿不到事件类型时只能给中性说法；写「这一下」是因为条件永远
+                # 拿不到事件类型时只能给中性说法；写该次事件是因为条件永远
                 # 挂在某一次具体事件上，玩家读得懂指代对象。
-                source = "这一下的数值"
+                source = "本次数值"
             case "战斗记录":
                 # 卡面主语默认就是技能主人，条件里再写「自身的[X]等于1」每行一遍
                 # 只是噪音；省略后是「[X]等于1」。目标是别人时仍写全，避免混淆。
