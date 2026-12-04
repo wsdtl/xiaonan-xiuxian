@@ -335,7 +335,7 @@ class TriggerSkillEffect:
         # 触发者只是被打的目标（`_ability_trigger_skill` 里 source 恒为持有者，
         # 事件来源只进 target）。受事者用「对」，施动者才用「令」。
         receiver = str(self.target)
-        if receiver in ("触发者", "其", "事件来源", "事件承受者"):
+        if receiver in ("触发者", "其", "该角色", "事件来源", "事件承受者"):
             body = f"对{receiver}施展{self.skill}"
         else:
             body = f"令{receiver}施展{self.skill}"

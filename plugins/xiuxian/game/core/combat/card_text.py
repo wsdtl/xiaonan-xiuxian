@@ -1341,6 +1341,9 @@ class CardText:
         # 那里「当前目标」是玩家锁定的那个，省掉会失去指代。
         if self._ranked_meters and str(target) == "当前目标":
             target = "其"
+        # `事件来源` 是引擎取值词，跟「触发技能」统一叫触发者。
+        if str(target) == "事件来源":
+            target = "触发者"
         value = self._display_value(node.get("数值")) if not coefficients else ""
         form = node.get("伤害形式")
         # `资源` 缺省就是血气（`mechanics` 的缺省），写出来是噪音；神魂 / 精神 / 护盾
@@ -1831,7 +1834,11 @@ class CardText:
         target = self._display_target(node.get("目标"))
         skill = self._skill_selection(node.get("技能"))
         return TriggerSkillEffect(
-            {"事件来源": "触发者", "事件承受者": "其"}.get(str(target), target),
+            # 同一个概念别用两套词：`事件来源` 是触发者、`事件承受者` 是挨打的那个。
+            # 两者都是受事者，句子用「对…施展」；只留一个「其」指代本轮对象。
+            {"事件来源": "触发者", "事件承受者": "其", "该角色": "其"}.get(
+                str(target), target,
+            ),
             skill,
             bool(node.get("忽略代价")),
             bool(node.get("忽略冷却")),
@@ -2214,6 +2221,8 @@ class CardText:
                 # 伤害本体只有「多少」，句子里还要有「对谁」。
                 body = self._sentence_damage(item)
                 target = str(self._display_target(item.get("目标")))
+                if target == "事件来源":
+                    target = "触发者"
                 # 遍历体内「当前目标」就是本轮那一个，写成「其」；遍历外不改。
                 if self._ranked_meters and target == "当前目标":
                     target = "其"
@@ -2384,9 +2393,10 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
     parts = []
     if skill.energy is not None:
         if skill.target_count:
+            # 「耗神4(2＋每目标1×2)」里的 ×2 是目标数还是单价，玩家算不出总额。
             parts.append(
-                f"耗神{_format_number(skill.energy)}({_format_number(skill.base_energy)}"
-                f"＋每目标{_format_number(skill.per_target_energy)}×{skill.target_count})"
+                f"耗神{_format_number(skill.energy)}(基础{_format_number(skill.base_energy)}"
+                f"＋每目标{_format_number(skill.per_target_energy)}×{skill.target_count}个目标)"
             )
         else:
             parts.append(f"耗神{_format_number(skill.energy)}")
@@ -2557,12 +2567,18 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
         tail = f"{tail},{','.join(limits)}" if tail else ",".join(limits)
     if tail:
         head += f"({tail})"
-    # 单个效果直接接在主句后面成一句；「依次执行:」+ 缩进列表只在真有多步时才用。
-    # 真意的 90% 都只有一条效果，这一句让它们从两行并成一行。
-    if len(listener.effects) == 1:
-        only = _effect_text(listener.effects[0])
-        if only and "\n" not in only:
-            return [f"{head},{only.strip()}"]
+    # 所有效果都能压成短语时，整条监听写成一句：条件在前，动作依次用逗号连。
+    # 「依次执行:」+ 缩进列表只在有压不了的结构（嵌套分支、循环）时才用。
+    parts: list[str] = []
+    for effect in listener.effects:
+        piece = _effect_text(effect)
+        if not piece or "\n" in piece or "●" in piece:
+            parts = []
+            break
+        parts.append(piece.strip())
+    if parts:
+        # 必须返回 wrap 的全部行——只取 [0] 会把换行后的后半句整段丢掉。
+        return _wrap_long_lines([f"{head},{','.join(parts)}"])
     head += ",依次执行:"
     lines = [head]
     for effect in listener.effects:
@@ -2617,7 +2633,10 @@ def _card_standing_lines(ability: StandingAbilityDisplay) -> list[str]:
             f"{'降低' if number < 0 else '提升'}{_format_number(abs(number))}{'%' if percent else ''}{name}"
             for name, number, percent in fields.get("条目", ())
         ]
-        return [",".join(rows)] if rows else []
+        # 真意写的是「对自身施加[X](整场战斗,提升10速度)」，有主语有时长；
+        # 功法这条只写「提升2速度」，玩家不知道是谁、持续多久、是不是永久面板。
+        # 这是装配进面板的常驻加成，开口就说明白。
+        return [f"常驻:{','.join(rows)}"] if rows else []
     return [f"〈未支持:{kind}〉"]
 
 
