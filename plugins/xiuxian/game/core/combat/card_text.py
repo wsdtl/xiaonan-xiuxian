@@ -2221,6 +2221,14 @@ class CardText:
                 if repeat > 1:
                     parts[-1] += f"×{repeat}"
                 continue
+            if kind == "重复执行" and str(item.get("次数")) in ("1", "1.0"):
+                # 「重复1次」是包装：它本来就挂在条件里，执行一次就是执行。
+                # 写成「蛊虫达到3层时重复1次,对一名敌方造成…」，玩家要猜重复的是哪一步。
+                inner = self._sentence_effects(item.get("效果") or ())
+                if not inner:
+                    return []
+                parts.extend(inner)
+                continue
             if kind == "条件执行":
                 conds = "且".join(
                     text for text in (self._sentence_condition(c) for c in item.get("条件") or ())
@@ -2230,7 +2238,8 @@ class CardText:
                 no = self._sentence_effects(item.get("不成立效果") or ())
                 if not conds or not yes:
                     return []
-                text = f"{conds}时{','.join(yes)}"
+                # 「层数达到3时一名己方恢复…」中间没逗号会连成一串，条件与结果要断开。
+                text = f"{conds}时,{','.join(yes)}"
                 if no:
                     text += f";否则{','.join(no)}"
                 parts.append(text)
