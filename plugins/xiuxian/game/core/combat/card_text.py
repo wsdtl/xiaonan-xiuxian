@@ -466,8 +466,8 @@ class CardText:
             limits.append(("同一来源同一连锁", same_source_limit))
         for field, kind in (
             ("每场战斗最多触发", "整场"),
-            ("每次全场主行动最多触发", "每回合"),
-            ("自身行动间隔最多触发", "每回合自身行动"),
+            ("每次全场主行动最多触发", "每次行动"),
+            ("自身行动间隔最多触发", "每次自身行动"),
         ):
             count = node.get(field)
             if count is not None and (kind != "每回合自身行动" or count):
@@ -2229,7 +2229,9 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
         elif kind == "整场":
             limits.append(f"整场最多发动{count}次")
         else:
-            limits.append(f"限{count}次")
+            # 「限1次」看不出是整场、每回合还是每次行动——三种读法差一个数量级
+            # （陨落心炎打 8 个人，每次行动 1 次和每目标 1 次相差 8 倍）。
+            limits.append(f"{kind}最多{count}次")
     tail = "且".join(conditions)
     if limits:
         tail = f"{tail},{','.join(limits)}" if tail else ",".join(limits)

@@ -21,7 +21,15 @@ def _join(items: Sequence[str], separator: str = ",") -> str:
     return separator.join(item for item in items if item)
 
 
-def _shortfall_text(value: object) -> str:
+def _shortfall_text(value: object, *, proportional: bool = False) -> str:
+    """「不足」怎么写。
+
+    `proportional` 表示消耗量是按当前值算出来的比例（「护盾×25%」）——
+    这种数永远 ≤ 当前值，不可能不足，写出来只是个永远不成立的括号。
+    """
+
+    if proportional:
+        return ""
     if value is True:
         return "(不足则本次不结算)"
     if value is False:
@@ -143,7 +151,9 @@ class ResourceEffect:
         if self.mode == "设置资源":
             return f"将{self.target}的{self.resource}设为{value}"
         if self.mode == "消耗资源":
-            return f"{self.target}消耗{value}{unit}" + _shortfall_text(self.shortfall)
+            return f"{self.target}消耗{value}{unit}" + _shortfall_text(
+                self.shortfall, proportional="×" in value and "%" in value,
+            )
         restrictions = []
         if self.limit:
             restrictions.append(f"最多{self.limit}个目标")
@@ -660,7 +670,9 @@ class ValueRead:
             case "保存结果":
                 source = f"[{reference}]"
             case "当前资源":
-                source = f"{owner}当前{reference}"
+                # 「当前目标当前护盾」把「当前」说了两遍：owner 已经是「当前目标」，
+                # 再说一次就成结巴。owner 里带「当前」时只保留资源名。
+                source = f"{owner}{reference}" if "当前" in str(owner) else f"{owner}当前{reference}"
             case "损失资源":
                 source = f"{owner}已损失的{reference}"
             case "行动条":
