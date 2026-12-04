@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 import json
+import re
 
 from ..plain import plain
 from .card_display import (
@@ -1600,10 +1601,9 @@ class CardText:
         if str(node.get("方式") or "增加") == "减少":
             if self._consumes_all(node):
                 return f"消耗{state_ }全部层数"
-            return (
-                f"消耗{state_ }{_format_number (node .get ('层数'))}层"
-                + self._short_fall(node)
-            )
+            # 层数不够就不会发生，这是常识；写「(不足则本次不结算)」反而像在承诺
+            # 「可以放，只是不生效」，跟前面「层数达到N时」互相打架。
+            return f"消耗{state_ }{_format_number (node .get ('层数'))}层"
         return f"{state_ }+{_format_number (node .get ('层数'))}层"
 
     def _consumes_all(self, node: Mapping) -> bool:
@@ -2276,7 +2276,12 @@ class CardText:
                 return []
             # 「重复2次:…」这种冒号引导压成逗号，句子才连得上。
             text = text.strip().replace(":", "，", 1)
-            parts.append(f"{text},叠{repeat}层" if repeat > 1 else text)
+            if repeat > 1:
+                # 层数紧贴状态名：`施加[蛊虫]×2(整场战斗,最多6层)`。
+                # 写成 `[蛊虫](…) ,叠2层` 时，读者要跨过整段限定才看见「×2」，
+                # 分不清它修饰的是状态还是括号里的上限。
+                text = _attach_repeat(text, repeat)
+            parts.append(text)
         return parts
 
     @staticmethod
@@ -2497,6 +2502,16 @@ def _wrap_long_lines(lines: list[str]) -> list[str]:
         if current.strip():
             wrapped.append(current.rstrip())
     return wrapped
+
+
+def _attach_repeat(text: str, repeat: int) -> str:
+    """把层数挂到方括号状态名后面：`施加[蛊虫]×2(…)`。"""
+
+    match = re.search(r"\[[^\]]+\]", text)
+    if match is None:
+        return f"{text}×{repeat}"
+    end = match.end()
+    return f"{text[:end]}×{repeat}{text[end:]}"
 
 
 def _collapse_status_repeats(

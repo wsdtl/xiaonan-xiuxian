@@ -357,7 +357,9 @@ class PayCostEffect:
             case "资源":
                 text = f"支付{self.amount}点{self.reference}"
             case "状态层数":
-                text = f"消耗{self.reference}{self.amount}层"
+                # 层数不够就不会发生，这是常识；写「(不足则本次不结算)」反而像
+                # 在承诺「可以放，只是不生效」，跟前面「层数达到N时」互相打架。
+                return f"消耗{self.reference}{self.amount}层"
             case "行动条":
                 text = f"行动延后{self.amount}点"
             case "技能冷却":
