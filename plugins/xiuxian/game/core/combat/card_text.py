@@ -258,8 +258,10 @@ class CardText:
         self.controls = controls or {}
         self.unknown: list[str] = []
         self.statuses: dict[str, Mapping] = {}
-        #: 当前所在 `遍历目标` 里由「累加」驱动的计量名；这些计量在正文里读作「第N名」。
-        self._ranked_meters: frozenset[str] = frozenset()
+        #: 由「遍历目标 + 累加」驱动、只用来数「第几名」的计量名。整卡预扫描，
+        #: 因为清零行常写在遍历之外（火莲开头 `[段序]解除`），靠作用域收不到。
+        #: 这类计量不上卡面：玩家读「第1名」就够了，`[段序]解除/+1` 是账本。
+        self._ranked_meters: frozenset[str] = self._scan_ranked_meters()
         #: 正在展开「状态自带的监听」的层数。只展开一层：状态里再套状态时不再往下走。
         self._status_depth = 0
         self._collect_terms()
@@ -885,6 +887,24 @@ class CardText:
             return self._flag("原子能力", ability)
         return handler(node)
 
+    def _scan_ranked_meters(self) -> frozenset[str]:
+        """整卡找出「遍历里累加、只用于数第几名」的计量名。"""
+
+        found: set[str] = set()
+
+        def walk(node: object) -> None:
+            if isinstance(node, Mapping):
+                if node.get("能力") == "遍历目标":
+                    found.update(_accumulated_meters(node))
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, (list, tuple)):
+                for value in node:
+                    walk(value)
+
+        walk(self.entity.get("能力") or ())
+        return frozenset(found)
+
     @contextmanager
     def _rank_scope(self, node: Mapping) -> Iterator[None]:
         """进入 `遍历目标`：这一层由「累加」驱动的计量在正文里读作「第N名」。"""
@@ -1279,6 +1299,11 @@ class CardText:
     ) -> DamageEffect:
         coefficients = not double and ("攻击系数" in node or "神识系数" in node)
         target = self._display_target(node.get("目标"))
+        # 遍历体内「当前目标」指的就是本轮那一个，逐行重复「对当前目标造成」
+        # 六遍只是噪音；万智牌/游戏王的写法都是「对其」。遍历外不改，
+        # 那里「当前目标」是玩家锁定的那个，省掉会失去指代。
+        if self._ranked_meters and str(target) == "当前目标":
+            target = "其"
         value = self._display_value(node.get("数值")) if not coefficients else ""
         form = node.get("伤害形式")
         # `资源` 缺省就是血气（`mechanics` 的缺省），写出来是噪音；神魂 / 精神 / 护盾
@@ -1828,6 +1853,10 @@ class CardText:
         # 引擎的缺省：`归属` 省略 = 效果来源自己（`_ability_record_fact` 取 `[source]`）；
         # `方式` 省略 = 追加。两者都照引擎写，不另立说法。
         owner = self._target(node.get("归属")) if node.get("归属") else "自身"
+        # 只用来数「第几名」的计量不上卡面：下面的 `●第1名` / `●第2名` 已经把
+        # 它表达清楚了，再把「[段序]解除」「[段序]+1」印出来就是账本泄漏。
+        if str(node.get("名称") or "") in self._ranked_meters:
+            return ""
         way = {
             "追加": "追加记入",
             "覆盖": "设为",
