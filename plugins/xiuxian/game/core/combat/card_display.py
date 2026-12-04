@@ -541,7 +541,15 @@ class AtomicChange:
             case "追加攻击":
                 return f"对{self.target}追加一次{self.value}倍威力攻击"
             case "转移伤害":
-                return f"将{self.target}受到的{self.value}点伤害转移出去"
+                # `999999` 是数据里表示「整段伤害」的占位，写成点数玩家会以为有个具体数字。
+                amount = (
+                    "全部"
+                    if str(self.value) in ("999999", "999999.0")
+                    else f"{self.value}点"
+                )
+                # `事件来源` 是引擎取值词，玩家读不懂；跟「触发技能」统一叫触发者。
+                source = "触发者" if str(self.target) == "事件来源" else str(self.target)
+                return f"将{source}受到的{amount}伤害转移出去"
             case "取消事件":
                 return "无效本次事件"
             case "转移资源":
