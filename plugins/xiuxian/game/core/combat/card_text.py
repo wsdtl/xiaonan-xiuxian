@@ -2426,14 +2426,11 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
     parts = []
     if skill.energy is not None:
         if skill.target_count:
-            # 「基础2＋每目标1×2个目标」三个数连成一串，单价和目标数分不清。
-            # 拆成「基础N,每个目标+K」：单价单独说，目标数只在末尾标「按K目标计」，
-            # 读者能反推总额，也知道少打目标会更省。
+            # 「耗神12(基础耗神8,每个目标+2)」外面那个 12 是算出来的结果，
+            # 括号里已经把构成说全了，玩家自己加比读两个数快。只留构成。
             parts.append(
-                f"耗神{_format_number(skill.energy)}"
-                f"(基础{_format_number(skill.base_energy)}"
+                f"基础耗神{_format_number(skill.base_energy)}"
                 f",每个目标+{_format_number(skill.per_target_energy)}"
-                f",按{skill.target_count}目标计)"
             )
         else:
             parts.append(f"耗神{_format_number(skill.energy)}")
