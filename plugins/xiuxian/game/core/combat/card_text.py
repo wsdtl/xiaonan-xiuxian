@@ -421,10 +421,18 @@ class CardText:
         if not isinstance(effects, Sequence) or isinstance(effects, (str, bytes)):
             return ""
         sentences: list[str] = []
+        plain: list[object] = []
         for item in effects:
             if not isinstance(item, Mapping):
                 return ""
             if item.get("能力") == "遍历目标":
+                # 遍历要单独成句，先把它之前累积的普通效果冲出去。
+                if plain:
+                    flushed = self._sentence_effects(plain)
+                    if not flushed:
+                        return ""
+                    sentences.extend(flushed)
+                    plain = []
                 sentence = self._iterate_sentence(item)
                 if not sentence:
                     return ""
@@ -433,10 +441,13 @@ class CardText:
             # 记账/清零是账本，不上卡面。
             if item.get("能力") in ("记录战斗事实", "修改构筑计量"):
                 continue
-            parts = self._sentence_effects([item])
-            if not parts:
+            plain.append(item)
+        if plain:
+            # 整段一起压，连续相同的 `添加状态` 才能识别成叠层（×2）。
+            flushed = self._sentence_effects(plain)
+            if not flushed:
                 return ""
-            sentences.extend(parts)
+            sentences.extend(flushed)
         return "。".join(sentences)
 
     def _short_name(self, value: object) -> str:
@@ -2181,7 +2192,21 @@ class CardText:
         if not isinstance(nodes, Sequence) or isinstance(nodes, (str, bytes)):
             return []
         parts: list[str] = []
-        for item in nodes:
+        # 连写两条相同的 `添加状态` 是「叠两层」，成句里收成一条并标 ×N，
+        # 否则玩家读到两行一模一样会以为写错了。
+        merged: list[tuple[object, int]] = []
+        for raw in nodes:
+            if (
+                merged
+                and isinstance(raw, Mapping)
+                and isinstance(raw, Mapping)
+                and _fingerprint(raw) == _fingerprint(merged[-1][0])
+                and raw.get("能力") in ("添加状态", "恢复资源")
+            ):
+                merged[-1] = (merged[-1][0], merged[-1][1] + 1)
+                continue
+            merged.append((raw, 1))
+        for item, repeat in merged:
             if not isinstance(item, Mapping):
                 return []
             kind = item.get("能力")
@@ -2193,6 +2218,8 @@ class CardText:
                 if self._ranked_meters and target == "当前目标":
                     target = "其"
                 parts.append(f"对{target}造成{body}" if target else body)
+                if repeat > 1:
+                    parts[-1] += f"×{repeat}"
                 continue
             if kind == "条件执行":
                 conds = "且".join(
@@ -2215,7 +2242,8 @@ class CardText:
             if not text or "\n" in text or "●" in text:
                 return []
             # 「重复2次:…」这种冒号引导压成逗号，句子才连得上。
-            parts.append(text.strip().replace(":", "，", 1))
+            text = text.strip().replace(":", "，", 1)
+            parts.append(f"{text}×{repeat}" if repeat > 1 else text)
         return parts
 
     def _sentence_damage(self, node: Mapping) -> str:
@@ -2372,9 +2400,34 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
             _ascii(part.strip()) + "." for part in skill.sentence.split("。") if part.strip()
         )
     else:
-        for effect in skill.effects:
-            lines.extend(_card_effect_lines(effect))
+        for effect, repeat in _collapse_status_repeats(skill.effects):
+            rendered = _card_effect_lines(effect)
+            if repeat > 1:
+                # 连写两条相同的 `添加状态` 是「叠两层」，但卡面两行一模一样，
+                # 玩家会以为写错了。收成一条并标层数。
+                rendered = [line + f"×{repeat}" for line in rendered]
+            lines.extend(rendered)
     return lines
+
+
+def _collapse_status_repeats(
+    effects: tuple[EffectDisplay, ...],
+) -> list[tuple[EffectDisplay, int]]:
+    """把连续相同的「添加状态」合成「×N」；其它效果原样保留。"""
+
+    merged: list[tuple[EffectDisplay, int]] = []
+    for effect in effects:
+        same = (
+            merged
+            and isinstance(effect, AddStatusEffect)
+            and isinstance(merged[-1][0], AddStatusEffect)
+            and _fingerprint(effect) == _fingerprint(merged[-1][0])
+        )
+        if same:
+            merged[-1] = (merged[-1][0], merged[-1][1] + 1)
+            continue
+        merged.append((effect, 1))
+    return merged
 
 
 #: 事件当事人里**没有**承受位的事件：`_event_parties` 的「承受者」取事件目标，而这几种
