@@ -260,6 +260,8 @@ class CardText:
         self.statuses: dict[str, Mapping] = {}
         #: 当前所在 `遍历目标` 里由「累加」驱动的计量名；这些计量在正文里读作「第N名」。
         self._ranked_meters: frozenset[str] = frozenset()
+        #: 正在展开「状态自带的监听」的层数。只展开一层：状态里再套状态时不再往下走。
+        self._status_depth = 0
         self._collect_terms()
 
         # —— 词条登记 ——————————————————————————————————————————————
@@ -978,6 +980,11 @@ class CardText:
             phrase = RANGE_PHRASES.get(scope, scope)
         else:
             phrase = self._flag("选择目标.范围", scope)
+        # 「事件承受者」是引擎取值时机词，直接印在卡面上玩家读不懂。
+        # 用「该角色」：它不占「目标」这个词（那是 `当前目标` 的位），也不限定阵营——
+        # 同一范围既能指敌方（闪避追击）也能指己方（受创后回血）。
+        if scope == "事件承受者":
+            phrase = "该角色"
         order = node.get("排序") or "默认"
         orders = (order,) if isinstance(order, str) else order
         order_text = [SORT_PHRASES.get(key, key) for key in orders if key != "随机"]
@@ -1368,10 +1375,109 @@ class CardText:
             stack_limit=_format_number(stack_limit) if stack_limit is not None else "",
             attributes=attributes,
             bullet_prefix=bullet_prefix,
+            listener=self._status_listener_text(holder),
         )
 
     def _ability_add_status(self, node: Mapping) -> str:
         return self._add_status_fields(node).text()
+
+    def _status_listener_text(self, holder: Mapping) -> str:
+        """状态自带监听压成一句，附在状态名后面。
+
+        `添加状态` 的状态定义里能挂 `监听`（例：`青莲灼烧` 每次行动开始时结算持续伤害）。
+        不写出来，玩家看到的只有「施加[青莲灼烧](持续2次行动)」——状态做什么全靠猜。
+
+        **只展开一层**：状态里再套状态时不再往下走，否则两个状态互相挂监听就没有底。
+        """
+
+        listeners = holder.get("监听")
+        if self._status_depth:
+            return ""
+        if not isinstance(listeners, Sequence) or isinstance(listeners, (str, bytes)):
+            return ""
+        clauses = []
+        for node in listeners:
+            if not isinstance(node, Mapping):
+                continue
+            clause = self._status_listener_clause(node)
+            if clause:
+                clauses.append(clause)
+        # 多条监听是并列关系（各自独立触发），用 `;` 分开；同一监听内的多个效果才是先后。
+        return ";".join(clauses)
+
+    def _status_listener_clause(self, node: Mapping) -> str:
+        body = self._status_listener_effects(node.get("效果"))
+        if not body:
+            return ""
+        judge = self._listener_judge(node.get("条件"))
+        return f"{self._status_trigger(node)}{judge}{body}"
+
+    def _listener_judge(self, conditions: object) -> str:
+        """监听条件读成 `若A且B,`；没有条件就不占字。"""
+
+        if not isinstance(conditions, Sequence) or isinstance(conditions, (str, bytes)):
+            return ""
+        texts = []
+        for condition in conditions:
+            rendered = self._listener_condition(condition)
+            text = rendered if isinstance(rendered, str) else rendered.text()
+            if text:
+                texts.append(text)
+        return f"若{'且'.join(texts)}," if texts else ""
+
+    def _status_trigger(self, node: Mapping) -> str:
+        """状态监听说时机的措辞。
+
+        `_listener_trigger` 写的是「每当自身……」，那是**卡牌主人**的主语；状态上的
+        「自身」是**状态持有者**，`青莲灼烧` 长在敌方身上时两者方向正好相反。所以
+        持有者自己作当事人时把时机写成状语（`行动开始时…`），主语留给紧随的效果句
+        （`受到…`）；当事人不是持有者时保留完整写法，不猜。
+        """
+
+        event = str(node.get("事件") or "")
+        phrase = event_phrase(event)
+        if phrase is None:
+            return self._flag("事件", event)
+        observer = str(node.get("观察角色") or "来源")
+        camp = str(node.get("阵营关系") or "")
+        if camp in ("", "自身") and observer in ("行动者", "承受者"):
+            return phrase
+        return _listener_trigger(ListenerDisplay(observer, camp, phrase, (), (), (), event))
+
+    def _status_listener_effects(self, nodes: object) -> str:
+        """监听里的效果：伤害句改成「持有者受到」，其余沿用卡面原写法。"""
+
+        if not isinstance(nodes, Sequence) or isinstance(nodes, (str, bytes)):
+            return ""
+        parts: list[str] = []
+        self._status_depth += 1
+        try:
+            for node in nodes:
+                if not isinstance(node, Mapping):
+                    continue
+                text = self._status_effect(node)
+                if text:
+                    parts.append(text)
+        finally:
+            self._status_depth -= 1
+        return ",再".join(parts)
+
+    def _status_effect(self, node: Mapping) -> str:
+        """一条状态监听效果。
+
+        伤害句不能照搬「对当前目标造成…」：状态监听由引擎按
+        `_run_effects(context, owner, frame.target, …)` 派发，而 `行动开始` 的
+        `frame.target` 就是行动者本人——**状态持有者自己挨这一下**。写成「对当前目标
+        造成」玩家会以为每次行动去打别人，方向反了（`玩家语言映射.md` A 组）。
+        """
+
+        ability = str(node.get("能力") or "")
+        if ability in ("造成伤害", "双资源伤害"):
+            fields = self._damage_fields(node, double=ability == "双资源伤害")
+            if str(fields.target) == RANGE_PHRASES.get(DEFAULT_TARGET_SCOPE, DEFAULT_TARGET_SCOPE):
+                details = fields.details_text()
+                return f"受到{fields.body()}" + (f",{details}" if details else "")
+        return self._effect(node)
 
     @staticmethod
     def _attribute_fields(key: object, value: object, *, force_percent: bool = False) -> StatusAttributeChange:
@@ -1650,7 +1756,7 @@ class CardText:
         target = self._display_target(node.get("目标"))
         skill = self._skill_selection(node.get("技能"))
         return TriggerSkillEffect(
-            "触发者" if str(target) == "事件来源" else target,
+            {"事件来源": "触发者", "事件承受者": "其"}.get(str(target), target),
             skill,
             bool(node.get("忽略代价")),
             bool(node.get("忽略冷却")),

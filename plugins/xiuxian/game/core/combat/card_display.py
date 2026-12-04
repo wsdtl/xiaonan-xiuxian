@@ -152,6 +152,18 @@ class ResourceEffect:
         if self.total_limit:
             restrictions.append(f"总量上限{self.total_limit}")
         suffix = f"({_join(restrictions)})" if restrictions else ""
+        if self.resource == "护盾":
+            # 护盾不是「用掉就少一截的储备」，写「恢复」玩家会读成回血；设计上这是
+            # 承伤之前给自己**加一层**能吃掉伤害的东西，动词用「获得」（引擎的
+            # `获得护盾前/后` 事件也是这个词，见 `规则/资源.json`）。
+            if _percent_form(self.value):
+                # 「血气上限×14%点护盾」的「点」是错的：这个数本身是按上限的百分比算出来的，
+                # 再加量词就读成「点点护盾」（`玩家语言映射.md` E7）。
+                return f"{self.target}获得相当于{value}的{self.resource}{suffix}"
+            return f"{self.target}获得{value}点{self.resource}{suffix}"
+        if _percent_form(self.value):
+            # 和护盾同理：「血气上限×10%点血气」的「点」加上百分比就成双量词了。
+            return f"{self.target}恢复相当于{value}的{self.resource}{suffix}"
         return f"{self.target}恢复{value}{unit}{suffix}"
 
 
@@ -183,6 +195,9 @@ class AddStatusEffect:
     stack_limit: str
     attributes: tuple[StatusAttributeChange, ...]
     bullet_prefix: str | None
+    #: 状态自带监听的效果摘要（`状态.监听`）。不写出来玩家只看见「施加[X](持续2次行动)」，
+    #: 完全不知道 X 做什么——`青莲灼烧` 的正文原本就丢在这里。
+    listener: str = ""
 
     def text(self) -> str:
         details = []
@@ -202,8 +217,15 @@ class AddStatusEffect:
             details.append("无法" + ",".join(self.action_limits))
         if self.stack_limit:
             details.append(f"最多{self.stack_limit}层")
-        details.extend(attribute.text() for attribute in self.attributes)
-        suffix = f"({_join(details)})" if details else ""
+        # 状态自带的效果是一句独立的话（什么时候、受到什么），和「持续N次行动」这类限定
+        # 不是同类项，用 `;` 断开，免得读成又一个限定：`(持续2次行动;行动开始时受到…)`。
+        body = _join(details)
+        if self.listener:
+            body = f"{body};{self.listener}" if body else self.listener
+        attributes = _join([attribute.text() for attribute in self.attributes])
+        if attributes:
+            body = f"{body},{attributes}" if body else attributes
+        suffix = f"({body})" if body else ""
         # 「当前目标获得[X]」没有动作，读起来像目标自己长出来的；补个动词。
         return f"对{self.target}施加[{self.name}]{suffix}"
 
@@ -230,25 +252,37 @@ class DamageEffect:
     #: 同形的句子会让玩家按气血去算（`佛怒火莲` 的 `蓄焰灼魂` 就吃过这个亏）。
     resource: str = ""
 
-    def text(self) -> str:
+    def body(self) -> str:
+        """伤害本体（不含目标与限定）：`攻击×300%的伤害`。
+
+        `text()` 与「状态自带监听」的摘要共用这一句，避免同一个伤害有两套说法。
+        """
+
         if self.double:
-            body = f"{self.value}点双资源伤害,同时削减气血与神魂"
-        elif self.coefficients:
+            return f"{self.value}点双资源伤害,同时削减气血与神魂"
+        if self.coefficients:
             # 两段系数与两种资源**一一对应**：攻击系数打血气、神识系数打神魂。
             # 两段并存时必须逐段点名资源——合并成「同时削减气血与神魂」会丢掉这个
             # 对应关系，玩家不知道哪段打哪条命，而神魂是第二条命，读错资源等于整套
             # 数值判断失效。只有一段时按那一段的资源命名：气血是缺省（不写），
             # 神魂必须写。
             if self.attack and self.soul:
-                body = f"{self.attack}倍攻击的血气伤害与{self.soul}倍神识的神魂伤害"
-            elif self.soul:
-                body = f"{self.soul}倍神识的神魂伤害"
-            elif self.attack:
-                body = f"{self.attack}倍攻击的伤害"
-            else:
-                body = "0伤害"
-        else:
-            body = f"{self.value}的{self.resource}{self.form}伤害"
+                return f"{self.attack}倍攻击的血气伤害与{self.soul}倍神识的神魂伤害"
+            if self.soul:
+                return f"{self.soul}倍神识的神魂伤害"
+            if self.attack:
+                return f"{self.attack}倍攻击的伤害"
+            return "0伤害"
+        # `数值` 是算式时写「相当于…之和」：这条路径是**算出同一个数再结算一次**
+        # （`mechanics._damage_components` 只交出一条分量、一条资源），不是分两段
+        # 打在两条命上。直接写 `攻击×300%+神识×210%的伤害`，玩家会读成四则运算连写、
+        # 或者读成两段分别结算。
+        value = self.value.total() if isinstance(self.value, ValueCalculation) else str(self.value)
+        return f"{value}的{self.resource}{self.form}伤害"
+
+    def details_text(self) -> str:
+        """伤害的限定，逗号连排；括号由调用方加。"""
+
         details = [
             name for enabled, name in (
                 (self.ignore_defense, "无视防御"), (self.critical, "可暴击"),
@@ -261,8 +295,12 @@ class DamageEffect:
             details.append(f"第2个起每目标×{self.falloff}")
         if self.overflow:
             details.append(f"溢出{self.overflow}%给下一个目标")
-        suffix = f"({_join(details)})" if details else ""
-        return f"对{self.target}造成{body}{suffix}"
+        return _join(details)
+
+    def text(self) -> str:
+        details = self.details_text()
+        suffix = f"({details})" if details else ""
+        return f"对{self.target}造成{self.body()}{suffix}"
 
 
 @dataclass(frozen=True)
@@ -283,7 +321,14 @@ class TriggerSkillEffect:
             ) if enabled
         ])
         suffix = f"({marks})" if marks else ""
-        body = f"令{self.target}施展{self.skill}"
+        # 「令触发者施展[X]」读起来像命令敌人用我的招式；实际执行是技能拥有者出手、
+        # 触发者只是被打的目标（`_ability_trigger_skill` 里 source 恒为持有者，
+        # 事件来源只进 target）。受事者用「对」，施动者才用「令」。
+        receiver = str(self.target)
+        if receiver in ("触发者", "其", "事件来源", "事件承受者"):
+            body = f"对{receiver}施展{self.skill}"
+        else:
+            body = f"令{receiver}施展{self.skill}"
         if self.summary:
             body += f",{self.summary}"
         return body + suffix
@@ -422,7 +467,11 @@ def _condition_chain(group: "InlineEffectGroup", depth: int = 0) -> list[str]:
                 branches.append(f"{indent}●{judge}: {_effect_text(body)}")
         node = _unwrap_single(node.alternate)
     if node is not None:
-        branches.append(f"{indent}●其余: {_effect_text(node)}")
+        # 顶层这一条是「遍历里没被任何名次条件命中」的意思（`●其余:` = 其余名次）。
+        # 内层的兜底只是「上面那些条件都不成立」，写「其余」会和顶层那句撞成两个意思
+        # 完全不同的「其余」，玩家会把「没蓄势的 220%」读成「第5名之后的 52%」。
+        keyword = "否则" if depth else "其余"
+        branches.append(f"{indent}●{keyword}: {_effect_text(node)}")
     return branches
 
 
@@ -641,7 +690,39 @@ class ValueCalculation:
             value = f"{left}{operator}{right}"
         return value + _value_limits_text(self.minimum, self.maximum)
 
+    def total(self) -> str:
+        """把整条算式读成**一个数**：`相当于攻击×300%与神识×210%之和`。
+
+        用在「这个量是多少」的位置上（如伤害的数值）。算式连写（`A+B`）在那里读不出
+        「算完再结算一次」还是「分两段各结算一次」——只有说明「是谁与谁的和」才排除歧义。
+        真正的分段结算是另一条数据路径（`攻击系数` / `神识系数`，两段分别打在两条命上），
+        两者写法必须不同，否则玩家分不清。
+        """
+
+        left, right = str(self.left), str(self.right)
+        if self.operation == "乘方":
+            return f"相当于{left}的{right}次方" + _value_limits_text(self.minimum, self.maximum)
+        phrase = _TOTAL_PHRASES.get(self.operation)
+        if phrase is None:
+            operator = CALC_PHRASES.get(self.operation, self.operation)
+            return f"相当于{left}{operator}{right}" + _value_limits_text(self.minimum, self.maximum)
+        return (
+            f"相当于{left}{phrase.format(right=right)}"
+            + _value_limits_text(self.minimum, self.maximum)
+        )
+
     __str__ = text
+
+
+#: 算式读成「一个数」时的说法；`text()` 仍按算式连写，供不涉及分段歧义的位置使用。
+_TOTAL_PHRASES = {
+    "相加": "与{right}之和",
+    "相减": "与{right}之差",
+    "相乘": "与{right}之积",
+    "相除": "与{right}之商",
+    "取小": "与{right}中较小者",
+    "取大": "与{right}中较大者",
+}
 
 
 def _value_limits_text(minimum: str, maximum: str) -> str:
@@ -690,6 +771,19 @@ def _without_self_prefix(value: DisplayValue) -> DisplayValue:
     if isinstance(value, ValueCalculation):
         return replace(value, left=_without_self_prefix(value.left))
     return value
+
+
+def _percent_form(value: DisplayValue) -> bool:
+    """这个数值是不是按百分比算出来的（`血气上限×14%`）。
+
+    按比例算出来的量本身就是点数，后面再加「点」这个量词会读成「点点」（`玩家语言映射.md` E7）。
+    """
+
+    if isinstance(value, ValueRead):
+        return bool(value.percent)
+    if isinstance(value, ValueCalculation):
+        return _percent_form(value.left) or _percent_form(value.right)
+    return isinstance(value, str) and "%" in value
 
 
 #: 比较词的书面写法。`等于` / `大于等于` 是编程语感，中文里说「为」「达到」。
