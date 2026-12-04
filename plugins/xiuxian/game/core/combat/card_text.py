@@ -2427,11 +2427,13 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
     if skill.energy is not None:
         if skill.target_count:
             # 「基础2＋每目标1×2个目标」三个数连成一串，单价和目标数分不清。
-            # 用逗号把「固定部分」和「按目标加的部分」隔开：基础2,2目标各+1。
+            # 拆成「基础N,每个目标+K」：单价单独说，目标数只在末尾标「按K目标计」，
+            # 读者能反推总额，也知道少打目标会更省。
             parts.append(
                 f"耗神{_format_number(skill.energy)}"
-                f"(基础{_format_number(skill.base_energy)},"
-                f"{skill.target_count}目标各+{_format_number(skill.per_target_energy)})"
+                f"(基础{_format_number(skill.base_energy)}"
+                f",每个目标+{_format_number(skill.per_target_energy)}"
+                f",按{skill.target_count}目标计)"
             )
         else:
             parts.append(f"耗神{_format_number(skill.energy)}")
