@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
-if [ -x .venv/Scripts/python.exe ]; then
+# 只有当 venv 里的解释器真能跑起来时才用它。.venv 缺少 pyvenv.cfg 时，
+# python.exe 会启动即失败（退出码 5、无输出），此时降级到系统 python，
+# 仍然执行开工检查——校验照做，只是换个解释器，不放行未检查的提交。
+if [ -x .venv/Scripts/python.exe ] && .venv/Scripts/python.exe -c "" 2>/dev/null; then
     exec .venv/Scripts/python.exe tools/开工检查.py --verify
 fi
 exec python tools/开工检查.py --verify
