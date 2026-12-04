@@ -2416,7 +2416,49 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
                 # 玩家会以为写错了。收成一条并标层数。
                 rendered = [line + f"×{repeat}" for line in rendered]
             lines.extend(rendered)
-    return lines
+    return _wrap_long_lines(lines)
+
+
+#: 单行字数上限。手机一屏约 18-20 个汉字宽，「成句」一条动不动 80-100 字，
+#: 在 QQ 里要横滚或折行折得难看。超过这个长度就在逗号/分号处软换行。
+LINE_LIMIT = 56
+
+
+def _wrap_long_lines(lines: list[str]) -> list[str]:
+    """把过长的句子在逗号处断开，续行缩进两格。不动语义，只动排版。"""
+
+    wrapped: list[str] = []
+    for line in lines:
+        text = line.rstrip()
+        if len(text) <= LINE_LIMIT:
+            wrapped.append(line)
+            continue
+        # 只在括号外的逗号/分号处断：括号里是限定语，拆开就读不懂了。
+        depth = 0
+        cuts: list[int] = []
+        for index, char in enumerate(text):
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth = max(0, depth - 1)
+            elif char in ",;" and depth == 0:
+                cuts.append(index + 1)
+        if not cuts:
+            wrapped.append(line)
+            continue
+        current = ""
+        start = 0
+        for cut in [*cuts, len(text)]:
+            piece = text[start:cut]
+            if current and len(current) + len(piece) > LINE_LIMIT:
+                wrapped.append(current.rstrip())
+                current = "  " + piece
+            else:
+                current += piece
+            start = cut
+        if current.strip():
+            wrapped.append(current.rstrip())
+    return wrapped
 
 
 def _collapse_status_repeats(
