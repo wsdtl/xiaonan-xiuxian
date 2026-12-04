@@ -893,3 +893,6 @@ class SkillDisplay:
     maximum_uses: int | None
     costs: tuple[EffectDisplay, ...]
     effects: tuple[EffectDisplay, ...]
+    #: 作者写好的成句正文。非空时代替 `effects` 展开——逐行列表读起来像代码，
+    #: 而嵌套三层条件（遍历 → 有无蓄势 → 分段倍率）压成句子只有人写得对。
+    sentence: str = ""

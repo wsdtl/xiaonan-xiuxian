@@ -411,6 +411,7 @@ class CardText:
             maximum_uses=skill.get("使用次数"),
             costs=tuple(self._effect_display(cost) for cost in skill.get("额外代价") or ()),
             effects=tuple(self._require_sequence(skill.get("效果"))),
+            sentence=str(skill.get("成句") or ""),
         )
 
     def _short_name(self, value: object) -> str:
@@ -2156,8 +2157,14 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
         text = _effect_text(cost)
         if text:
             lines.append(f"发动:{text}")
-    for effect in skill.effects:
-        lines.extend(_card_effect_lines(effect))
+    if skill.sentence:
+        # 成句按句号断行：一段到底在 QQ 里滚屏难读，一句一行还能扫。
+        lines.extend(
+            _ascii(part.strip()) + "." for part in skill.sentence.split(".") if part.strip()
+        )
+    else:
+        for effect in skill.effects:
+            lines.extend(_card_effect_lines(effect))
     return lines
 
 
