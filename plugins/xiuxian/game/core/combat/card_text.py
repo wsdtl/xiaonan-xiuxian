@@ -1853,16 +1853,14 @@ class CardText:
     ) -> TriggerSkillEffect:
         target = self._display_target(node.get("目标"))
         skill = self._skill_selection(node.get("技能"))
-        # 触发的是「自身」、被触发的又是本卡里那条独立的主动技能时，
-        # 「令自身施展[三千雷动]」跟下面那条 `①[三千雷动] 行动提前25点` 说的是同一件事，
-        # 等于「我打你，效果是打你」。直接把它做了什么是说出来。
-        if str(target) == "自身":
-            body = self._referenced_skill_body(skill)
-            if body:
-                return TriggerSkillEffect(
-                    "自身", skill, False, False, bullet_prefix, body,
-                    inline_effect=True,
-                )
+        # 被触发的技能在本卡里已有正文时，「施展[X]」跟那条正文说的是同一件事，
+        # 等于「我打你，效果是打你」。不管打谁，都直接把它做了什么是说出来。
+        body = self._referenced_skill_body(skill)
+        if body:
+            return TriggerSkillEffect(
+                str(target), skill, False, False, bullet_prefix, body,
+                inline_effect=True,
+            )
         return TriggerSkillEffect(
             # 同一个概念别用两套词：`事件来源` 是触发者、`事件承受者` 是挨打的那个。
             # 两者都是受事者，句子用「对…施展」；只留一个「其」指代本轮对象。
@@ -2416,7 +2414,8 @@ class CardText:
     def _ability_repeat(self, node: Mapping) -> str:
         times = self._value(node.get("次数"))
         head = f"至多重复{times }次" if node.get("失败时停止") else f"重复{times }次"
-        return f"{head }:{self ._block (node .get ('效果'))}"
+        # 冒号接一整个效果块，读着像在列清单；这里是一件动作，用逗号连。
+        return f"{head},{self ._block (node .get ('效果'))}"
 
     def _ability_attempt(self, node: Mapping) -> str:
         trial = self._block(node.get("尝试效果"))
