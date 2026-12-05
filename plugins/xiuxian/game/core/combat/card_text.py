@@ -452,12 +452,17 @@ class CardText:
         return "。".join(sentences)
 
     def _short_name(self, value: object) -> str:
-        """技能名在 JSON 里是 `卡名·短名`，文本里只写短名。"""
+        """技能名原样保留。
+
+        以前这里 `rsplit("·", 1)` 取最后一段，`炎帝·三千雷动` 会印成「三千雷动」，
+        而应对那条走的是不去前缀的分支，同一张卡上主条目叫「三千雷动」、
+        应对却叫「炎帝·三千雷动·应对」，两边对不上。卡面是什么名就用什么名。
+        """
 
         text = str(value or "")
         if not text:
             return self._fallback("能力缺名称", "未命名")
-        return text.rsplit("·", 1)[-1]
+        return text
 
     def _passive_listeners(self, skill: Mapping) -> tuple[ListenerDisplay, ...]:
         """从被动技能提取监听事实。"""
