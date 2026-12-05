@@ -2366,10 +2366,23 @@ class CardText:
 
     @staticmethod
     def _drop_target_cap_text(text: str) -> str:
-        """整段文本里去掉 `最多N个目标` 那一小段，别碰「第2个起每目标」。"""
+        """整句文本里去掉 `最多N个目标`，别碰「第2个起每目标」。
 
-        parts = [part for part in text.split(",") if not part.strip().startswith("最多")]
-        return ",".join(part for part in parts if part.strip())
+        限定在括号里（`…(最多2个目标,第2个起每目标×0.7)`），按顶层逗号切不开，
+        要连括号内的分隔一起切。
+        """
+
+        def clean(chunk: str) -> str:
+            return ",".join(
+                part for part in chunk.split(",") if not part.strip().startswith("最多")
+            ).strip()
+
+        match = re.search(r"\(([^()]*)\)(\S*)$", text)
+        if match is None:
+            return clean(text)
+        body = clean(match.group(1))
+        head = text[: match.start()].rstrip()
+        return f"{head}({body}){match.group(2)}" if body else f"{head}{match.group(2)}"
 
     @staticmethod
     def _drop_target_cap(detail: str) -> str:
