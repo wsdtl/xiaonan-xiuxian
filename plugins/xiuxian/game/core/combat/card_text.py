@@ -1928,6 +1928,7 @@ class CardText:
                 effects = [effects]
             parts: list[str] = []
             previous: object = None
+            previous_text = ""
             for effect in effects or ():
                 if not isinstance(effect, Mapping):
                     return ""
@@ -1940,6 +1941,18 @@ class CardText:
                 # 跟成句路径一样去掉重复的目标上限：正文里已经写了「至多N名」。
                 if int(effect.get("最多目标") or 0):
                     text = self._drop_target_cap_text(text)
+                # 连着两条一模一样的「添加状态」是叠层，收成 ×N 而不是排两句。
+                # 合并后「并对…」的指代歧义也一并消失。
+                if (
+                    effect.get("能力") == "添加状态"
+                    and previous is not None
+                    and effect.get("目标") == previous
+                    and text.strip() == previous_text
+                ):
+                    last = parts.pop()
+                    parts.append(_attach_repeat(last, 2))
+                    continue
+                previous_text = text.strip()
                 # 跟主动一样：同一目标收成「并对其」，换了目标写「同时」。
                 if previous is not None:
                     if effect.get("目标") == previous:
