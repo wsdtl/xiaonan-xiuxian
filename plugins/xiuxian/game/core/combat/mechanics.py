@@ -2781,7 +2781,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     damage_form=str(effect.get("伤害形式") or "直接"),
                     defense_rule=str(effect.get("防御规则") or "普通"),
                     resource=resource,
-                    can_miss=bool(effect.get("能否闪避", False)),
+                    can_miss=bool(effect.get("能否闪避", True)),
                     can_critical=bool(effect.get("能否暴击", True)),
                     can_block=bool(effect.get("能否格挡", True)),
                     element_multiplier=element_multiplier,

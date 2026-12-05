@@ -1382,8 +1382,8 @@ class CardText:
             blockable=not double and node.get("能否格挡", True) is not False,
             unblockable="能否格挡" in node and not bool(node.get("能否格挡")),
             uncritical="能否暴击" in node and not bool(node.get("能否暴击")),
-            # 只有数据**显式写了** `能否闪避: false` 才算「不可闪避」。
-            # 默认值就是不可闪避，走默认的不写——374 条伤害句全印一遍是噪音。
+            # 闪避、暴击、格挡都是常驻机制，默认生效，卡面不写。
+            # 只有作者显式关掉才标「不可闪避」，那才是构筑取舍。
             unavoidable="能否闪避" in node and not bool(node.get("能否闪避")),
             limit=int(node.get("最多目标", 0) or 0),
             falloff=_format_number(falloff) if falloff < 1 else "",
