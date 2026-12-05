@@ -1053,11 +1053,11 @@ class CardText:
             phrase = RANGE_PHRASES.get(scope, scope)
         else:
             phrase = self._flag("选择目标.范围", scope)
-        # 「事件承受者」是引擎取值时机词，直接印在卡面上玩家读不懂。
-        # 用「该角色」：它不占「目标」这个词（那是 `当前目标` 的位），也不限定阵营——
-        # 同一范围既能指敌方（闪避追击）也能指己方（受创后回血）。
+        # 「事件承受者」是引擎取值时机词。「该角色」在上文没有先行词时读者不知道指谁
+        # （「每当自身命中后,对该角色施加…」——谁？）。「目标」是卡面通用词，
+        # 读者默认就懂：这一下落到的那个对象。
         if scope == "事件承受者":
-            phrase = "该角色"
+            phrase = "目标"
         order = node.get("排序") or "默认"
         orders = (order,) if isinstance(order, str) else order
         order_text = [SORT_PHRASES.get(key, key) for key in orders if key != "随机"]
@@ -1857,6 +1857,9 @@ class CardText:
         # 等于「我打你，效果是打你」。不管打谁，都直接把它做了什么是说出来。
         body = self._referenced_skill_body(skill)
         if body:
+            # 被触发技能自己写着「若X则Y」，而监听条件已经是同一个 X——
+            # 展开后前半句会在括号里再说一遍。这里只留下动作。
+            body = _strip_leading_condition(body)
             return TriggerSkillEffect(
                 str(target), skill, False, False, bullet_prefix, body,
                 inline_effect=True,
@@ -2600,6 +2603,19 @@ def _merge_threshold_cross(conditions: list[str]) -> list[str]:
             continue
         result.append(text)
     return result
+
+
+def _strip_leading_condition(body: str) -> str:
+    """去掉「若…,则…」的外壳，只留「则」后面的动作。"""
+
+    match = re.match(r"^若[^,]*,(则|,)(.+)$", body)
+    if match is None:
+        return body
+    inner = match.group(2).strip()
+    # `(a;然后 b)` 这类整段括号也拆开
+    if inner.startswith("(") and inner.endswith(")"):
+        inner = inner[1:-1]
+    return inner.replace(";然后", ",").strip()
 
 
 def _attach_repeat(text: str, repeat: int) -> str:
