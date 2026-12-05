@@ -2600,8 +2600,9 @@ def _wrap_long_lines(lines: list[str]) -> list[str]:
         for cut in [*cuts, len(text)]:
             piece = text[start:cut]
             if current and len(current) + len(piece) > LINE_LIMIT:
+                # 续行不缩进：缩进让同一张卡的行首参差不齐，玩家会以为缩进有意义。
                 wrapped.append(current.rstrip())
-                current = "  " + piece
+                current = piece.lstrip()
             else:
                 current += piece
             start = cut
@@ -2886,14 +2887,26 @@ def card_lines(
                 lines.extend(_card_skill_lines(row))
             elif isinstance(row, PassiveSkillDisplay):
                 # 类型由条目自己说：应对和应式入链方式不同，不能都叫应对。
-                lines.append(f"{row.ordinal}{row.label}")
+                # 这是条目标签不是句子，结尾不加句号——用冒号把下面的正文接起来。
+                lines.append(f"{row.ordinal}{row.label}:")
                 for listener in row.listeners:
                     lines.extend(_card_listener_lines(listener, show_observer=show_observer))
             else:
                 for line in _card_standing_lines(row):
                     lines.append(f"{row.ordinal}常驻:{line}")
 
-    return [_ascii(line) for line in lines]
+    # 正文行末统一补句号（标题行不补）；被排版断开的续行本来就没有句号，
+    # 补上正好把「这句还没说完」变成「这是完整的一行」。
+    headings = {"主动能力", "应对能力", "被动能力", "触发能力", "常驻能力"}
+    finished = []
+    for line in lines:
+        text = line.rstrip()
+        # 逗号结尾说明动作被断到下一行了，句号补在整句收尾处，不在这里。
+        if not text or text in headings or text.endswith((".", ",", ":", "。", "，", "：")):
+            finished.append(text)
+        else:
+            finished.append(text + ".")
+    return [_ascii(line) for line in finished]
 
 
 def effect_lines(effects: Sequence[EffectDisplay]) -> list[str]:
