@@ -181,7 +181,6 @@ class _ListenerSink:
         ability_order: int = 0,
         effect_order: int = 0,
         source_category: str = "功法",
-        technique_type: str = "",
         build_instance: str = "",
         element_composition: Mapping[str, float] | None = None,
         power_multiplier: float = 1.0,
@@ -238,7 +237,6 @@ class _ListenerSink:
                 chain_limit=int(node.get("每条根链最多触发", 1) or 0),
                 source_chain_limit=int(node.get("同一事件来源每条根链最多触发", 0) or 0),
                 source_category=str(source_category),
-                technique_type=str(technique_type),
                 power_multiplier=float(power_multiplier),
             )
         )
@@ -1585,7 +1583,6 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     ability_order=int(passive.get("能力序号", 0)),
                     effect_order=int(passive.get("效果序号", 0)),
                     source_category=str(passive.get("来源类别") or "功法"),
-                    technique_type=str(passive.get("功法类型") or ""),
                     build_instance=str(passive.get("构筑实例") or ""),
                     element_composition=passive.get("属性构成"),
                     power_multiplier=float(passive.get("威力倍率", 1.0)),
@@ -1862,13 +1859,12 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 response_pairs = [
                     pair
                     for pair in pairs
-                    if pair[1].technique_type != "应对"
-                    and pair[1].source_category in CHAIN_SOURCE_CATEGORIES
+                    if pair[1].source_category == "真意"
                 ]
             # 眩晕/睡眠这类「禁行动」的控制，被动响应也一并停掉：
             # 人都晕了，哪来的反应。功法的应对和真意的应式都要挡——前者靠
-            # `technique_type`，后者靠 `source_category`（真意数据里没有类型字段，
-            # 只有运行时才知道它是应式）。扣时、生命周期这类内部监听不在此列。
+            # `source_category == 功法`，后者靠 `source_category == 真意`。
+            # 扣时、生命周期这类内部监听不在此列。
             stunned = {
                 fighter.id
                 for fighter in context.fighters
@@ -1876,7 +1872,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             }
             reaction_pairs = [
                 pair for pair in pairs
-                if (pair[1].technique_type == "应对" or pair[1].source_category == "真意")
+                if pair[1].source_category in CHAIN_SOURCE_CATEGORIES
                 and pair[1].owner.id not in stunned
             ]
             war_pairs = [pair for pair in pairs if pair[1].source_category == "战丹"]

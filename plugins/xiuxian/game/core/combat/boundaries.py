@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
+from .capabilities import split_node_type
+
 
 class BoundaryError(ValueError):
     """来源能力越界。"""
@@ -13,11 +15,13 @@ def _walk(
     value: object, section: str, source: str, rules: Mapping[str, object]
 ) -> None:
     if isinstance(value, Mapping):
-        ability = str(value.get("能力") or "")
-        kind = {
-            "主动技能": "主动",
-            "固定属性加成": "固定加成",
-        }.get(ability, ability)
+        node_type = str(value.get("类型") or "")
+        if node_type:
+            # 类型字段（主动/应对/应式/极x）拆出类型轴，极不影响边界审计。
+            kind = split_node_type(node_type)[0]
+        else:
+            ability = str(value.get("能力") or "")
+            kind = {"固定属性加成": "固定加成"}.get(ability, ability)
         allowed = rules.get("允许") or ()
         forbidden = rules.get("禁止") or ()
         if kind in forbidden:

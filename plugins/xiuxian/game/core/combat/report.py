@@ -11,6 +11,7 @@ from typing import Any
 from plugins.xiuxian.game.core.data import round_resource
 
 from .catalog import BattleReportCatalog
+from .capabilities import is_active_node_type
 from .contracts import (
     BattleEvent,
     CombatFieldResult,
@@ -727,24 +728,24 @@ def _technique_report(
     active: Mapping[str, Any] = {}
     abilities: list[str] = []
     fixed_attributes: dict[str, float] = {}
-    for raw_node in value.get("能力") or ():
+    for raw_node in value.get("效果") or ():
         if not isinstance(raw_node, Mapping):
             continue
         node = dict(raw_node)
-        executor = _ability_executor(node, ability_definitions)
-        if executor == "装配主动技能" and not active:
-            active = node
-        elif executor == "装配属性":
+        node_type = str(node.get("类型") or "")
+        if is_active_node_type(node_type):
+            if not active:
+                active = node
+            name = str(node.get("名称") or "").strip()
+            if name:
+                abilities.append(name)
+        elif node.get("能力") == "固定属性加成":
             fixed_attributes.update(
                 {
                     str(key): float(amount)
                     for key, amount in dict(node.get("属性") or {}).items()
                 }
             )
-        if executor in {"装配主动技能", "装配被动技能"}:
-            name = str(node.get("名称") or "").strip()
-            if name:
-                abilities.append(name)
 
     return {
         "section": str(value.get("来源类别") or ""),
@@ -755,16 +756,6 @@ def _technique_report(
         "abilities": list(dict.fromkeys(abilities)),
         "fixed_attributes": fixed_attributes,
     }
-
-
-def _ability_executor(
-    value: Mapping[str, Any],
-    definitions: Mapping[str, Mapping[str, Any]] | None,
-) -> str:
-    ability = str(value.get("能力") or "")
-    if definitions and ability in definitions:
-        return str(definitions[ability].get("执行器") or ability)
-    return ability
 
 
 def _status_report(value: StatusResult | Mapping[str, Any]) -> dict[str, Any]:

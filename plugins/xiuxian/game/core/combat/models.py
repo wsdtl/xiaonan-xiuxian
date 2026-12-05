@@ -986,7 +986,6 @@ class ListenerEntry(NamedTuple):
     chain_limit: int
     source_chain_limit: int
     source_category: str
-    technique_type: str
     power_multiplier: float
 
 

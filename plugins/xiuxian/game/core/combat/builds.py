@@ -19,6 +19,7 @@ from typing import Any
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, materialize
 
 from .attribute_pipeline import base_attribute_names
+from .capabilities import is_active_node_type, is_reactive_node_type
 from .foundation import rule_validator
 from .schema import RuleSchemaValidator
 
@@ -217,11 +218,11 @@ def _validate_build(
         _validate_weight(section, contract, path, value, weights)
 
         # 能力树：只查「能不能解析、事件挂得上」，不查设计模板。
-    abilities = value.get("能力")
+    abilities = value.get("效果")
     if not isinstance(abilities, list) or not abilities:
-        raise BuildContractError(f"{path }.能力必须是非空数组")
+        raise BuildContractError(f"{path }.效果必须是非空数组")
     for index, node in enumerate(abilities):
-        node_path = f"{path }.能力[{index }]"
+        node_path = f"{path }.效果[{index }]"
         if not isinstance(node, Mapping):
             raise BuildContractError(f"{node_path }必须是对象")
         validator.validate_node(node, node_path)
@@ -230,7 +231,7 @@ def _validate_build(
     if isinstance(policy, Mapping):
         fixed = [node for node in abilities if node.get("能力") == "固定属性加成"]
         if bool(policy.get("必填")) and not fixed:
-            raise BuildContractError(f"{path }.能力必须包含固定属性加成")
+            raise BuildContractError(f"{path }.效果必须包含固定属性加成")
         declared = policy.get("允许")
         # 缺省 = 全部基础属性（名单由人物.json 派生）；显式空数组 = 一项都不许。
         allowed = (
@@ -273,7 +274,12 @@ def _validate_ability_scope(
     abilities: list[Any],
     contract: Mapping[str, Any],
 ) -> None:
-    """功法类型只有 主动/应对；轮询是主动的行动执行方式，不是类型值。"""
+    """应对功法靠「有没有应对节点」判断，不再读独立的 `功法类型` 键。
+
+    壳已废：主动技能节点用 `类型`∈{主动,极主动}，应对监听节点用
+    `类型`∈{应对,极应对}，真意应式节点用 `类型`∈{应式,极应式}。
+    """
+    del contract, value
     if section == "真意":
         for node in _walk_nodes(abilities):
             if node.get("能力") == "监听事件" and node.get("阵营关系", "自身") not in {"自身", "任意己方"}:
@@ -281,28 +287,19 @@ def _validate_ability_scope(
         return
     if section != "功法":
         return
-    work_types = tuple(
-        str(item) for item in contract.get("功法类型选项") or ("主动", "应对")
-    )
-    mode = str(value.get("功法类型") or work_types[0])
-    if mode not in work_types:
-        raise BuildContractError(
-            f"{path }.功法类型必须是" + "或".join(work_types)
-        )
-    active = [node for node in abilities if node.get("能力") == "主动技能"]
-    passive = [node for node in abilities if node.get("能力") == "被动技能"]
-    if mode == "主动":
-        if passive:
-            raise BuildContractError(f"{path }.主动功法不能带被动监听")
+    active = [node for node in abilities if is_active_node_type(node.get("类型"))]
+    reactive = [node for node in abilities if is_reactive_node_type(node.get("类型"))]
+    if not reactive:
+        # 主动功法：不能带应对监听（应对节点）。
         return
-    if not active or not passive:
-        raise BuildContractError(f"{path }.应对功法必须同时有主动技能和被动监听")
+    if not active:
+        raise BuildContractError(f"{path }.应对功法必须同时有主动技能和应对监听")
     if len(active) != 1:
         raise BuildContractError(f"{path }.应对功法只能有一个主动技能")
     skill = active[0]
     if int(skill.get("冷却行动") or 0) <= 0:
         raise BuildContractError(f"{path }.应对功法必须有冷却")
-    for node in _walk_nodes(passive):
+    for node in _walk_nodes(reactive):
         if node.get("能力") != "监听事件":
             continue
         if node.get("阵营关系") not in {"任意敌方", "任意己方"}:

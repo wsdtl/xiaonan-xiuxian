@@ -9,6 +9,8 @@ from collections.abc import Iterable, Mapping
 
 from plugins.xiuxian.game.core.data import JsonDataService
 
+from .capabilities import is_active_node_type
+
 RESPONSE_MODES = ("结果窗口", "事件窗口")
 #: 这些来源只能提供固定/常驻/链外效果，不得携带主动技能。
 NON_CARD_SECTIONS = frozenset(
@@ -66,7 +68,7 @@ def _walk(
                         f"{path}:监听事件仍带旧响应等级/结算阶段"
                     )
             counts["监听事件"] += 1
-        elif ability == "主动技能":
+        elif is_active_node_type(value.get("类型")):
             response_id = value.get("响应ID")
             if (
                 not isinstance(response_id, int)
@@ -118,7 +120,7 @@ def _walk_internal_modes(
 
 def _walk_item_abilities(value: object, path: str) -> None:
     if isinstance(value, Mapping):
-        if value.get("能力") == "主动技能":
+        if is_active_node_type(value.get("类型")):
             raise ResponseContractError(f"{path}:该来源不能携带主动技能")
         for key, child in value.items():
             _walk_item_abilities(child, f"{path}.{key}")

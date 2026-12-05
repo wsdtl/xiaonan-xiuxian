@@ -60,6 +60,11 @@ from .card_display import (
 from .display_text import event_phrase, is_base_attribute, tag_phrase
 from .fixed_rules import FixedDamageRule
 from .foundation import DEFAULT_TARGET_SCOPE
+from .capabilities import (
+    is_active_node_type,
+    is_reactive_node_type,
+    split_node_type,
+)
 from .targeting import TARGET_SCOPES
 
 #: 取目标时的范围说法。
@@ -93,10 +98,6 @@ SORT_PHRASES = {
     "行动条从高到低": "行动条最前",
     "负面层数从多到少": "负面状态总层数最多",
 }
-
-#: 会在卡面上单独成条（`①[名称]` + 正文）的技能能力名。被调技能落在这里面时，
-#: 触发段不再附效果摘要——同一段正文在一张卡上出现两次，玩家会读成做两次。
-CARD_SKILL_KINDS = frozenset({"主动技能", "应对技能"})
 
 #: 技能与处理段的序号。现有说明用圈码，渲染沿用。
 ORDINALS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
@@ -311,11 +312,15 @@ class CardText:
     def display_sections(self) -> dict[str, CardSection]:
         """按能力角色返回规则说明，栏目布局交给调用方。"""
 
-        abilities = self.entity.get("能力")
+        abilities = self.entity.get("效果")
         if not isinstance(abilities, Sequence) or isinstance(abilities, (str, bytes)):
             return {}
-        actives = [item for item in abilities if item.get("能力") == "主动技能"]
-        passives = [item for item in abilities if item.get("能力") == "被动技能"]
+        actives = [
+            item for item in abilities if is_active_node_type(item.get("类型"))
+        ]
+        passives = [
+            item for item in abilities if is_reactive_node_type(item.get("类型"))
+        ]
         statics = [item for item in abilities if item.get("能力") == "固定属性加成"]
         # 装配期根能力（不是效果、不进监听），单独成行。
         converts = [
@@ -330,10 +335,9 @@ class CardText:
         others = [
             item
             for item in abilities
-            if item.get("能力")
+            if not item.get("类型")
+            and item.get("能力")
             not in (
-                "主动技能",
-                "被动技能",
                 "固定属性加成",
                 "属性溢出转化",
                 "属性转化",
@@ -346,7 +350,7 @@ class CardText:
         for item in others:
             self._flag("构筑根能力", str(item.get("能力")))
 
-        reactive = str(self.entity.get("功法类型") or "") == "应对"
+        reactive = any(is_reactive_node_type(item.get("类型")) for item in abilities)
         sections: dict[str, CardSection] = {}
         # 主动与应对是同一条技能的两个效果，序号接着排：①主动、②应对。
         # 各栏都从 ① 起会让「②应对」永远是 ①，读不出它跟主动是一套的。
@@ -362,15 +366,16 @@ class CardText:
             visible = [(skill, listeners) for skill, listeners in visible if listeners]
             if visible:
                 # 真意是应式（插链尾），功法的被动是应对（另开根链）。
-                # 判定看 `来源类别`（装配时按分区写入），不看名字后缀——改名不该改变语义。
+                # 类型字段（应对/应式/极应对/极应式）直接携带类型轴与极轴。
                 rows = []
                 for skill, listeners in visible:
+                    axis, extreme = split_node_type(skill.get("类型"))
                     rows.append(PassiveSkillDisplay(
                         _ordinal(next_ordinal),
                         str(skill.get("名称") or ""),
                         listeners,
-                        "应式" if self._is_true_intent(skill) else "应对",
-                        any(listener.extreme for listener in listeners),
+                        axis,
+                        extreme == "极",
                     ))
                     next_ordinal += 1
                 sections["触发" if reactive else "被动"] = tuple(rows)
@@ -408,18 +413,6 @@ class CardText:
             return {}
         return attributes
 
-    def _is_true_intent(self, skill: Mapping) -> bool:
-        """这条被动是不是真意（应式）。
-
-        装配过的定义直接看 `来源类别`；卡面预览拿到的可能是裸数据（没走装配），
-        那时退回看名字后缀——旧写法仍然认得出来。
-        """
-
-        category = str(skill.get("来源类别") or "")
-        if category:
-            return category == "真意"
-        return str(skill.get("名称") or "").endswith("·应式")
-
     def _skill_display(self, index: int, skill: Mapping) -> SkillDisplay:
         base_cost = float(skill.get("精神消耗", 0))
         per_target = float(skill.get("每目标精神消耗", 0) or 0)
@@ -438,7 +431,7 @@ class CardText:
             costs=tuple(self._effect_display(cost) for cost in skill.get("额外代价") or ()),
             effects=tuple(self._require_sequence(skill.get("效果"))),
             sentence=str(skill.get("成句") or "") or self._skill_sentence(skill),
-            extreme=str(skill.get("极") or "普通") == "极",
+            extreme=split_node_type(skill.get("类型"))[1] == "极",
         )
 
     def _skill_sentence(self, skill: Mapping) -> str:
@@ -1962,7 +1955,7 @@ class CardText:
         """被触发技能「做了什么」，用于自身触发时内联展开；查不到或太复杂返回空。"""
 
         name = str(skill).strip().strip("[]")
-        abilities = self.entity.get("能力") if isinstance(self.entity, Mapping) else None
+        abilities = self.entity.get("效果") if isinstance(self.entity, Mapping) else None
         for ability in abilities or ():
             if not isinstance(ability, Mapping) or ability.get("名称") != name:
                 continue
@@ -2029,13 +2022,13 @@ class CardText:
         name = str(skill).strip()
         if name.startswith("[") and name.endswith("]"):
             name = name[1:-1]
-        abilities = self.entity.get("能力") if isinstance(self.entity, Mapping) else None
+        abilities = self.entity.get("效果") if isinstance(self.entity, Mapping) else None
         #: 只记账、不产生可见结果的效果，当摘要没有信息量。
         bookkeeping = {"记录战斗事实", "修改构筑计量", "触发技能"}
         for ability in abilities or ():
             if not isinstance(ability, Mapping) or ability.get("名称") != name:
                 continue
-            if str(ability.get("能力") or "") in CARD_SKILL_KINDS:
+            if is_active_node_type(ability.get("类型")):
                 # 卡上已有独立的技能条目：这些效果在 `①[名称]` 下面已经排过一遍
                 # （有的按分条排版，措辞与本摘要的内联写法不完全同形，但说的是同一件事，
                 # 玩家照样会读成做两次），不再重复。
@@ -3118,7 +3111,6 @@ def _listener_display(renderer: CardText, node: Mapping) -> ListenerDisplay:
         renderer._listener_limits(node),
         tuple(renderer._require_sequence(node.get("效果"))),
         str(node.get("事件") or ""),
-        extreme=str(node.get("极") or "普通") == "极",
     )
 
 

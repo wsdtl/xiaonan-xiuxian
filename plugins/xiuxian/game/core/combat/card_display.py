@@ -893,8 +893,6 @@ class ListenerDisplay:
     #: 事件名（`事件短语.json` 的键）。`event` 是译好的时机短语，方向、有没有承受位
     #: 这类判断要按事件名查，不能拿短语反推。
     event_key: str = ""
-    #: 极版（监听事件节点上标「极」）。
-    extreme: bool = False
 
 
 @dataclass(frozen=True)

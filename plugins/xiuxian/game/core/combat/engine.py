@@ -45,6 +45,11 @@ from .contracts import (
 from .damage import DamageEngine
 from .damage_settlement import DamageSettlement
 from .attribute_pipeline import awaken_percentage
+from .capabilities import (
+    is_active_node_type,
+    is_reactive_node_type,
+    split_node_type,
+)
 from .derivation import DerivationPipeline, DerivationRule
 from .elements import neutral_element, root_elements
 from .formation_mechanism import FormationMechanism
@@ -1400,8 +1405,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         pairs = [
             (index, listener)
             for index, listener in enumerate(self._compiled_listeners(context).get(kind, ()))
-            if listener.source_category in CHAIN_SOURCE_CATEGORIES
-            and listener.technique_type != "应对"
+            if listener.source_category == "真意"
         ]
         if not pairs:
             return ()
@@ -2054,7 +2058,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
     ) -> tuple[FixedDamageRule, ...]:
         rules: list[FixedDamageRule] = []
         for instance in techniques:
-            for raw in instance.get("能力") or ():
+            for raw in instance.get("效果") or ():
                 if not isinstance(raw, Mapping) or raw.get("能力") != "固定增伤":
                     continue
                 rules.append(FixedDamageRule.from_definition(raw))
@@ -2066,7 +2070,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
     ) -> tuple[tuple[str, float], ...]:
         rows: list[tuple[str, float]] = []
         for instance in techniques:
-            for raw in instance.get("能力") or ():
+            for raw in instance.get("效果") or ():
                 if isinstance(raw, Mapping) and raw.get("能力") == "百分比加成":
                     rows.append(
                         (
@@ -2113,7 +2117,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         with_break = any(
             isinstance(raw, Mapping) and raw.get("能力") == "固定破盾"
             for instance in techniques
-            for raw in instance.get("能力") or ()
+            for raw in instance.get("效果") or ()
         )
         return with_break
 
@@ -2129,7 +2133,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             "护盾从高到低": ("护盾", True),
         }
         for instance in techniques:
-            for raw in instance.get("能力") or ():
+            for raw in instance.get("效果") or ():
                 if isinstance(raw, Mapping) and raw.get("能力") == "固定目标优先":
                     order = orders.get(str(raw.get("排序") or ""))
                     if order is not None:
@@ -2275,18 +2279,23 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         for instance in sorted(
             techniques, key=lambda value: int(value.get("出生序号", 0))
         ):
-            for index, raw in enumerate(instance.get("能力") or ()):
+            for index, raw in enumerate(instance.get("效果") or ()):
                 if raw.get("能力") == "固定属性加成":
                     continue
                 node = dict(raw)
-                # 这里**故意把 `raw` 而不是 `node`（刚做的副本）交给 `parse_node`**：解析只读
-                # `value.get("能力")`（见 `CombatCatalog.parse_node`），而 `node` 是 `raw` 的
-                # 逐键副本、`能力` 一字不差，所以两者的 `RuleNode` 与 `executor` 必然相同；
-                # 但 `parse_node` 的缓存是**按对象身份**认的（`dict.get(id(value))` + `values is value`），
-                # 副本每次都是新对象 ⇒ 永远命不中。实测这一处 3,546 次调用 **零命中**、7.1 ms
-                # （单次 ~2 µs，因为每次都要走一遍 `abilities` 查表 + 建 `RuleNode`）；
-                # 改交 `raw` 后 `raw`（来自构筑的 `能力` 列表）在一场里身份不变 ⇒ 只剩首见那几次未命中。
-                # 后面 `handler(...)` 拿到的仍是那个副本 `node`，可变、可写，语义未动。
+                node_type = str(node.get("类型") or "")
+                if is_active_node_type(node_type):
+                    self._assemble_active_skill(
+                        instance, index, node, attributes, skills, passives
+                    )
+                    continue
+                if is_reactive_node_type(node_type):
+                    self._assemble_passive_skill(
+                        instance, index, node, attributes, skills, passives
+                    )
+                    continue
+                # 剩下的都是「能力」字段的原子/根能力（固定增伤、属性溢出转化等），
+                # 走原 parse_node 执行器分发。
                 executor = self.catalog.parse_node(raw).executor
                 if executor in {"固定增伤", "固定破盾", "固定目标优先", "百分比加成"}:
                     continue
@@ -2401,6 +2410,13 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         del attributes, passives
         source_name = str(instance.get("功法") or instance.get("名称") or "能力")
         source_id = str(instance.get("编号") or source_name)
+        node_type = str(node.get("类型") or "")
+        _type_axis, extreme = split_node_type(node_type)
+        # 应对功法（带应对/应式监听节点）不抢行动位，只由触发技能施放。
+        has_reactive = any(
+            isinstance(item, Mapping) and is_reactive_node_type(item.get("类型"))
+            for item in (instance.get("效果") or ())
+        )
         skills.append(
             Skill(
                 key=f"{instance .get ('实例',source_name )}:{index }",
@@ -2419,13 +2435,13 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 group_target_count=max(1, int(node.get("群体目标数", 1))),
                 cooldown_actions=max(0, int(node.get("冷却行动", 0))),
                 response_id=max(0, int(node.get("响应ID", 0) or 0)),
-                extreme=str(node.get("极") or "普通") == "极",
+                extreme=extreme == "极",
                 effects=tuple(copy_definition(node.get("效果") or ())),
                 tags=tuple(str(value) for value in node.get("标签") or ()),
                 costs=tuple(copy_definition(node.get("额外代价") or ())),
                 use_limit=max(0, int(node.get("使用次数", 0))),
                 cooldown_group=str(node.get("共享冷却") or ""),
-                polling=str(instance.get("功法类型") or "") != "应对",
+                polling=not has_reactive,
                 element_composition=copy_definition(
                     dict(
                         node.get("属性构成")
@@ -2445,37 +2461,35 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         skills: list[Skill],
         passives: list[dict[str, Any]],
     ) -> None:
-        """装配一条被动。"""
+        """装配一条被动监听。壳已废：`node` 就是带 `类型` 的监听事件节点。"""
 
         del attributes, skills
         source_name = str(instance.get("功法") or instance.get("名称") or "能力")
         source_id = str(instance.get("编号") or source_name)
         born_order = int(instance.get("出生序号", 0))
-        for effect_index, raw in enumerate(node.get("效果") or ()):
-            passives.append(
-                {
-                    "监听键": f"{source_name }:{index }:{effect_index }",
-                    "威力倍率": float(instance.get("威力倍率", 1.0)),
-                    "来源能力": str(node.get("名称") or source_name),
-                    "结算顺序": int(node.get("结算顺序", 1)),
-                    "装配位序": born_order,
-                    "物品编号": source_id,
-                    "来源类别": str(instance.get("来源类别") or "功法"),
-                    "功法类型": str(instance.get("功法类型") or ""),
-                    "构筑实例": str(instance.get("实例") or ""),
-                    "属性构成": copy_definition(
-                        dict(
-                            node.get("属性构成")
-                            or instance.get("属性构成")
-                            or {"无相": 100}
-                        )
-                    ),
-                    "能力序号": index,
-                    "效果序号": effect_index,
-                    "词条": copy_definition(dict(instance.get("词条") or {})),
-                    "节点": copy_definition(dict(raw)),
-                }
-            )
+        passives.append(
+            {
+                "监听键": f"{source_name }:{index }",
+                "威力倍率": float(instance.get("威力倍率", 1.0)),
+                "来源能力": str(source_name),
+                "结算顺序": int(node.get("结算顺序", 1)),
+                "装配位序": born_order,
+                "物品编号": source_id,
+                "来源类别": str(instance.get("来源类别") or "功法"),
+                "构筑实例": str(instance.get("实例") or ""),
+                "属性构成": copy_definition(
+                    dict(
+                        node.get("属性构成")
+                        or instance.get("属性构成")
+                        or {"无相": 100}
+                    )
+                ),
+                "能力序号": index,
+                "效果序号": 0,
+                "词条": copy_definition(dict(instance.get("词条") or {})),
+                "节点": copy_definition(dict(node)),
+            }
+        )
 
     def _normalize_attributes(self, values: Mapping[str, float]) -> dict[str, float]:
         result = {}

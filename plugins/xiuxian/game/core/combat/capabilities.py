@@ -16,6 +16,10 @@ SOURCES = frozenset({
 })
 TYPES = ("固定加成", "主动", "应对", "应式")
 EXTREMES = ("普通", "极")
+#: 构筑节点 `类型` 字段的六合一枚举：类型轴 × 极轴正交展开。
+#: `主动/应对/应式` 是类型轴，前缀 `极` 是极轴；`固定属性加成` 不在此列，
+#: 它仍用 `能力` 字段（不属于「主动/应对/应式」类型轴）。
+NODE_TYPES = ("主动", "应对", "应式", "极主动", "极应对", "极应式")
 CHAIN_STRUCTURES = ("主动开链", "插入当前链", "另开链", "直接结算")
 COST_TIMINGS = ("发动时", "结算时", "无")
 TARGET_TIMINGS = ("发动时", "结算时", "无目标")
@@ -92,6 +96,31 @@ class CapabilityDeclaration:
                 raise CapabilityError("应式必须插入当前链")
             if not self.self_respondable:
                 raise CapabilityError("应式必须自身可响应")
+
+
+def split_node_type(value: str) -> tuple[str, str]:
+    """把节点 `类型` 六合一枚举拆成 (类型轴, 极轴)。
+
+    ``极主动`` → ``("主动", "极")``；``应对`` → ``("应对", "普通")``。
+    非节点类型（如 ``固定属性加成`` 不在此列）直接原样返回、极轴按普通。
+    """
+
+    text = str(value or "")
+    if text.startswith("极") and text[1:] in ("主动", "应对", "应式"):
+        return text[1:], "极"
+    return text, "普通"
+
+
+def is_active_node_type(value: str) -> bool:
+    """节点类型是不是「主动」（含极主动）。"""
+
+    return str(value or "") in ("主动", "极主动")
+
+
+def is_reactive_node_type(value: str) -> bool:
+    """节点类型是不是「应对/应式」（含极版）。"""
+
+    return str(value or "") in ("应对", "极应对", "应式", "极应式")
 
 
 def parse_capability(value: Mapping[str, object]) -> CapabilityDeclaration:

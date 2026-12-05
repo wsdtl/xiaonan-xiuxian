@@ -20,6 +20,8 @@ from typing import Any
 
 from plugins.xiuxian.game.core.data import DefinitionSchemaValidator, SchemaError
 
+from .capabilities import NODE_TYPES
+
 
 class RuleSchemaError(SchemaError):
     """原子能力定义或能力树不符合声明规则。
@@ -242,6 +244,20 @@ class RuleSchemaValidator(DefinitionSchemaValidator):
         """
 
         node = self._object(raw_node, path)
+        node_type = str(node.get("类型") or "")
+        if node_type:
+            # 类型节点（主动/应对/应式/极x）：校验类型合法，再递归校验其效果数组。
+            if node_type not in NODE_TYPES:
+                raise RuleSchemaError(f"{path }.类型:未知类型 {node_type }")
+            for index, child in enumerate(self._list(node.get("效果"), path, {})):
+                self.validate_node(
+                    child,
+                    f"{path }.效果[{index }]",
+                    allowed_categories=allowed_categories,
+                    allowed_abilities=allowed_abilities,
+                    allowed_executors=allowed_executors,
+                )
+            return
         ability_name = self._nonempty_string(node.get("能力"), f"{path }.能力")
         if ability_name not in self.abilities:
             raise RuleSchemaError(f"{path }.能力:未知原子能力 {ability_name }")
