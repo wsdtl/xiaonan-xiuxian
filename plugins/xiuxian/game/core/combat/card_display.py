@@ -207,8 +207,6 @@ class AddStatusEffect:
     bullet_prefix: str | None
     #: 状态自带监听的效果摘要（`状态.监听`）。不写出来玩家只看见「施加[X](持续2次行动)」，
     #: 完全不知道 X 做什么——`青莲灼烧` 的正文原本就丢在这里。
-    listener: str = ""
-
     def text(self) -> str:
         details = []
         if self.limit:
@@ -261,6 +259,9 @@ class DamageEffect:
     #: 写出来全是噪音；神魂 / 精神 / 护盾必须写——打神魂和打血气是两种威胁，
     #: 同形的句子会让玩家按气血去算（`佛怒火莲` 的 `蓄焰灼魂` 就吃过这个亏）。
     resource: str = ""
+    #: 跟默认值相反的两项：暴击、格挡默认生效，只有被关掉才写。
+    unblockable: bool = False
+    uncritical: bool = False
 
     def body(self) -> str:
         """伤害本体（不含目标与限定）：`攻击×300%的伤害`。
@@ -293,12 +294,14 @@ class DamageEffect:
     def details_text(self) -> str:
         """伤害的限定，逗号连排；括号由调用方加。"""
 
-        details = [
-            name for enabled, name in (
-                (self.ignore_defense, "无视防御"), (self.critical, "可暴击"),
-                (self.blockable, "可格挡"), (self.unavoidable, "不可闪避"),
-            ) if enabled
-        ]
+        # 只写与默认相反的。暴击、格挡默认生效，印「可暴击」「可格挡」是噪音；
+        # 闪避默认不生效，所以只在数据显式关掉判定时才印「不可闪避」。
+        details = [name for enabled, name in (
+            (self.ignore_defense, "无视防御"),
+            (self.unblockable, "不可格挡"),
+            (self.uncritical, "不可暴击"),
+            (self.unavoidable, "不可闪避"),
+        ) if enabled]
         if self.limit:
             details.append(f"最多{self.limit}个目标")
         if self.falloff:

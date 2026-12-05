@@ -1377,9 +1377,14 @@ class CardText:
             attack=_format_number(attack) if attack else "",
             soul=_format_number(soul) if soul else "",
             ignore_defense=not double and node.get("防御规则") == "无视防御",
-            critical=not double and bool(node.get("能否暴击")),
-            blockable=not double and bool(node.get("能否格挡")),
-            unavoidable=not double and not bool(node.get("能否闪避", False)),
+            # 暴击、格挡默认生效；只有数据显式关掉才印「不可暴击」「不可格挡」。
+            critical=not double and node.get("能否暴击", True) is not False,
+            blockable=not double and node.get("能否格挡", True) is not False,
+            unblockable="能否格挡" in node and not bool(node.get("能否格挡")),
+            uncritical="能否暴击" in node and not bool(node.get("能否暴击")),
+            # 只有数据**显式写了** `能否闪避: false` 才算「不可闪避」。
+            # 默认值就是不可闪避，走默认的不写——374 条伤害句全印一遍是噪音。
+            unavoidable="能否闪避" in node and not bool(node.get("能否闪避")),
             limit=int(node.get("最多目标", 0) or 0),
             falloff=_format_number(falloff) if falloff < 1 else "",
             overflow=_format_number(overflow) if overflow > 0 else "",
