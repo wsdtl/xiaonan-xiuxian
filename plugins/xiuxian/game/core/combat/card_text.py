@@ -2695,8 +2695,9 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
         if kind == "同一连锁" and count == 0:
             limits.append("同一连锁不限次数")
         elif kind == "整场":
-            # `玩家语言映射.md` A6：三种窗口语义不同，整场就是「整场N次」。
-            limits.append(f"整场{count}次")
+            # 「整场1次」缩成标签，读不出能不能再来一次。监听走的是「触发」，
+            # 主动技能那边说的是「施展」，两个词别混。
+            limits.append(f"整场只触发{count}次")
         else:
             # 「限1次」看不出是整场、每回合还是每次行动——三种读法差一个数量级
             # （陨落心炎打 8 个人，每次行动 1 次和每目标 1 次相差 8 倍）。
