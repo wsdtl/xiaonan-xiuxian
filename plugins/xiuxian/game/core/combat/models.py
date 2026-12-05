@@ -804,7 +804,6 @@ class Fighter(RuntimeExtensions):
     base_form_skills: list[Skill] | None = None
     tags: set[str] = dataclasses.field(default_factory=set)
     tactic: list[Mapping[str, Any]] = dataclasses.field(default_factory=list)
-    battle_profile: dict[str, Any] = dataclasses.field(default_factory=dict)
     gender: str = ""
     active: bool = True
     can_act: bool = True
@@ -1082,7 +1081,6 @@ class RuntimeCombatantSnapshot:
 
     tags: tuple[str, ...] = ()
     tactic: tuple[Mapping[str, Any], ...] = ()
-    battle_profile: Mapping[str, Any] = dataclasses.field(default_factory=dict)
     gender: str = ""
     five_elements: Mapping[str, float] = dataclasses.field(
         default_factory=default_five_elements

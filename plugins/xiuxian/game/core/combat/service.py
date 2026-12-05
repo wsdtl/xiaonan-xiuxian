@@ -467,7 +467,6 @@ class CombatService:
             counts_for_victory=value.counts_for_victory,
             tags=tuple(value.tags),
             tactic=tuple(copy.deepcopy(value.tactic)),
-            battle_profile=copy.deepcopy(dict(value.battle_profile)),
             dna=value.dna,
             bloodline_disabled=bool(value.bloodline_disabled),
             growth_base=dict(value.growth_base),

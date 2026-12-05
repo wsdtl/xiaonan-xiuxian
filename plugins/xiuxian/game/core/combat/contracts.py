@@ -171,7 +171,6 @@ class CombatantSpec:
     forms: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     tags: tuple[str, ...] = ()
     tactic: tuple[Mapping[str, Any], ...] = ()
-    battle_profile: Mapping[str, Any] = field(default_factory=dict)
     gender: str = ""
     five_elements: Mapping[str, float] = field(
         default_factory=default_five_elements

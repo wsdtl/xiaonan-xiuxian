@@ -853,7 +853,6 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         "forms",
         "form_modifiers",
         "five_elements",
-        "battle_profile",
     )
     #: 回滚点里按「列表浅拷」处理的字段。
     _SNAPSHOT_LISTS = ("passives", "tactic")
@@ -3329,12 +3328,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             "层数": 1, "层数上限": 1, "重复方式": "刷新持续",
         })
 
-    def _control_failure(self, context, source, destination, definition, *,
-                         persistent=False, existing=None):
-        if persistent and existing is None:
-            limit = int(destination.battle_profile.get("同时承受控制上限", 0))
-            if limit and sum(s.is_control for s in destination.statuses) >= limit:
-                return "控制承载已满"
+    def _control_failure(self, context, source, destination, definition):
         # 控制命中与「命中/闪避」同构，走比值窗口：效果命中/(效果命中+控制抵抗)。
         # 效果命中率默认 100（基准必中）、区间[0,200]，控制抵抗率区间[0,80]。
         # 控制抵抗全份进分母（不×0.5），因为它是针对性的稀罕防御属性，效率要够高；
@@ -3408,16 +3402,8 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                           or bool(definition.get("行动限制")) or "控制" in frame.tags)
             definition["是否控制"] = is_control
             if not failure and is_control:
-                instance = (str(definition.get("构筑实例") or "") if preserve_source
-                            else self._build_instance(context, definition))
-                existing_control = self._stackable_status(
-                    destination, definition,
-                    str(definition.get("来源") or "") if preserve_source else source.id,
-                    instance,
-                )
                 failure = self._control_failure(
                     context, source, destination, definition,
-                    persistent=True, existing=existing_control,
                 )
             if failure:
                 self._dispatch_event(
@@ -3454,12 +3440,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                         ),
                     )
                 duration = max(1, math.ceil(duration * target_multiplier))
-                duration_limit = (
-                    int(destination.battle_profile.get("控制持续上限", 0)) if is_control else 0
-                )
-                definition["剩余行动"] = (
-                    min(duration, duration_limit) if duration_limit else duration
-                )
+                definition["剩余行动"] = duration
             template = context.status_definition_cache.get(id(original))
             status = None
             if (

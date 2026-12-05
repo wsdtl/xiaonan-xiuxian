@@ -2022,7 +2022,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             forms=copy.deepcopy(dict(snapshot.forms)),
             tags=set(snapshot.tags),
             tactic=copy.deepcopy(list(snapshot.tactic)),
-            battle_profile=self._normalize_battle_profile(snapshot.battle_profile),
             dna=str(snapshot.dna or ""),
             bloodline_disabled=bool(snapshot.bloodline_disabled),
             growth_base=copy.deepcopy(dict(snapshot.growth_base or {})),
@@ -2265,25 +2264,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         """行动效率 = 属性表限定后的速度 ÷ 标准速度。"""
 
         return fighter.value("速度", 100) / float(self.catalog.action_rules["标准速度"])
-
-    @staticmethod
-    def _normalize_battle_profile(
-        value: Mapping[str, object] | None,
-    ) -> dict[str, object]:
-        profile = copy.deepcopy(dict(value or {}))
-        allowed = {"同时承受控制上限", "控制持续上限"}
-        unknown = set(profile) - allowed
-        if unknown:
-            raise ValueError(
-                "战斗规格存在未知字段:"
-                + ",".join(sorted(str(item) for item in unknown))
-            )
-        for field in ("同时承受控制上限", "控制持续上限"):
-            if field in profile:
-                limit = profile[field]
-                if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
-                    raise ValueError(f"战斗规格.{field }必须是正整数")
-        return profile
 
     def _technique_rules(
         self,
