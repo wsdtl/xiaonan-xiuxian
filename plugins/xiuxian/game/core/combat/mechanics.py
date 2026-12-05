@@ -1870,7 +1870,20 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     if pair[1].technique_type != "应对"
                     and pair[1].source_category in CHAIN_SOURCE_CATEGORIES
                 ]
-            reaction_pairs = [pair for pair in pairs if pair[1].technique_type == "应对"]
+            # 眩晕/睡眠这类「禁行动」的控制，被动响应也一并停掉：
+            # 人都晕了，哪来的反应。功法的应对和真意的应式都要挡——前者靠
+            # `technique_type`，后者靠 `source_category`（真意数据里没有类型字段，
+            # 只有运行时才知道它是应式）。扣时、生命周期这类内部监听不在此列。
+            stunned = {
+                fighter.id
+                for fighter in context.fighters
+                if any("行动" in status.action_limits for status in fighter.statuses)
+            }
+            reaction_pairs = [
+                pair for pair in pairs
+                if (pair[1].technique_type == "应对" or pair[1].source_category == "真意")
+                and pair[1].owner.id not in stunned
+            ]
             war_pairs = [pair for pair in pairs if pair[1].source_category == "战丹"]
             internal_pairs = [
                 pair for pair in pairs

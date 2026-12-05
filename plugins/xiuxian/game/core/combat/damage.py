@@ -438,8 +438,12 @@ class DamageEngine:
         minimum_hit = float(self.rules.get("最低命中率", 20)) / 100.0
         maximum_hit = float(self.rules.get("最高命中率", 100)) / 100.0
         base_hit = float(self.rules.get("基础命中率", 95)) / 100.0
+        # 命中与闪避走概率窗口，不相减：命中100 打 闪避80 是 60%，不是 20%。
+        # 相减会让高闪避把命中属性整个抹平，低命中的人永远停在最低命中率上。
+        hit_rate = self._percent(source, "命中率", base_hit)
+        dodge_rate = self._percent(target, "闪避率")
         hit_chance = clamp(
-            self._percent(source, "命中率", base_hit) - self._percent(target, "闪避率"),
+            (hit_rate - dodge_rate + 1.0) / 2.0,
             minimum_hit,
             maximum_hit,
         )
@@ -587,10 +591,18 @@ class DamageEngine:
         `真实` 规则不掷判定值。
         """
 
-        block_chance = clamp(
-            self._percent(target, "格挡率"),
-            0.0,
-            self._attribute_max_ratio("格挡率"),
+        # 被控住就抬不起手：身上挂着控制状态时格挡率视为 0。
+        controlled = any(
+            status.is_control and status.stacks > 0 for status in target.statuses
+        )
+        block_chance = (
+            0.0
+            if controlled
+            else clamp(
+                self._percent(target, "格挡率"),
+                0.0,
+                self._attribute_max_ratio("格挡率"),
+            )
         )
         block_roll = (
             rng.random()

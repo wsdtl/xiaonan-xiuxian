@@ -253,7 +253,9 @@ class FormationMechanism:
                 else:
                     # 双资源同扣仍属于伤害落地：数值走 DamageEngine，资源由
                     # DamageEngine.settle 写回，阵法模块不再直接改 health/soul。
-                    take = min(amount, max(0.0, target.health), max(0.0, target.soul))
+                    # 冲击值就是伤害值：两条命各扣这么多，归零就是死，扣不掉的浪费。
+                    # 不拿较弱的那条去压缩整体伤害。
+                    take = amount
                     if take > 0:
                         damage = (
                             context.damage

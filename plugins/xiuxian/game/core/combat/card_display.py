@@ -158,7 +158,7 @@ class ResourceEffect:
         if self.limit:
             restrictions.append(f"最多{self.limit}个目标")
         if self.falloff:
-            restrictions.append(f"第2个起每目标×{self.falloff}")
+            restrictions.append(f"第2个起逐个×{self.falloff}")
         if self.total_limit:
             restrictions.append(f"总量上限{self.total_limit}")
         suffix = f"({_join(restrictions)})" if restrictions else ""
@@ -307,7 +307,8 @@ class DamageEffect:
         if self.limit:
             details.append(f"最多{self.limit}个目标")
         if self.falloff:
-            details.append(f"第2个起每目标×{self.falloff}")
+            # 「逐个」才说得清是连续递减（第3个再乘一次），「每目标」会被读成每个都乘。
+            details.append(f"第2个起逐个×{self.falloff}")
         if self.overflow:
             details.append(f"溢出{self.overflow}%给下一个目标")
         return _join(details)

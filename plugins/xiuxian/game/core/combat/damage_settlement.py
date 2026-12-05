@@ -284,7 +284,6 @@ class DamageSettlement:
                 values=values,
                 tags=tags,
             )
-        self._remove_damage_woken_controls(context, source, target, resolution.actual_damage)
         self._dispatch_event(
             context,
             kind="造成伤害后",
@@ -305,6 +304,9 @@ class DamageSettlement:
             values=values,
             tags=tags,
         )
+        # 打醒了才醒：先让这一下完整结算完（伤害、受伤后监听都按「还睡着」算），
+        # 再解除睡眠。反过来就是「挨打的一瞬间已经醒了」，睡眠等于少挨一刀。
+        self._remove_damage_woken_controls(context, source, target, resolution.actual_damage)
         self._absorb_field_damage(context, source, target, resolution.actual_damage)
         if resolution.shield_broken:
             self._dispatch_event(

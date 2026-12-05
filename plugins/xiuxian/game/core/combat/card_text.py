@@ -362,13 +362,14 @@ class CardText:
             visible = [(skill, listeners) for skill, listeners in visible if listeners]
             if visible:
                 # 真意是应式（插链尾），功法的被动是应对（另开根链）。
+                # 判定看 `来源类别`（装配时按分区写入），不看名字后缀——改名不该改变语义。
                 rows = []
                 for skill, listeners in visible:
                     rows.append(PassiveSkillDisplay(
                         _ordinal(next_ordinal),
                         str(skill.get("名称") or ""),
                         listeners,
-                        "应式" if str(skill.get("名称") or "").endswith("·应式") else "应对",
+                        "应式" if self._is_true_intent(skill) else "应对",
                     ))
                     next_ordinal += 1
                 sections["触发" if reactive else "被动"] = tuple(rows)
@@ -405,6 +406,18 @@ class CardText:
             self._flag("固定属性加成", "缺少属性")
             return {}
         return attributes
+
+    def _is_true_intent(self, skill: Mapping) -> bool:
+        """这条被动是不是真意（应式）。
+
+        装配过的定义直接看 `来源类别`；卡面预览拿到的可能是裸数据（没走装配），
+        那时退回看名字后缀——旧写法仍然认得出来。
+        """
+
+        category = str(skill.get("来源类别") or "")
+        if category:
+            return category == "真意"
+        return str(skill.get("名称") or "").endswith("·应式")
 
     def _skill_display(self, index: int, skill: Mapping) -> SkillDisplay:
         base_cost = float(skill.get("精神消耗", 0))
@@ -598,6 +611,8 @@ class CardText:
         # 同一技能里连着两条效果指向同一个对象时，第二条起写「对其」，
         # 不再重复「对一名敌方」——那会让玩家以为是各选一次。
         previous_target: object = None
+        merged_raw = ""
+        merged_count = 0
         index = 0
         while index < len(nodes):
             node = nodes[index]
@@ -632,7 +647,33 @@ class CardText:
                     self._require_sequence(self._inner_nodes(node), prefix=prefix)
                 )
             else:
-                text = _effect_text(self._effect_display(node, bullet_prefix=prefix))
+                raw = _effect_text(self._effect_display(node, bullet_prefix=prefix))
+                # 连着两条一样的 `添加状态` 是叠层，收成 ×N。目标相同的前提下，
+                # 状态名与数值一致就合并——两份一模一样的状态摆在卡面只是噪音。
+                if (
+                    node.get("能力") == "添加状态"
+                    and _is_stackable(node)
+                    and previous_target is not None
+                    and node.get("目标") == previous_target
+                    and merged_raw
+                    and _after_apply(raw) == _after_apply(merged_raw)
+                ):
+                    last = re.sub(r"(\[[^\]]+\])×\d+", r"\1", lines.pop())
+                    merged_count += 1
+                    lines.append(_attach_repeat(last, merged_count))
+                    index_skip = True
+                    if node.get("目标") is not None:
+                        previous_target = node.get("目标")
+                    continue
+                text = raw
+                # 可叠层状态一律标层数，1 层也标：旁边有 ×2 时，不标的那个看着像漏了。
+                if node.get("能力") == "添加状态" and _is_stackable(node):
+                    text = _attach_repeat(text, 1)
+                    merged_raw = raw
+                    merged_count = 1
+                else:
+                    merged_raw = ""
+                    merged_count = 0
                 # 跟上一条效果打的是同一个对象，把「对一名敌方」收成「对其」。
                 if previous_target is not None and node.get("目标") == previous_target:
                     text = re.sub(r"^对[^,造成的]{1,12}(?=造成|施加|恢复|消耗|移除)", "并对其", text, count=1)
@@ -1928,7 +1969,8 @@ class CardText:
                 effects = [effects]
             parts: list[str] = []
             previous: object = None
-            previous_text = ""
+            previous_raw = ""
+            merged_counts: list[int] = []
             for effect in effects or ():
                 if not isinstance(effect, Mapping):
                     return ""
@@ -1943,16 +1985,20 @@ class CardText:
                     text = self._drop_target_cap_text(text)
                 # 连着两条一模一样的「添加状态」是叠层，收成 ×N 而不是排两句。
                 # 合并后「并对…」的指代歧义也一并消失。
+                # 目标都是自己时文本里不会出现「对其」，但名称和数值一样，照样合并。
                 if (
                     effect.get("能力") == "添加状态"
                     and previous is not None
                     and effect.get("目标") == previous
-                    and text.strip() == previous_text
+                    and _after_apply(text) == _after_apply(previous_raw)
                 ):
-                    last = parts.pop()
-                    parts.append(_attach_repeat(last, 2))
+                    # 前一条可能已经挂过 `×N`，先摘掉再按累计数重挂，否则会叠成 `×1×2`。
+                    last = re.sub(r"(\[[^\]]+\])×\d+", r"\1", parts.pop())
+                    merged_count = merged_counts.pop() + 1
+                    parts.append(_attach_repeat(last, merged_count))
+                    merged_counts.append(merged_count)
                     continue
-                previous_text = text.strip()
+                previous_raw = self._effect(effect)
                 # 跟主动一样：同一目标收成「并对其」，换了目标写「同时」。
                 if previous is not None:
                     if effect.get("目标") == previous:
@@ -1965,6 +2011,7 @@ class CardText:
                 if effect.get("目标") is not None:
                     previous = effect.get("目标")
                 parts.append(text.strip())
+                merged_counts.append(1)
             return ",".join(parts)
         return ""
 
@@ -2388,7 +2435,8 @@ class CardText:
                 if not conds or not yes:
                     return []
                 # 「层数达到3时一名己方恢复…」中间没逗号会连成一串，条件与结果要断开。
-                text = f"{conds}时,{','.join(yes)}"
+                # 「额外」点明这是在前面的伤害之外再加一段，不是二选一。
+                text = f"{conds}时,额外{','.join(yes)}"
                 if no:
                     text += f";否则{','.join(no)}"
                 parts.append(text)
@@ -2623,9 +2671,10 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
     else:
         for effect, repeat in _collapse_status_repeats(skill.effects):
             rendered = _card_effect_lines(effect)
-            if repeat > 1:
-                # 连写两条相同的 `添加状态` 是「叠两层」，但卡面两行一模一样，
-                # 玩家会以为写错了。收成一条并标层数。
+            # 可叠层的状态一律标层数，1 层也标：旁边有 ×2 时，不标的那个看着像漏了。
+            # 控制类没有层数上限，不在此列。
+            stackable = isinstance(effect, AddStatusEffect) and bool(effect.stack_limit)
+            if stackable:
                 rendered = [line + f"×{repeat}" for line in rendered]
             lines.extend(rendered)
     return _wrap_long_lines(lines)
@@ -2672,6 +2721,16 @@ def _wrap_long_lines(lines: list[str]) -> list[str]:
         if current.strip():
             wrapped.append(current.rstrip())
     return wrapped
+
+
+def _after_apply(text: str) -> str:
+    """取「施加」之后那截，用来比较两条 `添加状态` 是不是同一个状态。
+
+    前缀会因为目标不同写成「对自身」「并对其」「同时对…」；状态名与数值才是判断依据。
+    """
+
+    index = text.find("施加")
+    return text[index:] if index >= 0 else text.strip()
 
 
 def _is_stackable(node: Mapping) -> bool:
@@ -2878,6 +2937,9 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
             parts = []
             break
         text = piece.strip()
+        # 可叠层状态一律标层数，1 层也标——旁边有 ×2 时，不标的那个看着像漏了。
+        if isinstance(effect, AddStatusEffect) and effect.stack_limit:
+            text = text.replace(f"[{effect.name}]", f"[{effect.name}]×1", 1)
         # 同一条监听里的多个效果：目标一样写「并对其」，换了对象写「同时」。
         target = getattr(effect, "target", None)
         if parts:
