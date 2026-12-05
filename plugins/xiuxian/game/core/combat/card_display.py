@@ -607,10 +607,15 @@ class FormEffect:
     name: str
     attributes: tuple[StatusAttributeChange, ...]
     bullet_prefix: str | None
+    #: `每场战斗最多切换` 的上限；空表示不限。
+    switch_limit: str = ""
 
     def text(self) -> str:
         details = _join([attribute.text() for attribute in self.attributes])
-        return f"{self.target}进入[{self.name}]" + (f"({details})" if details else "")
+        # 「每场战斗最多切换1次」是决策信息：这条用掉就没有了，玩家必须知道。
+        limit = f"整场只能进入{self.switch_limit}次" if self.switch_limit else ""
+        parts = _join([details, limit], ",")
+        return f"{self.target}进入[{self.name}]" + (f"({parts})" if parts else "")
 
 
 @dataclass(frozen=True)

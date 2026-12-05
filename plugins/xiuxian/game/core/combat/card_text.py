@@ -2073,7 +2073,11 @@ class CardText:
             if isinstance(values := node.get(field) or definition.get(field), Mapping)
             for key, value in values.items()
         )
-        return FormEffect(target, str(node.get("形态")), attributes, bullet_prefix)
+        limit = node.get("每场战斗最多切换")
+        return FormEffect(
+            target, str(node.get("形态")), attributes, bullet_prefix,
+            _format_number(limit) if limit is not None else "",
+        )
 
     def _ability_switch_form(self, node: Mapping) -> str:
         return self._form_fields(node).text()
