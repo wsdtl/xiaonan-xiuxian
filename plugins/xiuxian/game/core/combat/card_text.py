@@ -1898,6 +1898,9 @@ class CardText:
                 # 多行（嵌套分支）不内联，让玩家去读上面那条。
                 if not text or "\n" in text or "●" in text:
                     return ""
+                # 跟成句路径一样去掉重复的目标上限：正文里已经写了「至多N名」。
+                if int(effect.get("最多目标") or 0):
+                    text = self._drop_target_cap_text(text)
                 parts.append(text.strip())
             return ",".join(parts)
         return ""
@@ -2338,6 +2341,13 @@ class CardText:
                 text = _attach_repeat(text, repeat)
             parts.append(text)
         return parts
+
+    @staticmethod
+    def _drop_target_cap_text(text: str) -> str:
+        """整段文本里去掉 `最多N个目标` 那一小段，别碰「第2个起每目标」。"""
+
+        parts = [part for part in text.split(",") if not part.strip().startswith("最多")]
+        return ",".join(part for part in parts if part.strip())
 
     @staticmethod
     def _drop_target_cap(detail: str) -> str:
