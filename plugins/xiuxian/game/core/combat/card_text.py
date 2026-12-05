@@ -1940,12 +1940,15 @@ class CardText:
                 # 跟成句路径一样去掉重复的目标上限：正文里已经写了「至多N名」。
                 if int(effect.get("最多目标") or 0):
                     text = self._drop_target_cap_text(text)
-                # 跟主动一样：同一个目标不重复点名。
-                if previous is not None and effect.get("目标") == previous:
-                    text = re.sub(
-                        r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
-                        "并对其", text.strip(), count=1,
-                    )
+                # 跟主动一样：同一目标收成「并对其」，换了目标写「同时」。
+                if previous is not None:
+                    if effect.get("目标") == previous:
+                        text = re.sub(
+                            r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
+                            "并对其", text.strip(), count=1,
+                        )
+                    else:
+                        text = re.sub(r"^对(?!其)", "同时对", text.strip(), count=1)
                 if effect.get("目标") is not None:
                     previous = effect.get("目标")
                 parts.append(text.strip())
@@ -2387,12 +2390,16 @@ class CardText:
                 return []
             # 「重复2次:…」这种冒号引导压成逗号，句子才连得上。
             text = text.strip().replace(":", "，", 1)
-            # 跟上一条效果打的是同一个对象，把「对一名敌方」收成「对其」。
-            if previous_target is not None and item.get("目标") == previous_target:
-                text = re.sub(
-                    r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
-                    "并对其", text, count=1,
-                )
+            # 跟上一条效果打的是同一个对象，把「对一名敌方」收成「并对其」；
+            # 换了对象就写「同时对…」，让玩家一眼看出这条换了人。
+            if previous_target is not None:
+                if item.get("目标") == previous_target:
+                    text = re.sub(
+                        r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
+                        "并对其", text, count=1,
+                    )
+                else:
+                    text = re.sub(r"^对(?!其)", "同时对", text, count=1)
             if item.get("目标") is not None:
                 previous_target = item.get("目标")
             if kind == "添加状态" and _is_stackable(item):
@@ -2846,7 +2853,19 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
         if not piece or "\n" in piece or "●" in piece:
             parts = []
             break
-        parts.append(piece.strip())
+        text = piece.strip()
+        # 同一条监听里的多个效果：目标一样写「并对其」，换了对象写「同时」。
+        target = getattr(effect, "target", None)
+        if parts:
+            previous = getattr(listener.effects[listener.effects.index(effect) - 1], "target", None)
+            if target is not None and target == previous:
+                text = re.sub(
+                    r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
+                    "并对其", text, count=1,
+                )
+            else:
+                text = re.sub(r"^对(?!其)", "同时对", text, count=1)
+        parts.append(text)
     if parts:
         # 必须返回 wrap 的全部行——只取 [0] 会把换行后的后半句整段丢掉。
         return _wrap_long_lines([f"{head},{','.join(parts)}"])
