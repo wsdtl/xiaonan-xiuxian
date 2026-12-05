@@ -207,6 +207,8 @@ class AddStatusEffect:
     bullet_prefix: str | None
     #: 状态自带监听的效果摘要（`状态.监听`）。不写出来玩家只看见「施加[X](持续2次行动)」，
     #: 完全不知道 X 做什么——`青莲灼烧` 的正文原本就丢在这里。
+    listener: str = ""
+
     def text(self) -> str:
         details = []
         if self.limit:
