@@ -356,13 +356,16 @@ class CardText:
             visible = [(skill, self._passive_listeners(skill)) for skill in passives]
             visible = [(skill, listeners) for skill, listeners in visible if listeners]
             if visible:
+                # 真意是应式（插链尾），功法的被动是应对（另开根链）。
+                # 两种序号各自从 ① 起。
                 sections["触发" if reactive else "被动"] = tuple(
                     PassiveSkillDisplay(
-                        _ordinal(index),
-                        str(skill.get("名称") or "") if reactive else self._short_name(skill.get("名称")),
+                        _ordinal(1),
+                        str(skill.get("名称") or ""),
                         listeners,
+                        "应式" if str(skill.get("名称") or "").endswith("·应式") else "应对",
                     )
-                    for index, (skill, listeners) in enumerate(visible, 1)
+                    for skill, listeners in visible
                 )
         standing = [
             StandingAbilityDisplay(
@@ -2505,7 +2508,8 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
             parts.append(f"耗神{_format_number(skill.energy)}")
     if skill.cooldown is not None:
         parts.append(f"冷却{skill.cooldown}回合")
-    head = f"{skill.ordinal}[{skill.name}]"
+    # 卡名已经在上面那行写着，这里只说「第几条、什么类型」，不再重复名字。
+    head = f"{skill.ordinal}主动"
     if parts:
         head += ":" + ",".join(parts) + "."
     lines = [head]
@@ -2850,7 +2854,8 @@ def card_lines(
             if isinstance(row, SkillDisplay):
                 lines.extend(_card_skill_lines(row))
             elif isinstance(row, PassiveSkillDisplay):
-                lines.append(f"{row.ordinal}[{row.name}]")
+                # 类型由条目自己说：应对和应式入链方式不同，不能都叫应对。
+                lines.append(f"{row.ordinal}{row.label}")
                 for listener in row.listeners:
                     lines.extend(_card_listener_lines(listener, show_observer=show_observer))
             else:

@@ -547,7 +547,9 @@ class AtomicChange:
             case "移除状态":
                 return f"移除{self.reference}"
             case "追加攻击":
-                return f"对{self.target}追加一次{self.value}倍威力攻击"
+                # 「0.15倍威力」没说清乘什么、打哪条命。引擎按
+                # `攻击值 × 倍率` 结算、走直接伤害、可闪避可暴击可格挡。
+                return f"对{self.target}追加一次{self.value}倍攻击的直接伤害"
             case "转移伤害":
                 # `999999` 是数据里表示「整段伤害」的占位，写成点数玩家会以为有个具体数字。
                 amount = (
@@ -891,6 +893,9 @@ class PassiveSkillDisplay:
     ordinal: str
     name: str
     listeners: tuple[ListenerDisplay, ...]
+    #: 条目类型词：`应对`（功法）/ `应式`（真意）。两者入链方式不同，
+    #: 卡面必须分开说，否则玩家以为它们同一条链里排队。
+    label: str = "应对"
 
 
 @dataclass(frozen=True)
