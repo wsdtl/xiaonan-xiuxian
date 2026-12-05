@@ -279,7 +279,9 @@ def _validate_ability_scope(
     壳已废：主动技能节点用 `类型`∈{主动,极主动}，应对监听节点用
     `类型`∈{应对,极应对}，真意应式节点用 `类型`∈{应式,极应式}。
     """
-    del contract, value
+    del contract
+    # 技能名缺省时回退功法名：技能只是功法的一种类型效果，不另立名字。
+    source_name = str(value.get("名称") or "")
     if section == "真意":
         for node in _walk_nodes(abilities):
             if node.get("能力") == "监听事件" and node.get("阵营关系", "自身") not in {"自身", "任意己方"}:
@@ -313,7 +315,9 @@ def _validate_ability_scope(
             selector = item.get("技能")
             if not isinstance(selector, Mapping):
                 raise BuildContractError(f"{path }.触发技能必须使用选择技能")
-            if str(selector.get("名称") or "") != str(skill.get("名称") or ""):
+            # 定位键须指向本卡主动技能：技能名缺省时回退功法名（技能名即功法名）。
+            skill_name = str(skill.get("名称") or source_name)
+            if str(selector.get("名称") or "") != skill_name:
                 raise BuildContractError(f"{path }.应对只能触发本卡主动技能")
 
 
