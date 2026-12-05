@@ -107,8 +107,8 @@ class WeeklyFeature:
         fixed = Counter()
         for category, _, card in event.build:
             if category == "功法":
-                for node in card["能力"]:
-                    if node["能力"] == "固定属性加成":
+                for node in card["效果"]:
+                    if node.get("能力") == "固定属性加成":
                         fixed.update(node["属性"])
         sources = StandingBaseSources(
             creation={key: self._defaults[key] for key in growth},
