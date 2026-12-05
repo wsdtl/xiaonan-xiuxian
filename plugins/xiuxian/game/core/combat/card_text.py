@@ -563,7 +563,14 @@ class CardText:
 
         if not isinstance(nodes, Sequence) or isinstance(nodes, (str, bytes)):
             return self._flag("效果块", "不是数组")
-        parts = [self._effect(node) for node in nodes]
+        parts = []
+        for node in nodes:
+            text = self._effect(node)
+            # 「对至多N名敌方」已经说了上限，括号里的「最多N个目标」是同一条信息第二次。
+            # 这条路径（重复/条件/事务里的伤害）不走 `_sentence_damage`，得在这里补一遍。
+            if isinstance(node, Mapping) and int(node.get("最多目标", 0) or 0):
+                text = self._drop_target_cap_text(text)
+            parts.append(text)
         body = separator.join(part for part in parts if part)
         return f"({body })" if len(parts) > 1 else body
 
