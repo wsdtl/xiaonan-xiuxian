@@ -2588,7 +2588,8 @@ def _merge_threshold_cross(conditions: list[str]) -> list[str]:
                     continue
                 if was_high.search(candidate) and f"{attr}上限×{percent}%" in candidate:
                     consumed.add(other)
-                    result.append(f"自身{attr}降低至{percent}%以下")
+                    # 「跌破」本身就含「之前在上、现在在下」，比「降低至…以下」短且准。
+                    result.append(f"自身{attr}跌破{percent}%")
                     break
             else:
                 result.append(text)
@@ -2694,7 +2695,8 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
         if kind == "同一连锁" and count == 0:
             limits.append("同一连锁不限次数")
         elif kind == "整场":
-            limits.append(f"整场最多发动{count}次")
+            # `玩家语言映射.md` A6：三种窗口语义不同，整场就是「整场N次」。
+            limits.append(f"整场{count}次")
         else:
             # 「限1次」看不出是整场、每回合还是每次行动——三种读法差一个数量级
             # （陨落心炎打 8 个人，每次行动 1 次和每目标 1 次相差 8 倍）。
