@@ -239,8 +239,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             "装配属性": self._assemble_attributes,
             "属性溢出转化": self._assemble_overflow,
             "固定增伤": self._assemble_fixed_damage,
-            "装配主动技能": self._assemble_active_skill,
-            "装配被动技能": self._assemble_passive_skill,
         }
         self.formation_mechanism = self
 

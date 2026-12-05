@@ -13,8 +13,6 @@ EXECUTOR_CATEGORIES = MappingProxyType(
         "固定破盾": frozenset({"装配"}),
         "固定目标优先": frozenset({"装配"}),
         "百分比加成": frozenset({"装配"}),
-        "装配主动技能": frozenset({"装配"}),
-        "装配被动技能": frozenset({"装配"}),
         "顺序执行": frozenset({"组合"}),
         "条件执行": frozenset({"组合"}),
         "战斗事实条件": frozenset({"条件"}),
