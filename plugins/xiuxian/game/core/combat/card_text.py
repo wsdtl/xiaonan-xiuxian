@@ -2272,6 +2272,8 @@ class CardText:
                 and isinstance(raw, Mapping)
                 and _fingerprint(_without_name(raw)) == _fingerprint(_without_name(merged[-1][0]))
                 and raw.get("能力") in ("添加状态", "恢复资源", "造成伤害")
+                # 控制类没有层数，连着两条是两个独立结果，不能合成 ×2。
+                and (raw.get("能力") != "添加状态" or _is_stackable(raw))
             ):
                 merged[-1] = (merged[-1][0], merged[-1][1] + 1)
                 continue
@@ -2328,16 +2330,17 @@ class CardText:
                 return []
             # 「重复2次:…」这种冒号引导压成逗号，句子才连得上。
             text = text.strip().replace(":", "，", 1)
-            if kind == "添加状态":
-                # 别的卡写 `[蛊虫]×2`，不写层数的那几张读者会怀疑漏了一行。
-                # 一律标出来，1 层也标，口径才齐。
+            if kind == "添加状态" and _is_stackable(item):
+                # 只有会叠层的状态才需要标「×N」：控制、一次性增益本来就没有层数，
+                # 写 `[减速]×1` 会让玩家以为能叠。
                 text = _attach_repeat(text, repeat)
                 parts.append(text)
                 continue
-            if repeat > 1:
+            if repeat > 1 and _is_stackable(item):
                 # 层数紧贴状态名：`施加[蛊虫]×2(整场战斗,最多6层)`。
                 # 写成 `[蛊虫](…) ,叠2层` 时，读者要跨过整段限定才看见「×2」，
                 # 分不清它修饰的是状态还是括号里的上限。
+                # 控制类没有层数，连着两条就是两句，不合并成 ×2。
                 text = _attach_repeat(text, repeat)
             parts.append(text)
         return parts
@@ -2571,6 +2574,15 @@ def _wrap_long_lines(lines: list[str]) -> list[str]:
     return wrapped
 
 
+def _is_stackable(node: Mapping) -> bool:
+    """这个 `添加状态` 是不是在放可叠层的东西。"""
+
+    holder = node.get("状态")
+    if not isinstance(holder, Mapping):
+        return False
+    return holder.get("层数上限") is not None
+
+
 def _without_name(node: object) -> object:
     """比较两条效果是否同内容时忽略 `名称`。
 
@@ -2645,7 +2657,11 @@ def _attach_repeat(text: str, repeat: int) -> str:
 def _collapse_status_repeats(
     effects: tuple[EffectDisplay, ...],
 ) -> list[tuple[EffectDisplay, int]]:
-    """把连续相同的「添加状态」合成「×N」；其它效果原样保留。"""
+    """把连续相同的「添加状态」合成「×N」；其它效果原样保留。
+
+    只合会叠层的状态（有 `层数上限`）。控制类没有层数，连着两条是两个独立结果，
+    合成 `[沉默]×2` 会让玩家以为能叠。
+    """
 
     merged: list[tuple[EffectDisplay, int]] = []
     for effect in effects:
@@ -2653,6 +2669,7 @@ def _collapse_status_repeats(
             merged
             and isinstance(effect, AddStatusEffect)
             and isinstance(merged[-1][0], AddStatusEffect)
+            and bool(effect.stack_limit)
             and _fingerprint(effect) == _fingerprint(merged[-1][0])
         )
         if same:
