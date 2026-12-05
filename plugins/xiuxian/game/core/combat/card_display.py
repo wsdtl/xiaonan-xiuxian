@@ -908,6 +908,8 @@ class PassiveSkillDisplay:
 class StandingAbilityDisplay:
     kind: str
     fields: Mapping[str, object]
+    #: 常驻是这张卡的第三个效果，跟主动、应对共用一套序号。
+    ordinal: str = ""
     fixed_damage: FixedDamageRule | None = None
 
 

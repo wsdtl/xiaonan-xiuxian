@@ -372,9 +372,12 @@ class CardText:
                     ))
                     next_ordinal += 1
                 sections["触发" if reactive else "被动"] = tuple(rows)
+        # 常驻是这张卡的第三个效果，序号接着主动和应对往下排。
+        standing_base = next_ordinal
+        next_ordinal += 1
         standing = [
             StandingAbilityDisplay(
-                item["能力"], item,
+                item["能力"], item, _ordinal(standing_base),
                 FixedDamageRule.from_definition(item) if item["能力"] == "固定增伤" else None,
             )
             for item in (*converts, *fixed_damage, *fixed_break, *percentages, *priorities)
@@ -391,7 +394,7 @@ class CardText:
             if rows:
                 standing.append(StandingAbilityDisplay("固定属性加成", {
                     "条目": rows, "缩进": bool(actives or passives),
-                }))
+                }, _ordinal(standing_base + len(standing))))
         if standing:
             sections["常驻"] = tuple(standing)
         return sections
@@ -2856,10 +2859,9 @@ def _card_standing_lines(ability: StandingAbilityDisplay) -> list[str]:
             f"{'降低' if number < 0 else '提升'}{_format_number(abs(number))}{'%' if percent else ''}{name}"
             for name, number, percent in fields.get("条目", ())
         ]
-        # 真意写的是「对自身施加[X](整场战斗,提升10速度)」，有主语有时长；
-        # 功法这条只写「提升2速度」，玩家不知道是谁、持续多久、是不是永久面板。
-        # 这是装配进面板的常驻加成，开口就说明白。
-        return [f"常驻:{','.join(rows)}"] if rows else []
+        # 常驻是这张卡的第三个效果，跟主动、应对一样要占序号。
+        # 「常驻:」这个前缀由渲染方连同序号一起给，这里只交出属性变化本身。
+        return [",".join(rows)] if rows else []
     return [f"〈未支持:{kind}〉"]
 
 
@@ -2888,7 +2890,9 @@ def card_lines(
                 for listener in row.listeners:
                     lines.extend(_card_listener_lines(listener, show_observer=show_observer))
             else:
-                lines.extend(_card_standing_lines(row))
+                for line in _card_standing_lines(row):
+                    lines.append(f"{row.ordinal}常驻:{line}")
+
     return [_ascii(line) for line in lines]
 
 
