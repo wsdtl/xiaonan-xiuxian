@@ -2853,6 +2853,17 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
             # 「限1次」看不出是整场、每回合还是每次行动——三种读法差一个数量级
             # （陨落心炎打 8 个人，每次行动 1 次和每目标 1 次相差 8 倍）。
             limits.append(f"{kind}最多{count}次")
+    # 「被移除状态后」+「状态等于火种」= 「火种被移除后」。前者是引擎的时机词，
+    # 后者是这次具体的状态，合并成一句玩家才读得懂。
+    if listener.event_key == "移除状态后":
+        merged = [c for c in conditions if not c.startswith("状态等于")]
+        names = [c[len("状态等于"):].strip() for c in conditions if c.startswith("状态等于")]
+        if merged is None:
+            merged = []
+        if names:
+            head = head.replace("被移除状态后", f"[{names[0]}]被移除后")
+            conditions = merged
+            conditions = _merge_threshold_cross(conditions)
     tail = "且".join(conditions)
     if limits:
         tail = f"{tail},{','.join(limits)}" if tail else ",".join(limits)
