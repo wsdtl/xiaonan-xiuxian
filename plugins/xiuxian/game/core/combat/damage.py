@@ -36,13 +36,12 @@ class DamageRequest:
 
 @dataclass(frozen=True)
 class DamageFormPolicy:
-    """伤害形式的集中语义：输出倍率、最低伤害、吸血、反伤。
+    """伤害形式的集中语义：输出倍率、吸血、反伤。
 
     新增伤害形式只改这张表，不再在公式、落地、反应三处分别写字符串判断。
     """
 
     output_multiplier: bool = True
-    minimum_damage: bool = True
     lifesteal: bool = False
     reflect: bool = False
 
@@ -50,13 +49,13 @@ class DamageFormPolicy:
 FORM_POLICIES: dict[str, DamageFormPolicy] = {
     "直接": DamageFormPolicy(lifesteal=True, reflect=True),
     "双资源": DamageFormPolicy(
-        output_multiplier=False, minimum_damage=False, lifesteal=False, reflect=False
+        output_multiplier=False, lifesteal=False, reflect=False
     ),
     "溢出": DamageFormPolicy(
-        output_multiplier=False, minimum_damage=False, lifesteal=False, reflect=False
+        output_multiplier=False, lifesteal=False, reflect=False
     ),
     "转移": DamageFormPolicy(
-        output_multiplier=False, minimum_damage=False, lifesteal=False, reflect=False
+        output_multiplier=False, lifesteal=False, reflect=False
     ),
     "反伤": DamageFormPolicy(lifesteal=False, reflect=False),
 }
@@ -64,7 +63,7 @@ _DEFAULT_FORM_POLICY = DamageFormPolicy(lifesteal=False, reflect=False)
 
 
 def damage_form_policy(damage_form: str) -> DamageFormPolicy:
-    """取伤害形式策略；未知形式保持输出/最低伤害，但不吸血/反伤。"""
+    """取伤害形式策略；未知形式保持输出，但不吸血/反伤。"""
 
     return FORM_POLICIES.get(str(damage_form), _DEFAULT_FORM_POLICY)
 
@@ -161,7 +160,7 @@ class DamageResolution:
 
 @dataclass(frozen=True)
 class _LandedDamage:
-    """边界与落地阶段的结果：最低伤害、护盾与血气各扣多少。"""
+    """边界与落地阶段的结果：护盾与血气各扣多少。"""
 
     limited: float
     shield_before: float
@@ -420,7 +419,7 @@ class DamageEngine:
         if not damage_form_policy(request.damage_form).output_multiplier:
             return raw
         if source.side != target.side:
-            raw *= max(0.0, float(self.rules.get("输出倍率", 100))) / 100.0
+            raw *= max(0.0, float(self.rules["输出倍率"])) / 100.0
             for rule in source.fixed_damage_rules:
                 raw = rule.apply(source, target, raw)
         return raw
@@ -435,18 +434,20 @@ class DamageEngine:
     ) -> tuple[float, float | None, bool]:
         """命中：命中率夹在上下限之间，判定值只在 `can_miss` 时才掷。"""
 
-        minimum_hit = float(self.rules.get("最低命中率", 20)) / 100.0
-        maximum_hit = float(self.rules.get("最高命中率", 100)) / 100.0
-        base_hit = float(self.rules.get("基础命中率", 95)) / 100.0
-        # 命中与闪避走概率窗口，不相减：命中100 打 闪避80 是 60%，不是 20%。
-        # 相减会让高闪避把命中属性整个抹平，低命中的人永远停在最低命中率上。
+        minimum_hit = float(self.rules["最低命中率"]) / 100.0
+        maximum_hit = float(self.rules["最高命中率"]) / 100.0
+        base_hit = float(self.rules["基础命中率"]) / 100.0
+        # 命中与闪避走「比值窗口」，不做线性相减：命中/(命中+闪避×0.5)。
+        # 闪避在对抗里只算半份：闪避永远压不死命中（命中满打闪避满仍有 71%），
+        # 命中也永远无法无视闪避（不是 100%）。谁都不锁死谁。
+        # 命中100 打 闪避80 = 100/140 = 71%；命中50 打 闪避80 = 50/90 = 56%。
         hit_rate = self._percent(source, "命中率", base_hit)
         dodge_rate = self._percent(target, "闪避率")
-        hit_chance = clamp(
-            (hit_rate - dodge_rate + 1.0) / 2.0,
-            minimum_hit,
-            maximum_hit,
+        denominator = hit_rate + dodge_rate * 0.5
+        hit_chance = (
+            hit_rate / denominator if denominator > 0 else hit_rate
         )
+        hit_chance = clamp(hit_chance, minimum_hit, maximum_hit)
         hit_roll = rng.random() if request.can_miss else None
         hit = not request.can_miss or (
             judge("命中", hit_chance, hit_roll)
@@ -489,7 +490,7 @@ class DamageEngine:
             )
             critical_multiplier = min(
                 critical_multiplier,
-                float(self.rules.get("最高暴击倍率", 400)) / 100.0,
+                float(self.rules["最高暴击倍率"]) / 100.0,
             )
         after_critical = raw * critical_multiplier
         return (
@@ -519,7 +520,7 @@ class DamageEngine:
             defense = target.value("防御", 0.0)
             rate_penetration = clamp(self._percent(source, "比例穿透"), 0.0, 1.0)
             effective_defense = defense * (1.0 - rate_penetration) if defense > 0 else defense
-            constant = max(0.0001, float(self.rules.get("防御常数", 100)))
+            constant = max(0.0001, float(self.rules["防御常数"]))
             if effective_defense >= 0:
                 defense_multiplier = constant / (constant + effective_defense)
             else:
@@ -623,15 +624,12 @@ class DamageEngine:
     def _land_stage(
         self, request: DamageRequest, target: Fighter, after_reduction: float
     ) -> _LandedDamage:
-        """边界与落地：先托底到最低伤害，再依次扣护盾、扣血气、记过量。
+        """边界与落地：依次扣护盾、扣血气、记过量。
 
         护盾与血气的扣减顺序决定「护盾伤害 + 血气伤害 = 实际伤害」，不要调换。
         """
 
-        limited = max(0.0, after_reduction)
-        if limited > 0 and damage_form_policy(request.damage_form).minimum_damage:
-            limited = max(float(self.rules.get("最低伤害", 1)), limited)
-        limited = round_resource(limited)
+        limited = round_resource(max(0.0, after_reduction))
         shield_before = target.shield
         shield_damage = 0.0 if request.bypass_shield else min(shield_before, limited)
         shield_after = round_resource(max(0.0, shield_before - shield_damage))

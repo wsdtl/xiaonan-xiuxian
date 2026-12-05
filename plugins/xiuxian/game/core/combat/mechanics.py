@@ -247,10 +247,7 @@ class _ListenerSink:
 class AbilityRuntime(ChainRuntime, TargetingRuntime):
     """只实现组合语义，不决定具体功法内容。"""
 
-    MAX_EVENT_DEPTH = 32
-    MAX_ABILITY_DEPTH = 64
     MAX_REPEAT = 100
-    MAX_TRIGGERED_SKILLS = 8
     _condition_type_aliases = {
         "资源类型": "资源",
         "行动类型": "行动类型",
@@ -288,8 +285,8 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
     _element_generating: Mapping[str, str] = {}
     _element_overcoming: Mapping[str, str] = {}
     _event_names: frozenset[str] = frozenset()
-    _event_depth_limit: int = MAX_EVENT_DEPTH
-    _ability_depth_limit: int = MAX_ABILITY_DEPTH
+    _event_depth_limit: int = 0
+    _ability_depth_limit: int = 0
 
     def _choose_target_branch(
         self,
@@ -773,7 +770,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         六成时间（实测 12.1M 次 `deepcopy`、42s 里 26s）。这里只存**真会变的那部分**：
 
         - 标量直接存值（本来就不可变）；
-        - 字典字段各拷一层（`attributes` / `cooldowns` / `team_synergy` …）；
+        - 字典字段各拷一层（`attributes` / `cooldowns` …）；
         - 状态与技能按对象**浅拷**（改的是 `层数`、`剩余行动`、字段这些标量）；
         - 装配期定死的 `rules`、监听节点直接共享（运行期不原地改）。
 
@@ -857,7 +854,6 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         "form_modifiers",
         "five_elements",
         "battle_profile",
-        "team_synergy",
     )
     #: 回滚点里按「列表浅拷」处理的字段。
     _SNAPSHOT_LISTS = ("passives", "tactic")
@@ -2831,8 +2827,6 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                             tags=(*tuple(str(value) for value in effect.get("事件标签") or ()), "溢出"),
                         )
                 if resolution.actual_damage > 0:
-                    self._mark_team_synergy(context, source, effect)
-                if resolution.actual_damage > 0:
                     settlements.append({"目标": resolution.target_combatant_id or destination.id,
                         "事件类型": ("造成伤害后",), "结果": resolution.values()})
                 context.last_result = {**resolution.values(), "结算目标结果": settlements}
@@ -2958,8 +2952,6 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 tags=(*frame.tags, "增加", requested_resource),
             )
             changed = changed or applied > 0
-            if applied > 0:
-                self._mark_team_synergy(context, source, effect)
         context.last_result = {"结算目标结果": settlements}
         return changed or attempted
 
@@ -3047,7 +3039,9 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         if pair is None:
             generating = self._element_generating
             overcoming = self._element_overcoming
-            root_rules = rules.get("根性倍率", {})
+            # 根性倍率的四个字段由 foundation 校验必存在，这里直接读，不写兜底默认值
+            # （避免散布和数据不一致的死值，字段契约统一由启动校验兜住）。
+            root_rules = rules["根性倍率"]
             root_score = (
                 sum(
                     source_root[element] * weight
@@ -3057,17 +3051,17 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 / 100.0
             )
             root_multiplier = max(
-                float(root_rules.get("最低", 0.9)),
+                float(root_rules["最低"]),
                 min(
-                    float(root_rules.get("最高", 1.4)),
+                    float(root_rules["最高"]),
                     1.0
-                    + (root_score - float(root_rules.get("基准", 20)))
-                    * float(root_rules.get("每点修正", 0.005)),
+                    + (root_score - float(root_rules["基准"]))
+                    * float(root_rules["每点修正"]),
                 ),
             )
             multipliers = rules.get("倍率", {})
-            # 五行关系按主元素与对方主属性判定；同属性 1.00、相生 1.03、相克 1.15、被克 0.85、无关 1.00。
-            # 全无相取 0.92，团队相生再乘 1.08。
+            # 五行关系按主元素与对方主属性判定；同属性 1.00、相生 1.10、相克 1.40、被克 0.72、无关 1.00。
+            # 全无相取 0.85。
             relation_factor = 1.0
             relation_text = ""
             source_main = (
@@ -3101,27 +3095,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             context.element_multiplier_cache[signature] = (result, relation_text)
             pair = (result, relation_text)
         result, relation_text = pair
-        for element in values:
-            if source.team_synergy.pop(element, 0):
-                result *= float(multipliers.get("团队相生", 1.08))
-                break
         return result, relation_text
-
-    def _mark_team_synergy(
-        self, context: BattleContext, source: Fighter, effect: Mapping[str, Any]
-    ) -> None:
-        composition = effect.get("属性构成") or {}
-        generating = self._element_generating
-        elements = [
-            generating[element] for element in composition if element in generating
-        ]
-        if not elements:
-            return
-        element = elements[0]
-        for ally in context.allies_of(source, alive=None):
-            if ally is source or ally.team_synergy:
-                continue
-            ally.team_synergy[element] = 1
 
     def _ability_consume_resource(
         self,
@@ -3361,11 +3335,17 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             limit = int(destination.battle_profile.get("同时承受控制上限", 0))
             if limit and sum(s.is_control for s in destination.statuses) >= limit:
                 return "控制承载已满"
-        chance = clamp(
-            float(definition.get("控制基础命中率", 100)) / 100.0
-            + self._percent(source, "效果命中率")
-            - self._percent(destination, "控制抵抗率"), 0.0, 1.0,
-        )
+        # 控制命中与「命中/闪避」同构，走比值窗口：效果命中/(效果命中+控制抵抗)。
+        # 效果命中率默认 100（基准必中）、区间[0,200]，控制抵抗率区间[0,80]。
+        # 控制抵抗全份进分母（不×0.5），因为它是针对性的稀罕防御属性，效率要够高；
+        # 韧性退出命中判定，专心做「缩短控制持续行动数」。
+        hit = self._percent(source, "效果命中率")
+        resist = self._percent(destination, "控制抵抗率")
+        denominator = hit + resist
+        chance = hit / denominator if denominator > 0 else 1.0
+        # 控制命中不设必中：效果命中堆再高也被软上限压住，保证「控制抵抗」永远
+        # 有存在意义，纯肉盾不会因为对面效果命中溢出而被控到死。
+        chance = min(chance, 0.90)
         return "" if self._judgement(context, "控制", chance) else "控制抵抗"
 
     def _instant_control_target(self, context, source, target, kind):
@@ -4007,7 +3987,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         if not destinations:
             return False
         cap = min(
-            int(self.catalog.action_rules.get("每次主行动最多追加攻击", 3)),
+            int(self.catalog.action_rules["每次主行动最多追加攻击"]),
             int(effect.get("每次主行动最多追加攻击", 3)),
         )
         key = (source.id, "追加攻击")
@@ -4177,7 +4157,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             fighter.soul = round_resource(min(fighter.soul_max, max(
                 0.0,
                 fighter.soul_max
-                * float(effect.get("血气百分比", 10))
+                * float(effect.get("神魂百分比", 10))
                 / 100.0
                 * multiplier,
             )))
@@ -4313,9 +4293,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         multiplier: float,
         **_,
     ) -> bool:
-        limit = int(
-            self.catalog.action_rules.get("触发技能嵌套上限", self.MAX_TRIGGERED_SKILLS)
-        )
+        limit = int(self.catalog.action_rules["触发技能嵌套上限"])
         if context.triggered_skill_depth >= limit:
             context.event("响应跳过", source, target, "触发技能嵌套达到上限，跳过本次效果",
                 values={"原因": "触发技能嵌套达到上限"}, dispatch=False)

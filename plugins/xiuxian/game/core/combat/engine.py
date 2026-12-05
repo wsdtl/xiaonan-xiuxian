@@ -127,16 +127,8 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             self.catalog.attributes
         )
         self._event_names = frozenset(self.catalog.events)
-        self._event_depth_limit = int(
-            self.catalog.action_rules.get(
-                "事件链深度上限", AbilityRuntime.MAX_EVENT_DEPTH
-            )
-        )
-        self._ability_depth_limit = int(
-            self.catalog.action_rules.get(
-                "能力链深度上限", AbilityRuntime.MAX_ABILITY_DEPTH
-            )
-        )
+        self._event_depth_limit = int(self.catalog.action_rules["事件链深度上限"])
+        self._ability_depth_limit = int(self.catalog.action_rules["能力链深度上限"])
         # 资源定义在战斗期间只读；资源结算是高频路径，避免每次通过目录映射再做
         # 一层动态查找，同时保留未登记资源的原有报错。
         self._resource_definitions = dict(self.catalog.resources)
@@ -505,7 +497,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
 
     def _battle_damage(self) -> DamageEngine:
         rules = dict(self.catalog.damage_rules)
-        rules["输出倍率"] = float(rules.get("输出倍率", 100))
         return DamageEngine(rules, self.catalog.attributes)
 
     def _build_field(
@@ -2217,7 +2208,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             expire_with_source=status.expire_with_source,
             percentage_modifiers=dict(status.percentage_modifiers),
             is_control=status.is_control,
-            control_base_hit=status.control_base_hit,
             control_type=status.control_type,
             repeat_mode=status.repeat_mode,
             stack_scope=status.stack_scope,

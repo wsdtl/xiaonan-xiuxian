@@ -566,7 +566,6 @@ class StatusState(SnapshotState):
     values: dict[str, Any] = dataclasses.field(default_factory=dict)
     expire_with_source: bool = False
     is_control: bool = False
-    control_base_hit: float = 100.0
     control_type: str = ""
     repeat_mode: str = "刷新持续"
     stack_scope: str = "同名共享"
@@ -598,7 +597,6 @@ class StatusState(SnapshotState):
             "重复方式",
             "允许跨构筑",
             "是否控制",
-            "控制基础命中率",
             "控制类型",
         }
         unknown = set(value) - allowed
@@ -629,7 +627,6 @@ class StatusState(SnapshotState):
             values=copy_value(dict(value.get("记录") or {})),
             expire_with_source=bool(value.get("来源退场时移除", False)),
             is_control=bool(value.get("是否控制", False)) or bool(value.get("行动限制")) or bool(value.get("控制类型")),
-            control_base_hit=float(value.get("控制基础命中率", 100)),
             control_type=str(value.get("控制类型") or ""),
             repeat_mode=str(value.get("重复方式") or "刷新持续"),
             stack_scope=str(value.get("叠加范围") or "同名共享"),
@@ -662,7 +659,6 @@ class StatusState(SnapshotState):
             "记录": copy_value(self.values),
             "来源退场时移除": self.expire_with_source,
             "是否控制": self.is_control,
-            "控制基础命中率": self.control_base_hit,
             "控制类型": self.control_type,
             "重复方式": self.repeat_mode,
             "叠加范围": self.stack_scope,
@@ -814,7 +810,6 @@ class Fighter(RuntimeExtensions):
     can_act: bool = True
     counts_for_victory: bool = True
     five_elements: dict[str, float] = dataclasses.field(default_factory=dict)
-    team_synergy: dict[str, int] = dataclasses.field(default_factory=dict)
     #: 上一轮行动加进去的血脉量：重算时先减掉，避免叠加。
     bloodline_applied: dict[str, float] = dataclasses.field(default_factory=dict)
     #: 血脉是否失效（寿元将尽）：为真则这一场不加血脉那一份。

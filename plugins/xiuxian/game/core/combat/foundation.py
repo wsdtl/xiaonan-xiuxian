@@ -540,17 +540,12 @@ def _validate_five_elements(value: Mapping[str, Any]) -> None:
     expected = {
         "属性集合",
         "中性属性",
-        "根性字段",
-        "效果字段",
-        "根性来源",
         "无相规则",
         "相生",
         "相克",
         "倍率",
         "根性倍率",
-        "团队协同",
         "根性生成",
-        "实体属性",
     }
     unknown = set(value) - expected
     missing = expected - set(value)
@@ -565,16 +560,12 @@ def _validate_five_elements(value: Mapping[str, Any]) -> None:
     if len(set(elements)) != len(elements):
         raise ValueError("五行.属性集合不能重复")
     root_names = root_elements(value)
-    if value["根性字段"] != "五行根性" or value["效果字段"] != "属性构成":
-        raise ValueError("五行字段名称不符合统一契约")
-    if value["根性来源"] != ["人物", "道侣实例", "灵兽", "敌方修士"]:
-        raise ValueError("五行根性来源必须覆盖人物,道侣实例,灵兽和敌方修士")
     if value["无相规则"] != "固定中性":
         raise ValueError("无相规则不符合统一契约")
     _validate_relation_pairs(value["相生"], "相生", root_names)
     _validate_relation_pairs(value["相克"], "相克", root_names)
     multipliers = _require_mapping(value["倍率"], "五行.倍率")
-    for name in ("相生", "相克", "被克", "同属性", "无关", "无相", "团队相生"):
+    for name in ("相生", "相克", "被克", "同属性", "无关", "无相"):
         if not isinstance(multipliers.get(name), (int, float)):
             raise TypeError(f"五行.倍率.{name }必须是数字")
     root_multipliers = _require_mapping(value["根性倍率"], "五行.根性倍率")
@@ -586,13 +577,6 @@ def _validate_five_elements(value: Mapping[str, Any]) -> None:
     generation = _require_mapping(value["根性生成"], "五行.根性生成")
     if generation.get("算法") != "主次定值" or generation.get("总和") != 100:
         raise ValueError("五行根性生成规则不符合统一契约")
-    entity = _require_mapping(value["实体属性"], "五行.实体属性")
-    if entity.get("字段") != "属性构成" or entity.get("来源类别") != [
-        "功法",
-        "真意",
-        "器律",
-    ]:
-        raise ValueError("五行实体属性规则不符合统一契约")
 
 
 def _validate_relation_pairs(
@@ -916,7 +900,6 @@ def _validate_damage_rules(value: Mapping[str, Any]) -> None:
         "最高暴击倍率",
         "最高伤害倍率",
         "防御常数",
-        "最低伤害",
         "输出倍率",
     }
     unknown = set(value) - expected
