@@ -2223,8 +2223,8 @@ class CardText:
                 merged
                 and isinstance(raw, Mapping)
                 and isinstance(raw, Mapping)
-                and _fingerprint(raw) == _fingerprint(merged[-1][0])
-                and raw.get("能力") in ("添加状态", "恢复资源")
+                and _fingerprint(_without_name(raw)) == _fingerprint(_without_name(merged[-1][0]))
+                and raw.get("能力") in ("添加状态", "恢复资源", "造成伤害")
             ):
                 merged[-1] = (merged[-1][0], merged[-1][1] + 1)
                 continue
@@ -2245,10 +2245,10 @@ class CardText:
                 # 遍历体内「当前目标」就是本轮那一个，写成「其」；遍历外不改。
                 if self._ranked_meters and target == "当前目标":
                     target = "其"
-                parts.append(f"对{target}造成{body}" if target else body)
-                if repeat > 1:
-                    # 「×2」读不出是「打两次」还是「叠两层」；这里明确是层数。
-                    parts[-1] += f",叠{repeat}层"
+                hit = f"对{target}造成{body}" if target else body
+                # 连写几条一模一样的伤害，读者第一反应是复制粘贴事故。
+                # 每次独立选目标，所以写「连续N次」而不是「对同一目标打N次」。
+                parts.append(f"连续{repeat}次,{hit}" if repeat > 1 else hit)
                 continue
             if kind == "重复执行" and str(item.get("次数")) in ("1", "1.0"):
                 # 「重复1次」是包装：它本来就挂在条件里，执行一次就是执行。
@@ -2516,6 +2516,18 @@ def _wrap_long_lines(lines: list[str]) -> list[str]:
     return wrapped
 
 
+def _without_name(node: object) -> object:
+    """比较两条效果是否同内容时忽略 `名称`。
+
+    `星屑·起/承/转/合` 这类分段名是内部账本，卡面不显示；效果一样就该合并成
+    「连续4次」，否则四行一字不差，读者会当成复制粘贴事故。
+    """
+
+    if isinstance(node, Mapping):
+        return {key: value for key, value in node.items() if key != "名称"}
+    return node
+
+
 def _attach_repeat(text: str, repeat: int) -> str:
     """把层数挂到方括号状态名后面：`施加[蛊虫]×2(…)`。"""
 
@@ -2679,10 +2691,9 @@ def _card_standing_lines(ability: StandingAbilityDisplay) -> list[str]:
     if kind == "百分比加成":
         return [_percentage_bonus_text(fields.get("属性", ""), fields.get("百分比")) + "."]
     if kind == "固定目标优先":
-        return [
-            f"默认行动目标按{fields['排序']}选择.",
-            "多件选敌器律同装时,按最前孔位的选敌器律选择.技能效果指定选敌时,按该效果的规则选择.",
-        ]
+        # 后半句「多件同装按最前孔位 / 技能效果指定时按其规则」是实现细节：
+        # 玩家既不知道「孔位」是什么，也不需要知道，写在卡面只添乱。
+        return [f"默认行动目标按{fields['排序']}选择."]
     if kind == "固定属性加成":
         rows = [
             f"{'降低' if number < 0 else '提升'}{_format_number(abs(number))}{'%' if percent else ''}{name}"
