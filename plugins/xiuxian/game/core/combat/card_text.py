@@ -588,6 +588,9 @@ class CardText:
         if not isinstance(nodes, Sequence) or isinstance(nodes, (str, bytes)):
             return [self._flag("效果", "不是数组")]
         lines: list[EffectDisplay] = []
+        # 同一技能里连着两条效果指向同一个对象时，第二条起写「对其」，
+        # 不再重复「对一名敌方」——那会让玩家以为是各选一次。
+        previous_target: object = None
         index = 0
         while index < len(nodes):
             node = nodes[index]
@@ -622,7 +625,13 @@ class CardText:
                     self._require_sequence(self._inner_nodes(node), prefix=prefix)
                 )
             else:
-                lines.append(self._effect_line(node, prefix))
+                text = _effect_text(self._effect_display(node, bullet_prefix=prefix))
+                # 跟上一条效果打的是同一个对象，把「对一名敌方」收成「对其」。
+                if previous_target is not None and node.get("目标") == previous_target:
+                    text = re.sub(r"^对[^,造成的]{1,12}(?=造成|施加|恢复|消耗|移除)", "对其", text, count=1)
+                lines.append(text)
+                if node.get("目标") is not None:
+                    previous_target = node.get("目标")
         return lines
 
         #: 装着「一串动作」的字段名——`_inner_nodes` 只看这些，避免把目标/状态定义也
@@ -1911,6 +1920,7 @@ class CardText:
             if isinstance(effects, Mapping):
                 effects = [effects]
             parts: list[str] = []
+            previous: object = None
             for effect in effects or ():
                 if not isinstance(effect, Mapping):
                     return ""
@@ -1923,6 +1933,14 @@ class CardText:
                 # 跟成句路径一样去掉重复的目标上限：正文里已经写了「至多N名」。
                 if int(effect.get("最多目标") or 0):
                     text = self._drop_target_cap_text(text)
+                # 跟主动一样：同一个目标不重复点名。
+                if previous is not None and effect.get("目标") == previous:
+                    text = re.sub(
+                        r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
+                        "对其", text.strip(), count=1,
+                    )
+                if effect.get("目标") is not None:
+                    previous = effect.get("目标")
                 parts.append(text.strip())
             return ",".join(parts)
         return ""
@@ -2300,6 +2318,9 @@ class CardText:
                 merged[-1] = (merged[-1][0], merged[-1][1] + 1)
                 continue
             merged.append((raw, 1))
+        # 同一技能里连着两条效果指向同一个对象时，第二条起写「对其」，
+        # 不再重复「对一名敌方」——那会让玩家以为是各选一次。
+        previous_target = ""
         for item, repeat in merged:
             if not isinstance(item, Mapping):
                 return []
@@ -2316,6 +2337,11 @@ class CardText:
                 # 遍历体内「当前目标」就是本轮那一个，写成「其」；遍历外不改。
                 if self._ranked_meters and target == "当前目标":
                     target = "其"
+                elif previous_target is not None and item.get("目标") == previous_target:
+                    # 跟上一条效果打的是同一个对象，不重复点名。
+                    target = "其"
+                if item.get("目标") is not None:
+                    previous_target = item.get("目标")
                 hit = f"对{target}造成{body}" if target else body
                 # 连写几条一模一样的伤害，读者第一反应是复制粘贴事故。
                 # 每次独立选目标，所以写「连续N次」而不是「对同一目标打N次」。
@@ -2345,6 +2371,8 @@ class CardText:
                 parts.append(text)
                 continue
             # 其余效果类能力直接用现成渲染，去掉缩进与换行压成一句。
+            if item.get("目标") is not None and previous_target is None:
+                previous_target = item.get("目标")
             # 结构类（遍历/重复/事务）会产出多行，压不了就整条放弃，
             # 让调用方回退到原来的列表渲染。
             text = self._effect(item)
@@ -2352,6 +2380,14 @@ class CardText:
                 return []
             # 「重复2次:…」这种冒号引导压成逗号，句子才连得上。
             text = text.strip().replace(":", "，", 1)
+            # 跟上一条效果打的是同一个对象，把「对一名敌方」收成「对其」。
+            if previous_target is not None and item.get("目标") == previous_target:
+                text = re.sub(
+                    r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
+                    "对其", text, count=1,
+                )
+            if item.get("目标") is not None:
+                previous_target = item.get("目标")
             if kind == "添加状态" and _is_stackable(item):
                 # 只有会叠层的状态才需要标「×N」：控制、一次性增益本来就没有层数，
                 # 写 `[减速]×1` 会让玩家以为能叠。
