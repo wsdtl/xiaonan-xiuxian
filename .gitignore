@@ -52,3 +52,4 @@ pip-unpack-*/
 
 # 测试覆盖率数据
 .coverage
+cs.md

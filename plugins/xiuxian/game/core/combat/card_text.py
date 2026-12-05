@@ -1437,12 +1437,15 @@ class CardText:
             target = f"至多{raw_cap}名{str(target)[:-2]}"
             cap_in_target = True  # 目标里已经写了「至多N名」，括号里不必再说一遍
         holder = node.get("状态") if isinstance(node.get("状态"), Mapping) else {}
-        unit = str(holder.get("持续单位") or "")
+        # 定义里的缺省是「状态承受者行动」：作者不写就是按行动计。
+        unit = str(holder.get("持续单位") or "状态承受者行动")
         remaining = holder.get("剩余行动")
         duration = owner = ""
         if unit == "状态承受者行动":
             unit = ""
-            duration = _format_number(remaining)
+            # 缺省就是「1 次行动」。不写出来，玩家会以为和旁边那条「整场战斗」一样，
+            # 实际上下次行动结束就没了——两者强度差一个数量级。
+            duration = _format_number(remaining if remaining is not None else 1)
             owner = "自身" if str(target) == "自身" else "目标"
         elif unit != "整场战斗" and remaining is not None:
             duration = _format_number(remaining)
