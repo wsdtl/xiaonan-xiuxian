@@ -348,25 +348,30 @@ class CardText:
 
         reactive = str(self.entity.get("功法类型") or "") == "应对"
         sections: dict[str, CardSection] = {}
+        # 主动与应对是同一条技能的两个效果，序号接着排：①主动、②应对。
+        # 各栏都从 ① 起会让「②应对」永远是 ①，读不出它跟主动是一套的。
+        next_ordinal = 1
         if actives:
-            sections["应对" if reactive else "主动"] = tuple(
-                self._skill_display(index, skill) for index, skill in enumerate(actives, 1)
-            )
+            rows = []
+            for skill in actives:
+                rows.append(self._skill_display(next_ordinal, skill))
+                next_ordinal += 1
+            sections["应对" if reactive else "主动"] = tuple(rows)
         if passives:
             visible = [(skill, self._passive_listeners(skill)) for skill in passives]
             visible = [(skill, listeners) for skill, listeners in visible if listeners]
             if visible:
                 # 真意是应式（插链尾），功法的被动是应对（另开根链）。
-                # 两种序号各自从 ① 起。
-                sections["触发" if reactive else "被动"] = tuple(
-                    PassiveSkillDisplay(
-                        _ordinal(1),
+                rows = []
+                for skill, listeners in visible:
+                    rows.append(PassiveSkillDisplay(
+                        _ordinal(next_ordinal),
                         str(skill.get("名称") or ""),
                         listeners,
                         "应式" if str(skill.get("名称") or "").endswith("·应式") else "应对",
-                    )
-                    for skill, listeners in visible
-                )
+                    ))
+                    next_ordinal += 1
+                sections["触发" if reactive else "被动"] = tuple(rows)
         standing = [
             StandingAbilityDisplay(
                 item["能力"], item,
