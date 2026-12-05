@@ -2527,6 +2527,41 @@ def _without_name(node: object) -> object:
     return node
 
 
+def _merge_threshold_cross(conditions: list[str]) -> list[str]:
+    """把「受伤前≥阈值 + 当前<阈值」合成「降低至阈值以下」。
+
+    「降低至」这个动词本身已经包含「之前在上、之后在下」，用它替掉两条静态条件：
+
+      受伤前血气达到上限×35% 且 自身当前血气小于上限×35%
+      → 自身血气降低至35%以下
+    """
+
+    if len(conditions) < 2:
+        return conditions
+    low = re.compile(r"自身当前(血气|神魂|精神|护盾)小于自身的\1上限×(\d+(?:\.\d+)?)%")
+    was_high = re.compile(r"受伤前(血气|神魂|精神|护盾)达到自身的\1上限×(\d+(?:\.\d+)?)%")
+    result: list[str] = []
+    consumed: set[int] = set()
+    for index, text in enumerate(conditions):
+        if index in consumed:
+            continue
+        match = low.search(text)
+        if match:
+            attr, percent = match.group(1), match.group(2)
+            for other, candidate in enumerate(conditions):
+                if other == index or other in consumed:
+                    continue
+                if was_high.search(candidate) and f"{attr}上限×{percent}%" in candidate:
+                    consumed.add(other)
+                    result.append(f"自身{attr}降低至{percent}%以下")
+                    break
+            else:
+                result.append(text)
+            continue
+        result.append(text)
+    return result
+
+
 def _attach_repeat(text: str, repeat: int) -> str:
     """把层数挂到方括号状态名后面：`施加[蛊虫]×2(…)`。"""
 
@@ -2618,6 +2653,7 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
     # 合成一个括号，用逗号分隔——主句只剩「谁·何时」，限定都退到括号里。
     conditions = [condition if isinstance(condition, str) else condition.text()
                   for condition in listener.conditions]
+    conditions = _merge_threshold_cross(conditions)
     limits: list[str] = []
     for kind, count in listener.limits:
         if kind == "同一连锁" and count == 0:
