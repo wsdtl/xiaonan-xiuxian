@@ -370,6 +370,7 @@ class CardText:
                         str(skill.get("名称") or ""),
                         listeners,
                         "应式" if self._is_true_intent(skill) else "应对",
+                        any(listener.extreme for listener in listeners),
                     ))
                     next_ordinal += 1
                 sections["触发" if reactive else "被动"] = tuple(rows)
@@ -437,6 +438,7 @@ class CardText:
             costs=tuple(self._effect_display(cost) for cost in skill.get("额外代价") or ()),
             effects=tuple(self._require_sequence(skill.get("效果"))),
             sentence=str(skill.get("成句") or "") or self._skill_sentence(skill),
+            extreme=str(skill.get("极") or "普通") == "极",
         )
 
     def _skill_sentence(self, skill: Mapping) -> str:
@@ -2652,7 +2654,8 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
     if skill.cooldown is not None:
         parts.append(f"冷却{skill.cooldown}回合")
     # 卡名已经在上面那行写着，这里只说「第几条、什么类型」，不再重复名字。
-    head = f"{skill.ordinal}主动"
+    # 极版把类型词写成「极主动」，不再额外多一句解释。
+    head = f"{skill.ordinal}{'极' if skill.extreme else ''}主动"
     if parts:
         head += ":" + ",".join(parts) + "."
     lines = [head]
@@ -3019,38 +3022,32 @@ def card_lines(
 ) -> list[str]:
     """把卡面栏目渲染成最终文本行；聊天与网页共用这一份措辞。"""
 
-    headings = {
-        "主动": "主动能力", "应对": "应对能力", "被动": "被动能力",
-        "触发": "触发能力", "常驻": "常驻能力",
-    }
     lines: list[str] = []
-    for kind, rows in sections.items():
+    for _kind, rows in sections.items():
         if not rows:
             continue
-        heading = headings.get(kind)
-        if heading:
-            lines.append(heading)
         for row in rows:
             if isinstance(row, SkillDisplay):
                 lines.extend(_card_skill_lines(row))
             elif isinstance(row, PassiveSkillDisplay):
                 # 类型由条目自己说：应对和应式入链方式不同，不能都叫应对。
+                # 极版把类型词写成「极应对/极应式」。
                 # 这是条目标签不是句子，结尾不加句号——用冒号把下面的正文接起来。
-                lines.append(f"{row.ordinal}{row.label}:")
+                label = f"{'极' if row.extreme else ''}{row.label}"
+                lines.append(f"{row.ordinal}{label}:")
                 for listener in row.listeners:
                     lines.extend(_card_listener_lines(listener, show_observer=show_observer))
             else:
                 for line in _card_standing_lines(row):
                     lines.append(f"{row.ordinal}常驻:{line}")
 
-    # 正文行末统一补句号（标题行不补）；被排版断开的续行本来就没有句号，
+    # 正文行末统一补句号；被排版断开的续行本来就没有句号，
     # 补上正好把「这句还没说完」变成「这是完整的一行」。
-    headings = {"主动能力", "应对能力", "被动能力", "触发能力", "常驻能力"}
     finished = []
     for line in lines:
         text = line.rstrip()
         # 逗号结尾说明动作被断到下一行了，句号补在整句收尾处，不在这里。
-        if not text or text in headings or text.endswith((".", ",", ":", "。", "，", "：")):
+        if not text or text.endswith((".", ",", ":", "。", "，", "：")):
             finished.append(text)
         else:
             finished.append(text + ".")
@@ -3121,6 +3118,7 @@ def _listener_display(renderer: CardText, node: Mapping) -> ListenerDisplay:
         renderer._listener_limits(node),
         tuple(renderer._require_sequence(node.get("效果"))),
         str(node.get("事件") or ""),
+        extreme=str(node.get("极") or "普通") == "极",
     )
 
 

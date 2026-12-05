@@ -893,6 +893,8 @@ class ListenerDisplay:
     #: 事件名（`事件短语.json` 的键）。`event` 是译好的时机短语，方向、有没有承受位
     #: 这类判断要按事件名查，不能拿短语反推。
     event_key: str = ""
+    #: 极版（监听事件节点上标「极」）。
+    extreme: bool = False
 
 
 @dataclass(frozen=True)
@@ -903,6 +905,8 @@ class PassiveSkillDisplay:
     #: 条目类型词：`应对`（功法）/ `应式`（真意）。两者入链方式不同，
     #: 卡面必须分开说，否则玩家以为它们同一条链里排队。
     label: str = "应对"
+    #: 极版：条目类型词前加「极」（极应对 / 极应式）。
+    extreme: bool = False
 
 
 @dataclass(frozen=True)
@@ -932,3 +936,5 @@ class SkillDisplay:
     #: 作者写好的成句正文。非空时代替 `effects` 展开——逐行列表读起来像代码，
     #: 而嵌套三层条件（遍历 → 有无蓄势 → 分段倍率）压成句子只有人写得对。
     sentence: str = ""
+    #: 极版（主动技能节点上标「极」）。
+    extreme: bool = False
