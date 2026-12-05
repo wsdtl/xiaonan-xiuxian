@@ -628,7 +628,7 @@ class CardText:
                 text = _effect_text(self._effect_display(node, bullet_prefix=prefix))
                 # 跟上一条效果打的是同一个对象，把「对一名敌方」收成「对其」。
                 if previous_target is not None and node.get("目标") == previous_target:
-                    text = re.sub(r"^对[^,造成的]{1,12}(?=造成|施加|恢复|消耗|移除)", "对其", text, count=1)
+                    text = re.sub(r"^对[^,造成的]{1,12}(?=造成|施加|恢复|消耗|移除)", "并对其", text, count=1)
                 lines.append(text)
                 if node.get("目标") is not None:
                     previous_target = node.get("目标")
@@ -1937,7 +1937,7 @@ class CardText:
                 if previous is not None and effect.get("目标") == previous:
                     text = re.sub(
                         r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
-                        "对其", text.strip(), count=1,
+                        "并对其", text.strip(), count=1,
                     )
                 if effect.get("目标") is not None:
                     previous = effect.get("目标")
@@ -2384,7 +2384,7 @@ class CardText:
             if previous_target is not None and item.get("目标") == previous_target:
                 text = re.sub(
                     r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
-                    "对其", text, count=1,
+                    "并对其", text, count=1,
                 )
             if item.get("目标") is not None:
                 previous_target = item.get("目标")
