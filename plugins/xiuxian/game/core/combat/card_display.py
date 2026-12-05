@@ -323,6 +323,8 @@ class TriggerSkillEffect:
     #: 被调用技能的效果摘要。卡面写「令自身施展[三千雷动]」而不说它做什么，
     #: 玩家得往上翻到那个能力条目才知道；能查到就附一句。
     summary: str = ""
+    #: 自身触发且被触发的就是本卡那条技能时，直接说它做了什么，不再写「施展[X]」。
+    inline_effect: bool = False
 
     def text(self) -> str:
         marks = _join([
@@ -331,6 +333,10 @@ class TriggerSkillEffect:
             ) if enabled
         ])
         suffix = f"({marks})" if marks else ""
+        if self.inline_effect:
+            # 「令自身施展[三千雷动],行动提前25点」等于把同一件事说两遍。
+            # 玩家要的是「这招做了什么」，不是「这招调用了哪个函数」。
+            return self.summary + suffix
         # 「令触发者施展[X]」读起来像命令敌人用我的招式；实际执行是技能拥有者出手、
         # 触发者只是被打的目标（`_ability_trigger_skill` 里 source 恒为持有者，
         # 事件来源只进 target）。受事者用「对」，施动者才用「令」。

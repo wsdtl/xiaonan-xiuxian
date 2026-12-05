@@ -1848,6 +1848,16 @@ class CardText:
     ) -> TriggerSkillEffect:
         target = self._display_target(node.get("目标"))
         skill = self._skill_selection(node.get("技能"))
+        # 触发的是「自身」、被触发的又是本卡里那条独立的主动技能时，
+        # 「令自身施展[三千雷动]」跟下面那条 `①[三千雷动] 行动提前25点` 说的是同一件事，
+        # 等于「我打你，效果是打你」。直接把它做了什么是说出来。
+        if str(target) == "自身":
+            body = self._referenced_skill_body(skill)
+            if body:
+                return TriggerSkillEffect(
+                    "自身", skill, False, False, bullet_prefix, body,
+                    inline_effect=True,
+                )
         return TriggerSkillEffect(
             # 同一个概念别用两套词：`事件来源` 是触发者、`事件承受者` 是挨打的那个。
             # 两者都是受事者，句子用「对…施展」；只留一个「其」指代本轮对象。
@@ -1860,6 +1870,31 @@ class CardText:
             bullet_prefix,
             self._skill_summary(skill),
         )
+
+    def _referenced_skill_body(self, skill: object) -> str:
+        """被触发技能「做了什么」，用于自身触发时内联展开；查不到或太复杂返回空。"""
+
+        name = str(skill).strip().strip("[]")
+        abilities = self.entity.get("能力") if isinstance(self.entity, Mapping) else None
+        for ability in abilities or ():
+            if not isinstance(ability, Mapping) or ability.get("名称") != name:
+                continue
+            effects = ability.get("效果")
+            if isinstance(effects, Mapping):
+                effects = [effects]
+            parts: list[str] = []
+            for effect in effects or ():
+                if not isinstance(effect, Mapping):
+                    return ""
+                if effect.get("能力") in ("记录战斗事实", "修改构筑计量"):
+                    continue
+                text = self._effect(effect)
+                # 多行（嵌套分支）不内联，让玩家去读上面那条。
+                if not text or "\n" in text or "●" in text:
+                    return ""
+                parts.append(text.strip())
+            return ",".join(parts)
+        return ""
 
     def _skill_summary(self, skill: object) -> str:
         """被调技能的摘要：只在**本卡没写过它**时附。
