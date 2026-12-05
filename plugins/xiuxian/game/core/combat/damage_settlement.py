@@ -96,6 +96,7 @@ class DamageSettlement:
         element_multiplier: float = 1.0,
         damage_segment: str = "",
         power_attribute: str = "",
+        skip_bonus: bool = False,
     ) -> DamageResolution:
         effective_rule = (
             "无视防御" if ignore_defense and defense_rule == "普通" else defense_rule
@@ -129,6 +130,7 @@ class DamageSettlement:
                 bypass_shield=bypass_shield,
                 element_multiplier=element_multiplier,
                 power_attribute=power_attribute,
+                skip_bonus=skip_bonus,
             ),
             source=source,
             target=target,

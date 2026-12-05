@@ -4011,15 +4011,33 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             values={"行动类型": "追加攻击"},
             tags=("追加攻击",),
         )
-        applied = self._deal_attack(
+        # 追加攻击是**面板伤害**：攻击面板 × 攻击系数 + 神识面板 × 神识系数，
+        # 和技能一击的算法同形。它不走 `_deal_attack`——那条会带暴击/闪避/格挡
+        # 与通用增伤。这里只保留防御、五行、减伤三段。
+        raw = (
+            source.value("攻击", 0) * float(effect.get("攻击系数", 0) or 0)
+            + source.value("神识", 0) * float(effect.get("神识系数", 0) or 0)
+        )
+        applied_resolution = self._apply_damage(
             context,
             source,
             destination,
-            max(0.0, float(effect.get("威力倍率", 1)) * multiplier),
-            str(effect.get("名称") or "追加攻击"),
+            max(0.0, raw * multiplier),
+            label=str(effect.get("名称") or "追加攻击"),
+            damage_form="直接",
+            defense_rule="普通",
+            resource="血气",
+            can_miss=False,
+            can_critical=False,
+            can_block=False,
+            # `派生伤害` 让「造成伤害后」这类监听认得它，但它自己不再引发连击与追加
+            # （不走 `_deal_attack`，也就没有那条连击判定）。
             tags=("追加攻击", "派生伤害"),
-            allow_followups=False,
+            can_lifesteal=False,
+            power_attribute="",
+            skip_bonus=True,
         )
+        applied = applied_resolution.actual_damage
         self._dispatch_event(
             context,
             kind="追加攻击后",

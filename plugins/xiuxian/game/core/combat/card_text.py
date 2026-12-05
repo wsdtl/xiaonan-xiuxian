@@ -1701,7 +1701,10 @@ class CardText:
                 # 全篇同一个受事者有五种叫法（其/触发者/伤害来源/当前目标/该角色）。
                 # 「触发者」已经被用在「对触发者施展」里，统一到它。
                 kind, "", target="触发者" if str(target) == "事件来源" else target,
-                value=_format_number(node.get("威力倍率")), bullet_prefix=bullet_prefix,
+                # 只取系数部分（`0.15倍攻击+0.2倍神识`）。`body()` 自带「的伤害」，
+                # 而 `details_text()` 里的「不可闪避」是普通伤害的判定，追加攻击不吃判定。
+                value=self._damage_fields(node).body().removesuffix("的伤害"),
+                bullet_prefix=bullet_prefix,
             )
         mode = str(node.get("方式") or "")
         raw = node.get("数值")

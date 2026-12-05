@@ -27,6 +27,9 @@ class DamageRequest:
     bypass_shield: bool = False
     #: 本次攻击的威力加成属性名（如「普通攻击威力」「技能威力」），进增伤区相加；空表示无。
     power_attribute: str = ""
+    #: 不进增伤区：`伤害加成` 与威力加成都不参与。追加攻击这类「按面板算」的伤害用。
+    #: 只跳这一区——防御、五行、减伤照常，那三段是对手与世界的事，不是攻击方的加成。
+    skip_bonus: bool = False
     #: 五行等规则层的伤害倍率；在增伤区之后、减伤区之前独立乘一次。
     element_multiplier: float = 1.0
 
@@ -535,6 +538,9 @@ class DamageEngine:
 
         if request.defense_rule == "真实":
             return 1.0, after_defense
+        if request.skip_bonus:
+            # 面板伤害：增伤区整段跳过，面板算出多少就是多少。
+            return 0.0, after_defense
         percentages: dict[str, float] = {
             "伤害加成": (self._percent(source, "伤害加成") - 1.0) * 100.0
         }
