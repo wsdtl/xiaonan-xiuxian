@@ -1178,7 +1178,8 @@ class CardText:
             if fact == "资源":
                 # 「涉及血气资源」是引擎在问「该次事件动的是哪条命」，玩家只关心打在哪。
                 # 三种资源是三条独立的命，说清落点才算说完。
-                return f"这一下打的是{value}"
+                # 「打的是血气」承上文「受到伤害后」，不必再点一次指代。
+                return f"打的是{value}"
             if fact == "行动类型":
                 return f"本次行动是{value}"
             if fact == "伤害形式":
@@ -1557,7 +1558,7 @@ class CardText:
 
         伤害句不能照搬「对当前目标造成…」：状态监听由引擎按
         `_run_effects(context, owner, frame.target, …)` 派发，而 `行动开始` 的
-        `frame.target` 就是行动者本人——**状态持有者自己挨这一下**。写成「对当前目标
+        `frame.target` 就是行动者本人——**状态持有者自己挨打**。写成「对当前目标
         造成」玩家会以为每次行动去打别人，方向反了（`玩家语言映射.md` A 组）。
         """
 
@@ -1812,7 +1813,7 @@ class CardText:
             if isinstance(labels, Sequence)
             else ""
         )
-        return f"给这一下{way}标签:{rendered }"
+        return f"给伤害{way}标签:{rendered }"
 
     def _ability_cancel_event(self, node: Mapping) -> str:
         return self._atomic_change(node, "取消事件").text()
