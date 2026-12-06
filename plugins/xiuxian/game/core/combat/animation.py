@@ -61,6 +61,23 @@ _QUIET_KINDS = frozenset(
         "技能冷却完成后",
         # 施法的耗神已并进「耗费N点精神施展[X]」，这条是同一动作的副作用记录
         "资源消耗后",
+        # 兵势/武器计量的内部记账：涨层逐条 +1/-1 是纯噪音，玩家只关心
+        # 「攒满兵势→触发追加段」这个结果，而追加段靠「造成伤害后」的
+        # 「伤害名称/伤害形式」表达，不靠这些计量事件。前端动画也没有
+        # 对应的事件 type，只在展示层挡掉，引擎照旧记录。
+        "战斗记录变化后",
+        "构筑计量变化后",
+        # 引擎的「上限保护」记账：能力链/结果窗口/极应对队列/触发技能嵌套
+        # 到顶后跳过剩余。玩家读不出任何战斗事实（「响应跳过」只有内部原因串），
+        # 与「技能冷却推进」同性质——挡展示，引擎照旧记录。
+        "响应跳过",
+        # 引擎把「资源到手之前」的三种事件（恢复前/获得护盾前/资源恢复前）互相
+        # 转化，只改结算方向、不改玩家看到的战斗事实；「恢复前 转化为 资源恢复前」
+        # 对玩家毫无信息量，纯内部记账。
+        "事件转化后",
+        # 引擎改行动意图（换目标、取消）的内部记录，字段值是「目标/取消」这类
+        # 引擎内部词，玩家读不出战斗事实。
+        "行动意图变化后",
     }
 )
 
@@ -326,14 +343,23 @@ def _event_text(event: Mapping[str, Any], values: Mapping[str, Any]) -> str:
         return body
     #: 资源消耗/恢复：原来报「资源：精神；变化前数值：320；变化后数值：318」，
     #: 玩家只关心「谁、扣了多少、哪项」。
-    if kind in ("资源消耗后", "资源恢复后"):
+    #: 「恢复后」是回血/回魂用的恢复事件名（`恢复后事件` 默认「资源恢复后」，
+    #: 治疗类会指定成「恢复后」），与「资源恢复后」同义，一并走这句。
+    if kind in ("资源消耗后", "资源恢复后", "恢复后"):
         actor = _display_text((event.get("source") or {}).get("name"))
         resource = _display_text(displays.get("资源"))
         amount = str(displays.get("实际数值") or "")
         if not amount or amount in _NOISE_DISPLAYS:
             return ""  # 没实际变化就没有可说的
         verb = "消耗" if kind == "资源消耗后" else "恢复"
-        return f"{actor}{verb}{amount}点{resource}"
+        text = f"{actor}{verb}{amount}点{resource}"
+        # 回血吃五行克制时，把打折的因果补上（火被水克 → 效果64%），
+        # 否则玩家只看到回血量却不知道被克制砍了一刀。
+        relation = _display_text(displays.get("五行关系"))
+        ratio = str(displays.get("五行倍率") or "")
+        if relation and ratio and ratio not in _NOISE_DISPLAYS and ratio != "100%":
+            text += f"（{relation}，效果{ratio}）"
+        return text
     #: 获得护盾 / 施加状态：原来把资源、层数、持续单位全平铺，读不出主谓宾。
     if kind == "获得护盾后":
         actor = _display_text((event.get("source") or {}).get("name"))
@@ -363,6 +389,87 @@ def _event_text(event: Mapping[str, Any], values: Mapping[str, Any]) -> str:
         status = _display_text(displays.get("状态"))
         if status:
             return f"{actor}身上的[{status}]结束"
+    #: 「行动条变化后」原来把「行动条操作：提前；变化前数值：96；变化后数值：100」
+    #: 全平铺，玩家读不出是谁的行动条往哪动。只说「提前/延后」，精确数值留给动画条。
+    if kind == "行动条变化后":
+        actor = _display_text((event.get("source") or {}).get("name"))
+        target = _display_text((event.get("target") or {}).get("name"))
+        operation = _display_text(displays.get("行动条操作"))
+        if not operation:
+            return ""
+        # 提前/延后是「谁的行动条被谁操作」，源与目标可能不同人（时停推敌方、提前自身）。
+        subject = target if target and target != actor else actor
+        return f"{subject}行动条{operation}"
+    #: 「技能施放失败后」原来把「技能：X；原因：精神不足」平铺，读不出谁对谁施法失败。
+    if kind == "技能施放失败后":
+        actor = _display_text((event.get("source") or {}).get("name"))
+        skill = _display_text(displays.get("技能"))
+        reason = _display_text(displays.get("原因"))
+        body = f"{actor}施展[{skill}]失败" if skill else f"{actor}施法失败"
+        return f"{body}（{reason}）" if reason and reason not in _NOISE_DISPLAYS else body
+    #: 「闪避后」原来只有类型名，读不出谁躲了谁。闪避是命中的反面，源是攻击方、目标是躲开的一方。
+    if kind == "闪避后":
+        actor = _display_text((event.get("source") or {}).get("name"))
+        target = _display_text((event.get("target") or {}).get("name"))
+        return f"{target}闪避了{actor}的攻击" if target and actor else "攻击被闪避"
+    #: 「复活后」原来把「实际数值/复活恢复总量」平铺，读不出谁复活、回了多少。
+    #: 复活恢复总量 = 血气+神魂+精神 三者的净恢复和，是玩家最关心的那个数。
+    if kind == "复活后":
+        actor = _display_text((event.get("target") or {}).get("name"))
+        total = str(displays.get("复活恢复总量") or "")
+        if not total or total in _NOISE_DISPLAYS:
+            total = str(displays.get("实际数值") or "")
+        if total and total not in _NOISE_DISPLAYS:
+            return f"{actor}复活，恢复{total}点气血"
+        return f"{actor}复活" if actor else "复活"
+    #: 「形态切换后」原来把「原形态/形态」平铺，读不出谁变成了什么。
+    if kind == "形态切换后":
+        actor = _display_text((event.get("target") or {}).get("name"))
+        form = _display_text(displays.get("形态"))
+        return f"{actor}切换为[{form}]" if form else f"{actor}切换形态"
+    #: 「关联变化后」原来把「关联/方式」平铺，读不出谁跟谁建立了什么关系。
+    #: 方式值域是「建立/解除」，一方是 source、另一方是 target。
+    if kind == "关联变化后":
+        actor = _display_text((event.get("source") or {}).get("name"))
+        target = _display_text((event.get("target") or {}).get("name"))
+        relation = _display_text(displays.get("关联"))
+        mode = _display_text(displays.get("方式"))
+        verb = "解除" if mode == "解除" else "建立"
+        return f"{actor}与{target}的[{relation}]{verb}"
+    #: 「战场规则变化后」原来把「规则/方式」平铺。规则是全局效果（禁疗、抑盾这类），
+    #: 源与目标都是发动者自己，主语归给「战场」，方式值域是「添加/移除/来源退场移除」。
+    if kind == "战场规则变化后":
+        rule = _display_text(displays.get("规则"))
+        mode = _display_text(displays.get("方式"))
+        verb = "移除" if mode in ("移除", "来源退场移除") else "生效"
+        return f"战场规则[{rule}]{verb}" if rule else ""
+    #: 「行动跳过后」引擎已写「XX未能行动」（被控制/受限），text 直接可用；
+    #: 兜底会把「行动者/行动类型」这类内部编号平铺，这里只用 text。
+    if kind == "行动跳过后":
+        actor = _display_text((event.get("source") or {}).get("name"))
+        if text and text != kind:
+            return text
+        return f"{actor}未能行动" if actor else ""
+    #: 「使用丹药后」引擎已写「XX服用丹药恢复血气」，但「丹药编号/恢复明细」会
+    #: 被兜底平铺出内部编号。这里只用引擎的 text，不拼明细（恢复量已在 text 里）。
+    if kind == "使用丹药后":
+        if text and text != kind:
+            return text
+        actor = _display_text((event.get("source") or {}).get("name"))
+        return f"{actor}服用丹药"
+    #: 「追加攻击后」与「普通攻击后」同性质：「追加攻击前」已说「XX对YY追加攻击」，
+    #: 这一条是同一动作的副作用记录（实际数值），不带来新信息。
+    if kind == "追加攻击后":
+        return ""
+    #: 「技能变化后」原来把「技能/字段/变化前/变化后」平铺。字段值是「冷却/精神消耗/
+    #: 禁用」这类技能属性，改成「谁的哪个技能哪个属性变了」。
+    if kind == "技能变化后":
+        actor = _display_text((event.get("source") or {}).get("name"))
+        skill = _display_text(displays.get("技能"))
+        field = _display_text(displays.get("字段"))
+        if skill and field:
+            return f"{actor}[{skill}]{field}变化"
+        return ""
     #: 「应对发动后」原来是 `应对：造成伤害前；来源：B；目标：B`，玩家读不出谁在做什么。
     #: 它是反击的起因——少了这句，「试炼者普通攻击」和「炎帝施展技能」之间就没有因果。
     if kind == "应对发动后":
