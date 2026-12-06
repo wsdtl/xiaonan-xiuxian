@@ -29,7 +29,7 @@ from .schema import SchemaValidator
 from .service import JsonDataService
 from .service import base_resource_names
 from .service import materialize
-from .service import number_prefixes, playable_category
+from .service import number_prefixes
 from .service import resource_cap_attribute
 from .service import resource_cap_attributes
 from .service import resource_caps
@@ -58,7 +58,6 @@ __all__ = [
     "nonnegative_int",
     "number",
     "number_prefixes",
-    "playable_category",
     "positive_int",
     "positive_number",
     "ratio",

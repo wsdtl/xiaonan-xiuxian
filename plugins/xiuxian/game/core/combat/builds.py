@@ -191,9 +191,6 @@ def _validate_build(
         raise BuildContractError(f"{path }必须是对象")
         # 字段契约：这一类的字段必须**正好**是契约声明的那些（多一个少一个都拒）。
         # 判定依据在数据里，代码只执行。
-    prefix = str(contract.get("编号前缀") or "")
-    if prefix and not content_id.startswith(prefix):
-        raise BuildContractError(f"{path }编号必须以{prefix }开头")
     expected = tuple(str(field) for field in contract.get("字段") or ())
     optional = set(str(field) for field in contract.get("可选字段") or ())
     if expected:
@@ -295,8 +292,8 @@ def _validate_ability_scope(
     for node in _walk_nodes(reactive):
         if node.get("能力") != "监听事件":
             continue
-        if node.get("阵营关系") not in {"任意敌方", "任意己方"}:
-            raise BuildContractError(f"{path }.应对只能观察敌方或己方行动")
+        if node.get("阵营关系") not in {"任意敌方", "任意己方", "自身"}:
+            raise BuildContractError(f"{path }.应对只能观察敌方、己方或自身行动")
 
 
 def _validate_weight(

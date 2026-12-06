@@ -17,15 +17,6 @@ from .fields import boolean, positive_int, require_mapping, sequence, strict_tex
 from .files import JsonDataReader
 from .loading import GameDataLoader, LoadedGameData
 
-_LIMITED_SECTIONS = {"功法": "周本功法", "真意": "周本真意", "武器": "周本武器"}
-_LIMITED_CATEGORIES = {section: category for category, section in _LIMITED_SECTIONS.items()}
-
-
-def playable_category(section: str) -> str:
-    """活动定义在玩家装备与资产中沿用同类物品的类别。"""
-    return _LIMITED_CATEGORIES.get(section, section)
-
-
 #: 玩家列表分页的唯一来源：`基础/定义/分页.json`（数据集 `分页规则`）。
 PAGINATION_DATASET = "分页规则"
 PAGINATION_DATA_NAME = "分页"
@@ -101,8 +92,6 @@ class JsonDataService:
         if values is None:
             raise JsonDataError(f"未知实体类别:{section_name or '<空>'}")
         value = values.get(entity_id)
-        if value is None and section_name in _LIMITED_SECTIONS:
-            value = loaded.entities.get(_LIMITED_SECTIONS[section_name], {}).get(entity_id)
         if value is None:
             raise JsonDataError(f"实体不存在:{section_name } {entity_id or '<空>'}")
         return value
@@ -118,10 +107,8 @@ class JsonDataService:
         return values
 
     def playable_entities(self, category: str) -> Mapping[str, Mapping[str, Any]]:
-        """供显式查装使用。常驻产出仍使用 entities 和各自的池。"""
-        common = self.entities(category)
-        limited = self._require_loaded().entities.get(_LIMITED_SECTIONS.get(category, ""))
-        return MappingProxyType({**common, **limited}) if limited else common
+        """供显式查装使用。周本限定件已并入常驻类别，直接返回该类别的实体索引。"""
+        return self.entities(category)
 
     def entity_record(self, section: str, entity_id: str) -> JsonEntity:
         """取得实体类别、编号类别、源文件和不可变正文。"""
@@ -133,8 +120,6 @@ class JsonDataService:
         if records is None:
             raise JsonDataError(f"未知实体类别:{section_name or '<空>'}")
         record = records.get(entity_id)
-        if record is None and section_name in _LIMITED_SECTIONS:
-            record = all_records.get(_LIMITED_SECTIONS[section_name], {}).get(entity_id)
         if record is None:
             raise JsonDataError(f"实体不存在:{section_name } {entity_id or '<空>'}")
         return record

@@ -25,7 +25,6 @@ from plugins.xiuxian.game.core.database import (
 )
 from plugins.xiuxian.game.core.asset import AssetService, AssetStateError
 from plugins.xiuxian.game.core.growth import UnitResources
-from plugins.xiuxian.game.core.data import playable_category
 from plugins.xiuxian.game.core.asset import ItemRefError, parse_item_ref
 from plugins.xiuxian.game.core.combat import (
     CombatantSpec,
@@ -1696,7 +1695,7 @@ class CharacterService(InitializedService):
             record = self._data.entity_record(
                 normalized_category, normalized_content_id
             )
-            if playable_category(record.number_category) != normalized_category:
+            if record.number_category != normalized_category:
                 raise CharacterCultivationError("修行编号类别不匹配")
             grade = self._asset.grade(grade_id)
         except (AssetStateError, JsonDataError, ValueError) as exc:

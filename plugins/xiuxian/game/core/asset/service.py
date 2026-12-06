@@ -29,7 +29,6 @@ from plugins.xiuxian.game.core.database import (
 from plugins.xiuxian.game.core.item_catalog import MATERIAL_CATEGORIES, MATERIAL_CATEGORY_SET
 
 from ..service_base import InitializedService
-from ..data import playable_category
 from ...item_reference import ItemRef, format_item_ref, parse_item_ref
 from .contracts import (
     CultivationOwnershipMissingError,
@@ -582,7 +581,7 @@ class AssetService(InitializedService):
         normalized_content_id = _required_text(content_id, "修行编号")
         normalized_grade_id = self.grade(grade_id).grade_id
         record = self._data.entity_record(normalized_category, normalized_content_id)
-        if playable_category(record.number_category) != normalized_category:
+        if record.number_category != normalized_category:
             raise AssetStateError("修行编号类别不匹配")
         snapshot = await self._database.get(
             StateAddress(
@@ -631,7 +630,7 @@ class AssetService(InitializedService):
                 raise AssetStateError(f"只有功法与真意可以收入道藏:{category }")
             content_id = _required_text(acquisition.content_id, "修行取得.编号")
             record = self._data.entity_record(category, content_id)
-            if playable_category(record.number_category) != category:
+            if record.number_category != category:
                 raise AssetStateError("修行取得编号类别不匹配")
             normalized.append((category, content_id, self.grade(acquisition.grade_id)))
         if not normalized:
@@ -1436,7 +1435,6 @@ class AssetService(InitializedService):
         if identity is None:
             raise AssetStateError(f"资产编号前缀未定义:{content_id }")
         subject, category = identity
-        category = playable_category(category)
         return (subject if category in {"丹药"} else category, category)
 
     def _grade(self, value: object) -> tuple[str, str]:

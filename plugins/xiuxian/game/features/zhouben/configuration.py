@@ -15,14 +15,14 @@ def _positive_number(value, label):
 
 def load_event(data, asset, forging, roles, categories, growth_keys, record: JsonEntity) -> WeeklyEvent:
     def local(section, identifier):
-        target = data.entity_record("周本" + section, identifier)
+        target = data.entity_record(section, identifier)
         if target.directory_owner != record.directory_owner:
             raise JsonDataError(f"{record.entity_id}引用了其他周本的{identifier}")
         return target.value
 
     raw = record.value
-    boss = local("首领", raw["首领"])
-    construction = local("构筑", boss["构筑"])
+    boss = local("周本首领", raw["首领"])
+    construction = local("周本构筑", boss["构筑"])
     build = tuple(
         (category, identifier, local(category, identifier))
         for category in categories for identifier in construction[category]
