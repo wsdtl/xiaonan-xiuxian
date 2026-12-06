@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 
@@ -28,7 +29,13 @@ from plugins.xiuxian.game.core.data import JsonDataService
 from launch.config import config
 from launch.log import FILE_FORMAT, local_logger_id, logger
 
-_TEMP_ROOT = Path(__file__).resolve().parents[1] / "_输出" / "临时"
+#: 测试临时目录统一落在系统临时目录下的专属子目录，不占项目目录、不污染仓库根。
+#: 早先把 TEMP/TMP 指向项目内 `_输出/临时`，导致 pytest 的 `pytest-of-*` 会话目录
+#: 越堆越多（几十万个复制出来的数据 JSON）却从不被清理——那正是「跑完不清理」的根因。
+#: 改回系统临时目录后，由 pytest 自带的 `TempPathFactory` 在 session 结束时清理
+#: （默认保留最近 `tmp_path_retention_count` 次、旧的改名 `garbage-*` 待下次回收），
+#: 系统也会定期清 `%TEMP%`，不再堆积。
+_TEMP_ROOT = Path(tempfile.gettempdir()) / "晓楠修仙-测试临时"
 _TEMP_ROOT.mkdir(parents=True, exist_ok=True)
 os.environ.update(
     TEMP=str(_TEMP_ROOT),
@@ -95,8 +102,9 @@ def _temporary_config(original, root):
 def _isolated_database(tmp_path_factory):
     """整个会话把游戏数据库指到本进程专属的临时目录。
 
-    用 `tmp_path_factory` 而不是 `mkdtemp`：本环境的 TEMP/TMP 没设，`mkdtemp`
-    会回落到当前工作目录，把临时库落在仓库根；pytest 自己会在会话结束时收掉。
+    用 `tmp_path_factory` 而不是 `mkdtemp`：pytest 的 `tmp_path_factory` 根目录由
+    `--basetemp` / `$TEMP` 决定，本仓库已统一指到系统临时目录（见文件头 `_TEMP_ROOT`），
+    不再落项目 `_输出/临时`；pytest 的 `TempPathFactory` 会在会话结束时清理自己建的目录。
     """
 
     root = tmp_path_factory.mktemp("game-db")

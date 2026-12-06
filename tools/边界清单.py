@@ -49,7 +49,7 @@ def render() -> str:
     lines = [
         "# 包索引",
         "",
-        "> 由 tools/边界清单.py 从源码 AST 生成；只列包公开面和数量，不代替领域说明。逐包函数/出口审计见 [包审计](包审计/README.md)。",
+        "> 由 tools/边界清单.py 从源码 AST 生成；只列包公开面和数量，不代替领域说明。依赖方向与职责归属约定见项目根 [AGENTS.md](../AGENTS.md)。",
         "",
     ]
     for group, rows in groups.items():

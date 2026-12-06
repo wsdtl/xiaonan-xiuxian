@@ -16,6 +16,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import 变更选择
@@ -30,7 +31,10 @@ def _print_selection(items: list[变更选择.Criterion]) -> None:
 
 
 def _run_shard(paths: list[pathlib.Path]) -> tuple[int, str]:
-    temporary = ROOT / "_输出" / "临时"
+    # 临时目录用系统临时路径，不落项目 `_输出/临时`：早先设成 `_输出/临时` 会把 pytest
+    # 的 `pytest-of-*` 会话目录堆进项目（几十万个复制出来的数据 JSON）且从不清理。
+    # 系统临时目录由 pytest 与系统按标准路径自清理。
+    temporary = pathlib.Path(tempfile.gettempdir()) / "晓楠修仙-测试临时"
     temporary.mkdir(parents=True, exist_ok=True)
     environment = os.environ.copy()
     environment.update(

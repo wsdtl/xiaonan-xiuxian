@@ -26,7 +26,7 @@ def test_protected_paths_are_known() -> None:
     paths = protected_save_paths()
     assert any(path.name == "game.db" for path in paths)
     assert all(is_protected_save(path) for path in paths)
-    assert not is_protected_save("_输出/临时/other/game.db")
+    assert not is_protected_save("晓楠修仙-测试临时/other/game.db")
 
 
 def test_test_mode_refuses_protected(monkeypatch, tmp_path) -> None:
