@@ -31,7 +31,9 @@ from pathlib import Path
 from launch.config import config
 
 root = Path.cwd()
-temporary = root / "_输出" / "临时"
+import tempfile
+temporary = Path(tempfile.gettempdir()) / "晓楠修仙-测试临时"
+temporary.mkdir(parents=True, exist_ok=True)
 assert config.base_dir == root
 assert not config.get("QQ_BOT_APP_ID") and not config.get("QQ_BOT_SECRET")
 config.custom.update(

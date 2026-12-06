@@ -144,3 +144,28 @@ def test_cmd_only_imports_core_public_types_and_errors():
                 if alias.name.endswith(CORE_SERVICE_NAMES):
                     bad.append(f"{path.relative_to(ROOT)} -> {target}.{alias.name}")
     assert bad == [], "cmd 只能读核心公开类型/错误，不得导入服务实现：" + ", ".join(bad)
+
+
+def test_features_only_import_core_top_level():
+    # features 只能读 core 包顶层 `__init__` 公开面（`core.<服务>` 一级），
+    # 不得直接导入二级子模块（`core.<服务>.<子模块>`，如 `core.combat.card_text`、
+    # `core.asset.service`）——那会绕过顶层公开面，使「谁拥有这段逻辑」失守，
+    # 也是 weapon_text.py 式「重复实现」得以藏身的入口。
+    bad: list[str] = []
+    core_prefix = "plugins.xiuxian.game.core"
+    for path in (ROOT / "plugins/xiuxian/game/features").rglob("*.py"):
+        if "__pycache__" in path.parts:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            target = node.module or ""
+            if not target.startswith(core_prefix):
+                continue
+            segments = target.split(".")
+            # core 本身是 plugins.xiuxian.game.core，其下第一段是服务/模块名。
+            # 出现第二段（子模块）即越过顶层公开面。
+            if len(segments) - len(core_prefix.split(".")) >= 2:
+                bad.append(f"{path.relative_to(ROOT)} -> {target}")
+    assert bad == [], "features 只能读 core 顶层公开面，不得导入二级子模块：" + ", ".join(bad)
