@@ -164,13 +164,14 @@ def _terrain_pace(data: JsonDataService) -> dict[str, Any]:
 
 def _is_aoe_target(value: object) -> bool:
     if isinstance(value, str):
-        return value in {"全体", "任意", "友方全体"}
+        return value in {"全体", "任意", "友方全体", "敌方全体"}
     if not isinstance(value, Mapping):
         return False
     return value.get("选择全部") is True or value.get("范围") in {
         "全体",
         "任意",
         "友方全体",
+        "敌方全体",
     }
 
 
@@ -610,7 +611,7 @@ def _validate_formation_node_rules(value: FormationNodeRules) -> None:
 
 
 def _validate_neutral_environment_node(value: Any, path: str) -> None:
-    forbidden_scopes = {"自身", "己方", "敌方", "关联对象", "主人", "控制者"}
+    forbidden_scopes = {"自身", "己方", "敌方", "敌方全体", "关联对象", "主人", "控制者"}
     forbidden_sources = {"自身属性", "效果来源属性"}
 
     def visit(current: Any, current_path: str) -> None:

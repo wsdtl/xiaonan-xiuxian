@@ -136,9 +136,10 @@ async def _send_candidates(result: ItemInspectionResult) -> None:
 async def _send_definition(result: ItemInspectionResult) -> None:
     if result.detail is None:
         raise ValueError("查看定义缺少实体")
+    section = result.detail.section
     await send_player_markdown(
         reply.definition_values(result),
-        exit_key="查看-定义",
+        exit_key=reply.definition_exit_key(section),
         actions=(reply.baike_action(result.detail.item_id),),
-        use_exit_fallback=result.detail.section not in reply.NAVIGABLE_DEFINITION_SECTIONS,
+        use_exit_fallback=section not in reply.NAVIGABLE_DEFINITION_SECTIONS,
     )

@@ -117,11 +117,15 @@ class ActionGaugeEffect:
     bullet_prefix: str | None = None
 
     def text(self) -> str:
+        # 引擎里「方式=增加」是推后行动（延后债增加、变慢），「方式=减少」是拉条
+        # （还延后债、加进度、提前出手）。文案统一成带正负号的「行动条 ±N」：
+        # 「+N」=拉条（提前）、「-N」=推后（延后），与现有文档符号方向相反是
+        # 用户 2026-12-06 明确改定的约定，别改回去。全英文半角标点。
         if self.mode == "增加":
-            control = "(控制)" if self.controlled else ""
-            return f"{self.target}行动延后{self.value}点{control}"
+            control = " (控制)" if self.controlled else ""
+            return f"{self.target}行动条 -{self.value}{control}"
         if self.mode == "减少":
-            return f"{self.target}行动提前{self.value}点"
+            return f"{self.target}行动条 +{self.value}"
         return f"将{self.target}的行动条设为{self.value}"
 
 
@@ -208,6 +212,8 @@ class AddStatusEffect:
     #: 状态自带监听的效果摘要（`状态.监听`）。不写出来玩家只看见「施加[X](持续2次行动)」，
     #: 完全不知道 X 做什么——`青莲灼烧` 的正文原本就丢在这里。
     listener: str = ""
+    #: 一次施加的层数（`状态.层数`）。可叠层状态据此标 ×N，不再靠「重复 N 条」识别。
+    stacks: int = 1
 
     def text(self) -> str:
         details = []
@@ -373,7 +379,7 @@ class PayCostEffect:
                 # 在承诺「可以放，只是不生效」，跟前面「层数达到N时」互相打架。
                 return f"消耗{self.reference}{self.amount}层"
             case "行动条":
-                text = f"行动延后{self.amount}点"
+                text = f"行动条 -{self.amount}"
             case "技能冷却":
                 text = f"{self.reference}冷却增加{self.amount}次行动"
             case _:
@@ -905,6 +911,9 @@ class PassiveSkillDisplay:
     label: str = "应对"
     #: 极版：条目类型词前加「极」（极应对 / 极应式）。
     extreme: bool = False
+    #: 应对独立带代价（功法应对才有，真意应式为 None）。与主动技能同栏位格式。
+    energy: float | None = None
+    cooldown: int | None = None
 
 
 @dataclass(frozen=True)

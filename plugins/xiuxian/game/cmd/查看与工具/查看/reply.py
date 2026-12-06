@@ -7,16 +7,12 @@ from urllib.parse import quote
 from launch.paths import public_url
 from plugins.xiuxian.game.pages import public_page_url
 from message import SendAction
-from plugins.xiuxian.game.core.combat import listener_display, listener_lines
 from message.md_templates import markdown_literal
 from plugins.xiuxian.game.features.chakan_wupin import (
     GradePreview,
     ItemDetail,
     ItemGradeQueryError,
     ItemInspectionResult,
-    MomentumTiming,
-    WeaponDisplay,
-    describe_weapon_timing,
 )
 
 from ...actions import navigation_button_label
@@ -26,6 +22,16 @@ _CARD_SECTIONS = frozenset({"功法", "真意", "器律"})
 
 
 NAVIGABLE_DEFINITION_SECTIONS = _CARD_SECTIONS | frozenset({"武器", "兑换码"})
+
+
+#: 「道侣」另有实例页（`查看-道侣`），正式定义的「人物志」单独成页；其余按 section
+#: 一页一个模板，出口键即 `查看-{section}`。
+_SECTION_EXIT_KEY = {"道侣": "道侣志"}
+
+
+def definition_exit_key(section: str) -> str:
+    """按实体种类选「查看」模板出口键；默认 `查看-{section}`。"""
+    return f"查看-{_SECTION_EXIT_KEY.get(section, section)}"
 
 
 DETAIL_SECTIONS = _CARD_SECTIONS | frozenset({
@@ -160,93 +166,22 @@ def definition_values(result: ItemInspectionResult) -> dict[str, object]:
     }
 
 
-def _weapon_timing_values(timing: MomentumTiming) -> dict[str, object]:
-    view = describe_weapon_timing(timing)
-    return {
-        "指定状态": {
-            "状态": markdown_literal(view.status),
-            "获得状态": view.gains_status,
-        } if view.status else None,
-        "事件": markdown_literal(view.event_text),
-    }
+def _weapon_values(weapon: Mapping[str, object]) -> dict[str, object]:
+    """武器文本已由战斗核心 `weapon_text_lines` 渲染好，这里只转模板变量。"""
 
-
-def _weapon_values(display: WeaponDisplay) -> dict[str, object]:
-    momentum = display.momentum
+    momentum = weapon.get("兵势")
     return {
-        "攻魂系数": [
-            {"名称": markdown_literal(stat.name), "数值": stat.value}
-            for stat in display.coefficients
-        ],
+        "攻魂系数": markdown_literal(weapon.get("攻魂系数", "")),
         "属性": [
-            {"名称": markdown_literal(stat.name), "数值": stat.value, "单位": stat.unit}
-            for stat in display.stats
+            {"名称": markdown_literal(name), "数值": value, "单位": unit}
+            for name, value, unit in weapon.get("常驻", ())
         ],
         "兵势": {
-            "名称": markdown_literal(momentum.name),
-            "上限": momentum.limit,
-            "掉层": momentum.decay,
-            "分组": [
-                {
-                    "方式": markdown_literal(group.method),
-                    "变化": [
-                        {
-                            "时机": _weapon_timing_values(change.timing),
-                            "变化值": change.amount,
-                            "主行动上限": change.per_action,
-                            "整场上限": change.per_battle,
-                            "有触发上限": bool(change.per_action or change.per_battle),
-                            "有两个上限": bool(change.per_action and change.per_battle),
-                        }
-                        for change in group.changes
-                    ],
-                }
-                for group in momentum.groups
-            ],
-            # 作者写好了玩家可读路线时优先用它：`能力` 里带条件或多事件的监听
-            # 会整条落进 `mechanics` 原文，卡面就是一段代码，作者自己也读不懂。
-            "机制行": (
-                [markdown_literal(line) for line in momentum.route]
-                if momentum.route
-                else [
-                    markdown_literal(line)
-                    for line in listener_lines(
-                        listener_display({"监听": momentum.mechanics}), show_observer=True
-                    )
-                ]
-            ),
-            "档位": [
-                {
-                    "起始档": display_number(tier.start),
-                    "结束档": display_number(tier.end) if tier.end != tier.start else "",
-                    "单项": len(tier.effects) == 1,
-                    "效果": [
-                        {
-                            "时机": _weapon_timing_values(tier.timing),
-                            "属性派生": effect.kind == "属性",
-                            "恢复资源": effect.kind == "恢复",
-                            "添加状态": effect.kind == "状态",
-                            "追加攻击": effect.kind == "追加",
-                            "名称": markdown_literal(effect.name),
-                            "数值": effect.value,
-                            "攻击次数": effect.count,
-                            "层数上限": effect.stack_limit if effect.stack_limit > 1 else 0,
-                            "状态属性": [
-                                {
-                                    "名称": markdown_literal(stat.name),
-                                    "数值": stat.value,
-                                    "单位": stat.unit,
-                                    "有前项": index > 0,
-                                }
-                                for index, stat in enumerate(effect.attributes)
-                            ],
-                        }
-                        for effect in tier.effects
-                    ],
-                }
-                for tier in momentum.tiers
-            ],
-        } if momentum is not None else None,
+            "名称": markdown_literal(momentum.get("计量", "")),
+            "上限": momentum.get("上限", 0),
+            "变化": [markdown_literal(line) for line in momentum.get("变化", ())],
+            "效果": [markdown_literal(line) for line in momentum.get("效果", ())],
+        } if momentum else None,
     }
 
 

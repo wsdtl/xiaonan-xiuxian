@@ -2757,10 +2757,9 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         overflow_ratio = min(0.5, max(0.0, float(effect.get("溢出比例", 0) or 0) / 100.0))
         success = False
         settlements = []
-        damage_segment = str(effect.get("名称") or "")
-        damage_label = context.current_ability or damage_segment or "伤害"
-        if damage_segment == damage_label:
-            damage_segment = ""
+        # 伤害名已结构性删除（技能名就是功法名），伤害段不再单独起名。
+        damage_segment = ""
+        damage_label = context.current_ability or "伤害"
         for index, destination in enumerate(destinations):
             target_multiplier = multiplier * (falloff ** index)
             element_multiplier, relation = self._element_multiplier(
@@ -5388,10 +5387,10 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         owner: Fighter, index: int, definition: Mapping[str, Any], prefix: str = ""
     ) -> Skill:
         value = dict(definition)
-        source_id = str(value.get("编号") or prefix or owner.id)
+        source_id = str(value.get("名称") or prefix or owner.id)
         return Skill(
-            key=str(value.get("编号") or f"{prefix or owner .id }:技能:{index }"),
-            name=str(value.get("名称") or value.get("编号") or f"技能{index +1 }"),
+            key=str(value.get("名称") or f"{prefix or owner .id }:技能:{index }"),
+            name=str(value.get("名称") or f"技能{index +1 }"),
             born_order=index,
             release_order=int(value.get("释放顺序", index + 1)),
             source_id=source_id,

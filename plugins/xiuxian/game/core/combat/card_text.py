@@ -207,6 +207,7 @@ ABILITY_RENDERERS: dict[str, str] = {
     "固定增伤": "_ability_fixed_damage",
     "固定破盾": "_ability_fixed_break",
     "百分比加成": "_ability_percentage_bonus",
+    "百分比派生": "_ability_derived_percentage",
     "抵挡致命伤害": "_ability_resist_lethal_damage",
     "撤销行动": "_ability_cancel_action",
     "复活": "_ability_revive",
@@ -370,12 +371,22 @@ class CardText:
                 rows = []
                 for skill, listeners in visible:
                     axis, extreme = split_node_type(skill.get("类型"))
+                    # 应对（功法）独立带代价，应式（真意）纯被动不带。
+                    reactive_energy = None
+                    reactive_cooldown = None
+                    if axis == "应对":
+                        if "精神消耗" in skill:
+                            reactive_energy = float(skill.get("精神消耗", 0))
+                        if "冷却行动" in skill:
+                            reactive_cooldown = int(skill.get("冷却行动", 0))
                     rows.append(PassiveSkillDisplay(
                         _ordinal(next_ordinal),
                         str(skill.get("名称") or ""),
                         listeners,
                         axis,
                         extreme == "极",
+                        energy=reactive_energy,
+                        cooldown=reactive_cooldown,
                     ))
                     next_ordinal += 1
                 sections["触发" if reactive else "被动"] = tuple(rows)
@@ -420,7 +431,9 @@ class CardText:
         grouped = "精神消耗" in skill and per_target > 0 and count > 0
         return SkillDisplay(
             ordinal=_ordinal(index),
-            name=self._short_name(skill.get("名称") or skill.get("编号")),
+            # 技能名已结构性删除（技能名就是功法名），`name` 字段不再有值；
+            # 卡面不显示技能名，这里直接留空，不再读「名称」触发「能力缺名称」兜底。
+            name="",
             energy=(base_cost + per_target * count if grouped else base_cost)
             if "精神消耗" in skill else None,
             base_energy=base_cost,
@@ -470,31 +483,14 @@ class CardText:
             sentences.extend(flushed)
         return "。".join(sentences)
 
-    def _short_name(self, value: object) -> str:
-        """技能名原样保留。
+    def _passive_listeners(self, skill: Mapping) -> tuple[ListenerDisplay, ...]:
+        """把一条被动监听节点转成监听事实。
 
-        以前这里 `rsplit("·", 1)` 取最后一段，`炎帝·三千雷动` 会印成「三千雷动」，
-        而应对那条走的是不去前缀的分支，同一张卡上主条目叫「三千雷动」、
-        应对却叫「炎帝·三千雷动·应对」，两边对不上。卡面是什么名就用什么名。
+        重构后「被动技能壳」已废：`skill` 本身就是 `监听事件` 节点（`类型` 轴
+        直接写 `应对`/`应式`），不再是「壳节点包着监听事件」的旧结构。
         """
 
-        text = str(value or "")
-        if not text:
-            return self._fallback("能力缺名称", "未命名")
-        return text
-
-    def _passive_listeners(self, skill: Mapping) -> tuple[ListenerDisplay, ...]:
-        """从被动技能提取监听事实。"""
-        listeners = []
-        for node in skill.get("效果") or ():
-            if not isinstance(node, Mapping) or node.get("能力") != "监听事件":
-                self._flag(
-                    "被动技能.效果",
-                    str(node.get("能力") if isinstance(node, Mapping) else node),
-                )
-                continue
-            listeners.append(_listener_display(self, node))
-        return tuple(listeners)
+        return (_listener_display(self, skill),)
 
     def _listener(self, node: Mapping) -> list[str]:
         """一条被动监听。写法见 `文档/规范/说明模版.md`：
@@ -606,8 +602,6 @@ class CardText:
         # 同一技能里连着两条效果指向同一个对象时，第二条起写「对其」，
         # 不再重复「对一名敌方」——那会让玩家以为是各选一次。
         previous_target: object = None
-        merged_raw = ""
-        merged_count = 0
         index = 0
         while index < len(nodes):
             node = nodes[index]
@@ -643,37 +637,20 @@ class CardText:
                 )
             else:
                 raw = _effect_text(self._effect_display(node, bullet_prefix=prefix))
-                # 连着两条一样的 `添加状态` 是叠层，收成 ×N。目标相同的前提下，
-                # 状态名与数值一致就合并——两份一模一样的状态摆在卡面只是噪音。
-                if (
-                    node.get("能力") == "添加状态"
-                    and _is_stackable(node)
-                    and previous_target is not None
-                    and node.get("目标") == previous_target
-                    and merged_raw
-                    and _after_apply(raw) == _after_apply(merged_raw)
-                ):
-                    last = re.sub(r"(\[[^\]]+\])×\d+", r"\1", lines.pop())
-                    merged_count += 1
-                    lines.append(_attach_repeat(last, merged_count))
-                    index_skip = True
-                    if node.get("目标") is not None:
-                        previous_target = node.get("目标")
-                    continue
                 text = raw
                 # 可叠层状态一律标层数，1 层也标：旁边有 ×2 时，不标的那个看着像漏了。
+                # 层数直接读 `状态.层数`，不再靠「重复 N 条」折叠。
                 if node.get("能力") == "添加状态" and _is_stackable(node):
-                    text = _attach_repeat(text, 1)
-                    merged_raw = raw
-                    merged_count = 1
-                else:
-                    merged_raw = ""
-                    merged_count = 0
+                    holder = node.get("状态") if isinstance(node.get("状态"), Mapping) else {}
+                    text = _attach_repeat(text, max(1, int(holder.get("层数") or 1)))
                 # 跟上一条效果打的是同一个对象，把「对一名敌方」收成「对其」。
-                if previous_target is not None and node.get("目标") == previous_target:
+                # 「自身」不参与：自身 = 施法者，不是「前面那个对象」，缩写成「并对其」
+                # 会让玩家以为状态加给了上一个敌人。
+                if (previous_target is not None and node.get("目标") == previous_target
+                        and not _is_self_target(node.get("目标"))):
                     text = re.sub(r"^对[^,造成的]{1,12}(?=造成|施加|恢复|消耗|移除)", "并对其", text, count=1)
                 lines.append(text)
-                if node.get("目标") is not None:
+                if node.get("目标") is not None and not _is_self_target(node.get("目标")):
                     previous_target = node.get("目标")
         return lines
 
@@ -1538,6 +1515,7 @@ class CardText:
                 for item in holder.get("行动限制") or ()
             ),
             stack_limit=_format_number(stack_limit) if stack_limit is not None else "",
+            stacks=max(1, int(holder.get("层数") or 1)),
             attributes=attributes,
             bullet_prefix=bullet_prefix,
             listener=self._status_listener_text(holder),
@@ -1817,6 +1795,12 @@ class CardText:
     def _ability_percentage_bonus(self, node: Mapping) -> str:
         return _percentage_bonus_text(node.get("属性"), node.get("百分比"))
 
+    def _ability_derived_percentage(self, node: Mapping) -> str:
+        # 兵势档位的实时派生：属性按百分点放大（全库只有武器用，见 engine 注释）。
+        # 口径跟「百分比加成」不同——这里直写「属性 +N%」，不写「提升N%属性」，
+        # 因为兵势档位是「行动开始清空重算」的动态值，玩家看的是当前档位加了多少。
+        return f"{node.get('属性')} +{_percent(node.get('百分比'))}"
+
     def _ability_fixed_break(self, node: Mapping) -> str:
         del node
         return "造成的伤害无视护盾"
@@ -1964,8 +1948,6 @@ class CardText:
                 effects = [effects]
             parts: list[str] = []
             previous: object = None
-            previous_raw = ""
-            merged_counts: list[int] = []
             for effect in effects or ():
                 if not isinstance(effect, Mapping):
                     return ""
@@ -1978,24 +1960,13 @@ class CardText:
                 # 跟成句路径一样去掉重复的目标上限：正文里已经写了「至多N名」。
                 if int(effect.get("最多目标") or 0):
                     text = self._drop_target_cap_text(text)
-                # 连着两条一模一样的「添加状态」是叠层，收成 ×N 而不是排两句。
-                # 合并后「并对…」的指代歧义也一并消失。
-                # 目标都是自己时文本里不会出现「对其」，但名称和数值一样，照样合并。
-                if (
-                    effect.get("能力") == "添加状态"
-                    and previous is not None
-                    and effect.get("目标") == previous
-                    and _after_apply(text) == _after_apply(previous_raw)
-                ):
-                    # 前一条可能已经挂过 `×N`，先摘掉再按累计数重挂，否则会叠成 `×1×2`。
-                    last = re.sub(r"(\[[^\]]+\])×\d+", r"\1", parts.pop())
-                    merged_count = merged_counts.pop() + 1
-                    parts.append(_attach_repeat(last, merged_count))
-                    merged_counts.append(merged_count)
-                    continue
-                previous_raw = self._effect(effect)
+                # 可叠层状态标层数，读 `状态.层数`（不再靠重复折叠）。
+                if effect.get("能力") == "添加状态" and _is_stackable(effect):
+                    holder = effect.get("状态") if isinstance(effect.get("状态"), Mapping) else {}
+                    text = _attach_repeat(text, max(1, int(holder.get("层数") or 1)))
                 # 跟主动一样：同一目标收成「并对其」，换了目标写「同时」。
-                if previous is not None:
+                # 「自身」不参与（见 _require_sequence 同款注释）。
+                if previous is not None and not _is_self_target(effect.get("目标")):
                     if effect.get("目标") == previous:
                         text = re.sub(
                             r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
@@ -2003,10 +1974,9 @@ class CardText:
                         )
                     else:
                         text = re.sub(r"^对(?!其)", "同时对", text.strip(), count=1)
-                if effect.get("目标") is not None:
+                if effect.get("目标") is not None and not _is_self_target(effect.get("目标")):
                     previous = effect.get("目标")
                 parts.append(text.strip())
-                merged_counts.append(1)
             return ",".join(parts)
         return ""
 
@@ -2376,9 +2346,7 @@ class CardText:
                 and isinstance(raw, Mapping)
                 and isinstance(raw, Mapping)
                 and _fingerprint(_without_name(raw)) == _fingerprint(_without_name(merged[-1][0]))
-                and raw.get("能力") in ("添加状态", "恢复资源", "造成伤害")
-                # 控制类没有层数，连着两条是两个独立结果，不能合成 ×2。
-                and (raw.get("能力") != "添加状态" or _is_stackable(raw))
+                and raw.get("能力") in ("恢复资源", "造成伤害")
             ):
                 merged[-1] = (merged[-1][0], merged[-1][1] + 1)
                 continue
@@ -2448,7 +2416,8 @@ class CardText:
             text = text.strip().replace(":", "，", 1)
             # 跟上一条效果打的是同一个对象，把「对一名敌方」收成「并对其」；
             # 换了对象就写「同时对…」，让玩家一眼看出这条换了人。
-            if previous_target is not None:
+            # 「自身」不参与（见 _require_sequence 同款注释）。
+            if previous_target is not None and not _is_self_target(item.get("目标")):
                 if item.get("目标") == previous_target:
                     text = re.sub(
                         r"^对[^,造成的施加恢复消耗移除]{1,12}(?=造成|施加|恢复|消耗|移除)",
@@ -2456,20 +2425,16 @@ class CardText:
                     )
                 else:
                     text = re.sub(r"^对(?!其)", "同时对", text, count=1)
-            if item.get("目标") is not None:
+            if item.get("目标") is not None and not _is_self_target(item.get("目标")):
                 previous_target = item.get("目标")
             if kind == "添加状态" and _is_stackable(item):
                 # 只有会叠层的状态才需要标「×N」：控制、一次性增益本来就没有层数，
                 # 写 `[减速]×1` 会让玩家以为能叠。
-                text = _attach_repeat(text, repeat)
+                # 层数直接读 `状态.层数`，不再靠「重复 N 条」折叠。
+                holder = item.get("状态") if isinstance(item.get("状态"), Mapping) else {}
+                text = _attach_repeat(text, max(1, int(holder.get("层数") or 1)))
                 parts.append(text)
                 continue
-            if repeat > 1 and _is_stackable(item):
-                # 层数紧贴状态名：`施加[蛊虫]×2(整场战斗,最多6层)`。
-                # 写成 `[蛊虫](…) ,叠2层` 时，读者要跨过整段限定才看见「×2」，
-                # 分不清它修饰的是状态还是括号里的上限。
-                # 控制类没有层数，连着两条就是两句，不合并成 ×2。
-                text = _attach_repeat(text, repeat)
             parts.append(text)
         return parts
 
@@ -2665,13 +2630,14 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
             _ascii(part.strip()) + "." for part in skill.sentence.split("。") if part.strip()
         )
     else:
-        for effect, repeat in _collapse_status_repeats(skill.effects):
+        for effect in skill.effects:
             rendered = _card_effect_lines(effect)
             # 可叠层的状态一律标层数，1 层也标：旁边有 ×2 时，不标的那个看着像漏了。
+            # 层数来自 `状态.层数`（`_add_status_fields` 读入 `stacks`），不再靠重复折叠。
             # 控制类没有层数上限，不在此列。
             stackable = isinstance(effect, AddStatusEffect) and bool(effect.stack_limit)
             if stackable:
-                rendered = [line + f"×{repeat}" for line in rendered]
+                rendered = [line + f"×{effect.stacks}" for line in rendered]
             lines.extend(rendered)
     return _wrap_long_lines(lines)
 
@@ -2719,16 +2685,6 @@ def _wrap_long_lines(lines: list[str]) -> list[str]:
     return wrapped
 
 
-def _after_apply(text: str) -> str:
-    """取「施加」之后那截，用来比较两条 `添加状态` 是不是同一个状态。
-
-    前缀会因为目标不同写成「对自身」「并对其」「同时对…」；状态名与数值才是判断依据。
-    """
-
-    index = text.find("施加")
-    return text[index:] if index >= 0 else text.strip()
-
-
 def _is_stackable(node: Mapping) -> bool:
     """这个 `添加状态` 是不是在放可叠层的东西。"""
 
@@ -2736,6 +2692,22 @@ def _is_stackable(node: Mapping) -> bool:
     if not isinstance(holder, Mapping):
         return False
     return holder.get("层数上限") is not None
+
+
+def _is_self_target(target: object) -> bool:
+    """目标是「自身」吗。自身 = 施法者自己，不是「前面那个目标对象」。
+
+    「并对其」的「其」指代上一条效果选中的对象；「对自身施加」里的「自身」是
+    固定指施法者，不能被缩写成「并对其」（那会让玩家以为状态加给了上一个敌人）。
+    """
+
+    if isinstance(target, str):
+        return target == "自身"
+    if isinstance(target, Mapping):
+        return target.get("范围") == "自身"
+    # 渲染后的 TargetSelection 对象（`card_display.py`）只有 `scope` 属性；
+    # 用 duck-typing 读，避免跨模块导入。
+    return getattr(target, "scope", None) == "自身"
 
 
 def _without_name(node: object) -> object:
@@ -2807,31 +2779,6 @@ def _attach_repeat(text: str, repeat: int) -> str:
         return f"{text}×{repeat}"
     end = match.end()
     return f"{text[:end]}×{repeat}{text[end:]}"
-
-
-def _collapse_status_repeats(
-    effects: tuple[EffectDisplay, ...],
-) -> list[tuple[EffectDisplay, int]]:
-    """把连续相同的「添加状态」合成「×N」；其它效果原样保留。
-
-    只合会叠层的状态（有 `层数上限`）。控制类没有层数，连着两条是两个独立结果，
-    合成 `[沉默]×2` 会让玩家以为能叠。
-    """
-
-    merged: list[tuple[EffectDisplay, int]] = []
-    for effect in effects:
-        same = (
-            merged
-            and isinstance(effect, AddStatusEffect)
-            and isinstance(merged[-1][0], AddStatusEffect)
-            and bool(effect.stack_limit)
-            and _fingerprint(effect) == _fingerprint(merged[-1][0])
-        )
-        if same:
-            merged[-1] = (merged[-1][0], merged[-1][1] + 1)
-            continue
-        merged.append((effect, 1))
-    return merged
 
 
 #: 事件当事人里**没有**承受位的事件：`_event_parties` 的「承受者」取事件目标，而这几种
@@ -2937,8 +2884,9 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
         if isinstance(effect, AddStatusEffect) and effect.stack_limit:
             text = text.replace(f"[{effect.name}]", f"[{effect.name}]×1", 1)
         # 同一条监听里的多个效果：目标一样写「并对其」，换了对象写「同时」。
+        # 「自身」不参与（见 _require_sequence 同款注释）。
         target = getattr(effect, "target", None)
-        if parts:
+        if parts and not _is_self_target(target):
             previous = getattr(listener.effects[listener.effects.index(effect) - 1], "target", None)
             if target is not None and target == previous:
                 text = re.sub(
@@ -3027,7 +2975,15 @@ def card_lines(
                 # 极版把类型词写成「极应对/极应式」。
                 # 这是条目标签不是句子，结尾不加句号——用冒号把下面的正文接起来。
                 label = f"{'极' if row.extreme else ''}{row.label}"
-                lines.append(f"{row.ordinal}{label}:")
+                parts = []
+                if row.energy is not None:
+                    parts.append(f"耗神{_format_number(row.energy)}")
+                if row.cooldown is not None:
+                    parts.append(f"冷却{row.cooldown}回合")
+                head = f"{row.ordinal}{label}"
+                if parts:
+                    head += ":" + ",".join(parts) + "."
+                lines.append(head)
                 for listener in row.listeners:
                     lines.extend(_card_listener_lines(listener, show_observer=show_observer))
             else:
@@ -3122,4 +3078,184 @@ def listener_display(
     return tuple(_listener_display(renderer, node) for node in holder.get("监听") or ())
 
 
-__all__ = ["CardText", "ListenerDisplay", "card_lines", "effect_lines", "listener_lines", "environment_effects", "listener_display", "card_display_sections"]
+def weapon_text_lines(
+    entity: Mapping[str, object],
+    attributes: Mapping | None = None,
+    controls: Mapping | None = None,
+) -> dict[str, object]:
+    """武器查看文本：攻魂系数、常驻效果、兵势三块，全部由战斗核心出。
+
+    攻魂系数与常驻效果是「字段名 → 数值」的直译，单位由属性定义决定；
+    兵势是能力翻译，按「变化 / 档位 / 质变」拆开。武器文本不再经过
+    `item_catalog` 的兵势解析层，这里就是唯一出口。
+    """
+
+    coefficients = entity.get("攻魂系数") or {}
+    stats = entity.get("效果") or {}
+    return {
+        "攻魂系数": " / ".join(
+            f"{name} {_weapon_number(value)}"
+            for name, value in coefficients.items()
+        ) if isinstance(coefficients, Mapping) else "",
+        "常驻": tuple(
+            (str(name), _weapon_number(value), _weapon_unit(name, attributes))
+            for name, value in stats.items()
+        ) if isinstance(stats, Mapping) else (),
+        "兵势": _weapon_momentum_sections(entity, controls),
+    }
+
+
+def _weapon_number(value: object) -> str:
+    """武器数值转文本：整数不写小数点，小数按数据精度。"""
+
+    number = float(value)
+    if number == int(number):
+        return str(int(number))
+    return f"{number:.2f}".rstrip("0").rstrip(".")
+
+
+def _weapon_unit(name: object, attributes: Mapping | None) -> str:
+    """属性单位由定义决定：`显示=百分比` 或 `单位=%` 补 `%`，其余不补。"""
+
+    if not attributes:
+        return ""
+    definition = attributes.get(str(name))
+    if not isinstance(definition, Mapping):
+        return ""
+    if str(definition.get("显示") or "") == "百分比" or str(definition.get("单位") or "") == "%":
+        return "%"
+    return ""
+
+
+def _weapon_momentum_sections(
+    entity: Mapping[str, object], controls: Mapping | None = None,
+) -> dict[str, object]:
+    """兵势段：计量 / 上限 + 变化、效果两组文本行。
+
+    变化行是兵势层数的涨落（含掉层），增减方向由数据自带的 `+`/`-` 表达；
+    效果行是各阶 `百分比派生` 收益，带 `1.`/`2.`… 序号，按档位阈值升序。
+    带条件的泄势监听（如「技能冷却完成时 -5 兵势 + 行动条」）按其档位
+    阈值并进对应阶的效果行，不单列。全英文半角标点。
+    """
+
+    momentum = entity.get("兵势")
+    if not isinstance(momentum, Mapping) or not momentum:
+        return {}
+    renderer = CardText({"监听": momentum.get("能力") or ()}, controls)
+    changes: list[str] = []
+    tiers: dict[int, str] = {}
+    for node in momentum.get("能力") or ():
+        if not isinstance(node, Mapping):
+            continue
+        effects = node.get("效果")
+        if not isinstance(effects, Sequence) or isinstance(effects, (str, bytes)):
+            continue
+        if not effects:
+            continue
+        derived = [
+            child for child in effects
+            if isinstance(child, Mapping) and child.get("能力") == "百分比派生"
+        ]
+        tier = int(_momentum_threshold(node))
+        event = renderer._trigger_subject(node)[1]
+        text = ", ".join(_ascii(renderer._effect(child)) for child in effects)
+        if derived:
+            # 档位收益：这一阶的百分比派生。
+            tiers[tier] = text
+            continue
+        if node.get("条件") or len(effects) > 1:
+            # 泄势类（带条件 / 多效果）：并进同阶效果行，接在派生收益之后。
+            suffix = f", {event}, {text}" if event else f", {text}"
+            tiers[tier] = (tiers.get(tier, "") + suffix).strip(", ")
+            continue
+        # 纯涨层：数值自带的 +N / -N 已表方向。
+        changes.append(f"[{event}] {text}" if event else text)
+    decay = int(momentum.get("掉层") or 0)
+    if decay:
+        changes.append(f"[行动开始时] -{decay}")
+    # 序号用圈码（`_ordinal`），档位阈值即序号。
+    ordered = [
+        f"{_ordinal(tier)} {text}"
+        for tier, text in sorted(tiers.items())
+    ]
+    return {
+        "计量": str(momentum.get("计量") or ""),
+        "上限": int(momentum.get("上限") or 0),
+        "变化": tuple(changes),
+        "效果": tuple(ordered),
+    }
+
+
+def _momentum_threshold(node: Mapping) -> float:
+    """监听条件里「兵势档 ≥ N」的 N；取不到返回 0（档号未知时不排序）。"""
+
+    conditions = node.get("条件")
+    if not isinstance(conditions, Sequence) or isinstance(conditions, (str, bytes)):
+        return 0.0
+    for condition in conditions:
+        if not isinstance(condition, Mapping):
+            continue
+        if condition.get("能力") != "数值条件":
+            continue
+        left = condition.get("左值")
+        if not isinstance(left, Mapping):
+            continue
+        if str(left.get("来源") or "") != "构筑计量":
+            continue
+        if str(condition.get("比较") or "") not in ("大于等于", "大于"):
+            continue
+        return float(condition.get("右值") or 0)
+    return 0.0
+
+
+def environment_view(
+    stage: Mapping[str, object], controls: Mapping | None = None,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """战场环境一阶的查看文本：入阶效果行、常驻监听行。
+
+    「查看」只关心这两个最终文本列，不再自己拆 `environment_effects`
+    再逐段 `effect_lines` / `listener_lines`——这段组装收口到战斗核心。
+    """
+
+    entry, listeners = environment_effects(stage, controls)
+    return tuple(effect_lines(entry)), tuple(listener_lines(listeners))
+
+
+def medicine_listener_text(
+    effect: Mapping[str, object], controls: Mapping | None = None,
+) -> tuple[str, ...]:
+    """丹药效果承载的监听文本行（带观察者），查看页专用。
+
+    「查看」把丹药「效果」里的监听解释成文本，只调这一个口，不自己
+    拼 `listener_display` + `listener_lines(show_observer=True)`。
+    """
+
+    return tuple(listener_lines(listener_display(effect, controls), show_observer=True))
+
+
+def card_view_text(
+    entity: Mapping[str, object], controls: Mapping | None = None,
+) -> tuple[str, ...]:
+    """构筑卡面的查看文本行（带观察者），查看页专用。
+
+    「查看」的卡面正文与「装配预览」不同：这里要 `show_observer=True`，
+    且不保留栏目结构、直接给最终文本行。组装收口到战斗核心。
+    """
+
+    return tuple(card_lines(card_display_sections(entity, controls), show_observer=True))
+
+
+__all__ = [
+    "CardText",
+    "ListenerDisplay",
+    "card_lines",
+    "effect_lines",
+    "listener_lines",
+    "environment_effects",
+    "listener_display",
+    "card_display_sections",
+    "weapon_text_lines",
+    "environment_view",
+    "medicine_listener_text",
+    "card_view_text",
+]

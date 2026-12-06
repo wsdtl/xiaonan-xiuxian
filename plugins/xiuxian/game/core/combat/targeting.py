@@ -23,6 +23,7 @@ TARGET_SCOPES: Mapping[str, str] = {
     "友方单位": "other_allies",
     "其他己方": "other_allies",
     "敌方": "enemies",
+    "敌方全体": "enemies",
     "链式": "enemies",
     "全体": "everyone",
     "任意": "anyone",
@@ -55,6 +56,10 @@ _SCOPE_SELECTORS: Mapping[str, dict[str, Any]] = {
 #: 写在同一个文件、紧挨着，改一处就能看见另一处。实测：一场 12,383 次调用里 11,682 次（94.3%）
 #: 走快路，单次 6,723.7 → 5,674.8 ns。
 _TARGET_SELECTOR_BARE_KEYS = frozenset({"能力", "范围"})
+
+#: 这些范围名本身即「全体」，`_target_select` 默认取全部候选，不必再写「选择全部」。
+#: 「全体」虽也是全体，但它 = 敌我全算，语义不同，仍走普通计数；「敌方全体」只取敌方一侧。
+_SELECT_ALL_SCOPES = frozenset({"敌方全体"})
 
 
 class TargetingRuntime:
@@ -174,7 +179,7 @@ class TargetingRuntime:
             )
         count = (
             len(candidates)
-            if selector.get("选择全部", False)
+            if selector.get("选择全部", False) or scope in _SELECT_ALL_SCOPES
             else max(1, int(selector.get("数量", 1)))
         )
         return candidates[:count]
@@ -221,9 +226,11 @@ class TargetingRuntime:
                 if value is not source and (not source.combat_group_id
                     or value.combat_group_id != source.combat_group_id)
             ]
-        elif scope in {"敌方", "链式"}:
+        elif scope in {"敌方", "敌方全体", "链式"}:
             # 链式不是新执行器：按敌方候选 + 数量/排序选出一列目标，
             # 每个后续目标由伤害/状态的群体衰减处理。
+            # 「敌方全体」同「敌方」候选集（所有敌人、不含自己人），区别仅在
+            # `_target_select` 里默认取全部（见 _select_all_scope）。
             candidates = context.enemies_of(source, alive=None)
         elif scope in {"全体", "任意"}:
             candidates = list(context.fighters)

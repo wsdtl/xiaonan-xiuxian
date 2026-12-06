@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Literal
 
 from plugins.xiuxian.game.core.bloodline import Bloodline
-from plugins.xiuxian.game.core.item_catalog import ItemDetail, ItemSummary, WeaponDisplay
+from plugins.xiuxian.game.core.item_catalog import ItemDetail, ItemSummary
 
 
 class ItemGradeQueryError(ValueError):
@@ -69,19 +69,13 @@ class EnvironmentStage:
 
 
 @dataclass(frozen=True)
-class WeaponTimingView:
-    event_text: str
-    status: str
-    gains_status: bool
-
-
-@dataclass(frozen=True)
 class ItemInspectionResult:
     query: str
     detail: ItemDetail | None = None
     candidates: tuple[ItemSummary, ...] = ()
     related_details: tuple[ItemDetail, ...] = ()
-    weapon: WeaponDisplay | None = None
+    #: 武器的查看文本（攻魂系数 / 常驻 / 兵势），已由战斗核心渲染好。
+    weapon: Mapping[str, object] | None = None
     #: 执行者持有该编号的品级（可能多份不同品级）；空表示没持有。
     held_grades: tuple[HeldGrade, ...] = ()
     #: 按品级算好的展示快照；丹药/构筑/阵法用它出逐品级文本。

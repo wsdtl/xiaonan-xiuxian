@@ -11,7 +11,6 @@ from typing import Any
 from plugins.xiuxian.game.core.data import round_resource
 
 from .catalog import BattleReportCatalog
-from .capabilities import is_active_node_type
 from .contracts import (
     BattleEvent,
     CombatFieldResult,
@@ -725,21 +724,13 @@ def _technique_report(
     _catalog: BattleReportCatalog,
     ability_definitions: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    active: Mapping[str, Any] = {}
-    abilities: list[str] = []
+    # 主动技能不再有独立名字（技能名就是功法名），只收集固定属性加成。
     fixed_attributes: dict[str, float] = {}
     for raw_node in value.get("效果") or ():
         if not isinstance(raw_node, Mapping):
             continue
         node = dict(raw_node)
-        node_type = str(node.get("类型") or "")
-        if is_active_node_type(node_type):
-            if not active:
-                active = node
-            name = str(node.get("名称") or "").strip()
-            if name:
-                abilities.append(name)
-        elif node.get("能力") == "固定属性加成":
+        if node.get("能力") == "固定属性加成":
             fixed_attributes.update(
                 {
                     str(key): float(amount)
@@ -752,8 +743,8 @@ def _technique_report(
         "name": str(value.get("名称") or "未命名构筑"),
         "grade": str(value.get("品级") or ""),
         "born_order": int(value.get("出生序号") or 0),
-        "move": str(active.get("名称") or ""),
-        "abilities": list(dict.fromkeys(abilities)),
+        "move": "",
+        "abilities": [],
         "fixed_attributes": fixed_attributes,
     }
 

@@ -1,7 +1,5 @@
 """查看正式编号实体的玩法微服务。"""
 
-from plugins.xiuxian.game.core.item_catalog import MomentumTiming, WeaponDisplay
-
 from .contracts import (
     BaikeCatalog,
     BaikeDetail,
@@ -13,7 +11,7 @@ from .contracts import (
     ItemGradeQueryError,
     ItemInspectionResult,
 )
-from .service import ItemInspectionFeature, describe_weapon_timing
+from .service import ItemInspectionFeature
 
 __all__ = [
     "BaikeCatalog",
@@ -26,7 +24,4 @@ __all__ = [
     "ItemInspectionFeature",
     "ItemGradeQueryError",
     "ItemInspectionResult",
-    "MomentumTiming",
-    "WeaponDisplay",
-    "describe_weapon_timing",
 ]

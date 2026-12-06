@@ -1535,6 +1535,10 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             source_ability = listener.source_ability
             build_instance = listener.build_instance
             composition = listener.element_composition
+            # 应对（功法）独立带代价：精神消耗 + 冷却。真意的「应式」是纯被动，不带代价。
+            source_category = listener.source_category
+            reactive_spirit = max(0.0, float(node.get("精神消耗", 0)))
+            reactive_cooldown = max(0, int(node.get("冷却行动", 0)))
 
             def resolve(
                 *,
@@ -1546,7 +1550,24 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 composition=composition,
                 response_id=response_id,
                 power_multiplier=listener.power_multiplier,
+                source_category=source_category,
+                reactive_spirit=reactive_spirit,
+                reactive_cooldown=reactive_cooldown,
             ) -> None:
+                # 应对独立代价：冷却中或精神不足，本次应对不发动（真意应式不受此限）。
+                cost = 0.0
+                cooldown_key = ""
+                if source_category == "功法":
+                    cooldown_key = f"应对:{response_id}"
+                    if owner.cooldowns.get(cooldown_key, 0) > 0:
+                        return
+                    cost = max(
+                        0.0,
+                        reactive_spirit
+                        * max(0.0, 1 - self._percent(owner, "精神消耗修正")),
+                    )
+                    if cost > 0 and owner.spirit < cost:
+                        return
                 previous_ability = context.current_ability
                 previous_instance = context.current_build_instance
                 previous_composition = context.current_element_composition
@@ -1561,6 +1582,21 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 context.current_element_composition = dict(composition)
                 context.trigger_stack.add(activation)
                 try:
+                    # 应对独立扣神（真意应式不扣）。放在触发栈内，保证扣神失败也能正确回滚上下文。
+                    if source_category == "功法" and cost > 0:
+                        if not self._ability_consume_resource(
+                            context,
+                            owner,
+                            owner,
+                            {
+                                "目标": {"能力": "选择目标", "范围": "自身"},
+                                "资源": "精神",
+                                "数值": cost,
+                                "不足时是否失败": True,
+                            },
+                            1,
+                        ):
+                            return
                     state = context.current_chain_state or frame.facts
                     self._run_effects(
                         context,
@@ -1572,6 +1608,21 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         event_values=state,
                         tags=tuple(frame.tags),
                     )
+                    # 应对独立落冷却（真意应式不落）。效果跑完才落，与主动技能 `_begin_skill` 对齐。
+                    if source_category == "功法" and reactive_cooldown > 0:
+                        reduction = self._percent(owner, "冷却缩减")
+                        raw = reactive_cooldown * (1 - reduction)
+                        nearest = round(raw)
+                        if math.isclose(raw, nearest, rel_tol=0, abs_tol=1e-12):
+                            raw = nearest
+                        rounding = self.catalog.action_rules["技能冷却"]["余数处理"]
+                        cooldown_value = max(
+                            0,
+                            math.ceil(raw)
+                            if rounding == "向上取整"
+                            else int(raw),
+                        )
+                        self._set_skill_cooldown(owner, cooldown_key, cooldown_value)
                 finally:
                     context.trigger_stack.discard(activation)
                     context.current_ability = previous_ability
@@ -2406,7 +2457,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         passives: list[dict[str, Any]],
     ) -> None:
         del attributes, passives
-        source_name = str(instance.get("功法") or instance.get("名称") or "能力")
+        source_name = str(instance.get("名称") or "能力")
         source_id = str(instance.get("编号") or source_name)
         node_type = str(node.get("类型") or "")
         _type_axis, extreme = split_node_type(node_type)
@@ -2418,7 +2469,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         skills.append(
             Skill(
                 key=f"{instance .get ('实例',source_name )}:{index }",
-                name=str(node.get("名称") or source_name),
+                name=source_name,
                 born_order=int(instance.get("出生序号", 0)),
                 release_order=int(node.get("释放顺序", index + 1)),
                 source_id=source_id,
@@ -2462,7 +2513,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         """装配一条被动监听。壳已废：`node` 就是带 `类型` 的监听事件节点。"""
 
         del attributes, skills
-        source_name = str(instance.get("功法") or instance.get("名称") or "能力")
+        source_name = str(instance.get("名称") or "能力")
         source_id = str(instance.get("编号") or source_name)
         born_order = int(instance.get("出生序号", 0))
         passives.append(

@@ -254,7 +254,7 @@ def _validate_build(
                 raise BuildContractError(
                     f"{path }.固定属性被禁止:" + ",".join(sorted(names & forbidden))
                 )
-    _validate_ability_scope(section, path, value, abilities, contract)
+    _validate_ability_scope(section, path, abilities, contract)
 
 
 def _walk_nodes(value: Any):
@@ -270,7 +270,6 @@ def _walk_nodes(value: Any):
 def _validate_ability_scope(
     section: str,
     path: str,
-    value: Mapping[str, Any],
     abilities: list[Any],
     contract: Mapping[str, Any],
 ) -> None:
@@ -280,12 +279,7 @@ def _validate_ability_scope(
     `类型`∈{应对,极应对}，真意应式节点用 `类型`∈{应式,极应式}。
     """
     del contract
-    # 技能名缺省时回退功法名：技能只是功法的一种类型效果，不另立名字。
-    source_name = str(value.get("名称") or "")
     if section == "真意":
-        for node in _walk_nodes(abilities):
-            if node.get("能力") == "监听事件" and node.get("阵营关系", "自身") not in {"自身", "任意己方"}:
-                raise BuildContractError(f"{path }.真意只能观察自身或己方")
         return
     if section != "功法":
         return
@@ -294,31 +288,15 @@ def _validate_ability_scope(
     if not reactive:
         # 主动功法：不能带应对监听（应对节点）。
         return
-    if not active:
-        raise BuildContractError(f"{path }.应对功法必须同时有主动技能和应对监听")
-    if len(active) != 1:
-        raise BuildContractError(f"{path }.应对功法只能有一个主动技能")
-    skill = active[0]
-    if int(skill.get("冷却行动") or 0) <= 0:
-        raise BuildContractError(f"{path }.应对功法必须有冷却")
+    # 应对功法可以是纯应对（只有应对监听、没有主动技能），也可以带一个主动技能
+    # 与之搭配；但主动技能最多只能有一个。
+    if len(active) > 1:
+        raise BuildContractError(f"{path }.应对功法最多只能有一个主动技能")
     for node in _walk_nodes(reactive):
         if node.get("能力") != "监听事件":
             continue
         if node.get("阵营关系") not in {"任意敌方", "任意己方"}:
             raise BuildContractError(f"{path }.应对只能观察敌方或己方行动")
-        triggered = [
-            item for item in _walk_nodes(node) if item.get("能力") == "触发技能"
-        ]
-        if not triggered:
-            raise BuildContractError(f"{path }.应对监听必须触发本卡技能")
-        for item in triggered:
-            selector = item.get("技能")
-            if not isinstance(selector, Mapping):
-                raise BuildContractError(f"{path }.触发技能必须使用选择技能")
-            # 定位键须指向本卡主动技能：技能名缺省时回退功法名（技能名即功法名）。
-            skill_name = str(skill.get("名称") or source_name)
-            if str(selector.get("名称") or "") != skill_name:
-                raise BuildContractError(f"{path }.应对只能触发本卡主动技能")
 
 
 def _validate_weight(

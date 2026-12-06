@@ -21,12 +21,8 @@ from .contracts import (
 from .contracts import MATERIAL_CATEGORIES
 from .contracts import MATERIAL_CATEGORY_SET
 from .service import ItemCatalogService
-from .weapon_text import MomentumTiming, WeaponDisplay, weapon_display
 
 __all__ = [
-    "MomentumTiming",
-    "WeaponDisplay",
-    "weapon_display",
     "ItemCatalogError",
     "ItemCatalogService",
     "ItemCatalogStatus",

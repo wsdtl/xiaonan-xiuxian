@@ -19,14 +19,11 @@ from plugins.xiuxian.game.core.plain import plain
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService
 from plugins.xiuxian.game.core.combat import (
     CombatService,
-    card_display_sections,
-    card_lines,
-    effect_lines,
-    environment_effects,
-    event_phrase,
+    card_view_text,
+    environment_view,
     is_base_attribute,
-    listener_display,
-    listener_lines,
+    medicine_listener_text,
+    weapon_text_lines,
 )
 from plugins.xiuxian.game.core.formation import FormationError, FormationService
 from plugins.xiuxian.game.core.item_catalog import (
@@ -34,8 +31,6 @@ from plugins.xiuxian.game.core.item_catalog import (
     ItemDetail,
     ItemNameAmbiguousError,
     ItemNotFoundError,
-    MomentumTiming,
-    weapon_display,
 )
 from plugins.xiuxian.game.core.medicine import MedicineService
 from ...core.service_base import InitializedService
@@ -52,7 +47,6 @@ from .contracts import (
     HeldGrade,
     ItemGradeQueryError,
     ItemInspectionResult,
-    WeaponTimingView,
 )
 
 #: 种族在登记表里的编号前缀（唯一不由数据索引提供的一类）。
@@ -143,7 +137,10 @@ class ItemInspectionFeature(InitializedService):
         previews = await self._grade_previews(detail, requested, held, game_user_id)
         controls = self._data.dataset("战斗规则")["行动"]["公共控制"]
         weapon = (
-            weapon_display(detail.fields, self._data.dataset("战斗字段定义").get("属性"))
+            weapon_text_lines(
+                detail.fields,
+                self._data.dataset("战斗字段定义").get("属性"),
+            )
             if detail.section == "武器" else None
         )
         bloodline = None
@@ -158,12 +155,12 @@ class ItemInspectionFeature(InitializedService):
         stages = []
         if detail.section == "战场环境":
             for stage in detail.fields["阶段"]:
-                entry, listeners = environment_effects(stage, controls)
+                entry_text, listener_text = environment_view(stage, controls)
                 stages.append(EnvironmentStage(
                     name=stage["名称"],
                     threshold=stage["起始承伤比例"],
-                    entry_text=tuple(effect_lines(entry)),
-                    listener_text=tuple(listener_lines(listeners)),
+                    entry_text=entry_text,
+                    listener_text=listener_text,
                 ))
         injury_attributes = (
             detail.fields["伤势状态"].get("属性", {}) if detail.section == "伤势" else {}
@@ -254,13 +251,9 @@ class ItemInspectionFeature(InitializedService):
             if detail.section == "丹药":
                 effect = fields.get("效果")
                 if isinstance(effect, Mapping):
-                    listener_text = tuple(listener_lines(
-                        listener_display(effect, controls), show_observer=True,
-                    ))
+                    listener_text = medicine_listener_text(effect, controls)
             else:
-                card_text = tuple(card_lines(
-                    card_display_sections(fields, controls), show_observer=True,
-                ))
+                card_text = card_view_text(fields, controls)
             previews.append(
                 GradePreview(
                     grade.grade_id,
@@ -672,14 +665,6 @@ class ItemInspectionFeature(InitializedService):
             if str(record.value.get("下一境界") or "") == realm_id:
                 return str(record.entity_id)
         return ""
-
-
-def describe_weapon_timing(timing: MomentumTiming) -> WeaponTimingView:
-    return WeaponTimingView(
-        event_text=event_phrase(timing.event) or timing.event,
-        status=timing.status,
-        gains_status=timing.event == "添加状态后",
-    )
 
 
 def _entity_references(value: object) -> Iterator[str]:
