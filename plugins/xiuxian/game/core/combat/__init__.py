@@ -62,7 +62,7 @@ from .card_display import (
 from .card_text import (
     card_display_sections, card_line, card_lines, card_view_text, effect_lines,
     environment_effects, environment_view, listener_display, listener_lines,
-    medicine_listener_text, weapon_text_lines,
+    listener_summary, medicine_listener_text, weapon_text_lines,
 )
 from .display_text import event_phrase, is_base_attribute
 from .response_chain import (
@@ -166,6 +166,7 @@ __all__ = [
     "environment_effects",
     "environment_view",
     "listener_display",
+    "listener_summary",
     "is_base_attribute",
     "validate_build_templates",
     "validate_builds",

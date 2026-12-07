@@ -351,8 +351,8 @@ class CardText:
         for item in others:
             self._flag("构筑根能力", str(item.get("能力")))
 
-        reactive = any(is_reactive_node_type(item.get("类型")) for item in abilities)
         sections: dict[str, CardSection] = {}
+        # 主动、应对、应式是三种并列的栏目，各按节点类型轴收口，不再有「被动/触发」统称。
         # 主动与应对是同一条技能的两个效果，序号接着排：①主动、②应对。
         # 各栏都从 ① 起会让「②应对」永远是 ①，读不出它跟主动是一套的。
         next_ordinal = 1
@@ -361,17 +361,18 @@ class CardText:
             for skill in actives:
                 rows.append(self._skill_display(next_ordinal, skill))
                 next_ordinal += 1
-            sections["应对" if reactive else "主动"] = tuple(rows)
+            sections["主动"] = tuple(rows)
         if passives:
             visible = [(skill, self._passive_listeners(skill)) for skill in passives]
             visible = [(skill, listeners) for skill, listeners in visible if listeners]
             if visible:
-                # 真意是应式（插链尾），功法的被动是应对（另开根链）。
-                # 类型字段（应对/应式/极应对/极应式）直接携带类型轴与极轴。
-                rows = []
+                # 真意是应式（插链尾），功法的应对是应对（另开根链）。
+                # 类型字段（应对/应式/极应对/极应式）直接携带类型轴与极轴，
+                # 应对与应式入链方式不同，拆成两个栏目，栏目名就是类型轴本名。
+                by_axis: dict[str, list[PassiveSkillDisplay]] = {}
                 for skill, listeners in visible:
                     axis, extreme = split_node_type(skill.get("类型"))
-                    # 应对（功法）独立带代价，应式（真意）纯被动不带。
+                    # 应对（功法）独立带代价，应式（真意）纯应式不带。
                     reactive_energy = None
                     reactive_cooldown = None
                     if axis == "应对":
@@ -379,7 +380,7 @@ class CardText:
                             reactive_energy = float(skill.get("精神消耗", 0))
                         if "冷却行动" in skill:
                             reactive_cooldown = int(skill.get("冷却行动", 0))
-                    rows.append(PassiveSkillDisplay(
+                    by_axis.setdefault(axis, []).append(PassiveSkillDisplay(
                         _ordinal(next_ordinal),
                         str(skill.get("名称") or ""),
                         listeners,
@@ -389,7 +390,10 @@ class CardText:
                         cooldown=reactive_cooldown,
                     ))
                     next_ordinal += 1
-                sections["触发" if reactive else "被动"] = tuple(rows)
+                # 栏目顺序固定「应对」在前「应式」在后，与类型轴一致；两栏都可能只有其一。
+                for axis in ("应对", "应式"):
+                    if axis in by_axis:
+                        sections[axis] = tuple(by_axis[axis])
         # 常驻是这张卡的第三个效果，序号接着主动和应对往下排。
         standing_base = next_ordinal
         next_ordinal += 1
@@ -3029,7 +3033,7 @@ def card_display_sections(
     """返回查看页的能力栏目，主动和应对保留技能字段。"""
     sections = CardText(entity, controls).display_sections()
     return {
-        kind: rows if kind in {"主动", "应对", "被动", "触发", "常驻"}
+        kind: rows if kind in {"主动", "应对", "应式", "常驻"}
         else tuple(_ascii(line).rstrip(";") for line in rows)
         for kind, rows in sections.items()
     }
@@ -3245,6 +3249,34 @@ def card_view_text(
     return tuple(card_lines(card_display_sections(entity, controls), show_observer=True))
 
 
+def listener_summary(
+    node: Mapping[str, object], controls: Mapping | None = None,
+) -> str:
+    """一个监听节点「发动时做了什么」的单行摘要，供战报「应对发动后」附句。
+
+    复用 `_skill_summary` 的取舍：只挑有实际结果的效果（伤害、恢复、施加状态），
+    没有才退回第一条，避免把「[护体已用]设为1」这类记账当成效力说明。跨卡查不到
+    就留空，不编。战报只用来补「XX发动[卡名],做了什么」的后半句，不是卡面正文，
+    所以只要第一句、不排分条、不带项目符号。
+    """
+
+    renderer = CardText(node, controls)
+    effects = node.get("效果")
+    if isinstance(effects, Mapping):
+        effects = [effects]
+    rows = [effect for effect in (effects or ()) if isinstance(effect, Mapping)]
+    # 记账型能力不产生可见结果，摘它们等于没摘。
+    bookkeeping = {"记录战斗事实", "修改构筑计量", "触发技能"}
+    ordered = [effect for effect in rows if effect.get("能力") not in bookkeeping] + rows
+    for effect in ordered:
+        display = renderer._effect_display(effect)
+        text = display.text() if not isinstance(display, str) else display
+        text = text.strip().lstrip("•").strip().rstrip(";").strip()
+        if text:
+            return text.splitlines()[0]
+    return ""
+
+
 __all__ = [
     "CardText",
     "ListenerDisplay",
@@ -3258,4 +3290,5 @@ __all__ = [
     "environment_view",
     "medicine_listener_text",
     "card_view_text",
+    "listener_summary",
 ]

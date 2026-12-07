@@ -470,13 +470,84 @@ def _event_text(event: Mapping[str, Any], values: Mapping[str, Any]) -> str:
         if skill and field:
             return f"{actor}[{skill}]{field}变化"
         return ""
-    #: 「应对发动后」原来是 `应对：造成伤害前；来源：B；目标：B`，玩家读不出谁在做什么。
-    #: 它是反击的起因——少了这句，「试炼者普通攻击」和「炎帝施展技能」之间就没有因果。
+    #: 阵法四类事件原来把「阵法编号：0:玩家编组:1:530002:0:1」这类内部复合 ID 平铺，
+    #: 玩家读不出哪座阵在做什么。source.name / target.name 已经是干净阵法名，直接取用。
+    if kind == "阵法展开":
+        name = _display_text((event.get("source") or {}).get("name")) or _display_text(displays.get("阵法名称"))
+        return f"{name}展开" if name else ""
+    if kind == "阵法轮转后":
+        name = _display_text((event.get("source") or {}).get("name")) or _display_text(displays.get("阵法名称"))
+        turn = str(displays.get("轮转次数") or displays.get("累计轮转") or "")
+        if name and turn and turn not in _NOISE_DISPLAYS:
+            return f"{name}完成第{turn}次轮转"
+        return f"{name}轮转" if name else ""
+    if kind == "阵法冲击后":
+        name = _display_text((event.get("source") or {}).get("name")) or _display_text(displays.get("阵法名称"))
+        target = _display_text((event.get("target") or {}).get("name"))
+        amount = str(displays.get("实际数值") or "")
+        hit = displays.get("是否命中阵法") == "是"
+        if not name:
+            return ""
+        # 命中阵法是「阵打阵」削承载，命中单位才是真实伤害；只报伤害数字，承载不报。
+        if hit:
+            return f"{name}冲击{target}" if target else f"{name}冲击"
+        if amount and amount not in _NOISE_DISPLAYS:
+            return f"{name}冲击{target}，造成{amount}点伤害"
+        return f"{name}冲击{target}" if target else f"{name}冲击"
+    if kind == "阵法崩解后":
+        name = _display_text((event.get("source") or {}).get("name")) or _display_text(displays.get("阵法名称"))
+        return f"{name}崩解" if name else ""
+    #: 环境四类事件：地势承伤后是「累计承伤」内部计数，玩家只关心阶段何时推进，
+    #: 而阶段推进靠「地势变化后」的 environment_stage 表达，承伤计数纯噪音不写。
+    if kind == "战场形成":
+        scene = _display_text((event.get("source") or {}).get("name")) or _display_text(displays.get("场景"))
+        return f"{scene}形成" if scene else ""
+    if kind == "地势变化前":
+        return ""  # 预告句，与「地势变化后」重复，不占一行
+    if kind == "地势承伤后":
+        # environment_charge 是结构化前端事件，必须带 text；不报内部累计数字，
+        # 只说环境在积蓄，阶段推进交给「地势变化后」表达。
+        scene = _display_text((event.get("source") or {}).get("name"))
+        return f"{scene}积蓄战斗余波" if scene else "战场环境积蓄余波"
+    if kind == "地势变化后":
+        stage = _display_text(displays.get("新阶段"))
+        if stage:
+            # 新阶段形如「熔岩谷·渐盛」，拆出场景名与阶段本名，拼成「熔岩谷进入[渐盛]」。
+            if "·" in stage:
+                scene, short = stage.split("·", 1)
+                return f"{scene}进入[{short}]"
+            return f"进入[{stage}]"
+        return ""
+    #: 「状态层数变化后」原来把「状态/变化前/变化后」平铺，读不出谁的哪个状态叠了几层。
+    if kind == "状态层数变化后":
+        target = _display_text((event.get("target") or {}).get("name"))
+        status = _display_text(displays.get("状态"))
+        before = str(displays.get("变化前数值") or "")
+        after = str(displays.get("变化后数值") or "")
+        if target and status and before and after:
+            return f"{target}[{status}]层数{before}→{after}"
+        return ""
+    #: 「应对发动后」是反击的起因——少了这句，「试炼者普通攻击」和「回血/加状态」
+    #: 之间就没有因果。`应对` 字段由引擎填入来源卡名（如「回气再战」），
+    #: `text` 字段由引擎用 card_text 解释出效果摘要（「这张卡发动时做了什么」），
+    #: 拼成「XX发动[卡名],摘要」——摘要非空时附上，空（text==kind）则只写卡名。
     if kind == "应对发动后":
         actor = _display_text((event.get("source") or {}).get("name"))
-        # `应对` 的值是时机（造成伤害前/受到伤害后），主语仍是炎帝自己，
-        # 拼成「在造成伤害前发动应对」读不出谁打谁；只说被动触发了。
-        return f"{actor}的应对被触发"
+        card = _display_text(displays.get("应对"))
+        if card:
+            summary = "" if text == kind else f",{text}"
+            return f"{actor}发动[{card}]{summary}"
+        return f"{actor}发动应对"
+    #: 「应式发动后」与「应对发动后」同源：都是监听事件触发的响应能力，区别只在
+    #: 入链方式（应对另开根链、应式插入当前链）与代价（应对带精神/冷却、应式不带）。
+    #: 战报展示同样需要「谁发动了哪个应式」的因果主语，写成「XX发动[卡名]」。
+    if kind == "应式发动后":
+        actor = _display_text((event.get("source") or {}).get("name"))
+        card = _display_text(displays.get("应式"))
+        if card:
+            summary = "" if text == kind else f",{text}"
+            return f"{actor}发动[{card}]{summary}"
+        return f"{actor}发动应式"
     #: 构筑计量（焚诀蓄势、护体已用这类）原来从不进事件流，施法后一片空白。
     #: 引擎现在记了，这里写成玩家能读的：谁的哪个计量变成了几。
     if kind in ("构筑计量变化后", "战斗记录变化后"):
@@ -944,6 +1015,16 @@ def build_animation_view(
                 }
             if item is None and kind == "形态切换后":
                 item = {"t": 0, "turn": turn, "type": "resource_limits", "target": target}
+            # 应对/应式触发：从 notice 兜底提出来，映射成带类型的 reaction 事件，
+            # 前端据此弹「应对」分色大字 / 「应式」轻量提示，不再与普通文本混在一起。
+            if item is None and kind == "应对发动后":
+                item = {"t": 0, "turn": turn, "type": "reaction", "ability_kind": "应对",
+                        "source": source, "target": target,
+                        "skill": _display_text(values.get("应对"))}
+            if item is None and kind == "应式发动后":
+                item = {"t": 0, "turn": turn, "type": "reaction", "ability_kind": "应式",
+                        "source": source, "target": target,
+                        "skill": _display_text(values.get("应式"))}
             if item is None and kind == "行动结束":
                 item = {"t": 0, "turn": turn, "type": "status_sync", "target": source}
             if item is None and event.get("compact_visible", True) and kind != "战斗开始" and kind not in {

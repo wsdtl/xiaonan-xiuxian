@@ -1,5 +1,7 @@
 // 战报：文本与动画两种看法，共用一份 game.battle_animation 载荷。
 import { TEXT, fillText } from "../lib/text.js";
+import * as Fx from "./fx.js";
+import { createParticleField } from "./particles.js";
 export function mount(host, ctx) {
   const root = host.querySelector("#reportRoot");
   const initialMode = ctx.params.get("mode") === "animation" ? "animation" : "text";
@@ -152,6 +154,7 @@ export function mount(host, ctx) {
       if (state.rayTimer) clearTimeout(state.rayTimer);
       state.rayTimer = 0;
       state.rayQueue.length = 0;
+      if (state.ui && state.ui.particles) state.ui.particles.stop();
       state.ui = null;
       main.appendChild(renderText());
     } else {
@@ -264,6 +267,18 @@ export function mount(host, ctx) {
     const banners = el("div", "banner-layer");
     banners.id = "bannerLayer";
     stage.appendChild(banners);
+    // 浮尘粒子层：营造斗法场空气感（纯 CSS 动画，无需逐帧驱动）
+    const motes = el("div", "motes");
+    for (let i = 0; i < 36; i += 1) {
+      const mote = el("span", "mote");
+      mote.style.left = (Math.random() * 100).toFixed(1) + "%";
+      mote.style.animationDuration = (5 + Math.random() * 9).toFixed(1) + "s";
+      mote.style.animationDelay = (-Math.random() * 14).toFixed(1) + "s";
+      const scale = 0.6 + Math.random() * 1.6;
+      mote.style.transform = "scale(" + scale.toFixed(2) + ")";
+      motes.appendChild(mote);
+    }
+    stage.appendChild(motes);
     wrap.appendChild(stage);
 
     const controls = el("div", "control-bar");
@@ -292,6 +307,16 @@ export function mount(host, ctx) {
     progress.setAttribute("aria-valuenow", "0");
     const fill = el("i");
     progress.appendChild(fill);
+    // 关键帧节点：按行动数均匀撒 tick，让时间轴有「节奏」可循（超过 60 行动时抽稀）
+    const actionCount = Math.max(0, Number(state.payload.battle.actions) || 0);
+    if (actionCount > 0) {
+      const step = actionCount <= 60 ? 1 : Math.ceil(actionCount / 60);
+      for (let i = step; i < actionCount; i += step) {
+        const tick = el("span", "tick");
+        tick.style.left = (i / actionCount * 100).toFixed(2) + "%";
+        progress.appendChild(tick);
+      }
+    }
     const clock = el("span", "control-time", "0.0 / " + sec(state.duration));
     controls.appendChild(play);
     controls.appendChild(reset);
@@ -310,6 +335,11 @@ export function mount(host, ctx) {
       resetVisual();
       updateControls();
     }
+    Fx.stageIntro(stage);
+    Fx.titleCard(stage, state.payload.battle.title || TEXT.battleDefaultTitle);
+    // 斗法场能量粒子：纯氛围演出，随动画模式起停
+    if (!state.ui.particles) state.ui.particles = createParticleField(stage);
+    state.ui.particles.start();
     play.addEventListener("click", function () { state.playing ? pause() : playLoop(); });
     reset.addEventListener("click", function () { pause(); resetVisual(); state.t = 0; state.cursor = 0; updateControls(); setPlayIcon(false); });
     function seekFromPointer(event) {
@@ -398,11 +428,16 @@ export function mount(host, ctx) {
 
   function unitColumns(count) {
     if (count <= 1) return 1;
+    if (count <= 2) return 2;
     if (count <= 4) return 2;
+    if (count <= 6) return 3;
     if (count <= 9) return 3;
-    if (count <= 15) return 3;
+    if (count <= 12) return 3;
+    if (count <= 16) return 4;
+    if (count <= 20) return 4;
     if (count <= 24) return 4;
-    if (count <= 35) return 5;
+    if (count <= 30) return 5;
+    if (count <= 36) return 6;
     return 6;
   }
 
@@ -459,17 +494,11 @@ export function mount(host, ctx) {
   function makeUnitCard(unit) {
     const card = el("div", "unit-card " + unit.side);
     card.dataset.unit = unit.id;
-    const bars = el("div", "unit-bars");
-    ["health", "soul", "spirit", "shield"].forEach(function (resource) {
-      if (resource === "shield" && !(unit.max.shield > 0)) return;
-      const bar = el("div", "bar " + resource);
-      bar.dataset.resource = resource;
-      bar.appendChild(el("i"));
-      bars.appendChild(bar);
-    });
-    card.appendChild(bars);
+
+    // 头像为主体：外圈阵营光环 + 等级角标
     const avatarKind = unit.avatar_kind || (unit.kind === "player" ? "player" : unit.kind === "companion" ? "companion" : "enemy");
     const avatarMode = unit.avatar_mode || (unit.kind === "player" && unit.qq ? "qq" : "generated");
+    const avatarWrap = el("div", "avatar-wrap");
     const avatar = el("div", "avatar " + (unit.kind || "other") + " avatar-" + avatarKind);
     avatar.style.setProperty("--avatar-hue", String(seedHue(unit.avatar_seed || unit.id || unit.name)));
     avatar.appendChild(el("span", "avatar-fallback", unit.avatar_text || "?"));
@@ -488,13 +517,35 @@ export function mount(host, ctx) {
       image.src = src;
       avatar.appendChild(image);
     };
+    // 玩家头像只能通过 QQ 号获取（唯一不可变约束），道侣/Boss 用占位。
     if (avatarMode === "qq" && unit.qq) {
       addAssetImage("https://q.qlogo.cn/g?b=qq&nk=" + encodeURIComponent(unit.qq) + "&s=100");
     } else if (avatarMode === "asset" && unit.avatar_asset) {
       addAssetImage(avatarAssetUrl(unit.avatar_asset));
     }
-    card.appendChild(avatar);
-    card.appendChild(el("div", "unit-name", unit.name));
+    avatarWrap.appendChild(avatar);
+    card.appendChild(avatarWrap);
+
+    // 名字 + 等级
+    const nameRow = el("div", "unit-name-row");
+    nameRow.appendChild(el("div", "unit-name", unit.name));
+    nameRow.appendChild(el("span", "unit-level", "Lv." + (unit.level || 0)));
+    card.appendChild(nameRow);
+
+    // 血条（带数值标签）：血/魂/神/盾
+    const bars = el("div", "unit-bars");
+    ["health", "soul", "spirit", "shield"].forEach(function (resource) {
+      if (resource === "shield" && !(unit.max.shield > 0)) return;
+      const bar = el("div", "bar " + resource);
+      bar.dataset.resource = resource;
+      const track = el("div", "bar-track");
+      track.appendChild(el("i"));
+      bar.appendChild(track);
+      bar.appendChild(el("span", "bar-value"));
+      bars.appendChild(bar);
+    });
+    card.appendChild(bars);
+
     card.appendChild(el("div", "unit-fate", ""));
     card.appendChild(el("div", "unit-cast", ""));
     const statuses = el("div", "unit-statuses");
@@ -506,6 +557,9 @@ export function mount(host, ctx) {
     if (!state.ui) return;
     state.ui.revision++;
     state.floatStacks.clear();
+    // 清理 GSAP 残留：舞台位移/缩放 + 飘字 lane 计数
+    if (state.ui.stage.__floatLanes) state.ui.stage.__floatLanes.clear();
+    Fx.killStage(state.ui.stage);
     state.ui.activeCard?.classList.remove("active");
     state.ui.activeCard = null;
     state.ui.unitCards.forEach(card => {
@@ -561,7 +615,10 @@ export function mount(host, ctx) {
       if (!row) return;
       const maximum = Math.max(0, Number(value.max[resource]) || 0);
       const current = Math.max(0, Number(value[resource]) || 0);
-      row.querySelector("i").style.width = (maximum > 0 ? Math.min(100, current / maximum * 100) : 0) + "%";
+      const fill = row.querySelector(".bar-track i") || row.querySelector("i");
+      if (fill) fill.style.width = (maximum > 0 ? Math.min(100, current / maximum * 100) : 0) + "%";
+      const valueLabel = row.querySelector(".bar-value");
+      if (valueLabel) valueLabel.textContent = num(current);
       row.title = resourceLabel(resource) + " " + num(current) + "/" + num(maximum);
     });
     const holder = card.querySelector(".unit-statuses");
@@ -586,22 +643,7 @@ export function mount(host, ctx) {
 
   function floatOn(target, text, kind) {
     if (!state.ui || !target) return;
-    const stageRect = state.ui.stage.getBoundingClientRect();
-    const rect = target.getBoundingClientRect();
-    const key = target.dataset.unit || target.dataset.formation || "environment";
-    const active = state.floatStacks.get(key) || [];
-    const lane = active.length % 8;
-    const node = el("div", "float-text " + (kind || ""));
-    node.textContent = text;
-    node.style.left = (rect.left - stageRect.left + rect.width / 2 + (lane % 2 ? 14 : -14)) + "px";
-    node.style.top = (rect.top - stageRect.top + 18 - lane * 19) + "px";
-    state.ui.stage.querySelector(".fx-layer").appendChild(node);
-    active.push(node);
-    state.floatStacks.set(key, active);
-    setTimeout(function () {
-      node.remove();
-      state.floatStacks.set(key, (state.floatStacks.get(key) || []).filter(function (item) { return item !== node; }));
-    }, 1500);
+    Fx.floatText(state.ui.stage, target, text, kind);
   }
 
   function formationOwnerCard(formationId) {
@@ -628,6 +670,7 @@ export function mount(host, ctx) {
     if (!label) return;
     label.textContent = text;
     card.classList.add("casting");
+    Fx.castPulse(card);
     clearTimeout(card.castTimer);
     card.castTimer = setTimeout(function () { label.textContent = ""; card.classList.remove("casting"); }, 2400);
   }
@@ -684,28 +727,12 @@ export function mount(host, ctx) {
     const from = rayElement(source);
     const to = rayElement(target);
     if (!from || !to || from === to) return;
-    const stageRect = state.ui.stage.getBoundingClientRect();
-    const a = from.getBoundingClientRect();
-    const b = to.getBoundingClientRect();
-    state.ui.rayLayer.setAttribute("viewBox", "0 0 " + stageRect.width + " " + stageRect.height);
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line.setAttribute("x1", String(a.left - stageRect.left + a.width / 2));
-    line.setAttribute("y1", String(a.top - stageRect.top + a.height / 2));
-    line.setAttribute("x2", String(b.left - stageRect.left + b.width / 2));
-    line.setAttribute("y2", String(b.top - stageRect.top + b.height / 2));
-    line.setAttribute("pathLength", "1");
-    line.setAttribute("class", "ray " + (kind || "damage"));
-    state.ui.rayLayer.appendChild(line);
-    setTimeout(function () { line.remove(); }, 680);
+    Fx.drawRay(state.ui.stage, state.ui.rayLayer, from, to, kind);
   }
 
   function showBanner(text, kind) {
     if (!state.ui) return;
-    const layer = state.ui.stage.querySelector(".banner-layer");
-    const node = el("div", "banner " + (kind || ""));
-    node.textContent = text;
-    layer.appendChild(node);
-    setTimeout(function () { node.remove(); }, 1400);
+    Fx.skillBanner(state.ui.stage, text, kind);
   }
 
   function applyEvent(event, silent) {
@@ -751,8 +778,35 @@ export function mount(host, ctx) {
           }, Math.min(index, 12) * Math.max(10, 90 / Math.max(1, state.speed)));
         });
         showCast(event.actor, event.skill || TEXT.battleAction);
+        // 行动焦点镜头：当前施法者高亮放大、其余单位压暗，让 60 人混战也有视线落点
+        Fx.focusUnit(state.ui.stage, card);
+        // 技能横幅：只要有具体技能名（非普攻占位），就弹一次演出焦点横幅。
+        // 之前把 animation 为 attack/other 的动作排除在外，导致宗门战里 57/104 个动作「无声」；
+        // 现在只要技能名有意义就弹出，普攻（无技能名/占位）仍保持克制不弹。
+        const isSkill = event.skill && event.skill !== TEXT.battleAction && event.skill !== "普通攻击";
+        if (isSkill) {
+          // 大招（群攻/连击/吸取）用更强的过场；单体技能用标准横幅
+          const isBig = event.animation === "aoe" || event.animation === "combo" || event.animation === "drain";
+          showBanner(event.skill, isBig ? "ult" : "skill");
+          if (isBig) Fx.slowmo(state.ui.stage, 0.4, 0.55);
+        }
       }
       if (state.ui.centerBadge) state.ui.centerBadge.textContent = String(event.turn || 0);
+      return;
+    }
+    if (event.type === "reaction") {
+      // 应对（功法）与应式（真意）都是监听事件触发的响应能力，但演出层次不同：
+      // 应对带精神/冷却代价、是玩家主动构筑的反击手段，弹「应对」分色大字；
+      // 应式是插入当前链的灵性触发，用轻量小字提示，不抢主动/应对的镜头。
+      const card = state.ui.unitCards.get(event.source);
+      if (!silent) {
+        if (event.ability_kind === "应对") {
+          showBanner(event.skill || "应对", "react");
+          if (card) Fx.castPulse(card);
+        } else if (event.ability_kind === "应式") {
+          if (card) floatOn(card, (event.skill || "应式"), "intent");
+        }
+      }
       return;
     }
     if (event.type === "damage") {
@@ -771,6 +825,12 @@ export function mount(host, ctx) {
       if (card && !silent) {
         card.classList.remove("hurt");
         card.classList.add("hurt");
+        // 命中爆点 + 受击反馈 + 暴击震屏，全部走 GSAP 演出层
+        Fx.hitBurst(card, !!event.crit);
+        if (event.crit) {
+          Fx.shakeStage(state.ui.stage, 1.6);
+          Fx.slowmo(state.ui.stage, 0.4, 0.6);
+        }
       }
       if (!silent) floatOn(card, "-" + num(event.value), event.crit ? "crit" : (event.resource === "soul" ? "soul" : "dmg"));
       return;
@@ -800,6 +860,8 @@ export function mount(host, ctx) {
           setResource(event.target, "spirit", Number(event.spirit), silent);
         }
         unit.dead = false;
+        // 复活时清掉阵亡退场动画残留的 inline 位移/透明度，否则单位「复活了但看不见」
+        Fx.reviveCard(state.ui.unitCards.get(event.target));
         if (!silent) paintUnit(event.target);
       }
       const card = state.ui.unitCards.get(event.target);
@@ -823,7 +885,7 @@ export function mount(host, ctx) {
       const unit = state.units.get(event.target);
       if (unit) { unit.dead = true; setResource(event.target, "spirit", 0, silent); }
       const card = state.ui.unitCards.get(event.target);
-      if (!silent) { playUnitMotion(event.target, "down"); floatOn(card, TEXT.battleDown, "down"); }
+      if (!silent) { playUnitMotion(event.target, "down"); Fx.killShot(state.ui.stage, card); Fx.downUnit(card); floatOn(card, TEXT.battleDown, "down"); }
       return;
     }
     if (event.type === "formation_cast" || event.type === "formation_turn" || event.type === "formation_break") {
@@ -881,7 +943,7 @@ export function mount(host, ctx) {
       return;
     }
     if (event.type === "battle_end") {
-      if (!silent) showBanner(TEXT.battleEnd + resultLabel(event.winner), "end");
+      if (!silent) { showBanner(TEXT.battleEnd + resultLabel(event.winner), "end"); Fx.settle(state.ui.stage); }
       pause();
       return;
     }

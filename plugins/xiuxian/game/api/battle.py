@@ -60,7 +60,7 @@ def detail_view() -> PageView:
         path=page_path("battle") + "/{report_id}",
         body=Path(__file__).with_name("battle.html").read_text(encoding="utf-8"),
         layout="full",
-        stylesheets=("battle-report/style.css",),
+        stylesheets=("battle-report/style.css", "battle-report/enhance.css"),
         module="battle-report/app.js",
         image_sources=("data:", "https://q.qlogo.cn", "https://*.qlogo.cn"),
     )

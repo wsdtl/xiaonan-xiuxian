@@ -42,6 +42,7 @@ from .contracts import (
     CombatResult,
     StatusResult,
 )
+from .card_text import listener_summary
 from .damage import DamageEngine
 from .damage_settlement import DamageSettlement
 from .attribute_pipeline import awaken_percentage
@@ -1020,6 +1021,12 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             with self.response_root(context, independent=True):
                 entries = self._event_response_entries(context, frame, [pair])
                 for entry in ResponseWindow(context.rng).order(entries):
+                    # 功法应对带冷却/精神代价：冷却中或精神不足时，本次应对根本不会发动，
+                    # 却仍会走完 activate 并在 resolve 里静默 return，留下「发动了但啥也没
+                    # 发生」的假事件。这里在入链前先做同款代价检查（与 resolve 闭包一致），
+                    # 不满足就直接跳过，不消耗响应预算、不记录、不 resolve。
+                    if self._reaction_cost_blocked(pair[1], entry.response_id):
+                        continue
                     root_id = context.current_root_chain_id
                     chain = ResponseChain(context.rng, root_id=root_id, window="应对")
                     self._register_chain(context, chain)
@@ -1034,16 +1041,23 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                             break
                     context.event_count += 1
                     context.record_event_kind("应对发动后")
+                    # `entry.name` 是触发点（监听节点没有「名称」时 fallback 到事件名，
+                    # 如「受到伤害后」），玩家读不出是哪张卡在应对；改取监听条目的
+                    # `source_ability`（来源卡名，如「回气再战」），才是真正的因果主语。
+                    # `text` 只存 card_text 解释出的效果摘要（「这张卡发动时做了什么」），
+                    # 由动画层拼成「XX发动[卡名],摘要」；摘要空时退回 kind，动画层据此
+                    # 不附后半句。
+                    summary = listener_summary(pair[1].node)
                     context.events.append(
                         BattleEvent(
                             turn=context.action_number,
                             kind="应对发动后",
                             source=response_owner.name,
                             target=frame.target.name,
-                            text=f"{entry.name}发动后",
+                            text=summary or kind,
                             amount=0,
                             values={
-                                "应对": entry.name,
+                                "应对": pair[1].source_ability,
                                 "根链": root_id,
                                 "链根": root_id,
                                 "链窗口": "应对",
@@ -1326,6 +1340,31 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             return False
         return True
 
+    def _reaction_cost_blocked(
+        self, listener: ListenerEntry, response_id: int
+    ) -> bool:
+        """功法应对是否因冷却/精神不足无法发动（真意应式不受此限）。
+
+        与 `_run_reaction_listeners` 里 resolve 闭包的代价检查保持同一套口径：
+        冷却中或精神不足以支付本次消耗时返回 True，调用方据此不记录「应对发动后」、
+        也不 resolve，避免战报出现「发动了但啥也没发生」的假事件。
+        """
+        if listener.source_category != "功法":
+            return False
+        owner = listener.owner
+        node = listener.node
+        cooldown_key = f"应对:{response_id}"
+        if owner.cooldowns.get(cooldown_key, 0) > 0:
+            return True
+        reactive_spirit = max(0.0, float(node.get("精神消耗", 0)))
+        cost = max(
+            0.0,
+            reactive_spirit * max(0.0, 1 - self._percent(owner, "精神消耗修正")),
+        )
+        if cost > 0 and owner.spirit < cost:
+            return True
+        return False
+
     @staticmethod
     def _note_trigger_miss(
         context: BattleContext,
@@ -1582,6 +1621,35 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 context.current_element_composition = dict(composition)
                 context.trigger_stack.add(activation)
                 try:
+                    # 真意应式是「插入当前链」的响应能力，引擎原先只跑效果、不记「发动」
+                    # 事件，玩家在战报里看不出是哪个真意应式起了作用。这里在跑效果前
+                    # 补一条「应式发动后」，只进事件流供战报展示，不改任何结算逻辑。
+                    if source_category == "真意":
+                        context.event_count += 1
+                        context.events.append(
+                            BattleEvent(
+                                turn=context.action_number,
+                                kind="应式发动后",
+                                source=owner.name,
+                                target=frame.target.name,
+                                text=source_ability or "应式发动后",
+                                amount=0,
+                                values={
+                                    "应式": source_ability,
+                                    "根链": context.current_root_chain_id,
+                                    "链根": context.current_root_chain_id,
+                                    "链窗口": "事件",
+                                    "响应ID": response_id,
+                                    "来源": owner.id,
+                                    "目标": frame.target.id,
+                                    "原事件": frame.kind,
+                                },
+                                tags=("应式",),
+                                ability=context.current_ability,
+                                source_id=owner.id,
+                                target_combatant_id=frame.target.id,
+                            )
+                        )
                     # 应对独立扣神（真意应式不扣）。放在触发栈内，保证扣神失败也能正确回滚上下文。
                     if source_category == "功法" and cost > 0:
                         if not self._ability_consume_resource(
