@@ -447,7 +447,7 @@ class CombatService:
                 reference.instance_id or f"{value .id }:{section }:{index }"
             )
             definition["出生序号"] = int(reference.born_order)
-            definition["威力倍率"] = float(reference.power_multiplier)
+            definition["品级倍率"] = float(reference.grade_multiplier)
             techniques.append(definition)
         war_pills = [
             status

@@ -456,7 +456,7 @@ def build_game_services(*, data_dir: str | Path | None = None) -> GameServices:
         C.kv("environments", combat_status.environment_count),
         C.kv("formations", combat_status.formation_count),
     )
-    companion = CompanionService(data, database, growth, forging, bloodline, world)
+    companion = CompanionService(data, database, asset, growth, forging, bloodline, world)
     companion_status = companion.initialize()
     _log_service_ready(
         "世界道侣核心微服务已启动",

@@ -993,7 +993,7 @@ class ListenerEntry(NamedTuple):
     chain_limit: int
     source_chain_limit: int
     source_category: str
-    power_multiplier: float
+    grade_multiplier: float
 
 
 ListenerCandidate = tuple[int, ListenerEntry]

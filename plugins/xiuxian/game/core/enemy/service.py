@@ -16,9 +16,11 @@ from plugins.xiuxian.game.core.combat import (
 from plugins.xiuxian.game.core.combat import CombatLoadout, SlotRef
 from plugins.xiuxian.game.core.combat import StandingBaseSources
 from plugins.xiuxian.game.core.combat import assemble_weapon_attack
+from plugins.xiuxian.game.core.combat import technique_fixed_bonus
 from plugins.xiuxian.game.core.data import (
     JsonDataError,
     JsonDataService,
+    clean_number,
     number,
     require_mapping,
     positive_int,
@@ -480,7 +482,7 @@ class EnemyService(InitializedService):
                 content_id=slot.content_id,
                 instance_id=f"{instance_id}:{slot.kind}:{slot.slot}",
                 born_order=slot.slot or 1,
-                power_multiplier=self._content_multiplier(slot.kind, slot.content_id),
+                grade_multiplier=self._content_multiplier(slot.kind, slot.content_id),
             )
             for slot in (*loadout.techniques, *loadout.intents, *loadout.laws)
         ]
@@ -491,13 +493,9 @@ class EnemyService(InitializedService):
                 continue
             for content_id in content_ids:
                 card = self._data.entity("功法", str(content_id))
-                for ability in card["效果"]:
-                    if not isinstance(ability, Mapping):
-                        continue
-                    if ability.get("能力") != "固定属性加成":
-                        continue
-                    for attribute, value in dict(ability.get("属性") or {}).items():
-                        technique_fixed[str(attribute)] = technique_fixed.get(str(attribute), 0.0) + float(value) * self._content_multiplier(category, content_id)
+                multiplier = self._content_multiplier(category, content_id)
+                for name, value in technique_fixed_bonus(card, multiplier).items():
+                    technique_fixed[name] = technique_fixed.get(name, 0.0) + value
         bloodline_fixed = self._bloodline.bloodline_fixed(dna)
         fixed_base = dict(technique_fixed)
         for attribute, value in bloodline_fixed.items():
@@ -716,8 +714,7 @@ def _clamp_attribute(
         max(float(value), float(definition["最低值"])),
         float(definition["最高值"]),
     )
-    rounded = round(result, 4)
-    return int(rounded) if rounded.is_integer() else rounded
+    return clean_number(result)
 
 
 def _require_texts(value: object, label: str) -> tuple[str, ...]:

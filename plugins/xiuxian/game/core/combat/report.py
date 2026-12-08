@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from plugins.xiuxian.game.core.data import round_resource
+from plugins.xiuxian.game.core.data import fixed_attribute_bonus, round_resource
 
 from .catalog import BattleReportCatalog
 from .events import (
@@ -744,18 +744,7 @@ def _technique_report(
     ability_definitions: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     # 主动技能不再有独立名字（技能名就是功法名），只收集固定属性加成。
-    fixed_attributes: dict[str, float] = {}
-    for raw_node in value.get("效果") or ():
-        if not isinstance(raw_node, Mapping):
-            continue
-        node = dict(raw_node)
-        if node.get("能力") == "固定属性加成":
-            fixed_attributes.update(
-                {
-                    str(key): float(amount)
-                    for key, amount in dict(node.get("属性") or {}).items()
-                }
-            )
+    fixed_attributes = fixed_attribute_bonus(value.get("效果") or (), 1.0)
 
     return {
         "section": str(value.get("来源类别") or ""),

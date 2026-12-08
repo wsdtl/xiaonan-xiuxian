@@ -218,7 +218,7 @@ class _ListenerSink:
         source_category: str = "功法",
         build_instance: str = "",
         element_composition: Mapping[str, float] | None = None,
-        power_multiplier: float = 1.0,
+        grade_multiplier: float = 1.0,
     ) -> None:
         """收一条监听；没有 `事件` 的节点不是监听，直接丢。"""
 
@@ -272,7 +272,7 @@ class _ListenerSink:
                 chain_limit=int(node.get("每条根链最多触发", 1) or 0),
                 source_chain_limit=int(node.get("同一事件来源每条根链最多触发", 0) or 0),
                 source_category=str(source_category),
-                power_multiplier=float(power_multiplier),
+                grade_multiplier=float(grade_multiplier),
             )
         )
 
@@ -1620,7 +1620,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     source_category=str(passive.get("来源类别") or "功法"),
                     build_instance=str(passive.get("构筑实例") or ""),
                     element_composition=passive.get("属性构成"),
-                    power_multiplier=float(passive.get("威力倍率", 1.0)),
+                    grade_multiplier=float(passive.get("品级倍率", 1.0)),
                 )
         entries = {
             event_name: tuple(values) for event_name, values in sink.grouped.items()
@@ -4478,7 +4478,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     "精神消耗": "spirit_cost",
                     "冷却行动": "cooldown_actions",
                     "释放顺序": "release_order",
-                    "威力倍率": "multiplier",
+                    "品级倍率": "multiplier",
                     "禁用": "disabled",
                     "目标标签": "tags",
                     "效果": "effects",
@@ -5440,7 +5440,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             source_id=source_id,
             build_instance=str(value.get("实例") or prefix or ""),
             ability_order=index,
-            multiplier=float(value.get("威力倍率", 1)),
+            multiplier=float(value.get("品级倍率", 1)),
             spirit_cost=max(0.0, float(value.get("精神消耗", 0))),
             per_target_spirit_cost=max(
                 0.0, float(value.get("每目标精神消耗", 0))

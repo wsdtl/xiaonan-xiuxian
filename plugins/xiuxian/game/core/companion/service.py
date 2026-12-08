@@ -9,6 +9,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from types import MappingProxyType
 
 from plugins.xiuxian.game.core.asset import ItemRef, format_item_ref, parse_item_ref
+from plugins.xiuxian.game.core.asset import AssetService
 from plugins.xiuxian.game.core.bloodline import BloodlineService
 from plugins.xiuxian.game.core.character import load_races
 from plugins.xiuxian.game.core.combat import (
@@ -23,6 +24,7 @@ from plugins.xiuxian.game.core.combat import StandingBaseSources
 from plugins.xiuxian.game.core.combat import treatment_multiplier
 from plugins.xiuxian.game.core.combat import root_elements
 from plugins.xiuxian.game.core.combat import assemble_weapon_attack
+from plugins.xiuxian.game.core.combat import technique_fixed_bonus
 from plugins.xiuxian.game.core.data import (
     ContractSet,
     JsonDataError,
@@ -42,6 +44,7 @@ from plugins.xiuxian.game.core.data import (
     positive_number,
     round_resource,
     ratio,
+    add_numbers,
     scale_map,
 )
 from plugins.xiuxian.game.core.database import DatabaseService, StateAddress, StateMutation
@@ -114,6 +117,7 @@ class CompanionService(InitializedService):
         self,
         data: JsonDataService,
         database: DatabaseService,
+        asset: AssetService,
         growth: GrowthService,
         forging: ForgingService,
         bloodline: BloodlineService,
@@ -125,6 +129,7 @@ class CompanionService(InitializedService):
         )
         self._data = data
         self._database = database
+        self._asset = asset
         self._growth = growth
         self._forging = forging
         self._bloodline = bloodline
@@ -149,6 +154,8 @@ class CompanionService(InitializedService):
             raise RuntimeError("核心数据库必须先于道侣核心启动")
         if not self._growth.status().initialized:
             raise RuntimeError("成长核心必须先于道侣核心启动")
+        if not self._asset.status().initialized:
+            raise RuntimeError("玩家资产服务必须先于道侣核心启动")
         if not self._forging.status().initialized:
             raise RuntimeError("炼器核心必须先于道侣核心启动")
         if not self._bloodline.status().initialized:
@@ -194,10 +201,6 @@ class CompanionService(InitializedService):
                 self._data.dataset("基础定义").get("品级"), "基础/定义/品级.json"
             )
         )
-        self._grade_multipliers = {
-            str(row["编号"]): float(row["能力倍率"])
-            for row in self._data.dataset("基础定义")["品级"]
-        }
         grade_policy = require_mapping(
             self._data.dataset("角色规则")["道侣"].get("修行品级"), "道侣.修行品级"
         )
@@ -570,13 +573,9 @@ class CompanionService(InitializedService):
         result: dict[str, float] = {}
         for slot in loadout.techniques:
             card = self._data.entity("功法", slot.content_id)
-            for ability in card["效果"]:
-                if not isinstance(ability, Mapping):
-                    continue
-                if ability.get("能力") != "固定属性加成":
-                    continue
-                for name, value in dict(ability.get("属性") or {}).items():
-                    result[str(name)] = result.get(str(name), 0.0) + float(value) * (self._grade_multipliers[slot.grade] if slot.grade else 1.0)
+            multiplier = self._asset.ability_multiplier(slot.grade) if slot.grade else 1.0
+            for name, value in technique_fixed_bonus(card, multiplier).items():
+                result[name] = result.get(name, 0.0) + value
         return result
 
     async def combatant(self, game_user_id: str) -> CombatantSpec | None:
@@ -641,7 +640,7 @@ class CompanionService(InitializedService):
                     f"{game_user_id}:{instance.companion_id}:{slot.kind}:{slot.slot}"
                 ),
                 born_order=slot.slot or 1,
-                power_multiplier=self._grade_multipliers[slot.grade] if slot.grade else 1.0,
+                grade_multiplier=self._asset.ability_multiplier(slot.grade) if slot.grade else 1.0,
             )
             for slot in (*loadout.techniques, *loadout.intents, *loadout.laws)
         )
@@ -764,7 +763,7 @@ class CompanionService(InitializedService):
             )
         except ValueError as exc:
             raise CompanionCultivationError(str(exc)) from exc
-        attributes = _add_numbers(
+        attributes = add_numbers(
             before.attributes,
             self._growth.cultivator_attribute_growth(cultivator.levels_gained),
         )
@@ -901,8 +900,8 @@ class CompanionService(InitializedService):
             realm_id=next_realm.realm_id,
         )
         permanent = scale_map(permanent, permanent_attribute_multiplier)
-        attributes = _add_numbers(before.attributes, permanent)
-        attributes = _add_numbers(
+        attributes = add_numbers(before.attributes, permanent)
+        attributes = add_numbers(
             attributes,
             self._growth.cultivator_attribute_growth(advance.levels_gained),
         )
@@ -1281,13 +1280,13 @@ class CompanionService(InitializedService):
             )
         except ValueError as exc:
             raise CompanionCultivationError(str(exc)) from exc
-        attributes = _add_numbers(
+        attributes = add_numbers(
             before.attributes,
             self._growth.cultivator_attribute_growth(advance.levels_gained),
         )
         spec = await self.combatant(game_user_id)
         assert spec is not None
-        caps = _add_numbers(spec.attributes,
+        caps = add_numbers(spec.attributes,
             {} if spec.bloodline_disabled else self._growth.cultivator_attribute_growth(advance.levels_gained))
         health_maximum = number(
             caps.get("血气上限"), "道侣.血气上限", preserve=True, error=CompanionStateError
@@ -1385,7 +1384,7 @@ class CompanionService(InitializedService):
                 attributes.get(f"{resource }上限"),
                 f"夺元后道侣{resource }",
             )
-            for resource in ("血气", "精神", "神魂")
+            for resource in self._base_resources
         }
         after = replace(
             before,
@@ -1453,7 +1452,7 @@ class CompanionService(InitializedService):
             raise CompanionCultivationError(str(exc), reason="来源不符") from exc
         if len(permanent) != 1:
             raise CompanionCultivationError("补正丹必须只提供一项永久属性", reason="来源不符")
-        attributes = _add_numbers(before.attributes, permanent)
+        attributes = add_numbers(before.attributes, permanent)
         record["补正来源丹药"] = str(source_medicine_id).strip()
         records[records.index(record)] = record
         after = replace(
@@ -1709,7 +1708,7 @@ class CompanionService(InitializedService):
     ) -> CompanionInstance:
         source = random_source or random.SystemRandom()
         attributes = self._initial_attributes(definition)
-        attributes = _add_numbers(
+        attributes = add_numbers(
             attributes,
             self._growth.cultivator_attribute_growth(max(0, definition.level - 1)),
         )
@@ -2074,17 +2073,6 @@ def _instance_value(
         "自动用药": instance.automatic_medicine,
         "待战战丹": to_payload(instance.prepared_battle_medicine),
     }
-
-
-def _add_numbers(
-    source: Mapping[str, int | float], additions: Mapping[str, int | float]
-) -> dict[str, int | float]:
-    result = dict(source)
-    for name, raw in additions.items():
-        before = result.get(str(name), 0)
-        value = float(before) + float(raw)
-        result[str(name)] = int(value) if value.is_integer() else round(value, 4)
-    return result
 
 
 def _request_nonnegative_int(value: object, label: str) -> int:

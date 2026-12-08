@@ -25,7 +25,27 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from collections.abc import Mapping
 
+from plugins.xiuxian.game.core.data import fixed_attribute_bonus
+
 from .attribute_pipeline import AttributeParts, final_base_attribute
+
+
+def technique_fixed_bonus(
+    card: Mapping[str, object], multiplier: float
+) -> dict[str, float]:
+    """解析单张功法的固定属性加成，逐项乘倍率后累加返回。
+
+    角色 / 道侣 / 敌人 / 周本 Boss 各自都有一份「遍历功法效果、挑出
+    `能力 == 固定属性加成` 的节点、把 `属性` 逐项累加」的循环，口径本应
+    一致，却因倍率来源不同而散成四份。解析本体收口到
+    `data.fixed_attribute_bonus`；本函数是它的「功法卡」薄包装——从卡里
+    取出 `效果` 数组后交给它，倍率由调用方按各自品级口径算好传入（都是品级
+    能力倍率，只是取 grade 的方式不同）。
+
+    返回新 `dict`，不改入参；同一张卡内同名属性累加。
+    """
+
+    return fixed_attribute_bonus(card.get("效果", ()), multiplier)
 
 
 @dataclass(frozen=True)

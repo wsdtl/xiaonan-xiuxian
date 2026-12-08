@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
-from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, boolean, nonnegative_int, sequence, strict_text
+from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, boolean, fixed_attribute_bonus, nonnegative_int, sequence, strict_text
 from plugins.xiuxian.game.core.database import (
     DatabaseService,
     IdempotencyConflictError,
@@ -282,11 +282,8 @@ class BloodlineService(InitializedService):
 
         out: dict[str, float] = {}
         for blood in matched(self.rules(), dna):
-            for ability in blood.abilities:
-                if str(ability.get("能力")) != "固定属性加成":
-                    continue
-                for key, value in dict(ability.get("属性") or {}).items():
-                    out[str(key)] = out.get(str(key), 0.0) + float(value)
+            for name, value in fixed_attribute_bonus(blood.abilities, 1.0).items():
+                out[str(name)] = out.get(str(name), 0.0) + value
         return out
 
     def bloodline_percentages(

@@ -13,7 +13,7 @@ from uuid import uuid4
 from plugins.xiuxian.game.core.action_group import ActionGroupError
 from plugins.xiuxian.game.core.asset import CultivationAcquisition
 from plugins.xiuxian.game.core.battle_rewards import LootRules, allocate_battle_loot
-from plugins.xiuxian.game.core.combat import CombatantSpec, CombatBuildRef, CombatGroupSpec, CombatRequest, CombatReportSpec, StandingBaseSources, generate_five_elements, prepare_weapon_momentum
+from plugins.xiuxian.game.core.combat import CombatantSpec, CombatBuildRef, CombatGroupSpec, CombatRequest, CombatReportSpec, StandingBaseSources, generate_five_elements, prepare_weapon_momentum, technique_fixed_bonus
 from plugins.xiuxian.game.core.data import JsonDataError, materialize
 from plugins.xiuxian.game.core.database import DatabaseError, StateAddress, StateConflictError, StateMutation, TransactionCommand, replay_after_race
 from plugins.xiuxian.game.core.enemy import EnemyDrop, EnemyReward
@@ -105,11 +105,10 @@ class WeeklyFeature:
         level = challenge.level
         growth = self._growth.cultivator_attribute_growth(level - 1)
         fixed = Counter()
+        grade_multiplier = self._asset.ability_multiplier(challenge.grade)
         for category, _, card in event.build:
             if category == "功法":
-                for node in card["效果"]:
-                    if node.get("能力") == "固定属性加成":
-                        fixed.update(node["属性"])
+                fixed.update(technique_fixed_bonus(card, grade_multiplier))
         sources = StandingBaseSources(
             creation={key: self._defaults[key] for key in growth},
             level_growth={key: value * raw["等级成长倍率"][key] for key, value in growth.items()},

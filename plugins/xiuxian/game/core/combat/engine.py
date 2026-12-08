@@ -269,11 +269,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         }
         self._target_handlers = {"选择目标": self._target_select}
         self._skill_selector_handlers = {"选择技能": self._skills_select}
-        self._assembly_handlers = {
-            "装配属性": self._assemble_attributes,
-            "属性溢出转化": self._assemble_overflow,
-            "固定增伤": self._assemble_fixed_damage,
-        }
         self.formation_mechanism = self
 
     def simulate(
@@ -1300,7 +1295,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                     owner,
                     frame.target,
                     listener.effects,
-                    listener.power_multiplier,
+                    listener.grade_multiplier,
                     event_amount=frame.amount,
                     event_values=frame.facts,
                     tags=tuple(frame.tags),
@@ -1699,7 +1694,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 build_instance=build_instance,
                 composition=composition,
                 response_id=response_id,
-                power_multiplier=listener.power_multiplier,
+                grade_multiplier=listener.grade_multiplier,
                 source_category=source_category,
                 reactive_spirit=reactive_spirit,
                 reactive_cooldown=reactive_cooldown,
@@ -1789,7 +1784,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         owner,
                         self._state_target(context, state, frame.target),
                         effects,
-                        power_multiplier,
+                        grade_multiplier,
                         event_amount=frame.amount,
                         event_values=state,
                         tags=tuple(frame.tags),
@@ -1946,7 +1941,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         composition=composition,
                         response_id=response_id,
                         kind=kind,
-                        power_multiplier=listener.power_multiplier,
+                        grade_multiplier=listener.grade_multiplier,
                     ) -> None:
                         previous_ability = context.current_ability
                         previous_instance = context.current_build_instance
@@ -1968,7 +1963,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                                 owner,
                                 self._state_target(context, state, target),
                                 effects,
-                                power_multiplier,
+                                grade_multiplier,
                                 event_amount=amount,
                                 event_values=state,
                                 tags=tags,
@@ -2561,8 +2556,10 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         instance, index, node, attributes, skills, passives
                     )
                     continue
-                # 剩下的都是「能力」字段的原子/根能力（固定增伤、属性溢出转化等），
-                # 走原 parse_node 执行器分发。
+                # 剩下的都是「能力」字段的原子/根能力。装配期的执行器闭集就是
+                # 「固定增伤 / 固定破盾 / 固定目标优先 / 百分比加成」（这几项
+                # 数值已在常驻/派生链路结算，装配期跳过）和「属性溢出转化 /
+                # 属性转化」（转成 DerivationRule，战斗内派生时结算）。
                 executor = self.catalog.parse_node(raw).executor
                 if executor in {"固定增伤", "固定破盾", "固定目标优先", "百分比加成"}:
                     continue
@@ -2588,10 +2585,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         )
                     )
                     continue
-                handler = self._assembly_handlers.get(executor)
-                if handler is None:
-                    raise ValueError(f"战斗核心未实现装配执行器:{executor }")
-                handler(instance, index, node, attributes, skills, passives)
         skills.sort(key=self._skill_order_key)
         passives.sort(
             key=lambda value: (
@@ -2603,67 +2596,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             )
         )
         return tuple(skills), tuple(passives), tuple(overflow_rules)
-
-    @staticmethod
-    def _assemble_attributes(
-        instance: Mapping[str, Any],
-        index: int,
-        node: Mapping[str, Any],
-        attributes: dict[str, float],
-        skills: list[Skill],
-        passives: list[dict[str, Any]],
-    ) -> None:
-        del index, skills, passives
-        multiplier = float(instance.get("威力倍率", 1))
-        for key, value in dict(node.get("属性") or {}).items():
-            attributes[str(key)] = (
-                attributes.get(str(key), 0) + float(value) * multiplier
-            )
-
-    @staticmethod
-    def _assemble_fixed_damage(
-        instance: Mapping[str, Any],
-        index: int,
-        node: Mapping[str, Any],
-        attributes: dict[str, float],
-        skills: list[Skill],
-        passives: list[dict[str, Any]],
-    ) -> None:
-        del instance, index, node, attributes, skills, passives
-
-    def _assemble_overflow(
-        self,
-        instance: Mapping[str, Any],
-        index: int,
-        node: Mapping[str, Any],
-        attributes: dict[str, float],
-        skills: list[Skill],
-        passives: list[dict[str, Any]],
-    ) -> None:
-        """把某项属性**超出最高有效值**的那一截，按比例折成另一项属性。
-
-        `最高值` 是有效上限不是硬上限（见 `_normalize_attributes`）：暴击率堆到 150，
-        100 仍然算暴击，多出来的 50 由这条能力换成别的属性——这就是器律的「换一种兑现方式」。
-        """
-
-        del index, skills, passives
-        source_key = str(node.get("来源属性") or "")
-        target_key = str(node.get("目标属性") or "")
-        if not source_key or not target_key:
-            return
-        definition = self.catalog.attributes.get(source_key) or {}
-        ceiling = float(definition.get("最高值", math.inf))
-        if math.isinf(ceiling):
-            return
-        overflow = float(attributes.get(source_key, 0)) - ceiling
-        if overflow <= 0:
-            return
-        ratio = float(node.get("转化比例", 1.0))
-        step = float(node.get("取整到", 0.1)) or 0.0
-        gained = overflow * ratio
-        if step:
-            gained = round(gained / step) * step
-        attributes[target_key] = attributes.get(target_key, 0) + gained
 
     def _assemble_active_skill(
         self,
@@ -2694,7 +2626,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 source_category=str(instance.get("来源类别") or "功法"),
                 build_instance=str(instance.get("实例") or ""),
                 ability_order=index,
-                multiplier=float(instance.get("威力倍率", 1)),
+                multiplier=float(instance.get("品级倍率", 1)),
                 spirit_cost=max(0.0, float(node.get("精神消耗", 0))),
                 per_target_spirit_cost=max(
                     0.0, float(node.get("每目标精神消耗", 0))
@@ -2737,7 +2669,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         passives.append(
             {
                 "监听键": f"{source_name }:{index }",
-                "威力倍率": float(instance.get("威力倍率", 1.0)),
+                "品级倍率": float(instance.get("品级倍率", 1.0)),
                 "来源能力": str(source_name),
                 "结算顺序": int(node.get("结算顺序", 1)),
                 "装配位序": born_order,

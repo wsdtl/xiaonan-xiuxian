@@ -223,7 +223,7 @@ class AssetService(InitializedService):
     def ability_multiplier(self, grade_id: str) -> float:
         """品级「能力倍率」的 float 取值；结算侧缩放统一从这里拿倍率。
 
-        品级能力倍率进入战斗侧即「威力倍率」，对效果数值逐字段缩放。此前各
+        品级能力倍率进入战斗侧即「品级倍率」，对效果数值逐字段缩放。此前各
         服务各自写 `float(self.grade(x).ability_multiplier)`，散落多处。收口
         到此，`Decimal` 转 `float` 只在这一处做。
         """

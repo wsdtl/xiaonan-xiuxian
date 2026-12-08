@@ -39,6 +39,7 @@ from plugins.xiuxian.game.core.combat import CombatLoadout, SlotRef
 from plugins.xiuxian.game.core.combat import root_elements
 from plugins.xiuxian.game.core.combat import StandingBaseSources
 from plugins.xiuxian.game.core.combat import assemble_weapon_attack
+from plugins.xiuxian.game.core.combat import technique_fixed_bonus
 from plugins.xiuxian.game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -50,6 +51,7 @@ from plugins.xiuxian.game.core.data import (
     sequence,
     strict_text,
     bounded_number,
+    clean_number,
     resource_caps,
 )
 from plugins.xiuxian.game.core.data import (
@@ -58,6 +60,7 @@ from plugins.xiuxian.game.core.data import (
     positive_number,
     round_resource,
     ratio,
+    add_numbers,
     scale_map,
 )
 from plugins.xiuxian.game.core.forging import ForgingError, ForgingService
@@ -572,13 +575,9 @@ class CharacterService(InitializedService):
         result: dict[str, float] = {}
         for slot in loadout.techniques:
             card = self._data.entity("功法", slot.content_id)
-            for ability in card["效果"]:
-                if not isinstance(ability, Mapping):
-                    continue
-                if ability.get("能力") != "固定属性加成":
-                    continue
-                for name, value in dict(ability.get("属性") or {}).items():
-                    result[str(name)] = result.get(str(name), 0.0) + float(value) * (self._asset.ability_multiplier(slot.grade) if slot.grade else 1.0)
+            multiplier = self._asset.ability_multiplier(slot.grade) if slot.grade else 1.0
+            for name, value in technique_fixed_bonus(card, multiplier).items():
+                result[name] = result.get(name, 0.0) + value
         return result
 
     def _standing_sources(
@@ -722,7 +721,7 @@ class CharacterService(InitializedService):
                     f"{profile.game_user_id}:{slot.kind}:{slot.slot or slot.content_id}"
                 ),
                 born_order=slot.slot or 1,
-                power_multiplier=(
+                grade_multiplier=(
                     self._asset.ability_multiplier(slot.grade)
                     if slot.grade
                     else 1.0
@@ -2602,16 +2601,19 @@ def _state_records(value: object, label: str) -> tuple[Mapping[str, object], ...
 def _add_numbers(
     source: Mapping[str, object], additions: Mapping[str, int | float]
 ) -> dict[str, int | float]:
-    result: dict[str, int | float] = {}
+    """校验 source 数值后，委托 `add_numbers` 做相加归一。
+
+    加法与归一的核心逻辑收口在 `core.data.add_numbers`（角色与道侣同构）；
+    本函数只保留角色域独有的一层：source 值必须是数值，否则抛
+    `CharacterStateError`。
+    """
+
+    validated: dict[str, int | float] = {}
     for name, raw in source.items():
         if isinstance(raw, bool) or not isinstance(raw, (int, float)):
             raise CharacterStateError(f"属性.{name }必须是数值")
-        result[str(name)] = raw
-    for name, raw in additions.items():
-        before = result.get(str(name), 0)
-        value = float(before) + float(raw)
-        result[str(name)] = int(value) if value.is_integer() else round(value, 4)
-    return result
+        validated[str(name)] = raw
+    return add_numbers(validated, additions)
 
 
 def _subtract_numbers(
@@ -2627,7 +2629,7 @@ def _subtract_numbers(
     for name, raw in subtractions.items():
         before = float(result.get(str(name), 0.0))
         value = max(0.0, before - float(raw))
-        result[str(name)] = int(value) if value.is_integer() else round(value, 4)
+        result[str(name)] = clean_number(value)
     return result
 
 

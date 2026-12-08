@@ -63,7 +63,7 @@ class CombatBuildRef:
     content_id: str
     instance_id: str = ""
     born_order: int = 0
-    power_multiplier: float = 1.0
+    grade_multiplier: float = 1.0
 
 
 @dataclass(frozen=True)

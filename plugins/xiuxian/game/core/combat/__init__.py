@@ -82,6 +82,7 @@ from .attribute_pipeline import growth_attribute_names
 from .attribute_pipeline import treatment_multiplier
 from .loadout import CombatLoadout, SlotRef
 from .standing_base import StandingBaseSources
+from .standing_base import technique_fixed_bonus
 from .weapon_assembly import assemble_weapon_attack
 
 __all__ = [
@@ -92,6 +93,7 @@ __all__ = [
     "CombatLoadout",
     "SlotRef",
     "StandingBaseSources",
+    "technique_fixed_bonus",
     "BattleEvent",
     "BuildContractError",
     "CombatBuildRef",
