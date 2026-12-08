@@ -33,19 +33,19 @@ async def observe_astral(game_user_id: str, message: str) -> None:
     now = datetime.now(timezone.utc)
     state = current_game_services().features.ditu.astral(now)
     effects = tuple(
-        (name, float(state.phase.effects.get(name, 1.0)))
+        {
+            "名称": _EFFECT_LABELS[name],
+            "百分比": float(state.phase.effects.get(name, 1.0)) * 100,
+            "正常": float(state.phase.effects.get(name, 1.0)) == 1.0,
+        }
         for name in _EFFECT_LABELS
         if name in state.phase.effects
-    )
-    lines = tuple(
-        f"{_EFFECT_LABELS[name]}: x{value:.2f} ({(value - 1) * 100:+.0f}%)"
-        for name, value in effects
     )
     await send_player_markdown(
         {
             "航段名称": state.phase.name,
             "环境说明": state.phase.description,
-            "影响行": "\n".join(lines) if lines else "无额外影响.",
+            "影响": effects,
             "剩余时间": _duration((state.ends_at - now).total_seconds()),
             "下一航段": state.next_phase.name,
             "下一到达": _duration((state.next_starts_at - now).total_seconds()),
