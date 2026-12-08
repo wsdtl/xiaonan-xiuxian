@@ -1334,6 +1334,12 @@ class CardText:
                 # 「目标属性」原来没给 owner，渲染成「的血气上限×10%」——缺主语。
                 # 目标是谁由节点自己的「目标」决定，语义仍是「谁的哪项属性」。
                 owner = "自身" if source == "自身属性" else self._display_target(node.get("目标"))
+                # 归属是「全体/敌方全体/友方全体」这类循环范围时，数值按「每个目标」
+                # 各自算；句首「对全体」已经点明循环，数值里再写「全体的」就叠字
+                # （「对全体造成全体的血气上限×3%」）。改用代词「其」补位，和遍历体
+                # 「对其」同一套指代（`_damage_fields` 里「当前目标」→「其」）。
+                if source == "目标属性" and isinstance(owner, TargetSelection) and str(owner.scope).endswith("全体"):
+                    owner = "其"
             case "构筑计量":
                 reference = self._strip_card_prefix(self._counter_display(node.get("计量")))
             case "状态层数":
@@ -3054,6 +3060,25 @@ def card_display_sections(
     }
 
 
+def standing_ability_lines(
+    abilities: Sequence[Mapping[str, object]], controls: Mapping | None = None,
+) -> tuple[str, ...]:
+    """装配能力（固定属性加成 / 百分比加成 / 固定增伤 …）→ 中文句子。
+
+    这是「装配能力翻译」的唯一入口：功法、器律走 `display_sections`，血脉等
+    「能力数组不在 `效果` 字段里」的来源走这里，共用同一套措辞，不在调用方再
+    手写一份翻译。只认装配类能力（`_card_standing_lines` 能译的），其余能力忽略。
+    """
+
+    renderer = CardText({"效果": list(abilities)}, controls)
+    sections = renderer.display_sections()
+    standing = sections.get("常驻", ())
+    lines: list[str] = []
+    for row in standing:
+        lines.extend(_card_standing_lines(row))
+    return tuple(_ascii(line).rstrip(";") for line in lines)
+
+
 def card_line(text: str) -> str:
     return _ascii(text).rstrip(";")
 
@@ -3146,13 +3171,31 @@ def _weapon_unit(name: object, attributes: Mapping | None) -> str:
     return ""
 
 
+def _momentum_delta(
+    child: Mapping, renderer: "CardText",
+) -> str:
+    """变化行里「修改构筑计量」的简洁文本：只给方向 + 数值，不带计量名。
+
+    兵势栏目标题「兵势:」已定上下文，`[兵势]` 是冗余；其余效果退回通用渲染。
+    """
+
+    if child.get("能力") == "修改构筑计量":
+        mode = {"清空": "清零", "设置": "设为", "增加": "+"}.get(
+            str(child.get("方式") or ""), "−"
+        )
+        value = "" if mode == "清零" else _format_number(child.get("数值"))
+        return _ascii(f"{mode}{value}")
+    return _ascii(renderer._effect(child))
+
+
 def _weapon_momentum_sections(
     entity: Mapping[str, object], controls: Mapping | None = None,
 ) -> dict[str, object]:
     """兵势段：计量 / 上限 + 变化、效果两组文本行。
 
-    变化行是兵势层数的涨落（含掉层），增减方向由数据自带的 `+`/`-` 表达；
-    效果行是各阶 `百分比派生` 收益，带 `1.`/`2.`… 序号，按档位阈值升序。
+    变化行是兵势层数的涨落（含掉层），只给方向 + 数值（`+3`/`-1`），
+    计量名不重复——栏目标题「兵势:」已定上下文；效果行是各阶
+    `百分比派生` 收益，带 `1.`/`2.`… 序号，按档位阈值升序。
     带条件的泄势监听（如「技能冷却完成时 -5 兵势 + 行动条」）按其档位
     阈值并进对应阶的效果行，不单列。全英文半角标点。
     """
@@ -3178,17 +3221,18 @@ def _weapon_momentum_sections(
         tier = int(_momentum_threshold(node))
         event = renderer._trigger_subject(node)[1]
         text = ", ".join(_ascii(renderer._effect(child)) for child in effects)
-        if derived:
-            # 档位收益：这一阶的百分比派生。
+        if tier > 0 and derived:
+            # 带档号的收益：这一阶的百分比派生。
             tiers[tier] = text
             continue
-        if node.get("条件") or len(effects) > 1:
-            # 泄势类（带条件 / 多效果）：并进同阶效果行，接在派生收益之后。
+        if tier > 0 and (node.get("条件") or len(effects) > 1):
+            # 带档号的泄势类（带条件 / 多效果）：并进同阶效果行，接在派生收益之后。
             suffix = f", {event}, {text}" if event else f", {text}"
             tiers[tier] = (tiers.get(tier, "") + suffix).strip(", ")
             continue
-        # 纯涨层：数值自带的 +N / -N 已表方向。
-        changes.append(f"[{event}] {text}" if event else text)
+        # 无档号或纯涨层：归变化行，不带序号。只给方向 + 数值，计量名不重复。
+        delta = ", ".join(_momentum_delta(child, renderer) for child in effects)
+        changes.append(f"[{event}] {delta}" if event else delta)
     decay = int(momentum.get("掉层") or 0)
     if decay:
         changes.append(f"[行动开始时] -{decay}")
@@ -3206,7 +3250,7 @@ def _weapon_momentum_sections(
 
 
 def _momentum_threshold(node: Mapping) -> float:
-    """监听条件里「兵势档 ≥ N」的 N；取不到返回 0（档号未知时不排序）。"""
+    """监听条件里「兵势档 ≥ N」的 N；取不到返回 0（调用方归入变化行，不进档位序号）。"""
 
     conditions = node.get("条件")
     if not isinstance(conditions, Sequence) or isinstance(conditions, (str, bytes)):
@@ -3386,6 +3430,7 @@ __all__ = [
     "environment_effects",
     "listener_display",
     "card_display_sections",
+    "standing_ability_lines",
     "weapon_text_lines",
     "environment_view",
     "medicine_listener_text",
