@@ -2581,7 +2581,9 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                             100 + len(overflow_rules),
                             True,
                             float(ceiling) if ceiling is not None else None,
-                            float(node.get("取整到", 0) or 0),
+                            # `取整到` 缺省取 0.1（对齐 `原子能力.json` 定义的默认值），
+                            # 用 `is None` 而不是 `or`：显式写 0 表示「不取整」，不能被吞掉。
+                            float(node.get("取整到") if node.get("取整到") is not None else 0.1),
                         )
                     )
                     continue

@@ -684,8 +684,9 @@ class ValueRead:
             case "目标属性":
                 # `_without_self_prefix` 会把「自身」剥掉（避免和资源效果的目标重复），
                 # 剥完 owner 变空，这里再拼「的」就成了「的血气上限×14%」。
+                # 「其」是代词（循环范围里「当前那一个」），后面不加「的」——「其血气上限」。
                 owner_text = str(owner)
-                source = f"{owner_text}的{reference}" if owner_text else reference
+                source = reference if owner_text in ("", "其") else f"{owner_text}的{reference}"
             case "构筑计量":
                 source = f"[{reference}]"
             case "状态层数":
