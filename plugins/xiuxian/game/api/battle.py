@@ -43,9 +43,9 @@ async def battle_report_data(
             logger.exception("战报内容无法读取: {}", report_id)
         reason = exc.reason if exc.reason in {"内容损坏", "已过期"} else "画面无效"
         detail = text(reason)
-        return ok({"detail": detail}, status_code=400)
+        return ok({"detail": detail}, status=400)
     if payload is None:
-        return ok({"detail": text("无战报")}, status_code=404)
+        return ok({"detail": text("无战报")}, status=404)
     return ok(payload)
 
 
