@@ -73,6 +73,8 @@ def project_buttons(
 
 #: 按钮「行为」的白名单。
 BUTTON_BEHAVIORS = frozenset({"callback", "send", "fill", "link"})
+#: 按钮「样式」的白名单。
+BUTTON_STYLES = frozenset({"primary", "secondary"})
 
 
 def project_unique_buttons(
