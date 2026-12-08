@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def _page_modules() -> list[Path]:
     modules = sorted((ROOT / "plugins" / "xiuxian" / "web").rglob("app.js"))
-    modules.append(ROOT / "plugins" / "xiuxian" / "web" / "battle" / "index-form.js")
+    modules.append(ROOT / "plugins" / "xiuxian" / "web" / "battle" / "page.js")
     return modules
 
 

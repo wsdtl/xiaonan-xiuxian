@@ -38,7 +38,7 @@ def _world_map() -> PageSpec:
         "world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料")
 
 
-@PluginWeb.page(body=_body("battle", name="index"), module="battle/index-form.js")
+@PluginWeb.page(body=_body("battle"), module="battle/page.js")
 def _battle() -> PageSpec:
     return PageSpec("battle", "战报", "/battle", plugin="xiuxian", menu_group="资料")
 
