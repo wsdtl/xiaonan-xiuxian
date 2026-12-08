@@ -126,7 +126,7 @@ def _make_combatant(
                 content_id=cid,
                 instance_id=f"{spec_id}:功法:{index}",
                 born_order=index,
-                power_multiplier=1.0,
+                grade_multiplier=1.0,
             )
         )
     for index, cid in enumerate(intents, start=1):
@@ -136,7 +136,7 @@ def _make_combatant(
                 content_id=cid,
                 instance_id=f"{spec_id}:真意:{index}",
                 born_order=index,
-                power_multiplier=1.0,
+                grade_multiplier=1.0,
             )
         )
 
