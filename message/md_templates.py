@@ -45,6 +45,17 @@ def _name(value: object) -> str:
     return text
 
 
+def _missing_template(branch: str) -> MarkdownTemplate:
+    """分支模板缺失时的兜底：返回带分支名的纯文本错误。"""
+
+    return MarkdownTemplate(
+        path=Path(branch),
+        text="",
+        body=f"分支 {branch} 的回复模板未找到。",
+        kind="text",
+    )
+
+
 def markdown_literal(value: str) -> str:
     """转义来自业务字段的单行文本或链接标签。"""
 
@@ -669,16 +680,39 @@ class MarkdownTemplate:
 
 
 class PluginTemplates:
-    """一个插件自己的回包模板目录，文件位于 <plugin_dir>/templates。"""
+    """一个插件自己的回包模板目录，文件位于 <plugin_dir>/templates。
+
+    模板按分支分文件夹收纳（如 `templates/查看与工具/查看-失败.md`），这里在
+    构造时全量扫描目录建「分支名 → 文件」索引。分支名只用文件名去 `.md` 后缀
+    （`查看-失败.md` → `查看-失败`），父目录只作人工收纳、不参与匹配，因此
+    各文件夹内的文件名不能重名。渲染按分支名查索引，查不到时返回一段带分支名
+    的纯文本错误，而不是抛异常中断业务。
+    """
 
     def __init__(self, plugin_dir: Path | str) -> None:
         self.directory = Path(plugin_dir).resolve() / "templates"
+        self._index: dict[str, Path] = self._build_index()
 
-    def path(self, branch: str) -> Path:
-        return self.directory / f"{_name(branch)}.md"
+    def _build_index(self) -> dict[str, Path]:
+        index: dict[str, Path] = {}
+        if not self.directory.is_dir():
+            return index
+        for path in self.directory.rglob("*.md"):
+            branch = path.stem
+            if branch in index:
+                raise MarkdownTemplateError(f"分支名重复：{branch}（{path} 与 {index[branch]}）")
+            index[branch] = path
+        return index
+
+    def path(self, branch: str) -> Path | None:
+        return self._index.get(_name(branch))
 
     def load(self, branch: str) -> MarkdownTemplate:
-        return MarkdownTemplate.load(self.path(branch))
+        name = _name(branch)
+        path = self._index.get(name)
+        if path is None:
+            return _missing_template(name)
+        return MarkdownTemplate.load(path)
 
     def render_message(
         self,
