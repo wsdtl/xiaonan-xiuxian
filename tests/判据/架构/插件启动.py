@@ -241,7 +241,7 @@ def test_release_package_starts_in_an_isolated_directory(monkeypatch, tmp_path):
     }
     assert all(not (release / name).exists() for name in info["覆盖更新时移除的旧代码目录"])
     for name in ("console.js", "console.css"):
-        assert (release / "static" / "platform" / name).is_file()
+        assert (release / "api" / "web" / name).is_file()
     assert not (release / "database").exists()
     assert not (release / "plugins" / "xiuxian" / "database").exists()
     assert not (release / "launch" / "runtime").exists()
@@ -440,7 +440,7 @@ def test_battle_theme_colors_exist_in_both_themes():
 
     import re
 
-    theme = (ROOT / "static" / "platform" / "theme.css").read_text(encoding="utf-8")
+    theme = (ROOT / "api" / "web" / "theme.css").read_text(encoding="utf-8")
     light_at = theme.index('[data-theme="light"]')
     blocks = (theme[:light_at], theme[light_at:])
     data = json.loads((ROOT / "plugins/xiuxian/data/战斗/展示/战报.json").read_text(encoding="utf-8-sig"))

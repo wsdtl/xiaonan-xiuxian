@@ -1,6 +1,7 @@
 """游戏图片的公开地址 `/static/images/...` 到组件静态目录的别名。
 
-组件模式下，游戏资源归 `/g/<plugin>/static/`，平台只保留 `/static/platform/`。
+组件模式下，游戏资源归 `/g/<plugin>/static/`，平台只保留 `/static/platform/`
+（物理文件在 `api/web/`，URL 不变）。
 正式数据与聊天消息里的图片地址写作 `static/images/...`（发给 QQ 的公开链接），这里在
 ASGI 层改写到组件目录；页面脚本与样式一律直接用 `/g/<plugin>/static/`，不走别名。
 """

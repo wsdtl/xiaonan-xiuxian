@@ -87,7 +87,7 @@ def create_app() -> FastAPI:
     FastAPIIncludeRouter(app, install_pages=install_platform_pages)
     # 页面资源：/g/xiuxian/web/（正文 html 由页面路由提供，不在此暴露）；
     # 公共静态资源（图片等）：/g/xiuxian/static/；
-    # 平台资源固定 /static/platform/。
+    # 平台资源固定 /static/platform/（物理文件在 api/web/）。
     app.mount(
         "/g/xiuxian/web",
         PageAssetFiles(directory=str(config.base_dir / "plugins" / "xiuxian" / "web")),
@@ -100,7 +100,7 @@ def create_app() -> FastAPI:
     )
     app.mount(
         "/static/platform",
-        NoCacheStaticFiles(directory=str(config.base_dir / "static" / "platform")),
+        NoCacheStaticFiles(directory=str(config.base_dir / "api" / "web")),
         name="platform-static",
     )
     return app

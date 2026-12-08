@@ -9,7 +9,7 @@ import dataclasses
 from dataclasses import dataclass
 from typing import Any
 
-#: 主题色是平台主题变量名（static/platform/theme.css 的 `--<名>`），不是具体色值。
+#: 主题色是平台主题变量名（api/web/theme.css 的 `--<名>`），不是具体色值。
 _THEME_COLOR = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 #: `_derived` 的「没缓存」哨兵：缓存里可能合法地存 `None`。
 _MISSING = object()

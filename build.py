@@ -350,8 +350,8 @@ def _validate_packed_files(destination: pathlib.Path, templates: tuple[pathlib.P
         "main.py",
         "plugins/xiuxian/game/app.py",
         "plugins/xiuxian/data/基础/读取规则.json",
-        "static/platform/shell.css",
-        "static/platform/shell.js",
+        "api/web/shell.css",
+        "api/web/shell.js",
     ):
         if not (destination / name).exists():
             raise SystemExit(f"打包出错：缺关键文件 {name}")
