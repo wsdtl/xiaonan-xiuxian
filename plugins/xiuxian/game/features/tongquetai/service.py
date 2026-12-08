@@ -39,7 +39,7 @@ from plugins.xiuxian.game.core.innate_treasure import (
 from plugins.xiuxian.game.core.location import LocationError, LocationMissingError, LocationService
 from plugins.xiuxian.game.core.player_state import PlayerStateService, PlayerStateError
 from plugins.xiuxian.game.core.world import LocationQuery, WorldService
-from plugins.xiuxian.game.features.button_definitions import BUTTON_BEHAVIORS, BUTTON_STYLES, button_command
+from plugins.xiuxian.game.features.button_definitions import button_command, require_button_behavior_style
 
 from .failures import (
     FormatError, MissingMedicine, NoCompanion, PlaceLimited, SeizeRequestConflict, StateChanged, StateLimited,
@@ -386,10 +386,9 @@ def _button(value: object, index: int) -> Mapping[str, object]:
     )
     if result["条件"] not in {"始终", "有护契丹", "格式"}:
         raise JsonDataError("铜雀台按钮条件无效")
-    if result["行为"] not in BUTTON_BEHAVIORS:
-        raise JsonDataError("铜雀台按钮行为无效")
-    if result["样式"] not in BUTTON_STYLES:
-        raise JsonDataError("铜雀台按钮样式无效")
+    result["行为"], result["样式"] = require_button_behavior_style(
+        result["行为"], result["样式"], f"铜雀台按钮[{index }]"
+    )
     return result
 
 
