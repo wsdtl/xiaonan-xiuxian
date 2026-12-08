@@ -574,12 +574,6 @@ def _event_text(event: Mapping[str, Any], values: Mapping[str, Any]) -> str:
                 return f"{actor}[{name}]+{step}"
             if delta < 0:
                 return f"{actor}[{name}]{step}"
-    #: 「战斗结束」原来走通用分支，把 details 拼成
-    #: 「炎帝萧炎取胜（结果:分出胜负;行动数:5）」——括号里两个都是统计字段，
-    #: 玩家只需要知道谁赢了。行动数交给战报页的头图去显示。
-    if kind == "战斗结束":
-        winner = _display_text((event.get("target") or {}).get("name"))
-        return f"{winner}取胜" if winner else "战斗结束"
     if kind in _DAMAGE_KINDS:
         amount = str(displays.get("实际伤害") or "")
         if amount and amount not in _NOISE_DISPLAYS:
@@ -1057,7 +1051,9 @@ def build_animation_view(
                         "target": target, "category": _display_text(event.get("category"))}
             if item is not None:
                 _event_metadata(item, event)
-                if kind == "行动结束":
+                if kind == "战斗结束":
+                    item["text"] = {"draw": "战斗未分胜负", "left": "左方取胜", "right": "右方取胜"}[item["winner"]]
+                elif kind == "行动结束":
                     item["text"] = ""
                 # 拼不出人话的通知（零消耗、纯内部记账）不占一行。
                 if item.get("type") == "notice" and not item.get("text"):
@@ -1069,18 +1065,24 @@ def build_animation_view(
                 item["t"] = max(last_t + paced["事件"], action_t + paced["事件"])
                 mapped.append(item)
 
-                # 两条投影分支按原事件序号合并；保留响应与主行为的实际顺序。
+        # 两条投影分支按原事件序号合并；保留响应与主行为的实际顺序。
         mapped.sort(key=lambda item: item.pop("_order", -1))
-        for item in mapped:
-            if item["type"] == "action":
-                if not item["animation"]:
-                    position = mapped.index(item)
-                    following = mapped[position + 1:]
-                    stop = next((i for i, value in enumerate(following) if value["type"] == "action"), len(following))
-                    item["animation"] = _animation_kind(following[:stop], item["actor"])
+        start_index = next((index for index, item in enumerate(mapped) if item["type"] == "turn_start"), len(mapped))
         for index, item in enumerate(mapped):
-            item["t"] = max(last_t + (1 if not index else paced["多段"]),
-                            action_t + paced["事件"] if turn == 0 else action_t)
+            if item["type"] == "action" and not item["animation"]:
+                following = mapped[index + 1:]
+                stop = next((i for i, value in enumerate(following) if value["type"] == "action"), len(following))
+                item["animation"] = _animation_kind(following[:stop], item["actor"])
+        # 给前置演出一个共享时段。大阵容仍保留每条事实和原序号。
+        lead_in = (paced["行动"] + 2 * paced["多段"]) if start_index else 0
+        first_t = action_t + paced["事件"] if turn == 0 else action_t
+        for index, item in enumerate(mapped):
+            gap = paced["多段"] if index else 1
+            if index < start_index:
+                # 超出预算时允许同一毫秒承载多条事件，播放仍按 seq 应用。
+                item["t"] = min(max(last_t + gap, first_t), first_t + index * lead_in // start_index)
+            else:
+                item["t"] = max(last_t + gap, first_t)
             push(item)
 
     duration = max(last_t + paced["收尾"], 1000)

@@ -73,6 +73,8 @@ export function mount(host, ctx) {
       throw new Error(TEXT.battleVersionMismatch);
     }
     state.payload = payload;
+    state.mainActions = new Map(payload.events.filter(event => event.type === "action" && event.main_action)
+      .map(event => [event.turn, event]));
     state.unitIndex = new Map(payload.units.map(unit => [unit.id, unit]));
     state.formationIndex = new Map(payload.formations.map(formation => [formation.id, formation]));
     state.duration = Math.max(1000, Number(payload.battle.duration) || 1000);
@@ -168,7 +170,7 @@ export function mount(host, ctx) {
       wrap.appendChild(el("p", "text-empty", TEXT.battleEmpty));
       return wrap;
     }
-    const events = state.payload.events.filter(function (event) { return event.type !== "status_sync"; });
+    const events = state.payload.events.filter(event => event.type !== "status_sync");
     const pageSize = 250;
     let cursor = 0;
     let lastTurn = null;
@@ -252,7 +254,7 @@ export function mount(host, ctx) {
     chainBar.appendChild(chainAnchor);
     const chainList = el("div", "chain-list");
     chainList.tabIndex = 0;
-    chainList.setAttribute("aria-label", "响应记录，按战报顺序");
+    chainList.setAttribute("aria-label", "当前连锁窗口");
     chainBar.appendChild(chainList);
     chain.appendChild(chainBar);
 
@@ -359,20 +361,16 @@ export function mount(host, ctx) {
     progress.setAttribute("aria-valuenow", "0");
     const fill = el("i");
     progress.appendChild(fill);
-    // 关键帧节点：按行动数均匀撒 tick，让时间轴有「节奏」可循（超过 60 行动时抽稀）
-    const actionCount = Math.max(0, Number(state.payload.battle.actions) || 0);
-    if (actionCount > 0) {
-      const step = actionCount <= 60 ? 1 : Math.ceil(actionCount / 60);
-      for (let i = step; i < actionCount; i += step) {
-        const tick = el("span", "tick");
-        tick.style.left = (i / actionCount * 100).toFixed(2) + "%";
-        progress.appendChild(tick);
-      }
+    const actionStarts = state.payload.events.filter(event => event.type === "turn_start");
+    const tickStep = Math.max(1, Math.ceil(actionStarts.length / 60));
+    for (let i = 0; i < actionStarts.length; i += tickStep) {
+      const tick = el("span", "tick");
+      tick.style.left = `${actionStarts[i].t / state.duration * 100}%`;
+      progress.appendChild(tick);
     }
     const clock = el("span", "control-time", "0.0 / " + sec(state.duration));
     controls.appendChild(play);
     controls.appendChild(reset);
-    controls.appendChild(el("div", "spacer"));
     controls.appendChild(speedGroup);
     controls.appendChild(progress);
     controls.appendChild(clock);
@@ -424,75 +422,59 @@ export function mount(host, ctx) {
 
   function buildUnits() {
     if (!state.ui) return;
-    state.ui.left.querySelectorAll(".unit-card, .formation-card, .unit-grid").forEach(function (n) { n.remove(); });
-    state.ui.right.querySelectorAll(".unit-card, .formation-card, .unit-grid").forEach(function (n) { n.remove(); });
-    const ownedFormations = new Map();
-    state.payload.formations.forEach(function (formation) {
-      if (formation.owner_group) ownedFormations.set(formation.owner_group, formation);
-    });
-    state.payload.formations.forEach(function (formation) {
-      if (formation.owner_group) return;
-      const card = el("div", "formation-card");
-      card.dataset.formation = formation.id;
-      const head = el("div", "formation-head");
-      head.appendChild(el("span", "formation-name", formation.name));
-      head.appendChild(el("span", "", num(formation.start_capacity)));
-      card.appendChild(head);
-      const bar = el("div", "formation-bar");
-      bar.appendChild(el("i"));
-      card.appendChild(bar);
-      const column = formation.side === "left" ? state.ui.left : state.ui.right;
-      column.appendChild(card);
-    });
-    const grids = { left: el("div", "unit-grid"), right: el("div", "unit-grid") };
-    state.ui.left.appendChild(grids.left);
-    state.ui.right.appendChild(grids.right);
-    const groups = [];
-    const groupMap = new Map();
-    state.payload.units.forEach(function (unit) {
-      const key = unit.qq || unit.id;
-      let group = groupMap.get(key);
-      if (!group) {
-        group = { side: unit.side, units: [] };
-        groupMap.set(key, group);
-        groups.push(group);
+    state.ui.left.querySelectorAll(".formation-rail, .unit-grid").forEach(node => node.remove());
+    state.ui.right.querySelectorAll(".formation-rail, .unit-grid").forEach(node => node.remove());
+    const groups = { left: new Map(), right: new Map() };
+    for (const unit of state.payload.units) {
+      const side = groups[unit.side];
+      const key = unit.group || unit.id;
+      if (!side.has(key)) side.set(key, { units: [], formations: [] });
+      side.get(key).units.push(unit);
+    }
+    const standalone = { left: [], right: [] };
+    for (const formation of state.payload.formations) {
+      const group = formation.owner_group && groups[formation.side].get(formation.owner_group);
+      (group ? group.formations : standalone[formation.side]).push(formation);
+    }
+    const count = Math.max(groups.left.size, groups.right.size);
+    const members = Math.max(1, ...[...groups.left.values(), ...groups.right.values()].map(group => group.units.length));
+    const columns = count <= 1 ? 1 : count <= 4 ? 2 : count <= 12 ? 3 : count <= 24 ? 4 : count <= 30 ? 5 : 6;
+    const density = count <= 4 ? "density-low" : count <= 9 ? "density-mid" : "density-high";
+    for (const side of ["left", "right"]) {
+      const column = state.ui[side];
+      if (standalone.left.length || standalone.right.length) {
+        const rail = el("div", "formation-rail");
+        for (const formation of standalone[side]) {
+          const card = el("div", "formation-card");
+          card.dataset.formation = formation.id;
+          const head = el("div", "formation-head");
+          head.append(el("span", "formation-name", formation.name), el("span", "", num(formation.start_capacity)));
+          const bar = el("div", "formation-bar");
+          bar.appendChild(el("i"));
+          card.append(head, bar);
+          rail.appendChild(card);
+        }
+        column.appendChild(rail);
       }
-      group.units.push(unit);
-    });
-    ["left", "right"].forEach(function (side) {
-      const sideGroups = groups.filter(function (group) { return group.side === side; });
-      const columns = unitColumns(sideGroups.length);
-      grids[side].style.setProperty("--unit-columns", String(columns));
-      grids[side].classList.add(sideGroups.length <= 4 ? "density-low" : sideGroups.length <= 9 ? "density-mid" : "density-high");
-      sideGroups.forEach(function (group) {
-        const slot = el("div", "unit-slot " + group.side);
+      const grid = el("div", "unit-grid " + density);
+      grid.style.setProperty("--unit-columns", columns);
+      grid.style.setProperty("--unit-groups", Math.max(1, count));
+      grid.style.setProperty("--unit-members", members);
+      for (const group of groups[side].values()) {
+        const slot = el("div", "unit-slot " + side);
         const pair = el("div", "unit-pair");
-        group.units.sort(function (a, b) {
-          return (a.kind === "player" ? 0 : 1) - (b.kind === "player" ? 0 : 1);
-        });
-        if (group.side === "left") group.units.reverse();
-        group.units.forEach(function (unit) { pair.appendChild(makeUnitCard(unit)); });
+        group.units.sort((a, b) => Number(b.kind === "player") - Number(a.kind === "player"));
+        for (const unit of group.units) pair.appendChild(makeUnitCard(unit));
+        if (group.formations.length) {
+          const flags = el("div", "formation-flags");
+          for (const formation of group.formations) flags.appendChild(makeFormationNode(formation));
+          pair.appendChild(flags);
+        }
         slot.appendChild(pair);
-        const formation = ownedFormations.get(group.units[0].group);
-        if (formation) slot.appendChild(makeFormationNode(formation));
-        grids[side].appendChild(slot);
-      });
-    });
-  }
-
-  function unitColumns(count) {
-    if (count <= 1) return 1;
-    if (count <= 2) return 2;
-    if (count <= 4) return 2;
-    if (count <= 6) return 3;
-    if (count <= 9) return 3;
-    if (count <= 12) return 3;
-    if (count <= 16) return 4;
-    if (count <= 20) return 4;
-    if (count <= 24) return 4;
-    if (count <= 30) return 5;
-    if (count <= 36) return 6;
-    return 6;
+        grid.appendChild(slot);
+      }
+      column.appendChild(grid);
+    }
   }
 
   function flagSvg(side) {
@@ -577,7 +559,7 @@ export function mount(host, ctx) {
     } else if (avatarMode === "asset" && unit.avatar_asset) {
       addAssetImage(avatarAssetUrl(unit.avatar_asset));
     }
-    avatarWrap.appendChild(avatar);
+    avatarWrap.append(avatar, el("div", "unit-cast"));
     card.appendChild(avatarWrap);
 
     // 名字 + 等级
@@ -601,7 +583,6 @@ export function mount(host, ctx) {
     card.appendChild(bars);
 
     card.appendChild(el("div", "unit-fate", ""));
-    card.appendChild(el("div", "unit-cast", ""));
     const statuses = el("div", "unit-statuses");
     card.appendChild(statuses);
     return card;
@@ -614,6 +595,7 @@ export function mount(host, ctx) {
     state.chainHead = null;
     state.responseTurn = null;
     state.responses = [];
+    state.activeChainWindow = "";
     state.actionQueue = [];
     state.actionActor = "";
     state.hudDirty = true;
@@ -627,6 +609,7 @@ export function mount(host, ctx) {
       clearTimeout(card.castTimer);
       card.classList.remove("hurt", "casting");
       card.querySelector(".unit-cast").textContent = "";
+      card.querySelectorAll(".float-text").forEach(node => node.remove());
     });
     const fx = state.ui.stage.querySelector(".fx-layer");
     if (fx) fx.textContent = "";
@@ -698,6 +681,7 @@ export function mount(host, ctx) {
   function paintActionTrack(motion) {
     const list = state.ui.actionTrack;
     const actorId = state.actionActor;
+    list.querySelectorAll("[data-leaving]").forEach(node => node.remove());
     const existing = new Map(Array.from(list.children, node => [node.dataset.unit, node]));
     const entries = state.actionQueue.filter(entry => entry.id !== actorId);
     if (actorId) entries.unshift({ id: actorId, wait: 0 });
@@ -750,13 +734,27 @@ export function mount(host, ctx) {
       node.querySelector(".action-speed i").style.width = pct + "%";
       if (list.children[index] !== node) list.insertBefore(node, list.children[index] || null);
     });
-    existing.forEach(node => node.remove());
+    for (const node of existing.values()) {
+      if (!motion) {
+        node.remove();
+        continue;
+      }
+      const previous = before.get(node);
+      const bounds = list.getBoundingClientRect();
+      node.dataset.leaving = "true";
+      Object.assign(node.style, { position: "absolute", pointerEvents: "none",
+        top: `${previous.top - bounds.top + list.scrollTop}px`,
+        left: `${previous.left - bounds.left + list.scrollLeft}px`, width: `${previous.width}px` });
+      node.animate([{ opacity: 1 }, { opacity: 0, transform: "translateX(-15px) scale(.92)" }], hudTiming())
+        .addEventListener("finish", () => node.remove());
+    }
     if (!motion) return;
     // 让仍在队列的单位从上一帧的位置滑到新位次，而不是全员重新入场。
     for (const node of list.children) {
+      if (node.dataset.leaving) continue;
       const previous = before.get(node);
       if (!previous) {
-        node.animate([{ opacity: .45, transform: "translateY(7px)" }, { opacity: 1, transform: "none" }], hudTiming());
+        dealCard(node, false);
         continue;
       }
       const next = node.getBoundingClientRect();
@@ -768,10 +766,15 @@ export function mount(host, ctx) {
     }
   }
 
-  const LINK_CHAIN_WINDOW = 12;
-
   function hudTiming() {
-    return { duration: Math.max(100, 270 / state.speed), easing: "cubic-bezier(.2,.8,.2,1)" };
+    return { duration: Math.max(85, 360 / state.speed), easing: "cubic-bezier(.18,.78,.24,1)" };
+  }
+
+  function dealCard(node, horizontal) {
+    node.animate([
+      { opacity: 0, transform: horizontal ? "translateX(22px) rotateY(-32deg) scale(.92)" : "translateY(13px) rotateX(-24deg) scale(.94)" },
+      { opacity: 1, transform: "none" },
+    ], hudTiming());
   }
 
   function paintHud(live) {
@@ -780,6 +783,17 @@ export function mount(host, ctx) {
     const motion = live && state.speed <= 4 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (state.ui.paintedQueue !== state.actionQueue || state.ui.paintedActor !== state.actionActor) {
       paintActionTrack(motion);
+      if (state.ui.paintedActor !== state.actionActor) {
+        const card = state.ui.unitCards.get(state.actionActor);
+        if (card) {
+          const grid = card.closest(".unit-grid");
+          const bounds = grid.getBoundingClientRect();
+          const slot = card.closest(".unit-slot").getBoundingClientRect();
+          const top = slot.top - 24 - bounds.top;
+          const bottom = slot.bottom + 4 - bounds.bottom;
+          grid.scrollTop += Math.min(0, top) || Math.max(0, bottom);
+        }
+      }
       state.ui.paintedQueue = state.actionQueue;
       state.ui.paintedActor = state.actionActor;
     }
@@ -789,6 +803,11 @@ export function mount(host, ctx) {
   function paintLinkChain(motion) {
     const { chainList: list, chainAnchor: anchor, chainCount: count } = state.ui;
     const head = state.chainHead;
+    const headPhase = head?.phase || "";
+    const activeId = state.activeChainWindow || head?.chain_window_id || "";
+    const showMain = !activeId || activeId === head?.chain_window_id;
+    anchor.hidden = !showMain;
+    anchor.classList.toggle("is-current", showMain && !!head);
     if (state.ui.paintedHead !== head) {
       state.ui.paintedHead = head;
       const node = el("div", head ? "link-node is-root" : "chain-placeholder");
@@ -797,57 +816,90 @@ export function mount(host, ctx) {
         const avatar = el("span", "link-root-avatar", unit?.avatar_text || "?");
         avatar.style.setProperty("--avatar-hue", String(seedHue(unit?.avatar_seed || head.actor)));
         const body = el("div", "link-root-body");
-        const basic = head.kind === "普通攻击前";
+        const basic = head.kind === "普通攻击前" || head.skill === "普通攻击";
         node.classList.toggle("is-basic", basic);
-        body.append(el("span", "link-kind", basic ? "链头 · 普攻" : "链头 · 主动"),
-          el("span", "link-name", head.skill || "普通攻击"));
+        body.append(el("span", "link-kind"), el("span", "link-name", head.skill || "普通攻击"));
+        node.dataset.abilityKind = basic ? "普攻" : (head.ability_kind || "主动");
         node.append(avatar, body);
       } else {
         node.textContent = "尚无主行动";
       }
       anchor.replaceChildren(node);
-      if (motion && head) node.animate([{ opacity: .55 }, { opacity: 1 }], hudTiming());
+      if (motion && head) dealCard(node, true);
+    }
+    if (head && anchor.firstElementChild.dataset.phase !== headPhase) {
+      const node = anchor.firstElementChild;
+      node.dataset.phase = headPhase;
+      node.querySelector(".link-kind").textContent = [node.dataset.abilityKind, headPhase].filter(Boolean).join(" · ");
     }
     const responses = state.responses;
-    const first = Math.max(0, responses.length - LINK_CHAIN_WINDOW);
-    const nextCount = `${responses.length} 条响应${first ? ` · 显示近 ${LINK_CHAIN_WINDOW} 条` : ""}`;
-    if (count.textContent !== nextCount) count.textContent = nextCount;
+    count.textContent = `${responses.filter(event => (event.chain_window_id || "") === activeId).length} 条响应`;
     const rollover = state.ui.paintedResponses !== responses;
     state.ui.paintedResponses = responses;
-    // 同一数组只追加记录，按事件身份保留已有卡；切行动或拖动时才换整批数据。
-    if (rollover) list.replaceChildren();
-    while (list.firstElementChild && Number(list.firstElementChild.dataset.index) < first) {
-      list.firstElementChild.remove();
+    if (rollover) {
+      list.replaceChildren();
+      state.ui.chainWindows = new Map();
     }
-    const start = list.lastElementChild ? Number(list.lastElementChild.dataset.index) + 1 : first;
-    for (let index = start; index < responses.length; index += 1) {
-      const event = responses[index];
-      const node = el("div", "link-node " + (event.ability_kind === "应对" ? "link-react" : "link-intent"));
-      node.dataset.index = String(index);
-      node.classList.toggle("is-extreme", !!event.extreme);
-      node.classList.toggle("is-deferred", !!event.deferred);
-      node.classList.toggle("is-sealed", !!event.sealed);
-      node.append(el("span", "link-ordinal", String(event.chain_link || index + 1)),
-        el("span", "link-name", event.skill || event.ability_kind), el("span", "link-kind"));
-      list.appendChild(node);
-      if (motion && index === responses.length - 1) {
-        node.animate([{ opacity: .4, transform: "translateX(10px)" }, { opacity: 1, transform: "none" }], hudTiming());
+    const windows = state.ui.chainWindows;
+    let focus;
+    responses.forEach((event, index) => {
+      const id = event.chain_window_id || "";
+      if (id !== activeId) return;
+      const opens = event.chain_window === "应对" && event.chain_link === 1;
+      let window = windows.get(id);
+      if (!window) {
+        const section = el("section", "chain-window");
+        section.dataset.window = id;
+        section.classList.add("is-current");
+        if (opens) section.classList.add("chain-window-reaction");
+        if (event.parent_chain_window_id) section.dataset.parentWindow = event.parent_chain_window_id;
+        const cards = el("div", "chain-window-cards");
+        section.appendChild(cards);
+        window = { section, cards, nodes: new Map() };
+        windows.set(id, window);
+      }
+      const key = event.chain_link || index + 1;
+      let node = window.nodes.get(key);
+      if (!node) {
+        const isReaction = event.ability_kind === "应对";
+        node = el("div", "link-node " + (isReaction ? "link-react" : "link-intent"));
+        node.tabIndex = 0;
+        node.classList.toggle("is-extreme", !!event.extreme);
+        node.classList.toggle("is-sealed", !!event.sealed);
+        node.classList.toggle("is-deferred", !!event.deferred);
+        node.classList.toggle("is-window-head", opens);
+        node.append(el("span", "link-ordinal", String(key)),
+          el("span", "link-name", event.skill || event.ability_kind), el("span", "link-kind"));
+        window.cards.appendChild(node);
+        window.nodes.set(key, node);
+        if (motion) dealCard(node, true);
+      }
+      const phase = event.deferred ? "挂起" : "发动";
+      if (node.dataset.phase === phase) return;
+      node.dataset.phase = phase;
+      const label = [event.extreme ? `极${event.ability_kind}` : event.ability_kind, event.deferred ? phase : ""].filter(Boolean).join(" · ");
+      node.querySelector(".link-kind").textContent = label;
+      node.title = `${event.skill || event.ability_kind}｜${label}`;
+      if (id === state.activeChainWindow) focus = node;
+    });
+    const active = windows.get(activeId);
+    const section = active?.section;
+    const switched = list.firstElementChild !== (section || null);
+    if (switched) {
+      list.replaceChildren(...(section ? [section] : []));
+      list.scrollLeft = 0;
+      if (motion && section) dealCard(section, true);
+    }
+    const opening = active?.nodes.get(1);
+    if (switched) focus ||= opening;
+    if (focus && !list.matches(":focus-within")) {
+      const bounds = list.getBoundingClientRect();
+      const card = focus.getBoundingClientRect();
+      if (card.left < bounds.left || card.right > bounds.right) {
+        list.scrollTo({ left: list.scrollLeft + card.left - bounds.left - Math.max(0, (bounds.width - card.width) / 2),
+          behavior: motion ? "smooth" : "instant" });
       }
     }
-    for (const node of list.children) {
-      const event = responses[Number(node.dataset.index)];
-      const relation = event.deferred ? "挂起" : event.chain_window === "应对" ?
-        (event.chain_link === 1 ? "应对子链首节" : "应对子链") :
-        head?.chain_window_id && event.chain_window_id === head.chain_window_id ? "同窗" :
-        head?.root_chain != null && event.root_chain === head.root_chain ? "同根" :
-        head?.root_chain != null && event.root_chain != null ? "其他根" : "";
-      const label = [event.ability_kind, relation, event.chain_window, event.sealed ? "封链" : ""]
-        .filter((part, index, parts) => part && parts.indexOf(part) === index).join(" · ");
-      const kind = node.querySelector(".link-kind");
-      if (kind.textContent !== label) kind.textContent = label;
-      node.title = `${event.skill || event.ability_kind}｜${label}`;
-    }
-    if (start < responses.length || rollover) list.scrollLeft = list.scrollWidth;
   }
 
   function setResource(id, resource, value, silent) {
@@ -869,7 +921,7 @@ export function mount(host, ctx) {
     if (!state.ui || !state.payload) return null;
     const formation = formationById(formationId);
     if (!formation || !formation.owner_group) return null;
-    const owner = state.payload.units.find(function (unit) { return unit.kind === "player" && unit.group === formation.owner_group; });
+    const owner = state.payload.units.find(unit => unit.kind === "player" && unit.side === formation.side && unit.group === formation.owner_group);
     return owner ? state.ui.unitCards.get(owner.id) : null;
   }
 
@@ -880,18 +932,18 @@ export function mount(host, ctx) {
     return state.ui.unitCards.get(id);
   }
 
-  function showCast(id, text) {
+  function showCast(id, text, kind = "skill") {
     if (!state.ui) return;
-    state.ui.stage.querySelectorAll(".unit-cast").forEach(function (node) { node.textContent = ""; node.parentElement.classList.remove("casting"); });
     const card = state.ui.unitCards.get(id);
     if (!card) return;
     const label = card.querySelector(".unit-cast");
     if (!label) return;
     label.textContent = text;
+    label.dataset.kind = kind;
     card.classList.add("casting");
-    Fx.castPulse(card);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) Fx.castPulse(card);
     clearTimeout(card.castTimer);
-    card.castTimer = setTimeout(function () { label.textContent = ""; card.classList.remove("casting"); }, 2400);
+    card.castTimer = setTimeout(() => { label.textContent = ""; card.classList.remove("casting"); }, Math.max(450, 1350 / state.speed));
   }
 
   const MOTION_KINDS = ["attack", "aoe", "combo", "drain", "heal", "shield", "buff", "debuff", "control", "item", "other", "hit", "soul-hit", "status", "miss", "down"];
@@ -959,12 +1011,26 @@ export function mount(host, ctx) {
       state.responseTurn = event.turn;
       state.chainHead = null;
       state.responses = [];
+      state.activeChainWindow = "";
       state.actionActor = "";
+      state.hudDirty = true;
+    }
+    const windowId = event.chain_window_id;
+    const resumesWindow = windowId && (windowId === state.chainHead?.chain_window_id
+      || state.responses.some(response => response.chain_window_id === windowId));
+    if (resumesWindow && state.activeChainWindow !== windowId) {
+      state.activeChainWindow = windowId;
+      state.hudDirty = true;
+    }
+    if (event.type === "status_sync" && state.activeChainWindow) {
+      state.activeChainWindow = "";
       state.hudDirty = true;
     }
     if (event.type === "turn_start") {
       state.actionActor = event.actor;
       state.actionQueue = event.queue;
+      const mainAction = state.mainActions.get(event.turn);
+      if (mainAction) state.chainHead = { ...mainAction, phase: "预告" };
       state.hudDirty = true;
       if (state.ui.centerBadge) state.ui.centerBadge.textContent = String(event.turn);
       return;
@@ -1004,8 +1070,13 @@ export function mount(host, ctx) {
       card?.classList.add("active");
       // 追击、战丹和响应内施法仍有演出，但不代替后台认定的主行动。
       if (event.main_action) {
-        state.chainHead = event;
-        state.hudDirty = true;
+        if (state.chainHead?.phase === "预告") {
+          state.chainHead.phase = "出招";
+          state.hudDirty = true;
+        } else if (!state.chainHead) {
+          state.chainHead = { ...event, phase: "出招" };
+          state.hudDirty = true;
+        }
       }
       if (!silent) {
         const ui = state.ui;
@@ -1018,36 +1089,16 @@ export function mount(host, ctx) {
         showCast(event.actor, event.skill || TEXT.battleAction);
         // 行动焦点镜头：当前施法者高亮放大、其余单位压暗，让 60 人混战也有视线落点
         Fx.focusUnit(state.ui.stage, card);
-        // 技能横幅：只要有具体技能名（非普攻占位），就弹一次演出焦点横幅。
-        // 之前把 animation 为 attack/other 的动作排除在外，导致宗门战里 57/104 个动作「无声」；
-        // 现在只要技能名有意义就弹出，普攻（无技能名/占位）仍保持克制不弹。
-        const isSkill = event.skill && event.skill !== TEXT.battleAction && event.skill !== "普通攻击";
-        if (isSkill) {
-          // 大招（群攻/连击/吸取）用更强的过场；单体技能用标准横幅
-          const isBig = event.animation === "aoe" || event.animation === "combo" || event.animation === "drain";
-          showBanner(event.skill, isBig ? "ult" : "skill");
-          if (isBig) Fx.slowmo(state.ui.stage, 0.4, 0.55);
-        }
+        if (["aoe", "combo", "drain"].includes(event.animation)) Fx.slowmo(state.ui.stage, 0.4, 0.55);
       }
       if (state.ui.centerBadge) state.ui.centerBadge.textContent = String(event.turn || 0);
       return;
     }
     if (event.type === "reaction") {
-      // 应对（功法）与应式（真意）都是监听事件触发的响应能力，但演出层次不同：
-      // 应对带精神/冷却代价、是玩家主动构筑的反击手段，弹「应对」分色大字；
-      // 应式是插入当前链的灵性触发，用轻量小字提示，不抢主动/应对的镜头。
-      const card = state.ui.unitCards.get(event.source);
-      // 按实际记录追加，不反转结算过程中已经产生的战报事件。
       state.responses.push(event);
+      if (windowId && !event.deferred) state.activeChainWindow = windowId;
       state.hudDirty = true;
-      if (!silent) {
-        if (event.ability_kind === "应对") {
-          showBanner(event.skill || "应对", "react");
-          if (card) Fx.castPulse(card);
-        } else if (event.ability_kind === "应式") {
-          if (card) floatOn(card, (event.skill || "应式"), "intent");
-        }
-      }
+      if (!silent) showCast(event.source, event.skill || event.ability_kind, event.ability_kind === "应对" ? "react" : "intent");
       return;
     }
     if (event.type === "damage") {
@@ -1181,6 +1232,11 @@ export function mount(host, ctx) {
       }
       const current = event.type === "environment_charge" ? Number(event.ratio) : Number(event.damage_ratio);
       if (state.ui.envBar) state.ui.envBar.style.width = ratio(current) + "%";
+      return;
+    }
+    if (event.type === "notice" && !silent && event.text) {
+      const card = state.ui.unitCards.get(event.target) || state.ui.unitCards.get(event.source);
+      if (card) floatOn(card, event.text, "notice");
       return;
     }
     if (event.type === "battle_end") {

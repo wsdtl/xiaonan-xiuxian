@@ -2,6 +2,7 @@
 
 用法（必须在仓库根、测试模式下运行）：
     GAME_TEST_MODE=1 GAME_TEST_SCOPE=all python -X utf8 tools/宗门战战报样例.py
+    python -X utf8 tools/宗门战战报样例.py --no-formations  # 另存同阵容、同种子的无阵法回放
 
 不经过数据库造角色存档，直接构造满配 CombatantSpec：
 - 人物用 55 个真实道侣（500001~500055），随机重复 5 个凑 60 个
@@ -17,6 +18,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -203,6 +205,9 @@ def _build_services():
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="生成宗门战回放样例")
+    parser.add_argument("--no-formations", action="store_true", help="双方均不部署阵法")
+    args = parser.parse_args()
     services = _build_services()
     combat = services.core.combat
     data = services.core.data
@@ -290,8 +295,8 @@ def main() -> int:
         action_limit=2400,
         left_groups=tuple(left_groups),
         right_groups=tuple(right_groups),
-        left_formations=tuple(left_formations),
-        right_formations=tuple(right_formations),
+        left_formations=() if args.no_formations else tuple(left_formations),
+        right_formations=() if args.no_formations else tuple(right_formations),
         field=CombatFieldSpec(environment_id="610035", scene="熔岩谷", origin="秘境"),
         report=CombatReportSpec(scene="熔岩谷"),
     )
@@ -305,7 +310,8 @@ def main() -> int:
     # 产出 animation JSON。
     report = result.report
     anim = combat.build_report_animation(report)
-    out = ROOT / "_输出" / "宗门战战报样例.json"
+    name = "宗门战无阵法战报样例.json" if args.no_formations else "宗门战战报样例.json"
+    out = ROOT / "_输出" / name
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(anim, ensure_ascii=False, indent=2), encoding="utf-8")
 

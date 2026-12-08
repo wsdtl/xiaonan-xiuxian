@@ -29,16 +29,22 @@ function positionAt(node, stage, target, lane, offsetY = 18) {
 // 飘字：上浮 + 淡出 + 轻微放大（普攻/暴击/治疗/护盾不同气质）
 export function floatText(stage, target, text, kind) {
   const key = target.dataset.unit || target.dataset.formation || "environment";
-  const lane = (stage.__floatLanes?.get(key) ?? 0) % 8;
+  const avatar = target.querySelector(".avatar-wrap");
+  const lane = (stage.__floatLanes?.get(key) ?? 0) % 3;
   stage.__floatLanes = stage.__floatLanes || new Map();
-  stage.__floatLanes.set(key, (stage.__floatLanes.get(key) || 0) + 1);
+  stage.__floatLanes.set(key, lane + 1);
 
   const node = document.createElement("div");
   node.className = "float-text " + (kind || "");
   node.textContent = text;
-  const fxLayer = stage.querySelector(".fx-layer") || stage;
-  fxLayer.appendChild(node);
-  positionAt(node, stage, target, lane);
+  if (avatar) {
+    node.style.left = "50%";
+    node.style.top = `${-8 - lane * 12}px`;
+    avatar.appendChild(node);
+  } else {
+    (stage.querySelector(".fx-layer") || stage).appendChild(node);
+    positionAt(node, stage, target, lane);
+  }
 
   const isCrit = kind === "crit";
   const isHeal = kind === "heal" || kind === "shield";
