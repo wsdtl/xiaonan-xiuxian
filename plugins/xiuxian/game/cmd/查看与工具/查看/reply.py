@@ -18,7 +18,7 @@ from plugins.xiuxian.game.features.chakan_wupin import (
 from ...actions import navigation_button_label
 from ...presentation import display_number
 
-_CARD_SECTIONS = frozenset({"功法", "真意", "器律"})
+_CARD_SECTIONS = frozenset({"功法", "真意"})
 
 
 NAVIGABLE_DEFINITION_SECTIONS = _CARD_SECTIONS | frozenset({"武器", "兑换码"})
@@ -36,7 +36,7 @@ def definition_exit_key(section: str) -> str:
 
 DETAIL_SECTIONS = _CARD_SECTIONS | frozenset({
     "境界", "人物状态", "种族", "阵法", "先天灵宝", "敌人", "构筑", "道侣", "丹药",
-    "基础物品", "伤势", "血脉", "战场环境", "武器", "兑换码",
+    "基础物品", "伤势", "血脉", "战场环境", "武器", "兑换码", "器律",
 })
 
 
@@ -56,7 +56,7 @@ def definition_values(result: ItemInspectionResult) -> dict[str, object]:
     related = {item.item_id: item.name for item in result.related_details}
     fields = detail.fields
     realm = state = race = formation = treasure = enemy = build = companion = medicine = None
-    item = injury = bloodline = environment = weapon = card = None
+    item = injury = bloodline = environment = weapon = card = law = None
     if detail.section == "境界":
         next_id = fields.get("下一境界")
         bounds = None
@@ -139,6 +139,8 @@ def definition_values(result: ItemInspectionResult) -> dict[str, object]:
         ]
     elif detail.section in _CARD_SECTIONS:
         card = [_card_values(preview) for preview in result.grade_previews]
+    elif detail.section == "器律" and result.law is not None:
+        law = _law_values(result.law)
     elif detail.section == "武器" and result.weapon is not None:
         weapon = _weapon_values(result.weapon)
     elif detail.section == "种族":
@@ -162,6 +164,7 @@ def definition_values(result: ItemInspectionResult) -> dict[str, object]:
         "战场环境": environment,
         "武器": weapon,
         "构筑卡品级": card,
+        "器阶": law,
         "仅百科": detail.section == "兑换码",
     }
 
@@ -195,6 +198,14 @@ def _card_values(preview: GradePreview) -> dict[str, object]:
         ],
         "器阶": markdown_literal(preview.fields.get("器阶", "")),
         "卡面正文": preview.card_text,
+    }
+
+
+def _law_values(law: tuple[str, tuple[str, ...]]) -> dict[str, object]:
+    """器律走器阶体系、无品级：只输出器阶名与卡面正文。"""
+    return {
+        "器阶名": markdown_literal(law[0]),
+        "卡面正文": law[1],
     }
 
 

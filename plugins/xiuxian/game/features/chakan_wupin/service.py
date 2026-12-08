@@ -136,6 +136,11 @@ class ItemInspectionFeature(InitializedService):
         held = () if detail.section == "阵法" else await self._held_grades(game_user_id, detail.item_id)
         previews = await self._grade_previews(detail, requested, held, game_user_id)
         controls = self._data.dataset("战斗规则")["行动"]["公共控制"]
+        # 器律没有品级、走「器阶」体系，不套品级循环；单独生成器阶 + 卡面正文。
+        law = (
+            (detail.fields.get("器阶", ""), card_view_text(detail.fields, controls))
+            if detail.section == "器律" else None
+        )
         weapon = (
             weapon_text_lines(
                 detail.fields,
@@ -173,6 +178,7 @@ class ItemInspectionFeature(InitializedService):
             weapon=weapon,
             held_grades=held,
             grade_previews=previews,
+            law=law,
             use_location=use_location,
             use_purposes=use_purposes,
             bloodline=bloodline,
@@ -678,7 +684,8 @@ def _entity_references(value: object) -> Iterator[str]:
         yield value
 
 
-_GRADE_SECTIONS = frozenset({"丹药", "功法", "真意", "器律", "阵法"})
+#: 器律走「器阶」体系（凡器/灵器/法器/法宝/后天灵宝），没有品级，不在品级预览之列。
+_GRADE_SECTIONS = frozenset({"丹药", "功法", "真意", "阵法"})
 _SCALE_KEYS = frozenset(
     {
         "数值",
