@@ -77,6 +77,26 @@ BUTTON_BEHAVIORS = frozenset({"callback", "send", "fill", "link"})
 BUTTON_STYLES = frozenset({"primary", "secondary"})
 
 
+def require_button_behavior_style(
+    behavior: object, style: object, label: str
+) -> tuple[str, str]:
+    """校验按钮「行为」与「样式」都在白名单内，返回规范化后的两值。
+
+    道侣 / 位置 / 铜雀台三处各自散写 `if behavior not in BUTTON_BEHAVIORS` +
+    `if style not in BUTTON_STYLES` 两行，逐字同构、只差报错前缀。收口到这里，
+    `label` 由调用方按各自领域传入（如「道侣按钮[0]」「铜雀台按钮[0]」），
+    报错文案保持一致，白名单不再散落。
+    """
+
+    behavior_text = str(behavior or "").strip()
+    style_text = str(style or "").strip()
+    if behavior_text not in BUTTON_BEHAVIORS:
+        raise JsonDataError(f"{label }行为无效:{behavior_text}")
+    if style_text not in BUTTON_STYLES:
+        raise JsonDataError(f"{label }样式无效:{style_text}")
+    return behavior_text, style_text
+
+
 def project_unique_buttons(
     rows: object,
     *,
@@ -96,6 +116,7 @@ def project_unique_buttons(
         not button["编号"]
         or not button["命令"]
         or button["行为"] not in BUTTON_BEHAVIORS
+        or button["样式"] not in BUTTON_STYLES
         for button in result
     ):
         raise JsonDataError(f"{label }存在不完整按钮")
