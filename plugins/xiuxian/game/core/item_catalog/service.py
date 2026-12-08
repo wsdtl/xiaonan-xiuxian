@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
-from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, strict_text
+from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, normalize_key, strict_text
 
 from ..service_base import InitializedService
 from .contracts import (
@@ -89,10 +89,10 @@ class ItemCatalogService(InitializedService):
                 raise JsonDataError(f"正式编号重复:{item_id}")
             self._entities[item_id] = detail
             summary = ItemSummary(item_id, category, name, section)
-            entity_by_name[_normalize(name)].append(summary)
+            entity_by_name[normalize_key(name)].append(summary)
             if section == ITEM_SECTION:
                 self._items[item_id] = detail
-                by_name[_normalize(name)].append(summary)
+                by_name[normalize_key(name)].append(summary)
                 by_category[category].append(summary)
 
         self._names = {
@@ -129,7 +129,7 @@ class ItemCatalogService(InitializedService):
 
     def find_by_name(self, name: str) -> tuple[ItemSummary, ...]:
         self._require_initialized()
-        return self._names.get(_normalize(name), ())
+        return self._names.get(normalize_key(name), ())
 
     def inspect(self, identifier: str) -> ItemDetail:
         return self._lookup(
@@ -181,15 +181,11 @@ class ItemCatalogService(InitializedService):
 
     def find_entities_by_name(self, name: str) -> tuple[ItemSummary, ...]:
         self._require_initialized()
-        return self._entity_names.get(_normalize(name), ())
+        return self._entity_names.get(normalize_key(name), ())
 
     def category(self, category: str) -> tuple[ItemSummary, ...]:
         self._require_initialized()
         return self._categories.get(str(category or "").strip(), ())
-
-
-def _normalize(value: object) -> str:
-    return "".join(str(value or "").split()).casefold()
 
 
 def _required_text(value: object, path: str) -> str:

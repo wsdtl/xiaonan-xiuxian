@@ -20,6 +20,7 @@ from .fields import require_mapping
 from .fields import nonempty_text
 from .fields import nonnegative_int
 from .fields import nonnegative_number
+from .fields import normalize_key
 from .fields import number
 from .fields import positive_int
 from .fields import positive_number
@@ -66,6 +67,7 @@ __all__ = [
     "nonempty_text",
     "nonnegative_int",
     "nonnegative_number",
+    "normalize_key",
     "number",
     "number_prefixes",
     "positive_int",

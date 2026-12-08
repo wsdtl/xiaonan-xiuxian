@@ -265,6 +265,17 @@ def speech(value: object, label: str) -> Mapping[str, str]:
     )
 
 
+def normalize_key(value: object) -> str:
+    """把名字折叠成查找键：去所有空白 + 统一小写。
+
+    资产 / 道侣 / 物品目录三处各自抄了一份 `_normalize`，逐字同构（
+    `"".join(str(value or "").split()).casefold()`），用来给「按名字找实体」建索引。
+    收口到这一处，三处调用统一从这里拿。
+    """
+
+    return "".join(str(value or "").split()).casefold()
+
+
 def round_resource(value: float) -> float:
     """资源入账精度为百分之一，十进制四舍五入。"""
     return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
@@ -290,6 +301,7 @@ __all__ = [
     "five_elements",
     "nonempty_text",
     "nonnegative_int",
+    "normalize_key",
     "number",
     "positive_int",
     "positive_number",

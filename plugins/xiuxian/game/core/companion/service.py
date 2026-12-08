@@ -46,6 +46,7 @@ from plugins.xiuxian.game.core.data import (
     ratio,
     add_numbers,
     scale_map,
+    normalize_key,
 )
 from plugins.xiuxian.game.core.database import DatabaseService, StateAddress, StateMutation
 from plugins.xiuxian.game.core.forging import ForgingService
@@ -218,7 +219,7 @@ class CompanionService(InitializedService):
         for companion_id, value in self._data.entities("道侣").items():
             contract.validate(value, "道侣", f"道侣 {companion_id }")
             definition = self._definition(companion_id, value, realms, grade_ids)
-            normalized_name = _normalize(definition.name)
+            normalized_name = normalize_key(definition.name)
             if normalized_name in by_name:
                 raise JsonDataError(f"道侣名称重复:{definition .name }")
             definitions[companion_id] = definition
@@ -273,7 +274,7 @@ class CompanionService(InitializedService):
         companion_id = (
             query
             if query in self._definitions
-            else self._by_name.get(_normalize(query))
+            else self._by_name.get(normalize_key(query))
         )
         if companion_id is None:
             raise CompanionNotFoundError(f"未找到道侣:{query or '<空>'}")
@@ -2163,10 +2164,6 @@ def _state_nonnegative_int(value: object, label: str) -> int:
 
 def _state_bool(value: object, label: str) -> bool:
     return boolean(value, label, error=CompanionStateError)
-
-
-def _normalize(value: object) -> str:
-    return "".join(str(value or "").split()).casefold()
 
 
 def _user_id(value: object) -> str:

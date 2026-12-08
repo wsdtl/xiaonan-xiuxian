@@ -19,6 +19,7 @@ from plugins.xiuxian.game.core.data import (
     nonempty_text,
     positive_int,
     sequence,
+    normalize_key,
 )
 from plugins.xiuxian.game.core.database import (
     DatabaseService,
@@ -214,7 +215,7 @@ class AssetService(InitializedService):
         normalized = str(grade_id or "").strip()
         grade = self._grades.get(normalized)
         if grade is None:
-            resolved_id = self._grade_names.get(_normalize(normalized))
+            resolved_id = self._grade_names.get(normalize_key(normalized))
             grade = self._grades.get(resolved_id or "")
         if grade is None:
             raise InventoryChangeError(f"未知物品品级:{normalized or '<空>'}")
@@ -248,7 +249,7 @@ class AssetService(InitializedService):
         grade = self._grades.get(text)
         if grade is not None:
             return grade
-        if self._grade_names.get(_normalize(text)) is not None:
+        if self._grade_names.get(normalize_key(text)) is not None:
             raise JsonDataError(f"{label}必须写品级编号,不能写名称:{text}")
         raise JsonDataError(f"{label}不是品级表内的编号:{text or '<空>'}")
 
@@ -1271,7 +1272,7 @@ class AssetService(InitializedService):
         for grade_id, grade in self._grades.items():
             names = {grade.name, grade.name.removesuffix("品")}
             for name in names:
-                normalized = _normalize(name)
+                normalized = normalize_key(name)
                 existing = self._grade_names.get(normalized)
                 if existing is not None and existing != grade_id:
                     raise JsonDataError(f"品级简称重复:{name }")
@@ -1585,10 +1586,6 @@ def _require_text(value: object, label: str) -> str:
 
 def _required_text(value: object, label: str) -> str:
     return nonempty_text(value, label, error=InventoryChangeError)
-
-
-def _normalize(value: object) -> str:
-    return "".join(str(value or "").split()).casefold()
 
 
 def _decimal(value: object, label: str) -> Decimal:
