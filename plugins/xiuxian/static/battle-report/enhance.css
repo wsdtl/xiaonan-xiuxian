@@ -1,16 +1,406 @@
 /* ============================================================
-   战报动画 · 电影化擂台重做层（第 3 版）
+   战报动画 · 斗法擂台·电影化（第 5 版 · 彻底重做）
    ------------------------------------------------------------
-   抛弃「左右两栏卡片」的账本式排版，改成一场「斗法擂台」的电影分镜：
-     · 战场纵深分层：远景山影 / 中景地台 / 近景对峙，透视收敛到中央。
-     · 阵营扇形站位：左方偏左上、右方偏右上，向中央交锋点倾斜，制造张力。
-     · 中央交锋舞台：金色法阵 + 回合铭文，不再是孤零零的小圆点。
-     · 大招慢镜头、击杀特写、结算大字收尾（由 fx.js 编排）。
-   保留全部 DOM 钩子；颜色只取平台主题变量（theme.css）。
+   不再参考旧模板，按 1920×1080 桌面端重新设计整体版面：
+
+     顶层 · 连锁栈   游戏王式 Chain，横向链头→栈顶，后发先至
+     中层 · 竞技场   左=星铁行动条(头像+速度) 右=纵深斗法擂台
+     底层 · 控制条   电影时间轴（播放/倍速/进度）
+
+   设计语言：
+     · 纵深分层：远景山影 / 中景地台 / 近景对峙，透视收敛中央。
+     · 阵营扇形站位：左方偏左上、右方偏右上，向中央交锋点倾斜。
+     · 中央交锋舞台：金色法阵 + 回合铭文。
+     · 全部颜色只取平台主题变量（theme.css），深浅主题自适应。
    ============================================================ */
 
 /* ══════════════════════════════════════════════════════════
-   1. 战场布景：纵深擂台 + 中央交锋舞台
+   0. 整体版面骨架：连锁 / 竞技场 / 控制条 三段
+   ══════════════════════════════════════════════════════════ */
+[data-page="battle"] .report-shell.is-animation .animation {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(8px, 1.4vh, 14px);
+  height: 100%;
+  min-height: 0;
+}
+[data-page="battle"] .report-shell.is-animation .arena {
+  display: flex;
+  flex-direction: row;
+  gap: clamp(10px, 1.2vw, 18px);
+  min-height: 0;
+  align-items: stretch;
+}
+[data-page="battle"] .report-shell.is-animation .arena .battle-stage {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ══════════════════════════════════════════════════════════
+   1. 连锁栈：游戏王式 Chain（顶层横条）
+   ------------------------------------------------------------
+   横向从左到右 = 链头 → 链尾（栈顶）。后发先至：最新插入的
+   应对/应式在栈顶（最右），结算时从右往左逆序点亮消解。
+   ══════════════════════════════════════════════════════════ */
+[data-page="battle"] .report-shell.is-animation .chain {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+[data-page="battle"] .report-shell.is-animation .chain-bar {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--gold) 14%, var(--ds-line-soft));
+  border-radius: var(--radius-md, 14px);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 46%, transparent), color-mix(in srgb, var(--surface-1) 34%, transparent));
+  box-shadow:
+    var(--shadow-1, none),
+    inset 0 1px color-mix(in srgb, var(--text) 5%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--gold) 5%, transparent);
+  backdrop-filter: blur(18px) saturate(1.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  min-height: 56px;
+  overflow: hidden;
+}
+/* 连锁横条顶部一道流动金线，暗示「链在流动、后发先至」 */
+[data-page="battle"] .report-shell.is-animation .chain-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold) 85%, transparent), transparent);
+  background-size: 200% 100%;
+  animation: chainBarSweep 3.8s linear infinite;
+  opacity: .85;
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 55%, transparent));
+}
+@keyframes chainBarSweep {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+[data-page="battle"] .report-shell.is-animation .chain-head {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 74px;
+  padding-right: 12px;
+  border-right: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
+}
+[data-page="battle"] .report-shell.is-animation .chain-title {
+  font-family: var(--font-wuxia);
+  font-size: 14px;
+  letter-spacing: 4px;
+  color: var(--ds-gold);
+}
+[data-page="battle"] .report-shell.is-animation .chain-count {
+  font-family: var(--font-number);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+[data-page="battle"] .report-shell.is-animation .chain-anchor {
+  flex: 0 0 clamp(108px, 11vw, 190px);
+  min-width: 0;
+}
+[data-page="battle"] .report-shell.is-animation .chain-placeholder {
+  color: var(--text-2);
+  font-size: 12px;
+}
+[data-page="battle"] .report-shell.is-animation .link-root-body {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  overflow: hidden;
+}
+[data-page="battle"] .report-shell.is-animation .chain-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 7px 2px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--gold) 30%, transparent) transparent;
+}
+[data-page="battle"] .report-shell.is-animation .chain-list:empty::before {
+  content: "暂无响应";
+  color: var(--text-2);
+  font-size: 12px;
+}
+/* 单个链节：卡牌式，带序数角标（1 起）与类型色边 */
+[data-page="battle"] .report-shell.is-animation .link-node {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 12px 4px;
+  min-width: 84px;
+  max-width: 150px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ds-line-soft) 80%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 82%, transparent);
+  text-align: center;
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+/* 链头独占滚动区外的固定槽位。 */
+[data-page="battle"] .report-shell.is-animation .link-node.is-root {
+  flex-direction: row;
+  gap: 6px;
+  padding: 5px 10px 4px;
+  min-width: 0;
+  max-width: none;
+  min-height: 42px;
+  border-color: color-mix(in srgb, var(--gold) 72%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--gold) 16%, transparent), color-mix(in srgb, var(--surface-2) 78%, transparent));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--gold) 22%, transparent);
+  animation: rootPulse 2.6s ease-in-out infinite;
+}
+/* 链头呼吸光环：金色光晕缓慢起伏，强调「根」的锚定感 */
+@keyframes rootPulse {
+  0%, 100% { box-shadow: 0 0 14px color-mix(in srgb, var(--gold) 38%, transparent), 0 0 32px color-mix(in srgb, var(--gold) 16%, transparent); border-color: color-mix(in srgb, var(--gold) 62%, transparent); }
+  50% { box-shadow: 0 0 26px color-mix(in srgb, var(--gold) 62%, transparent), 0 0 56px color-mix(in srgb, var(--gold) 30%, transparent); border-color: color-mix(in srgb, var(--gold) 100%, transparent); }
+}
+/* 链头·普攻：金色描边偏素，主动技能则更亮，一眼区分「这链是普攻起的还是技能起的」 */
+[data-page="battle"] .report-shell.is-animation .link-node.is-root.is-basic {
+  border-color: color-mix(in srgb, var(--gold) 46%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--gold) 14%, transparent);
+}
+[data-page="battle"] .report-shell.is-animation .link-node.is-root .link-root-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: hsl(var(--avatar-hue, 0) 45% 42%);
+  border: 2px solid color-mix(in srgb, var(--gold) 65%, transparent);
+}
+[data-page="battle"] .report-shell.is-animation .link-node.is-root .link-name {
+  color: var(--ds-gold-bright);
+  font-weight: 700;
+}
+[data-page="battle"] .report-shell.is-animation .link-node.is-root .link-kind {
+  color: color-mix(in srgb, var(--gold) 78%, var(--text-3));
+  font-weight: 600;
+}
+[data-page="battle"] .report-shell.is-animation .link-node .link-ordinal {
+  position: absolute;
+  top: -6px;
+  left: 6px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 99px;
+  font-family: var(--font-number);
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+  color: var(--bg);
+  background: var(--gold);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--gold) 40%, transparent);
+}
+[data-page="battle"] .report-shell.is-animation .link-node .link-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-page="battle"] .report-shell.is-animation .link-node .link-kind {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: var(--ds-muted);
+  white-space: nowrap;
+}
+/* 应对 = 青蓝分叉；应式 = 翠绿插入（ASCII class，避免中文选择器编码隐患） */
+[data-page="battle"] .report-shell.is-animation .link-node.link-react { border-color: color-mix(in srgb, #38bdf8 55%, transparent); }
+[data-page="battle"] .report-shell.is-animation .link-node.link-react .link-kind { color: #38bdf8; }
+[data-page="battle"] .report-shell.is-animation .link-node.link-intent { border-color: color-mix(in srgb, #34d399 55%, transparent); }
+[data-page="battle"] .report-shell.is-animation .link-node.link-intent .link-kind { color: #34d399; }
+/* 极应对挂起 = 琥珀虚线；极应式封链 = 品红锁 */
+[data-page="battle"] .report-shell.is-animation .link-node.is-extreme { border-style: dashed; }
+[data-page="battle"] .report-shell.is-animation .link-node.is-deferred { border-color: color-mix(in srgb, #f59e0b 65%, transparent); }
+[data-page="battle"] .report-shell.is-animation .link-node.is-deferred .link-kind { color: #f59e0b; }
+[data-page="battle"] .report-shell.is-animation .link-node.is-sealed { border-color: color-mix(in srgb, #ec4899 65%, transparent); }
+[data-page="battle"] .report-shell.is-animation .link-node.is-sealed .link-kind { color: #ec4899; }
+
+/* ══════════════════════════════════════════════════════════
+   2. 行动条：星铁式（左侧竖排）
+   ------------------------------------------------------------
+   队首（下一位行动者）在顶。每格 = 头像 + 名字 + 速度进度。
+   行动者高亮上移到顶，带阵营描边。
+   ══════════════════════════════════════════════════════════ */
+[data-page="battle"] .report-shell.is-animation .action-track {
+  flex: 0 0 auto;
+  width: 188px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 8px;
+  border: 1px solid color-mix(in srgb, var(--gold) 12%, var(--ds-line-soft));
+  border-radius: var(--radius-md, 14px);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 42%, transparent), color-mix(in srgb, var(--surface-1) 30%, transparent));
+  box-shadow:
+    var(--shadow-1, none),
+    inset 0 1px color-mix(in srgb, var(--text) 4%, transparent);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  overflow: hidden;
+}
+[data-page="battle"] .report-shell.is-animation .action-track-head {
+  flex: 0 0 auto;
+  text-align: center;
+  font-family: var(--font-wuxia);
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: var(--ds-gold);
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gold) 18%, transparent);
+}
+[data-page="battle"] .report-shell.is-animation .action-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--gold) 24%, transparent) transparent;
+}
+[data-page="battle"] .report-shell.is-animation .action-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--surface-2) 66%, transparent);
+  transition: transform .18s ease, background .18s ease, border-color .18s ease;
+  flex: 0 0 auto;
+}
+[data-page="battle"] .report-shell.is-animation .action-track-list:not(.has-motion) .action-speed i {
+  transition: none;
+}
+[data-page="battle"] .report-shell.is-animation .action-node .action-avatar {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  flex: 0 0 auto;
+  background: hsl(var(--avatar-hue, 0) 45% 42%);
+  border: 2px solid color-mix(in srgb, var(--side-a) 65%, transparent);
+}
+[data-page="battle"] .report-shell.is-animation .action-node.side-right .action-avatar {
+  border-color: color-mix(in srgb, var(--side-b) 65%, transparent);
+}
+[data-page="battle"] .report-shell.is-animation .action-node .action-avatar .avatar-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+[data-page="battle"] .report-shell.is-animation .action-node .action-avatar.has-image .avatar-fallback { visibility: hidden; }
+[data-page="battle"] .report-shell.is-animation .action-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+[data-page="battle"] .report-shell.is-animation .action-node .action-name {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.1;
+}
+[data-page="battle"] .report-shell.is-animation .action-node .action-speed {
+  height: 3px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--surface-3) 80%, transparent);
+  overflow: hidden;
+}
+[data-page="battle"] .report-shell.is-animation .action-node .action-speed i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--ds-purple), var(--ds-gold));
+  position: relative;
+  transition: width .3s ease;
+}
+/* 速度条流动光泽：一道高光沿进度条滑过，暗示「正在逼近行动点」 */
+[data-page="battle"] .report-shell.is-animation .action-node .action-speed i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
+  background-size: 200% 100%;
+  animation: speedShimmer 2.2s linear infinite;
+}
+@keyframes speedShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+/* 正在行动者：高亮上移 + 金色描边（星铁行动条「轮到谁」的聚焦） */
+[data-page="battle"] .report-shell.is-animation .action-node.is-acting {
+  border-color: color-mix(in srgb, var(--gold) 70%, transparent);
+  background: color-mix(in srgb, var(--gold) 14%, var(--surface-2));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--gold) 30%, transparent);
+  animation: actionNodeActing 1.4s ease-in-out infinite;
+}
+@keyframes actionNodeActing {
+  0%, 100% { box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 32%, transparent); border-color: color-mix(in srgb, var(--gold) 58%, transparent); }
+  50% { box-shadow: 0 0 22px color-mix(in srgb, var(--gold) 56%, transparent), 0 0 40px color-mix(in srgb, var(--gold) 24%, transparent); border-color: color-mix(in srgb, var(--gold) 100%, transparent); }
+}
+[data-page="battle"] .report-shell.is-animation .action-node.is-acting .action-name {
+  color: var(--text);
+  font-weight: 600;
+}
+/* 正在行动者的头像：金色光环旋转扫过 */
+[data-page="battle"] .report-shell.is-animation .action-node.is-acting .action-avatar {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--gold) 50%, transparent);
+  animation: actingAvatarGlow 1.4s ease-in-out infinite;
+}
+@keyframes actingAvatarGlow {
+  0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--gold) 42%, transparent); }
+  50% { box-shadow: 0 0 18px color-mix(in srgb, var(--gold) 78%, transparent); }
+}
+
+/* ══════════════════════════════════════════════════════════
+   3. 中央斗法擂台：纵深分层布景
    ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation .battle-stage {
   --arena-glow: color-mix(in srgb, var(--gold) 22%, transparent);
@@ -96,11 +486,10 @@
 }
 
 /* ══════════════════════════════════════════════════════════
-   2. 对战网格：从「三栏」改成「环形擂台」站位
+   4. 对战网格：从「三栏」改成「环形擂台」站位
    ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation .battle-grid {
-  /* 左右两栏仍承载 DOM（不可改），但视觉上重排成弧形对阵 */
-  grid-template-columns: minmax(0, 1fr) minmax(120px, 16vmin) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(72px, 9vmin) minmax(0, 1fr);
   gap: 0;
   padding: clamp(44px, 6.4vh, 62px) clamp(6px, 1vw, 18px) clamp(8px, 2vh, 18px);
   align-items: stretch;
@@ -131,7 +520,7 @@
 [data-page="battle"] .report-shell.is-animation .side-column.left .side-title { color: var(--side-a); }
 [data-page="battle"] .report-shell.is-animation .side-column.right .side-title { color: var(--side-b); }
 
-/* 中央交锋舞台：回合铭文 + 交锋标题，撑起「舞台」感 */
+/* 中央交锋舞台：回合铭文 + 交锋标题 */
 [data-page="battle"] .report-shell.is-animation .center-column {
   position: relative;
   gap: 8px;
@@ -160,10 +549,11 @@
   font-size: 10px;
   letter-spacing: 3px;
   color: color-mix(in srgb, var(--text-3) 70%, transparent);
-  writing-mode: horizontal-tb;
 }
 
-/* 单位网格：扇形排布，向中央倾斜 */
+/* 单位网格：扇形排布，向中央倾斜。
+   左方单位卡靠右（向中央交锋点聚拢），右方靠左，制造「向前压上」的张力；
+   每列仍 1fr 均分，但 justify-items 让卡在格内贴向中央一侧，消除中轴大片留白。 */
 [data-page="battle"] .report-shell.is-animation .unit-grid {
   display: grid;
   grid-template-columns: repeat(var(--unit-columns, 3), minmax(0, 1fr));
@@ -177,9 +567,8 @@
   width: 100%;
   overflow: visible;
 }
-/* 左右扇面：左方逆时针略转、右方顺时针略转，像两队向中央「拱」过去 */
-[data-page="battle"] .report-shell.is-animation .side-column.left .unit-grid { transform: rotate(1.2deg); }
-[data-page="battle"] .report-shell.is-animation .side-column.right .unit-grid { transform: rotate(-1.2deg); }
+[data-page="battle"] .report-shell.is-animation .side-column.left .unit-grid { transform: rotate(1.2deg); justify-items: end; }
+[data-page="battle"] .report-shell.is-animation .side-column.right .unit-grid { transform: rotate(-1.2deg); justify-items: start; }
 [data-page="battle"] .report-shell.is-animation .unit-slot {
   display: flex;
   flex-direction: row;
@@ -195,7 +584,7 @@
 }
 
 /* ══════════════════════════════════════════════════════════
-   3. 单位卡：有体量的角色卡（升级为「令牌」感）
+   5. 单位卡：有体量的角色卡（「令牌」感）
    ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation {
   --unit-card-w: 96px;
@@ -226,7 +615,6 @@
   flex: 0 0 auto;
   transition: opacity .3s, filter .3s, transform .3s, box-shadow .3s, border-color .3s;
 }
-/* 角色卡底部的一小段「立牌」投影，增强体量感 */
 [data-page="battle"] .report-shell.is-animation .unit-card::before {
   content: "";
   position: absolute;
@@ -384,11 +772,8 @@
 [data-page="battle"] .report-shell.is-animation .status-chip.中性 { background: color-mix(in srgb, var(--text-3) 24%, transparent); color: var(--text-2); }
 
 /* ══════════════════════════════════════════════════════════
-   4. 技能横幅：电影字幕感
+   6. 技能横幅：电影字幕感
    ══════════════════════════════════════════════════════════ */
-/* 动画模式下横幅由 GSAP（fx.skillBanner）接管 opacity/transform，
-   必须停掉 style.css 里 .banner 的 CSS bannerIn 关键帧动画，否则两者争抢 opacity，
-   forwards 停在 opacity:0 会让横幅一闪即灭、甚至不显示。 */
 [data-page="battle"] .report-shell.is-animation .banner { animation: none; }
 [data-page="battle"] .report-shell.is-animation .banner.skill {
   top: 16%;
@@ -401,7 +786,6 @@
   letter-spacing: 8px;
   text-shadow: 0 0 22px color-mix(in srgb, var(--gold) 48%, transparent);
 }
-/* 技能横幅两侧的装饰短线 */
 [data-page="battle"] .report-shell.is-animation .banner.skill::before,
 [data-page="battle"] .report-shell.is-animation .banner.skill::after {
   content: "";
@@ -413,7 +797,6 @@
 }
 [data-page="battle"] .report-shell.is-animation .banner.skill::before { left: -58px; }
 [data-page="battle"] .report-shell.is-animation .banner.skill::after { right: -58px; transform: scaleX(-1); }
-/* 大招横幅（群攻/连击/吸取）：更霸气的金色光柱过场，字号更大、金辉更强 */
 [data-page="battle"] .report-shell.is-animation .banner.ult {
   top: 13%;
   padding: 16px 52px;
@@ -434,8 +817,7 @@
   0% { filter: brightness(1.8); }
   100% { filter: brightness(1); }
 }
-/* 应对横幅：功法应对触发时弹，青蓝冷色与主动技能的金色区分——
-   应对是「见招拆招」的反击，冷色调突出反制感，字号略小于主动。 */
+/* 应对横幅：功法应对触发时弹，青蓝冷色与主动技能的金色区分 */
 [data-page="battle"] .report-shell.is-animation .banner.react {
   top: 20%;
   padding: 11px 36px;
@@ -460,7 +842,7 @@
 [data-page="battle"] .report-shell.is-animation .banner.react::before { left: -52px; }
 [data-page="battle"] .report-shell.is-animation .banner.react::after { right: -52px; transform: scaleX(-1); }
 
-/* 阵亡光点：单位化作的金色微粒，向上爆散消逝 */
+/* 阵亡光点 */
 [data-page="battle"] .report-shell.is-animation .death-spark {
   position: absolute;
   width: 5px;
@@ -474,7 +856,7 @@
 }
 
 /* ══════════════════════════════════════════════════════════
-   5. 命中爆点 + 暴击震屏
+   7. 命中爆点 + 飘字 + 进度条
    ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation .hit-burst {
   position: absolute;
@@ -497,9 +879,6 @@
   margin: -14px 0 0 -14px;
 }
 
-/* ══════════════════════════════════════════════════════════
-   6. 飘字分层（暴击更大更张扬）
-   ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation .float-text {
   font-weight: 900;
   letter-spacing: .5px;
@@ -508,7 +887,6 @@
     0 0 10px color-mix(in srgb, currentColor 48%, transparent),
     0 2px 5px color-mix(in srgb, var(--bg) 90%, transparent);
 }
-/* 伤害数值是玩家最想看的：普通伤害也要够大，暴击更大更亮 */
 [data-page="battle"] .report-shell.is-animation .float-text.dmg,
 [data-page="battle"] .report-shell.is-animation .float-text.soul {
   font-size: 20px;
@@ -518,16 +896,12 @@
   color: var(--gold);
   text-shadow: 0 0 3px var(--bg), 0 0 16px var(--gold), 0 0 36px color-mix(in srgb, var(--gold) 62%, transparent);
 }
-/* 应式轻提示：真意应式触发时的灵性小字，翠绿、字号克制，只做提示不抢镜头 */
 [data-page="battle"] .report-shell.is-animation .float-text.intent {
   font-size: 15px;
   color: color-mix(in srgb, var(--heal) 90%, #fff);
   text-shadow: 0 0 3px var(--bg), 0 0 12px color-mix(in srgb, var(--heal) 55%, transparent);
 }
 
-/* ══════════════════════════════════════════════════════════
-   7. 进度条
-   ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation .progress {
   position: relative;
   height: 7px;
@@ -569,9 +943,7 @@
 }
 
 /* ══════════════════════════════════════════════════════════
-   8.5 多人战高密度：宗门战（15 对 15 / 30 对 30）紧凑降级
-   令牌体量感的 96px 卡在 6 列布局下会溢出，多人战改为「名册牌」：
-   缩头像、藏血条数值、精简状态，保住「谁还活着」的可读性。
+   9. 多人战高密度：宗门战紧凑降级
    ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-mid,
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-high {
@@ -613,7 +985,6 @@
   padding: 2px 1px 1px;
   border-radius: 6px;
 }
-/* 高密度：血条与名字进一步精简，让堆叠后的单元更矮 */
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-bars {
   gap: 0;
   margin-bottom: 1px;
@@ -623,18 +994,19 @@
   font-size: 7px;
 }
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-statuses { display: none; }
-/* 高密度：血条数值标签（-11.44 之类）隐藏，只留色条；名字与等级仍可读 */
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-high .bar-value { display: none; }
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-mid .bar-value,
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-high .bar-value { font-size: 9px; }
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-level { font-size: 8px; }
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-high .status-chip { font-size: 8px; padding: 0 3px; }
-/* 高密度下立牌投影与体量阴影去掉，避免 30 张卡糊成一片 */
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-card::before { display: none; }
 
 /* ══════════════════════════════════════════════════════════
-   9. 移动端回退：小屏缩尺寸、擂台法阵缩小
+   10. 响应式：小屏回退
    ══════════════════════════════════════════════════════════ */
+@media (max-width: 1200px) {
+  [data-page="battle"] .report-shell.is-animation .action-track { width: 150px; }
+}
 @media (max-width: 980px) {
   [data-page="battle"] .report-shell.is-animation {
     --unit-card-w: 64px;
@@ -648,6 +1020,27 @@
     --unit-flag-h: 48px;
     --unit-gap: 4px;
   }
+  [data-page="battle"] .report-shell.is-animation .arena { flex-direction: column; min-width: 0; }
+  [data-page="battle"] .report-shell.is-animation .action-track {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    flex-direction: row;
+    align-items: center;
+  }
+  [data-page="battle"] .report-shell.is-animation .action-track-head {
+    border-bottom: 0;
+    padding-bottom: 0;
+    padding-right: 8px;
+    border-right: 1px solid color-mix(in srgb, var(--gold) 18%, transparent);
+  }
+  [data-page="battle"] .report-shell.is-animation .action-track-list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex: 1 1 auto;
+  }
+  [data-page="battle"] .report-shell.is-animation .action-node { flex-direction: column; gap: 2px; min-width: 64px; }
   [data-page="battle"] .report-shell.is-animation .battle-grid {
     grid-template-columns: minmax(0, 1fr) minmax(72px, 12vmin) minmax(0, 1fr);
   }
@@ -657,7 +1050,25 @@
   [data-page="battle"] .report-shell.is-animation .side-title { display: none; }
   [data-page="battle"] .report-shell.is-animation .center-hint { display: none; }
 }
+@media (prefers-reduced-motion: reduce) {
+  [data-page="battle"] .report-shell.is-animation .chain-bar::before,
+  [data-page="battle"] .report-shell.is-animation .link-node.is-root,
+  [data-page="battle"] .report-shell.is-animation .action-node.is-acting,
+  [data-page="battle"] .report-shell.is-animation .action-node.is-acting .action-avatar,
+  [data-page="battle"] .report-shell.is-animation .action-node .action-speed i::after {
+    animation: none;
+  }
+}
 @media (max-width: 480px) {
+  [data-page="battle"] .report-shell.is-animation .chain-bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px 9px;
+    padding: 7px 9px;
+  }
+  [data-page="battle"] .report-shell.is-animation .chain-list { grid-column: 1 / -1; }
+  [data-page="battle"] .report-shell.is-animation .chain-count { max-width: 15ch; }
+  [data-page="battle"] .report-shell.is-animation .action-track-list { min-width: 0; }
   [data-page="battle"] .report-shell.is-animation {
     --unit-card-w: 54px;
     --unit-avatar: 42px;
@@ -669,8 +1080,28 @@
     --unit-flag-w: 24px;
     --unit-flag-h: 42px;
   }
+  [data-page="battle"] .report-shell.is-animation .battle-stage { min-width: 0; overflow: hidden; }
+  [data-page="battle"] .report-shell.is-animation .battle-grid { min-width: 0; }
+  /* 窄屏下单位卡列数强制压到 2 列，避免 6 列卡墙撑爆视口；两侧各自横向滚动兜底 */
+  [data-page="battle"] .report-shell.is-animation .unit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
   [data-page="battle"] .report-shell.is-animation .battle-stage::before {
     width: min(48vmin, 260px);
   }
   [data-page="battle"] .report-shell.is-animation .banner.skill { font-size: 22px; letter-spacing: 4px; }
+}
+
+/* ══════════════════════════════════════════════════════════
+   11. 文本模式：行动轴前瞻队列摘要 + 连锁极版标记
+   ══════════════════════════════════════════════════════════ */
+[data-page="battle"] .text-queue {
+  color: var(--ds-muted);
+  font-size: 0.9em;
+  margin-left: 6px;
+}
+[data-page="battle"] .text-reaction-mark {
+  color: color-mix(in srgb, #f59e0b 80%, var(--text-3));
+  font-size: 0.85em;
+  margin-left: 4px;
 }

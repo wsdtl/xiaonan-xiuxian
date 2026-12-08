@@ -939,16 +939,16 @@ class GatheringService(InitializedService):
 def _parse_mode(kind: str, value: object) -> _Mode:
     rules = require_mapping(value, f"规则/玩法/{kind }.json")
     seconds = positive_int(
-        rules.get("托管单位秒数", rules.get("每轮秒数")),
+        rules.get("托管单位秒数"),
         f"{kind }.托管单位秒数",
     )
     maximum = positive_int(
-        rules.get("最多单位数", rules.get("最多轮数")),
+        rules.get("最多单位数"),
         f"{kind }.最多单位数",
     )
     duration = positive_int(rules.get("持续秒数"), f"{kind }.持续秒数")
     active_seconds = positive_int(
-        rules.get("主动单位秒数", rules.get("主动秒数")),
+        rules.get("主动单位秒数"),
         f"{kind }.主动单位秒数",
     )
     if active_seconds > duration:
@@ -998,7 +998,7 @@ def _parse_mode(kind: str, value: object) -> _Mode:
         duration,
         active_seconds,
         positive_int(
-            rules.get("每劳动力抽取次数", rules.get("每单位每轮抽取次数")),
+            rules.get("每劳动力抽取次数"),
             f"{kind }.每劳动力抽取次数",
         ),
         positive_int(rules.get("每次物品数量"), f"{kind }.每次物品数量"),

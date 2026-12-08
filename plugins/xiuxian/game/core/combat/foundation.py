@@ -256,8 +256,8 @@ def validate_control_status_parameters(
             raise ValueError(f"公共控制{kind}只能携带自身的负面属性参数")
 
 
-class _ControlStatusNameValidator(RuleSchemaValidator):
-    """控制状态只写 `控制类型` 时，校验期以它作为 `名称` 交给旧字段契约。"""
+class _ControlStatusValidator(RuleSchemaValidator):
+    """公共控制按控制类型校验，其他状态必须提供名称。"""
 
     def __init__(self, *, controls: Mapping[str, Any], **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -269,19 +269,15 @@ class _ControlStatusNameValidator(RuleSchemaValidator):
             if isinstance(status, Mapping):
                 name = str(status.get("名称") or "").strip()
                 control_type = str(status.get("控制类型") or "").strip()
-                if name and control_type:
-                    raise ValueError(
-                        f"{path}.状态.控制状态只写控制类型,名称为旧写法"
-                    )
-                if control_type and not name:
+                if control_type:
+                    if "名称" in status:
+                        raise ValueError(f"{path}.状态.控制状态只写控制类型")
                     try:
                         validate_control_status_parameters(status, self._controls)
                     except ValueError as exc:
                         raise ValueError(f"{path}.状态:{exc}") from exc
-                    raw_node = {
-                        **raw_node,
-                        "状态": {**status, "名称": control_type},
-                    }
+                elif not name:
+                    raise ValueError(f"{path}.状态.名称不能为空")
         super().validate_node(raw_node, path, **kwargs)
 
 
@@ -306,7 +302,7 @@ def rule_validator(
     elements = _strings(
         _require_mapping(declared, "五行").get("属性集合"), "五行.属性集合"
     )
-    return _ControlStatusNameValidator(
+    return _ControlStatusValidator(
         controls=_require_mapping(action_rules.get("公共控制"), "行动规则.公共控制"),
         abilities=_require_mapping(value.get("原子能力"), "原子能力"),
         executor_categories=EXECUTOR_CATEGORIES,

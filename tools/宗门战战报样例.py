@@ -72,7 +72,7 @@ def _rich_entities(services, section: str, top: int) -> list[tuple[str, str]]:
 
     rows = []
     for cid, entity in services.core.data.entities(section).items():
-        node = entity.get("效果") or entity.get("能力") or []
+        node = entity["效果"]
         rows.append((len(ability_types(node)), cid, str(entity.get("名称", cid))))
     rows.sort(reverse=True)
     return [(cid, name) for _, cid, name in rows[:top]]

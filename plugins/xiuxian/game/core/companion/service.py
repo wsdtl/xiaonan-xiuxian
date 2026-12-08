@@ -568,7 +568,7 @@ class CompanionService(InitializedService):
         result: dict[str, float] = {}
         for slot in loadout.techniques:
             card = self._data.entity("功法", slot.content_id)
-            for ability in card.get("能力") or ():
+            for ability in card["效果"]:
                 if not isinstance(ability, Mapping):
                     continue
                 if ability.get("能力") != "固定属性加成":

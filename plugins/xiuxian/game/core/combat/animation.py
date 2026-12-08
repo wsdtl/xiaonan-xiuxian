@@ -191,6 +191,12 @@ def _unit(participant: Mapping[str, Any]) -> dict[str, Any]:
         else "asset" if avatar_asset else "generated"
     )
     avatar_seed = f"{raw_id }:{content_id }:{name }"
+    # 速度：从 participant 的 attributes 列表取「速度」绝对值，供前端行动条排序/前瞻展示。
+    speed = 0.0
+    for attr in participant.get("attributes") or ():
+        if isinstance(attr, Mapping) and attr.get("key") == "速度":
+            speed = _require_number(attr.get("value"), 0.0)
+            break
     return {
         "id": raw_id,
         "name": name,
@@ -227,6 +233,7 @@ def _unit(participant: Mapping[str, Any]) -> dict[str, Any]:
         "statuses": statuses,
         "alive": bool(start_health > 0 and start_soul > 0),
         "outcome": _display_text(participant.get("outcome")),
+        "speed": speed,
     }
 
 
@@ -632,8 +639,9 @@ def _event_metadata(item: dict[str, Any], event: Mapping[str, Any]) -> None:
     values = _details(event)
     item.update(source_seq=_integer(event.get("sequence")),
                 kind=_display_text(event.get("kind")), text=_event_text(event, values))
-    for key, field in (("根链", "root_chain"), ("响应ID", "response_id"),
-                       ("响应条目", "response_entry")):
+    for key, field in (("根链", "root_chain"), ("链窗口", "chain_window"),
+                       ("链窗口编号", "chain_window_id"), ("父链窗口编号", "parent_chain_window_id"),
+                       ("链节", "chain_link"), ("响应ID", "response_id"), ("响应条目", "response_entry")):
         if key in values:
             item[field] = values[key]
     if item.get("type") in {"status_add", "status_remove", "status_stack", "status_sync"} and "战报状态" not in values:
@@ -747,6 +755,9 @@ def build_animation_view(
         action_t = 200 if turn == 0 else max(last_t + paced["行动"], 200)
         mapped: list[dict[str, Any]] = []
 
+        # 行动开始与真正出招分开投影：被跳过的行动仍然轮到了当前单位。
+        turn_actor = ""
+
         # 开场的阵法/环境事件先走，再让行动落在它们后面。
         for event_index, event in enumerate(turn_events):
             kind = _display_text(event.get("kind"))
@@ -856,13 +867,22 @@ def build_animation_view(
             target = _event_ref((event.get("target") or {}).get("id"), formation_map)
             item = None
             action_kinds = {"技能施放前", "普通攻击前", "追加攻击前"}
-            if kind in action_kinds or kind == "使用丹药前":
+            if kind == "行动开始":
+                turn_actor = source
+                item = {"t": 0, "turn": turn, "type": "turn_start", "actor": source,
+                        "queue": event.get("queue") or []}
+            elif kind in action_kinds or kind == "使用丹药前":
                 skill = _display_text(values.get("技能")) or {
                     "普通攻击前": "普通攻击",
                     "追加攻击前": "追加攻击",
                     "使用丹药前": "服用丹药"}.get(kind, _display_text(event.get("ability")))
+                entry = _display_text(values.get("响应条目"))
+                main_action = source == turn_actor and (
+                    (kind in {"技能施放前", "普通攻击前"} and entry.startswith("主动:"))
+                    or (kind == "普通攻击前" and not entry)
+                )
                 item = {"t": action_t, "turn": turn, "type": "action",
-                        "actor": source, "skill": skill,
+                        "actor": source, "skill": skill, "main_action": main_action,
                         "targets": [target] if target != "system" else [],
                         "animation": "item" if kind == "使用丹药前" else ""}
             elif kind == "造成伤害后":
@@ -1020,11 +1040,15 @@ def build_animation_view(
             if item is None and kind == "应对发动后":
                 item = {"t": 0, "turn": turn, "type": "reaction", "ability_kind": "应对",
                         "source": source, "target": target,
-                        "skill": _display_text(values.get("应对"))}
+                        "skill": _display_text(values.get("应对")),
+                        "extreme": bool(values.get("极") == "是"),
+                        "deferred": bool(values.get("挂起") == "是")}
             if item is None and kind == "应式发动后":
                 item = {"t": 0, "turn": turn, "type": "reaction", "ability_kind": "应式",
                         "source": source, "target": target,
-                        "skill": _display_text(values.get("应式"))}
+                        "skill": _display_text(values.get("应式")),
+                        "extreme": bool(values.get("极") == "是"),
+                        "sealed": bool(values.get("封链") == "是")}
             if item is None and kind == "行动结束":
                 item = {"t": 0, "turn": turn, "type": "status_sync", "target": source}
             if item is None and event.get("compact_visible", True) and kind != "战斗开始" and kind not in {

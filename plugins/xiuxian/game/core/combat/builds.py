@@ -115,8 +115,8 @@ def validate_builds(
     base_attributes = _base_attributes(data)
     counts: dict[str, int] = {}
     weights: dict[int, str] = {}
-    for section in contracts:
-        contract = contracts[section]
+    for section in (*contracts, "器律"):
+        contract = contracts.get(section, {})
         entities = data.entities(section)
         if not entities:
             raise BuildContractError(f"{section }不能为空")

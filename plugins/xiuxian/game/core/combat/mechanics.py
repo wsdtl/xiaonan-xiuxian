@@ -1,6 +1,6 @@
 """由原子能力 JSON 驱动的通用战斗执行器。
 
-双份设定：本注释 + 文档/设计/战斗规则总纲.md 第 12/20 条、联锁链.md。
+双份设定：本注释 + 文档/设计/战斗规则总纲.md 第 12/20 条、连锁.md。
 一次主行动，或一次独立触发，产生一条根链。
 响应ID小号先响应，同ID随机；链节先发后置，后加入的先结算。
 战场环境是伤害累积驱动的阶段加速器；单次大伤害可跨多个阶段。
@@ -1735,6 +1735,12 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             facts["链根"] = context.current_root_chain_id
         if context.current_chain_window:
             facts["链窗口"] = context.current_chain_window
+        if context.current_chain is not None:
+            facts["链窗口编号"] = context.current_chain.window_id
+            if context.current_chain.parent_window_id:
+                facts["父链窗口编号"] = context.current_chain.parent_window_id
+            if "链节" in context.current_chain_state:
+                facts["链节"] = context.current_chain_state["链节"]
         if context.current_response_id:
             facts["响应ID"] = context.current_response_id
             facts["响应条目"] = context.current_response_entry
@@ -1852,15 +1858,8 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 context.suppress_pre_chain_kind
                 and frame.kind == context.suppress_pre_chain_kind
             )
-            response_pairs = []
             if suppress_responses:
                 context.suppress_pre_chain_kind = ""
-            else:
-                response_pairs = [
-                    pair
-                    for pair in pairs
-                    if pair[1].source_category == "真意"
-                ]
             # 眩晕/睡眠这类「禁行动」的控制，被动响应也一并停掉：
             # 人都晕了，哪来的反应。功法的应对和真意的应式都要挡——前者靠
             # `source_category == 功法`，后者靠 `source_category == 真意`。
@@ -1872,8 +1871,11 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             }
             reaction_pairs = [
                 pair for pair in pairs
-                if pair[1].source_category in CHAIN_SOURCE_CATEGORIES
-                and pair[1].owner.id not in stunned
+                if pair[1].source_category == "功法" and pair[1].owner.id not in stunned
+            ]
+            response_pairs = [] if suppress_responses else [
+                pair for pair in pairs
+                if pair[1].source_category == "真意" and pair[1].owner.id not in stunned
             ]
             war_pairs = [pair for pair in pairs if pair[1].source_category == "战丹"]
             internal_pairs = [
@@ -3531,6 +3533,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     "持续单位": applied_status.duration_unit,
                     "来源名称": applied_status.source_name,
                 },
+                tags=tuple(frame.tags),
                 capture=(
                     context.event_capture_filter is None
                     or previous_status

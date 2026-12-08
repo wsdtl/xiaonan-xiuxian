@@ -441,7 +441,6 @@ class EnemyService(InitializedService):
                     float(attributes.get(str(stat_name), 0.0))
                     + (float(stat_value) + (self._weapon_level - 1) * 0.30) * affinity_value
                 )
-            attributes.setdefault("力量", attributes.get("攻击", 0.0))
             # 兵势、等级、固定器阶、器律都属于实际参战武器；掉落另行生成。
             momentum = prepare_weapon_momentum(
                 require_mapping(weapon_entity.get("兵势"), f"武器 {weapon_id}.兵势"),
@@ -453,7 +452,6 @@ class EnemyService(InitializedService):
             coefficients = require_mapping(raw.get("攻魂系数"), f"{name }.攻魂系数")
             attack_ratio = float(coefficients.get("攻击", 1.0))
             soul_ratio = float(coefficients.get("神识", 0.0))
-            attributes.setdefault("力量", attributes.get("攻击", 0.0))
             # 性别先定，DNA 的 G6 只跟随性别；不从 G6 反推性别。
         loadout = CombatLoadout.from_equipped(
             weapon=(
@@ -489,7 +487,7 @@ class EnemyService(InitializedService):
                 continue
             for content_id in content_ids:
                 card = self._data.entity("功法", str(content_id))
-                for ability in card.get("能力") or ():
+                for ability in card["效果"]:
                     if not isinstance(ability, Mapping):
                         continue
                     if ability.get("能力") != "固定属性加成":

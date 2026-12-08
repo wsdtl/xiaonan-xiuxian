@@ -32,6 +32,9 @@ INTERNAL_DETAIL_LABELS = frozenset(
         "根链",
         "链根",
         "链窗口",
+        "链窗口编号",
+        "父链窗口编号",
+        "链节",
         "响应ID",
         "响应条目",
         "响应顺序",
@@ -587,6 +590,10 @@ def _event_report(
     for key, value in event.values.items():
         if key == "技能键" or (key == "方式" and event.kind == "行动条变化后"):
             continue
+        # 前瞻队列是给前端行动条用的结构化快照（list[dict]），不进玩家可见的 details，
+        # 也不该被 _detail_text 当普通字段渲染；单独提到事件顶层 queue 字段。
+        if key == "前瞻队列":
+            continue
         # 「来源」「目标」在引擎里存的是战斗者编号（B/P），玩家只认名字。
         if key in ("来源", "目标") and isinstance(value, str):
             known = participants.get(value)
@@ -634,6 +641,8 @@ def _event_report(
         "ability": event.ability,
         "tags": list(event.tags),
         "details": details,
+        # 只有行动开始记录携带前瞻，不给其他事件增加空字段。
+        **({"queue": _json_value(event.values["前瞻队列"])} if "前瞻队列" in event.values else {}),
     }
 
 

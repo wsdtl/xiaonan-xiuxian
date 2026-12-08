@@ -184,11 +184,11 @@ class RetreatService(InitializedService):
         rules = self._data.dataset("玩法规则").get("闭关")
         self._rules = _require_mapping(rules, "玩法/闭关/规则/闭关.json")
         seconds = _require_positive_int(
-            self._rules.get("托管单位秒数", self._rules.get("每轮秒数")),
+            self._rules.get("托管单位秒数"),
             "闭关.托管单位秒数",
         )
         maximum = _require_positive_int(
-            self._rules.get("最多单位数", self._rules.get("最多轮数")),
+            self._rules.get("最多单位数"),
             "闭关.最多单位数",
         )
         duration = _require_positive_int(self._rules.get("持续秒数"), "闭关.持续秒数")
@@ -203,10 +203,7 @@ class RetreatService(InitializedService):
             raise JsonDataError("闭关.行为状态必须引用行为状态")
         if self._rules.get("允许提前出关") is not True:
             raise JsonDataError("当前闭关实现要求允许提前出关")
-        if (
-            self._rules.get("提前出关单位数", self._rules.get("提前出关轮数"))
-            != "向下取整"
-        ):
+        if self._rules.get("提前出关单位数") != "向下取整":
             raise JsonDataError("闭关提前出关单位数必须向下取整")
         growth = _require_mapping(self._rules.get("每轮经验"), "闭关.每轮经验")
         if growth.get("等级取值") != "开始时":
@@ -278,8 +275,8 @@ class RetreatService(InitializedService):
         intent = self._insight_probabilities.get("真意", 0.0)
         return RetreatStatus(
             self._initialized,
-            int(self._rules.get("托管单位秒数", self._rules.get("每轮秒数", 0))),
-            int(self._rules.get("最多单位数", self._rules.get("最多轮数", 0))),
+            int(self._rules.get("托管单位秒数", 0)),
+            int(self._rules.get("最多单位数", 0)),
             int(self._rules.get("持续秒数", 0)),
             float(technique),
             float(intent),
@@ -1168,10 +1165,10 @@ def _stable_seed(owner: str, request_id: str) -> int:
 
 
 def _require_active_seconds(rules: Mapping[str, object], duration: int) -> int:
-    """读「主动秒数」并校验它不超过总时长；主动倒计时与总时长是两件事。"""
+    """读「主动单位秒数」并校验它不超过总时长。"""
 
     active = positive_int(
-        rules.get("主动单位秒数", rules.get("主动秒数")),
+        rules.get("主动单位秒数"),
         "闭关.主动单位秒数",
         error=JsonDataError,
     )

@@ -719,7 +719,13 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             actor,
             actor,
             f"{actor .name }开始行动",
-            values={"行动": context.action_number, "行动者": actor.id},
+            values={
+                "行动": context.action_number,
+                "行动者": actor.id,
+                # 前瞻队列：actor 进度已在 _next_actor 归零，此刻排序即「接下来谁先动」。
+                # 前端竖行动条按此排队（星铁式），队首是下一位行动者。
+                "前瞻队列": self._queue_order(context, 8),
+            },
         )
         self._recover_at_action_start(context, actor)
         self._tick_cooldowns(context, actor, cooldowns_at_start)
@@ -799,8 +805,9 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             context, actor, actual_target, skill, triggered=False
         )
         if skill is not None and not started:
-            self._basic_attack(context, actor, actual_target)
-        else:
+            skill = None
+            spirit_cost = 0
+        if actor.alive:
             pre_kind = "技能施放前" if skill is not None else "普通攻击前"
             frame = EventFrame(pre_kind, actor, actual_target, {
                 "事件": pre_kind, "来源": actor.id, "承受者": actual_target.id,
@@ -829,7 +836,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
 
             response_id = skill.response_id if skill and skill.response_id else 99999
             entry = ResponseEntry(
-                entry_id=f"主动:{context.action_number}:{actor.id}:{intent.skill_key or intent.action}",
+                entry_id=f"主动:{context.action_number}:{actor.id}:{skill.key if skill else '普通攻击'}",
                 owner_id=actor.id, response_id=response_id,
                 name=skill.name if skill else "普通攻击",
                 available=active_available, resolve=resolve_behavior,
@@ -847,7 +854,14 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 pre_entries = (() if skill and skill.extreme else
                     self._active_pre_entries(context, frame))
                 context.suppress_pre_chain_kind = pre_kind
+                root_id = context.current_root_chain_id
+                chain = ResponseChain(context.rng, root_id=root_id, window="主动")
+                self._register_chain(context, chain)
+                chain.activate(entry, state=frame.facts)
+                context.current_chain = chain
+                context.current_chain_window = chain.window
                 if skill and skill.extreme:
+                    self._bind_chain_state(context, chain.links[0])
                     previous_suppress = context.suppress_result_windows
                     context.suppress_result_windows = True
                     try:
@@ -856,15 +870,9 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         context.suppress_result_windows = previous_suppress
                         context.pending_results.clear()
                 else:
-                    root_id = context.current_root_chain_id
-                    chain = ResponseChain(context.rng, root_id=root_id, window="主动")
-                    self._register_chain(context, chain)
-                    chain.activate(entry, state=frame.facts)
                     for response in ResponseWindow(context.rng).order(pre_entries):
                         if not chain.activate(response, state=frame.facts) and chain.sealed:
                             break
-                    context.current_chain = chain
-                    context.current_chain_window = "主动"
 
                     def bind_active_state(link):
                         self._bind_chain_state(context, link)
@@ -987,6 +995,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 self._compiled_listeners(context).get("应对发动后", ())
             )
             if listener.source_category == "真意"
+            and not any("行动" in status.action_limits for status in listener.owner.statuses)
         ]
         if not pairs:
             return frame, ()
@@ -1054,17 +1063,22 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                             kind="应对发动后",
                             source=response_owner.name,
                             target=frame.target.name,
-                            text=summary or kind,
+                            text=summary or "应对发动后",
                             amount=0,
                             values={
                                 "应对": pair[1].source_ability,
                                 "根链": root_id,
                                 "链根": root_id,
                                 "链窗口": "应对",
+                                "链窗口编号": chain.window_id,
+                                "父链窗口编号": chain.parent_window_id,
+                                "链节": 1,
                                 "响应ID": entry.response_id,
                                 "来源": response_owner.id,
                                 "目标": frame.target.id,
                                 "原事件": frame.kind,
+                                "极": "否",
+                                "挂起": "否",
                             },
                             tags=("应对",),
                             ability=context.current_ability,
@@ -1295,14 +1309,72 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         self._count_listener_interval(context, node, activation)
         return True
 
-    def _defer_extreme_response(self, context: BattleContext, entry: ResponseEntry) -> None:
+    def _defer_extreme_response(
+        self,
+        context: BattleContext,
+        entry: ResponseEntry,
+        *,
+        ability_name: str = "",
+        target_id: str = "",
+        response_id: int = 0,
+    ) -> None:
         if entry.on_activate is not None and not entry.on_activate():
             return
         root_id = context.current_root_chain_id
+        frame = context.event_stack[-1] if context.event_stack else None
+        # 极应对是「挂起延迟结算」：不立即发动，等行动链结束后链外统一结算。
+        # 战报要显式记一条「应对发动后」，带「极/挂起」标记，前端才能区分
+        # 「极应对（延迟）」与「普通应对（立即另开链）」——否则玩家看不出这一发被挂起了。
+        owner = context.fighter_by_id(entry.owner_id)
+        if owner is not None:
+            context.event_count += 1
+            context.events.append(
+                BattleEvent(
+                    turn=context.action_number,
+                    kind="应对发动后",
+                    source=owner.name,
+                    target=target_id or "",
+                    text=ability_name or "应对发动后",
+                    amount=0,
+                    values={
+                        "应对": ability_name,
+                        "根链": root_id,
+                        "链根": root_id,
+                        "链窗口": "应对",
+                        "响应ID": response_id,
+                        "来源": owner.id,
+                        "目标": target_id,
+                        "原事件": frame.kind if frame else "",
+                        "极": "是",
+                        "挂起": "是",
+                    },
+                    tags=("应对",),
+                    ability=ability_name,
+                    source_id=owner.id,
+                    target_combatant_id=target_id,
+                )
+            )
+
         def resolve() -> None:
             with self.response_root(context, root_id=root_id):
-                if entry.available is None or entry.available():
-                    entry.resolve()
+                previous_state = context.current_chain_state
+                context.current_chain_state = {}
+                previous_skill = frame.source.current_skill if frame else ""
+                if frame is not None:
+                    context.event_stack.append(frame)
+                    context.event_depth += 1
+                    if frame.kind == "技能施放后":
+                        frame.source.current_skill = str(frame.facts.get("技能键") or "")
+                try:
+                    if entry.available is None or entry.available():
+                        entry.resolve()
+                finally:
+                    context.current_chain_state = previous_state
+                    if frame is not None:
+                        frame.source.current_skill = previous_skill
+                        context.event_depth -= 1
+                        context.event_stack.pop()
+
         context.pending_extreme_responses.append((entry.owner_id, resolve))
 
     def _result_entry_available(
@@ -1578,6 +1650,12 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             source_category = listener.source_category
             reactive_spirit = max(0.0, float(node.get("精神消耗", 0)))
             reactive_cooldown = max(0, int(node.get("冷却行动", 0)))
+            # 极轴：类型字段直接带（极应对/极应式）。极应对延迟结算、极应式封链，
+            # 战报要把这两条显式写进事件 values，否则前端读不出「挂起/封链」差异。
+            _node_axis, node_extreme = split_node_type(node.get("类型"))
+            seals_chain = bool(node.get("封链")) or (
+                node_extreme == "极" and source_category == "真意"
+            )
 
             def resolve(
                 *,
@@ -1592,6 +1670,8 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 source_category=source_category,
                 reactive_spirit=reactive_spirit,
                 reactive_cooldown=reactive_cooldown,
+                node_extreme=node_extreme,
+                seals_chain=seals_chain,
             ) -> None:
                 # 应对独立代价：冷却中或精神不足，本次应对不发动（真意应式不受此限）。
                 cost = 0.0
@@ -1638,11 +1718,16 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                                     "应式": source_ability,
                                     "根链": context.current_root_chain_id,
                                     "链根": context.current_root_chain_id,
-                                    "链窗口": "事件",
+                                    "链窗口": context.current_chain_window,
+                                    "链窗口编号": context.current_chain.window_id if context.current_chain else "",
+                                    "父链窗口编号": context.current_chain.parent_window_id if context.current_chain else "",
+                                    "链节": context.current_chain_state.get("链节", 0),
                                     "响应ID": response_id,
                                     "来源": owner.id,
                                     "目标": frame.target.id,
                                     "原事件": frame.kind,
+                                    "极": node_extreme,
+                                    "封链": seals_chain,
                                 },
                                 tags=("应式",),
                                 ability=context.current_ability,
@@ -1709,21 +1794,22 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 owner_id=owner.id,
                 response_id=response_id,
                 name=str(node.get("名称") or frame.kind),
-                seals_chain=bool(node.get("封链"))
-                or (
-                    str(node.get("极") or "普通") == "极"
-                    and listener.source_category == "真意"
-                ),
+                seals_chain=seals_chain,
                 available=partial(
                     self._event_entry_available, context, owner, frame, node, conditions
                 ),
                 resolve=resolve,
             )
-            if (
-                str(node.get("极") or "普通") == "极"
-                and listener.source_category == "功法"
-            ):
-                self._defer_extreme_response(context, entry)
+            if node_extreme == "极" and source_category == "功法":
+                if self._reaction_cost_blocked(listener, response_id):
+                    continue
+                self._defer_extreme_response(
+                    context,
+                    entry,
+                    ability_name=source_ability,
+                    target_id=frame.target.id if frame.target else "",
+                    response_id=response_id,
+                )
             else:
                 entries.append(entry)
         return tuple(entries)
@@ -1874,7 +1960,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         name=str(node.get("名称") or kind),
                         seals_chain=bool(node.get("封链"))
                         or (
-                            str(node.get("极") or "普通") == "极"
+                            split_node_type(node.get("类型"))[1] == "极"
                             and listener.source_category == "真意"
                         ),
                         available=partial(
@@ -1892,10 +1978,16 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         resolve=resolve,
                     )
                     if (
-                        str(node.get("极") or "普通") == "极"
+                        split_node_type(node.get("类型"))[1] == "极"
                         and listener.source_category == "功法"
                     ):
-                        self._defer_extreme_response(context, entry)
+                        self._defer_extreme_response(
+                            context,
+                            entry,
+                            ability_name=source_ability,
+                            target_id=target.id,
+                            response_id=response_id,
+                        )
                     else:
                         entries.append(entry)
         return tuple(entries)
@@ -2351,8 +2443,14 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             progress = context.action_progress.get(fighter.id, 0.0) + rate * remaining
             context.action_progress[fighter.id] = min(progress, 1.0)
 
-    def _next_actor(self, context: BattleContext) -> Fighter | None:
-        """单步调度：只选下一位行动者，行动结束后重新按当前速度算。"""
+    def _queue_candidates(
+        self, context: BattleContext
+    ) -> list[tuple[float, float, int, int, Fighter]]:
+        """把当前可行动者按「还剩多久出手」排好序，供调度与前瞻共用。
+
+        排序键与调度一致：`(剩余时间, 速度降序, 阵营, 队内位次)`。剩余时间越小越先动；
+        就绪后仍需偿还推条债，拉条只改进度不额外攒行动。
+        """
 
         candidates: list[tuple[float, float, int, int, Fighter]] = []
         for fighter in context.fighters:
@@ -2361,7 +2459,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             rate = self._action_efficiency(fighter)
             progress = context.action_progress.get(fighter.id, 0.0)
             delay = context.action_delay.get(fighter.id, 0.0)
-            # 就绪后仍需偿还推条债；拉条只改变进度，不额外攒行动。
             wait = (max(0.0, delay) + max(0.0, 1.0 - progress)) / rate
             candidates.append(
                 (
@@ -2372,14 +2469,34 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                     fighter,
                 )
             )
+        candidates.sort(key=lambda value: value[:-1])
+        return candidates
+
+    def _next_actor(self, context: BattleContext) -> Fighter | None:
+        """单步调度：只选下一位行动者，行动结束后重新按当前速度算。"""
+
+        candidates = self._queue_candidates(context)
         if not candidates:
             return None
-        candidates.sort(key=lambda value: value[:-1])
         actor = candidates[0][-1]
         self._advance_timeline(context, candidates[0][0])
         # 一次行动结束就回到 0：星铁式下一次行动重新按当前速度排队。
         context.action_progress[actor.id] = 0.0
         return actor
+
+    def _queue_order(self, context: BattleContext, limit: int) -> list[dict[str, Any]]:
+        """前瞻队列：当前行动者进度已归零后，接下来谁先谁后。
+
+        只读 `context` 的进度/延后状态、**不推进时间轴、不归零**，所以可安全地在行动
+        开始前取「下一队列」快照。每项带 `id` 与 `wait`（相对剩余时间，越小越先动），
+        前端用它排竖行动条。
+        """
+
+        candidates = self._queue_candidates(context)
+        return [
+            {"id": fighter.id, "wait": max(0.0, wait)}
+            for wait, _rate, _side, _order, fighter in candidates[:limit]
+        ]
 
     def _action_efficiency(self, fighter: Fighter) -> float:
         """行动效率 = 属性表限定后的速度 ÷ 标准速度。"""
@@ -2862,8 +2979,13 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             success = self._run_skill_effects(context, actor, target, skill, multiplier)
         finally:
             context.current_target_anchor = previous_anchor
-        self._announce_skill_cast(context, actor, target, skill, cost,
-            triggered=triggered, kind="技能施放后")
+        previous_skill = actor.current_skill
+        actor.current_skill = skill.key
+        try:
+            self._announce_skill_cast(context, actor, target, skill, cost,
+                triggered=triggered, kind="技能施放后")
+        finally:
+            actor.current_skill = previous_skill
         return success
 
     def _skill_has_targets(self, context: BattleContext, actor: Fighter,
@@ -3508,12 +3630,13 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             recovery: list[dict[str, Any]] = []
             fighter.inventory[item_id] -= 1
             fighter.consumed_items[item_id] = fighter.consumed_items.get(item_id, 0) + 1
-            context.event("使用丹药前", fighter, fighter, f"{fighter.name}服用丹药", dispatch=False)
+            chain = ResponseChain(context.rng, root_id=context.current_root_chain_id, window="主动")
+            self._register_chain(context, chain)
+            context.event("使用丹药前", fighter, fighter, f"{fighter.name}服用丹药",
+                          values={"链窗口": chain.window, "链窗口编号": chain.window_id, "链节": 1}, dispatch=False)
             context.begin_result_batch(
                 f"服丹:{context.action_number}:{fighter.id}:{item_id}"
             )
-            chain = ResponseChain(context.rng, root_id=context.current_root_chain_id, window="主动")
-            self._register_chain(context, chain)
             use_entry = ResponseEntry(
                 entry_id=f"服丹:{context.action_number}:{fighter.id}:{item_id}",
                 owner_id=fighter.id,
@@ -3529,9 +3652,13 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             previous_response_entry = context.current_response_entry
             context.current_response_id = 90000
             context.current_response_entry = use_entry.entry_id
+            previous_chain = (context.current_chain, context.current_chain_state, context.current_chain_window)
+            context.current_chain = chain
+            context.current_chain_window = chain.window
             try:
-                chain.resolve()
+                chain.resolve(before_link=lambda link: self._bind_chain_state(context, link))
             finally:
+                (context.current_chain, context.current_chain_state, context.current_chain_window) = previous_chain
                 context.current_response_id = previous_response_id
                 context.current_response_entry = previous_response_entry
             merged = context.end_result_batch()
@@ -3550,6 +3677,9 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                     "丹药编号": medicine.medicine_id,
                     "品级编号": medicine.grade_id,
                     "堆叠键": item_id,
+                    "链窗口": chain.window,
+                    "链窗口编号": chain.window_id,
+                    "链节": 1,
                     "恢复明细": recovery,
                 },
                 tags=("丹药", "恢复", *resources_used),

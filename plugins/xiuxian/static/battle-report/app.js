@@ -1,11 +1,13 @@
 // 战报：文本与动画两种看法，共用一份 game.battle_animation 载荷。
+// 动画模式为「斗法擂台·电影化」：中央纵深战场 + 左侧星铁式行动条 +
+// 顶部固定主行动链头与响应记录 + 底部电影时间轴。
 import { TEXT, fillText } from "../lib/text.js";
 import * as Fx from "./fx.js";
 import { createParticleField } from "./particles.js";
 export function mount(host, ctx) {
   const root = host.querySelector("#reportRoot");
   const initialMode = ctx.params.get("mode") === "animation" ? "animation" : "text";
-  const state = { mode: initialMode, payload: null, playing: false, speed: 1, t: 0, duration: 1, frame: 0, last: 0, cursor: 0, units: new Map(), formations: new Map(), env: null, floatStacks: new Map(), rayQueue: [], rayTimer: 0 };
+  const state = { mode: initialMode, payload: null, playing: false, speed: 1, t: 0, duration: 1, frame: 0, last: 0, cursor: 0, units: new Map(), formations: new Map(), env: null, floatStacks: new Map(), rayQueue: [], rayTimer: 0, chainHead: null, responseTurn: null, responses: [], actionQueue: [], actionActor: "", hudDirty: false };
   // 胜负、资源与动作的名称都来自载荷 labels（战报.json），页面不写死。
   const labels = () => (state.payload && state.payload.labels) || { results: {}, actions: {}, resources: {} };
   const resultLabel = (side) => labels().results[side] || labels().results.draw || "";
@@ -75,12 +77,10 @@ export function mount(host, ctx) {
     state.formationIndex = new Map(payload.formations.map(formation => [formation.id, formation]));
     state.duration = Math.max(1000, Number(payload.battle.duration) || 1000);
     renderShell();
-    if (ctx.params.get("play") === "1") {
-      setTimeout(function () { if (!state.playing) playLoop(); }, 120);
-    }
-    const seekValue = Number(ctx.params.get("seek"));
-    if (Number.isFinite(seekValue) && seekValue > 0) {
-      setTimeout(function () { seek(seekValue); }, 180);
+    if (state.mode === "animation") {
+      const seekValue = Number(ctx.params.get("seek"));
+      if (Number.isFinite(seekValue) && seekValue > 0) seek(seekValue);
+      if (ctx.params.get("play") === "1") playLoop();
     }
   }
 
@@ -210,20 +210,67 @@ export function mount(host, ctx) {
     if (event.type === "unit_down") return "down";
     if (event.type === "formation_cast" || event.type === "formation_turn" || event.type === "formation_impact" || event.type === "formation_break") return "formation";
     if (event.type === "environment_charge" || event.type === "environment_stage") return "environment";
-    if (event.type === "action") return "action";
+    if (event.type === "action" || event.type === "turn_start") return "action";
     return "system";
   }
 
   function formatText(event) {
     const frag = document.createDocumentFragment();
     frag.append(document.createTextNode(event.text || event.kind || event.type));
+    // 前瞻跟随自然行动开始，不挂到追击或响应内施法。
+    if (event.type === "turn_start" && event.queue.length) {
+      const names = event.queue.slice(0, 4).map(function (entry) {
+        const unit = state.unitIndex.get(entry.id);
+        return unit ? unit.name : entry.id;
+      });
+      const queue = el("span", "text-queue", " → " + names.join(" → "));
+      frag.appendChild(queue);
+    }
+    // 连锁：reaction 事件附极版标记（挂起/封链），区分四种响应能力。
+    if (event.type === "reaction") {
+      const marks = [];
+      if (event.extreme) marks.push("极");
+      if (event.deferred) marks.push("挂起");
+      if (event.sealed) marks.push("封链");
+      if (marks.length) frag.appendChild(el("span", "text-reaction-mark", " [" + marks.join("/") + "]"));
+    }
     return frag;
   }
 
   function renderAnimation() {
     const wrap = el("section", "animation");
+
+    // 主行动与响应记录分槽；响应记录不等于待结算的链栈。
+    const chain = el("div", "chain");
+    const chainBar = el("div", "chain-bar");
+    const chainHead = el("div", "chain-head");
+    chainHead.appendChild(el("span", "chain-title", TEXT.battleLinkChain));
+    const chainCount = el("span", "chain-count", "0 条响应");
+    chainHead.appendChild(chainCount);
+    chainBar.appendChild(chainHead);
+    const chainAnchor = el("div", "chain-anchor");
+    chainBar.appendChild(chainAnchor);
+    const chainList = el("div", "chain-list");
+    chainList.tabIndex = 0;
+    chainList.setAttribute("aria-label", "响应记录，按战报顺序");
+    chainBar.appendChild(chainList);
+    chain.appendChild(chainBar);
+
+    // ═══ 中部：左侧行动条 + 中央纵深擂台 ═══
+    const arena = el("div", "arena");
+    // 左侧星铁式行动条：竖排「接下来谁先动」，队首（下一位行动者）在顶，
+    // 每格带头像 + 名字 + 速度进度，行动者高亮上移。
+    const track = el("div", "action-track");
+    const trackHead = el("div", "action-track-head");
+    trackHead.appendChild(el("span", "", TEXT.battleActionOrder));
+    track.appendChild(trackHead);
+    const trackList = el("div", "action-track-list");
+    track.appendChild(trackList);
+
+    // 中央擂台
     const stage = el("div", "battle-stage");
     stage.id = "battleStage";
+
     const env = el("div", "env-layer");
     env.id = "envLayer";
     const envLine = el("div", "env-line");
@@ -279,8 +326,13 @@ export function mount(host, ctx) {
       motes.appendChild(mote);
     }
     stage.appendChild(motes);
-    wrap.appendChild(stage);
 
+    arena.appendChild(track);
+    arena.appendChild(stage);
+    wrap.appendChild(chain);
+    wrap.appendChild(arena);
+
+    // ═══ 底部：电影时间轴控制条 ═══
     const controls = el("div", "control-bar");
     const play = iconButton("play", TEXT.battlePlay);
     play.id = "playButton";
@@ -326,7 +378,7 @@ export function mount(host, ctx) {
     controls.appendChild(clock);
     wrap.appendChild(controls);
 
-    state.ui = { stage: stage, left: left, right: right, centerBadge: center.querySelector(".turn-badge"), envBar: envBar.querySelector("i"), envStage: envLine.querySelector(".env-stage"), fill: fill, clock: clock, play: play, progress: progress, rayLayer: rays, revision: 0 };
+    state.ui = { stage: stage, left: left, right: right, centerBadge: center.querySelector(".turn-badge"), envBar: envBar.querySelector("i"), envStage: envLine.querySelector(".env-stage"), fill: fill, clock: clock, play: play, progress: progress, rayLayer: rays, revision: 0, actionTrack: trackList, chainList: chainList, chainAnchor: chainAnchor, chainCount: chainCount };
     buildUnits();
     state.ui.unitCards = new Map(Array.from(stage.querySelectorAll("[data-unit]"), card => [card.dataset.unit, card]));
     state.ui.formationCards = new Map(Array.from(stage.querySelectorAll("[data-formation]"), card => [card.dataset.formation, card]));
@@ -335,11 +387,13 @@ export function mount(host, ctx) {
       resetVisual();
       updateControls();
     }
-    Fx.stageIntro(stage);
-    Fx.titleCard(stage, state.payload.battle.title || TEXT.battleDefaultTitle);
-    // 斗法场能量粒子：纯氛围演出，随动画模式起停
-    if (!state.ui.particles) state.ui.particles = createParticleField(stage);
-    state.ui.particles.start();
+    if (!window.__BATTLE_NO_FX__) {
+      Fx.stageIntro(stage);
+      Fx.titleCard(stage, state.payload.battle.title || TEXT.battleDefaultTitle);
+      // 斗法场能量粒子：纯氛围演出，随动画模式起停
+      if (!state.ui.particles) state.ui.particles = createParticleField(stage);
+      state.ui.particles.start();
+    }
     play.addEventListener("click", function () { state.playing ? pause() : playLoop(); });
     reset.addEventListener("click", function () { pause(); resetVisual(); state.t = 0; state.cursor = 0; updateControls(); setPlayIcon(false); });
     function seekFromPointer(event) {
@@ -557,6 +611,13 @@ export function mount(host, ctx) {
     if (!state.ui) return;
     state.ui.revision++;
     state.floatStacks.clear();
+    state.chainHead = null;
+    state.responseTurn = null;
+    state.responses = [];
+    state.actionQueue = [];
+    state.actionActor = "";
+    state.hudDirty = true;
+    if (paint) paintHud(false);
     // 清理 GSAP 残留：舞台位移/缩放 + 飘字 lane 计数
     if (state.ui.stage.__floatLanes) state.ui.stage.__floatLanes.clear();
     Fx.killStage(state.ui.stage);
@@ -629,6 +690,164 @@ export function mount(host, ctx) {
       });
       if (value.statuses.length > 4) holder.appendChild(el("span", "status-chip", "+" + (value.statuses.length - 4)));
     }
+  }
+
+  // 星铁式行动条：按前瞻队列（action.queue）竖排，队首（下一位行动者）在顶部。
+  // 每个节点用迷你头像 + 名字 + 速度进度条；行动者高亮上移到顶。
+  // 队列空时清空轨道。
+  function paintActionTrack(motion) {
+    const list = state.ui.actionTrack;
+    const actorId = state.actionActor;
+    const existing = new Map(Array.from(list.children, node => [node.dataset.unit, node]));
+    const entries = state.actionQueue.filter(entry => entry.id !== actorId);
+    if (actorId) entries.unshift({ id: actorId, wait: 0 });
+    const before = new Map();
+    for (const node of existing.values()) {
+      if (motion) before.set(node, node.getBoundingClientRect());
+      node.getAnimations().forEach(animation => animation.cancel());
+    }
+    function makeNode(id) {
+      const unit = state.unitIndex.get(id);
+      const node = el("div", "action-node");
+      node.dataset.unit = id;
+      const side = unit ? unit.side : "left";
+      node.classList.add("side-" + side);
+      const avatar = el("div", "action-avatar");
+      const kind = unit ? (unit.avatar_kind || "other") : "other";
+      avatar.classList.add("avatar-" + kind);
+      avatar.style.setProperty("--avatar-hue", String(seedHue(unit ? (unit.avatar_seed || unit.id) : id)));
+      const fallback = el("span", "avatar-fallback", unit ? (unit.avatar_text || "?") : "?");
+      avatar.appendChild(fallback);
+      if (unit && unit.avatar_mode === "qq" && unit.qq) {
+        const image = document.createElement("img");
+        image.className = "avatar-image";
+        image.alt = "";
+        image.loading = "lazy";
+        image.decoding = "async";
+        image.referrerPolicy = "no-referrer";
+        image.addEventListener("load", function () { avatar.classList.add("has-image"); });
+        image.addEventListener("error", function () { image.remove(); avatar.classList.remove("has-image"); });
+        image.src = "https://q.qlogo.cn/g?b=qq&nk=" + encodeURIComponent(unit.qq) + "&s=100";
+        avatar.appendChild(image);
+      }
+      node.appendChild(avatar);
+      const body = el("div", "action-body");
+      body.appendChild(el("div", "action-name", unit ? unit.name : id));
+      const speedTrack = el("div", "action-speed");
+      const speedFill = el("i");
+      speedTrack.appendChild(speedFill);
+      body.appendChild(speedTrack);
+      node.appendChild(body);
+      return node;
+    }
+    list.classList.toggle("has-motion", motion);
+    entries.forEach(function (entry, index) {
+      const node = existing.get(entry.id) || makeNode(entry.id);
+      existing.delete(entry.id);
+      node.classList.toggle("is-acting", entry.id === actorId);
+      const wait = Number(entry.wait);
+      const pct = Number.isFinite(wait) ? Math.max(0, Math.min(100, 100 - wait * 10)) : 50;
+      node.querySelector(".action-speed i").style.width = pct + "%";
+      if (list.children[index] !== node) list.insertBefore(node, list.children[index] || null);
+    });
+    existing.forEach(node => node.remove());
+    if (!motion) return;
+    // 让仍在队列的单位从上一帧的位置滑到新位次，而不是全员重新入场。
+    for (const node of list.children) {
+      const previous = before.get(node);
+      if (!previous) {
+        node.animate([{ opacity: .45, transform: "translateY(7px)" }, { opacity: 1, transform: "none" }], hudTiming());
+        continue;
+      }
+      const next = node.getBoundingClientRect();
+      const x = previous.left - next.left;
+      const y = previous.top - next.top;
+      if (Math.abs(x) + Math.abs(y) > 1) {
+        node.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], hudTiming());
+      }
+    }
+  }
+
+  const LINK_CHAIN_WINDOW = 12;
+
+  function hudTiming() {
+    return { duration: Math.max(100, 270 / state.speed), easing: "cubic-bezier(.2,.8,.2,1)" };
+  }
+
+  function paintHud(live) {
+    if (!state.hudDirty) return;
+    state.hudDirty = false;
+    const motion = live && state.speed <= 4 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (state.ui.paintedQueue !== state.actionQueue || state.ui.paintedActor !== state.actionActor) {
+      paintActionTrack(motion);
+      state.ui.paintedQueue = state.actionQueue;
+      state.ui.paintedActor = state.actionActor;
+    }
+    paintLinkChain(motion);
+  }
+
+  function paintLinkChain(motion) {
+    const { chainList: list, chainAnchor: anchor, chainCount: count } = state.ui;
+    const head = state.chainHead;
+    if (state.ui.paintedHead !== head) {
+      state.ui.paintedHead = head;
+      const node = el("div", head ? "link-node is-root" : "chain-placeholder");
+      if (head) {
+        const unit = state.unitIndex.get(head.actor);
+        const avatar = el("span", "link-root-avatar", unit?.avatar_text || "?");
+        avatar.style.setProperty("--avatar-hue", String(seedHue(unit?.avatar_seed || head.actor)));
+        const body = el("div", "link-root-body");
+        const basic = head.kind === "普通攻击前";
+        node.classList.toggle("is-basic", basic);
+        body.append(el("span", "link-kind", basic ? "链头 · 普攻" : "链头 · 主动"),
+          el("span", "link-name", head.skill || "普通攻击"));
+        node.append(avatar, body);
+      } else {
+        node.textContent = "尚无主行动";
+      }
+      anchor.replaceChildren(node);
+      if (motion && head) node.animate([{ opacity: .55 }, { opacity: 1 }], hudTiming());
+    }
+    const responses = state.responses;
+    const first = Math.max(0, responses.length - LINK_CHAIN_WINDOW);
+    const nextCount = `${responses.length} 条响应${first ? ` · 显示近 ${LINK_CHAIN_WINDOW} 条` : ""}`;
+    if (count.textContent !== nextCount) count.textContent = nextCount;
+    const rollover = state.ui.paintedResponses !== responses;
+    state.ui.paintedResponses = responses;
+    // 同一数组只追加记录，按事件身份保留已有卡；切行动或拖动时才换整批数据。
+    if (rollover) list.replaceChildren();
+    while (list.firstElementChild && Number(list.firstElementChild.dataset.index) < first) {
+      list.firstElementChild.remove();
+    }
+    const start = list.lastElementChild ? Number(list.lastElementChild.dataset.index) + 1 : first;
+    for (let index = start; index < responses.length; index += 1) {
+      const event = responses[index];
+      const node = el("div", "link-node " + (event.ability_kind === "应对" ? "link-react" : "link-intent"));
+      node.dataset.index = String(index);
+      node.classList.toggle("is-extreme", !!event.extreme);
+      node.classList.toggle("is-deferred", !!event.deferred);
+      node.classList.toggle("is-sealed", !!event.sealed);
+      node.append(el("span", "link-ordinal", String(event.chain_link || index + 1)),
+        el("span", "link-name", event.skill || event.ability_kind), el("span", "link-kind"));
+      list.appendChild(node);
+      if (motion && index === responses.length - 1) {
+        node.animate([{ opacity: .4, transform: "translateX(10px)" }, { opacity: 1, transform: "none" }], hudTiming());
+      }
+    }
+    for (const node of list.children) {
+      const event = responses[Number(node.dataset.index)];
+      const relation = event.deferred ? "挂起" : event.chain_window === "应对" ?
+        (event.chain_link === 1 ? "应对子链首节" : "应对子链") :
+        head?.chain_window_id && event.chain_window_id === head.chain_window_id ? "同窗" :
+        head?.root_chain != null && event.root_chain === head.root_chain ? "同根" :
+        head?.root_chain != null && event.root_chain != null ? "其他根" : "";
+      const label = [event.ability_kind, relation, event.chain_window, event.sealed ? "封链" : ""]
+        .filter((part, index, parts) => part && parts.indexOf(part) === index).join(" · ");
+      const kind = node.querySelector(".link-kind");
+      if (kind.textContent !== label) kind.textContent = label;
+      node.title = `${event.skill || event.ability_kind}｜${label}`;
+    }
+    if (start < responses.length || rollover) list.scrollLeft = list.scrollWidth;
   }
 
   function setResource(id, resource, value, silent) {
@@ -736,6 +955,20 @@ export function mount(host, ctx) {
   }
 
   function applyEvent(event, silent) {
+    if (event.type !== "battle_end" && event.turn !== state.responseTurn) {
+      state.responseTurn = event.turn;
+      state.chainHead = null;
+      state.responses = [];
+      state.actionActor = "";
+      state.hudDirty = true;
+    }
+    if (event.type === "turn_start") {
+      state.actionActor = event.actor;
+      state.actionQueue = event.queue;
+      state.hudDirty = true;
+      if (state.ui.centerBadge) state.ui.centerBadge.textContent = String(event.turn);
+      return;
+    }
     if (["status_add", "status_remove", "status_stack", "status_sync"].includes(event.type) && !Array.isArray(event.statuses_after)) {
       throw new Error(TEXT.battleStatusSnapshotMissing);
     }
@@ -769,6 +1002,11 @@ export function mount(host, ctx) {
       state.ui.activeCard?.classList.remove("active");
       state.ui.activeCard = card;
       card?.classList.add("active");
+      // 追击、战丹和响应内施法仍有演出，但不代替后台认定的主行动。
+      if (event.main_action) {
+        state.chainHead = event;
+        state.hudDirty = true;
+      }
       if (!silent) {
         const ui = state.ui;
         const visualRevision = ui.revision;
@@ -799,6 +1037,9 @@ export function mount(host, ctx) {
       // 应对带精神/冷却代价、是玩家主动构筑的反击手段，弹「应对」分色大字；
       // 应式是插入当前链的灵性触发，用轻量小字提示，不抢主动/应对的镜头。
       const card = state.ui.unitCards.get(event.source);
+      // 按实际记录追加，不反转结算过程中已经产生的战报事件。
+      state.responses.push(event);
+      state.hudDirty = true;
       if (!silent) {
         if (event.ability_kind === "应对") {
           showBanner(event.skill || "应对", "react");
@@ -924,7 +1165,7 @@ export function mount(host, ctx) {
           if (!silent) floatOn(card, "-" + num(event.value), "dmg");
         }
       } else if (event.target) {
-        applyEvent({ type: "damage", target: event.target, resource: event.resource || "health", value: event.value, before: event.before, after: event.after, shield_absorbed: 0 }, silent);
+        applyEvent({ type: "damage", turn: event.turn, target: event.target, resource: event.resource || "health", value: event.value, before: event.before, after: event.after, shield_absorbed: 0 }, silent);
         if (Number.isFinite(Number(event.soul_after))) {
           setResource(event.target, "soul", Number(event.soul_after), silent);
         }
@@ -978,6 +1219,7 @@ export function mount(host, ctx) {
     state.t += delta * state.speed;
     if (state.t >= state.duration) state.t = state.duration;
     processDue();
+    paintHud(true);
     updateControls();
     if (!state.playing || state.t >= state.duration) {
       pause();
@@ -997,6 +1239,7 @@ export function mount(host, ctx) {
       state.cursor += 1;
     }
     paintUnits();
+    paintHud(false);
     updateControls();
   }
   function updateControls() {

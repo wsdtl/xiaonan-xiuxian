@@ -1,7 +1,7 @@
-"""联锁链最小内核。
+"""连锁最小内核。
 
 只负责“响应窗口、链节、先发后置、响应ID、封链、取消”的纯运行时；
-不读取卡牌、不执行伤害、不依赖战斗上下文。
+不读取卡牌、不执行伤害、不依赖战斗上下文。机制参考游戏王「连锁（Chain）」。
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ MAX_CHAIN_LINKS = 99
 
 
 class ResponseChainError(ValueError):
-    """联锁链状态非法。"""
+    """连锁状态非法。"""
 
 
 class ResponseProvider(Protocol):
@@ -97,6 +97,7 @@ class RootChain:
             raise ResponseChainError(
                 f"窗口链根编号 {chain.root_id} 与根链 {self.root_id} 不一致"
             )
+        chain.window_id = f"{self.root_id}:{len(self.windows) + 1}"
         self.windows.append(chain)
 
 
@@ -135,7 +136,7 @@ class ResponseWindow:
 
 
 class ResponseChain:
-    """一条联锁链。
+    """一条连锁。
 
     activate 只入链；resolve 才按后加入先结算执行。
     """
@@ -154,6 +155,8 @@ class ResponseChain:
         self._max_links = int(max_links)
         self.root_id = int(root_id)
         self.window = str(window)
+        self.window_id = ""
+        self.parent_window_id = ""
         self._links: list[ChainLink] = []
         self._sealed = False
         self._resolved = False

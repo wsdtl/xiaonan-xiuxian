@@ -1,4 +1,4 @@
-"""根事件生命周期；监听由事件窗口与联锁链调度。"""
+"""根事件生命周期；监听由事件窗口与连锁调度。"""
 
 from __future__ import annotations
 
@@ -65,11 +65,14 @@ class ChainRuntime:
         if root is None:
             root = RootChain(chain.root_id)
             context.root_chains[chain.root_id] = root
+        if context.current_chain is not None:
+            chain.parent_window_id = context.current_chain.window_id
         root.add_window(chain)
 
     @staticmethod
     def _bind_chain_state(context: BattleContext, link: object) -> None:
         context.current_chain_state = dict(getattr(link, "input_state", {}) or {})
+        context.current_chain_state["链节"] = link.number
 
     @staticmethod
     def _release_completed_roots(context: BattleContext) -> None:
