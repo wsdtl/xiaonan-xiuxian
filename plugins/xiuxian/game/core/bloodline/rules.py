@@ -141,8 +141,8 @@ def load_bloodline_rules(dataset: Mapping[str, object]) -> BloodlineRules:
         row = require_mapping(raw, "觉醒档[%d]" % index)
         tiers.append(
             (
-                Decimal(str(row.get("下限") or 0)),
-                Decimal(str(row.get("上限") or 100)),
+                _percent(row.get("下限"), "觉醒档[%d].下限" % index, 0),
+                _percent(row.get("上限"), "觉醒档[%d].上限" % index, 100),
                 Decimal(strict_text(row.get("倍率"), "觉醒档[%d].倍率" % index)),
             )
         )
@@ -184,3 +184,24 @@ def awaken_multiplier(rules: BloodlineRules, hp_percent: Decimal) -> Decimal:
         if low <= hp_percent < high:
             return factor
     return Decimal("1.0")
+
+
+def _percent(value: object, label: str, default: int) -> Decimal:
+    """觉醒档的百分比端点：接受 `"70%"` 或 `70`，剥掉 `%` 转 `Decimal`。
+
+    数据样式统一后写 `"70%"` 自描述；兼容旧式裸数字，缺省则回落到端点默认值。
+    """
+
+    if value is None:
+        return Decimal(default)
+    if isinstance(value, bool):
+        raise JsonDataError(f"{label }必须是百分比数值")
+    text = str(value).strip()
+    if text.endswith("%"):
+        text = text[:-1].strip()
+    if not text:
+        raise JsonDataError(f"{label }必须是百分比数值")
+    try:
+        return Decimal(text)
+    except ArithmeticError:
+        raise JsonDataError(f"{label }必须是百分比数值")
