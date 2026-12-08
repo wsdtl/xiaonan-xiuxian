@@ -7,7 +7,17 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 
-from plugins.xiuxian.game.core.combat import BattleEvent, CombatantResult, CombatInjurySpec, StatusResult
+from plugins.xiuxian.game.core.combat import (
+    ACTION_END,
+    ACTION_SKIPPED,
+    RECOVER_AFTER,
+    RESOURCE_CHANGED,
+    RESOURCE_SPEND_AFTER,
+    BattleEvent,
+    CombatantResult,
+    CombatInjurySpec,
+    StatusResult,
+)
 from plugins.xiuxian.game.core.data import (
     ContractSet,
     JsonDataError,
@@ -186,8 +196,8 @@ class InjuryService(InitializedService):
             for value in definitions.values()
             if value.trigger.get("类型") == "事件累计"
         }
-        if "行动结束" in settlement_events:
-            settlement_events.add("行动跳过后")
+        if ACTION_END in settlement_events:
+            settlement_events.add(ACTION_SKIPPED)
         self._settlement_event_kinds = tuple(sorted(settlement_events))
         self._initialized = True
         return self.status()
@@ -546,14 +556,14 @@ class InjuryService(InitializedService):
         skipped_actions = {
             (event.source_id, event.turn)
             for event in events
-            if event.kind == "行动跳过后"
-        } if event_name == "行动结束" else set()
+            if event.kind == ACTION_SKIPPED
+        } if event_name == ACTION_END else set()
         count = sum(
             1
             for event in events
             if event.kind == event_name
-            and (event_name not in {"资源消耗后", "恢复后"} or event.amount > 0)
-            and (event_name != "资源变化后" or event.amount != 0)
+            and (event_name not in {RESOURCE_SPEND_AFTER, RECOVER_AFTER} or event.amount > 0)
+            and (event_name != RESOURCE_CHANGED or event.amount != 0)
             and (event.source_id, event.turn) not in skipped_actions
             and ((role == "来源" and event.source_id == result.id)
                  or (role == "承受者" and event.target_combatant_id == result.id))

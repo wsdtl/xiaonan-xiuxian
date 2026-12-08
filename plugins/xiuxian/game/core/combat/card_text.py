@@ -58,6 +58,21 @@ from .card_display import (
     _without_self_prefix,
 )
 from .display_text import event_phrase, is_base_attribute, tag_phrase
+from .events import (
+    BATTLE_START,
+    BATTLEFIELD_FORMED,
+    ACTION_START,
+    ACTION_END,
+    ACTION_DECISION_BEFORE,
+    DEATH_AFTER,
+    KILL_AFTER,
+    FORMATION_ROTATED,
+    DAMAGE_BEFORE,
+    DAMAGE_AFTER,
+    RECOVER_BEFORE,
+    RECOVER_AFTER,
+    STATUS_REMOVED,
+)
 from .fixed_rules import FixedDamageRule
 from .foundation import DEFAULT_TARGET_SCOPE
 from .capabilities import (
@@ -2789,21 +2804,21 @@ def _attach_repeat(text: str, repeat: int) -> str:
 #: 事件的目标位是空的（或根本不是「挨打的那个人」）。`承受者` 视角碰上它们时不能机械改
 #: 被动式，否则会读出「自身被行动开始」这种句子（`玩家语言映射.md` A1 的边界条款）。
 NO_RECEIVER_EVENTS = frozenset({
-    "战斗开始", "战场形成", "行动开始", "行动结束", "行动决策前",
-    "死亡后", "击杀后", "阵法轮转后",
+    BATTLE_START, BATTLEFIELD_FORMED, ACTION_START, ACTION_END, ACTION_DECISION_BEFORE,
+    DEATH_AFTER, KILL_AFTER, FORMATION_ROTATED,
 })
 
 #: 「承受者」视角的被动式措辞。只有事件里确有承受位、且原短语是主动式时才换词。
 PASSIVE_EVENT_PHRASES = {
-    "造成伤害前": "受到伤害前",
-    "造成伤害后": "受到伤害后",
-    "恢复前": "被恢复前",
-    "恢复后": "被恢复后",
+    DAMAGE_BEFORE: "受到伤害前",
+    DAMAGE_AFTER: "受到伤害后",
+    RECOVER_BEFORE: "被恢复前",
+    RECOVER_AFTER: "被恢复后",
 }
 
 #: 需要点明「该次事件是它推出去的」的事件。其余事件（`行动开始`…）本身说的就是行动者
 #: 自己的动作，再加「出手」会变成「自身出手行动开始时」。
-ACTOR_DAMAGE_EVENTS = frozenset({"造成伤害前", "造成伤害后"})
+ACTOR_DAMAGE_EVENTS = frozenset({DAMAGE_BEFORE, DAMAGE_AFTER})
 
 
 def _passive_phrase(phrase: str) -> str:
@@ -2861,7 +2876,7 @@ def _card_listener_lines(listener: ListenerDisplay, *, show_observer: bool = Fal
             limits.append(f"{kind}最多{count}次")
     # 「被移除状态后」+「状态等于火种」= 「火种被移除后」。前者是引擎的时机词，
     # 后者是这次具体的状态，合并成一句玩家才读得懂。
-    if listener.event_key == "移除状态后":
+    if listener.event_key == STATUS_REMOVED:
         merged = [c for c in conditions if not c.startswith("状态等于")]
         names = [c[len("状态等于"):].strip() for c in conditions if c.startswith("状态等于")]
         if merged is None:

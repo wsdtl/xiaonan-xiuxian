@@ -28,6 +28,13 @@ from .contracts import BattleEvent, CombatMedicineSpec, CombatMomentumSpec
 from .derivation import DerivationRule
 from .effective import EffectiveLimits
 from .fixed_rules import FixedDamageRule, TargetPriority
+from .events import (
+    ACTION_END,
+    STATUS_ADDED,
+    STATUS_REMOVED,
+    STATUS_STACK_CHANGED,
+    FORM_SWITCHED,
+)
 
 #: 不可变标量。容器里只有这些值时，重建容器与深拷贝**语义完全一致**（标量不可变，
 #: 不存在别名风险），所以能省掉整棵树的递归。见 `copy_value`。
@@ -1571,8 +1578,8 @@ class BattleContext(RuntimeExtensions):
     ) -> EventFrame | None:
         record_index = len(self.events) if kind.endswith("后") else None
         event_values = dict(values or {})
-        if kind in {"添加状态后", "移除状态后", "状态层数变化后", "行动结束"}:
-            event_values["战报状态"] = self.report_statuses(target if kind != "行动结束" else source)
+        if kind in {STATUS_ADDED, STATUS_REMOVED, STATUS_STACK_CHANGED, ACTION_END}:
+            event_values["战报状态"] = self.report_statuses(target if kind != ACTION_END else source)
         if self.current_root_chain_id:
             event_values.setdefault("根链", self.current_root_chain_id)
             event_values.setdefault("链根", self.current_root_chain_id)
@@ -1594,10 +1601,10 @@ class BattleContext(RuntimeExtensions):
             kind = frame.transformed_kind or frame.kind
             # 第二处记录口（战场形成 / 阵法 / 地势这些由引擎直接派发的事件）：与
             # `mechanics._dispatch_event` 走同一份筛选，不然这些事件会带着整本账进日志。
-        if kind == "行动结束":
+        if kind == ACTION_END:
             event_values["战报状态"] = self.report_statuses(source)
-        if kind in {"添加状态后", "移除状态后", "状态层数变化后", "形态切换后", "行动结束"}:
-            event_values.update(self.report_resource_limits(source if kind == "行动结束" else target))
+        if kind in {STATUS_ADDED, STATUS_REMOVED, STATUS_STACK_CHANGED, FORM_SWITCHED, ACTION_END}:
+            event_values.update(self.report_resource_limits(source if kind == ACTION_END else target))
         recorded = self.engine.recorded_facts if self.engine is not None else None
         self.event_count += 1
         if self.event_capture_filter is None or kind not in self.event_capture_filter:

@@ -5,6 +5,21 @@ from __future__ import annotations
 from dataclasses import replace
 
 from .damage import DamageEngine, DamageRequest, DamageResolution, damage_form_policy
+from .events import (
+    DAMAGE_BEFORE,
+    DAMAGE_AFTER,
+    DAMAGE_TAKEN,
+    FATAL_DAMAGE,
+    HIT_BEFORE,
+    HIT_AFTER,
+    DODGE_AFTER,
+    CRIT_BEFORE,
+    CRIT_AFTER,
+    BLOCK_BEFORE,
+    BLOCK_AFTER,
+    SHIELD_ABSORBED,
+    SHIELD_BROKEN,
+)
 from .models import BattleContext, Fighter
 
 
@@ -32,7 +47,7 @@ class DamageSettlement:
 
         judgement = self._dispatch_event(
             context,
-            kind="命中判定前",
+            kind=HIT_BEFORE,
             source=source,
             target=target,
             amount=amount,
@@ -44,7 +59,7 @@ class DamageSettlement:
         if allow_critical:
             judgement = self._dispatch_event(
                 context,
-                kind="暴击判定前",
+                kind=CRIT_BEFORE,
                 source=source,
                 target=target,
                 amount=amount,
@@ -59,7 +74,7 @@ class DamageSettlement:
         if can_block and effective_rule != "真实":
             judgement = self._dispatch_event(
                 context,
-                kind="格挡判定前",
+                kind=BLOCK_BEFORE,
                 source=source,
                 target=target,
                 amount=amount,
@@ -142,7 +157,7 @@ class DamageSettlement:
         if not resolution.hit:
             self._dispatch_event(
                 context,
-                kind="闪避后",
+                kind=DODGE_AFTER,
                 source=source,
                 target=target,
                 values={**resolution.values(), **(element_facts or {})},
@@ -151,7 +166,7 @@ class DamageSettlement:
             return resolution
         self._dispatch_event(
             context,
-            kind="命中后",
+            kind=HIT_AFTER,
             source=source,
             target=target,
             amount=resolution.breakdown.limited,
@@ -197,7 +212,7 @@ class DamageSettlement:
 
         pre = self._dispatch_event(
             context,
-            kind="造成伤害前",
+            kind=DAMAGE_BEFORE,
             source=source,
             target=target,
             amount=resolution.breakdown.limited,
@@ -213,7 +228,7 @@ class DamageSettlement:
         if resolution.defeated:
             fatal = self._dispatch_event(
                 context,
-                kind="受到致命伤害",
+                kind=FATAL_DAMAGE,
                 source=source,
                 target=recipient,
                 amount=resolution.breakdown.limited,
@@ -257,7 +272,7 @@ class DamageSettlement:
         if resolution.critical:
             self._dispatch_event(
                 context,
-                kind="暴击后",
+                kind=CRIT_AFTER,
                 source=source,
                 target=target,
                 amount=resolution.actual_damage,
@@ -267,7 +282,7 @@ class DamageSettlement:
         if resolution.blocked:
             self._dispatch_event(
                 context,
-                kind="格挡后",
+                kind=BLOCK_AFTER,
                 source=source,
                 target=target,
                 amount=resolution.actual_damage,
@@ -277,7 +292,7 @@ class DamageSettlement:
         if resolution.shield_damage > 0:
             self._dispatch_event(
                 context,
-                kind="护盾吸收后",
+                kind=SHIELD_ABSORBED,
                 source=source,
                 target=target,
                 amount=resolution.shield_damage,
@@ -286,7 +301,7 @@ class DamageSettlement:
             )
         self._dispatch_event(
             context,
-            kind="造成伤害后",
+            kind=DAMAGE_AFTER,
             source=source,
             target=target,
             amount=resolution.actual_damage,
@@ -297,7 +312,7 @@ class DamageSettlement:
         )
         self._dispatch_event(
             context,
-            kind="受到伤害后",
+            kind=DAMAGE_TAKEN,
             source=source,
             target=target,
             amount=resolution.actual_damage,
@@ -311,7 +326,7 @@ class DamageSettlement:
         if resolution.shield_broken:
             self._dispatch_event(
                 context,
-                kind="护盾破碎后",
+                kind=SHIELD_BROKEN,
                 source=source,
                 target=target,
                 amount=resolution.shield_damage,

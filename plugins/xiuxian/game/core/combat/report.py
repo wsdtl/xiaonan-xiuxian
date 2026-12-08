@@ -11,6 +11,16 @@ from typing import Any
 from plugins.xiuxian.game.core.data import round_resource
 
 from .catalog import BattleReportCatalog
+from .events import (
+    RESOURCE_CHANGED,
+    SHIELD_GAIN_AFTER,
+    SHIELD_ABSORBED,
+    SHIELD_BROKEN,
+    TERRAIN_CHANGED,
+    REVIVE_AFTER,
+    ACTION_GAUGE_CHANGED,
+    FORMATION_STRIKE,
+)
 from .contracts import (
     BattleEvent,
     CombatFieldResult,
@@ -295,8 +305,8 @@ def _participant_reports(
     for event in outcome.events:
         events_by_source.setdefault(event.source_id, []).append(event)
         if event.amount != 0 and (
-            event.kind in {"获得护盾后", "护盾吸收后", "护盾破碎后"}
-            or (event.kind == "资源变化后" and event.values.get("资源") == "护盾")
+            event.kind in {SHIELD_GAIN_AFTER, SHIELD_ABSORBED, SHIELD_BROKEN}
+            or (event.kind == RESOURCE_CHANGED and event.values.get("资源") == "护盾")
         ):
             shield_users.add(event.target_combatant_id)
     outcome_by_id = {
@@ -381,7 +391,7 @@ def _field_report(
             "damage_ratio": _round(float(event.values.get("承伤比例") or 0)),
         }
         for event in events
-        if event.kind == "地势变化后"
+        if event.kind == TERRAIN_CHANGED
     ]
     return {
         "environment_id": field.environment_id,
@@ -432,7 +442,7 @@ def _participant_report(
         if kind in damage_kinds:
             damage = damage + event.amount
         if kind in recovery_kinds:
-            recovery += event.values["复活恢复总量"] if kind == "复活后" else event.amount
+            recovery += event.values["复活恢复总量"] if kind == REVIVE_AFTER else event.amount
         if event.ability:
             abilities.add(event.ability)
     abilities.update(
@@ -588,7 +598,7 @@ def _event_report(
     )
     details = []
     for key, value in event.values.items():
-        if key == "技能键" or (key == "方式" and event.kind == "行动条变化后"):
+        if key == "技能键" or (key == "方式" and event.kind == ACTION_GAUGE_CHANGED):
             continue
         # 前瞻队列是给前端行动条用的结构化快照（list[dict]），不进玩家可见的 details，
         # 也不该被 _detail_text 当普通字段渲染；单独提到事件顶层 queue 字段。
@@ -653,7 +663,7 @@ def _formation_report(
     impacts = [
         event
         for event in events
-        if event.kind == "阵法冲击后"
+        if event.kind == FORMATION_STRIKE
         and str(event.values.get("阵法编号") or "")
         == (formation.instance_id or formation.formation_id)
     ]

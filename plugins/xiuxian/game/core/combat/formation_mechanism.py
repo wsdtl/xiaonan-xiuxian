@@ -19,6 +19,7 @@ from plugins.xiuxian.game.core.data import round_resource
 
 from .contracts import CombatFormationResult
 from .damage import DamageRequest
+from .events import FORMATION_STRIKE, FORMATION_ROTATED, FORMATION_DEPLOYED
 from .models import BattleContext, Fighter, PreparedFormation, RuntimeFormation
 
 FORMATION_TARGET_POLICIES = ("残血", "最高攻击", "最高速度", "最低防御", "前排")
@@ -308,7 +309,7 @@ class FormationMechanism:
                         **detection_values,
                     }
                     context.event(
-                        "阵法冲击后",
+                        FORMATION_STRIKE,
                         source,
                         fighter_target if fighter_target is not None else self._formation_source(context, target),
                         f"{formation.definition.name}冲击",
@@ -330,7 +331,7 @@ class FormationMechanism:
                                 "执行器": "阵法",
                                 "来源": source.id,
                                 "目标": fighter_target.id,
-                                "事件类型": ("阵法冲击后",),
+                                "事件类型": (FORMATION_STRIKE,),
                                 "结果": {
                                     **impact_facts,
                                     "实际数值": take,
@@ -348,14 +349,14 @@ class FormationMechanism:
                             )
                             + f":{context.action_number}"
                         ),
-                        "事件类型": ("阵法冲击后",),
+                        "事件类型": (FORMATION_STRIKE,),
                         "结果": impact_results,
                         **({"链根": context.current_root_chain_id}
                            if context.current_root_chain_id else {}),
                     }
                 )
             context.event(
-                "阵法轮转后",
+                FORMATION_ROTATED,
                 source,
                 context.right if formation.side == 0 else context.left,
                 f"{formation.definition.name}完成第{formation.rotations}次轮转",
@@ -422,7 +423,7 @@ class FormationMechanism:
                 or context.rng.choice(FORMATION_TARGET_POLICIES)
             )
             context.event(
-                "阵法展开",
+                FORMATION_DEPLOYED,
                 self._formation_source(context, formation),
                 context.right if formation.side == 0 else context.left,
                 f"{formation .definition .name }以{formation .definition .grade }品展开",

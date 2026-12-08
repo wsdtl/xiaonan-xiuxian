@@ -27,6 +27,16 @@ from .contracts import (
     CombatStatusSpec,
 )
 from .engine import BattleEngine
+from .events import (
+    ACTION_START,
+    ACTION_END,
+    RESOURCE_CHANGED,
+    SKILL_BEFORE,
+    NORMAL_ATTACK_BEFORE,
+    FOLLOWUP_ATTACK_BEFORE,
+    PILL_BEFORE,
+    all_event_names,
+)
 from .foundation import load_battle_foundation
 from .models import (
     PreparedCombatField,
@@ -41,9 +51,29 @@ from .response_contract import audit_response_contract
 
 # 展示包生成仍需这些过程事件；业务结算的额外轨迹不扩充展示战报。
 _REPORT_RUNTIME_EVENT_KINDS = frozenset({
-    "行动开始", "行动结束", "资源变化后", "技能施放前", "普通攻击前", "追加攻击前",
-    "使用丹药前",
+    ACTION_START, ACTION_END, RESOURCE_CHANGED, SKILL_BEFORE, NORMAL_ATTACK_BEFORE,
+    FOLLOWUP_ATTACK_BEFORE, PILL_BEFORE,
 })
+
+
+def _validate_event_constant_parity(events: Mapping[str, object]) -> None:
+    """代码事件名常量与数据侧事件定义必须一一对应。
+
+    `events.py` 是事件名的代码侧唯一引用点；`事件.json` 是权威全集。两侧键集
+    不一致说明有一边加了事件却漏了另一边，当场拒绝启动。
+    """
+
+    declared = frozenset(str(key) for key in events)
+    constants = all_event_names()
+    if declared != constants:
+        missing = sorted(constants - declared)
+        extra = sorted(declared - constants)
+        details = []
+        if missing:
+            details.append("代码常量缺数据事件:" + "、".join(missing))
+        if extra:
+            details.append("数据事件缺代码常量:" + "、".join(extra))
+        raise ValueError("事件名常量与数据事件定义不一致;" + ";".join(details))
 
 
 def _bind_bingshi_counter(
@@ -98,7 +128,7 @@ def prepare_weapon_momentum(
     listeners.append(
         {
             "能力": "监听事件",
-            "事件": "行动开始",
+            "事件": ACTION_START,
             "观察角色": "行动者",
             "阵营关系": "自身",
             "效果": [
@@ -120,7 +150,7 @@ def prepare_weapon_momentum(
     listeners.append(
         {
             "能力": "监听事件",
-            "事件": "行动开始",
+            "事件": ACTION_START,
             "观察角色": "行动者",
             "效果": [
                 {
@@ -207,6 +237,8 @@ class CombatService:
             bloodline=self._bloodline,
         )
         report_catalog.validate_event_kinds(tuple(self._engine.catalog.events))
+        # 事件名常量（events.py）与数据侧事件定义必须一一对应，防漂移。
+        _validate_event_constant_parity(self._engine.catalog.events)
         self._report_catalog = report_catalog
         return self.status()
 

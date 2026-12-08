@@ -35,6 +35,41 @@ from .models import (
 )
 from .contracts import BattleEvent
 from .chains import ChainRuntime
+from .events import (
+    ACTION_DECISION_BEFORE,
+    ACTION_INTENT_CHANGED,
+    RESOURCE_CHANGED,
+    RESOURCE_SPEND_BEFORE,
+    RESOURCE_SPEND_AFTER,
+    RESOURCE_RECOVER_BEFORE,
+    RESOURCE_RECOVER_AFTER,
+    RECOVER_BEFORE,
+    FOLLOWUP_ATTACK_BEFORE,
+    FOLLOWUP_ATTACK_AFTER,
+    STATUS_ADD_BEFORE,
+    STATUS_ADDED,
+    STATUS_ADD_FAILED,
+    STATUS_REMOVE_BEFORE,
+    STATUS_REMOVED,
+    STATUS_STACK_CHANGED,
+    FORM_SWITCHED,
+    DAMAGE_BEFORE,
+    DAMAGE_AFTER,
+    FATAL_DAMAGE,
+    RESPONSE_SKIPPED,
+    EVENT_CONVERTED,
+    MOMENTUM_MAXED,
+    MOMENTUM_CHANGED,
+    ACTION_GAUGE_CHANGED,
+    SKILL_CHANGED,
+    SKILL_COOLDOWN_CHANGED,
+    SKILL_COOLDOWN_READY,
+    REVIVE_AFTER,
+    BATTLE_LOG_CHANGED,
+    ASSOCIATION_CHANGED,
+    BATTLE_RULE_CHANGED,
+    SHIELD_GAIN_BEFORE,
+)
 from .foundation import EVENT_LISTENER_SORT_ORDER, RESOURCE_FIELDS, validate_control_status_parameters
 from .targeting import TargetingRuntime
 
@@ -374,7 +409,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 frame.facts["能力链跳过"] = True
             else:
                 context.event(
-                    "响应跳过", source, target, "能力链达到上限，跳过本次效果",
+                    RESPONSE_SKIPPED, source, target, "能力链达到上限，跳过本次效果",
                     values={"原因": "能力链达到上限", "能力链跳过": True}, dispatch=False,
                 )
             context.last_result = {
@@ -1720,9 +1755,9 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         if str(kind) not in self._event_names:
             raise ValueError(f"战斗核心未登记事件:{kind }")
         facts = dict(values or {})
-        if kind in {"添加状态后", "移除状态后", "状态层数变化后"}:
+        if kind in {STATUS_ADDED, STATUS_REMOVED, STATUS_STACK_CHANGED}:
             facts["战报状态"] = context.report_statuses(target)
-        if kind in {"添加状态后", "移除状态后", "状态层数变化后", "形态切换后"}:
+        if kind in {STATUS_ADDED, STATUS_REMOVED, STATUS_STACK_CHANGED, FORM_SWITCHED}:
             facts.update(context.report_resource_limits(target))
         facts.setdefault("事件", kind)
         facts.setdefault("来源", source.id)
@@ -2824,7 +2859,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                         )
                 if resolution.actual_damage > 0:
                     settlements.append({"目标": resolution.target_combatant_id or destination.id,
-                        "事件类型": ("造成伤害后",), "结果": resolution.values()})
+                        "事件类型": (DAMAGE_AFTER,), "结果": resolution.values()})
                 context.last_result = {**resolution.values(), "结算目标结果": settlements}
         return success
 
@@ -2879,7 +2914,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             before, maximum = self._resource_values(destination, requested_resource)
             if self._healing_blocked(destination, requested_resource):
                 continue
-            kind = str(definition.get("恢复前事件") or "资源恢复前")
+            kind = str(definition.get("恢复前事件") or RESOURCE_RECOVER_BEFORE)
             frame = self._dispatch_event(
                 context,
                 kind=kind,
@@ -2913,7 +2948,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             after = round_resource(before + applied)
             if applied > 0:
                 self._set_resource(destination, requested_resource, after)
-            after_event = str(definition.get("恢复后事件") or "资源恢复后")
+            after_event = str(definition.get("恢复后事件") or RESOURCE_RECOVER_AFTER)
             values = {
                 "资源": requested_resource,
                 "变化前数值": before,
@@ -2940,7 +2975,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             )
             self._dispatch_event(
                 context,
-                kind="资源变化后",
+                kind=RESOURCE_CHANGED,
                 source=source,
                 target=destination,
                 amount=applied,
@@ -3122,7 +3157,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             before, _ = self._resource_values(destination, resource)
             frame = self._dispatch_event(
                 context,
-                kind="资源消耗前",
+                kind=RESOURCE_SPEND_BEFORE,
                 source=source,
                 target=destination,
                 amount=amount,
@@ -3147,7 +3182,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             }
             self._dispatch_event(
                 context,
-                kind="资源消耗后",
+                kind=RESOURCE_SPEND_AFTER,
                 source=source,
                 target=destination,
                 amount=applied,
@@ -3156,7 +3191,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             )
             self._dispatch_event(
                 context,
-                kind="资源变化后",
+                kind=RESOURCE_CHANGED,
                 source=source,
                 target=destination,
                 amount=-applied,
@@ -3292,7 +3327,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             return
         values = {"资源": resource, "变化前数值": before, "变化后数值": after,
                   "实际数值": abs(after - before)}
-        self._dispatch_event(context, kind="资源变化后", source=source, target=target,
+        self._dispatch_event(context, kind=RESOURCE_CHANGED, source=source, target=target,
                              amount=after - before, values=values,
                              tags=(operation, resource, "增加" if after > before else "减少"))
         self._report_defeat(context, source=source, target=target, amount=max(0, before - after),
@@ -3345,7 +3380,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             raise ValueError(f"未知即时控制类型:{kind}")
         definition = {"控制类型": kind, "是否控制": True}
         frame = self._dispatch_event(
-            context, kind="添加状态前", source=source, target=target,
+            context, kind=STATUS_ADD_BEFORE, source=source, target=target,
             values={"状态": kind, "状态定义": definition}, tags=("控制",),
         )
         destination = frame.target
@@ -3354,7 +3389,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         )
         if failure:
             self._dispatch_event(
-                context, kind="添加状态失败后", source=source, target=destination,
+                context, kind=STATUS_ADD_FAILED, source=source, target=destination,
                 values={"状态": kind, "原因": failure}, tags=("控制",),
             )
             return None
@@ -3387,7 +3422,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             status_name = _status_definition_name(definition)
             frame = self._dispatch_event(
                 context,
-                kind="添加状态前",
+                kind=STATUS_ADD_BEFORE,
                 source=source,
                 target=destination,
                 values={"状态": status_name, "状态定义": definition},
@@ -3405,7 +3440,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             if failure:
                 self._dispatch_event(
                     context,
-                    kind="添加状态失败后",
+                    kind=STATUS_ADD_FAILED,
                     source=source,
                     target=destination,
                     values={"状态": status_name, "原因": failure},
@@ -3528,7 +3563,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 self._sync_derived_attack(destination)
             self._dispatch_event(
                 context,
-                kind="添加状态后",
+                kind=STATUS_ADDED,
                 source=source,
                 target=destination,
                 values={
@@ -3616,7 +3651,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         for owner, status in pairs:
             frame = self._dispatch_event(
                 context,
-                kind="移除状态前",
+                kind=STATUS_REMOVE_BEFORE,
                 source=source,
                 target=owner,
                 values={"状态": status.name, "状态层数": status.stacks},
@@ -3629,7 +3664,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 self._mark_listeners_dirty_for_status(context, status)
                 self._dispatch_event(
                     context,
-                    kind="移除状态后",
+                    kind=STATUS_REMOVED,
                     source=source,
                     target=owner,
                     values={"状态": status.name, "状态层数": status.stacks},
@@ -3671,7 +3706,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 self._sync_derived_attack(owner)
             self._dispatch_event(
                 context,
-                kind="状态层数变化后",
+                kind=STATUS_STACK_CHANGED,
                 source=source,
                 target=owner,
                 values={
@@ -3681,7 +3716,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 },
             )
             if status.stacks <= 0:
-                self._dispatch_event(context, kind="移除状态后", source=source, target=owner,
+                self._dispatch_event(context, kind=STATUS_REMOVED, source=source, target=owner,
                     values={"状态": status.name, "状态层数": 0, "原因": "层数耗尽"})
         return True
 
@@ -3710,7 +3745,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 owner.statuses.remove(status)
                 self._sync_derived_attack(owner)
                 self._mark_listeners_dirty_for_status(context, status)
-                self._dispatch_event(context, kind="移除状态后", source=source, target=owner,
+                self._dispatch_event(context, kind=STATUS_REMOVED, source=source, target=owner,
                     values={"状态": status.name, "状态层数": status.stacks, "原因": "到期"})
         return changed
 
@@ -3754,7 +3789,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 owner.statuses.remove(status)
                 self._sync_derived_attack(owner)
                 self._mark_listeners_dirty_for_status(context, status)
-                self._dispatch_event(context, kind="移除状态后", source=source, target=owner,
+                self._dispatch_event(context, kind=STATUS_REMOVED, source=source, target=owner,
                     values={"状态": status.name, "状态层数": status.stacks, "原因": "转移"})
             moved = True
         return moved
@@ -3807,7 +3842,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             reported = abs(after - before) + abs(delay - owed)
             context.action_progress[destination.id] = after
             context.action_delay[destination.id] = delay
-            self._dispatch_event(context, kind="行动条变化后", source=source, target=destination,
+            self._dispatch_event(context, kind=ACTION_GAUGE_CHANGED, source=source, target=destination,
                 amount=reported * 100,
                 values={"方式": mode, "行动条操作": operation, "数值": reported * 100,
                         "原延后量": owed * 100, "现延后量": delay * 100,
@@ -3846,7 +3881,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 skill = self._skill_by_key(fighter, key)
                 self._dispatch_event(
                     context,
-                    kind="技能冷却变化后",
+                    kind=SKILL_COOLDOWN_CHANGED,
                     source=source,
                     target=fighter,
                     amount=after - before,
@@ -3860,7 +3895,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 if before > 0 and after == 0:
                     self._dispatch_event(
                         context,
-                        kind="技能冷却完成后",
+                        kind=SKILL_COOLDOWN_READY,
                         source=source,
                         target=fighter,
                         values={"技能": skill.name if skill else key, "技能键": key},
@@ -3927,7 +3962,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             if before != after:
                 self._dispatch_event(
                     context,
-                    kind="构筑计量变化后",
+                    kind=MOMENTUM_CHANGED,
                     source=fighter,
                     target=fighter,
                     values={
@@ -3940,7 +3975,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             if after >= maximum and before < maximum:
                 self._dispatch_event(
                     context,
-                    kind="构筑计量满阶",
+                    kind=MOMENTUM_MAXED,
                     source=fighter,
                     target=fighter,
                     amount=after,
@@ -3983,7 +4018,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         destination = destinations[0]
         self._dispatch_event(
             context,
-            kind="追加攻击前",
+            kind=FOLLOWUP_ATTACK_BEFORE,
             source=source,
             target=destination,
             values={"行动类型": "追加攻击"},
@@ -4018,7 +4053,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         applied = applied_resolution.actual_damage
         self._dispatch_event(
             context,
-            kind="追加攻击后",
+            kind=FOLLOWUP_ATTACK_AFTER,
             source=source,
             target=destination,
             amount=applied,
@@ -4037,7 +4072,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         **kwargs,
     ) -> bool:
         frame = self._current_event(context)
-        if frame.kind not in {"造成伤害前", "受到致命伤害"}:
+        if frame.kind not in {DAMAGE_BEFORE, FATAL_DAMAGE}:
             raise ValueError("转移伤害只能修改伤害前或致命伤害事件")
         destinations = self._select_targets(context, source, target, effect.get("目标"))
         if not destinations:
@@ -4100,7 +4135,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         multiplier: float,
         **_,
     ) -> bool:
-        frame = self._current_event(context, "受到致命伤害")
+        frame = self._current_event(context, FATAL_DAMAGE)
         key = "保留神魂" if float(frame.facts.get("神魂伤害") or 0) > 0 else "保留血气"
         amount = max(1.0, float(effect.get(key, 1)) * multiplier)
         frame.facts[key] = max(float(frame.facts.get(key, 0)), amount)
@@ -4148,7 +4183,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             )))
             self._dispatch_event(
                 context,
-                kind="复活后",
+                kind=REVIVE_AFTER,
                 source=source,
                 target=fighter,
                 amount=fighter.health,
@@ -4280,7 +4315,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
     ) -> bool:
         limit = int(self.catalog.action_rules["触发技能嵌套上限"])
         if context.triggered_skill_depth >= limit:
-            context.event("响应跳过", source, target, "触发技能嵌套达到上限，跳过本次效果",
+            context.event(RESPONSE_SKIPPED, source, target, "触发技能嵌套达到上限，跳过本次效果",
                 values={"原因": "触发技能嵌套达到上限"}, dispatch=False)
             return False
         selected = self._select_skills(context, source, effect.get("技能"))
@@ -4360,7 +4395,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             if meaningful:
                 self._dispatch_event(
                     context,
-                    kind="战斗记录变化后",
+                    kind=BATTLE_LOG_CHANGED,
                     source=owner,
                     target=owner,
                     values={
@@ -4411,7 +4446,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             )
         self._dispatch_event(
             context,
-            kind="关联变化后",
+            kind=ASSOCIATION_CHANGED,
             source=source,
             target=right[0],
             values={"关联": name, "方式": mode},
@@ -4468,7 +4503,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 setattr(skill, attr, after)
                 self._dispatch_event(
                     context,
-                    kind="技能变化后",
+                    kind=SKILL_CHANGED,
                     source=source,
                     target=fighter,
                     values={
@@ -4551,7 +4586,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             intent.action = "技能"
         else:
             raise ValueError(f"未知行动意图字段:{field }")
-        if context.event_stack and context.event_stack[-1].kind == "行动决策前":
+        if context.event_stack and context.event_stack[-1].kind == ACTION_DECISION_BEFORE:
             frame = context.event_stack[-1]
             frame.cancelled = intent.cancelled
             frame.facts.update(
@@ -4566,7 +4601,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 frame.target = selected_target
         self._dispatch_event(
             context,
-            kind="行动意图变化后",
+            kind=ACTION_INTENT_CHANGED,
             source=source,
             target=target,
             values={
@@ -4608,7 +4643,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         frame.transformed_kind = destination
         self._dispatch_event(
             context,
-            kind="事件转化后",
+            kind=EVENT_CONVERTED,
             source=source,
             target=target,
             values={"原事件": frame.kind, "新事件": destination},
@@ -4619,7 +4654,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
     def _transformable_events() -> frozenset[str]:
         """可以互相转化的三种事件：都在「资源还没到手」之前，语义可换。"""
 
-        return frozenset({"恢复前", "获得护盾前", "资源恢复前"})
+        return frozenset({RECOVER_BEFORE, SHIELD_GAIN_BEFORE, RESOURCE_RECOVER_BEFORE})
 
     def _ability_modify_judgement(
         self,
@@ -4718,7 +4753,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             changed = True
         self._dispatch_event(
             context,
-            kind="战场规则变化后",
+            kind=BATTLE_RULE_CHANGED,
             source=source,
             target=source,
             values={"规则": name, "方式": mode},
@@ -4815,7 +4850,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             fighter.form_switches += 1
             self._dispatch_event(
                 context,
-                kind="形态切换后",
+                kind=FORM_SWITCHED,
                 source=source,
                 target=fighter,
                 values={"原形态": before, "形态": name},
@@ -4836,7 +4871,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 self._mark_listeners_dirty_for_status(context, status)
                 self._dispatch_event(
                     context,
-                    kind="移除状态后",
+                    kind=STATUS_REMOVED,
                     source=source,
                     target=fighter,
                     values={
@@ -4859,7 +4894,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             for rule in removed_rules:
                 self._dispatch_event(
                     context,
-                    kind="战场规则变化后",
+                    kind=BATTLE_RULE_CHANGED,
                     source=source,
                     target=source,
                     values={

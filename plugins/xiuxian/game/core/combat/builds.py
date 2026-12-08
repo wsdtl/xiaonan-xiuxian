@@ -20,6 +20,7 @@ from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService, mater
 
 from .attribute_pipeline import base_attribute_names
 from .capabilities import is_active_node_type, is_reactive_node_type
+from .events import DAMAGE_BEFORE, FATAL_DAMAGE
 from .foundation import rule_validator
 from .schema import RuleSchemaValidator
 
@@ -327,7 +328,7 @@ def _validate_event_binding(
         ability = str(value.get("能力") or "")
         current = damage_event
         if ability == "监听事件":
-            current = str(value.get("事件") or "") in {"造成伤害前", "受到致命伤害"}
+            current = str(value.get("事件") or "") in {DAMAGE_BEFORE, FATAL_DAMAGE}
         if ability == "转移伤害" and not current:
             raise BuildContractError(f"{path }.转移伤害只能在伤害事件监听中执行")
         for key, child in value.items():

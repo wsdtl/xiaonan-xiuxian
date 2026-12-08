@@ -16,6 +16,14 @@ from plugins.xiuxian.game.core.formation import FormationNodeRules
 
 from .attribute_pipeline import base_attribute_names, growth_attribute_names
 from .elements import root_elements
+from .events import (
+    ACTION_START,
+    ACTION_DECISION_AFTER,
+    ACTION_END,
+    RECOVER_BEFORE,
+    SHIELD_GAIN_BEFORE,
+    RESOURCE_RECOVER_BEFORE,
+)
 from .executors import EXECUTOR_CATEGORIES
 from .schema import RuleSchemaValidator
 
@@ -379,7 +387,7 @@ def validate_battle_foundation(
             raise ValueError(f"事件.{name }.可修改包含核心不认识的操作")
         if len(facts) != len(set(facts)) or len(mutable) != len(set(mutable)):
             raise ValueError(f"事件.{name }的事实或修改项不能重复")
-        if "类型" in mutable and name not in {"恢复前", "获得护盾前", "资源恢复前"}:
+        if "类型" in mutable and name not in {RECOVER_BEFORE, SHIELD_GAIN_BEFORE, RESOURCE_RECOVER_BEFORE}:
             raise ValueError(f"事件.{name }没有可转化的共同结算语义")
     _validate_event_tags(value)
     validator = rule_validator(value, action_rules=action_rules)
@@ -774,7 +782,7 @@ def _validate_action_rules(
     advance = _require_mapping(cooldown["推进"], "行动规则.技能冷却.推进")
     if (
         cooldown["计量单位"] != "自身行动"
-        or advance != {"事件": "行动开始", "阶段": "技能选择前", "每次减少": 1}
+        or advance != {"事件": ACTION_START, "阶段": "技能选择前", "每次减少": 1}
         or cooldown["余数处理"] != "向上取整"
     ):
         raise ValueError("行动规则.技能冷却必须明确使用自身行动推进")
@@ -838,7 +846,7 @@ def _validate_timing(value: Mapping[str, Any]) -> None:
     active = _require_mapping(value["主动技能"], "时序.主动技能")
     if set(active) != {"执行时点", "排序"}:
         raise ValueError("时序.主动技能字段必须完整")
-    if active["执行时点"] != {"事件": "行动决策后", "阶段": "事件完成后"}:
+    if active["执行时点"] != {"事件": ACTION_DECISION_AFTER, "阶段": "事件完成后"}:
         raise ValueError("主动技能必须在行动决策完成后执行")
     active_order = _strings(active["排序"], "时序.主动技能.排序")
     if (
@@ -873,7 +881,7 @@ def _validate_timing(value: Mapping[str, Any]) -> None:
         raise ValueError("时序.阵法轮转字段必须完整")
         # 基准周期由传导与阶段倍率缩放，取自时序规则。
     _require_positive_int(formation["基准周期"], "时序.阵法轮转.基准周期")
-    if formation["执行时点"] != {"事件": "行动结束", "阶段": "事件完成后"}:
+    if formation["执行时点"] != {"事件": ACTION_END, "阶段": "事件完成后"}:
         raise ValueError("阵法必须在行动结束事件完成后轮转")
     if formation["双方结算"] != {
         "读取快照": "每座结算时的当前战场", "提交方式": "稳定顺序逐座",

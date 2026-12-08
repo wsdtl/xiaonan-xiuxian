@@ -53,6 +53,39 @@ from .capabilities import (
 )
 from .derivation import DerivationPipeline, DerivationRule
 from .elements import neutral_element, root_elements
+from .events import (
+    ACTION_START,
+    ACTION_END,
+    ACTION_DECISION_BEFORE,
+    ACTION_DECISION_AFTER,
+    ACTION_UNDONE,
+    ACTION_SKIPPED,
+    BATTLE_START,
+    BATTLE_END,
+    BATTLEFIELD_FORMED,
+    TERRAIN_DAMAGED,
+    TERRAIN_BEFORE_CHANGE,
+    TERRAIN_CHANGED,
+    FORM_SWITCHED,
+    SKILL_BEFORE,
+    SKILL_AFTER,
+    SKILL_FAILED,
+    SKILL_COOLDOWN_CHANGED,
+    SKILL_COOLDOWN_READY,
+    NORMAL_ATTACK_BEFORE,
+    NORMAL_ATTACK_AFTER,
+    PILL_BEFORE,
+    PILL_AFTER,
+    RESPONSE_FIRED,
+    STANCE_FIRED,
+    STATUS_REMOVED,
+    STATUS_STACK_CHANGED,
+    ACTION_GAUGE_CHANGED,
+    DEATH_AFTER,
+    KILL_AFTER,
+    RESPONSE_SKIPPED,
+    RESOURCE_RECOVER_AFTER,
+)
 from .formation_mechanism import FormationMechanism
 from .foundation import RESOURCE_FIELDS
 from .effective import EffectiveLimits
@@ -330,10 +363,10 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             event_capture_filter=event_capture_filter,
             event_capture_zero_change_kinds=(
                 frozenset(
-                    str(definition.get("恢复后事件") or "资源恢复后")
+                    str(definition.get("恢复后事件") or RESOURCE_RECOVER_AFTER)
                     for definition in self._resource_definitions.values()
                 )
-                | {"状态层数变化后", "行动条变化后"}
+                | {STATUS_STACK_CHANGED, ACTION_GAUGE_CHANGED}
                 if event_capture_filter is not None
                 else frozenset()
             ),
@@ -350,7 +383,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         left_names = "、".join(fighter.name for fighter in left_team)
         right_names = "、".join(fighter.name for fighter in right_team)
         context.event(
-            "战斗开始",
+            BATTLE_START,
             context.left,
             context.right,
             f"{left_names}与{right_names}进入战斗",
@@ -384,7 +417,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             winner_names = "、".join(fighter.name for fighter in left_alive or right_alive)
             message = f"{winner_names}取胜"
         context.event(
-            "战斗结束",
+            BATTLE_END,
             context.left,
             context.right,
             message,
@@ -446,7 +479,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         context.cancel_action_pending = False
         context.action_checkpoint = None
         context.event(
-            "行动撤销",
+            ACTION_UNDONE,
             context.left,
             context.right,
             "春秋蝉撤销了本次行动",
@@ -552,7 +585,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         )
         definition = field.definition
         context.event(
-            "战场形成",
+            BATTLEFIELD_FORMED,
             field.source,
             context.left,
             f"{definition .name }形成，当前地势为{field .stage .name }",
@@ -577,7 +610,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             return
         field.accumulated_damage += float(amount)
         context.event(
-            "地势承伤后",
+            TERRAIN_DAMAGED,
             field.source,
             target,
             f"{field .definition .name }承受战斗余波 {amount :.3f}",
@@ -597,7 +630,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 break
             previous = field.stage
             context.event(
-                "地势变化前",
+                TERRAIN_BEFORE_CHANGE,
                 field.source,
                 target,
                 f"{field .definition .name }将由{previous .name }转为{next_stage .name }",
@@ -627,7 +660,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 if merged is not None:
                     context.pending_results.append(merged)
             context.event(
-                "地势变化后",
+                TERRAIN_CHANGED,
                 field.source,
                 target,
                 f"{field .definition .name }进入{field .stage .name }",
@@ -682,7 +715,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             actor.base_form_skills = None
         self._sync_derived_attack(actor)
         context.event(
-            "形态切换后",
+            FORM_SWITCHED,
             actor,
             actor,
             f"{actor .name }的[{before }]到点散去",
@@ -715,7 +748,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         actor.derived_percentages.clear()
         target = context.opponent_of(actor)
         context.event(
-            "行动开始",
+            ACTION_START,
             actor,
             actor,
             f"{actor .name }开始行动",
@@ -745,7 +778,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         context.action_intent = intent
         planned_target = context.fighter_by_id(intent.target_combatant_id) or target
         decision = context.event(
-            "行动决策前",
+            ACTION_DECISION_BEFORE,
             actor,
             planned_target,
             f"{actor .name }准备行动",
@@ -761,7 +794,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             intent.target_combatant_id = decision.target.id
         self._apply_control_intent(context, actor, intent)
         context.event(
-            "行动决策后",
+            ACTION_DECISION_AFTER,
             actor,
             context.fighter_by_id(intent.target_combatant_id) or planned_target,
             f"{actor .name }确定行动",
@@ -808,7 +841,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             skill = None
             spirit_cost = 0
         if actor.alive:
-            pre_kind = "技能施放前" if skill is not None else "普通攻击前"
+            pre_kind = SKILL_BEFORE if skill is not None else NORMAL_ATTACK_BEFORE
             frame = EventFrame(pre_kind, actor, actual_target, {
                 "事件": pre_kind, "来源": actor.id, "承受者": actual_target.id,
                 "原始数值": 0.0, "当前数值": 0.0,
@@ -903,7 +936,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         try:
             if intent.cancelled or self._action_restricted(context, actor, "行动"):
                 context.event(
-                    "行动跳过后",
+                    ACTION_SKIPPED,
                     actor,
                     actor,
                     f"{actor .name }未能行动",
@@ -926,7 +959,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         context.action_intent = None
         self._advance_lifecycles(context, actor)
         context.event(
-            "行动结束",
+            ACTION_END,
             actor,
             actual_target,
             f"{actor .name }结束行动",
@@ -959,7 +992,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         break
             dropped += len(context.pending_extreme_responses)
             if dropped:
-                context.event("响应跳过", context.left, context.right, "极应对队列达到上限，跳过剩余响应",
+                context.event(RESPONSE_SKIPPED, context.left, context.right, "极应对队列达到上限，跳过剩余响应",
                     amount=dropped, values={"原因": "极应对队列达到上限", "实际数值": dropped}, dispatch=False)
         finally:
             context.pending_extreme_responses.clear()
@@ -976,7 +1009,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         """应对新根链的应式响应窗口；当前只收真意来源。"""
 
         frame = EventFrame(
-            "应对发动后",
+            RESPONSE_FIRED,
             owner,
             target,
             {
@@ -992,7 +1025,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         pairs = [
             (index, listener)
             for index, listener in enumerate(
-                self._compiled_listeners(context).get("应对发动后", ())
+                self._compiled_listeners(context).get(RESPONSE_FIRED, ())
             )
             if listener.source_category == "真意"
             and not any("行动" in status.action_limits for status in listener.owner.statuses)
@@ -1049,7 +1082,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         if not chain.activate(responder, state=response_frame.facts) and chain.sealed:
                             break
                     context.event_count += 1
-                    context.record_event_kind("应对发动后")
+                    context.record_event_kind(RESPONSE_FIRED)
                     # `entry.name` 是触发点（监听节点没有「名称」时 fallback 到事件名，
                     # 如「受到伤害后」），玩家读不出是哪张卡在应对；改取监听条目的
                     # `source_ability`（来源卡名，如「回气再战」），才是真正的因果主语。
@@ -1060,10 +1093,10 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                     context.events.append(
                         BattleEvent(
                             turn=context.action_number,
-                            kind="应对发动后",
+                            kind=RESPONSE_FIRED,
                             source=response_owner.name,
                             target=frame.target.name,
-                            text=summary or "应对发动后",
+                            text=summary or RESPONSE_FIRED,
                             amount=0,
                             values={
                                 "应对": pair[1].source_ability,
@@ -1128,7 +1161,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             self._sync_derived_attack(owner)
             context.mark_listener_index_dirty()
             context.event(
-                "移除状态后",
+                STATUS_REMOVED,
                 owner,
                 owner,
                 f"{status_name}耗尽",
@@ -1331,10 +1364,10 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             context.events.append(
                 BattleEvent(
                     turn=context.action_number,
-                    kind="应对发动后",
+                    kind=RESPONSE_FIRED,
                     source=owner.name,
                     target=target_id or "",
-                    text=ability_name or "应对发动后",
+                    text=ability_name or RESPONSE_FIRED,
                     amount=0,
                     values={
                         "应对": ability_name,
@@ -1363,7 +1396,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 if frame is not None:
                     context.event_stack.append(frame)
                     context.event_depth += 1
-                    if frame.kind == "技能施放后":
+                    if frame.kind == SKILL_AFTER:
                         frame.source.current_skill = str(frame.facts.get("技能键") or "")
                 try:
                     if entry.available is None or entry.available():
@@ -1477,11 +1510,11 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             else None
         )
         context.event_count += 1
-        context.record_event_kind("响应跳过")
+        context.record_event_kind(RESPONSE_SKIPPED)
         context.events.append(
             BattleEvent(
                 turn=context.action_number,
-                kind="响应跳过",
+                kind=RESPONSE_SKIPPED,
                 source=owner.name if owner is not None else str(entry.owner_id),
                 target=(
                     target.name if target is not None else skip_target_combatant_id
@@ -1709,10 +1742,10 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         context.events.append(
                             BattleEvent(
                                 turn=context.action_number,
-                                kind="应式发动后",
+                                kind=STANCE_FIRED,
                                 source=owner.name,
                                 target=frame.target.name,
-                                text=source_ability or "应式发动后",
+                                text=source_ability or STANCE_FIRED,
                                 amount=0,
                                 values={
                                     "应式": source_ability,
@@ -2021,7 +2054,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 processed += 1
             if context.pending_results:
                 dropped = len(context.pending_results)
-                context.event("响应跳过", context.left, context.right, "结果窗口达到上限，跳过剩余派生窗口",
+                context.event(RESPONSE_SKIPPED, context.left, context.right, "结果窗口达到上限，跳过剩余派生窗口",
                     amount=dropped, values={"原因": "结果窗口达到上限", "实际数值": dropped}, dispatch=False)
                 context.pending_results.clear()
         finally:
@@ -2865,7 +2898,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         "执行器": "行动开始重算",
                         "来源": actor.id,
                         "目标": actor.id,
-                        "事件类型": ("行动开始",),
+                        "事件类型": (ACTION_START,),
                         "结果": {"属性变化": changed},
                     }
                 )
@@ -2893,14 +2926,14 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             tick_version = fighter.cooldown_versions[key]
             skill = self._skill_by_key(fighter, key)
             context.event(
-                "技能冷却变化后", fighter, fighter,
+                SKILL_COOLDOWN_CHANGED, fighter, fighter,
                 f"{skill.name if skill else key}冷却推进", after - before,
                 values={"技能": skill.name if skill else key, "技能键": key,
                         "变化前数值": before, "变化后数值": after},
             )
             if (before > 0 and after == 0 and fighter.cooldowns.get(key, 0) == 0
                     and fighter.cooldown_versions.get(key, 0) == tick_version):
-                context.event("技能冷却完成后", fighter, fighter,
+                context.event(SKILL_COOLDOWN_READY, fighter, fighter,
                     f"{skill.name if skill else key}冷却完成",
                     values={"技能": skill.name if skill else key, "技能键": key})
 
@@ -2959,7 +2992,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 ignore_cost=ignore_cost, ignore_cooldown=ignore_cooldown):
                 return False
         frame = self._announce_skill_cast(context, actor, target, skill, cost,
-            triggered=triggered, kind="技能施放前", frame_override=pre_frame)
+            triggered=triggered, kind=SKILL_BEFORE, frame_override=pre_frame)
         target = frame.target
         if target.id != anchor[0]:
             anchor = (target.id, target.side)
@@ -2983,7 +3016,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         actor.current_skill = skill.key
         try:
             self._announce_skill_cast(context, actor, target, skill, cost,
-                triggered=triggered, kind="技能施放后")
+                triggered=triggered, kind=SKILL_AFTER)
         finally:
             actor.current_skill = previous_skill
         return success
@@ -3104,7 +3137,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
 
         self._dispatch_event(
             context,
-            kind="技能施放失败后",
+            kind=SKILL_FAILED,
             source=actor,
             target=target,
             values={"技能": skill.name, "技能键": skill.key, "原因": reason},
@@ -3271,7 +3304,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         try:
             frame = self._dispatch_event(
                 context,
-                kind="普通攻击前",
+                kind=NORMAL_ATTACK_BEFORE,
                 frame_override=pre_frame,
                 source=source,
                 target=target,
@@ -3293,7 +3326,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             )
             self._dispatch_event(
                 context,
-                kind="普通攻击后",
+                kind=NORMAL_ATTACK_AFTER,
                 source=source,
                 target=target,
                 amount=applied,
@@ -3360,7 +3393,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             target.statuses.remove(status)
             self._sync_derived_attack(target)
             self._mark_listeners_dirty_for_status(context, status)
-            self._dispatch_event(context, kind="移除状态后", source=source, target=target,
+            self._dispatch_event(context, kind=STATUS_REMOVED, source=source, target=target,
                                  values={"状态": status.name, "状态层数": status.stacks,
                                          "原因": "受伤解除"})
 
@@ -3471,7 +3504,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         target.spirit = 0
         self._dispatch_event(
             context,
-            kind="死亡后",
+            kind=DEATH_AFTER,
             source=source,
             target=target,
             amount=amount,
@@ -3484,7 +3517,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 context.kills_by_side[source.side] = context.kills_by_side.get(source.side, 0) + 1
             self._dispatch_event(
                 context,
-                kind="击杀后",
+                kind=KILL_AFTER,
                 source=source,
                 target=target,
                 amount=amount,
@@ -3548,7 +3581,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             self._sync_derived_attack(actor)
             self._mark_listeners_dirty_for_status(context, status)
             context.event(
-                "移除状态后",
+                STATUS_REMOVED,
                 actor,
                 actor,
                 f"{status .name }消散",
@@ -3632,7 +3665,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             fighter.consumed_items[item_id] = fighter.consumed_items.get(item_id, 0) + 1
             chain = ResponseChain(context.rng, root_id=context.current_root_chain_id, window="主动")
             self._register_chain(context, chain)
-            context.event("使用丹药前", fighter, fighter, f"{fighter.name}服用丹药",
+            context.event(PILL_BEFORE, fighter, fighter, f"{fighter.name}服用丹药",
                           values={"链窗口": chain.window, "链窗口编号": chain.window_id, "链节": 1}, dispatch=False)
             context.begin_result_batch(
                 f"服丹:{context.action_number}:{fighter.id}:{item_id}"
@@ -3668,7 +3701,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             restored = round_resource(sum(row["实际数值"] for row in recovery))
             resources_used = tuple(dict.fromkeys(row["资源"] for row in recovery))
             context.event(
-                "使用丹药后",
+                PILL_AFTER,
                 fighter,
                 fighter,
                 f"{fighter.name}服用丹药恢复{'与'.join(resources_used)}",
