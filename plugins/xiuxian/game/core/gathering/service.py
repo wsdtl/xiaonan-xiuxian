@@ -33,6 +33,7 @@ from plugins.xiuxian.game.core.data import (
     nonempty_text,
     nonnegative_int,
     positive_int,
+    sequence,
 )
 from plugins.xiuxian.game.core.database import (
     DatabaseService,
@@ -1134,11 +1135,7 @@ def _require_mapping(value: object, label: str) -> Mapping[str, object]:
 def _require_sequence(
     value: object, label: str, *, allow_empty: bool = False
 ) -> Sequence[object]:
-    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
-        raise GatheringStateError(f"{label }必须是数组")
-    if not allow_empty and not value:
-        raise GatheringStateError(f"{label }不能为空")
-    return value
+    return sequence(value, label, error=GatheringStateError, allow_empty=allow_empty)
 
 
 def _require_texts(value: object, label: str) -> tuple[str, ...]:

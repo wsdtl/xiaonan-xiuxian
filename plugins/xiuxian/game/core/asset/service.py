@@ -220,6 +220,16 @@ class AssetService(InitializedService):
             raise InventoryChangeError(f"未知物品品级:{normalized or '<空>'}")
         return grade
 
+    def ability_multiplier(self, grade_id: str) -> float:
+        """品级「能力倍率」的 float 取值；结算侧缩放统一从这里拿倍率。
+
+        品级能力倍率进入战斗侧即「威力倍率」，对效果数值逐字段缩放。此前各
+        服务各自写 `float(self.grade(x).ability_multiplier)`，散落多处。收口
+        到此，`Decimal` 转 `float` 只在这一处做。
+        """
+
+        return float(self.grade(grade_id).ability_multiplier)
+
     def grades(self) -> tuple[AssetGrade, ...]:
         """按品级次序提供公开候选，不泄露内部索引。"""
         self._require_initialized()

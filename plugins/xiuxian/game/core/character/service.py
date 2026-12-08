@@ -38,6 +38,7 @@ from plugins.xiuxian.game.core.combat import treatment_multiplier
 from plugins.xiuxian.game.core.combat import CombatLoadout, SlotRef
 from plugins.xiuxian.game.core.combat import root_elements
 from plugins.xiuxian.game.core.combat import StandingBaseSources
+from plugins.xiuxian.game.core.combat import assemble_weapon_attack
 from plugins.xiuxian.game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -57,6 +58,7 @@ from plugins.xiuxian.game.core.data import (
     positive_number,
     round_resource,
     ratio,
+    scale_map,
 )
 from plugins.xiuxian.game.core.forging import ForgingError, ForgingService
 from plugins.xiuxian.game.core.growth import GrowthError, GrowthService
@@ -576,7 +578,7 @@ class CharacterService(InitializedService):
                 if ability.get("能力") != "固定属性加成":
                     continue
                 for name, value in dict(ability.get("属性") or {}).items():
-                    result[str(name)] = result.get(str(name), 0.0) + float(value) * (float(self._asset.grade(slot.grade).ability_multiplier) if slot.grade else 1.0)
+                    result[str(name)] = result.get(str(name), 0.0) + float(value) * (self._asset.ability_multiplier(slot.grade) if slot.grade else 1.0)
         return result
 
     def _standing_sources(
@@ -667,16 +669,16 @@ class CharacterService(InitializedService):
             race.get("武器适配") or {}, f"种族 {profile .race }.武器适配"
         )
         affinity_value = float(affinity.get(profile.weapon.content_id, 1.0))
-        attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
-        soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
-        weapon_growth = max(0, int(profile.weapon.level) - 1) * 0.30
-        for name, value in require_mapping(
-            weapon.get("效果"), f"武器 {profile .weapon .content_id }.效果"
-        ).items():
-            attributes[str(name)] = (
-                float(attributes.get(str(name), 0.0))
-                + (float(value) + weapon_growth) * affinity_value
-            )
+        attack_ratio, soul_ratio, weapon_increments = assemble_weapon_attack(
+            coefficients,
+            affinity_value,
+            int(profile.weapon.level),
+            require_mapping(
+                weapon.get("效果"), f"武器 {profile .weapon .content_id }.效果"
+            ),
+        )
+        for name, value in weapon_increments.items():
+            attributes[name] = float(attributes.get(name, 0.0)) + value
         (
             bingshi_momentum,
             growth_percentages,
@@ -721,7 +723,7 @@ class CharacterService(InitializedService):
                 ),
                 born_order=slot.slot or 1,
                 power_multiplier=(
-                    float(self._asset.grade(slot.grade).ability_multiplier)
+                    self._asset.ability_multiplier(slot.grade)
                     if slot.grade
                     else 1.0
                 ),
@@ -1959,10 +1961,7 @@ class CharacterService(InitializedService):
                 for key, value in permanent.items()
             }
         if permanent and permanent_attribute_multiplier != 1.0:
-            permanent = {
-                key: float(value) * permanent_attribute_multiplier
-                for key, value in permanent.items()
-            }
+            permanent = scale_map(permanent, permanent_attribute_multiplier)
         records = [
             dict(record)
             for record in _state_records(character.get("突破记录"), "人物.突破记录")

@@ -113,10 +113,46 @@ def positive_number(
     return float(value)
 
 
+def nonnegative_number(
+    value: object, label: str, error: type[Exception] = JsonDataError
+) -> float:
+    """取非负数（允许 0），返回 `float`。`bool` 是 `int` 的子类，要排除。"""
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        raise error(f"{label }必须是非负数")
+    return float(value)
+
+
 def clean_number(value: float) -> int | float:
     """整数值落回 `int`，否则保留四位小数；写回存档前统一用这一处。"""
 
     return int(value) if value.is_integer() else round(value, 4)
+
+
+def scale_number(value: int | float, multiplier: float) -> int | float:
+    """数值按品级「能力倍率」缩放并归一化，结算侧唯一缩放原子。
+
+    品级能力倍率（进入战斗侧即「威力倍率」）对效果数值统一逐字段缩放；
+    各处结算服务此前各自写 `clean_number(float(v) * multiplier)` 或裸
+    `float(v) * multiplier`，口径不一（有的归一、有的保留浮点）。收口到
+    这一处：乘完倍率后按 `clean_number` 归一，整数落回 `int`、否则四位小数。
+
+    `bool` 是 `int` 子类，调用方须先排除再传进来，本函数不再判断类型。
+    """
+
+    return clean_number(float(value) * multiplier)
+
+
+def scale_map(
+    values: Mapping[str, int | float], multiplier: float
+) -> dict[str, int | float]:
+    """把「属性/永久属性」这类 `{名称: 数值}` 映射逐个按倍率缩放。
+
+    结算侧散落的 `{name: float(v) * multiplier}` 统一到这里，避免各服务
+    各自内联乘法。返回新 `dict`，不改入参。
+    """
+
+    return {str(name): scale_number(value, multiplier) for name, value in values.items()}
 
 
 def ratio(

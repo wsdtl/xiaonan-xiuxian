@@ -22,6 +22,7 @@ from plugins.xiuxian.game.core.combat import CombatLoadout, SlotRef
 from plugins.xiuxian.game.core.combat import StandingBaseSources
 from plugins.xiuxian.game.core.combat import treatment_multiplier
 from plugins.xiuxian.game.core.combat import root_elements
+from plugins.xiuxian.game.core.combat import assemble_weapon_attack
 from plugins.xiuxian.game.core.data import (
     ContractSet,
     JsonDataError,
@@ -41,6 +42,7 @@ from plugins.xiuxian.game.core.data import (
     positive_number,
     round_resource,
     ratio,
+    scale_map,
 )
 from plugins.xiuxian.game.core.database import DatabaseService, StateAddress, StateMutation
 from plugins.xiuxian.game.core.forging import ForgingService
@@ -607,16 +609,14 @@ class CompanionService(InitializedService):
         race = self._races.get(definition.race, {})
         affinity = require_mapping(race.get("武器适配") or {}, "道侣种族.武器适配")
         affinity_value = float(affinity.get(definition.weapon_id, 1.0))
-        attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
-        soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
-        weapon_growth = max(0, int(instance.weapon_level) - 1) * 0.30
-        for name, value in require_mapping(
-            weapon.get("效果"), "道侣武器.效果"
-        ).items():
-            attributes[str(name)] = (
-                float(attributes.get(str(name), 0.0))
-                + (float(value) + weapon_growth) * affinity_value
-            )
+        attack_ratio, soul_ratio, weapon_increments = assemble_weapon_attack(
+            coefficients,
+            affinity_value,
+            int(instance.weapon_level),
+            require_mapping(weapon.get("效果"), "道侣武器.效果"),
+        )
+        for name, value in weapon_increments.items():
+            attributes[name] = float(attributes.get(name, 0.0)) + value
         loadout = CombatLoadout.from_equipped(
             weapon=SlotRef("武器", definition.weapon_id, level=instance.weapon_level,
                            grade=instance.weapon_stage),
@@ -900,10 +900,7 @@ class CompanionService(InitializedService):
             experience=before.experience,
             realm_id=next_realm.realm_id,
         )
-        permanent = {
-            key: float(value) * permanent_attribute_multiplier
-            for key, value in permanent.items()
-        }
+        permanent = scale_map(permanent, permanent_attribute_multiplier)
         attributes = _add_numbers(before.attributes, permanent)
         attributes = _add_numbers(
             attributes,

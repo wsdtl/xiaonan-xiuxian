@@ -81,6 +81,7 @@ from .attribute_pipeline import growth_attribute_names
 from .attribute_pipeline import treatment_multiplier
 from .loadout import CombatLoadout, SlotRef
 from .standing_base import StandingBaseSources
+from .weapon_assembly import assemble_weapon_attack
 
 __all__ = [
     "final_speed",
@@ -171,4 +172,5 @@ __all__ = [
     "is_base_attribute",
     "validate_build_templates",
     "validate_builds",
+    "assemble_weapon_attack",
 ]

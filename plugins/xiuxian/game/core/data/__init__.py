@@ -10,11 +10,14 @@ from .contracts import NumberPrefix
 from .files import freeze_json
 from .fields import boolean
 from .fields import clean_number
+from .fields import scale_map
+from .fields import scale_number
 from .fields import five_elements
 from .fields import bounded_number, round_resource
 from .fields import require_mapping
 from .fields import nonempty_text
 from .fields import nonnegative_int
+from .fields import nonnegative_number
 from .fields import number
 from .fields import positive_int
 from .fields import positive_number
@@ -51,11 +54,14 @@ __all__ = [
     "bounded_number",
     "round_resource",
     "clean_number",
+    "scale_map",
+    "scale_number",
     "five_elements",
     "freeze_json",
     "materialize",
     "nonempty_text",
     "nonnegative_int",
+    "nonnegative_number",
     "number",
     "number_prefixes",
     "positive_int",

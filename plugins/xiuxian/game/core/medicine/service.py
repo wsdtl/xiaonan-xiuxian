@@ -16,7 +16,7 @@ from plugins.xiuxian.game.core.data import (
     nonempty_text,
 )
 from plugins.xiuxian.game.core.data import boolean, number
-from plugins.xiuxian.game.core.data import clean_number
+from plugins.xiuxian.game.core.data import scale_map, scale_number
 
 from ..service_base import InitializedService
 from .contracts import (
@@ -269,13 +269,13 @@ class MedicineService(InitializedService):
                     self._scale_effect_value(node, float(grade.ability_multiplier))
         attributes = require_mapping(prepared.get("属性", {}), "战丹.战前状态.属性")
         prepared = dict(prepared)
-        prepared["属性"] = {
-            str(name): clean_number(
-                number(value, f"战丹.战前状态.属性.{name }")
-                * float(grade.ability_multiplier)
-            )
-            for name, value in attributes.items()
-        }
+        prepared["属性"] = scale_map(
+            {
+                str(name): number(value, f"战丹.战前状态.属性.{name }")
+                for name, value in attributes.items()
+            },
+            float(grade.ability_multiplier),
+        )
         return BattleMedicine(
             normalized,
             nonempty_text(raw.get("名称"), "战丹.名称"),
@@ -298,16 +298,14 @@ class MedicineService(InitializedService):
                             if isinstance(raw, (int, float)) and not isinstance(
                                 raw, bool
                             ):
-                                child_value[name] = clean_number(
-                                    float(raw) * multiplier
-                                )
+                                child_value[name] = scale_number(float(raw), multiplier)
                     elif (
                         child_key in {"数值", "属性"}
                         and isinstance(child_value, (int, float))
                         and not isinstance(child_value, bool)
                     ):
-                        value[child_key] = clean_number(
-                            float(child_value) * multiplier
+                        value[child_key] = scale_number(
+                            float(child_value), multiplier
                         )
                     else:
                         visit(child_value, child_key)

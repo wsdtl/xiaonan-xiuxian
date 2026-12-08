@@ -11,6 +11,7 @@ from plugins.xiuxian.game.core.data import (
     JsonDataService,
     base_resource_names,
     materialize,
+    nonnegative_number,
     require_mapping,
     strict_text,
 )
@@ -957,12 +958,7 @@ def _require_text(value: object, label: str) -> str:
 
 
 def _nonnegative_number(value: object, label: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise PlayerStateRuleError(f"{label }必须是非负数")
-    result = float(value)
-    if result < 0:
-        raise PlayerStateRuleError(f"{label }必须是非负数")
-    return result
+    return nonnegative_number(value, label, error=PlayerStateRuleError)
 
 
 def _strings(value: object, label: str) -> tuple[str, ...]:

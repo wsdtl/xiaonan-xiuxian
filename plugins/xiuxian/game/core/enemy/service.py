@@ -15,6 +15,7 @@ from plugins.xiuxian.game.core.combat import (
 )
 from plugins.xiuxian.game.core.combat import CombatLoadout, SlotRef
 from plugins.xiuxian.game.core.combat import StandingBaseSources
+from plugins.xiuxian.game.core.combat import assemble_weapon_attack
 from plugins.xiuxian.game.core.data import (
     JsonDataError,
     JsonDataService,
@@ -432,14 +433,17 @@ class EnemyService(InitializedService):
                 f"{name }.种族.武器适配",
             )
             affinity_value = float(affinity.get(weapon_id, 1.0))
-            attack_ratio = float(coefficients.get("攻击", 0.0)) * affinity_value
-            soul_ratio = float(coefficients.get("神识", 0.0)) * affinity_value
-            for stat_name, stat_value in require_mapping(
-                weapon_entity.get("效果"), f"武器 {weapon_id }.效果"
-            ).items():
+            attack_ratio, soul_ratio, weapon_increments = assemble_weapon_attack(
+                coefficients,
+                affinity_value,
+                self._weapon_level,
+                require_mapping(
+                    weapon_entity.get("效果"), f"武器 {weapon_id }.效果"
+                ),
+            )
+            for stat_name, stat_value in weapon_increments.items():
                 attributes[str(stat_name)] = (
-                    float(attributes.get(str(stat_name), 0.0))
-                    + (float(stat_value) + (self._weapon_level - 1) * 0.30) * affinity_value
+                    float(attributes.get(str(stat_name), 0.0)) + stat_value
                 )
             # 兵势、等级、固定器阶、器律都属于实际参战武器；掉落另行生成。
             momentum = prepare_weapon_momentum(
@@ -626,7 +630,7 @@ class EnemyService(InitializedService):
 
     def _content_multiplier(self, category: str, content_id: str) -> float:
         grade_id = str(self._data.entity(category, content_id).get("品级") or "01")
-        return float(self._asset.grade(grade_id).ability_multiplier)
+        return self._asset.ability_multiplier(grade_id)
 
     def _definition_hits_tier(
         self, raw: Mapping[str, object], required_tier: str
