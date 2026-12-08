@@ -14,6 +14,7 @@ from plugins.xiuxian.game.features.chakan_wupin import (
     ItemGradeQueryError,
     ItemInspectionResult,
 )
+from plugins.xiuxian.game.core.combat import standing_ability_lines
 
 from ...actions import navigation_button_label
 from ...presentation import display_number
@@ -131,8 +132,8 @@ def definition_values(result: ItemInspectionResult) -> dict[str, object]:
             {
                 "序号": index,
                 "名称": markdown_literal(stage.name),
-                "起始承伤百分比": f"{stage.threshold * 100:g}",
-                "入阶效果": [f"入阶效果：{line}" for line in stage.entry_text],
+                "起始承伤百分比": stage.threshold * 100,
+                "入阶效果": [markdown_literal(line) for line in stage.entry_text],
                 "常驻监听": stage.listener_text,
             }
             for index, stage in enumerate(result.environment_stages, start=1)
@@ -193,7 +194,7 @@ def _card_values(preview: GradePreview) -> dict[str, object]:
         "品级": markdown_literal(preview.name),
         "倍率": format(preview.multiplier, "g"),
         "属性构成": [
-            {"名称": markdown_literal(name), "百分比": display_number(value)}
+            {"名称": markdown_literal(name), "百分比": value}
             for name, value in preview.fields.get("属性构成", {}).items()
         ],
         "器阶": markdown_literal(preview.fields.get("器阶", "")),
@@ -317,7 +318,7 @@ def _medicine_grade(preview: GradePreview, has_grade: bool) -> dict[str, object]
         "品级": markdown_literal(preview.name) if has_grade else "",
         "数量": preview.quantity,
         "恢复": [
-            {"资源": markdown_literal(resource), "百分比": display_number(percent)}
+            {"资源": markdown_literal(resource), "百分比": percent}
             for resource, percent in preview.recovery_percentages.items()
         ],
         "永久属性": [
@@ -352,15 +353,6 @@ def _bloodline_values(result: ItemInspectionResult) -> dict[str, object]:
     bloodline = result.bloodline
     if bloodline is None:
         raise ValueError("查看血脉缺少正式规则")
-    fixed = [
-        _signed_attribute(name, value)
-        for ability in bloodline.abilities if ability["能力"] == "固定属性加成"
-        for name, value in ability["属性"].items()
-    ]
-    percentages = [
-        _signed_attribute(ability["属性"], ability["百分比"])
-        for ability in bloodline.abilities if ability["能力"] == "百分比加成"
-    ]
     return {
         "类别": markdown_literal(bloodline.level),
         "生效区间": [
@@ -368,10 +360,12 @@ def _bloodline_values(result: ItemInspectionResult) -> dict[str, object]:
             for group, low, high in bloodline.conditions
         ],
         "可觉醒": bloodline.awake,
-        "固定属性": fixed,
-        "百分比加成": percentages,
+        "能力加成": [
+            markdown_literal(line)
+            for line in standing_ability_lines(bloodline.abilities)
+        ],
         "觉醒档": [
-            {"下限": low, "上限": high, "倍率": f"{factor.normalize():f}"}
+            {"下限": low, "上限": high, "倍率": f"{factor:.1f}"}
             for low, high, factor in result.awakening_tiers
         ],
     }
