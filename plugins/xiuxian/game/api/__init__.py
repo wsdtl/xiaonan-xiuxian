@@ -20,7 +20,7 @@ _WEB_ROOT = Path(__file__).resolve().parents[2] / "web"
 @PluginWeb.view(
     body=(_WEB_ROOT / "battle" / "detail.html").read_text(encoding="utf-8"),
     layout="full",
-    stylesheets=("battle/style.css",),
+    stylesheets=("battle/style.css", "battle/enhance.css"),
     module="battle/app.js",
     image_sources=("data:", "https://q.qlogo.cn", "https://*.qlogo.cn"),
 )

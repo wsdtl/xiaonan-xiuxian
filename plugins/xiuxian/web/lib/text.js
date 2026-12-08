@@ -41,6 +41,8 @@ export const TEXT = Object.freeze({
   battleReplay: "重播",
   battleDead: "阵亡",
   battleAction: "行动",
+  battleActionOrder: "行动队列",
+  battleLinkChain: "连锁",
   battleMiss: "闪避",
   battleDispel: "消散",
   battleDown: "倒下",

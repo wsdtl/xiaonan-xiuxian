@@ -13,17 +13,14 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from api import PageView
 from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.zhanbao import BattleReportViewError
 
-from ..pages import page_spec, page_path
+from ..pages import page_path
 from .responses import ok, page_text
-from fastapi.responses import JSONResponse
 
 
 _TEXT = page_text("战报失败", ("内容损坏", "已过期", "画面无效", "无战报"))
@@ -52,18 +49,4 @@ async def battle_report_data(
     return ok(payload)
 
 
-def detail_view() -> PageView:
-    """战报详情是动态页面：有身份、无菜单，由框架自动挂载。"""
-
-    return PageView(
-        spec=page_spec("battle"),
-        path=page_path("battle") + "/{report_id}",
-        body=Path(__file__).with_name("battle.html").read_text(encoding="utf-8"),
-        layout="full",
-        stylesheets=("battle-report/style.css", "battle-report/enhance.css"),
-        module="battle-report/app.js",
-        image_sources=("data:", "https://q.qlogo.cn", "https://*.qlogo.cn"),
-    )
-
-
-__all__ = ["detail_view", "router"]
+__all__ = ["router"]
