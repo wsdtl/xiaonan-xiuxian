@@ -3277,6 +3277,91 @@ def listener_summary(
     return ""
 
 
+#: 通用数值键：这些键无论挂在哪个能力下，都随品级「能力倍率」缩放展示值。
+_SCALE_KEYS = frozenset(
+    {
+        "数值",
+        "属性",
+        "永久属性",
+        "威力倍率",
+        "恢复百分比",
+        "保留血气",
+        "保留神魂",
+        "护盾比例",
+        "治疗比例",
+    }
+)
+#: 伤害系数字段：只应在「造成伤害/双资源伤害/追加攻击」能力下缩放。
+#: 战斗侧这些系数随 `威力倍率` 放大，文案必须如实同步，否则圣品显示仍是黄品值。
+_DAMAGE_COEFFICIENT_KEYS = frozenset({"攻击系数", "神识系数"})
+
+
+def scale_display_fields(
+    fields: Mapping[str, object], multiplier: float,
+) -> dict[str, object]:
+    """按能力上下文放大展示用数值——品级「能力倍率」对全部效果统一缩放。
+
+    这是展示侧的唯一缩放入口：`查看物品`、`装配台` 都从这里取缩放后的字段再渲染，
+    不得各自复刻一套「哪些能力、哪些字段该缩放」的判定。
+
+    - 通用数值键（`数值`/`属性`/…）照常缩放；
+    - 伤害系数（`攻击系数`/`神识系数`）在造成伤害类能力下缩放；
+    - 状态「效果」（添加状态）、形态「属性变化」（切换形态）同样缩放。
+    """
+
+    value = plain(fields)
+    assert isinstance(value, dict)
+    _scale_display_node(value, multiplier)
+    return value
+
+
+def _scale_display_node(value: object, multiplier: float, ability: str = "") -> None:
+    if isinstance(value, dict):
+        # 效果能力节点：锁定当前能力上下文。
+        node_ability = value.get("能力")
+        current_ability = str(node_ability) if isinstance(node_ability, str) else ability
+        for key, raw in list(value.items()):
+            scaled = False
+            if key in _SCALE_KEYS or (
+                key in _DAMAGE_COEFFICIENT_KEYS
+                and current_ability in {"造成伤害", "双资源伤害", "追加攻击"}
+            ) or (
+                key == "效果"
+                and current_ability == "添加状态"
+            ) or (
+                key == "属性变化"
+                and current_ability == "切换形态"
+            ):
+                if isinstance(raw, bool):
+                    scaled = True
+                elif isinstance(raw, (int, float)):
+                    value[key] = round(float(raw) * multiplier, 4)
+                    scaled = True
+                elif isinstance(raw, dict):
+                    for name, number in list(raw.items()):
+                        if isinstance(number, (int, float)) and not isinstance(
+                            number, bool
+                        ):
+                            raw[name] = round(float(number) * multiplier, 4)
+                    scaled = True
+                elif isinstance(raw, list):
+                    value[key] = [
+                        (
+                            round(float(item) * multiplier, 4)
+                            if isinstance(item, (int, float))
+                            and not isinstance(item, bool)
+                            else item
+                        )
+                        for item in raw
+                    ]
+                    scaled = True
+            if not scaled:
+                _scale_display_node(raw, multiplier, current_ability)
+    elif isinstance(value, list):
+        for raw in value:
+            _scale_display_node(raw, multiplier, ability)
+
+
 __all__ = [
     "CardText",
     "ListenerDisplay",
@@ -3291,4 +3376,5 @@ __all__ = [
     "medicine_listener_text",
     "card_view_text",
     "listener_summary",
+    "scale_display_fields",
 ]

@@ -62,7 +62,7 @@ from .card_display import (
 from .card_text import (
     card_display_sections, card_line, card_lines, card_view_text, effect_lines,
     environment_effects, environment_view, listener_display, listener_lines,
-    listener_summary, medicine_listener_text, weapon_text_lines,
+    listener_summary, medicine_listener_text, scale_display_fields, weapon_text_lines,
 )
 from .display_text import event_phrase, is_base_attribute
 from .response_chain import (
@@ -128,6 +128,7 @@ __all__ = [
     "event_phrase",
     "listener_lines",
     "medicine_listener_text",
+    "scale_display_fields",
     "weapon_text_lines",
     "ActionGaugeEffect",
     "AtomicChange",

@@ -9,7 +9,9 @@ from plugins.xiuxian.game.core.character import (
     CharacterNotFoundError,
     CharacterStateError,
 )
-from plugins.xiuxian.game.core.combat import CombatService, card_display_sections, card_lines
+from plugins.xiuxian.game.core.combat import (
+    CombatService, card_display_sections, card_lines, scale_display_fields,
+)
 from plugins.xiuxian.game.core.data import JsonDataService, JsonDataError
 from plugins.xiuxian.game.core.database import (
     DatabaseService,
@@ -217,8 +219,8 @@ class ZhuangpeiFeature:
 
         **品级是实例级事实**（`data/基础/定义/编号.json` 的「编号不承载品级」），
         所以详情必须把它接进来显示：同一个编号在不同品级下是两份东西。
-        品级只影响整门内容一层的威力倍率，**不改写卡面里的逐个数字**
-        （见 `data/基础/定义/说明.md`「不得遍历所有数字进行无差别缩放」）。
+        品级的「能力倍率」逐字段缩放卡面数值后渲染——与查看物品同一口径，
+        由 `core.combat.scale_display_fields` 收口，不再用「能力 ×倍率」脚注。
         """
 
         if section not in SECTIONS:
@@ -227,27 +229,26 @@ class ZhuangpeiFeature:
             value = self._data.entity(section, content_id)
         except JsonDataError as exc:
             raise EntryMissing() from exc
-        sections = card_display_sections(value, self._data.dataset("战斗规则")["行动"]["公共控制"])
         try:
             rank = self._asset.grade(grade) if grade else None
         except AssetStateError as exc:
             raise GradeInvalid() from exc
+        multiplier = float(rank.ability_multiplier) if rank else 1.0
+        fields = scale_display_fields(value, multiplier)
+        sections = card_display_sections(fields, self._data.dataset("战斗规则")["行动"]["公共控制"])
         return {
             "name": value["名称"],
             "grade": grade,
             "grade_name": rank.name if rank else "",
-            "grade_multiplier": rank.ability_multiplier if rank else None,
             "card_sections": sections,
         }
 
     def content_page(self, section: str, content_id: str, grade: str = "") -> dict:
         detail = self.detail(section, content_id, grade)
         lines = card_lines(detail.pop("card_sections"), show_observer=False)
-        multiplier = detail.pop("grade_multiplier")
         return {
             **detail,
             "lines": lines,
-            "grade_multiplier": float(multiplier) if multiplier is not None else None,
         }
 
     async def current(self, game_user_id: str) -> ZhuangpeiResult:

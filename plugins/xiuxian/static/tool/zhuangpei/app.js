@@ -130,10 +130,7 @@ export function mount(root, ctx) {
         loading = true;
         try {
           const value = await request(ctx.path + "/content?section=" + encodeURIComponent(section) + "&content_id=" + entry.id + "&grade=" + encodeURIComponent(entry.grade || ""));
-          const head = value.grade_name
-            ? fillText(TEXT.zpGradeLine, { grade: value.grade_name, factor: Number(value.grade_multiplier) })
-            : section === "武器" ? "" : TEXT.zpGradeBase;
-          const lines = head ? [head, ...value.lines] : value.lines;
+          const lines = value.lines;
           if (lines.length) detail.append(element("p", lines.join("\n")));
           loaded = true;
         } catch (error) {

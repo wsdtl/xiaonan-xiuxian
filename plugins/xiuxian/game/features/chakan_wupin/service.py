@@ -15,7 +15,6 @@ from plugins.xiuxian.game.core.asset import (
 )
 from plugins.xiuxian.game.core.bloodline import BloodlineService
 from plugins.xiuxian.game.core.character import CharacterService
-from plugins.xiuxian.game.core.plain import plain
 from plugins.xiuxian.game.core.data import JsonDataError, JsonDataService
 from plugins.xiuxian.game.core.combat import (
     CombatService,
@@ -23,6 +22,7 @@ from plugins.xiuxian.game.core.combat import (
     environment_view,
     is_base_attribute,
     medicine_listener_text,
+    scale_display_fields,
     weapon_text_lines,
 )
 from plugins.xiuxian.game.core.formation import FormationError, FormationService
@@ -250,7 +250,7 @@ class ItemInspectionFeature(InitializedService):
                     },
                 }
             else:
-                fields = _scale_fields(detail.fields, multiplier)
+                fields = scale_display_fields(detail.fields, multiplier)
             controls = self._data.dataset("战斗规则")["行动"]["公共控制"]
             listener_text = ()
             card_text = ()
@@ -686,83 +686,6 @@ def _entity_references(value: object) -> Iterator[str]:
 
 #: 器律走「器阶」体系（凡器/灵器/法器/法宝/后天灵宝），没有品级，不在品级预览之列。
 _GRADE_SECTIONS = frozenset({"丹药", "功法", "真意", "阵法"})
-_SCALE_KEYS = frozenset(
-    {
-        "数值",
-        "属性",
-        "永久属性",
-        "威力倍率",
-        "恢复百分比",
-        "保留血气",
-        "保留神魂",
-        "护盾比例",
-        "治疗比例",
-    }
-)
-#: 伤害系数字段：只应在「造成伤害/双资源伤害/追加攻击」能力下缩放。
-#: 战斗侧这些系数随 `威力倍率` 放大，文案必须如实同步，否则圣品显示仍是黄品值。
-_DAMAGE_COEFFICIENT_KEYS = frozenset({"攻击系数", "神识系数"})
-
-
-def _scale_fields(fields: Mapping[str, object], multiplier: float) -> dict[str, object]:
-    value = plain(fields)
-    assert isinstance(value, dict)
-    _scale_node(value, multiplier)
-    return value
-
-
-def _scale_node(value: object, multiplier: float, ability: str = "") -> None:
-    """按能力上下文放大展示用数值——品级「能力倍率」对全部效果统一缩放。
-
-    - 通用数值键（`数值`/`属性`/…）照常缩放；
-    - 伤害系数（`攻击系数`/`神识系数`）在造成伤害类能力下缩放；
-    - 状态「效果」（添加状态）、形态「属性变化」（切换形态）同样缩放。
-    """
-
-    if isinstance(value, dict):
-        # 效果能力节点：锁定当前能力上下文。
-        node_ability = value.get("能力")
-        current_ability = str(node_ability) if isinstance(node_ability, str) else ability
-        for key, raw in list(value.items()):
-            scaled = False
-            if key in _SCALE_KEYS or (
-                key in _DAMAGE_COEFFICIENT_KEYS
-                and current_ability in {"造成伤害", "双资源伤害", "追加攻击"}
-            ) or (
-                key == "效果"
-                and current_ability == "添加状态"
-            ) or (
-                key == "属性变化"
-                and current_ability == "切换形态"
-            ):
-                if isinstance(raw, bool):
-                    scaled = True
-                elif isinstance(raw, (int, float)):
-                    value[key] = round(float(raw) * multiplier, 4)
-                    scaled = True
-                elif isinstance(raw, dict):
-                    for name, number in list(raw.items()):
-                        if isinstance(number, (int, float)) and not isinstance(
-                            number, bool
-                        ):
-                            raw[name] = round(float(number) * multiplier, 4)
-                    scaled = True
-                elif isinstance(raw, list):
-                    value[key] = [
-                        (
-                            round(float(item) * multiplier, 4)
-                            if isinstance(item, (int, float))
-                            and not isinstance(item, bool)
-                            else item
-                        )
-                        for item in raw
-                    ]
-                    scaled = True
-            if not scaled:
-                _scale_node(raw, multiplier, current_ability)
-    elif isinstance(value, list):
-        for raw in value:
-            _scale_node(raw, multiplier, ability)
 
 
 __all__ = ["ItemInspectionFeature"]
