@@ -692,6 +692,9 @@ _SCALE_KEYS = frozenset(
         "治疗比例",
     }
 )
+#: 伤害系数字段：只应在「造成伤害/双资源伤害/追加攻击」能力下缩放。
+#: 战斗侧这些系数随 `威力倍率` 放大，文案必须如实同步，否则圣品显示仍是黄品值。
+_DAMAGE_COEFFICIENT_KEYS = frozenset({"攻击系数", "神识系数"})
 
 
 def _scale_fields(fields: Mapping[str, object], multiplier: float) -> dict[str, object]:
@@ -701,22 +704,42 @@ def _scale_fields(fields: Mapping[str, object], multiplier: float) -> dict[str, 
     return value
 
 
-def _scale_node(value: object, multiplier: float) -> None:
-    """只放大展示用数值；层数、持续时间、冷却、概率与次数一律不动。"""
+def _scale_node(value: object, multiplier: float, ability: str = "") -> None:
+    """按能力上下文放大展示用数值——品级「能力倍率」对全部效果统一缩放。
+
+    - 通用数值键（`数值`/`属性`/…）照常缩放；
+    - 伤害系数（`攻击系数`/`神识系数`）在造成伤害类能力下缩放；
+    - 状态「效果」（添加状态）、形态「属性变化」（切换形态）同样缩放。
+    """
 
     if isinstance(value, dict):
+        # 效果能力节点：锁定当前能力上下文。
+        node_ability = value.get("能力")
+        current_ability = str(node_ability) if isinstance(node_ability, str) else ability
         for key, raw in list(value.items()):
-            if key in _SCALE_KEYS:
+            scaled = False
+            if key in _SCALE_KEYS or (
+                key in _DAMAGE_COEFFICIENT_KEYS
+                and current_ability in {"造成伤害", "双资源伤害", "追加攻击"}
+            ) or (
+                key == "效果"
+                and current_ability == "添加状态"
+            ) or (
+                key == "属性变化"
+                and current_ability == "切换形态"
+            ):
                 if isinstance(raw, bool):
-                    continue
-                if isinstance(raw, (int, float)):
+                    scaled = True
+                elif isinstance(raw, (int, float)):
                     value[key] = round(float(raw) * multiplier, 4)
+                    scaled = True
                 elif isinstance(raw, dict):
                     for name, number in list(raw.items()):
                         if isinstance(number, (int, float)) and not isinstance(
                             number, bool
                         ):
                             raw[name] = round(float(number) * multiplier, 4)
+                    scaled = True
                 elif isinstance(raw, list):
                     value[key] = [
                         (
@@ -727,11 +750,12 @@ def _scale_node(value: object, multiplier: float) -> None:
                         )
                         for item in raw
                     ]
-            else:
-                _scale_node(raw, multiplier)
+                    scaled = True
+            if not scaled:
+                _scale_node(raw, multiplier, current_ability)
     elif isinstance(value, list):
         for raw in value:
-            _scale_node(raw, multiplier)
+            _scale_node(raw, multiplier, ability)
 
 
 __all__ = ["ItemInspectionFeature"]

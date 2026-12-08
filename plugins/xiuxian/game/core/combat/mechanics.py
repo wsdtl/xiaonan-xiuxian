@@ -3421,6 +3421,12 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 str(k): float(v) * multiplier
                 for k, v in dict(definition.get("属性") or {}).items()
             }
+            # 状态的「效果」字段是百分比加成（进 percentage_modifiers），同样随品级缩放，
+            # 与「属性」固定值口径一致（见 models.StatusState.from_dict 的两种 modifiers）。
+            definition["效果"] = {
+                str(k): float(v) * multiplier
+                for k, v in dict(definition.get("效果") or {}).items()
+            }
             if str(definition.get("持续单位") or "状态承受者行动") != "整场战斗":
                 duration = max(1, int(definition.get("剩余行动", 1)))
                 if is_control:
