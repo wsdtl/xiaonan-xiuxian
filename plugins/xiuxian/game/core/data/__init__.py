@@ -10,6 +10,8 @@ from .contracts import NumberPrefix
 from .files import freeze_json
 from .fields import boolean
 from .fields import clean_number
+from .fields import add_numbers
+from .fields import fixed_attribute_bonus
 from .fields import scale_map
 from .fields import scale_number
 from .fields import five_elements
@@ -53,7 +55,9 @@ __all__ = [
     "boolean",
     "bounded_number",
     "round_resource",
+    "add_numbers",
     "clean_number",
+    "fixed_attribute_bonus",
     "scale_map",
     "scale_number",
     "five_elements",

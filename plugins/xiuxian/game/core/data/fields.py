@@ -132,7 +132,7 @@ def clean_number(value: float) -> int | float:
 def scale_number(value: int | float, multiplier: float) -> int | float:
     """数值按品级「能力倍率」缩放并归一化，结算侧唯一缩放原子。
 
-    品级能力倍率（进入战斗侧即「威力倍率」）对效果数值统一逐字段缩放；
+    品级能力倍率（进入战斗侧即「品级倍率」）对效果数值统一逐字段缩放；
     各处结算服务此前各自写 `clean_number(float(v) * multiplier)` 或裸
     `float(v) * multiplier`，口径不一（有的归一、有的保留浮点）。收口到
     这一处：乘完倍率后按 `clean_number` 归一，整数落回 `int`、否则四位小数。
@@ -153,6 +153,49 @@ def scale_map(
     """
 
     return {str(name): scale_number(value, multiplier) for name, value in values.items()}
+
+
+def fixed_attribute_bonus(
+    abilities: Sequence[object], multiplier: float
+) -> dict[str, float]:
+    """从一组能力节点里抽出「固定属性加成」，逐项乘倍率后累加返回。
+
+    功法卡（`效果` 数组）与血脉（`abilities` 数组）都要做同一件事：遍历节点、
+    挑出 `能力 == 固定属性加成` 的、把 `属性` 表逐项乘倍率累加。这层「多行解析 +
+    带分支」的循环此前散在角色 / 道侣 / 敌人 / 周本 Boss / 血脉 / 战报六处，口径
+    只在「倍率从哪来」上不同，解析本体完全一致。收口到这一处：倍率由调用方算好
+    传入（品级能力倍率，或 1.0 表示不缩放），本函数只负责解析与累加。
+
+    返回新 `dict`，不改入参；同一序列内同名属性累加。非 `Mapping` 节点跳过。
+    """
+
+    result: dict[str, float] = {}
+    for ability in abilities:
+        if not isinstance(ability, Mapping):
+            continue
+        if ability.get("能力") != "固定属性加成":
+            continue
+        for name, value in dict(ability.get("属性") or {}).items():
+            result[str(name)] = result.get(str(name), 0.0) + float(value) * multiplier
+    return result
+
+
+def add_numbers(
+    source: Mapping[str, int | float], additions: Mapping[str, int | float]
+) -> dict[str, int | float]:
+    """把两份「属性」映射逐项相加，和值按 `clean_number` 归一。
+
+    角色与道侣各有一份 `_add_numbers`，逐字同构（复制 source 再逐项累加、
+    和值整数落回 `int` 否则四位小数），收口到这一处。返回新 `dict`，不改入参；
+    缺省按 0 参与相加。source 里的值是否已经保证是数值由调用方决定——角色侧
+    还多一层域校验（抛 `CharacterStateError`），那层留在角色服务，不搬进来。
+    """
+
+    result = dict(source)
+    for name, raw in additions.items():
+        before = result.get(str(name), 0)
+        result[str(name)] = clean_number(float(before) + float(raw))
+    return result
 
 
 def ratio(
@@ -239,9 +282,11 @@ def bounded_number(
 
 
 __all__ = [
+    "add_numbers",
     "boolean",
     "bounded_number",
     "clean_number",
+    "fixed_attribute_bonus",
     "five_elements",
     "nonempty_text",
     "nonnegative_int",
