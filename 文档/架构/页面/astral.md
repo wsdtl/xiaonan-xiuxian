@@ -12,10 +12,10 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `astral.html` |
+| 正文 | `web/astral/page.html` |
 | 数据 | `/astral/data` |
-| 模块 | `astral/app.js` |
-| 样式 | `astral/style.css` |
+| 模块 | `web/astral/app.js` |
+| 样式 | `web/astral/style.css` |
 
 ## 状态
 

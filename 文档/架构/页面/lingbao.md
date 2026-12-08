@@ -12,9 +12,9 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `lingbao.html` |
+| 正文 | `web/lingbao/page.html` |
 | 数据 | `/lingbao/data` |
-| 模块 | `tool/lingbao/app.js` |
+| 模块 | `web/lingbao/app.js` |
 | 样式 | 无 |
 
 ## 状态

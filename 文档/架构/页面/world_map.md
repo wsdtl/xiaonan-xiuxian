@@ -12,10 +12,10 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `world_map.html` |
+| 正文 | `web/world-map/page.html` |
 | 数据 | `/world-map/data` |
-| 模块 | `world-map/app.js` |
-| 样式 | `world-map/style.css` |
+| 模块 | `web/world-map/app.js` |
+| 样式 | `web/world-map/style.css` |
 
 ## 状态
 

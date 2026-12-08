@@ -1,7 +1,7 @@
 """xiuxian 页面清单：每个页面一个目录，正文与资源写在一处。
 
-`pages/<目录>/page.html` 是正文片段，`style.css` / `app.js` 是同目录资源，
-对外统一挂在 `/g/xiuxian/pages/<目录>/` 下。
+`web/<目录>/page.html` 是正文片段，`style.css` / `app.js` 是同目录资源，
+对外统一挂在 `/g/xiuxian/web/<目录>/` 下。
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ def _body(folder: str, *, name: str = "page") -> str:
 
 
 @PluginWeb.page(body=_body("baike"), layout="wide",
-                stylesheets=("tool/baike/style.css"), module="tool/baike/app.js")
+                stylesheets=("baike/style.css"), module="baike/app.js")
 def _baike() -> PageSpec:
     return PageSpec("baike", "百科", "/baike", plugin="xiuxian", menu_group="资料")
 
@@ -38,50 +38,50 @@ def _world_map() -> PageSpec:
         "world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料")
 
 
-@PluginWeb.page(body=_body("battle", name="index"), module="battle-report/index-form.js")
+@PluginWeb.page(body=_body("battle", name="index"), module="battle/index-form.js")
 def _battle() -> PageSpec:
     return PageSpec("battle", "战报", "/battle", plugin="xiuxian", menu_group="资料")
 
 
 @PluginWeb.page(body=_body("info"), layout="full",
-                stylesheets=("tool/info/style.css"), module="tool/info/app.js")
+                stylesheets=("info/style.css"), module="info/app.js")
 def _info() -> PageSpec:
     return PageSpec("info", "玩法说明", "/info", plugin="xiuxian", menu_group="资料")
 
 
 @PluginWeb.page(body=_body("assembly"), layout="wide",
-                stylesheets=("tool/zhuangpei/style.css"), module="tool/zhuangpei/app.js")
+                stylesheets=("assembly/style.css"), module="assembly/app.js")
 def _assembly() -> PageSpec:
     return PageSpec("assembly", "装配台", "/assembly", plugin="xiuxian", menu_group="修行")
 
 
-@PluginWeb.page(body=_body("lingbao"), module="tool/lingbao/app.js")
+@PluginWeb.page(body=_body("lingbao"), module="lingbao/app.js")
 def _lingbao() -> PageSpec:
     return PageSpec("lingbao", "灵宝", "/lingbao", plugin="xiuxian", menu_group="修行")
 
 
-@PluginWeb.page(body=_body("wanzhen"), module="tool/wanzhen/app.js")
+@PluginWeb.page(body=_body("wanzhen"), module="wanzhen/app.js")
 def _wanzhen() -> PageSpec:
     return PageSpec("wanzhen", "万珍殿", "/wanzhen", plugin="xiuxian", menu_group="宗门")
 
 
-@PluginWeb.page(body=_body("lianzhen"), module="tool/lianzhen/app.js")
+@PluginWeb.page(body=_body("lianzhen"), module="lianzhen/app.js")
 def _lianzhen() -> PageSpec:
     return PageSpec("lianzhen", "演阵台", "/lianzhen", plugin="xiuxian", menu_group="宗门")
 
 
-@PluginWeb.page(body=_body("butian"), module="tool/butian/app.js")
+@PluginWeb.page(body=_body("butian"), module="butian/app.js")
 def _butian() -> PageSpec:
     return PageSpec("butian", "补天", "/butian", plugin="xiuxian", menu_group="特殊地点")
 
 
-@PluginWeb.page(body=_body("tongquetai"), module="tool/tongquetai/app.js")
+@PluginWeb.page(body=_body("tongquetai"), module="tongquetai/app.js")
 def _tongquetai() -> PageSpec:
     return PageSpec(
         "tongquetai", "铜雀台", "/tongquetai", plugin="xiuxian", menu_group="特殊地点")
 
 
-@PluginWeb.page(body=_body("jiaoyi"), module="tool/jiaoyi/app.js")
+@PluginWeb.page(body=_body("jiaoyi"), module="jiaoyi/app.js")
 def _jiaoyi() -> PageSpec:
     return PageSpec("jiaoyi", "交易", "/jiaoyi", plugin="xiuxian", menu_group="坊市")
 

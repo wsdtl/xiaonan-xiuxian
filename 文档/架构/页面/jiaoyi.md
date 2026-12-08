@@ -12,9 +12,9 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `jiaoyi.html` |
+| 正文 | `web/jiaoyi/page.html` |
 | 数据 | `/jiaoyi/data` |
-| 模块 | `tool/jiaoyi/app.js` |
+| 模块 | `web/jiaoyi/app.js` |
 | 样式 | 无 |
 
 ## 状态

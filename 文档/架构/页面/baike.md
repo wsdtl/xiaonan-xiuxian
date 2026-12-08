@@ -12,10 +12,10 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `baike.html` |
+| 正文 | `web/baike/page.html` |
 | 数据 | `/baike/data` |
-| 模块 | `tool/baike/app.js` |
-| 样式 | `tool/baike/style.css` |
+| 模块 | `web/baike/app.js` |
+| 样式 | `web/baike/style.css` |
 
 ## 状态
 

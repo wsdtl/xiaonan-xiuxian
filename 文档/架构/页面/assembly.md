@@ -12,10 +12,10 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `assembly.html` |
+| 正文 | `web/assembly/page.html` |
 | 数据 | `/assembly/data`、`/assembly/scheme`、`/assembly/content` |
-| 模块 | `tool/zhuangpei/app.js` |
-| 样式 | `tool/zhuangpei/style.css` |
+| 模块 | `web/assembly/app.js` |
+| 样式 | `web/assembly/style.css` |
 
 ## 状态
 

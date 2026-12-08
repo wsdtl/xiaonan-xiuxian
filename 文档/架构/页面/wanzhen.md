@@ -12,9 +12,9 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `wanzhen.html` |
+| 正文 | `web/wanzhen/page.html` |
 | 数据 | `/wanzhen/data` |
-| 模块 | `tool/wanzhen/app.js` |
+| 模块 | `web/wanzhen/app.js` |
 | 样式 | 无 |
 
 ## 状态

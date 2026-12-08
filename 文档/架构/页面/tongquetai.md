@@ -12,9 +12,9 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `tongquetai.html` |
+| 正文 | `web/tongquetai/page.html` |
 | 数据 | `/tongquetai/data` |
-| 模块 | `tool/tongquetai/app.js` |
+| 模块 | `web/tongquetai/app.js` |
 | 样式 | 无 |
 
 ## 状态

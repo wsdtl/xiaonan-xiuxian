@@ -12,9 +12,9 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `butian.html` |
+| 正文 | `web/butian/page.html` |
 | 数据 | `/butian/data` |
-| 模块 | `tool/butian/app.js` |
+| 模块 | `web/butian/app.js` |
 | 样式 | 无 |
 
 ## 状态

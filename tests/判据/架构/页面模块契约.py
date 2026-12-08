@@ -5,14 +5,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-COVERS = ("plugins/xiuxian/static/",)
+COVERS = ("plugins/xiuxian/web/",)
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def _page_modules() -> list[Path]:
-    modules = sorted((ROOT / "plugins" / "xiuxian" / "static").rglob("app.js"))
-    modules.append(ROOT / "plugins" / "xiuxian" / "static" / "battle-report" / "index-form.js")
+    modules = sorted((ROOT / "plugins" / "xiuxian" / "web").rglob("app.js"))
+    modules.append(ROOT / "plugins" / "xiuxian" / "web" / "battle" / "index-form.js")
     return modules
 
 

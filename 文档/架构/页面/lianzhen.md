@@ -12,9 +12,9 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `lianzhen.html` |
+| 正文 | `web/lianzhen/page.html` |
 | 数据 | `/lianzhen/data`、`/lianzhen/preview` |
-| 模块 | `tool/lianzhen/app.js` |
+| 模块 | `web/lianzhen/app.js` |
 | 样式 | 无 |
 
 ## 状态

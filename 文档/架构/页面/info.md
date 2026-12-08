@@ -12,10 +12,10 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `info.html` |
+| 正文 | `web/info/page.html` |
 | 数据 | 无 |
-| 模块 | `tool/info/app.js` |
-| 样式 | `tool/info/style.css` |
+| 模块 | `web/info/app.js` |
+| 样式 | `web/info/style.css` |
 
 ## 状态
 
