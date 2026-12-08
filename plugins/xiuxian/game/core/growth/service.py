@@ -14,7 +14,7 @@ from plugins.xiuxian.game.core.data import (
     require_mapping,
     positive_int,
 )
-from plugins.xiuxian.game.core.data import number, strict_text
+from plugins.xiuxian.game.core.data import clean_number, number, strict_text
 
 from ..service_base import InitializedService
 from .contracts import (
@@ -203,9 +203,7 @@ class GrowthService(InitializedService):
         result: dict[str, int | float] = {}
         for attribute, raw in growth.items():
             value = number(raw, f"每级成长.{attribute }") * levels * multiplier
-            result[str(attribute)] = (
-                int(value) if value.is_integer() else round(value, 4)
-            )
+            result[str(attribute)] = clean_number(value)
         return result
 
     def _advance(

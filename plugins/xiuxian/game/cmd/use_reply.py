@@ -1,6 +1,7 @@
 """使用结果中各领域事实的 Markdown 投影。"""
 
 from message.md_templates import markdown_literal
+from plugins.xiuxian.game.core.data import clean_number
 from plugins.xiuxian.game.features.buzhen import FormationArmResult
 from plugins.xiuxian.game.features.daolv_peiyang import CompanionLawResult
 from plugins.xiuxian.game.features.fudan import MedicineUseResult
@@ -74,4 +75,4 @@ def completed_values(result: object) -> dict[str, object]:
 
 
 def _number(value: float) -> int | float:
-    return int(value) if value == int(value) else round(value, 4)
+    return clean_number(value)
