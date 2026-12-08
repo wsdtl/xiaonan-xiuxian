@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from plugins.xiuxian.game.core.data import JsonDataError, strict_text
 from ..template_fields import template_fields
-from plugins.xiuxian.game.features.button_definitions import button_command
+from plugins.xiuxian.game.features.button_definitions import BUTTON_BEHAVIORS, BUTTON_STYLES, button_command
 from plugins.xiuxian.game.core.data import require_mapping
 
 from .contracts import CompanionAction
@@ -82,9 +82,9 @@ def _buttons(value: object) -> tuple[CompanionButton, ...]:
         )
         behavior = strict_text(row.get("行为"), f"道侣按钮[{index}].行为")
         style = strict_text(row.get("样式"), f"道侣按钮[{index}].样式")
-        if behavior not in {"callback", "send", "fill", "link"}:
+        if behavior not in BUTTON_BEHAVIORS:
             raise JsonDataError(f"道侣按钮[{index}]行为无效:{behavior}")
-        if style not in {"primary", "secondary"}:
+        if style not in BUTTON_STYLES:
             raise JsonDataError(f"道侣按钮[{index}]样式无效:{style}")
         result.append(
             CompanionButton(

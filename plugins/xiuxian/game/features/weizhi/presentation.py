@@ -8,7 +8,7 @@ from types import MappingProxyType
 
 from plugins.xiuxian.game.core.data import JsonDataError, positive_int, strict_text
 from ..template_fields import template_fields
-from plugins.xiuxian.game.features.button_definitions import button_command
+from plugins.xiuxian.game.features.button_definitions import BUTTON_BEHAVIORS, BUTTON_STYLES, button_command
 from plugins.xiuxian.game.core.data import require_mapping
 
 from .contracts import PositionAction
@@ -181,9 +181,9 @@ def _button_templates(
             )
         behavior = strict_text(row.get("行为"), f"{label}[{index}].行为")
         style = strict_text(row.get("样式"), f"{label}[{index}].样式")
-        if behavior not in {"callback", "send", "fill", "link"}:
+        if behavior not in BUTTON_BEHAVIORS:
             raise JsonDataError(f"{label}[{index}].行为无效:{behavior}")
-        if style not in {"primary", "secondary"}:
+        if style not in BUTTON_STYLES:
             raise JsonDataError(f"{label}[{index}].样式无效:{style}")
         result.append(
             ButtonTemplate(
