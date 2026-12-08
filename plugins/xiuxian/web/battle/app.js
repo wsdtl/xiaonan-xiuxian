@@ -4,15 +4,15 @@
 import { TEXT, fillText } from "../lib/text.js";
 import * as Fx from "./fx.js";
 import { createParticleField } from "./particles.js";
-export function mount(host, ctx) {
-  const root = host.querySelector("#reportRoot");
+export function mount(root, ctx) {
+  const report = root.querySelector("#reportRoot");
   const initialMode = ctx.params.get("mode") === "animation" ? "animation" : "text";
   const state = { mode: initialMode, payload: null, playing: false, speed: 1, t: 0, duration: 1, frame: 0, last: 0, cursor: 0, units: new Map(), formations: new Map(), env: null, floatStacks: new Map(), rayQueue: [], rayTimer: 0, chainHead: null, responseTurn: null, responses: [], actionQueue: [], actionActor: "", hudDirty: false };
   // 胜负、资源与动作的名称都来自载荷 labels（战报.json），页面不写死。
   const labels = () => (state.payload && state.payload.labels) || { results: {}, actions: {}, resources: {} };
   const resultLabel = (side) => labels().results[side] || labels().results.draw || "";
 
-  function el(tag, cls, text) {
+  function make(tag, cls, text) {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
     if (text !== undefined) node.textContent = text;
@@ -45,7 +45,7 @@ export function mount(host, ctx) {
   }
 
   function iconButton(name, label) {
-    const button = el("button", "icon-button");
+    const button = make("button", "icon-button");
     button.type = "button";
     button.innerHTML = icon(name);
     button.setAttribute("aria-label", label);
@@ -61,11 +61,11 @@ export function mount(host, ctx) {
   }
 
   function showLoadError(error) {
-    root.textContent = "";
-    const box = el("section", "error-state");
-    box.appendChild(el("p", "", TEXT.battleReadFailed + error.message));
-    box.appendChild(el("p", "", TEXT.battleRetry));
-    root.appendChild(box);
+    report.textContent = "";
+    const box = make("section", "error-state");
+    box.appendChild(make("p", "", TEXT.battleReadFailed + error.message));
+    box.appendChild(make("p", "", TEXT.battleRetry));
+    report.appendChild(box);
   }
 
   function mountPayload(payload) {
@@ -106,40 +106,40 @@ export function mount(host, ctx) {
   }
 
   function renderShell() {
-    root.textContent = "";
-    root.setAttribute("aria-busy", "false");
-    const header = el("header", "report-header");
-    const title = el("div", "report-title");
-    title.appendChild(el("h1", "", state.payload.battle.title || TEXT.battleDefaultTitle));
-    const sub = el("p", "report-sub");
-    sub.appendChild(el("span", "", TEXT.battleScene));
-    sub.lastChild.appendChild(el("b", "", state.payload.battle.scene || TEXT.battleUnknown));
-    sub.appendChild(el("span", "", TEXT.battleResult));
-    sub.lastChild.appendChild(el("b", "", resultLabel(state.payload.battle.result)));
-    sub.appendChild(el("span", "", TEXT.battleActions));
-    sub.lastChild.appendChild(el("b", "", String(state.payload.battle.actions || 0)));
+    report.textContent = "";
+    report.setAttribute("aria-busy", "false");
+    const header = make("header", "report-header");
+    const title = make("div", "report-title");
+    title.appendChild(make("h1", "", state.payload.battle.title || TEXT.battleDefaultTitle));
+    const sub = make("p", "report-sub");
+    sub.appendChild(make("span", "", TEXT.battleScene));
+    sub.lastChild.appendChild(make("b", "", state.payload.battle.scene || TEXT.battleUnknown));
+    sub.appendChild(make("span", "", TEXT.battleResult));
+    sub.lastChild.appendChild(make("b", "", resultLabel(state.payload.battle.result)));
+    sub.appendChild(make("span", "", TEXT.battleActions));
+    sub.lastChild.appendChild(make("b", "", String(state.payload.battle.actions || 0)));
     title.appendChild(sub);
     header.appendChild(title);
-    const modes = el("div", "mode-switch");
+    const modes = make("div", "mode-switch");
     [[ "text", TEXT.battleText ], [ "animation", TEXT.battleAnimation ]].forEach(function (row) {
-      const button = el("button", "", row[1]);
+      const button = make("button", "", row[1]);
       button.type = "button";
       button.setAttribute("aria-pressed", String(state.mode === row[0]));
       button.addEventListener("click", function () { setMode(row[0]); });
       modes.appendChild(button);
     });
     header.appendChild(modes);
-    root.appendChild(header);
-    const main = el("main", "report-main");
+    report.appendChild(header);
+    const main = make("main", "report-main");
     main.id = "reportMain";
-    root.appendChild(main);
+    report.appendChild(main);
     renderMode();
   }
 
   function setMode(mode) {
     if (state.mode === mode) return;
     state.mode = mode;
-    const buttons = root.querySelectorAll(".mode-switch button");
+    const buttons = report.querySelectorAll(".mode-switch button");
     buttons.forEach(function (button, index) {
       button.setAttribute("aria-pressed", String((index === 0 ? "text" : "animation") === mode));
     });
@@ -147,10 +147,10 @@ export function mount(host, ctx) {
   }
 
   function renderMode() {
-    const main = root.querySelector("#reportMain");
+    const main = report.querySelector("#reportMain");
     if (!main) return;
     main.textContent = "";
-    root.classList.toggle("is-animation", state.mode === "animation");
+    report.classList.toggle("is-animation", state.mode === "animation");
     if (state.mode === "text") {
       pause();
       if (state.rayTimer) clearTimeout(state.rayTimer);
@@ -165,16 +165,16 @@ export function mount(host, ctx) {
   }
 
   function renderText() {
-    const wrap = el("section", "text-report");
+    const wrap = make("section", "text-report");
     if (!state.payload.events.length) {
-      wrap.appendChild(el("p", "text-empty", TEXT.battleEmpty));
+      wrap.appendChild(make("p", "text-empty", TEXT.battleEmpty));
       return wrap;
     }
     const events = state.payload.events.filter(event => event.type !== "status_sync");
     const pageSize = 250;
     let cursor = 0;
     let lastTurn = null;
-    const more = el("button", "text-more", TEXT.battleLoadMore);
+    const more = make("button", "text-more", TEXT.battleLoadMore);
     more.type = "button";
     function appendPage() {
       const end = Math.min(cursor + pageSize, events.length);
@@ -183,11 +183,11 @@ export function mount(host, ctx) {
         const event = events[cursor];
         if (event.turn !== lastTurn) {
           lastTurn = event.turn;
-          fragment.appendChild(el("h2", "text-turn", event.turn ? fillText(TEXT.battleTurn, { turn: event.turn }) : TEXT.battleOpening));
+          fragment.appendChild(make("h2", "text-turn", event.turn ? fillText(TEXT.battleTurn, { turn: event.turn }) : TEXT.battleOpening));
         }
-        const line = el("div", "text-line");
-        line.appendChild(el("span", "text-time", sec(event.t)));
-        const body = el("div", "text-body type-" + eventStyle(event));
+        const line = make("div", "text-line");
+        line.appendChild(make("span", "text-time", sec(event.t)));
+        const body = make("div", "text-body type-" + eventStyle(event));
         body.appendChild(formatText(event));
         line.appendChild(body);
         fragment.appendChild(line);
@@ -225,7 +225,7 @@ export function mount(host, ctx) {
         const unit = state.unitIndex.get(entry.id);
         return unit ? unit.name : entry.id;
       });
-      const queue = el("span", "text-queue", " → " + names.join(" → "));
+      const queue = make("span", "text-queue", " → " + names.join(" → "));
       frag.appendChild(queue);
     }
     // 连锁：reaction 事件附极版标记（挂起/封链），区分四种响应能力。
@@ -234,72 +234,72 @@ export function mount(host, ctx) {
       if (event.extreme) marks.push("极");
       if (event.deferred) marks.push("挂起");
       if (event.sealed) marks.push("封链");
-      if (marks.length) frag.appendChild(el("span", "text-reaction-mark", " [" + marks.join("/") + "]"));
+      if (marks.length) frag.appendChild(make("span", "text-reaction-mark", " [" + marks.join("/") + "]"));
     }
     return frag;
   }
 
   function renderAnimation() {
-    const wrap = el("section", "animation");
+    const wrap = make("section", "animation");
 
     // 主行动与响应记录分槽；响应记录不等于待结算的链栈。
-    const chain = el("div", "chain");
-    const chainBar = el("div", "chain-bar");
-    const chainHead = el("div", "chain-head");
-    chainHead.appendChild(el("span", "chain-title", TEXT.battleLinkChain));
-    const chainCount = el("span", "chain-count", "0 条响应");
+    const chain = make("div", "chain");
+    const chainBar = make("div", "chain-bar");
+    const chainHead = make("div", "chain-head");
+    chainHead.appendChild(make("span", "chain-title", TEXT.battleLinkChain));
+    const chainCount = make("span", "chain-count", "0 条响应");
     chainHead.appendChild(chainCount);
     chainBar.appendChild(chainHead);
-    const chainAnchor = el("div", "chain-anchor");
+    const chainAnchor = make("div", "chain-anchor");
     chainBar.appendChild(chainAnchor);
-    const chainList = el("div", "chain-list");
+    const chainList = make("div", "chain-list");
     chainList.tabIndex = 0;
     chainList.setAttribute("aria-label", "当前连锁窗口");
     chainBar.appendChild(chainList);
     chain.appendChild(chainBar);
 
     // ═══ 中部：左侧行动条 + 中央纵深擂台 ═══
-    const arena = el("div", "arena");
+    const arena = make("div", "arena");
     // 左侧星铁式行动条：竖排「接下来谁先动」，队首（下一位行动者）在顶，
     // 每格带头像 + 名字 + 速度进度，行动者高亮上移。
-    const track = el("div", "action-track");
-    const trackHead = el("div", "action-track-head");
-    trackHead.appendChild(el("span", "", TEXT.battleActionOrder));
+    const track = make("div", "action-track");
+    const trackHead = make("div", "action-track-head");
+    trackHead.appendChild(make("span", "", TEXT.battleActionOrder));
     track.appendChild(trackHead);
-    const trackList = el("div", "action-track-list");
+    const trackList = make("div", "action-track-list");
     track.appendChild(trackList);
 
     // 中央擂台
-    const stage = el("div", "battle-stage");
+    const stage = make("div", "battle-stage");
     stage.id = "battleStage";
 
-    const env = el("div", "env-layer");
+    const env = make("div", "env-layer");
     env.id = "envLayer";
-    const envLine = el("div", "env-line");
-    envLine.appendChild(el("span", "env-name", state.payload.environment ? state.payload.environment.name : TEXT.battleNoEnv));
-    const envBar = el("div", "env-bar");
-    envBar.appendChild(el("i"));
+    const envLine = make("div", "env-line");
+    envLine.appendChild(make("span", "env-name", state.payload.environment ? state.payload.environment.name : TEXT.battleNoEnv));
+    const envBar = make("div", "env-bar");
+    envBar.appendChild(make("i"));
     envLine.appendChild(envBar);
-    envLine.appendChild(el("span", "env-stage", state.payload.environment ? state.payload.environment.stage : ""));
-    const legend = el("div", "vital-legend");
+    envLine.appendChild(make("span", "env-stage", state.payload.environment ? state.payload.environment.stage : ""));
+    const legend = make("div", "vital-legend");
     [[ "health", TEXT.battleHealthShort ], [ "soul", TEXT.battleSoulShort ], [ "spirit", TEXT.battleSpiritShort ], [ "shield", TEXT.battleShieldShort ]].forEach(function (item) {
-      const row = el("span", "vital-legend-item");
-      row.appendChild(el("i", "vital-legend-dot " + item[0]));
-      row.appendChild(el("span", "", item[1]));
+      const row = make("span", "vital-legend-item");
+      row.appendChild(make("i", "vital-legend-dot " + item[0]));
+      row.appendChild(make("span", "", item[1]));
       legend.appendChild(row);
     });
     envLine.appendChild(legend);
     env.appendChild(envLine);
     stage.appendChild(env);
 
-    const grid = el("div", "battle-grid");
-    const left = el("div", "side-column left");
-    const right = el("div", "side-column right");
-    left.appendChild(el("div", "side-title", TEXT.battleLeft));
-    right.appendChild(el("div", "side-title", TEXT.battleRight));
-    const center = el("div", "center-column");
-    center.appendChild(el("div", "turn-badge", "0"));
-    center.appendChild(el("div", "center-hint", TEXT.battleAction));
+    const grid = make("div", "battle-grid");
+    const left = make("div", "side-column left");
+    const right = make("div", "side-column right");
+    left.appendChild(make("div", "side-title", TEXT.battleLeft));
+    right.appendChild(make("div", "side-title", TEXT.battleRight));
+    const center = make("div", "center-column");
+    center.appendChild(make("div", "turn-badge", "0"));
+    center.appendChild(make("div", "center-hint", TEXT.battleAction));
     grid.appendChild(left);
     grid.appendChild(center);
     grid.appendChild(right);
@@ -310,16 +310,16 @@ export function mount(host, ctx) {
     rays.setAttribute("id", "rayLayer");
     rays.setAttribute("aria-hidden", "true");
     stage.appendChild(rays);
-    const fx = el("div", "fx-layer");
+    const fx = make("div", "fx-layer");
     fx.id = "fxLayer";
     stage.appendChild(fx);
-    const banners = el("div", "banner-layer");
+    const banners = make("div", "banner-layer");
     banners.id = "bannerLayer";
     stage.appendChild(banners);
     // 浮尘粒子层：营造斗法场空气感（纯 CSS 动画，无需逐帧驱动）
-    const motes = el("div", "motes");
+    const motes = make("div", "motes");
     for (let i = 0; i < 36; i += 1) {
-      const mote = el("span", "mote");
+      const mote = make("span", "mote");
       mote.style.left = (Math.random() * 100).toFixed(1) + "%";
       mote.style.animationDuration = (5 + Math.random() * 9).toFixed(1) + "s";
       mote.style.animationDelay = (-Math.random() * 14).toFixed(1) + "s";
@@ -335,14 +335,14 @@ export function mount(host, ctx) {
     wrap.appendChild(arena);
 
     // ═══ 底部：电影时间轴控制条 ═══
-    const controls = el("div", "control-bar");
+    const controls = make("div", "control-bar");
     const play = iconButton("play", TEXT.battlePlay);
     play.id = "playButton";
     const reset = iconButton("replay", TEXT.battleReplay);
     reset.id = "replayButton";
-    const speedGroup = el("div", "speed-group");
+    const speedGroup = make("div", "speed-group");
     [1, 2, 3, 4, 16].forEach(function (value) {
-      const button = el("button", "", value + "x");
+      const button = make("button", "", value + "x");
       button.type = "button";
       button.setAttribute("aria-pressed", String(state.speed === value));
       button.addEventListener("click", function () {
@@ -351,7 +351,7 @@ export function mount(host, ctx) {
       });
       speedGroup.appendChild(button);
     });
-    const progress = el("div", "progress");
+    const progress = make("div", "progress");
     progress.id = "progress";
     progress.tabIndex = 0;
     progress.setAttribute("role", "slider");
@@ -359,16 +359,16 @@ export function mount(host, ctx) {
     progress.setAttribute("aria-valuemin", "0");
     progress.setAttribute("aria-valuemax", "100");
     progress.setAttribute("aria-valuenow", "0");
-    const fill = el("i");
+    const fill = make("i");
     progress.appendChild(fill);
     const actionStarts = state.payload.events.filter(event => event.type === "turn_start");
     const tickStep = Math.max(1, Math.ceil(actionStarts.length / 60));
     for (let i = 0; i < actionStarts.length; i += tickStep) {
-      const tick = el("span", "tick");
+      const tick = make("span", "tick");
       tick.style.left = `${actionStarts[i].t / state.duration * 100}%`;
       progress.appendChild(tick);
     }
-    const clock = el("span", "control-time", "0.0 / " + sec(state.duration));
+    const clock = make("span", "control-time", "0.0 / " + sec(state.duration));
     controls.appendChild(play);
     controls.appendChild(reset);
     controls.appendChild(speedGroup);
@@ -443,30 +443,30 @@ export function mount(host, ctx) {
     for (const side of ["left", "right"]) {
       const column = state.ui[side];
       if (standalone.left.length || standalone.right.length) {
-        const rail = el("div", "formation-rail");
+        const rail = make("div", "formation-rail");
         for (const formation of standalone[side]) {
-          const card = el("div", "formation-card");
+          const card = make("div", "formation-card");
           card.dataset.formation = formation.id;
-          const head = el("div", "formation-head");
-          head.append(el("span", "formation-name", formation.name), el("span", "", num(formation.start_capacity)));
-          const bar = el("div", "formation-bar");
-          bar.appendChild(el("i"));
+          const head = make("div", "formation-head");
+          head.append(make("span", "formation-name", formation.name), make("span", "", num(formation.start_capacity)));
+          const bar = make("div", "formation-bar");
+          bar.appendChild(make("i"));
           card.append(head, bar);
           rail.appendChild(card);
         }
         column.appendChild(rail);
       }
-      const grid = el("div", "unit-grid " + density);
+      const grid = make("div", "unit-grid " + density);
       grid.style.setProperty("--unit-columns", columns);
       grid.style.setProperty("--unit-groups", Math.max(1, count));
       grid.style.setProperty("--unit-members", members);
       for (const group of groups[side].values()) {
-        const slot = el("div", "unit-slot " + side);
-        const pair = el("div", "unit-pair");
+        const slot = make("div", "unit-slot " + side);
+        const pair = make("div", "unit-pair");
         group.units.sort((a, b) => Number(b.kind === "player") - Number(a.kind === "player"));
         for (const unit of group.units) pair.appendChild(makeUnitCard(unit));
         if (group.formations.length) {
-          const flags = el("div", "formation-flags");
+          const flags = make("div", "formation-flags");
           for (const formation of group.formations) flags.appendChild(makeFormationNode(formation));
           pair.appendChild(flags);
         }
@@ -498,14 +498,14 @@ export function mount(host, ctx) {
   }
 
   function makeFormationNode(formation) {
-    const flag = el("div", "unit-flag");
+    const flag = make("div", "unit-flag");
     flag.dataset.formation = formation.id;
     flag.title = formation.name + TEXT.battleCapacity + num(formation.start_capacity);
-    const art = el("div", "flag-art");
+    const art = make("div", "flag-art");
     art.innerHTML = flagSvg(formation.side);
     flag.appendChild(art);
-    const formationBar = el("div", "formation-bar");
-    formationBar.appendChild(el("i"));
+    const formationBar = make("div", "formation-bar");
+    formationBar.appendChild(make("i"));
     flag.appendChild(formationBar);
     return flag;
   }
@@ -528,16 +528,16 @@ export function mount(host, ctx) {
   }
 
   function makeUnitCard(unit) {
-    const card = el("div", "unit-card " + unit.side);
+    const card = make("div", "unit-card " + unit.side);
     card.dataset.unit = unit.id;
 
     // 头像为主体：外圈阵营光环 + 等级角标
     const avatarKind = unit.avatar_kind || (unit.kind === "player" ? "player" : unit.kind === "companion" ? "companion" : "enemy");
     const avatarMode = unit.avatar_mode || (unit.kind === "player" && unit.qq ? "qq" : "generated");
-    const avatarWrap = el("div", "avatar-wrap");
-    const avatar = el("div", "avatar " + (unit.kind || "other") + " avatar-" + avatarKind);
+    const avatarWrap = make("div", "avatar-wrap");
+    const avatar = make("div", "avatar " + (unit.kind || "other") + " avatar-" + avatarKind);
     avatar.style.setProperty("--avatar-hue", String(seedHue(unit.avatar_seed || unit.id || unit.name)));
-    avatar.appendChild(el("span", "avatar-fallback", unit.avatar_text || "?"));
+    avatar.appendChild(make("span", "avatar-fallback", unit.avatar_text || "?"));
     const addAssetImage = function (src) {
       const image = document.createElement("img");
       image.className = "avatar-image";
@@ -559,31 +559,31 @@ export function mount(host, ctx) {
     } else if (avatarMode === "asset" && unit.avatar_asset) {
       addAssetImage(avatarAssetUrl(unit.avatar_asset));
     }
-    avatarWrap.append(avatar, el("div", "unit-cast"));
+    avatarWrap.append(avatar, make("div", "unit-cast"));
     card.appendChild(avatarWrap);
 
     // 名字 + 等级
-    const nameRow = el("div", "unit-name-row");
-    nameRow.appendChild(el("div", "unit-name", unit.name));
-    nameRow.appendChild(el("span", "unit-level", "Lv." + (unit.level || 0)));
+    const nameRow = make("div", "unit-name-row");
+    nameRow.appendChild(make("div", "unit-name", unit.name));
+    nameRow.appendChild(make("span", "unit-level", "Lv." + (unit.level || 0)));
     card.appendChild(nameRow);
 
     // 血条（带数值标签）：血/魂/神/盾
-    const bars = el("div", "unit-bars");
+    const bars = make("div", "unit-bars");
     ["health", "soul", "spirit", "shield"].forEach(function (resource) {
       if (resource === "shield" && !(unit.max.shield > 0)) return;
-      const bar = el("div", "bar " + resource);
+      const bar = make("div", "bar " + resource);
       bar.dataset.resource = resource;
-      const track = el("div", "bar-track");
-      track.appendChild(el("i"));
+      const track = make("div", "bar-track");
+      track.appendChild(make("i"));
       bar.appendChild(track);
-      bar.appendChild(el("span", "bar-value"));
+      bar.appendChild(make("span", "bar-value"));
       bars.appendChild(bar);
     });
     card.appendChild(bars);
 
-    card.appendChild(el("div", "unit-fate", ""));
-    const statuses = el("div", "unit-statuses");
+    card.appendChild(make("div", "unit-fate", ""));
+    const statuses = make("div", "unit-statuses");
     card.appendChild(statuses);
     return card;
   }
@@ -669,9 +669,9 @@ export function mount(host, ctx) {
     if (holder) {
       holder.textContent = "";
       value.statuses.slice(0, 4).forEach(function (status) {
-        holder.appendChild(el("span", "status-chip " + status.category, status.name + (status.stacks > 1 ? "×" + status.stacks : "")));
+        holder.appendChild(make("span", "status-chip " + status.category, status.name + (status.stacks > 1 ? "×" + status.stacks : "")));
       });
-      if (value.statuses.length > 4) holder.appendChild(el("span", "status-chip", "+" + (value.statuses.length - 4)));
+      if (value.statuses.length > 4) holder.appendChild(make("span", "status-chip", "+" + (value.statuses.length - 4)));
     }
   }
 
@@ -692,15 +692,15 @@ export function mount(host, ctx) {
     }
     function makeNode(id) {
       const unit = state.unitIndex.get(id);
-      const node = el("div", "action-node");
+      const node = make("div", "action-node");
       node.dataset.unit = id;
       const side = unit ? unit.side : "left";
       node.classList.add("side-" + side);
-      const avatar = el("div", "action-avatar");
+      const avatar = make("div", "action-avatar");
       const kind = unit ? (unit.avatar_kind || "other") : "other";
       avatar.classList.add("avatar-" + kind);
       avatar.style.setProperty("--avatar-hue", String(seedHue(unit ? (unit.avatar_seed || unit.id) : id)));
-      const fallback = el("span", "avatar-fallback", unit ? (unit.avatar_text || "?") : "?");
+      const fallback = make("span", "avatar-fallback", unit ? (unit.avatar_text || "?") : "?");
       avatar.appendChild(fallback);
       if (unit && unit.avatar_mode === "qq" && unit.qq) {
         const image = document.createElement("img");
@@ -715,10 +715,10 @@ export function mount(host, ctx) {
         avatar.appendChild(image);
       }
       node.appendChild(avatar);
-      const body = el("div", "action-body");
-      body.appendChild(el("div", "action-name", unit ? unit.name : id));
-      const speedTrack = el("div", "action-speed");
-      const speedFill = el("i");
+      const body = make("div", "action-body");
+      body.appendChild(make("div", "action-name", unit ? unit.name : id));
+      const speedTrack = make("div", "action-speed");
+      const speedFill = make("i");
       speedTrack.appendChild(speedFill);
       body.appendChild(speedTrack);
       node.appendChild(body);
@@ -810,15 +810,15 @@ export function mount(host, ctx) {
     anchor.classList.toggle("is-current", showMain && !!head);
     if (state.ui.paintedHead !== head) {
       state.ui.paintedHead = head;
-      const node = el("div", head ? "link-node is-root" : "chain-placeholder");
+      const node = make("div", head ? "link-node is-root" : "chain-placeholder");
       if (head) {
         const unit = state.unitIndex.get(head.actor);
-        const avatar = el("span", "link-root-avatar", unit?.avatar_text || "?");
+        const avatar = make("span", "link-root-avatar", unit?.avatar_text || "?");
         avatar.style.setProperty("--avatar-hue", String(seedHue(unit?.avatar_seed || head.actor)));
-        const body = el("div", "link-root-body");
+        const body = make("div", "link-root-body");
         const basic = head.kind === "普通攻击前" || head.skill === "普通攻击";
         node.classList.toggle("is-basic", basic);
-        body.append(el("span", "link-kind"), el("span", "link-name", head.skill || "普通攻击"));
+        body.append(make("span", "link-kind"), make("span", "link-name", head.skill || "普通攻击"));
         node.dataset.abilityKind = basic ? "普攻" : (head.ability_kind || "主动");
         node.append(avatar, body);
       } else {
@@ -848,12 +848,12 @@ export function mount(host, ctx) {
       const opens = event.chain_window === "应对" && event.chain_link === 1;
       let window = windows.get(id);
       if (!window) {
-        const section = el("section", "chain-window");
+        const section = make("section", "chain-window");
         section.dataset.window = id;
         section.classList.add("is-current");
         if (opens) section.classList.add("chain-window-reaction");
         if (event.parent_chain_window_id) section.dataset.parentWindow = event.parent_chain_window_id;
-        const cards = el("div", "chain-window-cards");
+        const cards = make("div", "chain-window-cards");
         section.appendChild(cards);
         window = { section, cards, nodes: new Map() };
         windows.set(id, window);
@@ -862,14 +862,14 @@ export function mount(host, ctx) {
       let node = window.nodes.get(key);
       if (!node) {
         const isReaction = event.ability_kind === "应对";
-        node = el("div", "link-node " + (isReaction ? "link-react" : "link-intent"));
+        node = make("div", "link-node " + (isReaction ? "link-react" : "link-intent"));
         node.tabIndex = 0;
         node.classList.toggle("is-extreme", !!event.extreme);
         node.classList.toggle("is-sealed", !!event.sealed);
         node.classList.toggle("is-deferred", !!event.deferred);
         node.classList.toggle("is-window-head", opens);
-        node.append(el("span", "link-ordinal", String(key)),
-          el("span", "link-name", event.skill || event.ability_kind), el("span", "link-kind"));
+        node.append(make("span", "link-ordinal", String(key)),
+          make("span", "link-name", event.skill || event.ability_kind), make("span", "link-kind"));
         window.cards.appendChild(node);
         window.nodes.set(key, node);
         if (motion) dealCard(node, true);

@@ -1,8 +1,8 @@
 // 全境舆图：地势、道路、地点与检索。数据来自 /world-map/data，颜色来自平台主题。
 import { TEXT, fillText } from "../lib/text.js";
 
-export function mount(host, ctx) {
-  const $ = (id) => host.querySelector("#" + id);
+export function mount(root, ctx) {
+  const $ = (id) => root.querySelector("#" + id);
   const SVG_NS = "http://www.w3.org/2000/svg";
   const MAP_SIZE = 1000;
   const MIN_VIEW_SIZE = 155;
@@ -47,7 +47,7 @@ export function mount(host, ctx) {
     throw new Error(TEXT.wmThemeMissing + value);
   }
   readThemeColors();
-  const root = $("atlasRoot");
+  const atlas = $("atlasRoot");
   const state = {
     data: null,
     view: { x: 0, y: 0, size: MAP_SIZE },
@@ -186,7 +186,7 @@ export function mount(host, ctx) {
   }
 
   function renderError(message) {
-    root.replaceChildren();
+    atlas.replaceChildren();
     const error = document.createElement("section");
     error.className = "map-loading is-error";
     error.setAttribute("role", "alert");
@@ -199,16 +199,16 @@ export function mount(host, ctx) {
     retry.className = "xn-btn is-soft";
     retry.textContent = TEXT.wmRetry;
     retry.addEventListener("click", () => {
-      root.replaceChildren();
+      atlas.replaceChildren();
       init();
     });
     box.append(text, retry);
     error.appendChild(box);
-    root.appendChild(error);
+    atlas.appendChild(error);
   }
 
   function renderShell() {
-    root.innerHTML = `
+    atlas.innerHTML = `
       <section class="map-stage" aria-label="${TEXT.wmAllMap}">
         <div class="map-frame" id="mapFrame">
           <div class="map-camera" id="mapCamera">
@@ -312,9 +312,9 @@ export function mount(host, ctx) {
 
   function collectNodes() {
     return {
-      atlasShell: root,
-      atlasHeader: root.querySelector(".atlas-header"),
-      atlasControls: root.querySelector(".atlas-controls"),
+      atlasShell: atlas,
+      atlasHeader: atlas.querySelector(".atlas-header"),
+      atlasControls: atlas.querySelector(".atlas-controls"),
       worldName: $("worldName"),
       mapTitle: $("mapTitle"),
       mapDescription: $("mapDescription"),
@@ -340,9 +340,9 @@ export function mount(host, ctx) {
       zoomIn: $("zoomIn"),
       zoomOut: $("zoomOut"),
       resetView: $("resetView"),
-      zoomControls: root.querySelector(".zoom-controls"),
-      compass: root.querySelector(".compass"),
-      mapKey: root.querySelector(".map-key"),
+      zoomControls: atlas.querySelector(".zoom-controls"),
+      compass: atlas.querySelector(".compass"),
+      mapKey: atlas.querySelector(".map-key"),
       categoryKey: $("categoryKey"),
       closeDetail: $("closeDetail"),
       altitudeMin: $("altitudeMin"),
