@@ -42,12 +42,11 @@
 /* ── 外壳 ── */
 [data-page="battle"] .report-shell {
   width: 100%;
-  height: calc(100vh - var(--header-h));
+  height: calc(100dvh - var(--header-h));
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-[data-page="battle"] .report-shell.is-animation { height: calc(100vh - var(--header-h)); }
 
 /* ── 顶部 HUD ── */
 [data-page="battle"] .hud {
@@ -114,14 +113,18 @@
 [data-page="battle"] .arena {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: flex;
   gap: 14px;
   padding: 14px 18px;
+  overflow: hidden;
 }
 
 /* 左：玩家阵盘 */
 [data-page="battle"] .team-left {
-  flex: 0 0 560px;
+  flex: 0 1 clamp(220px, 32%, 520px);
+  min-width: 220px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -221,7 +224,7 @@
 [data-page="battle"] .badge.control { color: var(--ds-control); border-color: var(--ds-control); }
 
 /* 中：战场 */
-[data-page="battle"] .center { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+[data-page="battle"] .center { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 [data-page="battle"] .center-top { flex: 0 0 auto; display: flex; gap: 12px; }
 [data-page="battle"] .skill-block {
   flex: 1;
@@ -246,7 +249,8 @@
 
 /* 连锁抽屉 */
 [data-page="battle"] .chains-box {
-  flex: 0 0 300px;
+  flex: 0 1 clamp(200px, 40%, 320px);
+  min-width: 0;
   background: var(--ds-panel-2);
   border: 1px solid var(--ds-line-soft);
   border-radius: var(--radius-md);
@@ -348,7 +352,9 @@
 
 /* 右：敌方大卡 */
 [data-page="battle"] .team-right {
-  flex: 0 0 360px;
+  flex: 0 1 clamp(180px, 24%, 360px);
+  min-width: 180px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -384,9 +390,14 @@
 [data-page="battle"] .boss-name {
   margin-top: 14px;
   font-family: var(--font-wuxia);
-  font-size: 24px;
+  font-size: 22px;
   letter-spacing: .12em;
   color: var(--ds-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  text-align: center;
 }
 [data-page="battle"] .boss-lv { margin-top: 4px; font-size: 12px; color: var(--ds-text-3); letter-spacing: .1em; }
 [data-page="battle"] .boss-bars { margin-top: 16px; width: 100%; display: flex; flex-direction: column; gap: 7px; }
@@ -407,9 +418,9 @@
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 4px;
+  height: 6px;
   border-radius: 3px;
-  background: var(--ds-line-soft);
+  background: var(--ds-line);
   outline: none;
   cursor: pointer;
 }

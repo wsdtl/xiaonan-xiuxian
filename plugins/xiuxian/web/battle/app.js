@@ -4,7 +4,7 @@
 import { TEXT } from "../lib/text.js";
 
 export function mount(root, ctx) {
-  const report = root.querySelector("#reportRoot");
+  const report = root.matches && root.matches("#reportRoot") ? root : root.querySelector("#reportRoot");
 
   const state = {
     payload: null,
