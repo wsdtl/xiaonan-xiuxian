@@ -219,9 +219,10 @@
   border: 1px solid transparent;
   white-space: nowrap;
 }
-[data-page="battle"] .badge.buff { color: var(--ds-buff); border-color: var(--ds-buff); }
-[data-page="battle"] .badge.debuff { color: var(--ds-debuff); border-color: var(--ds-debuff); }
-[data-page="battle"] .badge.control { color: var(--ds-control); border-color: var(--ds-control); }
+/* 状态分类只认核心产出的三个中文类别：正面/负面/控制 */
+[data-page="battle"] .badge[data-category="正面"] { color: var(--ds-buff); border-color: var(--ds-buff); }
+[data-page="battle"] .badge[data-category="负面"] { color: var(--ds-debuff); border-color: var(--ds-debuff); }
+[data-page="battle"] .badge[data-category="控制"] { color: var(--ds-control); border-color: var(--ds-control); }
 
 /* 中：战场 */
 [data-page="battle"] .center { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -339,7 +340,7 @@
   color: var(--ds-text-2);
 }
 [data-page="battle"] .log-t { color: var(--ds-text-3); font-size: 10px; flex: 0 0 38px; padding-top: 1px; font-variant-numeric: tabular-nums; }
-[data-page="battle"] .log-tag { flex: 0 0 26px; font-size: 10px; color: var(--ds-text-3); padding-top: 1px; }
+[data-page="battle"] .log-tag { flex: 0 0 auto; font-size: 10px; color: var(--ds-text-3); padding: 0 5px; margin-right: 2px; border: 1px solid var(--ds-line-soft); border-radius: 4px; white-space: nowrap; }
 [data-page="battle"] .log-tx { flex: 1; min-width: 0; }
 [data-page="battle"] .log-line.action { border-left-color: var(--ds-accent); color: var(--ds-text); }
 [data-page="battle"] .log-line.reaction { border-left-color: var(--ds-env); }

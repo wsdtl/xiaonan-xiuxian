@@ -23,7 +23,6 @@ export function mount(root, ctx) {
   };
 
   const labels = () => (state.payload && state.payload.labels) || { results: {}, resources: {} };
-  const resultLabel = (side) => labels().results[side] || labels().results.draw || "";
 
   function make(tag, cls, text) {
     const node = document.createElement(tag);
@@ -94,15 +93,23 @@ export function mount(root, ctx) {
     report.setAttribute("aria-busy", "false");
     report.classList.add("is-animation");
 
-    // 顶部 HUD
+    // 顶部 HUD：标题只透传核心 headline；大阵容压成「N 对 N」
     const hud = make("header", "hud");
     const hudLeft = make("div", "hud-left");
-    const h1 = make("h1", "", state.payload.battle.title || TEXT.battleDefaultTitle);
-    const sub = make("span", "sub");
     const b = state.payload.battle;
-    sub.innerHTML = "";
-    sub.appendChild(make("b", "", resultLabel(b.result)));
-    sub.appendChild(document.createTextNode(" · " + (b.actions || 0) + " 次行动"));
+    const leftCount = state.payload.units.filter((u) => u.side === "left").length;
+    const rightCount = state.payload.units.filter((u) => u.side === "right").length;
+    const titleText = leftCount + rightCount > 4
+      ? leftCount + " 对 " + rightCount
+      : (b.title || TEXT.battleDefaultTitle);
+    const h1 = make("h1", "", titleText);
+    const sub = make("span", "sub");
+    const resultText = labels().results[b.result] || "";
+    if (resultText) sub.appendChild(make("b", "", resultText));
+    if (b.actions) {
+      if (sub.firstChild) sub.appendChild(document.createTextNode(" · "));
+      sub.appendChild(document.createTextNode(b.actions + " 次行动"));
+    }
     hudLeft.appendChild(h1);
     hudLeft.appendChild(sub);
 
@@ -215,7 +222,8 @@ export function mount(root, ctx) {
   function makeUnitEl(u) {
     const el = make("div", "unit");
     el.dataset.id = u.id;
-    const avatar = make("div", "avatar", u.avatar_text || (u.name || "?").charAt(0));
+    // 头像占位用名字首字（avatar_text 在玩家侧是 QQ 首字，测试数据为 "0"，观感差）
+    const avatar = make("div", "avatar", (u.name || "?").charAt(0));
     const info = make("div", "u-info");
     const name = make("div", "u-name");
     name.appendChild(document.createTextNode(u.name || "?"));
@@ -238,10 +246,9 @@ export function mount(root, ctx) {
   function makeBossEl(u) {
     const el = make("div", "boss-card");
     el.dataset.id = u.id;
-    el.appendChild(make("div", "boss-avatar", u.avatar_text || (u.name || "?").charAt(0)));
+    el.appendChild(make("div", "boss-avatar", (u.name || "?").charAt(0)));
     el.appendChild(make("div", "boss-name", u.name || "?"));
-    const kindLabel = { player: "修士", companion: "道侣", other: "首领" };
-    el.appendChild(make("div", "boss-lv", "Lv." + (u.level || "?") + " · " + (kindLabel[u.kind] || "参战者")));
+    el.appendChild(make("div", "boss-lv", "Lv." + (u.level || "?")));
     const bars = make("div", "boss-bars");
     ["health", "soul", "spirit", "shield"].forEach((k) => {
       const bar = make("div", "bar " + k);
@@ -342,10 +349,11 @@ export function mount(root, ctx) {
     if (!u || !el) return;
     const box = el.querySelector(".badges") || el.querySelector(".boss-badges");
     if (!box) return;
-    const catCls = (c) => (c === "正面" ? "buff" : c === "控制" ? "control" : "debuff");
     box.textContent = "";
     u.statuses.forEach((s) => {
-      const b = make("span", "badge " + catCls(s.category), s.name + (s.stacks > 1 ? "×" + s.stacks : ""));
+      // 状态分类直接透传核心 category（正面/负面/控制），不做前端映射
+      const b = make("span", "badge", s.name + (s.stacks > 1 ? "×" + s.stacks : ""));
+      if (s.category) b.dataset.category = s.category;
       box.appendChild(b);
     });
   }
@@ -402,16 +410,11 @@ export function mount(root, ctx) {
     ui.tPct.textContent = state.end ? Math.round((state.clock / state.end) * 100) + "%" : "0%";
   }
 
-  function log(type, text, tMs) {
+  function log(type, text, tMs, kind) {
     if (!text) return;
-    const tags = {
-      action: "招式", reaction: "应对", damage: "伤害", status: "状态",
-      turn: "回合", formation_cast: "阵法", notice: "提示",
-      battle_start: "系统", battle_end: "系统",
-    };
     const line = make("div", "log-line " + type);
     line.appendChild(make("span", "log-t", fmtTime(tMs == null ? state.clock : tMs)));
-    line.appendChild(make("span", "log-tag", tags[type] || "事件"));
+    if (kind) line.appendChild(make("span", "log-tag", kind));
     line.appendChild(make("span", "log-tx", text));
     ui.log.appendChild(line);
     while (ui.log.children.length > 200) ui.log.removeChild(ui.log.firstChild);
@@ -423,13 +426,13 @@ export function mount(root, ctx) {
     const t = ev.t;
     switch (ev.type) {
       case "battle_start":
-        log("sys", ev.text || "开战", t);
+        log("sys", ev.text || "开战", t, ev.kind);
         break;
       case "battle_end":
-        log("sys", ev.text || "战斗结束", t);
+        log("sys", ev.text || "战斗结束", t, ev.kind);
         break;
       case "turn_start":
-        log("turn", ev.text || "第 " + ev.turn + " 回合", t);
+        log("turn", ev.text || "第 " + ev.turn + " 回合", t, ev.kind);
         if (ev.turn) ui.turnMark.textContent = "第 " + ev.turn + " 回合";
         if (ev.actor) focusUnit(ev.actor);
         state.chain = [];
@@ -437,7 +440,7 @@ export function mount(root, ctx) {
         renderSpeed(ev.queue || []);
         break;
       case "action": {
-        log("action", ev.text || (ev.skill || "行动"), t);
+        log("action", ev.text || (ev.skill || "行动"), t, ev.kind);
         setSkill(ev.skill || "—");
         if (ev.actor) focusUnit(ev.actor);
         if (ev.skill) {
@@ -448,7 +451,7 @@ export function mount(root, ctx) {
       }
       case "reaction": {
         const isEvt = ev.ability_kind === "应式";
-        log("reaction", ev.text || (ev.skill || "发动"), t);
+        log("reaction", ev.text || (ev.skill || "发动"), t, ev.kind);
         if (ev.source) focusUnit(ev.source);
         if (ev.skill) {
           // 连锁窗口：有父窗口则叠放缩进，否则顶格
@@ -468,7 +471,7 @@ export function mount(root, ctx) {
           u[ev.resource] = ev.after;
           renderBars(ev.target);
         }
-        log("damage", ev.text || (ev.value + " 点伤害"), t);
+        log("damage", ev.text || (ev.value + " 点伤害"), t, ev.kind);
         break;
       }
       case "heal":
@@ -479,7 +482,7 @@ export function mount(root, ctx) {
           u[ev.resource] = ev.after;
           renderBars(ev.target);
         }
-        log("status", ev.text, t);
+        log("status", ev.text, t, ev.kind);
         break;
       }
       case "status_add": {
@@ -494,7 +497,7 @@ export function mount(root, ctx) {
           }
           renderBadges(ev.target);
         }
-        log("status", ev.text, t);
+        log("status", ev.text, t, ev.kind);
         break;
       }
       case "status_remove": {
@@ -503,7 +506,7 @@ export function mount(root, ctx) {
           u.statuses = u.statuses.filter((s) => s.name !== ev.name);
           renderBadges(ev.target);
         }
-        log("status", ev.text, t);
+        log("status", ev.text, t, ev.kind);
         break;
       }
       case "status_sync": {
@@ -519,11 +522,11 @@ export function mount(root, ctx) {
       case "unit_down": {
         const el = unitEl(ev.target);
         if (el) el.classList.add("down");
-        log("status", ev.text, t);
+        log("status", ev.text, t, ev.kind);
         break;
       }
       case "formation_cast": {
-        log("formation_cast", ev.text, t);
+        log("formation_cast", ev.text, t, ev.kind);
         const f = state.formations.get(ev.formation);
         if (f) {
           const gEl = report.querySelector('.group[data-group="' + CSS.escape(f.owner_group) + '"]');
@@ -534,19 +537,19 @@ export function mount(root, ctx) {
       case "formation_turn":
       case "formation_impact":
       case "formation_break":
-        log("formation_cast", ev.text, t);
+        log("formation_cast", ev.text, t, ev.kind);
         break;
       case "environment_charge":
       case "environment_stage":
-        log("notice", ev.text, t);
+        log("notice", ev.text, t, ev.kind);
         break;
       case "resource_limits":
       case "notice":
       case "resource":
-        log("notice", ev.text, t);
+        log("notice", ev.text, t, ev.kind);
         break;
       default:
-        if (ev.text) log("notice", ev.text, t);
+        if (ev.text) log("notice", ev.text, t, ev.kind);
     }
   }
 
