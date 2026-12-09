@@ -1146,22 +1146,9 @@ def build_animation_view(
     duration = max(last_t + paced["收尾"], 1000)
     title = _display_text(report.get("headline"))
     if len(units) > 4:
-        left_groups = {
-            unit.get("group") or unit["id"] for unit in units if unit["side"] == "left"
-        }
-        right_groups = {
-            unit.get("group") or unit["id"] for unit in units if unit["side"] == "right"
-        }
-        if (
-            left_groups
-            and right_groups
-            and (len(left_groups) < sum(1 for unit in units if unit["side"] == "left"))
-        ):
-            title = f"{len (left_groups )} 单位 对 {len (right_groups )} 单位"
-        else:
-            left_count = sum(1 for unit in units if unit["side"] == "left")
-            right_count = sum(1 for unit in units if unit["side"] == "right")
-            title = f"{left_count } 对 {right_count }"
+        left_count = sum(1 for unit in units if unit["side"] == "left")
+        right_count = sum(1 for unit in units if unit["side"] == "right")
+        title = f"{left_count} 对 {right_count}"
     for event in timeline:
         if event["type"] == "status_sync":
             continue
