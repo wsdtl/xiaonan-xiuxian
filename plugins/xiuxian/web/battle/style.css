@@ -428,17 +428,6 @@
 [data-page="battle"] .ray.miss { stroke: var(--text); color: var(--text); stroke-dasharray: 4 5; }
 [data-page="battle"] .unit-card, [data-page="battle"] .formation-card { overflow: hidden; }
 [data-page="battle"] .unit-card::after, [data-page="battle"] .formation-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; }
-[data-page="battle"] .effect-attack::after { background: linear-gradient(120deg, transparent 30%, color-mix(in srgb, var(--text) 75%, transparent) 50%, transparent 70%); animation: fxSlash .55s ease-out; }
-[data-page="battle"] .effect-aoe::after { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent-strong) 80%, transparent), inset 0 0 26px color-mix(in srgb, var(--dmg) 35%, transparent); animation: fxPulse .55s ease-out; }
-[data-page="battle"] .effect-combo::after { background: repeating-linear-gradient(90deg, transparent 0 8px, color-mix(in srgb, var(--text) 35%, transparent) 9px 11px); animation: fxPulse .55s ease-out; }
-[data-page="battle"] .effect-drain::after { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--control) 80%, transparent), inset 0 0 22px color-mix(in srgb, var(--soul) 35%, transparent); animation: fxPulse .55s ease-out; }
-[data-page="battle"] .effect-heal::after { background: radial-gradient(circle, color-mix(in srgb, var(--heal) 28%, transparent), transparent 68%); animation: fxPulse .55s ease-out; }
-[data-page="battle"] .effect-shield::after { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 80%, transparent), inset 0 0 20px color-mix(in srgb, var(--gold) 30%, transparent); animation: fxPulse .55s ease-out; }
-[data-page="battle"] .effect-buff::after { background: linear-gradient(0deg, color-mix(in srgb, var(--buff) 22%, transparent), transparent 70%); animation: fxRise .6s ease-out; }
-[data-page="battle"] .effect-debuff::after { background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--surface-3) 35%, transparent), transparent 70%); animation: fxPulse .55s ease-out; }
-[data-page="battle"] .effect-control::after { background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in srgb, var(--control) 25%, transparent) 6px 8px); animation: fxPulse .55s ease-out; }
-[data-page="battle"] .effect-item::after { background: radial-gradient(circle, color-mix(in srgb, var(--text) 35%, transparent), transparent 65%); animation: fxPulse .55s ease-out; }
-[data-page="battle"] .effect-other::after { background: color-mix(in srgb, var(--text) 16%, transparent); animation: fxPulse .45s ease-out; }
 [data-page="battle"] .fx-layer, [data-page="battle"] .banner-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 [data-page="battle"] .float-text {
   position: absolute; transform: translate(-50%, 0);
@@ -558,33 +547,21 @@
 @keyframes hurtShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
 @keyframes rayShot { 0% { opacity: .1; stroke-dashoffset: 1; } 45% { opacity: 1; } 75% { opacity: 1; stroke-dashoffset: 0; } 100% { opacity: 0; stroke-dashoffset: 0; } }
 @keyframes fxPulse { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes fxSlash { 0% { opacity: 0; transform: translateX(-45%); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateX(45%); } }
-@keyframes fxRise { 0% { opacity: 0; transform: translateY(8px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
-@keyframes avAttack { 0% { transform: translateX(0) rotate(0); } 35% { transform: translateX(-7px) rotate(-3deg); } 70% { transform: translateX(3px) rotate(1deg); } 100% { transform: translateX(0); } }
-@keyframes avQuake { 0%, 100% { transform: translate(0); } 20% { transform: translate(-5px, 2px); } 40% { transform: translate(5px, -2px); } 60% { transform: translate(-4px, 1px); } 80% { transform: translate(3px, -1px); } }
-@keyframes avCombo { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(-5px); } 30% { transform: translateX(5px); } 45% { transform: translateX(-4px); } 60% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
-@keyframes avDrain { 0%, 100% { transform: scale(1); filter: none; } 35% { transform: scale(.88); filter: brightness(.75) saturate(1.5); } 70% { transform: scale(1.04); filter: brightness(1.18); } }
 @keyframes avHeal { 0%, 100% { transform: translateY(0) scale(1); filter: none; } 35% { transform: translateY(-4px) scale(1.08); filter: brightness(1.35) drop-shadow(0 0 8px var(--heal)); } 70% { transform: translateY(-1px) scale(1.02); } }
 @keyframes avShield { 0%, 100% { transform: scale(1); filter: none; } 40% { transform: scale(1.13); filter: brightness(1.25) drop-shadow(0 0 9px var(--gold)); } }
 @keyframes avBuff { 0%, 100% { transform: translateY(0); filter: none; } 45% { transform: translateY(-5px) scale(1.05); filter: brightness(1.2) drop-shadow(0 0 7px var(--buff)); } }
 @keyframes avDebuff { 0%, 100% { transform: translateY(0); filter: none; } 45% { transform: translateY(5px) scale(.96); filter: brightness(.68) saturate(.7); } }
 @keyframes avControl { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-5deg); } 40% { transform: rotate(5deg); } 60% { transform: rotate(-3deg); } 80% { transform: rotate(2deg); filter: brightness(.75) saturate(.6); } }
-@keyframes avItem { 0%, 100% { transform: scale(1); filter: none; } 40% { transform: scale(1.1); filter: brightness(1.4) drop-shadow(0 0 10px var(--gold)); } }
 @keyframes avHit { 0%, 100% { transform: translateX(0) scale(1); } 30% { transform: translateX(-6px) scale(.96); filter: brightness(1.35); } 65% { transform: translateX(3px) scale(1.02); } }
 @keyframes avSoul { 0%, 100% { transform: scale(1); filter: none; } 35% { transform: scale(.92) rotate(-2deg); filter: brightness(.75) drop-shadow(0 0 8px var(--control)); } 70% { transform: scale(1.03); filter: brightness(1.25); } }
 @keyframes avGlow { 0%, 100% { filter: none; } 45% { filter: brightness(1.35) drop-shadow(0 0 8px var(--text)); } }
 @keyframes avDodge { 0%, 100% { transform: translateX(0); opacity: 1; } 30% { transform: translateX(8px) scale(.94); opacity: .72; } 65% { transform: translateX(-3px) scale(1.02); } }
 @keyframes avDown { 0%, 100% { transform: scale(1); filter: grayscale(0); } 100% { transform: scale(.88); filter: grayscale(1) brightness(.5) opacity(.55); } }
-[data-page="battle"] .avatar.anim-attack { animation: avAttack .36s ease-out; }
-[data-page="battle"] .avatar.anim-aoe { animation: avQuake .45s ease-out; }
-[data-page="battle"] .avatar.anim-combo { animation: avCombo .5s ease-out; }
-[data-page="battle"] .avatar.anim-drain { animation: avDrain .5s ease-out; }
 [data-page="battle"] .avatar.anim-heal { animation: avHeal .55s ease-out; }
 [data-page="battle"] .avatar.anim-shield { animation: avShield .45s ease-out; }
 [data-page="battle"] .avatar.anim-buff { animation: avBuff .55s ease-out; }
 [data-page="battle"] .avatar.anim-debuff { animation: avDebuff .55s ease-out; }
 [data-page="battle"] .avatar.anim-control { animation: avControl .62s ease-out; }
-[data-page="battle"] .avatar.anim-item { animation: avItem .55s ease-out; }
 [data-page="battle"] .avatar.anim-hit { animation: avHit .28s ease-out; }
 [data-page="battle"] .avatar.anim-soul-hit { animation: avSoul .38s ease-out; }
 [data-page="battle"] .avatar.anim-status { animation: avGlow .45s ease-out; }

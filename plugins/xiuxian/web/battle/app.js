@@ -946,7 +946,7 @@ export function mount(root, ctx) {
     card.castTimer = setTimeout(() => { label.textContent = ""; card.classList.remove("casting"); }, Math.max(450, 1350 / state.speed));
   }
 
-  const MOTION_KINDS = ["attack", "aoe", "combo", "drain", "heal", "shield", "buff", "debuff", "control", "item", "other", "hit", "soul-hit", "status", "miss", "down"];
+  const MOTION_KINDS = ["heal", "shield", "buff", "debuff", "control", "other", "hit", "soul-hit", "status", "miss", "down"];
 
   function playMotion(node, kind) {
     if (!node) return;
@@ -963,16 +963,6 @@ export function mount(root, ctx) {
     if (!card) return;
     const avatar = card.querySelector(".avatar");
     if (avatar) playMotion(avatar, kind);
-  }
-
-  function flashTarget(id, kind) {
-    const node = rayElement(id);
-    if (!node) return;
-    const cls = "effect-" + (kind || "other");
-    node.classList.remove(cls);
-    node.classList.add(cls);
-    playUnitMotion(id, kind);
-    setTimeout(function () { node.classList.remove(cls); }, 620);
   }
 
   function drawRay(source, target, kind) {
@@ -1079,17 +1069,9 @@ export function mount(root, ctx) {
         }
       }
       if (!silent) {
-        const ui = state.ui;
-        const visualRevision = ui.revision;
-        (event.targets || []).forEach(function (target, index) {
-          setTimeout(function () {
-            if (state.ui === ui && ui.revision === visualRevision) flashTarget(target, event.animation);
-          }, Math.min(index, 12) * Math.max(10, 90 / Math.max(1, state.speed)));
-        });
         showCast(event.actor, event.skill || TEXT.battleAction);
         // 行动焦点镜头：当前施法者高亮放大、其余单位压暗，让 60 人混战也有视线落点
         Fx.focusUnit(state.ui.stage, card);
-        if (["aoe", "combo", "drain"].includes(event.animation)) Fx.slowmo(state.ui.stage, 0.4, 0.55);
       }
       if (state.ui.centerBadge) state.ui.centerBadge.textContent = String(event.turn || 0);
       return;

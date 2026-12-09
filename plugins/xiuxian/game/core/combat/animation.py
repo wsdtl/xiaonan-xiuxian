@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from math import isfinite
 from typing import Any
 
@@ -716,44 +716,6 @@ def _event_metadata(item: dict[str, Any], event: Mapping[str, Any]) -> None:
                 item["category"] = current["category"]
 
 
-def _animation_kind(events: Sequence[dict[str, Any]], actor: str) -> str:
-    damages = [event for event in events if event["type"] == "damage"]
-    misses = [event for event in events if event["type"] == "miss"]
-    heals = [event for event in events if event["type"] == "heal"]
-    shields = [event for event in events if event["type"] == "shield"]
-    statuses = [event for event in events if event["type"] == "status_add"]
-    if damages:
-        if len({event["target"] for event in damages}) > 1:
-            return "aoe"
-        if len(damages) > 1:
-            return "combo"
-        if any(event["target"] == actor for event in heals):
-            return "drain"
-        return "attack"
-    if misses:
-        miss_targets = {event.get("target") for event in misses if event.get("target")}
-        if len(miss_targets) > 1:
-            return "aoe"
-        return "attack"
-    if heals:
-        return "heal"
-    if shields:
-        return "shield"
-    if any(event.get("category") == "控制" for event in statuses):
-        return "control"
-    if any(
-        event.get("target") == actor and event.get("category") == "正面"
-        for event in statuses
-    ):
-        return "buff"
-    if any(
-        event.get("target") != actor and event.get("category") == "负面"
-        for event in statuses
-    ):
-        return "debuff"
-    return "other"
-
-
 def build_animation_view(
     report: Mapping[str, Any], catalog: BattleReportCatalog
 ) -> dict[str, Any]:
@@ -934,8 +896,7 @@ def build_animation_view(
                 )
                 item = {"t": action_t, "turn": turn, "type": "action",
                         "actor": source, "skill": skill, "main_action": main_action,
-                        "targets": [target] if target != "system" else [],
-                        "animation": "item" if kind == PILL_BEFORE else ""}
+                        "targets": [target] if target != "system" else []}
             elif kind == DAMAGE_AFTER:
                 soul = _require_number(values.get("神魂伤害"), 0.0)
                 health = _require_number(values.get("血气伤害"), 0.0)
@@ -1126,11 +1087,6 @@ def build_animation_view(
         # 两条投影分支按原事件序号合并；保留响应与主行为的实际顺序。
         mapped.sort(key=lambda item: item.pop("_order", -1))
         start_index = next((index for index, item in enumerate(mapped) if item["type"] == "turn_start"), len(mapped))
-        for index, item in enumerate(mapped):
-            if item["type"] == "action" and not item["animation"]:
-                following = mapped[index + 1:]
-                stop = next((i for i, value in enumerate(following) if value["type"] == "action"), len(following))
-                item["animation"] = _animation_kind(following[:stop], item["actor"])
         # 给前置演出一个共享时段。大阵容仍保留每条事实和原序号。
         lead_in = (paced["行动"] + 2 * paced["多段"]) if start_index else 0
         first_t = action_t + paced["事件"] if turn == 0 else action_t
