@@ -9,7 +9,7 @@ export function mount(root, ctx) {
   const initialMode = ctx.params.get("mode") === "animation" ? "animation" : "text";
   const state = { mode: initialMode, payload: null, playing: false, speed: 1, t: 0, duration: 1, frame: 0, last: 0, cursor: 0, units: new Map(), formations: new Map(), env: null, floatStacks: new Map(), rayQueue: [], rayTimer: 0, chainHead: null, responseTurn: null, responses: [], actionQueue: [], actionActor: "", hudDirty: false };
   // 胜负、资源与动作的名称都来自载荷 labels（战报.json），页面不写死。
-  const labels = () => (state.payload && state.payload.labels) || { results: {}, actions: {}, resources: {} };
+  const labels = () => (state.payload && state.payload.labels) || { results: {}, resources: {} };
   const resultLabel = (side) => labels().results[side] || labels().results.draw || "";
 
   function make(tag, cls, text) {

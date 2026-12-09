@@ -1166,7 +1166,6 @@ def build_animation_view(
         },
         "labels": {
             "results": dict(catalog.result_labels),
-            "actions": dict(catalog.action_labels),
             "resources": {key: str(value["label"]) for key, value in catalog.resources.items()},
         },
         "environment": environment,
