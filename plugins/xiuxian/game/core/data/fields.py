@@ -124,9 +124,15 @@ def nonnegative_number(
 
 
 def clean_number(value: float) -> int | float:
-    """整数值落回 `int`，否则保留四位小数；写回存档前统一用这一处。"""
+    """全项目统一数值精度：整数落回 `int`，否则保留四位小数（万分之一）。
 
-    return int(value) if value.is_integer() else round(value, 4)
+    这是唯一的数值归一化口径，`round_resource` 也归到这里。整数值落 `int`
+    是为了存档里不出现 `1602.0` 这种带尾巴的浮点；非整数按十进制四舍五入
+    到四位小数，消除 `533.7799999999999` 这类二进制累加尾巴。
+    """
+
+    rounded = float(Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
+    return int(rounded) if rounded.is_integer() else rounded
 
 
 def scale_number(value: int | float, multiplier: float) -> int | float:
@@ -276,9 +282,15 @@ def normalize_key(value: object) -> str:
     return "".join(str(value or "").split()).casefold()
 
 
-def round_resource(value: float) -> float:
-    """资源入账精度为百分之一，十进制四舍五入。"""
-    return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+def round_resource(value: float) -> int | float:
+    """资源数值归一化：与全项目统一精度一致，四位小数（万分之一）十进制四舍五入。
+
+    历史上有过「百分之一（0.01）」的资源专属精度，与 `clean_number` 的四位小数
+    并存，导致同一份数据里资源量、比例值、存档值精度口径不一。现已统一为四位
+    小数：本函数仅作「返回 `float`」的别名，与 `clean_number` 同口径。
+    """
+    rounded = float(Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
+    return int(rounded) if rounded.is_integer() else rounded
 
 
 def bounded_number(

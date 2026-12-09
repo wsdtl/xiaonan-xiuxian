@@ -10,6 +10,7 @@ from math import isfinite
 from typing import Any
 
 from .catalog import BattleReportCatalog
+from ..data import round_resource
 from .events import (
     ACTION_START,
     ACTION_END,
@@ -76,7 +77,7 @@ def _require_number(value: Any, default: float = 0.0) -> float:
     if isinstance(value, bool) or value is None:
         return default
     try:
-        return float(value)
+        return round_resource(float(value))
     except (TypeError, ValueError):
         return default
 

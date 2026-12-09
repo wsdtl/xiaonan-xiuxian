@@ -387,8 +387,8 @@ def _field_report(
             "turn": event.turn,
             "from": str(event.values.get("原阶段") or ""),
             "to": str(event.values.get("新阶段") or ""),
-            "accumulated_damage": _round(float(event.values.get("累计承伤") or 0)),
-            "damage_ratio": _round(float(event.values.get("承伤比例") or 0)),
+            "accumulated_damage": round_resource(float(event.values.get("累计承伤") or 0)),
+            "damage_ratio": round_resource(float(event.values.get("承伤比例") or 0)),
         }
         for event in events
         if event.kind == TERRAIN_CHANGED
@@ -403,9 +403,9 @@ def _field_report(
         "terrain": field.terrain,
         "stage_index": field.stage_index,
         "stage_name": field.stage_name,
-        "accumulated_damage": _round(field.accumulated_damage),
-        "health_basis": _round(field.health_basis),
-        "damage_ratio": _round(field.damage_ratio),
+        "accumulated_damage": round_resource(field.accumulated_damage),
+        "health_basis": round_resource(field.health_basis),
+        "damage_ratio": round_resource(field.damage_ratio),
         "stage_changes": changes,
     }
 
@@ -490,8 +490,8 @@ def _participant_report(
             "spirit": participant.initial_spirit,
             "shield": participant.initial_shield,
         },
-        "initial_soul": _round(participant.initial_soul),
-        "final_soul": _round(participant.final_soul),
+        "initial_soul": round_resource(participant.initial_soul),
+        "final_soul": round_resource(participant.final_soul),
         "totals": [
             {"label": "造成伤害", "value": _number_text(damage)},
             {"label": "恢复资源", "value": _number_text(recovery)},
@@ -501,7 +501,7 @@ def _participant_report(
             {
                 "key": key,
                 "label": key,
-                "value": _round(_attribute_reported(key, participant, catalog)),
+                "value": round_resource(_attribute_reported(key, participant, catalog)),
                 "display": _attribute_text(
                     key,
                     _attribute_reported(key, participant, catalog),
@@ -675,13 +675,13 @@ def _formation_report(
         "side": "left" if formation.side == 0 else "right",
         "position": formation.position,
         "owner_group": formation.owner_group,
-        "capacity": _round(formation.capacity),
-        "remaining_capacity": _round(formation.remaining_capacity),
-        "impact": _round(formation.impact),
+        "capacity": round_resource(formation.capacity),
+        "remaining_capacity": round_resource(formation.remaining_capacity),
+        "impact": round_resource(formation.impact),
         "nodes": formation.nodes,
         "rotations": formation.rotations,
         "collapsed": formation.collapsed,
-        "total_impact": _round(sum(event.amount for event in impacts)),
+        "total_impact": round_resource(sum(event.amount for event in impacts)),
         "impact_count": len(impacts),
     }
 
@@ -833,16 +833,13 @@ def _number_text(value: float) -> str:
     )
 
 
-def _round(value: float) -> float | int:
-    rounded = round(float(value), 3)
-    return int(rounded) if rounded.is_integer() else rounded
-
-
 def _json_value(value: Any) -> Any:
     if value is None or isinstance(value, bool | str):
         return value
-    if isinstance(value, int | float):
+    if isinstance(value, int):
         return value
+    if isinstance(value, float):
+        return round_resource(value)
     if isinstance(value, Mapping):
         return {str(key): _json_value(item) for key, item in value.items()}
     if isinstance(value, Sequence):
