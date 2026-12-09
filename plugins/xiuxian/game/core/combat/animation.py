@@ -205,10 +205,10 @@ def _unit(participant: Mapping[str, Any]) -> dict[str, Any]:
         _require_number(initial_max.get(key), 0.0)
         for key in ("health", "soul", "spirit", "shield")
     )
-    start_health = float(initial["health"])
-    start_soul = float(initial["soul"])
-    start_spirit = float(initial["spirit"])
-    start_shield = float(initial["shield"])
+    start_health = _require_number(initial.get("health"), 0.0)
+    start_soul = _require_number(initial.get("soul"), 0.0)
+    start_spirit = _require_number(initial.get("spirit"), 0.0)
+    start_shield = _require_number(initial.get("shield"), 0.0)
     statuses = [
         {"name": str(item["name"]), "category": _status_category(item["category"]),
          "stacks": max(1, int(item["stacks"])), "duration": max(0, int(item["turns"]))}
