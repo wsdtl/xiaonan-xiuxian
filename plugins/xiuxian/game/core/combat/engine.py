@@ -1345,6 +1345,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         ability_name: str = "",
         target_id: str = "",
         response_id: int = 0,
+        summary: str = "",
     ) -> None:
         if entry.on_activate is not None and not entry.on_activate():
             return
@@ -1362,7 +1363,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                     kind=RESPONSE_FIRED,
                     source=owner.name,
                     target=target_id or "",
-                    text=ability_name or RESPONSE_FIRED,
+                    text=summary or RESPONSE_FIRED,
                     amount=0,
                     values={
                         "应对": ability_name,
@@ -1740,7 +1741,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                                 kind=STANCE_FIRED,
                                 source=owner.name,
                                 target=frame.target.name,
-                                text=source_ability or STANCE_FIRED,
+                                text=listener_summary(node) or STANCE_FIRED,
                                 amount=0,
                                 values={
                                     "应式": source_ability,
@@ -1837,6 +1838,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                     ability_name=source_ability,
                     target_id=frame.target.id if frame.target else "",
                     response_id=response_id,
+                    summary=listener_summary(node),
                 )
             else:
                 entries.append(entry)
@@ -2015,6 +2017,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                             ability_name=source_ability,
                             target_id=target.id,
                             response_id=response_id,
+                            summary=listener_summary(node),
                         )
                     else:
                         entries.append(entry)
