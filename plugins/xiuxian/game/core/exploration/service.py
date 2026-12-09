@@ -551,7 +551,7 @@ class ExplorationService(InitializedService):
                     right_team=tuple(value.combatant for value in enemies),
                     seed=source.getrandbits(64),
                     action_limit=status.action_limit,
-                    report=CombatReportSpec(scene="探险"),
+                    report=CombatReportSpec(),
                     required_event_kinds=self._injury.settlement_event_kinds(),
                     medicine_definitions=_carried_medicine_definitions(
                         medicine_definitions, left
@@ -559,7 +559,6 @@ class ExplorationService(InitializedService):
                     medicine_selection_strategy=self._medicine.selection_strategy,
                     field=CombatFieldSpec(
                         environment_id=location.environment_id,
-                        scene=location.location_name or location.terrain,
                         origin="地表",
                         xy=location.xy,
                         altitude=location.altitude,

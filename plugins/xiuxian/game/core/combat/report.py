@@ -99,7 +99,6 @@ def build_battle_report(
     catalog: BattleReportCatalog,
     seed: int | None = None,
     generated_at: str | None = None,
-    scene: str = "青岚山演武台",
 ) -> dict[str, Any]:
     """生成 `晓楠修仙.战报.v1`；前端不再解释战斗事件。
 
@@ -143,7 +142,6 @@ def build_battle_report(
         "schema": catalog.report_schema,
         "generated_at": generated_at
         or datetime.now().astimezone().isoformat(timespec="seconds"),
-        "scene": scene,
         "headline": f"{left_names } 对阵 {right_names }",
         "system": dict(catalog.system),
         "result": _result_section(
@@ -397,7 +395,6 @@ def _field_report(
         "environment_id": field.environment_id,
         "name": field.name,
         "origin": field.origin,
-        "scene": field.scene,
         "xy": xy,
         "altitude": field.altitude,
         "terrain": field.terrain,

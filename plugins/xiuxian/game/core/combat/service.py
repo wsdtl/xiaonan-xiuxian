@@ -426,7 +426,6 @@ class CombatService:
         return PreparedCombatField(
             environment_id=environment_id,
             name=str(raw["名称"]),
-            scene=str(spec.scene or "").strip() or str(raw["名称"]),
             origin=origin,
             xy=xy,
             altitude=altitude,
@@ -747,7 +746,6 @@ class CombatService:
             catalog=self._require_report_catalog(),
             seed=request.seed,
             generated_at=report_spec.generated_at,
-            scene=result.field.scene if result.field is not None else report_spec.scene,
         )
         return replace(result, report=report)
 

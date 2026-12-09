@@ -258,7 +258,7 @@ class WeeklyFeature:
         boss = self.boss(event, challenge, seed)
         result = await self._combat.execute(CombatRequest(
             left_team=party, right_team=(boss,), seed=seed, action_limit=2400,
-            left_groups=groups, report=CombatReportSpec(scene=event.name),
+            left_groups=groups, report=CombatReportSpec(),
         ))
         writes, actors, prizes = await self._settlement(event, challenge, party, result, seed)
         state_checks = { (row.game_user_id, row.state_type, row.state_key): row for row in sources}

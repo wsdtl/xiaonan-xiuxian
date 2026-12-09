@@ -589,7 +589,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 "环境": definition.name,
                 "阶段": field.stage.name,
                 "承载基准": field.health_basis,
-                "场景": definition.scene,
             },
         )
 
@@ -677,7 +676,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         return CombatFieldResult(
             environment_id=definition.environment_id,
             name=definition.name,
-            scene=definition.scene,
             origin=definition.origin,
             xy=definition.xy,
             altitude=definition.altitude,

@@ -330,45 +330,24 @@ def _environment(report: Mapping[str, Any]) -> dict[str, Any] | None:
     if not isinstance(field, Mapping):
         return None
     changes = [
-        value
+        {
+            "from": _display_text(value.get("from")),
+            "to": _display_text(value.get("to")),
+            "accumulated_damage": _require_number(value.get("accumulated_damage"), 0.0),
+            "damage_ratio": _require_number(value.get("damage_ratio"), 0.0),
+        }
         for value in field.get("stage_changes") or ()
         if isinstance(value, Mapping)
     ]
-    stages: list[dict[str, Any]] = []
-    for change in changes:
-        name = _display_text(change.get("to"))
-        if name and all(value.get("name") != name for value in stages):
-            stages.append(
-                {
-                    "name": name,
-                    "damage_ratio": _require_number(change.get("damage_ratio"), 0.0),
-                }
-            )
-    stage = _display_text(field.get("stage_name"))
-    if changes:
-        first = _display_text(changes[0].get("from"))
-        if first and all(value.get("name") != first for value in stages):
-            stages.insert(0, {"name": first, "damage_ratio": 0.0})
-    if stage and all(value.get("name") != stage for value in stages):
-        stages.append(
-            {
-                "name": stage,
-                "damage_ratio": _require_number(field.get("damage_ratio"), 0.0),
-            }
-        )
-    initial_stage = _display_text(changes[0].get("from")) if changes else stage
     return {
-        "id": f"environment:{_display_text (field .get ('environment_id'))}",
+        "id": _display_text(field.get("environment_id")),
         "name": _display_text(field.get("name")),
-        "scene": _display_text(field.get("scene")),
-        "stage": stage,
-        "initial_stage": initial_stage,
-        "initial_damage_ratio": 0.0,
+        "stage": _display_text(field.get("stage_name")),
         "stage_index": _integer(field.get("stage_index"), 0),
         "health_basis": _require_number(field.get("health_basis"), 0.0),
         "accumulated_damage": _require_number(field.get("accumulated_damage"), 0.0),
         "damage_ratio": _require_number(field.get("damage_ratio"), 0.0),
-        "stages": stages,
+        "stage_changes": changes,
     }
 
 
@@ -1116,7 +1095,6 @@ def build_animation_view(
         "version": catalog.animation_version,
         "battle": {
             "title": title,
-            "scene": _display_text(report.get("scene")),
             "result": _result_side(report),
             "actions": _integer((report.get("result") or {}).get("actions"), 0),
             "duration": duration,

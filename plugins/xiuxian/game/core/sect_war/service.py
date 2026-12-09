@@ -420,11 +420,10 @@ class SectWarService(InitializedService):
                 # 只存战报，不存展示包：展示包由战报页面按需重建（`game/cmd/战斗/战报`）。
                 # 展示包比战报还大（一次 15 人对 15 人实测几十兆字符），而它每一步都能从
                 # 战报现算——存两份等于把同一件事存两遍。
-                report=CombatReportSpec(scene="无相境"),
+                report=CombatReportSpec(),
                 required_event_kinds=self._injury.settlement_event_kinds(),
                 field=CombatFieldSpec(
                     environment_id="610001",
-                    scene="无相境",
                     origin="秘境",
                 ),
                 left_formations=left_formations,

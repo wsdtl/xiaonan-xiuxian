@@ -297,8 +297,8 @@ def main() -> int:
         right_groups=tuple(right_groups),
         left_formations=() if args.no_formations else tuple(left_formations),
         right_formations=() if args.no_formations else tuple(right_formations),
-        field=CombatFieldSpec(environment_id="610035", scene="熔岩谷", origin="秘境"),
-        report=CombatReportSpec(scene="熔岩谷"),
+        field=CombatFieldSpec(environment_id="610035", origin="秘境"),
+        report=CombatReportSpec(),
     )
 
     print(f"\n=== 开始 15v15 宗门战：{len(left_team)} vs {len(right_team)} 单位 ===")

@@ -25,7 +25,6 @@ class CombatFieldSpec:
     """由战场服务准备、由战斗核心执行的环境引用。"""
 
     environment_id: str
-    scene: str
     origin: str
     xy: tuple[int, int] | None = None
     altitude: int | None = None
@@ -207,7 +206,6 @@ class CombatantReportSpec:
 @dataclass(frozen=True)
 class CombatReportSpec:
     participants: tuple[CombatantReportSpec, ...] = ()
-    scene: str = "青岚山演武台"
     generated_at: str | None = None
 
 
@@ -233,7 +231,6 @@ class CombatRequest:
 class CombatFieldResult:
     environment_id: str
     name: str
-    scene: str
     origin: str
     xy: tuple[int, int] | None
     altitude: int | None

@@ -1107,7 +1107,6 @@ class PreparedFieldStage:
 class PreparedCombatField:
     environment_id: str
     name: str
-    scene: str
     origin: str
     xy: tuple[int, int] | None
     altitude: int | None

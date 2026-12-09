@@ -292,10 +292,9 @@ class DuelService(InitializedService):
                     action_limit=_require_positive_int(
                         self._rules["战斗行动上限"], "切磋.战斗行动上限"
                     ),
-                    report=CombatReportSpec(scene="无相境"),
+                    report=CombatReportSpec(),
                     field=CombatFieldSpec(
                         environment_id="610001",
-                        scene="无相境",
                         origin="秘境",
                     ),
                     left_formations=left_formations,
