@@ -126,7 +126,7 @@ def main() -> int:
     weapons = list(data.entities("武器").keys())
     print(f"数据源：功法 {len(gongfa)} 张、真意 {len(zhenyi)} 张、阵法 {len(formations)} 个、武器 {len(weapons)} 把")
 
-    field = CombatFieldSpec(environment_id="610035", scene="熔岩谷", origin="秘境")
+    field = CombatFieldSpec(environment_id="610035", origin="秘境")
 
     # ===== 1. 3v3 队伍战（6 vs 6 单位）=====
     left_team, left_groups, left_fms = _make_team(services, 0, 3, gongfa, zhenyi, weapons, formations)
@@ -141,7 +141,7 @@ def main() -> int:
         left_formations=tuple(left_fms),
         right_formations=tuple(right_fms),
         field=field,
-        report=CombatReportSpec(scene="熔岩谷"),
+        report=CombatReportSpec(),
     )
     _run_and_dump(services, combat, req_team, "3v3 队伍战（6 vs 6 单位）", "队伍战战报样例.json")
 
@@ -159,7 +159,7 @@ def main() -> int:
         left_groups=tuple(groups),
         left_formations=tuple(fms),
         field=field,
-        report=CombatReportSpec(scene=event.name),
+        report=CombatReportSpec(),
     )
     _run_and_dump(services, combat, req_boss, "10 vs Boss（5 玩家 + 5 道侣 vs 炎帝萧炎·天灾）", "周本战战报样例.json")
 

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page="battle">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="./theme.css">
+<link rel="stylesheet" href="../../plugins/xiuxian/web/battle/style.css">
+<link rel="stylesheet" href="../../plugins/xiuxian/web/battle/enhance.css">
+<title>战报预览</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { overflow-y: auto; background: #120e0b; }
+  #root { min-height: 100vh; }
+  #loader {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    color: #f2e8da; font-size: 15px; font-family: system-ui, sans-serif;
+  }
+</style>
+</head>
+<body>
+<div id="root"><div id="loader">加载中…</div></div>
+<script type="module">
+  // 样例选择通过 sample 参数，不指定时默认周本。
+  const query = new URLSearchParams(location.search);
+  const sample = query.get("sample") || "周本战战报样例";
+  const res = await fetch("./sample/" + encodeURIComponent(sample) + ".json");
+  const payload = await res.json();
+  window.__BATTLE_ANIMATION__ = payload;
+
+  const loader = document.getElementById("loader");
+  if (loader) loader.remove();
+  const shell = document.createElement("div");
+  shell.className = "report-shell";
+  shell.id = "reportRoot";
+  shell.setAttribute("aria-busy", "true");
+  document.getElementById("root").appendChild(shell);
+
+  const { mount } = await import("../../plugins/xiuxian/web/battle/app.js?preview=" + encodeURIComponent(query.get("rev") || "current"));
+  const params = new URLSearchParams("mode=animation");
+  if (query.has("seek")) params.set("seek", query.get("seek"));
+  params.set("play", query.get("play") ?? (query.has("seek") ? "0" : "1"));
+  const root = document.getElementById("root");
+  mount(root, { params, path: "/battle" });
+</script>
+</body>
+</html>

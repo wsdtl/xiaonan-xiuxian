@@ -1,0 +1,232 @@
+/* 晓楠修仙 · 主题变量（全站唯一出处）
+   深色「丹炉」是默认值；浅色「宣纸」由 <html data-theme="light"> 启用，theme.js 负责切换与记忆。
+   两层：基础（界面通用）与领域（战斗、品级、舆图）。页面与插件只用这些变量，不写颜色值。
+   所有用于文字的颜色在两套主题的五种底色上对比度均不低于 4.5:1。 */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  /* 底色与面板 */
+  --bg: #120e0b;
+  --bg-2: #17120e;
+  --surface-1: #1d1712;
+  --surface-2: #251d17;
+  --surface-3: #2a211a;
+  --line: rgba(242,232,218,.10);
+  --line-2: rgba(242,232,218,.18);
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 10px 28px rgba(0,0,0,.35);
+  --shadow-2: 0 2px 8px rgba(0,0,0,.55), 0 24px 52px rgba(0,0,0,.45);
+  --glow: radial-gradient(1200px 700px at 80% -10%, rgba(228,138,78,.14), transparent 60%), radial-gradient(900px 600px at 5% 10%, rgba(233,196,106,.08), transparent 60%);
+  /* 界面辅助 */
+  --accent-line: rgba(228,138,78,.45);
+  --focus: #e9c46a;
+  --header-bg: rgba(18,14,11,.86);
+  --scrim: rgba(8,6,4,.62);
+  --hover: rgba(242,232,218,.05);
+  --shade: #000000;
+  --g5-glow: 0 0 14px rgba(242,201,92,.35);
+  /* 文字 */
+  --text: #f2e8da;
+  --text-2: #c2ae97;
+  --text-3: #9a8770;
+  /* 强调与状态 */
+  --accent: #e48a4e;
+  --accent-strong: #f2a46b;
+  --accent-soft: rgba(228,138,78,.14);
+  --on-accent: #1d0d04;
+  --gold: #e9c46a;
+  --ok: #7cc79a;
+  --warn: #e9b44c;
+  --danger: #ef6a5e;
+  --info: #6fb3d9;
+  /* 战斗资源 */
+  --hp: #ea6890;
+  --soul: #b48cf0;
+  --spirit: #5fb0e6;
+  --shield: #e9c46a;
+  /* 战斗事件 */
+  --dmg: #ff7f6e;
+  --heal: #7fd3a0;
+  --buff: #8fd9b9;
+  --debuff: #f08ca0;
+  --control: #a99cf4;
+  --miss: #a8b4c2;
+  --formation: #d9b46a;
+  --env: #79c6d6;
+  --system: #a99a88;
+  /* 阵营与参战者 */
+  --side-a: #5aa9e0;
+  --side-b: #e8604f;
+  --p1: #5aa9e0;
+  --p2: #e8604f;
+  --p3: #5fbf8f;
+  --p4: #e3b341;
+  /* 品级：黄 玄 地 天 圣 */
+  --g1: #c4a473;
+  --g2: #8f8ae0;
+  --g3: #6fbf8f;
+  --g4: #5ab8ec;
+  --g5: #f2c95c;
+  /* 舆图 */
+  --map-sea-deep: #080f16;
+  --map-sea: #0e1c26;
+  --map-shallow: #16303a;
+  --map-coast: #4a4632;
+  --map-plain: #4a4430;
+  --map-hill: #3f5038;
+  --map-mountain: #35584a;
+  --map-high: #6b665a;
+  --map-peak: #d3d6d2;
+  --map-region-1: #e48a4e;
+  --map-region-2: #5aa9e0;
+  --map-region-3: #6fbf8f;
+  --map-region-4: #b48cf0;
+  --map-region-5: #e3b341;
+  --map-region-6: #ea6890;
+  --map-road: rgba(233,196,106,.6);
+  --map-label: #f2e8da;
+  --map-label-halo: rgba(18,14,11,.85);
+  --map-marker: #e9c46a;
+  --map-marker-ring: rgba(18,14,11,.9);
+  --map-road-casing: rgba(18,14,11,.78);
+  --map-road-0: rgba(196,140,82,.92);
+  --map-road-1: rgba(160,170,96,.86);
+  --map-road-2: rgba(170,160,150,.88);
+  --map-road-3: rgba(90,169,224,.92);
+  --map-road-4: rgba(232,96,79,.94);
+  --map-road-5: rgba(150,136,110,.78);
+  --map-road-6: rgba(214,150,86,.9);
+  --map-road-glow-0: rgba(255,214,140,.95);
+  --map-road-glow-1: rgba(226,230,140,.9);
+  --map-road-glow-2: rgba(236,232,222,.9);
+  --map-road-glow-3: rgba(140,220,240,.95);
+  --map-road-glow-4: rgba(255,150,110,.98);
+  --map-road-glow-5: rgba(230,220,180,.85);
+  --map-road-glow-6: rgba(255,190,100,.95);
+  --map-label-terrain: #c2ae97;
+  --map-label-region: #e9c46a;
+  --map-marker-edge: #f2e8da;
+  --map-marker-home: #e9c46a;
+  --map-marker-home-edge: #f2a46b;
+  --map-marker-pick: #f2a46b;
+  --map-marker-glow: rgba(242,164,107,.85);
+  --map-mist: rgba(242,232,218,.035);
+  --map-sheen: rgba(233,196,106,.05);
+  --map-shade: rgba(0,0,0,.18);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  /* 底色与面板 */
+  --bg: #f4ede0;
+  --bg-2: #ede3d2;
+  --surface-1: #fbf7ef;
+  --surface-2: #fffdf8;
+  --surface-3: #f0e8da;
+  --line: rgba(58,42,25,.12);
+  --line-2: rgba(58,42,25,.22);
+  --shadow: 0 1px 2px rgba(80,55,25,.08), 0 10px 26px rgba(80,55,25,.10);
+  --shadow-2: 0 2px 8px rgba(80,55,25,.10), 0 22px 48px rgba(80,55,25,.14);
+  --glow: radial-gradient(1200px 700px at 80% -10%, rgba(178,59,42,.07), transparent 60%), radial-gradient(900px 600px at 5% 10%, rgba(133,89,27,.07), transparent 60%);
+  /* 界面辅助 */
+  --accent-line: rgba(178,59,42,.40);
+  --focus: #85591b;
+  --header-bg: rgba(244,237,224,.88);
+  --scrim: rgba(42,33,25,.38);
+  --hover: rgba(58,42,25,.05);
+  --shade: #50371a;
+  --g5-glow: 0 0 14px rgba(135,89,5,.28);
+  /* 文字 */
+  --text: #2a2119;
+  --text-2: #5f5043;
+  --text-3: #71614d;
+  /* 强调与状态 */
+  --accent: #b23b2a;
+  --accent-strong: #8f2a1d;
+  --accent-soft: rgba(178,59,42,.09);
+  --on-accent: #fff8ef;
+  --gold: #85591b;
+  --ok: #2b714f;
+  --warn: #8b5b0e;
+  --danger: #a3284a;
+  --info: #1f6690;
+  /* 战斗资源 */
+  --hp: #b8304f;
+  --soul: #7348ad;
+  --spirit: #24659a;
+  --shield: #865b0f;
+  /* 战斗事件 */
+  --dmg: #b0302a;
+  --heal: #2b714f;
+  --buff: #257057;
+  --debuff: #a3415c;
+  --control: #5c4aab;
+  --miss: #5c6570;
+  --formation: #7d5a14;
+  --env: #266d7b;
+  --system: #6e604f;
+  /* 阵营与参战者 */
+  --side-a: #24659a;
+  --side-b: #b0302a;
+  --p1: #24659a;
+  --p2: #b0302a;
+  --p3: #2b714f;
+  --p4: #8b5b0e;
+  /* 品级：黄 玄 地 天 圣 */
+  --g1: #7c612e;
+  --g2: #4b4a9e;
+  --g3: #2b714f;
+  --g4: #1d6a99;
+  --g5: #875905;
+  /* 舆图 */
+  --map-sea-deep: #8fb0bd;
+  --map-sea: #aec7cd;
+  --map-shallow: #cbdad7;
+  --map-coast: #e6d9b8;
+  --map-plain: #dcc79c;
+  --map-hill: #b3bf8e;
+  --map-mountain: #6f9e7f;
+  --map-high: #9c8467;
+  --map-peak: #f6f1e6;
+  --map-region-1: #b23b2a;
+  --map-region-2: #24659a;
+  --map-region-3: #2c7451;
+  --map-region-4: #7348ad;
+  --map-region-5: #8f5e0e;
+  --map-region-6: #b8304f;
+  --map-road: rgba(133,89,27,.7);
+  --map-label: #2a2119;
+  --map-label-halo: rgba(251,247,239,.9);
+  --map-marker: #b23b2a;
+  --map-marker-ring: rgba(251,247,239,.95);
+  --map-road-casing: rgba(251,247,239,.82);
+  --map-road-0: rgba(82,48,24,.94);
+  --map-road-1: rgba(73,83,43,.86);
+  --map-road-2: rgba(68,63,58,.9);
+  --map-road-3: rgba(25,95,116,.94);
+  --map-road-4: rgba(130,45,31,.96);
+  --map-road-5: rgba(65,58,44,.76);
+  --map-road-6: rgba(101,61,32,.92);
+  --map-road-glow-0: rgba(255,222,144,.98);
+  --map-road-glow-1: rgba(235,232,137,.94);
+  --map-road-glow-2: rgba(236,241,232,.96);
+  --map-road-glow-3: rgba(112,231,239,.98);
+  --map-road-glow-4: rgba(255,135,94,1);
+  --map-road-glow-5: rgba(240,235,193,.9);
+  --map-road-glow-6: rgba(255,188,91,.98);
+  --map-label-terrain: #4f4437;
+  --map-label-region: #5f3d12;
+  --map-marker-edge: #2a2119;
+  --map-marker-home: #fff1c7;
+  --map-marker-home-edge: #9b6a1e;
+  --map-marker-pick: #fff4d8;
+  --map-marker-glow: rgba(178,59,42,.55);
+  --map-mist: rgba(255,253,248,.10);
+  --map-sheen: rgba(255,247,218,.10);
+  --map-shade: rgba(58,42,25,.07);
+}
+:root {
+  --font-title: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --font-body: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --radius-s: 8px; --radius: 12px; --radius-l: 18px; --radius-pill: 999px;
+  --ease: cubic-bezier(.22,.61,.36,1); --fast: 160ms; --slow: 260ms;
+  --header-h: 60px;
+}

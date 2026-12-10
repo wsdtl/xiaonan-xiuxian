@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import json
 import os
 import sys
@@ -207,6 +208,7 @@ def _build_services():
 def main() -> int:
     parser = argparse.ArgumentParser(description="生成宗门战回放样例")
     parser.add_argument("--no-formations", action="store_true", help="双方均不部署阵法")
+    parser.add_argument("--medicine", action="store_true", help="另存包含真实自动服丹的演出样例")
     args = parser.parse_args()
     services = _build_services()
     combat = services.core.combat
@@ -288,7 +290,16 @@ def main() -> int:
             )
         )
 
+    medicines = ()
+    if args.medicine:
+        item = services.core.data.entity("丹药", "100004")
+        percent = float(item["效果"]["恢复百分比"])
+        medicines = (CombatMedicineSpec("100004", "100004", "01", {"血气": percent, "神魂": percent}),)
+        # 只调整样例初始资源，实扣药与恢复由正式战斗路径执行。
+        left_team[0] = replace(left_team[0], health=730, soul=730, inventory={"100004": 1})
     request = CombatRequest(
+        medicine_definitions=medicines,
+        medicine_selection_strategy="缺口优先" if medicines else "",
         left_team=tuple(left_team),
         right_team=tuple(right_team),
         seed=20261207,
@@ -310,7 +321,7 @@ def main() -> int:
     # 产出 animation JSON。
     report = result.report
     anim = combat.build_report_animation(report)
-    name = "宗门战无阵法战报样例.json" if args.no_formations else "宗门战战报样例.json"
+    name = "宗门战" + ("无阵法" if args.no_formations else "") + ("服丹" if args.medicine else "") + "战报样例.json"
     out = ROOT / "_输出" / name
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(anim, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -33,6 +33,8 @@ certs/*
 .vscode/
 pytest-of-*/
 xiaonan-test-db-*/
+/tools/测试库/*.db-shm
+/tools/测试库/*.db-wal
 装配判*/
 pip-metadata-*/
 pip-unpack-*/
