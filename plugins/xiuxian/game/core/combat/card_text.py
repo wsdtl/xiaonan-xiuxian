@@ -145,7 +145,7 @@ def _percentage_bonus_text(attribute: object, value: object) -> str:
 def _fingerprint(value: object) -> str:
     """比较两段能力树是否一模一样，用来识别「成败分支同内容」这种写法。"""
 
-    return json.dumps(plain(value), ensure_ascii=False, sort_keys=True)
+    return json.dumps(plain(value), ensureplayer_text_punctuation=False, sort_keys=True)
 
 
 def _is_nodes(value: object) -> bool:
@@ -1518,12 +1518,6 @@ class CardText:
             duration = _format_number(remaining)
         falloff = float(node.get("群体衰减", 1.0) or 1.0)
         rule = self.controls.get(str(holder.get("控制类型") or ""), {})
-        attributes = tuple(
-            self._attribute_fields(key, value, force_percent=field == "效果")
-            for field in ("属性", "效果")
-            if isinstance(values := holder.get(field), Mapping)
-            for key, value in values.items()
-        )
         stack_limit = holder.get("层数上限")
         return AddStatusEffect(
             target=target,
@@ -1535,16 +1529,35 @@ class CardText:
             falloff=_format_number(falloff) if falloff < 1 else "",
             controlled=bool(holder.get("是否控制") or holder.get("控制类型")),
             control_description=str(rule["说明"]) if rule.get("说明") else "",
-            action_limits=tuple(
-                ACTION_LIMIT_PHRASES.get(str(item), str(item))
-                for item in holder.get("行动限制") or ()
-            ),
+            action_limits=self._status_action_limits(holder),
             stack_limit=_format_number(stack_limit) if stack_limit is not None else "",
             stacks=max(1, int(holder.get("层数") or 1)),
-            attributes=attributes,
+            attributes=self._status_attributes(holder),
             bullet_prefix=bullet_prefix,
             listener=self._status_listener_text(holder),
         )
+
+    @staticmethod
+    def _status_action_limits(holder: Mapping) -> tuple[str, ...]:
+        return tuple(ACTION_LIMIT_PHRASES.get(str(item), str(item)) for item in holder.get("行动限制") or ())
+
+    def _status_attributes(self, holder: Mapping) -> tuple[StatusAttributeChange, ...]:
+        return tuple(
+            self._attribute_fields(key, value, force_percent=field == "效果")
+            for field in ("属性", "效果")
+            if isinstance(values := holder.get(field), Mapping)
+            for key, value in values.items()
+        )
+
+    def status_effect_summary(self, holder: Mapping) -> str:
+        """只解释状态效果，如「暴击率降低3个百分点」，不重述施加和时长。"""
+        parts = []
+        if limits := self._status_action_limits(holder):
+            parts.append("无法" + "、".join(limits))
+        if listener := self._status_listener_text(holder):
+            parts.append(listener)
+        parts.extend(attribute.text(precise=True) for attribute in self._status_attributes(holder))
+        return "；".join(parts)
 
     def _ability_add_status(self, node: Mapping) -> str:
         return self._add_status_fields(node).text()
@@ -1651,9 +1664,10 @@ class CardText:
     def _attribute_fields(key: object, value: object, *, force_percent: bool = False) -> StatusAttributeChange:
         name = str(key)
         number = float(value)
+        base = is_base_attribute(name)
         return StatusAttributeChange(
             name, _format_number(abs(number)), not number >= 0,
-            force_percent or not is_base_attribute(name),
+            force_percent or not base, percentage_points=not base,
         )
 
     def _attribute_change(self, key: object, value: object) -> str:
@@ -2343,7 +2357,7 @@ class CardText:
             return ""
         scope = self._target(node.get("目标"))
         # 分句符用中文句号：半角 `.` 会和小数点撞车（`0.55` 被切成 `0.` `55`），
-        # 输出时再由 `_ascii` 统一转半角。
+        # 输出时再由 `player_text_punctuation` 统一转半角。
         return f"对{scope}逐个结算。" + "。".join(line.rstrip("。") for line in lines)
 
     def _rank_index(self, cond: object) -> bool:
@@ -2608,7 +2622,7 @@ _ASCII_PUNCT = str.maketrans({
 })
 
 
-def _ascii(text: object) -> str:
+def player_text_punctuation(text: object) -> str:
     return str(text).translate(_ASCII_PUNCT)
 
 
@@ -2652,7 +2666,7 @@ def _card_skill_lines(skill: SkillDisplay) -> list[str]:
         # 成句按中文句号断行：一段到底在 QQ 里滚屏难读，一句一行还能扫。
         # 用 `。` 而不是 `.` 分割——半角点会切断小数（`0.55` → `0.` + `55`）。
         lines.extend(
-            _ascii(part.strip()) + "." for part in skill.sentence.split("。") if part.strip()
+            player_text_punctuation(part.strip()) + "." for part in skill.sentence.split("。") if part.strip()
         )
     else:
         for effect in skill.effects:
@@ -3025,7 +3039,7 @@ def card_lines(
             finished.append(text)
         else:
             finished.append(text + ".")
-    return [_ascii(line) for line in finished]
+    return [player_text_punctuation(line) for line in finished]
 
 
 def effect_lines(effects: Sequence[EffectDisplay]) -> list[str]:
@@ -3034,7 +3048,7 @@ def effect_lines(effects: Sequence[EffectDisplay]) -> list[str]:
     lines: list[str] = []
     for effect in effects:
         lines.extend(_card_effect_lines(effect))
-    return [_ascii(line) for line in lines]
+    return [player_text_punctuation(line) for line in lines]
 
 
 def listener_lines(
@@ -3045,7 +3059,7 @@ def listener_lines(
     lines: list[str] = []
     for listener in listeners:
         lines.extend(_card_listener_lines(listener, show_observer=show_observer))
-    return [_ascii(line) for line in lines]
+    return [player_text_punctuation(line) for line in lines]
 
 
 def card_display_sections(
@@ -3055,7 +3069,7 @@ def card_display_sections(
     sections = CardText(entity, controls).display_sections()
     return {
         kind: rows if kind in {"主动", "应对", "应式", "常驻"}
-        else tuple(_ascii(line).rstrip(";") for line in rows)
+        else tuple(player_text_punctuation(line).rstrip(";") for line in rows)
         for kind, rows in sections.items()
     }
 
@@ -3076,11 +3090,11 @@ def standing_ability_lines(
     lines: list[str] = []
     for row in standing:
         lines.extend(_card_standing_lines(row))
-    return tuple(_ascii(line).rstrip(";") for line in lines)
+    return tuple(player_text_punctuation(line).rstrip(";") for line in lines)
 
 
 def card_line(text: str) -> str:
-    return _ascii(text).rstrip(";")
+    return player_text_punctuation(text).rstrip(";")
 
 
 def environment_effects(
@@ -3092,7 +3106,7 @@ def environment_effects(
     for node in stage["入阶能力"]:
         effect = renderer._effect_display(node)
         if effect:
-            entry.append(_ascii(effect) if isinstance(effect, str) else effect)
+            entry.append(player_text_punctuation(effect) if isinstance(effect, str) else effect)
     return tuple(entry), tuple(_listener_display(renderer, node) for node in stage["常驻能力"])
 
 
@@ -3184,8 +3198,8 @@ def _momentum_delta(
             str(child.get("方式") or ""), "−"
         )
         value = "" if mode == "清零" else _format_number(child.get("数值"))
-        return _ascii(f"{mode}{value}")
-    return _ascii(renderer._effect(child))
+        return player_text_punctuation(f"{mode}{value}")
+    return player_text_punctuation(renderer._effect(child))
 
 
 def _weapon_momentum_sections(
@@ -3220,7 +3234,7 @@ def _weapon_momentum_sections(
         ]
         tier = int(_momentum_threshold(node))
         event = renderer._trigger_subject(node)[1]
-        text = ", ".join(_ascii(renderer._effect(child)) for child in effects)
+        text = ", ".join(player_text_punctuation(renderer._effect(child)) for child in effects)
         if tier > 0 and derived:
             # 带档号的收益：这一阶的百分比派生。
             tiers[tier] = text

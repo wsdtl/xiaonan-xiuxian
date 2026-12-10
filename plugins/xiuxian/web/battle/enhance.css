@@ -9,7 +9,7 @@
 
    设计语言：
      · 纵深分层：远景山影 / 中景地台 / 近景对峙，透视收敛中央。
-     · 阵营共享网格：桌面镜像并排，窄屏上下叠放。
+     · 阵营共享网格：PC 铺满可用空间，移动端保留固定画布。
      · 中央交锋舞台：金色法阵 + 回合铭文。
      · 全部颜色只取平台主题变量（theme.css），深浅主题自适应。
    ============================================================ */
@@ -20,21 +20,37 @@
 [data-page="battle"] .report-shell.is-animation .animation {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: clamp(8px, 1.4vh, 14px);
+  grid-template-rows: 62px minmax(0, 1fr) 42px;
+  gap: 8px;
   height: 100%;
   min-width: 0;
   min-height: 0;
 }
+[data-page="battle"] .report-shell.is-animation .control-bar {
+  --control-btn: 30px;
+  --control-icon: 16px;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 4px 10px;
+}
+[data-page="battle"] .report-shell.is-animation .speed-group { min-width: 0; overflow-x: auto; }
+[data-page="battle"] .report-shell.is-animation .speed-group button { flex: none; padding-inline: 6px; }
+[data-page="battle"] .report-shell.is-animation .control-time {
+  flex: 0 0 144px;
+  text-align: right;
+  white-space: nowrap;
+}
 [data-page="battle"] .report-shell.is-animation .arena {
-  display: flex;
-  flex-direction: row;
-  gap: clamp(10px, 1.2vw, 18px);
+  /* 队列与擂台各占独立轨道，宽度只由视口决定，不参与内容的伸缩。 */
+  --action-track-width: clamp(78px, 8vw, 132px);
+  display: grid;
+  grid-template-columns: var(--action-track-width) minmax(0, 1fr);
+  gap: clamp(6px, 1vw, 18px);
   min-height: 0;
+  min-width: 0;
   align-items: stretch;
 }
 [data-page="battle"] .report-shell.is-animation .arena .battle-stage {
-  flex: 1 1 auto;
   min-width: 0;
   height: 100%;
   min-height: 0;
@@ -55,36 +71,9 @@
   flex-direction: row;
   align-items: center;
   gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--gold) 14%, var(--ds-line-soft));
-  border-radius: var(--radius-md, 14px);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 46%, transparent), color-mix(in srgb, var(--surface-1) 34%, transparent));
-  box-shadow:
-    var(--shadow-1, none),
-    inset 0 1px color-mix(in srgb, var(--text) 5%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 5%, transparent);
-  backdrop-filter: blur(18px) saturate(1.35);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
-  min-height: 56px;
+  padding: 4px 14px;
+  height: 100%;
   overflow: hidden;
-}
-/* 连锁横条顶部一道流动金线，暗示「链在流动、后发先至」 */
-[data-page="battle"] .report-shell.is-animation .chain-bar::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold) 85%, transparent), transparent);
-  background-size: 200% 100%;
-  animation: chainBarSweep 3.8s linear infinite;
-  opacity: .85;
-  pointer-events: none;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 55%, transparent));
-}
-@keyframes chainBarSweep {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
 }
 [data-page="battle"] .report-shell.is-animation .chain-head {
   flex: 0 0 auto;
@@ -92,38 +81,16 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 1px;
-  min-width: 74px;
+  width: 86px;
   padding-right: 12px;
   border-right: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
 }
 [data-page="battle"] .report-shell.is-animation .chain-title {
   font-family: var(--font-wuxia);
-  font-size: 14px;
-  letter-spacing: 4px;
-  color: var(--ds-gold);
-}
-[data-page="battle"] .report-shell.is-animation .chain-count {
-  font-family: var(--font-number);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-[data-page="battle"] .report-shell.is-animation .chain-anchor.is-current .link-node { border-color: var(--gold); }
-[data-page="battle"] .report-shell.is-animation .chain-anchor {
-  flex: 0 0 clamp(108px, 11vw, 190px);
-  min-width: 0;
-}
-[data-page="battle"] .report-shell.is-animation .chain-placeholder {
-  color: var(--text-2);
   font-size: 12px;
-}
-[data-page="battle"] .report-shell.is-animation .link-root-body {
-  display: grid;
-  justify-items: start;
-  min-width: 0;
-  overflow: hidden;
+  line-height: 1.2;
+  letter-spacing: 3px;
+  color: var(--ds-gold);
 }
 [data-page="battle"] .report-shell.is-animation .chain-list {
   flex: 1 1 auto;
@@ -135,160 +102,85 @@
   isolation: isolate;
   perspective: 700px;
   min-width: 0;
-  min-height: 62px;
-  padding: 8px 6px;
+  height: 48px;
+  padding: 3px 6px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--gold) 30%, transparent) transparent;
 }
-[data-page="battle"] .report-shell.is-animation .chain-list:empty::before {
-  content: "暂无响应";
+/* 技能卡按链节升序排开，预留右滑空间；长窗口只在本栏内横向滚动。 */
+[data-page="battle"] .report-shell.is-animation .chain-sealed-label {
+  color: var(--control);
+  font: 10px/1 var(--font-ui);
+}
+[data-page="battle"] .report-shell.is-animation .chain-suspended-label {
+  max-width: 100%;
   color: var(--text-2);
-  font-size: 12px;
-}
-/* 单个链节：卡牌式，带序数角标（1 起）与类型色边 */
-[data-page="battle"] .report-shell.is-animation .link-node {
-  position: relative;
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 5px 12px 4px;
-  min-width: 84px;
-  max-width: 150px;
-  border-radius: 9px;
-  border: 1px solid color-mix(in srgb, var(--ds-line-soft) 80%, transparent);
-  background: color-mix(in srgb, var(--surface-2) 82%, transparent);
-  text-align: center;
-  transition: transform .16s ease, box-shadow .16s ease;
-}
-[data-page="battle"] .report-shell.is-animation .chain-list .link-node {
-  min-width: 122px;
-  padding-inline: 20px 9px;
-  background: linear-gradient(155deg, var(--surface-2), var(--surface-1));
-  transition: opacity .22s, border-color .22s, box-shadow .22s, margin .26s;
-}
-[data-page="battle"] .report-shell.is-animation .chain-window {
-  flex: none;
-  display: grid;
-  gap: 4px;
-  padding: 4px 6px;
-  border: 1px solid var(--ds-line-soft);
-  border-radius: 10px;
-  background: var(--ds-panel);
-}
-[data-page="battle"] .report-shell.is-animation .chain-anchor[hidden] { display: none; }
-[data-page="battle"] .report-shell.is-animation .chain-window-cards {
-  display: flex;
-  align-items: stretch;
-}
-[data-page="battle"] .report-shell.is-animation .chain-window-reaction {
-  border-color: color-mix(in srgb, var(--soul) 55%, var(--ds-line-soft));
-  background: color-mix(in srgb, var(--soul) 9%, var(--ds-panel));
-}
-[data-page="battle"] .report-shell.is-animation .chain-window.is-current {
-  border-color: var(--gold);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 30%, transparent);
-}
-[data-page="battle"] .report-shell.is-animation .chain-window .is-window-head { border-color: var(--soul); z-index: 1; }
-[data-page="battle"] .report-shell.is-animation .chain-list .link-node + .link-node { margin-inline-start: -13px; }
-[data-page="battle"] .report-shell.is-animation .chain-list .is-window-head + .link-node { margin-inline-start: 4px; }
-[data-page="battle"] .report-shell.is-animation .chain-list .link-node:is(:hover, :focus-visible) {
-  z-index: 3;
-  margin-inline-end: 13px;
-  outline: 1px solid var(--gold);
-  opacity: 1;
-}
-[data-page="battle"] .report-shell.is-animation .link-node[data-phase="挂起"],
-[data-page="battle"] .report-shell.is-animation .link-node[data-phase="预告"] { border-style: dashed; }
-/* 链头独占滚动区外的固定槽位。 */
-[data-page="battle"] .report-shell.is-animation .link-node.is-root {
-  flex-direction: row;
-  gap: 6px;
-  padding: 5px 10px 4px;
-  min-width: 0;
-  max-width: none;
-  min-height: 42px;
-  border-color: color-mix(in srgb, var(--gold) 72%, transparent);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--gold) 16%, transparent), color-mix(in srgb, var(--surface-2) 78%, transparent));
-  box-shadow: 0 0 14px color-mix(in srgb, var(--gold) 22%, transparent);
-  animation: rootPulse 2.6s ease-in-out infinite;
-}
-/* 链头呼吸光环：金色光晕缓慢起伏，强调「根」的锚定感 */
-@keyframes rootPulse {
-  0%, 100% { box-shadow: 0 0 14px color-mix(in srgb, var(--gold) 38%, transparent), 0 0 32px color-mix(in srgb, var(--gold) 16%, transparent); border-color: color-mix(in srgb, var(--gold) 62%, transparent); }
-  50% { box-shadow: 0 0 26px color-mix(in srgb, var(--gold) 62%, transparent), 0 0 56px color-mix(in srgb, var(--gold) 30%, transparent); border-color: color-mix(in srgb, var(--gold) 100%, transparent); }
-}
-/* 链头·普攻：金色描边偏素，主动技能则更亮，一眼区分「这链是普攻起的还是技能起的」 */
-[data-page="battle"] .report-shell.is-animation .link-node.is-root.is-basic {
-  border-color: color-mix(in srgb, var(--gold) 46%, transparent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--gold) 14%, transparent);
-}
-[data-page="battle"] .report-shell.is-animation .link-node.is-root .link-root-avatar {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: #fff;
-  background: hsl(var(--avatar-hue, 0) 45% 42%);
-  border: 2px solid color-mix(in srgb, var(--gold) 65%, transparent);
-}
-[data-page="battle"] .report-shell.is-animation .link-node.is-root .link-name {
-  color: var(--ds-gold-bright);
-  font-weight: 700;
-}
-[data-page="battle"] .report-shell.is-animation .link-node.is-root .link-kind {
-  color: color-mix(in srgb, var(--gold) 78%, var(--text-3));
-  font-weight: 600;
-}
-[data-page="battle"] .report-shell.is-animation .link-node .link-ordinal {
-  position: absolute;
-  top: -6px;
-  left: 6px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
-  border-radius: 99px;
-  font-family: var(--font-number);
-  font-size: 10px;
-  line-height: 15px;
-  text-align: center;
-  color: var(--bg);
-  background: var(--gold);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--gold) 40%, transparent);
-}
-[data-page="battle"] .report-shell.is-animation .link-node .link-name {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
+  font: 10px/1.15 var(--font-ui);
+  white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-[data-page="battle"] .report-shell.is-animation .link-node .link-kind {
-  font-size: 9px;
-  letter-spacing: 1px;
-  color: var(--ds-muted);
-  white-space: nowrap;
+[data-page="battle"] .report-shell.is-animation .chain-window-cards {
+  display: flex;
+  flex: none;
+  margin-inline-end: 34px;
 }
-/* 应对 = 青蓝分叉；应式 = 翠绿插入（ASCII class，避免中文选择器编码隐患） */
-[data-page="battle"] .report-shell.is-animation .link-node.link-react { border-color: color-mix(in srgb, #38bdf8 55%, transparent); }
-[data-page="battle"] .report-shell.is-animation .link-node.link-react .link-kind { color: #38bdf8; }
-[data-page="battle"] .report-shell.is-animation .link-node.link-intent { border-color: color-mix(in srgb, #34d399 55%, transparent); }
-[data-page="battle"] .report-shell.is-animation .link-node.link-intent .link-kind { color: #34d399; }
-/* 极应对挂起 = 琥珀虚线；极应式封链 = 品红锁 */
-[data-page="battle"] .report-shell.is-animation .link-node.is-extreme { border-style: dashed; }
-[data-page="battle"] .report-shell.is-animation .link-node.is-deferred { border-color: color-mix(in srgb, #f59e0b 65%, transparent); }
-[data-page="battle"] .report-shell.is-animation .link-node.is-deferred .link-kind { color: #f59e0b; }
-[data-page="battle"] .report-shell.is-animation .link-node.is-sealed { border-color: color-mix(in srgb, #ec4899 65%, transparent); }
-[data-page="battle"] .report-shell.is-animation .link-node.is-sealed .link-kind { color: #ec4899; }
+[data-page="battle"] .report-shell.is-animation .chain-card + .chain-card {
+  margin-inline-start: var(--chain-overlap, 4px);
+}
+[data-page="battle"] .report-shell.is-animation .chain-card.is-current + .chain-card {
+  margin-inline-start: 4px;
+}
+[data-page="battle"] .report-shell.is-animation .chain-card {
+  --card-tone: var(--gold);
+  display: grid;
+  grid-template: "number skill" 1fr "number kind" 1fr / 23px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
+  flex: none;
+  width: clamp(106px, 10vw, 144px);
+  height: 32px;
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--card-tone) 62%, var(--ds-line-soft));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--card-tone) 12%, var(--surface-1));
+}
+[data-page="battle"] .report-shell.is-animation .chain-card.is-current {
+  position: relative;
+  z-index: 1;
+  outline: 1px solid var(--card-tone);
+  background: color-mix(in srgb, var(--card-tone) 24%, var(--surface-1));
+}
+[data-page="battle"] .report-shell.is-animation .chain-card[data-kind="应对"] { --card-tone: var(--info); }
+[data-page="battle"] .report-shell.is-animation .chain-card[data-kind="应式"] { --card-tone: var(--heal); }
+[data-page="battle"] .report-shell.is-animation .chain-card[data-kind^="极"] { --card-tone: var(--control); }
+[data-page="battle"] .report-shell.is-animation .chain-number {
+  grid-area: number;
+  display: grid;
+  place-items: center;
+  height: 23px;
+  border: 1px solid var(--card-tone);
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--ds-panel);
+  font: 700 12px/1 var(--font-number);
+  font-variant-numeric: tabular-nums;
+}
+[data-page="battle"] .report-shell.is-animation .chain-skill {
+  grid-area: skill;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font: 600 11px/1.15 var(--font-ui);
+}
+[data-page="battle"] .report-shell.is-animation .chain-kind {
+  grid-area: kind;
+  color: var(--card-tone);
+  font: 10px/1.1 var(--font-ui);
+}
 
 /* ══════════════════════════════════════════════════════════
    2. 行动条：星铁式（左侧竖排）
@@ -297,8 +189,7 @@
    行动者高亮上移到顶，带阵营描边。
    ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation .action-track {
-  flex: 0 0 auto;
-  width: 188px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -339,21 +230,17 @@
 [data-page="battle"] .report-shell.is-animation .action-node {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
+  gap: 4px;
+  padding: 4px;
   border-radius: 9px;
   border: 1px solid transparent;
   background: color-mix(in srgb, var(--surface-2) 66%, transparent);
-  transition: transform .18s ease, background .18s ease, border-color .18s ease;
   flex: 0 0 auto;
-}
-[data-page="battle"] .report-shell.is-animation .action-track-list:not(.has-motion) .action-speed i {
-  transition: none;
 }
 [data-page="battle"] .report-shell.is-animation .action-node .action-avatar {
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -404,50 +291,26 @@
   border-radius: 99px;
   background: linear-gradient(90deg, var(--ds-purple), var(--ds-gold));
   position: relative;
-  transition: width .3s ease;
-}
-/* 速度条流动光泽：一道高光沿进度条滑过，暗示「正在逼近行动点」 */
-[data-page="battle"] .report-shell.is-animation .action-node .action-speed i::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
-  background-size: 200% 100%;
-  animation: speedShimmer 2.2s linear infinite;
-}
-@keyframes speedShimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
 }
 /* 正在行动者：高亮上移 + 金色描边（星铁行动条「轮到谁」的聚焦） */
 [data-page="battle"] .report-shell.is-animation .action-node.is-acting {
   border-color: color-mix(in srgb, var(--gold) 70%, transparent);
   background: color-mix(in srgb, var(--gold) 14%, var(--surface-2));
   box-shadow: 0 0 12px color-mix(in srgb, var(--gold) 30%, transparent);
-  animation: actionNodeActing 1.4s ease-in-out infinite;
-}
-@keyframes actionNodeActing {
-  0%, 100% { box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 32%, transparent); border-color: color-mix(in srgb, var(--gold) 58%, transparent); }
-  50% { box-shadow: 0 0 22px color-mix(in srgb, var(--gold) 56%, transparent), 0 0 40px color-mix(in srgb, var(--gold) 24%, transparent); border-color: color-mix(in srgb, var(--gold) 100%, transparent); }
 }
 [data-page="battle"] .report-shell.is-animation .action-node.is-acting .action-name {
   color: var(--text);
   font-weight: 600;
 }
-/* 正在行动者的头像：金色光环旋转扫过 */
 [data-page="battle"] .report-shell.is-animation .action-node.is-acting .action-avatar {
   box-shadow: 0 0 12px color-mix(in srgb, var(--gold) 50%, transparent);
-  animation: actingAvatarGlow 1.4s ease-in-out infinite;
-}
-@keyframes actingAvatarGlow {
-  0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--gold) 42%, transparent); }
-  50% { box-shadow: 0 0 18px color-mix(in srgb, var(--gold) 78%, transparent); }
 }
 
 /* ══════════════════════════════════════════════════════════
    3. 中央斗法擂台：纵深分层布景
    ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation .battle-stage {
+  container-type: size;
   --arena-glow: color-mix(in srgb, var(--gold) 22%, transparent);
   background:
     /* 远景：两侧阵营色的天光晕染，向中央收 */
@@ -464,7 +327,7 @@
   position: absolute;
   left: 50%;
   top: 56%;
-  width: min(66vmin, 520px);
+  width: 520px;
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   border-radius: 50%;
@@ -527,16 +390,24 @@
   0% { transform: translateY(0) translateX(0); opacity: 0; }
   10% { opacity: .8; }
   60% { opacity: .42; }
-  100% { transform: translateY(-80vh) translateX(38px); opacity: 0; }
+  100% { transform: translateY(-864px) translateX(38px); opacity: 0; }
 }
 
 /* ══════════════════════════════════════════════════════════
    4. 对战网格：从「三栏」改成「环形擂台」站位
    ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation .battle-grid {
-  grid-template-columns: minmax(0, 1fr) minmax(72px, 9vmin) minmax(0, 1fr);
+  --center-width: clamp(44px, 6cqw, 96px);
+  --field-top: 34px;
+  --field-inline: 8px;
+  --field-bottom: 8px;
+  --unit-gap: 4px;
+  --unit-side-space: calc((100cqw - var(--center-width) - 2 * var(--field-inline) - 12px) / 2);
+  --unit-width-budget: calc((var(--unit-side-space) - (var(--unit-columns-max) - 1) * var(--unit-gap)) / var(--unit-columns-max) - var(--unit-flag-space) - var(--unit-members) * 1px);
+  --unit-height-budget: calc((100cqh - var(--field-top) - var(--field-bottom) - var(--formation-rail-h) - 42px) / var(--unit-rows-max));
+  grid-template-columns: minmax(0, 1fr) var(--center-width) minmax(0, 1fr);
   gap: 0;
-  padding: clamp(44px, 6.4vh, 62px) clamp(6px, 1vw, 18px) clamp(8px, 2vh, 18px);
+  padding: var(--field-top) var(--field-inline) var(--field-bottom);
   align-items: stretch;
 }
 [data-page="battle"] .report-shell.is-animation .side-column {
@@ -553,17 +424,12 @@
   gap: 4px;
   overflow: auto hidden;
 }
-[data-page="battle"] .report-shell.is-animation .formation-rail .formation-card { flex: none; }
-[data-page="battle"] .report-shell.is-animation .side-title {
-  text-align: center;
-  font-size: 11px;
-  letter-spacing: 5px;
-  color: color-mix(in srgb, var(--ds-muted) 70%, transparent);
-  margin-bottom: 6px;
-  text-transform: uppercase;
+[data-page="battle"] .report-shell.is-animation .formation-rail {
+  --unit-flag-w: 22px;
+  --unit-flag-h: 34px;
 }
-[data-page="battle"] .report-shell.is-animation .side-column.left .side-title { color: var(--side-a); }
-[data-page="battle"] .report-shell.is-animation .side-column.right .side-title { color: var(--side-b); }
+[data-page="battle"] .report-shell.is-animation .side-column.left .formation-rail { justify-content: flex-end; }
+[data-page="battle"] .report-shell.is-animation .side-column.right .formation-rail { justify-content: flex-start; }
 
 /* 中央交锋舞台：回合铭文 + 交锋标题 */
 [data-page="battle"] .report-shell.is-animation .center-column {
@@ -573,8 +439,8 @@
   pointer-events: none;
 }
 [data-page="battle"] .report-shell.is-animation .turn-badge {
-  width: clamp(52px, 7vmin, 76px);
-  height: clamp(52px, 7vmin, 76px);
+  width: min(76px, var(--center-width));
+  height: min(76px, var(--center-width));
   border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
   background:
@@ -586,7 +452,7 @@
     inset 0 0 18px color-mix(in srgb, var(--gold) 10%, transparent);
   color: var(--gold);
   font-family: var(--font-wuxia);
-  font-size: clamp(18px, 2.6vmin, 26px);
+  font-size: 26px;
   letter-spacing: 2px;
   text-shadow: 0 0 16px color-mix(in srgb, var(--gold) 55%, transparent);
 }
@@ -596,14 +462,14 @@
   color: color-mix(in srgb, var(--text-3) 70%, transparent);
 }
 
-/* 双方共享行列密度。每行都从交锋中轴向外填，末行和人数差也能对齐。 */
+/* 从中轴向后分列；同一侧各列共享行距，数量不同的列各自居中。 */
 [data-page="battle"] .report-shell.is-animation .unit-grid {
-  --columns: var(--unit-columns);
-  --rows: round(up, calc(var(--unit-groups) / var(--columns)), 1);
   display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--rows), minmax(var(--unit-row-min, 190px), 1fr));
-  align-items: center;
+  grid-template-columns: repeat(var(--unit-columns), minmax(0, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: minmax(calc(var(--unit-rows) * (var(--unit-card-h) + 6px)), 1fr);
+  align-items: stretch;
+  justify-items: stretch;
   gap: var(--unit-gap);
   flex: 1 1 0;
   min-height: 0;
@@ -613,66 +479,170 @@
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
   padding-block: 18px 4px;
+  direction: ltr;
 }
-[data-page="battle"] .report-shell.is-animation .side-column.left .unit-grid { direction: rtl; }
+[data-page="battle"] .report-shell.is-animation .unit-rank {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
 [data-page="battle"] .report-shell.is-animation .unit-slot {
-  container-type: inline-size;
   align-items: center;
   flex-direction: row;
+  flex: 0 0 calc(100% / var(--unit-rows));
   height: auto;
 }
 [data-page="battle"] .report-shell.is-animation .unit-slot.right { flex-direction: row; }
 [data-page="battle"] .report-shell.is-animation .unit-pair {
-  --flag-space: 0px;
-  --card-width: min(var(--unit-card-w), calc((100cqi - var(--flag-space) - var(--unit-members) * 1px) / var(--unit-members)));
-  width: calc(var(--card-width) * var(--unit-members) + var(--flag-space) + var(--unit-members) * 1px);
-  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  justify-content: center;
   align-items: center;
 }
-[data-page="battle"] .report-shell.is-animation .battle-grid:has(.formation-flags) .unit-pair {
-  --flag-space: var(--unit-flag-w);
-}
+/* 显式固定组内方向：旗帜排在末尾，两侧都应落在靠中轴的位置。 */
+[data-page="battle"] .report-shell.is-animation .unit-slot.left .unit-pair { direction: ltr; }
+[data-page="battle"] .report-shell.is-animation .unit-slot.right .unit-pair { direction: rtl; }
 [data-page="battle"] .report-shell.is-animation .unit-pair .unit-card {
   direction: ltr;
-  width: var(--card-width);
-  flex-basis: var(--card-width);
+  box-sizing: border-box;
+  min-width: 0;
+  flex: 0 0 var(--unit-card-w);
 }
-[data-page="battle"] .report-shell.is-animation .unit-pair .avatar-wrap {
-  width: min(var(--unit-avatar), calc(var(--card-width) - 4px));
-  height: auto;
-  aspect-ratio: 1;
+[data-page="battle"] .report-shell.is-animation .unit-card.casting {
+  z-index: 2;
+  outline: 1px solid color-mix(in srgb, var(--gold) 75%, transparent);
 }
-[data-page="battle"] .report-shell.is-animation .unit-pair :is(.unit-bars, .unit-name-row, .unit-name) { max-width: 100%; }
-[data-page="battle"] .report-shell.is-animation .unit-card.casting { z-index: 2; }
+[data-page="battle"] .settlement-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}
+[data-page="battle"] :is(.settlement-line, .settlement-pop, .settlement-burst) { --settlement-tone: var(--txt-damage); }
+[data-page="battle"] :is(.settlement-line, .settlement-pop, .settlement-burst).is-soul { --settlement-tone: var(--txt-soul); }
+[data-page="battle"] :is(.settlement-line.heal, .settlement-line.revive, .fx-heal) { --settlement-tone: var(--txt-heal); }
+[data-page="battle"] :is(.settlement-line.shield, .fx-shield) { --settlement-tone: var(--txt-shield); }
+[data-page="battle"] :is(.settlement-line.status_add, .settlement-line.status_remove, .settlement-line.status_stack, .fx-status) { --settlement-tone: var(--txt-status); }
+[data-page="battle"] .fx-control { --settlement-tone: var(--txt-soul); }
+[data-page="battle"] :is(.fx-formation, .fx-rotation, .fx-medicine, .fx-cast) { --settlement-tone: var(--gold); }
+[data-page="battle"] :is(.fx-environment, .fx-charge) { --settlement-tone: var(--txt-status); }
+[data-page="battle"] .field-cues { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+[data-page="battle"] .field-cue {
+  position: absolute;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  max-width: 38%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 10px;
+  border: 1px solid var(--cue-tone, var(--gold));
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+[data-page="battle"] .field-cue.cue-left { left: 27%; }
+[data-page="battle"] .field-cue.cue-right { left: 73%; }
+[data-page="battle"] .field-cue.cue-environment { left: 50%; top: 64%; --cue-tone: var(--txt-status); }
+[data-page="battle"] .fx-revive { --settlement-tone: var(--txt-heal); }
+[data-page="battle"] .fx-fracture { --settlement-tone: var(--txt-shield); }
+[data-page="battle"] .fx-dispel { --settlement-tone: var(--txt-status); }
+[data-page="battle"] .fx-charge { opacity: 0; }
+[data-page="battle"] .unit-card .bar { outline: 2px solid transparent; }
+[data-page="battle"] .settlement-line {
+  fill: none;
+  stroke: var(--settlement-tone);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+[data-page="battle"] .settlement-line.is-lit {
+  stroke: color-mix(in srgb, var(--settlement-tone) 68%, var(--text));
+}
+[data-page="battle"] .settlement-line.damage { stroke-width: 5; }
+[data-page="battle"] .settlement-line.miss { stroke: var(--text-3); }
+[data-page="battle"] .settlement-burst {
+  opacity: 0;
+  fill: color-mix(in srgb, var(--settlement-tone) 17%, transparent);
+  stroke: color-mix(in srgb, var(--settlement-tone) 68%, var(--text));
+  stroke-width: 3;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+[data-page="battle"] .settlement-burst.fx-critical { stroke-width: 5; }
+[data-page="battle"] .settlement-burst.fx-environment { stroke-width: 6; }
+[data-page="battle"] .settlement-burst.fx-formation { stroke-width: 4; }
+[data-page="battle"] .settlement-pop {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 3;
+  transform: translate(-50%, -35%);
+  opacity: 0;
+  direction: ltr;
+  pointer-events: none;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--settlement-tone);
+  text-shadow: 0 1px 4px var(--bg);
+}
+[data-page="battle"] .settlement-pop.is-soul { top: 20px; }
+[data-page="battle"] .settlement-pop.miss { color: var(--text); }
 [data-page="battle"] .report-shell.is-animation .formation-flags {
   direction: ltr;
   display: flex;
-  flex: none;
+  flex: 0 0 var(--unit-flag-space);
+  width: var(--unit-flag-space);
   flex-direction: column;
   gap: 2px;
-  margin-inline-start: auto;
+}
+[data-page="battle"] .report-shell.is-animation .unit-flag .flag-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: brightness(var(--flag-brightness, 1));
+}
+[data-page="battle"] .report-shell.is-animation .unit-flag.has-motion .flag-svg { transition: filter .25s ease; }
+[data-page="battle"] .report-shell.is-animation .unit-flag.left .flag-svg { transform: scaleX(-1); }
+[data-page="battle"] .report-shell.is-animation .unit-flag:not(.broken) .flag-cloth {
+  transform-origin: 7px 18px;
+  animation: flagFlutter 1.9s ease-in-out infinite alternate;
+}
+@keyframes flagFlutter {
+  from { transform: scaleX(.88) skewY(-4deg); }
+  to { transform: scaleX(1) skewY(4deg); }
 }
 
 /* ══════════════════════════════════════════════════════════
    5. 单位卡：有体量的角色卡（「令牌」感）
    ══════════════════════════════════════════════════════════ */
-[data-page="battle"] .report-shell.is-animation {
-  --unit-card-w: 96px;
-  --unit-avatar: 72px;
-  --unit-avatar-font: 30px;
-  --unit-bars-w: 96px;
-  --unit-bar-h: 7px;
-  --unit-bars-gap: 3px;
-  --unit-name-size: 14px;
-  --unit-name-w: 96px;
-  --unit-flag-w: 40px;
-  --unit-flag-h: 72px;
-  --unit-gap: 8px;
+[data-page="battle"] .report-shell.is-animation .unit-grid {
+  --unit-card-max-w: 122px;
+  --unit-avatar-max: 88px;
+  --unit-bar-h: 10px;
+  --unit-bars-gap: 2px;
+  --unit-card-w: clamp(24px, calc(var(--unit-width-budget) / var(--unit-members) - 2px), var(--unit-card-max-w));
+  /* 倒下标记叠在头像上，原来的 12px（含行间距）分给四条资源。 */
+  --unit-details-h: calc(14px + 4 * var(--unit-bar-h) + 3 * var(--unit-bars-gap) + 14px + 3 * 2px + 4px);
+  --unit-avatar: clamp(14px, min(calc(var(--unit-card-w) - 8px), calc(var(--unit-height-budget) - var(--unit-details-h) - 6px)), var(--unit-avatar-max));
+  --unit-avatar-font: clamp(10px, calc(var(--unit-avatar) * .4), 32px);
+  --unit-card-h: calc(var(--unit-avatar) + var(--unit-details-h));
+  --unit-flag-w: var(--unit-flag-space);
+  --unit-flag-h: calc(var(--unit-card-h) * 2 / 3);
 }
 [data-page="battle"] .report-shell.is-animation .unit-card {
-  gap: 4px;
-  padding: 8px 6px 6px;
-  border-radius: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--unit-avatar) 14px auto 14px;
+  align-items: center;
+  justify-items: center;
+  gap: 2px;
+  padding: 1px;
+  border-radius: 10px;
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 60%, transparent), color-mix(in srgb, var(--surface-1) 46%, transparent));
   border: 1px solid color-mix(in srgb, var(--line-2) 72%, transparent);
@@ -680,9 +650,8 @@
     0 6px 22px color-mix(in srgb, var(--shade) 26%, transparent),
     inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent);
   overflow: visible;
-  height: auto;
+  height: var(--unit-card-h);
   align-self: center;
-  flex: 0 0 auto;
   transition: opacity .3s, filter .3s, transform .3s, box-shadow .3s, border-color .3s;
 }
 [data-page="battle"] .report-shell.is-animation .unit-card::before {
@@ -705,6 +674,19 @@
   height: var(--unit-avatar);
   flex: 0 0 auto;
 }
+[data-page="battle"] .report-shell.is-animation .avatar-wrap .unit-fate {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  padding: 2px 0;
+  border-radius: 4px;
+  background: var(--surface-1);
+  color: var(--text);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+[data-page="battle"] .report-shell.is-animation .avatar-wrap .unit-fate:empty { display: none; }
 [data-page="battle"] .report-shell.is-animation .avatar-wrap .unit-cast {
   top: auto;
   bottom: calc(100% + 6px);
@@ -767,35 +749,19 @@
   50% { filter: brightness(1.4) drop-shadow(0 0 12px var(--gold)); }
 }
 
-/* 名字行 */
-[data-page="battle"] .report-shell.is-animation .unit-name-row {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  max-width: var(--unit-name-w);
-}
-[data-page="battle"] .report-shell.is-animation .unit-name {
-  max-width: var(--unit-name-w);
-  font-size: var(--unit-name-size);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: .3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* 等级独占原姓名行。 */
 [data-page="battle"] .report-shell.is-animation .unit-level {
-  font-size: 9px;
-  line-height: 1;
-  color: var(--ds-muted);
-  font-family: var(--font-number);
-  letter-spacing: .5px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  font: 700 clamp(8px, calc(var(--unit-card-w) / 5), 12px)/1 var(--font-number);
+  color: var(--text);
 }
 
 /* 血条：带数值标签 */
 [data-page="battle"] .report-shell.is-animation .unit-bars {
-  width: var(--unit-bars-w);
+  width: 100%;
+  margin: 0;
   gap: var(--unit-bars-gap);
 }
 [data-page="battle"] .report-shell.is-animation .bar {
@@ -817,6 +783,7 @@
   height: 100%;
   border-radius: 99px;
   box-shadow: 0 0 6px color-mix(in srgb, currentColor 32%, transparent);
+  transition: none;
 }
 [data-page="battle"] .report-shell.is-animation .bar.health .bar-track i { color: var(--hp); background: linear-gradient(90deg, color-mix(in srgb, var(--hp) 62%, transparent), var(--hp)); }
 [data-page="battle"] .report-shell.is-animation .bar.soul .bar-track i { color: var(--soul); background: linear-gradient(90deg, color-mix(in srgb, var(--soul) 62%, transparent), var(--soul)); }
@@ -837,24 +804,39 @@
 }
 [data-page="battle"] .report-shell.is-animation .unit-card:hover .bar-value { opacity: .9; }
 
-/* 状态图标区 */
+/* 状态栏始终单行。溢出时来回平移；悬停、键盘聚焦或减弱动态时可手动横移。 */
 [data-page="battle"] .report-shell.is-animation .unit-statuses {
+  display: block;
+  container-type: inline-size;
+  width: 100%;
+  height: 14px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+[data-page="battle"] .report-shell.is-animation .status-strip {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 2px;
-  justify-content: center;
-  max-width: var(--unit-card-w);
-  min-height: 10px;
+  width: max-content;
+  height: 100%;
+}
+[data-page="battle"] .report-shell.is-animation .unit-statuses.is-overflowing { overflow: hidden; }
+[data-page="battle"] .report-shell.is-animation .unit-statuses.is-overflowing .status-strip {
+  animation: statusMarquee 8s ease-in-out infinite alternate;
+}
+[data-page="battle"] .report-shell.is-animation .unit-statuses.is-overflowing:is(:hover, :focus-within) { overflow-x: auto; }
+[data-page="battle"] .report-shell.is-animation .unit-statuses:is(:hover, :focus-within) .status-strip { animation: none; }
+@keyframes statusMarquee {
+  0%, 18% { transform: translateX(0); }
+  82%, 100% { transform: translateX(calc(100cqw - 100%)); }
 }
 [data-page="battle"] .report-shell.is-animation .status-chip {
+  flex: none;
   font-size: 8px;
   line-height: 1;
   padding: 2px 4px;
   border-radius: 4px;
   white-space: nowrap;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 [data-page="battle"] .report-shell.is-animation .status-chip.正面 { background: color-mix(in srgb, var(--buff) 28%, transparent); color: var(--buff); }
 [data-page="battle"] .report-shell.is-animation .status-chip.负面 { background: color-mix(in srgb, var(--debuff) 28%, transparent); color: var(--debuff); }
@@ -1025,7 +1007,7 @@
    ══════════════════════════════════════════════════════════ */
 [data-page="battle"] .report-shell.is-animation .banner.end {
   top: 32%;
-  font-size: clamp(42px, 7vmin, 64px);
+  font-size: 64px;
   letter-spacing: 12px;
   padding: 20px 60px;
   border-width: 2px;
@@ -1042,164 +1024,41 @@
 /* ══════════════════════════════════════════════════════════
    9. 多人战高密度：宗门战紧凑降级
    ══════════════════════════════════════════════════════════ */
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-mid,
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-high {
-  --unit-row-min: 134px;
-  --unit-card-w: 60px;
-  --unit-avatar: 44px;
-  --unit-avatar-font: 18px;
-  --unit-bars-w: 58px;
-  --unit-bar-h: 4px;
-  --unit-bars-gap: 1px;
-  --unit-name-size: 10px;
-  --unit-name-w: 58px;
-  --unit-flag-w: 26px;
-  --unit-flag-h: 44px;
-  --unit-gap: 2px;
+[data-page="battle"] .report-shell.is-animation .unit-grid.density-mid {
+  --unit-card-max-w: 102px;
+  --unit-avatar-max: 70px;
 }
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-high {
-  --unit-row-min: 98px;
-  --unit-card-w: 60px;
-  --unit-avatar: 39px;
-  --unit-avatar-font: 15px;
-  --unit-bars-w: 55px;
-  --unit-bar-h: 3px;
+  --unit-card-max-w: 78px;
+  --unit-avatar-max: 54px;
+  --unit-bar-h: 8px;
   --unit-bars-gap: 1px;
-  --unit-name-size: 10px;
-  --unit-name-w: 55px;
-  --unit-flag-w: 20px;
-  --unit-flag-h: 34px;
-  --unit-gap: 3px;
 }
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-mid .unit-card,
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-card {
-  padding: 4px 3px 3px;
-  border-radius: 10px;
-  gap: 2px;
-  box-shadow:
-    0 3px 10px color-mix(in srgb, var(--shade) 22%, transparent),
-    inset 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent);
+[data-page="battle"] .report-shell.is-animation .unit-grid.density-high .avatar {
+  box-shadow: 0 0 0 1px var(--line-2);
 }
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-card {
-  padding: 2px 1px 1px;
-  border-radius: 6px;
-}
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-bars {
-  gap: 0;
-  margin-bottom: 1px;
-}
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-fate {
-  min-height: 7px;
-  font-size: 7px;
-}
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-statuses { display: none; }
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-high .bar-value { display: none; }
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-mid .bar-value,
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-high .bar-value { font-size: 9px; }
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-level { font-size: 8px; }
-[data-page="battle"] .report-shell.is-animation .unit-grid.density-high .status-chip { font-size: 8px; padding: 0 3px; }
 [data-page="battle"] .report-shell.is-animation .unit-grid.density-high .unit-card::before { display: none; }
 
-/* ══════════════════════════════════════════════════════════
-   10. 响应式：小屏回退
-   ══════════════════════════════════════════════════════════ */
-@media (max-width: 1200px) {
-  [data-page="battle"] .report-shell.is-animation .action-track { width: 150px; }
+@media (pointer: coarse) {
+  [data-page="battle"] .report-shell.is-animation .arena { --action-track-width: 132px; gap: 18px; }
+  [data-page="battle"] .report-shell.is-animation .unit-statuses.is-overflowing { overflow-x: auto; }
 }
-@media (max-width: 980px) {
-  [data-page="battle"] .report-shell.is-animation {
-    --unit-card-w: 64px;
-    --unit-avatar: 48px;
-    --unit-avatar-font: 20px;
-    --unit-bars-w: 64px;
-    --unit-bar-h: 5px;
-    --unit-name-size: 11px;
-    --unit-name-w: 64px;
-    --unit-flag-w: 28px;
-    --unit-flag-h: 48px;
-    --unit-gap: 4px;
-  }
-  [data-page="battle"] .report-shell.is-animation .arena { flex-direction: column; min-width: 0; }
-  [data-page="battle"] .report-shell.is-animation .action-track {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    flex-direction: row;
-    align-items: center;
-  }
-  [data-page="battle"] .report-shell.is-animation .action-track-head {
-    border-bottom: 0;
-    padding-bottom: 0;
-    padding-right: 8px;
-    border-right: 1px solid color-mix(in srgb, var(--gold) 18%, transparent);
-  }
-  [data-page="battle"] .report-shell.is-animation .action-track-list {
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    flex: 1 1 auto;
-  }
-  [data-page="battle"] .report-shell.is-animation .action-node { flex-direction: column; gap: 2px; min-width: 64px; }
-  [data-page="battle"] .report-shell.is-animation .battle-grid { gap: 3px; }
-  [data-page="battle"] .report-shell.is-animation .unit-grid {
-    --unit-row-min: 155px;
-    padding-block: 12px 4px;
-  }
-  [data-page="battle"] .report-shell.is-animation .unit-grid.density-mid { --unit-row-min: 134px; }
-  [data-page="battle"] .report-shell.is-animation .battle-stage::before {
-    width: min(52vmin, 340px);
-  }
-  [data-page="battle"] .report-shell.is-animation .side-title { display: none; }
-  [data-page="battle"] .report-shell.is-animation .center-hint { display: none; }
+
+@media (max-height: 780px) and (not (pointer: coarse)) {
+  [data-page="battle"] .report-shell.is-animation .animation { grid-template-rows: 54px minmax(0, 1fr) 42px; gap: 4px; }
+  [data-page="battle"] .report-shell.is-animation .chain-bar { padding-block: 0; }
+  [data-page="battle"] .report-shell.is-animation .unit-grid { padding-block: 4px 2px; }
 }
-@media (max-width: 980px) and (max-height: 650px) {
-  [data-page="battle"] .report-shell.is-animation { min-height: 620px; }
-}
+
 @media (prefers-reduced-motion: reduce) {
-  [data-page="battle"] .report-shell.is-animation .chain-bar::before,
-  [data-page="battle"] .report-shell.is-animation .link-node.is-root,
   [data-page="battle"] .report-shell.is-animation .action-node.is-acting,
   [data-page="battle"] .report-shell.is-animation .action-node.is-acting .action-avatar,
-  [data-page="battle"] .report-shell.is-animation .action-node .action-speed i::after {
+  [data-page="battle"] .report-shell.is-animation .action-node .action-speed i::after,
+  [data-page="battle"] .report-shell.is-animation .unit-flag:not(.broken) .flag-cloth,
+  [data-page="battle"] .report-shell.is-animation .unit-statuses.is-overflowing .status-strip {
     animation: none;
   }
-}
-@media (max-width: 480px) {
-  [data-page="battle"] .report-shell.is-animation .chain-bar {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 3px 9px;
-    padding: 7px 9px;
-  }
-  [data-page="battle"] .report-shell.is-animation .chain-list { grid-column: 1 / -1; }
-  [data-page="battle"] .report-shell.is-animation .chain-anchor[hidden] + .chain-list { grid-column: 2; }
-  [data-page="battle"] .report-shell.is-animation .chain-count { max-width: 15ch; }
-  [data-page="battle"] .report-shell.is-animation .action-track-list { min-width: 0; }
-  [data-page="battle"] .report-shell.is-animation {
-    --unit-card-w: 54px;
-    --unit-avatar: 42px;
-    --unit-avatar-font: 17px;
-    --unit-bars-w: 54px;
-    --unit-bar-h: 4px;
-    --unit-name-size: 10px;
-    --unit-name-w: 54px;
-    --unit-flag-w: 24px;
-    --unit-flag-h: 42px;
-  }
-  [data-page="battle"] .report-shell.is-animation .battle-stage { min-width: 0; overflow: hidden; }
-  [data-page="battle"] .report-shell.is-animation .battle-grid { min-width: 0; }
-  [data-page="battle"] .report-shell.is-animation .unit-grid {
-    --columns: min(var(--unit-columns), 3);
-  }
-  [data-page="battle"] .report-shell.is-animation .unit-grid.density-low { --unit-row-min: 145px; }
-  [data-page="battle"] .report-shell.is-animation .unit-grid.density-high {
-    --unit-avatar: 32px;
-    --unit-row-min: 90px;
-  }
-  [data-page="battle"] .report-shell.is-animation .battle-stage::before {
-    width: min(48vmin, 260px);
-  }
-  [data-page="battle"] .report-shell.is-animation .banner.skill { font-size: 22px; letter-spacing: 4px; }
+  [data-page="battle"] .report-shell.is-animation .unit-statuses.is-overflowing { overflow-x: auto; }
 }
 
 /* ══════════════════════════════════════════════════════════

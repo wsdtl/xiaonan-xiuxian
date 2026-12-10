@@ -2684,6 +2684,8 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         if amount <= 0:
             return False
         overflow_ratio = min(0.5, max(0.0, float(effect.get("溢出比例", 0) or 0) / 100.0))
+        context.damage_effect_serial += 1
+        damage_effect = context.damage_effect_serial
         for index, destination in enumerate(destinations):
             share = amount * (falloff ** index)
             following = destinations[index + 1] if index + 1 < len(destinations) else None
@@ -2692,7 +2694,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     context, source, destination, share, resource=resource,
                     damage_form="双资源", defense_rule="真实", bypass_shield=True,
                     can_critical=False, can_block=False, can_lifesteal=False,
-                    tags=("双资源", "派生伤害"),
+                    tags=("双资源", "派生伤害"), damage_effect=f"{damage_effect}:{index}",
                 )
                 if overflow_ratio <= 0 or following is None or resolution.overkill <= 0:
                     continue
@@ -2781,6 +2783,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
         # 伤害名已结构性删除（技能名就是功法名），伤害段不再单独起名。
         damage_segment = ""
         damage_label = context.current_ability or "伤害"
+        damage_effect = None
         for index, destination in enumerate(destinations):
             target_multiplier = multiplier * (falloff ** index)
             element_multiplier, relation = self._element_multiplier(
@@ -2789,6 +2792,9 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             plugins = self._damage_components(
                 context, source, destination, effect, kwargs
             )
+            if len(plugins) > 1 and damage_effect is None:
+                context.damage_effect_serial += 1
+                damage_effect = context.damage_effect_serial
             for plugin, resource in plugins:
                 amount = plugin * target_multiplier
                 is_skill_direct = (
@@ -2802,6 +2808,7 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                     amount,
                     label=damage_label,
                     damage_segment=damage_segment,
+                    damage_effect=f"{damage_effect}:{index}" if len(plugins) > 1 else None,
                     damage_form=str(effect.get("伤害形式") or "直接"),
                     defense_rule=str(effect.get("防御规则") or "普通"),
                     resource=resource,
@@ -3545,19 +3552,30 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             applied_status = status if existing is None else existing
             if existing is not None:
                 self._sync_derived_attack(destination)
+            facts = {
+                "状态": applied_status.name,
+                "状态类别": applied_status.category,
+                "状态层数": applied_status.stacks,
+                "剩余行动": applied_status.remaining_turns,
+                "持续单位": applied_status.duration_unit,
+                "来源名称": applied_status.source_name,
+            }
+            # 公共控制名不再赘述；专名保存实际挂上的效果，不让回放查当前定义。
+            if applied_status.name != applied_status.control_type:
+                snapshot = {
+                    "属性": dict(applied_status.modifiers),
+                    "效果": dict(applied_status.percentage_modifiers),
+                    "行动限制": list(applied_status.action_limits),
+                    "监听": copy_value(list(applied_status.listeners)),
+                }
+                if any(snapshot.values()):
+                    facts["状态效果快照"] = snapshot
             self._dispatch_event(
                 context,
                 kind=STATUS_ADDED,
                 source=source,
                 target=destination,
-                values={
-                    "状态": applied_status.name,
-                    "状态类别": applied_status.category,
-                    "状态层数": applied_status.stacks,
-                    "剩余行动": applied_status.remaining_turns,
-                    "持续单位": applied_status.duration_unit,
-                    "来源名称": applied_status.source_name,
-                },
+                values=facts,
                 tags=tuple(frame.tags),
                 capture=(
                     context.event_capture_filter is None

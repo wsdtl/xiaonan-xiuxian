@@ -110,6 +110,7 @@ class DamageSettlement:
         bypass_shield: bool = False,
         element_multiplier: float = 1.0,
         damage_segment: str = "",
+        damage_effect: str | None = None,
         power_attribute: str = "",
         skip_bonus: bool = False,
     ) -> DamageResolution:
@@ -185,6 +186,7 @@ class DamageSettlement:
             target_was_alive=target_was_alive,
             tags=tags,
             damage_segment=damage_segment,
+            damage_effect=damage_effect,
         )
         self._apply_damage_reactions(
             context,
@@ -257,6 +259,7 @@ class DamageSettlement:
         target_was_alive: bool,
         tags: tuple[str, ...],
         damage_segment: str,
+        damage_effect: str | None = None,
     ) -> None:
         """伤害落地后的固定事件段：暴击/格挡/护盾、伤害后、场地、死亡。
 
@@ -305,7 +308,7 @@ class DamageSettlement:
             source=source,
             target=target,
             amount=resolution.actual_damage,
-            values=values,
+            values=values if damage_effect is None else {**values, "混合伤害编号": damage_effect},
             tags=tags,
             record_index=damage_record_index,
             damage_segment=damage_segment,

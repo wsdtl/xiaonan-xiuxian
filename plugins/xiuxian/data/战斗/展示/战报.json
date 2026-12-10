@@ -39,6 +39,7 @@
       "turn",
       "type",
       "source_seq",
+      "damage_effect",
       "kind",
       "text",
       "root_chain",
@@ -618,6 +619,8 @@
         "保留神魂"
       ],
       "保留": [
+        "混合伤害编号",
+        "状态效果快照",
         "计量",
         "记录名称",
         "上限",

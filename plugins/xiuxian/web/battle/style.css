@@ -21,6 +21,7 @@
   --control-radius: var(--radius-l);
   --stage-h: min(72vh, 760px);
   --stage-min: 560px;
+  --report-header-h: 40px;
 
   --ds-bg: var(--bg);
   --ds-bg-2: var(--bg-2);
@@ -81,7 +82,7 @@
   max-width: none;
   min-height: calc(100vh - var(--header-h));
   margin: 0 auto;
-  padding: 14px 20px 18px;
+  padding: 8px 16px 18px;
   display: flex;
   flex-direction: column;
 }
@@ -90,36 +91,32 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding-top: 16px;
+  padding-top: 6px;
 }
 [data-page="battle"] .report-header {
   display: flex;
-  align-items: flex-start;
+  flex: 0 0 var(--report-header-h);
+  height: var(--report-header-h);
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 8px 2px 10px;
+  gap: 8px;
+  padding: 0 2px 4px;
   border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
 }
+[data-page="battle"] .report-title { flex: 1; min-width: 0; }
 [data-page="battle"] .report-title h1 {
   margin: 0;
   font-family: var(--font-wuxia);
-  font-size: 30px;
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 2px;
-  line-height: 1.75;
+  letter-spacing: 1px;
+  line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--ds-gold);
   text-shadow: 0 0 26px color-mix(in srgb, var(--gold) 12%, transparent);
 }
-[data-page="battle"] .report-sub {
-  margin: 7px 0 0;
-  color: var(--ds-text-2);
-  font-size: 14px;
-  line-height: 1.75;
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-[data-page="battle"] .report-sub b { color: var(--ds-gold-bright); font-weight: 700; }
 [data-page="battle"] .mode-switch {
   display: flex;
   flex: 0 0 auto;
@@ -130,12 +127,14 @@
   background: color-mix(in srgb, var(--surface-1) 50%, transparent);
 }
 [data-page="battle"] .mode-switch button {
-  padding: 6px 14px;
+  padding: 4px 9px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
   color: var(--ds-muted);
   font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 16px;
   transition: background .16s ease, color .16s ease;
 }
 [data-page="battle"] .mode-switch button[aria-pressed="true"] {
@@ -230,8 +229,6 @@
   padding: 44px 10px 10px;
 }
 [data-page="battle"] .side-column { display: flex; flex-direction: column; gap: 4px; min-width: 0; height: 100%; }
-[data-page="battle"] .side-title { color: var(--ds-muted); font-size: 10px; letter-spacing: 2px; padding: 0 2px 2px; }
-[data-page="battle"] .side-column.right .side-title { text-align: right; }
 [data-page="battle"] .center-column { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 4px; color: var(--ds-muted); }
 [data-page="battle"] .turn-badge {
   width: 38px; height: 38px; border-radius: 50%;
@@ -348,17 +345,6 @@
 [data-page="battle"] .unit-card.right .avatar.player { background: linear-gradient(145deg, var(--accent-strong), var(--side-b)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--side-b) 12%, transparent); }
 [data-page="battle"] .avatar.companion { background: linear-gradient(145deg, var(--text), var(--text-3)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--debuff) 10%, transparent); }
 [data-page="battle"] .avatar.other { background: linear-gradient(145deg, var(--miss), var(--text-3)); }
-[data-page="battle"] .unit-card .unit-name {
-  max-width: var(--unit-name-w);
-  color: var(--ds-text);
-  font-size: var(--unit-name-size);
-  font-weight: 600;
-  line-height: 1.1;
-  text-align: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 [data-page="battle"] .unit-cast {
   position: absolute;
   left: 50%;
@@ -386,35 +372,9 @@
   position: relative;
   width: var(--unit-flag-w);
   height: var(--unit-flag-h);
-  flex: 0 0 var(--unit-flag-w);
+  flex: none;
   margin: 0;
 }
-[data-page="battle"] .unit-flag .flag-art { position: absolute; left: 4px; top: 0; width: calc(var(--unit-flag-w) - 6px); height: 100%; display: block; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--info) 25%, transparent)); }
-[data-page="battle"] .unit-slot.left .flag-art { left: auto; right: 4px; transform: scaleX(-1); }
-[data-page="battle"] .unit-slot.right .flag-art { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--danger) 28%, transparent)); }
-[data-page="battle"] .flag-art svg { display: block; width: 100%; height: 100%; }
-[data-page="battle"] .unit-flag .flag-pole { position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; border-radius: 2px; background: var(--text-3); }
-[data-page="battle"] .unit-flag .flag-cloth { position: absolute; left: 6px; top: 1px; width: 11px; height: 14px; background: linear-gradient(135deg, var(--env), var(--side-a)); clip-path: polygon(0 0, 100% 14%, 100% 86%, 0 100%); }
-[data-page="battle"] .unit-slot.right .unit-flag .flag-cloth { left: 1px; transform: scaleX(-1); background: linear-gradient(135deg, var(--debuff), var(--side-b)); }
-[data-page="battle"] .unit-flag .formation-bar { position: absolute; left: 0; top: 0; bottom: auto; width: 4px; height: 100%; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
-[data-page="battle"] .unit-slot.left .unit-flag .formation-bar { left: auto; right: 0; }
-[data-page="battle"] .unit-flag .formation-bar i { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; background: linear-gradient(0deg, var(--ds-purple), var(--text-3)); transition: height .3s ease; }
-[data-page="battle"] .unit-flag.broken { opacity: .35; }
-[data-page="battle"] .unit-flag.broken .flag-art { filter: grayscale(1); }
-[data-page="battle"] .formation-card {
-  border: 1px dashed var(--surface-3);
-  border-radius: 8px;
-  padding: 6px 8px;
-  font-size: 11px;
-  color: var(--miss);
-  background: color-mix(in srgb, var(--surface-1) 72%, transparent);
-  transition: border-color .2s, opacity .2s;
-}
-[data-page="battle"] .formation-card.broken { opacity: .35; border-style: dotted; }
-[data-page="battle"] .formation-head { display: flex; justify-content: space-between; gap: 8px; }
-[data-page="battle"] .formation-name { color: var(--ds-gold); }
-[data-page="battle"] .formation-bar { height: 4px; margin-top: 5px; background: var(--surface-3); border-radius: 99px; overflow: hidden; }
-[data-page="battle"] .formation-bar i { display: block; width: 100%; height: 100%; background: var(--text-3); transition: width .3s; }
 
 /* ── 特效、浮字与旗 ────────────────────────────────────── */
 [data-page="battle"] .ray-layer { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
@@ -426,8 +386,8 @@
 [data-page="battle"] .ray.status { stroke: var(--miss); color: var(--miss); }
 [data-page="battle"] .ray.formation { stroke: var(--control); color: var(--control); }
 [data-page="battle"] .ray.miss { stroke: var(--text); color: var(--text); stroke-dasharray: 4 5; }
-[data-page="battle"] .unit-card, [data-page="battle"] .formation-card { overflow: hidden; }
-[data-page="battle"] .unit-card::after, [data-page="battle"] .formation-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; }
+[data-page="battle"] .unit-card { overflow: hidden; }
+[data-page="battle"] .unit-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; }
 [data-page="battle"] .fx-layer, [data-page="battle"] .banner-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 [data-page="battle"] .float-text {
   position: absolute; transform: translate(-50%, 0);
@@ -507,20 +467,25 @@
 [data-page="battle"] .error-state { color: var(--accent-strong); text-align: center; line-height: 1.8; }
 
 /* ── 播放器外壳：标题 / 战场 1fr / 控制条 ───────────────── */
-[data-page="battle"] .report-shell.is-animation {
-  height: calc(100dvh - var(--header-h));
+[data-page="battle"] .battle-viewport.is-animation {
+  height: max(0px, calc(100dvh - var(--battle-top, var(--header-h, 0px))));
   min-height: 0;
-  max-height: calc(100dvh - var(--header-h));
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
   overflow: hidden;
-  padding: clamp(8px, 2vh, 18px) clamp(8px, 1.5vw, 20px) max(8px, env(safe-area-inset-bottom));
 }
-[data-page="battle"] .report-shell.is-animation .report-header { padding-bottom: clamp(6px, 1.2vh, 10px); }
-[data-page="battle"] .report-shell.is-animation .report-main { min-height: 0; padding-top: clamp(6px, 1.2vh, 12px); display: flex; flex-direction: column; overflow: hidden; }
-[data-page="battle"] .report-shell.is-animation .animation { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(6px, 1vh, 10px); }
+[data-page="battle"] .report-shell.is-animation {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--report-header-h) minmax(0, 1fr);
+  overflow: hidden;
+  padding-bottom: 4px;
+}
+[data-page="battle"] .report-shell.is-animation .report-main { overflow: hidden; }
 [data-page="battle"] .report-shell.is-animation .battle-stage { height: 100%; min-height: 0; max-height: none; flex: 1 1 auto; overflow: hidden; }
-[data-page="battle"] .report-shell.is-animation .battle-grid { position: absolute; inset: 0; height: 100%; min-height: 0; padding-top: clamp(32px, 5.2vh, 48px); }
+[data-page="battle"] .report-shell.is-animation .battle-grid { position: absolute; inset: 0; height: 100%; min-height: 0; }
 [data-page="battle"] .report-shell.is-animation .control-bar { position: relative; flex: 0 0 auto; width: 100%; max-width: 100%; margin: 0; }
 [data-page="battle"] .report-shell.is-animation .side-column { min-height: 0; }
 [data-page="battle"] .report-shell.is-animation .unit-grid {
@@ -539,7 +504,13 @@
 [data-page="battle"] .report-shell.is-animation .unit-slot { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 100%; height: 100%; min-width: 0; min-height: 0; gap: 2px; }
 [data-page="battle"] .report-shell.is-animation .unit-slot.right { flex-direction: row-reverse; }
 [data-page="battle"] .report-shell.is-animation .unit-pair { flex: 0 0 auto; }
-[data-page="battle"] .report-shell.is-animation .unit-flag { flex: 0 0 var(--unit-flag-w); }
+
+/* 按主指针区分手机与 PC 小窗口，缩窄桌面窗口不会切成固定画布。 */
+@media (pointer: coarse) {
+  [data-page="battle"] .battle-viewport.is-animation { overflow: auto; }
+  [data-page="battle"] .report-shell.is-animation { width: 1920px; height: 1080px; }
+  [data-page="battle"] .report-shell.is-animation .report-header { width: min(100%, calc(100dvw - 32px)); }
+}
 
 /* ── 动画关键帧 ────────────────────────────────────────── */
 @keyframes floatUp { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.7); } 15% { opacity: 1; transform: translate(-50%, -2px) scale(1.08); } 100% { opacity: 0; transform: translate(-50%, -64px) scale(1); } }
@@ -569,128 +540,15 @@
 [data-page="battle"] .avatar.anim-down { animation: avDown .65s ease-out forwards; }
 [data-page="battle"] .avatar.anim-other { animation: avGlow .38s ease-out; }
 
-/* ── 小屏：同一副三区外壳，尺寸收进变量 ─────────────────── */
+/* 文本模式在窄屏保留独立排版。 */
 @media (max-width: 980px) {
-  [data-page="battle"] {
-    --unit-card-w: 40px;
-    --unit-avatar: 38px;
-    --unit-avatar-font: 16px;
-    --unit-bars-w: 40px;
-    --unit-bar-h: 3px;
-    --unit-bars-gap: 1px;
-    --unit-name-size: 10px;
-    --unit-name-w: 40px;
-    --unit-flag-w: 24px;
-    --unit-flag-h: 38px;
-    --unit-gap: 1px;
-    --unit-card-pad: 1px 0 0;
-    --control-btn: 38px;
-    --control-icon: 19px;
-    --control-gap: 4px;
-    --control-pad: 5px 6px;
-    --control-radius: 13px;
-  }
-  [data-page="battle"] .report-shell { padding: 8px 8px 14px; }
-  [data-page="battle"] .report-shell.is-animation { padding: 6px; }
-  [data-page="battle"] .report-header { flex-direction: row; align-items: flex-start; gap: 8px; padding-bottom: 4px; }
-  [data-page="battle"] .report-title h1 { font-size: 24px; line-height: 1.2; }
-  [data-page="battle"] .report-sub { margin-top: 4px; font-size: 11px; line-height: 1.6; gap: 4px 8px; }
-  [data-page="battle"] .report-shell.is-animation .report-header { padding-bottom: 4px; }
-  [data-page="battle"] .unit-card .unit-name { line-height: 1.25; }
-  [data-page="battle"] .mode-switch { padding: 2px; border-radius: 10px; }
-  [data-page="battle"] .mode-switch button { padding: 5px 9px; font-size: 11px; border-radius: 8px; }
-  [data-page="battle"] .report-shell.is-animation .report-main { padding-top: 4px; }
-  [data-page="battle"] .report-shell.is-animation .animation { gap: 4px; }
-  [data-page="battle"] .battle-grid { display: flex; flex-direction: column; gap: 1px; padding: 26px 3px 3px; }
-  [data-page="battle"] .side-column { flex: 1 1 0; height: auto; width: 100%; min-height: 0; gap: 1px; }
-  [data-page="battle"] .side-column.left { order: 1; }
-  [data-page="battle"] .center-column { order: 2; flex: 0 0 26px; height: 26px; flex-direction: row; gap: 8px; }
-  [data-page="battle"] .side-column.right { order: 3; }
-  [data-page="battle"] .side-title { display: none; }
-  [data-page="battle"] .center-hint { display: none; }
-  [data-page="battle"] .turn-badge { width: 26px; height: 26px; font-size: 12px; }
-  [data-page="battle"] .unit-grid { height: 100%; min-height: 0; }
-  [data-page="battle"] .unit-slot { gap: 2px; }
-  [data-page="battle"] .env-layer { padding: 5px 8px 3px; }
-  [data-page="battle"] .env-line { gap: 6px; font-size: 10px; flex-wrap: nowrap; }
-  [data-page="battle"] .env-name { font-size: 10px; letter-spacing: .5px; }
-  [data-page="battle"] .env-bar { height: 4px; min-width: 36px; }
-  [data-page="battle"] .env-stage { font-size: 9.5px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  [data-page="battle"] .vital-legend { display: none; }
-  [data-page="battle"] .control-bar { padding: var(--control-pad); gap: var(--control-gap); border-radius: var(--control-radius); }
-  [data-page="battle"] .control-bar .spacer { display: none; }
-  [data-page="battle"] .control-bar button.icon-button { width: var(--control-btn); height: var(--control-btn); min-width: var(--control-btn); border-radius: 11px; }
-  [data-page="battle"] .control-bar button.icon-button svg { width: var(--control-icon); height: var(--control-icon); }
-  [data-page="battle"] #playButton { width: calc(var(--control-btn) + 2px); height: calc(var(--control-btn) + 2px); min-width: calc(var(--control-btn) + 2px); }
-  [data-page="battle"] #playButton svg { width: calc(var(--control-icon) + 1px); height: calc(var(--control-icon) + 1px); }
-  [data-page="battle"] .speed-group { padding: 2px; gap: 1px; }
-  [data-page="battle"] .speed-group button { padding: 3px 4px; font-size: 9px; border: 0; }
-  [data-page="battle"] .progress { flex: 1 0 100%; order: 10; min-width: 0; height: 4px; margin-top: 1px; }
-  [data-page="battle"] .control-time { order: 11; font-size: 9px; min-width: 0; margin-left: auto; }
   [data-page="battle"] .text-report { width: 100%; padding: 0 4px; }
   [data-page="battle"] .text-line { font-size: 13px; line-height: 1.75; }
   [data-page="battle"] .text-turn { font-size: 14px; }
-  [data-page="battle"] .report-shell.is-animation .battle-grid { padding: 26px 3px 3px; display: flex; flex-direction: column; gap: 1px; }
-  [data-page="battle"] .report-shell.is-animation .side-column { flex: 1 1 0; height: auto; }
-  [data-page="battle"] .report-shell.is-animation .center-column { flex: 0 0 22px; height: 22px; flex-direction: row; }
-  [data-page="battle"] .report-shell.is-animation .turn-badge { width: 22px; height: 22px; font-size: 10px; }
-  [data-page="battle"] .report-shell.is-animation .side-title { display: none; }
-  [data-page="battle"] .report-shell.is-animation .unit-grid { display: grid; height: 100%; min-height: 0; }
-  [data-page="battle"] .report-shell.is-animation .control-bar { padding: 5px 6px; gap: 4px; border-radius: 12px; }
-  [data-page="battle"] .report-shell.is-animation .control-bar button.icon-button { width: 36px; height: 36px; min-width: 36px; }
-  [data-page="battle"] .report-shell.is-animation #playButton { width: 38px; height: 38px; min-width: 38px; }
-  [data-page="battle"] .report-shell.is-animation .control-bar button.icon-button svg { width: 18px; height: 18px; }
-  [data-page="battle"] .report-shell.is-animation .speed-group button { padding: 3px 4px; font-size: 9px; }
-  [data-page="battle"] .report-shell.is-animation .progress { height: 4px; }
-  [data-page="battle"] .report-shell.is-animation .control-time { font-size: 9px; min-width: 48px; }
-}
-@media (max-width: 480px) {
-  [data-page="battle"] {
-    --unit-card-w: 37px;
-    --unit-avatar: 35px;
-    --unit-avatar-font: 14px;
-    --unit-bars-w: 37px;
-    --unit-bar-h: 2px;
-    --unit-bars-gap: 0px;
-    --unit-name-size: 9.5px;
-    --unit-name-w: 37px;
-    --unit-flag-w: 22px;
-    --unit-flag-h: 35px;
-  }
-  [data-page="battle"] .battle-grid { padding: 10px 3px 4px; }
-  [data-page="battle"] .report-shell.is-animation .battle-grid { padding: 26px 3px 3px; }
-  [data-page="battle"] .report-shell.is-animation .control-bar { padding: 5px 6px; }
-  [data-page="battle"] .report-shell.is-animation .progress { height: 4px; }
-}
-@media (max-width: 380px) {
-  [data-page="battle"] {
-    --unit-card-w: 32px;
-    --unit-avatar: 30px;
-    --unit-avatar-font: 12px;
-    --unit-bars-w: 32px;
-    --unit-name-size: 8.5px;
-    --unit-name-w: 32px;
-    --unit-flag-w: 20px;
-    --unit-flag-h: 30px;
-  }
-  [data-page="battle"] .report-title h1 { font-size: 21px; }
-  [data-page="battle"] .report-sub { font-size: 10px; }
-  [data-page="battle"] .control-time { display: none; }
-  [data-page="battle"] .unit-card .unit-name { line-height: 1.2; }
-}
-@media (max-height: 620px) {
-  [data-page="battle"] .report-shell.is-animation .report-sub { display: none; }
-  [data-page="battle"] .report-shell.is-animation .report-header { padding-bottom: 2px; }
-  [data-page="battle"] .report-shell.is-animation .center-column { display: none; }
-}
-@media (min-width: 981px) {
-  [data-page="battle"] .report-shell { padding: 14px 20px 18px; }
-  [data-page="battle"] .report-title h1 { font-size: 34px; }
-  [data-page="battle"] .control-bar { padding: 9px 11px; }
 }
 /* 旗 SVG：颜色取阵营色与金色，随主题切换。 */
 [data-page="battle"] .flag-svg { --flag-tone: var(--side-a); }
-[data-page="battle"] .flag-svg.is-right { --flag-tone: var(--side-b); }
+[data-page="battle"] .unit-flag.right .flag-svg { --flag-tone: var(--side-b); }
 [data-page="battle"] .flag-svg .flag-stop-a { stop-color: var(--flag-tone); stop-opacity: .72; }
 [data-page="battle"] .flag-svg .flag-stop-b { stop-color: var(--flag-tone); }
 [data-page="battle"] .flag-svg .flag-stop-c { stop-color: var(--flag-tone); stop-opacity: .82; }

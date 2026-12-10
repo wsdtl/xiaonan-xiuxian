@@ -10,6 +10,7 @@ from typing import Any
 
 from plugins.xiuxian.game.core.data import fixed_attribute_bonus, round_resource
 
+from .card_text import player_text_punctuation
 from .catalog import BattleReportCatalog
 from .events import (
     RESOURCE_CHANGED,
@@ -48,6 +49,8 @@ INTERNAL_DETAIL_LABELS = frozenset(
         "响应ID",
         "响应条目",
         "响应顺序",
+        "混合伤害编号",
+        "状态效果快照",
         "战报状态",
         "战报血气上限",
         "战报神魂上限",
@@ -642,7 +645,7 @@ def _event_report(
         "compact_visible": event.kind not in hidden_kinds,
         "source": source,
         "target": target,
-        "text": event.text,
+        "text": player_text_punctuation(event.text),
         "amount": event.amount,
         "amount_text": amount_text,
         "ability": event.ability,

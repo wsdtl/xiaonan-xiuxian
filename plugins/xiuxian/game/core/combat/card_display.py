@@ -187,10 +187,13 @@ class StatusAttributeChange:
     magnitude: str
     decreasing: bool
     percent: bool
+    percentage_points: bool = False
 
-    def text(self) -> str:
+    def text(self, *, precise: bool = False) -> str:
         verb = "降低" if self.decreasing else "提升"
         unit = "%" if self.percent else ""
+        if precise:
+            return f"{self.name}{verb}{self.magnitude}{'个百分点' if self.percentage_points else unit}"
         return f"{verb}{self.magnitude}{unit}{self.name}"
 
 

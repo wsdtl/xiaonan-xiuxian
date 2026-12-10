@@ -1185,6 +1185,8 @@ class BattleContext(RuntimeExtensions):
     #: 结算实际派发并记录的事件总数；可大于 ``len(events)``，因为战报模式会
     #: 按数据目录跳过仅供内部流程使用的事件对象构建。
     event_count: int = 0
+    #: 混合伤害效果的战报编号，不参与任何战斗判定。
+    damage_effect_serial: int = 0
     #: None 表示保留全部；否则是战报模式要从事件轨迹中省略的展示隐藏类型。
     event_capture_filter: frozenset[str] | None = None
     event_capture_zero_change_kinds: frozenset[str] = frozenset()
