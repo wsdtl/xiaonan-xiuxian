@@ -582,8 +582,7 @@ def _event_text(event: Mapping[str, Any], values: Mapping[str, Any]) -> str:
             summary = "" if text == kind else f",{text}"
             return f"{actor}发动[{card}]{summary}"
         return f"{actor}发动应对"
-    #: 「应式发动后」与「应对发动后」同源：都是监听事件触发的响应能力，区别只在
-    #: 入链方式（应对另开根链、应式插入当前链）与代价（应对带精神/冷却、应式不带）。
+    #: 「应式发动后」和「应对发动后」都来自响应窗口；同窗入链，仍各自记录发动类型。
     #: 战报展示同样需要「谁发动了哪个应式」的因果主语，写成「XX发动[卡名]」。
     if kind == STANCE_FIRED:
         actor = _display_text((event.get("source") or {}).get("name"))
@@ -1033,14 +1032,15 @@ def build_animation_view(
                 item = {"t": 0, "turn": turn, "type": "reaction", "ability_kind": "应对",
                         "source": source, "target": target,
                         "skill": _display_text(values.get("应对")),
-                        "extreme": bool(values.get("极") == "是"),
-                        "deferred": bool(values.get("挂起") == "是")}
+                        "extreme": values.get("极") is True or values.get("极") == "是",
+                        "deferred": values.get("挂起") is True or values.get("挂起") == "是",
+                        "sealed": values.get("封链") is True or values.get("封链") == "是"}
             if item is None and kind == STANCE_FIRED:
                 item = {"t": 0, "turn": turn, "type": "reaction", "ability_kind": "应式",
                         "source": source, "target": target,
                         "skill": _display_text(values.get("应式")),
-                        "extreme": bool(values.get("极") == "是"),
-                        "sealed": bool(values.get("封链") == "是")}
+                        "extreme": values.get("极") is True or values.get("极") == "是",
+                        "sealed": values.get("封链") is True or values.get("封链") == "是"}
             if item is None and kind == ACTION_END:
                 item = {"t": 0, "turn": turn, "type": "status_sync", "target": source}
             if item is None and event.get("compact_visible", True) and kind != BATTLE_START and kind not in {

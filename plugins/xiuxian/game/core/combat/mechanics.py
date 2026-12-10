@@ -851,7 +851,6 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
                 "source_counts": dict(context.response_chain_source_counts),
                 "budget": (context.response_turn, context.response_count),
                 "pending": list(context.pending_results),
-                "extreme": list(context.pending_extreme_responses),
                 "misses": list(context.trigger_misses),
                 "batch": (context._atom_batch_depth, context._atom_batch_key,
                           list(context._atom_batch_results), list(context._atom_batch_events)),
@@ -1066,7 +1065,6 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             context.response_chain_source_counts.update(saved["source_counts"])
         context.response_turn, context.response_count = saved["budget"]
         context.pending_results[:] = saved["pending"]
-        context.pending_extreme_responses[:] = saved["extreme"]
         context.trigger_misses[:] = saved["misses"]
         depth, key, results, events = saved["batch"]
         context._atom_batch_depth, context._atom_batch_key = depth, key
@@ -1895,22 +1893,9 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             )
             if suppress_responses:
                 context.suppress_pre_chain_kind = ""
-            # 眩晕/睡眠这类「禁行动」的控制，被动响应也一并停掉：
-            # 人都晕了，哪来的反应。功法的应对和真意的应式都要挡——前者靠
-            # `source_category == 功法`，后者靠 `source_category == 真意`。
-            # 扣时、生命周期这类内部监听不在此列。
-            stunned = {
-                fighter.id
-                for fighter in context.fighters
-                if any("行动" in status.action_limits for status in fighter.statuses)
-            }
-            reaction_pairs = [
-                pair for pair in pairs
-                if pair[1].source_category == "功法" and pair[1].owner.id not in stunned
-            ]
+            # 前置响应已在主动窗口统一收集，不再从同一事件二次入链。
             response_pairs = [] if suppress_responses else [
-                pair for pair in pairs
-                if pair[1].source_category == "真意" and pair[1].owner.id not in stunned
+                pair for pair in pairs if pair[1].source_category in CHAIN_SOURCE_CATEGORIES
             ]
             war_pairs = [pair for pair in pairs if pair[1].source_category == "战丹"]
             internal_pairs = [
@@ -1923,7 +1908,6 @@ class AbilityRuntime(ChainRuntime, TargetingRuntime):
             if event_entries:
                 self._resolve_response_window(context, "事件", event_entries, frame.facts)
             self._run_internal_listeners(context, frame, internal_pairs)
-            self._run_reaction_listeners(context, frame, reaction_pairs)
             if context.pending_results:
                 self._drain_result_windows(context)
             if frame.transformed_kind and frame.transformed_kind in {

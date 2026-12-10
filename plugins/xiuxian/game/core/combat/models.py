@@ -1216,8 +1216,6 @@ class BattleContext(RuntimeExtensions):
     current_chain: Any = None
     #: 极版直接结算期间关闭结果窗口。
     suppress_result_windows: bool = False
-    #: 极应对排队到当前行动链结束后链外执行。
-    pending_extreme_responses: list = dataclasses.field(default_factory=list)
     #: 当前根链跨窗口共享的发动计数；随根上下文绑定与恢复。
     response_chain_counts: dict[tuple[str, ...], int] = dataclasses.field(
         default_factory=dict

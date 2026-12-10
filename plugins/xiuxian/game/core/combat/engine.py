@@ -946,9 +946,8 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
     def _finish_action(
         self, context: BattleContext, actor: Fighter, actual_target: Fighter
     ) -> None:
-        """行动收尾阶段：极应对、生命周期、行动结束、阵法轮转、结果窗口。"""
+        """行动收尾阶段：生命周期、行动结束、阵法轮转、结果窗口。"""
 
-        self._resolve_extreme_responses(context)
         context.action_intent = None
         self._advance_lifecycles(context, actor)
         context.event(
@@ -960,181 +959,6 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         )
         self._rotate_formations(context)
         self._drain_result_windows(context)
-
-    def _resolve_extreme_responses(self, context: BattleContext) -> None:
-        """极应对：当前行动链结束后，链外按触发顺序直接结算。"""
-
-        if not context.pending_extreme_responses:
-            return
-        previous_suppress = context.suppress_result_windows
-        context.suppress_result_windows = True
-        try:
-            processed = 0
-            dropped = 0
-            while context.pending_extreme_responses and processed < MAX_CHAIN_LINKS:
-                callbacks = tuple(context.pending_extreme_responses)
-                context.pending_extreme_responses.clear()
-                for callback_index, (owner_id, callback) in enumerate(callbacks):
-                    owner = context.fighter_by_id(owner_id)
-                    if owner is None or not owner.alive:
-                        continue
-                    callback()
-                    processed += 1
-                    if processed >= MAX_CHAIN_LINKS:
-                        dropped += len(callbacks) - callback_index - 1
-                        break
-            dropped += len(context.pending_extreme_responses)
-            if dropped:
-                context.event(RESPONSE_SKIPPED, context.left, context.right, "极应对队列达到上限，跳过剩余响应",
-                    amount=dropped, values={"原因": "极应对队列达到上限", "实际数值": dropped}, dispatch=False)
-        finally:
-            context.pending_extreme_responses.clear()
-            context.pending_results.clear()
-            context.suppress_result_windows = previous_suppress
-
-    def _reaction_response_entries(
-        self,
-        context: BattleContext,
-        owner: Fighter,
-        target: Fighter,
-        reaction: ResponseEntry,
-    ) -> tuple[EventFrame, tuple[ResponseEntry, ...]]:
-        """应对新根链的应式响应窗口；当前只收真意来源。"""
-
-        frame = EventFrame(
-            RESPONSE_FIRED,
-            owner,
-            target,
-            {
-                "应对": reaction.name,
-                "根链": context.current_root_chain_id,
-                "链根": context.current_root_chain_id,
-                "响应ID": reaction.response_id,
-                "来源": owner.id,
-                "目标": target.id,
-            },
-            set(),
-        )
-        pairs = [
-            (index, listener)
-            for index, listener in enumerate(
-                self._compiled_listeners(context).get(RESPONSE_FIRED, ())
-            )
-            if listener.source_category == "真意"
-            and not any("行动" in status.action_limits for status in listener.owner.statuses)
-        ]
-        if not pairs:
-            return frame, ()
-        return frame, self._event_response_entries(context, frame, pairs)
-
-    def _run_reaction_listeners(
-        self, context: BattleContext, frame: EventFrame, pairs: Sequence[ListenerCandidate]
-    ) -> None:
-        """功法类型=应对：条件满足时各自另开一条链，不并入当前事件链。"""
-
-        ordered: list[tuple[int, ListenerCandidate]] = []
-        for pair in pairs:
-            node = pair[1].node
-            try:
-                response_id = int(node.get("响应ID") or 99999)
-            except (TypeError, ValueError):
-                response_id = 99999
-            ordered.append((response_id, pair))
-        ordered.sort(key=lambda value: value[0])
-        # 同响应ID随机；应对各自另开根链，不并入当前事件链。
-        start = 0
-        while start < len(ordered):
-            end = start + 1
-            while end < len(ordered) and ordered[end][0] == ordered[start][0]:
-                end += 1
-            if end - start > 1:
-                group = [pair for _, pair in ordered[start:end]]
-                context.rng.shuffle(group)
-                ordered[start:end] = [(ordered[start][0], pair) for pair in group]
-            start = end
-        for _response_id, pair in ordered:
-            with self.response_root(context, independent=True):
-                entries = self._event_response_entries(context, frame, [pair])
-                for entry in ResponseWindow(context.rng).order(entries):
-                    # 功法应对带冷却/精神代价：冷却中或精神不足时，本次应对根本不会发动，
-                    # 却仍会走完 activate 并在 resolve 里静默 return，留下「发动了但啥也没
-                    # 发生」的假事件。这里在入链前先做同款代价检查（与 resolve 闭包一致），
-                    # 不满足就直接跳过，不消耗响应预算、不记录、不 resolve。
-                    if self._reaction_cost_blocked(pair[1], entry.response_id):
-                        continue
-                    root_id = context.current_root_chain_id
-                    chain = ResponseChain(context.rng, root_id=root_id, window="应对")
-                    self._register_chain(context, chain)
-                    if not chain.activate(entry, state=frame.facts):
-                        continue
-                    response_owner = context.fighter_by_id(entry.owner_id) or frame.source
-                    response_frame, responders = self._reaction_response_entries(
-                        context, response_owner, frame.target, entry
-                    )
-                    for responder in responders:
-                        if not chain.activate(responder, state=response_frame.facts) and chain.sealed:
-                            break
-                    context.event_count += 1
-                    context.record_event_kind(RESPONSE_FIRED)
-                    # `entry.name` 是触发点（监听节点没有「名称」时 fallback 到事件名，
-                    # 如「受到伤害后」），玩家读不出是哪张卡在应对；改取监听条目的
-                    # `source_ability`（来源卡名，如「回气再战」），才是真正的因果主语。
-                    # `text` 只存 card_text 解释出的效果摘要（「这张卡发动时做了什么」），
-                    # 由动画层拼成「XX发动[卡名],摘要」；摘要空时退回 kind，动画层据此
-                    # 不附后半句。
-                    summary = listener_summary(pair[1].node)
-                    context.events.append(
-                        BattleEvent(
-                            turn=context.action_number,
-                            kind=RESPONSE_FIRED,
-                            source=response_owner.name,
-                            target=frame.target.name,
-                            text=summary or RESPONSE_FIRED,
-                            amount=0,
-                            values={
-                                "应对": pair[1].source_ability,
-                                "根链": root_id,
-                                "链根": root_id,
-                                "链窗口": "应对",
-                                "链窗口编号": chain.window_id,
-                                "父链窗口编号": chain.parent_window_id,
-                                "链节": 1,
-                                "响应ID": entry.response_id,
-                                "来源": response_owner.id,
-                                "目标": frame.target.id,
-                                "原事件": frame.kind,
-                                "极": "否",
-                                "挂起": "否",
-                            },
-                            tags=("应对",),
-                            ability=context.current_ability,
-                            source_id=response_owner.id,
-                            target_combatant_id=frame.target.id,
-                        )
-                    )
-                    if responders:
-                        context.event_stack.append(response_frame)
-                        context.event_depth += 1
-                    previous_chain = context.current_chain
-                    previous_state = context.current_chain_state
-                    previous_window = context.current_chain_window
-                    previous_order = context.current_response_order
-                    context.current_response_order = entry.entry_id
-                    context.current_chain = chain
-                    context.current_chain_window = "应对"
-                    try:
-                        chain.resolve(
-                            before_link=lambda link: self._bind_chain_state(context, link),
-                            on_skip=lambda link: self._record_response_skip(context, link),
-                        )
-                    finally:
-                        context.current_chain = previous_chain
-                        context.current_chain_state = previous_state
-                        context.current_chain_window = previous_window
-                        context.current_response_order = previous_order
-                        if responders:
-                            context.event_stack.pop()
-                            context.event_depth -= 1
 
     def _run_war_pill_effect(
         self,
@@ -1335,134 +1159,22 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         self._count_listener_interval(context, node, activation)
         return True
 
-    def _defer_extreme_response(
-        self,
-        context: BattleContext,
-        entry: ResponseEntry,
-        *,
-        ability_name: str = "",
-        target_id: str = "",
-        response_id: int = 0,
-        summary: str = "",
-    ) -> None:
-        if entry.on_activate is not None and not entry.on_activate():
-            return
-        root_id = context.current_root_chain_id
-        frame = context.event_stack[-1] if context.event_stack else None
-        # 极应对是「挂起延迟结算」：不立即发动，等行动链结束后链外统一结算。
-        # 战报要显式记一条「应对发动后」，带「极/挂起」标记，前端才能区分
-        # 「极应对（延迟）」与「普通应对（立即另开链）」——否则玩家看不出这一发被挂起了。
-        owner = context.fighter_by_id(entry.owner_id)
-        if owner is not None:
-            context.event_count += 1
-            context.events.append(
-                BattleEvent(
-                    turn=context.action_number,
-                    kind=RESPONSE_FIRED,
-                    source=owner.name,
-                    target=target_id or "",
-                    text=summary or RESPONSE_FIRED,
-                    amount=0,
-                    values={
-                        "应对": ability_name,
-                        "根链": root_id,
-                        "链根": root_id,
-                        "链窗口": "应对",
-                        "响应ID": response_id,
-                        "来源": owner.id,
-                        "目标": target_id,
-                        "原事件": frame.kind if frame else "",
-                        "极": "是",
-                        "挂起": "是",
-                    },
-                    tags=("应对",),
-                    ability=ability_name,
-                    source_id=owner.id,
-                    target_combatant_id=target_id,
-                )
-            )
-
-        def resolve() -> None:
-            with self.response_root(context, root_id=root_id):
-                previous_state = context.current_chain_state
-                context.current_chain_state = {}
-                previous_skill = frame.source.current_skill if frame else ""
-                if frame is not None:
-                    context.event_stack.append(frame)
-                    context.event_depth += 1
-                    if frame.kind == SKILL_AFTER:
-                        frame.source.current_skill = str(frame.facts.get("技能键") or "")
-                try:
-                    if entry.available is None or entry.available():
-                        entry.resolve()
-                finally:
-                    context.current_chain_state = previous_state
-                    if frame is not None:
-                        frame.source.current_skill = previous_skill
-                        context.event_depth -= 1
-                        context.event_stack.pop()
-
-        context.pending_extreme_responses.append((entry.owner_id, resolve))
-
-    def _result_entry_available(
-        self,
-        context: BattleContext,
-        owner: Fighter,
-        source: Fighter,
-        target: Fighter,
-        node: Mapping[str, Any],
-        conditions: object,
-        facts: Mapping[str, Any],
-        amount: float,
-        tags: tuple[str, ...],
-        *, use_chain_state: bool = True,
-    ) -> bool:
-        state = (context.current_chain_state if use_chain_state else {}) or facts
-        target = self._state_target(context, state, target)
-        if not owner.alive:
-            context.skip_reason = "持有者已死亡"
-            return False
-        if not target.alive:
-            context.skip_reason = "目标已死亡"
-            return False
-        if not source.alive:
-            context.skip_reason = "来源已死亡"
-            return False
-        parties = {"来源": source, "承受者": target, "行动者": source}
-        if not self._listener_relation_matches(owner, node, parties):
-            context.skip_reason = "来源/目标关系已变化"
-            return False
-        if conditions and not self._conditions_allow(
-            context, owner, target, conditions, amount, state, tags
-        ):
-            context.skip_reason = "发动条件不再满足"
-            return False
-        return True
-
     def _reaction_cost_blocked(
         self, listener: ListenerEntry, response_id: int
     ) -> bool:
-        """功法应对是否因冷却/精神不足无法发动（真意应式不受此限）。
-
-        与 `_run_reaction_listeners` 里 resolve 闭包的代价检查保持同一套口径：
-        冷却中或精神不足以支付本次消耗时返回 True，调用方据此不记录「应对发动后」、
-        也不 resolve，避免战报出现「发动了但啥也没发生」的假事件。
-        """
+        """功法应对入链前和结算前都检查当前冷却与精神。"""
         if listener.source_category != "功法":
             return False
         owner = listener.owner
-        node = listener.node
-        cooldown_key = f"应对:{response_id}"
-        if owner.cooldowns.get(cooldown_key, 0) > 0:
-            return True
-        reactive_spirit = max(0.0, float(node.get("精神消耗", 0)))
-        cost = max(
-            0.0,
-            reactive_spirit * max(0.0, 1 - self._percent(owner, "精神消耗修正")),
+        return (
+            owner.cooldowns.get(f"应对:{response_id}", 0) > 0
+            or owner.spirit < self._reaction_spirit_cost(listener)
         )
-        if cost > 0 and owner.spirit < cost:
-            return True
-        return False
+
+    def _reaction_spirit_cost(self, listener: ListenerEntry) -> float:
+        return max(0.0, float(listener.node.get("精神消耗", 0))) * max(
+            0.0, 1 - self._percent(listener.owner, "精神消耗修正")
+        )
 
     @staticmethod
     def _note_trigger_miss(
@@ -1541,10 +1253,8 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         pairs = [
             (index, listener)
             for index, listener in enumerate(self._compiled_listeners(context).get(kind, ()))
-            if listener.source_category == "真意"
+            if listener.source_category in CHAIN_SOURCE_CATEGORIES
         ]
-        if not pairs:
-            return ()
         return self._event_response_entries(context, frame, pairs)
 
     def _state_target(
@@ -1566,14 +1276,21 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
     def _event_entry_available(
         self,
         context: BattleContext,
-        owner: Fighter,
+        listener: ListenerEntry,
         frame: EventFrame,
-        node: Mapping[str, Any],
+        response_id: int,
         conditions: object,
-        *, use_chain_state: bool = True,
+        *, use_chain_state: bool = True, require_live_source: bool = False,
     ) -> bool:
         """各阶段重检确定性条件；随机叶子沿用本候选的采样结果。"""
 
+        owner, node = listener.owner, listener.node
+        if any("行动" in status.action_limits for status in owner.statuses):
+            context.skip_reason = "持有者无法行动"
+            return False
+        if self._reaction_cost_blocked(listener, response_id):
+            context.skip_reason = "应对冷却中或精神不足"
+            return False
         state = (context.current_chain_state if use_chain_state else {}) or frame.facts
         target = self._state_target(context, state, frame.target)
         if not owner.alive:
@@ -1581,6 +1298,9 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             return False
         if not target.alive:
             context.skip_reason = "目标已死亡"
+            return False
+        if require_live_source and not frame.source.alive:
+            context.skip_reason = "来源已死亡"
             return False
         parties = {
             "来源": frame.source,
@@ -1604,19 +1324,22 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         return True
 
     def _event_response_entries(
-        self, context: BattleContext, frame: EventFrame, pairs: Sequence[ListenerCandidate]
+        self, context: BattleContext, frame: EventFrame, pairs: Sequence[ListenerCandidate],
+        *, window: str = "事件窗口", seen: set[tuple[str, str]] | None = None,
     ) -> tuple[ResponseEntry, ...]:
-        """事件窗口：在事件结算体内先跑带响应ID的应式。"""
+        """从同一窗口的事件事实收集功法应对与真意应式。"""
 
         entries: list[ResponseEntry] = []
-        seen: set[str] = set()
+        if seen is None:
+            seen = set()
         parties = {"来源": frame.source, "承受者": frame.target, "行动者": frame.source}
         for _position, listener in pairs:
             node = listener.node
             response_id = node.get("响应ID")
             if (
-                response_id is None
-                or str(node.get("响应方式") or "结果窗口") != "事件窗口"
+                listener.source_category not in CHAIN_SOURCE_CATEGORIES
+                or response_id is None
+                or str(node.get("响应方式") or "结果窗口") != window
             ):
                 continue
             owner = listener.owner
@@ -1673,97 +1396,48 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
             source_ability = listener.source_ability
             build_instance = listener.build_instance
             composition = listener.element_composition
-            # 应对（功法）独立带代价：精神消耗 + 冷却。真意的「应式」是纯被动，不带代价。
-            source_category = listener.source_category
-            reactive_spirit = max(0.0, float(node.get("精神消耗", 0)))
-            reactive_cooldown = max(0, int(node.get("冷却行动", 0)))
-            # 极轴：类型字段直接带（极应对/极应式）。极应对延迟结算、极应式封链，
-            # 战报要把这两条显式写进事件 values，否则前端读不出「挂起/封链」差异。
-            _node_axis, node_extreme = split_node_type(node.get("类型"))
-            seals_chain = bool(node.get("封链")) or (
-                node_extreme == "极" and source_category == "真意"
-            )
+            is_reaction = listener.source_category == "功法"
+            reactive_cooldown = max(0, int(node.get("冷却行动", 0))) if is_reaction else 0
+            _, node_extreme = split_node_type(node.get("类型"))
+            seals_chain = bool(node.get("封链")) or node_extreme == "极"
+            entry_id = f"{window}:{frame.kind}:{activation}:{response_id}"
 
             def resolve(
                 *,
+                listener=listener,
+                node=node,
                 owner=owner,
                 effects=effects,
                 activation=activation,
                 source_ability=source_ability,
                 build_instance=build_instance,
                 composition=composition,
+                entry_id=entry_id,
                 response_id=response_id,
                 grade_multiplier=listener.grade_multiplier,
-                source_category=source_category,
-                reactive_spirit=reactive_spirit,
+                is_reaction=is_reaction,
                 reactive_cooldown=reactive_cooldown,
-                node_extreme=node_extreme,
+                extreme=node_extreme == "极",
                 seals_chain=seals_chain,
             ) -> None:
-                # 应对独立代价：冷却中或精神不足，本次应对不发动（真意应式不受此限）。
-                cost = 0.0
-                cooldown_key = ""
-                if source_category == "功法":
-                    cooldown_key = f"应对:{response_id}"
-                    if owner.cooldowns.get(cooldown_key, 0) > 0:
-                        return
-                    cost = max(
-                        0.0,
-                        reactive_spirit
-                        * max(0.0, 1 - self._percent(owner, "精神消耗修正")),
-                    )
-                    if cost > 0 and owner.spirit < cost:
-                        return
+                cost = self._reaction_spirit_cost(listener) if is_reaction else 0.0
+                # 应对效果保留独立原子批次，只共享根编号和触发次数。
+                if is_reaction:
+                    saved_batch = context.isolate_result_batch()
+                    context.begin_result_batch(entry_id)
                 previous_ability = context.current_ability
                 previous_instance = context.current_build_instance
                 previous_composition = context.current_element_composition
                 previous_response_id = context.current_response_id
                 previous_response_entry = context.current_response_entry
                 context.current_response_id = response_id
-                context.current_response_entry = (
-                    f"事件:{frame.kind}:{activation}:{response_id}"
-                )
+                context.current_response_entry = entry_id
                 context.current_ability = source_ability
                 context.current_build_instance = build_instance
                 context.current_element_composition = dict(composition)
                 context.trigger_stack.add(activation)
                 try:
-                    # 真意应式是「插入当前链」的响应能力，引擎原先只跑效果、不记「发动」
-                    # 事件，玩家在战报里看不出是哪个真意应式起了作用。这里在跑效果前
-                    # 补一条「应式发动后」，只进事件流供战报展示，不改任何结算逻辑。
-                    if source_category == "真意":
-                        context.event_count += 1
-                        context.events.append(
-                            BattleEvent(
-                                turn=context.action_number,
-                                kind=STANCE_FIRED,
-                                source=owner.name,
-                                target=frame.target.name,
-                                text=listener_summary(node) or STANCE_FIRED,
-                                amount=0,
-                                values={
-                                    "应式": source_ability,
-                                    "根链": context.current_root_chain_id,
-                                    "链根": context.current_root_chain_id,
-                                    "链窗口": context.current_chain_window,
-                                    "链窗口编号": context.current_chain.window_id if context.current_chain else "",
-                                    "父链窗口编号": context.current_chain.parent_window_id if context.current_chain else "",
-                                    "链节": context.current_chain_state.get("链节", 0),
-                                    "响应ID": response_id,
-                                    "来源": owner.id,
-                                    "目标": frame.target.id,
-                                    "原事件": frame.kind,
-                                    "极": node_extreme,
-                                    "封链": seals_chain,
-                                },
-                                tags=("应式",),
-                                ability=context.current_ability,
-                                source_id=owner.id,
-                                target_combatant_id=frame.target.id,
-                            )
-                        )
-                    # 应对独立扣神（真意应式不扣）。放在触发栈内，保证扣神失败也能正确回滚上下文。
-                    if source_category == "功法" and cost > 0:
+                    if cost > 0:
                         if not self._ability_consume_resource(
                             context,
                             owner,
@@ -1778,18 +1452,49 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                         ):
                             return
                     state = context.current_chain_state or frame.facts
+                    target = self._state_target(context, state, frame.target)
+                    response_type = "应对" if is_reaction else "应式"
+                    kind = RESPONSE_FIRED if is_reaction else STANCE_FIRED
+                    chain = context.current_chain
+                    facts = {
+                        response_type: source_ability,
+                        "根链": context.current_root_chain_id,
+                        "链根": context.current_root_chain_id,
+                        "链窗口": context.current_chain_window,
+                        "链窗口编号": chain.window_id if chain else "",
+                        "父链窗口编号": chain.parent_window_id if chain else "",
+                        "链节": state.get("链节", 0),
+                        "响应ID": response_id,
+                        "来源": owner.id,
+                        "目标": target.id,
+                        "原事件": frame.kind,
+                        "极": extreme,
+                        "封链": seals_chain,
+                    }
+                    context.event_count += 1
+                    context.events.append(BattleEvent(
+                        turn=context.action_number, kind=kind, source=owner.name,
+                        target=target.name, text=listener_summary(node) or kind,
+                        amount=0, values=facts, tags=(response_type,),
+                        ability=source_ability, source_id=owner.id,
+                        target_combatant_id=target.id,
+                    ))
+                    if is_reaction:
+                        # 应对发动是新事件，有监听才开自己的窗口；不回插已闭合的父窗口。
+                        self._dispatch_event(context, kind=kind, source=owner,
+                                             target=target, values=facts, record=False)
                     self._run_effects(
                         context,
                         owner,
-                        self._state_target(context, state, frame.target),
+                        target,
                         effects,
                         grade_multiplier,
                         event_amount=frame.amount,
                         event_values=state,
                         tags=tuple(frame.tags),
                     )
-                    # 应对独立落冷却（真意应式不落）。效果跑完才落，与主动技能 `_begin_skill` 对齐。
-                    if source_category == "功法" and reactive_cooldown > 0:
+                    # 应对效果后落冷却，与主动技能保持同一代价时点。
+                    if reactive_cooldown > 0:
                         reduction = self._percent(owner, "冷却缩减")
                         raw = reactive_cooldown * (1 - reduction)
                         nearest = round(raw)
@@ -1802,8 +1507,14 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                             if rounding == "向上取整"
                             else int(raw),
                         )
-                        self._set_skill_cooldown(owner, cooldown_key, cooldown_value)
+                        self._set_skill_cooldown(owner, f"应对:{response_id}", cooldown_value)
+                    if is_reaction:
+                        merged = context.end_result_batch()
+                        if merged is not None:
+                            context.pending_results.append(merged)
                 finally:
+                    if is_reaction:
+                        context.restore_result_batch(saved_batch)
                     context.trigger_stack.discard(activation)
                     context.current_ability = previous_ability
                     context.current_build_instance = previous_instance
@@ -1811,35 +1522,23 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                     context.current_response_id = previous_response_id
                     context.current_response_entry = previous_response_entry
 
-            stable_conditions = conditions
-            eligible = partial(self._event_entry_available, context, owner, frame, node,
-                               stable_conditions, use_chain_state=False)
+            available = partial(
+                self._event_entry_available, context, listener, frame, response_id,
+                conditions, require_live_source=window == "结果窗口",
+            )
+            eligible = partial(available, use_chain_state=False)
             entry = ResponseEntry(
-                entry_id=f"事件:{frame.kind}:{activation}:{response_id}",
+                entry_id=entry_id,
                 on_activate=partial(self._admit_listener, context, listener, frame.source.id, eligible),
                 tail_available=eligible,
                 owner_id=owner.id,
                 response_id=response_id,
                 name=str(node.get("名称") or frame.kind),
                 seals_chain=seals_chain,
-                available=partial(
-                    self._event_entry_available, context, owner, frame, node, conditions
-                ),
+                available=available,
                 resolve=resolve,
             )
-            if node_extreme == "极" and source_category == "功法":
-                if self._reaction_cost_blocked(listener, response_id):
-                    continue
-                self._defer_extreme_response(
-                    context,
-                    entry,
-                    ability_name=source_ability,
-                    target_id=frame.target.id if frame.target else "",
-                    response_id=response_id,
-                    summary=listener_summary(node),
-                )
-            else:
-                entries.append(entry)
+            entries.append(entry)
         return tuple(entries)
 
     def entries_for(
@@ -1848,7 +1547,7 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
         """把带响应ID的监听翻译成结果窗口候选。"""
 
         entries: list[ResponseEntry] = []
-        seen: set[str] = set()
+        seen: set[tuple[str, str]] = set()
         results = merged.get("结果") or ()
         for result in results:
             if not isinstance(result, Mapping):
@@ -1859,166 +1558,14 @@ class BattleEngine(AbilityRuntime, DamageSettlement, FormationMechanism):
                 continue
             facts = dict(result.get("结果") or {})
             facts.setdefault("行动者", source.id)
-            amount = float(facts.get("实际伤害") or facts.get("实际数值") or 0.0)
-            tags = tuple(str(value) for value in facts.get("事件标签") or ())
+            facts["当前数值"] = float(facts.get("实际伤害") or facts.get("实际数值") or 0.0)
+            tags = {str(value) for value in facts.get("事件标签") or ()}
             for kind in result.get("事件类型") or ():
-                parties = {"来源": source, "承受者": target, "行动者": source}
-                for listener in self._compiled_listeners(context).get(str(kind), ()):
-                    owner = listener.owner
-                    if not owner.alive:
-                        continue
-                    node = listener.node
-                    response_id = node.get("响应ID")
-                    if (
-                        response_id is None
-                        or str(node.get("响应方式") or "结果窗口") != "结果窗口"
-                    ):
-                        continue
-                    # 链外来源只在事件当刻执行；它们若也声明结果窗口，会与内部触发
-                    # 各跑一次。结果窗口只收进链的功法/真意。
-                    if listener.source_category not in CHAIN_SOURCE_CATEGORIES:
-                        continue
-                    if not self._listener_relation_matches(owner, node, parties):
-                        continue
-                    activation = listener.activation_key
-                    if activation in seen:
-                        continue
-                    if not self._listener_interval_available(context, node, activation):
-                        continue
-                    allowed, conditions = self._sample_response_conditions(
-                        context, owner, target, listener.conditions, amount, facts, tags
-                    )
-                    if not allowed:
-                        continue
-                    chain_limit = listener.chain_limit
-                    if (
-                        chain_limit
-                        and context.response_chain_counts.get(activation, 0)
-                        >= chain_limit
-                    ):
-                        continue
-                    source_limit = listener.source_chain_limit
-                    source_key = (activation, source.id)
-                    if (
-                        source_limit
-                        and context.response_chain_source_counts.get(source_key, 0)
-                        >= source_limit
-                    ):
-                        continue
-                    per_action = listener.action_limit
-                    per_battle = listener.battle_limit
-                    if (
-                        per_action
-                        and context.trigger_counts.get(activation, 0) >= per_action
-                    ):
-                        continue
-                    if (
-                        per_battle
-                        and context.battle_trigger_counts.get(activation, 0)
-                        >= per_battle
-                    ):
-                        continue
-                    response_id = int(response_id)
-                    if not 1 <= response_id <= 99999:
-                        continue
-                    seen.add(activation)
-                    effects = listener.effects
-                    source_ability = listener.source_ability
-                    build_instance = listener.build_instance
-                    composition = listener.element_composition
-
-                    def resolve(
-                        *,
-                        owner=owner,
-                        effects=effects,
-                        target=target,
-                        facts=facts,
-                        amount=amount,
-                        tags=tags,
-                        activation=activation,
-                        source_ability=source_ability,
-                        build_instance=build_instance,
-                        composition=composition,
-                        response_id=response_id,
-                        kind=kind,
-                        grade_multiplier=listener.grade_multiplier,
-                    ) -> None:
-                        previous_ability = context.current_ability
-                        previous_instance = context.current_build_instance
-                        previous_composition = context.current_element_composition
-                        previous_response_id = context.current_response_id
-                        previous_response_entry = context.current_response_entry
-                        context.current_response_id = response_id
-                        context.current_response_entry = (
-                            f"{activation}:{kind}:{response_id}"
-                        )
-                        context.current_ability = source_ability
-                        context.current_build_instance = build_instance
-                        context.current_element_composition = dict(composition)
-                        context.trigger_stack.add(activation)
-                        try:
-                            state = context.current_chain_state or facts
-                            self._run_effects(
-                                context,
-                                owner,
-                                self._state_target(context, state, target),
-                                effects,
-                                grade_multiplier,
-                                event_amount=amount,
-                                event_values=state,
-                                tags=tags,
-                            )
-                        finally:
-                            context.trigger_stack.discard(activation)
-                            context.current_ability = previous_ability
-                            context.current_build_instance = previous_instance
-                            context.current_element_composition = previous_composition
-                            context.current_response_id = previous_response_id
-                            context.current_response_entry = previous_response_entry
-
-                    stable_conditions = conditions
-                    eligible = partial(self._result_entry_available, context, owner, source,
-                        target, node, stable_conditions, facts, amount, tags, use_chain_state=False)
-                    entry = ResponseEntry(
-                        entry_id=f"{activation}:{kind}:{response_id}",
-                        on_activate=partial(self._admit_listener, context, listener, source.id, eligible),
-                        tail_available=eligible,
-                        owner_id=owner.id,
-                        response_id=response_id,
-                        name=str(node.get("名称") or kind),
-                        seals_chain=bool(node.get("封链"))
-                        or (
-                            split_node_type(node.get("类型"))[1] == "极"
-                            and listener.source_category == "真意"
-                        ),
-                        available=partial(
-                            self._result_entry_available,
-                            context,
-                            owner,
-                            source,
-                            target,
-                            node,
-                            conditions,
-                            facts,
-                            amount,
-                            tags,
-                        ),
-                        resolve=resolve,
-                    )
-                    if (
-                        split_node_type(node.get("类型"))[1] == "极"
-                        and listener.source_category == "功法"
-                    ):
-                        self._defer_extreme_response(
-                            context,
-                            entry,
-                            ability_name=source_ability,
-                            target_id=target.id,
-                            response_id=response_id,
-                            summary=listener_summary(node),
-                        )
-                    else:
-                        entries.append(entry)
+                frame = EventFrame(str(kind), source, target, facts, tags)
+                listeners = self._compiled_listeners(context).get(frame.kind, ())
+                entries.extend(self._event_response_entries(
+                    context, frame, tuple(enumerate(listeners)), window="结果窗口", seen=seen,
+                ))
         return tuple(entries)
 
     def _drain_result_windows(self, context: BattleContext) -> None:

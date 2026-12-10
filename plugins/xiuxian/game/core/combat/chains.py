@@ -11,15 +11,13 @@ from .response_chain import ResponseChain, ResponseEntry, ResponseWindow, RootCh
 
 class ChainRuntime:
     @contextmanager
-    def response_root(self, context: BattleContext, *, independent: bool = False,
-                      root_id: int = 0) -> Iterator[int]:
-        """进入或恢复根链；应对使用独立根，退出始终恢复父根及其次数表。"""
-        if not independent and (not root_id or root_id == context.current_root_chain_id) and context.current_root_chain_id:
+    def response_root(self, context: BattleContext, *, root_id: int = 0) -> Iterator[int]:
+        """进入或恢复根链，退出时恢复调用处的根及其次数表。"""
+        if (not root_id or root_id == context.current_root_chain_id) and context.current_root_chain_id:
             yield context.current_root_chain_id
             return
         previous = (context.current_root_chain_id, context.response_chain_counts,
                     context.response_chain_source_counts)
-        saved_batch = context.isolate_result_batch() if independent else None
         try:
             if root_id and root_id in context.root_chains:
                 context.current_root_chain_id = root_id
@@ -31,8 +29,6 @@ class ChainRuntime:
             context.listener_budget_version += 1
             yield root_id
         finally:
-            if saved_batch is not None:
-                context.restore_result_batch(saved_batch)
             (context.current_root_chain_id, context.response_chain_counts,
              context.response_chain_source_counts) = previous
             context.listener_budget_version += 1
@@ -81,7 +77,6 @@ class ChainRuntime:
         if (
             context.current_root_chain_id
             or context.pending_results
-            or context.pending_extreme_responses
             or context._atom_batch_depth
         ):
             return
