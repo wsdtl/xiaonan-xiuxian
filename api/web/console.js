@@ -1,6 +1,6 @@
-(() => {
+export function mount(root, { signal, csrf: token }) {
   const base = "/admin/console";
-  const get = (id) => document.getElementById(id);
+  const get = (id) => root.querySelector("#" + id);
   const records = get("records");
   const filter = get("filter");
   const mode = get("mode");
@@ -10,7 +10,6 @@
   const refreshStatus = get("refresh-status");
   const composer = get("composer");
   const sendButton = composer.querySelector('button[type="submit"]');
-  const token = document.querySelector('meta[name="csrf-token"]').content;
   const contactField = get("contact-field");
   let rows = [];
   let lastRendered = "";
@@ -33,12 +32,15 @@
           body: JSON.stringify(payload),
         }
       : {};
-    const response = await fetch(base + path, options);
+    const response = await fetch(base + path, { ...options, signal });
+    signal.throwIfAborted();
     if (response.status === 401) {
       leaving = true;
-      location.replace("/login?next=" + encodeURIComponent(base));
+      location.replace("/login?next=" + encodeURIComponent(location.pathname + location.search));
+      throw new Error("登录已失效");
     }
     const data = await response.json();
+    signal.throwIfAborted();
     if (!response.ok) throw new Error(data.detail || "请求失败");
     return data;
   }
@@ -48,6 +50,8 @@
     mode.value = "local";
     syncMode();
     content.value = action.command;
+    closeReview();
+    autosize();
     content.focus();
     if (action.behavior === "send") composer.requestSubmit(sendButton);
   }
@@ -212,24 +216,61 @@
     }
   });
   autosize();
-  composer.addEventListener("submit", async (event) => {
+  const review = root.querySelector("#review");
+  const reviewSubmit = root.querySelector("#review-submit");
+  let draft = null;
+  function closeReview() {
+    review.hidden = true;
+    draft = null;
+  }
+  for (const field of [mode, contact, content]) {
+    field.addEventListener("input", closeReview);
+  }
+  root.querySelector("#review-cancel").addEventListener("click", () => {
+    closeReview();
+    content.focus();
+  });
+  composer.addEventListener("submit", (event) => {
     event.preventDefault();
     if (sendButton.disabled || !content.value.trim()) return;
-    const submitted = content.value;
+    const qq = mode.value === "qq";
+    if (qq && !contact.value) return;
+    draft = { qq, target: contact.value, submitted: content.value };
+    root.querySelector("#review-target").textContent = qq
+      ? `发送到 ${contact.selectedOptions[0].textContent}`
+      : `执行命令 · ${mode.selectedOptions[0].textContent}`;
+    root.querySelector("#review-content").textContent = draft.submitted;
+    review.hidden = false;
+    root.querySelector("#review-cancel").focus();
+  });
+  reviewSubmit.addEventListener("click", async () => {
+    if (!draft || sendButton.disabled) return;
+    const { qq, target, submitted } = draft;
+    if (qq !== (mode.value === "qq") || (qq && target !== contact.value) || submitted !== content.value) {
+      closeReview();
+      sendButton.focus();
+      return;
+    }
+    closeReview();
     sendButton.disabled = true;
+    content.focus();
+    status.textContent = "正在提交…";
     try {
-      const qq = mode.value === "qq";
       const data = await request(qq ? "/send" : "/execute", qq
-        ? { target: contact.value, content: submitted }
+        ? { target, content: submitted }
         : { command: submitted });
       status.textContent = qq ? "已加入 QQ 发送队列 · " + data.request_id
         : (data.matched ? `已派发 ${data.matched_count} 个处理器` : "未匹配命令")
           + " · " + data.event_id;
       if (content.value === submitted) { content.value = ""; autosize(); }
     } catch (error) {
-      if (!leaving) status.textContent = error.message;
+      if (!leaving && !signal.aborted) {
+        status.textContent = error instanceof TypeError
+          ? "连接中断，提交结果待确认。请先核对消息流水，再决定是否重试。"
+          : error.message;
+      }
     } finally {
-      if (!leaving) sendButton.disabled = false;
+      if (!leaving && !signal.aborted) sendButton.disabled = false;
     }
   });
   document.addEventListener("visibilitychange", () => {
@@ -239,6 +280,11 @@
     } else {
       refresh();
     }
-  });
+  }, { signal });
   refresh();
-})();
+  return () => {
+    leaving = true;
+    refreshVersion++;
+    window.clearTimeout(refreshTimer);
+  };
+}

@@ -1,9 +1,7 @@
 /* 身份管理：用户、群与异常三张表；绑定、改绑、解绑走 CSRF 写接口。 */
-(function () {
-  "use strict";
+export function mount(root, { signal, csrf }) {
   const base = "/assist-router/identity";
-  const $ = (selector) => document.querySelector(selector);
-  const csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
+  const $ = (selector) => root.querySelector(selector);
   let accounts = [];
   let activeTab = "accounts";
   let pollBusy = false;
@@ -31,6 +29,7 @@
     body.replaceChildren(tr);
   }
   function showError(error) {
+    if (signal.aborted) return;
     $("#error").textContent = error ? (error.message || String(error)) : "";
   }
   function reconcileRows(body, table, rows, keyOf, cellsOf, emptyCols, emptyText) {
@@ -66,7 +65,8 @@
     if ((init.method || "GET").toUpperCase() !== "GET") {
       init.headers = Object.assign({}, init.headers || {}, { "X-CSRF-Token": csrf });
     }
-    const response = await fetch(path, init);
+    const response = await fetch(path, { ...init, signal });
+    signal.throwIfAborted();
     if (response.status === 401) {
       location.replace("/login?next=" + encodeURIComponent(location.pathname + location.search));
       throw new Error("登录已失效");
@@ -75,12 +75,13 @@
     return response.json();
   }
 
-  function actions(bound, onBind, onUnbind, bindLabel) {
-    const bind = node("button", "xn-btn is-small is-soft", bound ? "改绑" : bindLabel);
+  function actions(current, onBind, onUnbind, bindLabel) {
+    const bind = node("button", "xn-btn is-small is-soft", current ? "改绑" : bindLabel);
     bind.type = "button";
     bind.addEventListener("click", onBind);
     const td = cell(bind);
-    if (bound) {
+    td.dataset.currentBinding = String(current || "");
+    if (current) {
       const unbind = node("button", "xn-btn is-small", "解绑");
       unbind.type = "button";
       unbind.addEventListener("click", onUnbind);
@@ -95,7 +96,7 @@
       cell(a.qq_uin ? document.createTextNode(a.qq_uin) : muted("未绑定")),
       cell(code(a.openid)),
       cell(document.createTextNode(a.nickname || "")),
-      actions(Boolean(a.qq_uin), () => bindQq(a.internal_id), () => unbindQq(a.internal_id), "绑 QQ"),
+      actions(a.qq_uin, () => editBinding("accounts", a, false), () => editBinding("accounts", a, true), "绑 QQ"),
     ];
   }
   function renderAccounts() {
@@ -103,21 +104,53 @@
     const rows = accounts.filter((a) => !q || [a.internal_id, a.qq_uin, a.openid, a.nickname].some((v) => String(v || "").toLowerCase().includes(q)));
     reconcileRows($("#accounts tbody"), $("#accounts table"), rows, (a) => a.internal_id, accountCells, 5, "暂无数据");
   }
-  async function bindQq(internalId) {
-    const qq = prompt("绑定到内部 ID " + internalId + " 的 QQ 号（留空=解绑）");
-    if (qq === null) return;
-    try {
-      await api(base + "/bind-qq?internal_id=" + encodeURIComponent(internalId) + "&qq_uin=" + encodeURIComponent(qq.trim()), { method: "POST" });
-      await loadTab("accounts");
-    } catch (error) { showError(error); }
+  const dialog = $("#binding-dialog");
+  const form = $("#binding-form");
+  const input = $("#binding-value");
+  const submit = form.querySelector('[type="submit"]');
+  let editing;
+
+  function editBinding(tab, row, unlink) {
+    const group = tab === "groups";
+    const id = group ? row.group_id : row.internal_id;
+    const current = group ? row.qq_group_id : row.qq_uin;
+    const label = group ? "QQ 群号" : "QQ 号";
+    editing = { tab, group, id, unlink };
+    form.reset();
+    $("#binding-title").textContent = unlink ? "确认解绑" : current ? "核对改绑" : "核对绑定";
+    $("#binding-current").textContent = `对象 ${id} · 当前${label} ${current || "未绑定"}`;
+    $("#binding-label").textContent = `新的${label}`;
+    $("#binding-field").hidden = unlink;
+    input.disabled = unlink;
+    input.required = !unlink;
+    $("#binding-error").textContent = "";
+    dialog.showModal();
+    (unlink ? $("#binding-cancel") : input).focus();
   }
-  async function unbindQq(internalId) {
-    if (!confirm("解绑这个 QQ 号？")) return;
+
+  $("#binding-cancel").addEventListener("click", () => { if (!submit.disabled) dialog.close(); });
+  dialog.addEventListener("cancel", (event) => { if (submit.disabled) event.preventDefault(); });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!editing || submit.disabled) return;
+    const { tab, group, id, unlink } = editing;
+    const value = unlink ? "" : input.value.trim();
+    const params = new URLSearchParams(group
+      ? { group_id: id, qq_group_id: value }
+      : { internal_id: id, qq_uin: value });
+    submit.disabled = true;
+    $("#binding-error").textContent = "";
     try {
-      await api(base + "/bind-qq?internal_id=" + encodeURIComponent(internalId) + "&qq_uin=", { method: "POST" });
-      await loadTab("accounts");
-    } catch (error) { showError(error); }
-  }
+      await api(`${base}/${group ? "bind-group" : "bind-qq"}?${params}`, { method: "POST" });
+      dialog.close();
+    } catch (error) {
+      if (!signal.aborted) $("#binding-error").textContent = error.message;
+      return;
+    } finally {
+      submit.disabled = false;
+    }
+    try { await loadTab(tab); } catch (error) { showError(error); }
+  });
 
   function groupCells(g) {
     return [
@@ -125,23 +158,8 @@
       cell(g.qq_group_id ? document.createTextNode(g.qq_group_id) : muted("未绑定")),
       cell(code(g.group_openid)),
       cell(document.createTextNode(g.name || "")),
-      actions(Boolean(g.qq_group_id), () => bindGroup(g.group_id), () => unbindGroup(g.group_id), "绑群号"),
+      actions(g.qq_group_id, () => editBinding("groups", g, false), () => editBinding("groups", g, true), "绑群号"),
     ];
-  }
-  async function bindGroup(groupId) {
-    const qq = prompt("绑定到群内部 ID " + groupId + " 的 QQ 群号（留空=解绑）");
-    if (qq === null) return;
-    try {
-      await api(base + "/bind-group?group_id=" + encodeURIComponent(groupId) + "&qq_group_id=" + encodeURIComponent(qq.trim()), { method: "POST" });
-      await loadTab("groups");
-    } catch (error) { showError(error); }
-  }
-  async function unbindGroup(groupId) {
-    if (!confirm("解绑这个群号？")) return;
-    try {
-      await api(base + "/bind-group?group_id=" + encodeURIComponent(groupId) + "&qq_group_id=", { method: "POST" });
-      await loadTab("groups");
-    } catch (error) { showError(error); }
   }
 
   function conflictCells(c) {
@@ -174,7 +192,7 @@
 
   async function loadTab(tab, background = false) {
     const ticket = ++requests[tab];
-    const applies = () => ticket === requests[tab] && (
+    const applies = () => !signal.aborted && ticket === requests[tab] && (
       !background || (!document.hidden && activeTab === tab && !tableHasFocus(tab))
     );
     try {
@@ -195,14 +213,14 @@
     return Promise.all(Object.keys(renderers).map((tab) => loadTab(tab)));
   }
 
-  document.querySelectorAll("[data-tab]").forEach((tab) => tab.addEventListener("click", async () => {
+  root.querySelectorAll("[data-tab]").forEach((tab) => tab.addEventListener("click", async () => {
     activeTab = tab.dataset.tab;
-    document.querySelectorAll("[data-tab]").forEach((other) => {
+    root.querySelectorAll("[data-tab]").forEach((other) => {
       const on = other === tab;
       other.classList.toggle("is-on", on);
       other.setAttribute("aria-pressed", String(on));
     });
-    document.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.id !== tab.dataset.tab; });
+    root.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.id !== tab.dataset.tab; });
     showError("");
     try { await loadTab(tab.dataset.tab); } catch (error) { showError(error); }
   }));
@@ -223,10 +241,11 @@
       pollBusy = false;
     }
   }
-  window.setInterval(poll, 8000);
+  const timer = window.setInterval(poll, 8000);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) poll();
-  });
+    if (!document.hidden && !signal.aborted) poll();
+  }, { signal });
 
   loadAll().catch(showError);
-})();
+  return () => window.clearInterval(timer);
+}

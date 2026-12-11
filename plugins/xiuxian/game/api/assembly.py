@@ -40,7 +40,6 @@ async def assembly_data(scope: str = "all") -> JSONResponse:
         return _rejection(exc)
 
 
-@router.post("/scheme")
 async def assembly_scheme(request: Request) -> JSONResponse:
     text = _TEXT
     # 流式限长，也约束不带 Content-Length 的请求；只计算公开方案，不写存档。

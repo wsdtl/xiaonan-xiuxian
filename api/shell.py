@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import html
+import json
 from collections.abc import Sequence
 from typing import Literal
 
@@ -15,7 +16,7 @@ from launch.config import config
 from launch.paths import static_url
 
 from .auth import PlatformSession
-from .pages import PageSpec, registry
+from .pages import PageRegistry, PageSpec
 
 Layout = Literal["page", "wide", "full", "bare"]
 
@@ -80,18 +81,13 @@ def _brand() -> str:
     return str(config.project.name or "平台")
 
 
-def _nav(session: PlatformSession | None, current: str) -> str:
-    groups = [(name, pages, False) for name, pages in registry.grouped("public")]
-    if session is not None:
-        groups += [(name, pages, True) for name, pages in registry.grouped("owner")]
+def _public_nav(registry: PageRegistry, current: str) -> str:
     parts: list[str] = []
-    for name, pages, owner in groups:
-        if len(pages) == 1 and not owner:
+    for name, pages in registry.grouped("public"):
+        if len(pages) == 1:
             parts.append(_nav_link(pages[0], current, "xn-nav-link"))
             continue
         classes = ["xn-nav-group"]
-        if owner:
-            classes.append("xn-nav-owner")
         if any(page.key == current for page in pages):
             classes.append("is-current")
         links = "".join(_nav_link(page, current) for page in pages)
@@ -119,13 +115,26 @@ def _theme_switch() -> str:
     return f'<div class="xn-theme" role="group" aria-label="主题">{buttons}</div>'
 
 
-def _session(session: PlatformSession | None, *, login_page: bool = False) -> str:
+def _admin_session_tools(session: PlatformSession | None) -> str:
     if session is None:
-        return "" if login_page else '<a class="xn-btn is-small" href="/login">主人登录</a>'
+        return ""
     return (
         f'<span class="xn-session-who">主人 · <b>{_e(session.username)}</b></span>'
         '<button class="xn-btn is-small" type="button" data-logout>退出</button>'
     )
+
+
+def page_title(page: PageSpec) -> str:
+    return f"{_brand()} · {page.title}"
+
+
+def _admin_menu(pages: PageRegistry, active: str, parent: str = "") -> str:
+    return "<ul>" + "".join(
+        '<li><a data-admin-link data-menu-key="' + _e(page.key) + '" href="' + _e(page.path) + '"'
+        + (' aria-current="page"' if page.key == active else '') + '>' + _e(page.label) + '</a>'
+        + (_admin_menu(pages, active, page.key) if pages.admin_children(page.key) else '') + '</li>'
+        for page in pages.admin_children(parent)
+    ) + "</ul>"
 
 
 def _document(
@@ -140,15 +149,21 @@ def _document(
     modules: Sequence[str] = (),
     module: str = "",
     login_page: bool = False,
+    pages: PageRegistry | None = None,
+    admin: bool = False,
+    active_menu: str = "",
+    path_params: dict | None = None,
 ) -> str:
     brand = _brand()
     csrf = (
-        f'  <meta name="csrf-token" content="{_e(session.csrf_token)}">\n' if session is not None else ""
+        f'  <meta name="csrf-token" content="{_e(session.csrf_token)}">\n'
+        if admin and session is not None else ""
     )
     links = "".join(
         f'  <link rel="stylesheet" href="{_e(url)}">\n'
-        for url in (THEME_CSS, UI_CSS, SHELL_CSS, *stylesheets)
+        for url in (THEME_CSS, UI_CSS, SHELL_CSS)
     )
+    links += "".join(f'  <link rel="stylesheet" data-page-style href="{_e(url)}">\n' for url in stylesheets)
     content = body if layout in {"full", "bare"} else (
         f'<div class="xn-page{" is-wide" if layout == "wide" else ""}">{body}</div>'
     )
@@ -156,8 +171,26 @@ def _document(
     tail = f'  <script src="{_e(SHELL_JS)}" defer></script>\n'
     tail += "".join(f'  <script src="{_e(url)}" defer></script>\n' for url in scripts)
     tail += "".join(f'  <script src="{_e(url)}" type="module"></script>\n' for url in modules)
-    if module:
+    if module or admin:
         tail += f'  <script src="{_e(PAGE_JS)}" type="module"></script>\n'
+    surface = "admin" if admin else "login" if login_page else "public"
+    brand_label = f"{brand} · 主人后台" if admin else brand
+    brand_path = "/admin" if admin else "/"
+    if admin or login_page:
+        menu = '<a class="xn-nav-link" href="/">公开门户</a>'
+        nav_label = "返回公开门户"
+        tools = _admin_session_tools(session) if admin else ""
+    else:
+        menu = _public_nav(pages or PageRegistry(), page_key)
+        nav_label = "公开导航"
+        tools = ('<a class="xn-btn is-small" href="/admin">进入后台</a>' if session else
+                 '<a class="xn-btn is-small" href="/login">主人登录</a>')
+    if admin:
+        content = (f'<div class="xn-admin"><details class="xn-admin-menu" open>'
+                   f'<summary>后台菜单</summary><nav aria-label="后台导航">{_admin_menu(pages, active_menu)}</nav></details>'
+                   f'<section class="xn-admin-work"><p data-navigation-status role="status" hidden></p>'
+                   f'<div data-admin-content>{content}</div></section></div>')
+        module_attr += ' data-admin="true" data-path-params="' + _e(json.dumps(path_params or {})) + '"'
     return (
         "<!doctype html>\n"
         '<html lang="zh-CN" data-theme="dark">\n'
@@ -169,14 +202,14 @@ def _document(
         f'  <script src="{_e(THEME_JS)}"></script>\n'
         f"{links}"
         "</head>\n"
-        f'<body class="xn-site" data-page="{_e(page_key)}">\n'
+        f'<body class="xn-site" data-surface="{surface}" data-page="{_e(page_key)}">\n'
         '  <a class="xn-skip" href="#main">跳到正文</a>\n'
         '  <header class="xn-header">\n'
         '    <div class="xn-header-inner">\n'
-        f'      <a class="xn-brand" href="/" aria-label="{_e(brand)}"><span class="xn-brand-seal" aria-hidden="true">{_e(brand[:1])}</span>'
-        f'<span class="xn-brand-name">{_e(brand)}</span></a>\n'
-        f'      <nav class="xn-nav" id="xn-nav" aria-label="站内导航">{_nav(session, page_key)}</nav>\n'
-        f'      <div class="xn-tools">{_theme_switch()}<div class="xn-session">{_session(session, login_page=login_page)}</div></div>\n'
+        f'      <a class="xn-brand" href="{brand_path}" aria-label="{_e(brand_label)}"><span class="xn-brand-seal" aria-hidden="true">{_e(brand[:1])}</span>'
+        f'<span class="xn-brand-name">{_e(brand_label)}</span></a>\n'
+        f'      <nav class="xn-nav" id="xn-nav" aria-label="{nav_label}">{menu}</nav>\n'
+        f'      <div class="xn-tools">{_theme_switch()}<div class="xn-session">{tools}</div></div>\n'
         '      <button class="xn-nav-toggle" type="button" aria-expanded="false" aria-controls="xn-nav" aria-label="菜单">'
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>\n'
         "    </div>\n"
@@ -201,14 +234,22 @@ def render_page(
     scripts: Sequence[str] = (),
     modules: Sequence[str] = (),
     module: str = "",
+    pages: PageRegistry | None = None,
+    page_key: str = "",
+    active_menu: str = "",
+    path_params: dict | None = None,
 ) -> str:
     """把已注册页面的正文装进平台框架；插件页面与平台页面都走这里。"""
 
     return _document(
-        title=f"{_brand()} · {page.title}",
+        title=page_title(page),
+        admin=page.surface == "admin",
+        active_menu=active_menu,
+        path_params=path_params,
         body=body,
         session=session,
-        page_key=page.key,
+        page_key=page_key or page.key,
+        pages=pages,
         layout=layout,
         stylesheets=stylesheets,
         scripts=scripts,
@@ -217,14 +258,14 @@ def render_page(
     )
 
 
-def _cards(access: str) -> str:
+def _public_cards(registry: PageRegistry) -> str:
     blocks: list[str] = []
-    for group, pages in registry.grouped(access):  # type: ignore[arg-type]
+    for group, pages in registry.grouped("public", home=True):
         cards = "".join(
             f'<a class="xn-card" href="{_e(page.path)}">'
             f'<span class="xn-card-kicker">{_e(group)}</span>'
             f'<span class="xn-card-title">{_e(page.title)}</span>'
-            f'<span class="xn-card-meta">{_e(page.audience)} · {_e(page.path)}</span>'
+            f'<span class="xn-card-meta">{_e(page.summary or page.audience)}</span>'
             "</a>"
             for page in pages
             if page.path != "/"
@@ -237,34 +278,31 @@ def _cards(access: str) -> str:
     return "".join(blocks) or '<p class="xn-empty">暂无页面</p>'
 
 
-def _home_page() -> PageSpec:
-    """门户页身份；`home` 由 BUILTIN_PAGES 注册，此处直接取。"""
-
-    return registry.get("home")
-
-
-def render_public_portal(session: PlatformSession | None) -> str:
-    """GET /：门户，列出全部公开页面；主人登录后同时列出后台页面。"""
+def render_public_portal(session: PlatformSession | None, pages: PageRegistry) -> str:
+    """GET /：门户，只列出公开页面。"""
 
     brand = _brand()
-    owner = (
-        '<section class="xn-panel"><h2 class="xn-panel-title">后台</h2>'
-        f"{_cards('owner')}</section>"
-        if session is not None
-        else ""
+    featured = (
+        ("baike", "查修行资料", "按分类查功法、道具与状态。"),
+        ("assembly", "试一套构筑", "挑选候选，生成可在聊天里导入的装配码。"),
+        ("battle", "回看一场战斗", "凭聊天里收到的战报编号打开回放。"),
     )
+    visible = {page.key: page for _, group in pages.grouped("public", home=True) for page in group}
+    shortcuts = "".join(
+        f'<a class="xn-card" href="{_e(visible[key].path)}">'
+        f'<span class="xn-card-kicker">{_e(visible[key].label)}</span>'
+        f'<span class="xn-card-title">{title}</span><span class="xn-card-meta">{summary}</span></a>'
+        for key, title, summary in featured if key in visible
+    )
+    shortcuts = f'<nav class="xn-portal-shortcuts" aria-label="常用入口">{shortcuts}</nav>' if shortcuts else ""
     body = (
-        '<section class="xn-hero">'
-        f'<p class="xn-eyebrow">{_e(brand)} · 网页平台</p>'
+        '<section class="xn-hero xn-portal-hero">'
         f'<h1 class="xn-title">{_e(brand)}</h1>'
-        '<p class="xn-lede">百科、舆图、战报与修行工具都在一处。公开页面无需登录，主人登录后可进入后台。</p>'
-        '<div class="xn-hero-actions"><a class="xn-btn is-primary" href="#pages">浏览公开页面</a>'
-        + ("" if session is not None else '<a class="xn-btn" href="/login">主人登录</a>')
-        + "</div></section>"
-        f'<section class="xn-panel" id="pages"><h2 class="xn-panel-title">公开页面</h2>{_cards("public")}</section>'
-        f"{owner}"
+        '<p class="xn-lede">查修行资料、试一套构筑，或按编号回看战斗。</p>'
+        f'</section>{shortcuts}'
+        f'<section class="xn-panel xn-portal-directory" id="pages"><h2 class="xn-panel-title">浏览全部公开页面</h2>{_public_cards(pages)}</section>'
     )
-    return render_page(_home_page(), body=body, session=session)
+    return render_page(PageSpec("home", "首页", "/"), body=body, session=session, pages=pages)
 
 
 def render_login_page(
@@ -279,8 +317,7 @@ def render_login_page(
         content = (
             '<p class="xn-eyebrow">主人通道</p><h1 class="xn-title">已经登录</h1>'
             f'<p class="xn-lede">当前身份：{_e(session.username)}（{_e(session.internal_id)}）。</p>'
-            '<div class="xn-hero-actions"><a class="xn-btn is-primary" href="/admin">进入后台</a>'
-            '<a class="xn-btn" href="/">返回门户</a></div>'
+            f'<div class="xn-hero-actions"><a class="xn-btn is-primary" href="{_e(next_path or "/admin")}">进入后台</a></div>'
         )
     elif disabled_reason:
         content = (
@@ -313,13 +350,12 @@ def render_login_page(
     )
 
 
-def render_admin_page(session: PlatformSession) -> str:
+def admin_body(session: PlatformSession) -> str:
     """GET /admin：后台首页，列出主人页面与当前会话。"""
 
     body = (
         '<section class="xn-hero is-compact"><p class="xn-eyebrow">主人通道</p>'
-        f'<h1 class="xn-title">{_e(_brand())} · 后台</h1></section>'
-        f'<section class="xn-panel"><h2 class="xn-panel-title">后台页面</h2>{_cards("owner")}</section>'
+        '<h1 class="xn-title">后台首页</h1><p class="xn-lede">从后台菜单进入聊天台或其他已启用的管理页面。</p></section>'
         '<section class="xn-panel"><h2 class="xn-panel-title">当前会话</h2><dl class="xn-dl">'
         f"<dt>登录名</dt><dd>{_e(session.username)}</dd>"
         f"<dt>internal_id</dt><dd>{_e(session.internal_id)}</dd>"
@@ -327,11 +363,7 @@ def render_admin_page(session: PlatformSession) -> str:
         '<div class="xn-hero-actions"><button class="xn-btn is-danger" type="button" data-logout>退出登录</button></div>'
         "</section>"
     )
-    return render_page(
-        PageSpec("admin", "后台", "/admin", access="owner", audience="主人", menu_group="后台"),
-        body=body,
-        session=session,
-    )
+    return body
 
 
 __all__ = [
@@ -341,7 +373,7 @@ __all__ = [
     "SHELL_CSS",
     "SHELL_JS",
     "page_headers",
-    "render_admin_page",
+    "admin_body",
     "render_login_page",
     "render_page",
     "render_public_portal",

@@ -180,6 +180,17 @@
 .xn-group + .xn-group { margin-top: 22px; }
 .xn-group-title { margin: 0 0 10px; color: var(--gold); font-size: 14px; letter-spacing: 0.3em; }
 
+.xn-portal-hero { padding: clamp(24px, 5vw, 56px) 0 24px; }
+.xn-portal-hero .xn-title { letter-spacing: .06em; }
+.xn-portal-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.xn-portal-shortcuts .xn-card { min-height: 112px; justify-content: center; }
+.xn-portal-directory { margin-top: 16px; }
+
 /* ---------- 登录 ---------- */
 .xn-center { display: grid; place-items: center; min-height: calc(100vh - var(--header-h) - 140px); padding: 24px 0; }
 .xn-center > .xn-panel { width: min(440px, 100%); }
@@ -237,4 +248,37 @@
 }
 @media (max-width: 380px) {
   .xn-brand-name { display: none; }
+}
+
+.xn-admin {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  min-height: 68vh;
+}
+.xn-admin-menu {
+  padding: 1rem;
+  border-inline-end: 1px solid var(--line);
+  background: var(--surface-1);
+}
+.xn-admin-menu summary { cursor: pointer; color: var(--text-2); }
+.xn-admin-menu ul { list-style: none; margin: .5rem 0 0; padding: 0; }
+.xn-admin-menu li ul { padding-inline-start: .75rem; }
+.xn-admin-menu a {
+  display: block;
+  margin-block: .25rem;
+  padding: .55rem .75rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+.xn-admin-menu a:hover, .xn-admin-menu a[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.xn-admin:has(.xn-admin-menu:not([open])) { grid-template-columns: max-content minmax(0, 1fr); }
+.xn-admin-work { min-width: 0; }
+.xn-admin-work > [data-navigation-status] { margin: 1rem; }
+@media (max-width: 760px) {
+  .xn-admin, .xn-admin:has(.xn-admin-menu:not([open])) { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .xn-admin-menu { border-inline-end: 0; border-block-end: 1px solid var(--line); }
 }

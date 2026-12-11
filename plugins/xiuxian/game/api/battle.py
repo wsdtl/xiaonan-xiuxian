@@ -13,23 +13,18 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import Query
 from fastapi.responses import JSONResponse
 from launch import logger
 from plugins.xiuxian.game.app import current_game_services
 from plugins.xiuxian.game.features.zhanbao import BattleReportViewError
 
-from ..pages import page_path
 from .responses import ok, page_text
 
 
 _TEXT = page_text("战报失败", ("内容损坏", "已过期", "画面无效", "无战报"))
 
-router = APIRouter(prefix=page_path("battle"))
-
-
 # 战报编号只占一段路径；数据与页面分别使用当前编号。
-@router.get("/{report_id}/data", response_class=JSONResponse)
 async def battle_report_data(
     report_id: str,
     view: str = Query("animation"),
@@ -49,4 +44,4 @@ async def battle_report_data(
     return ok(payload)
 
 
-__all__ = ["router"]
+__all__ = ["battle_report_data"]

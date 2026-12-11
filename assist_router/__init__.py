@@ -9,13 +9,10 @@ from launch import C, logger
 from launch.adapter.identity import register_identity_resolver
 from launch.on_event import OnEvent
 
-from .api import bind, router
+from .api import endpoints
 from .service import AssistRouterService
 
-__all__ = ("AssistRouterService", "bind", "router", "service")
-
 service = AssistRouterService()
-bind(service)
 
 
 def _resolve_internal_id(*, official_bot_key: str, platform_user_id: str) -> str:
@@ -137,4 +134,11 @@ async def _stop_assist_router() -> None:
 from . import commands as _commands  # noqa: F401 - 注册平台身份绑定命令
 
 
-__all__ = ["router", "service"]
+def web_contribution():
+    from api import WebContribution
+    from .web import identity_page
+
+    return WebContribution("assist-router", pages=(identity_page(),), endpoints=endpoints(service))
+
+
+__all__ = ["AssistRouterService", "service", "web_contribution"]

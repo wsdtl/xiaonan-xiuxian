@@ -6,8 +6,8 @@ import html
 from typing import Any, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi import Depends, Request
+from fastapi.responses import JSONResponse, Response
 
 from launch import OnEvent
 from launch.adapter import MENTION_NONE, dispatch_local_message
@@ -19,13 +19,11 @@ from .auth import (
     OwnerConfigError, PlatformSession, owner_internal_ids, resolve_account_internal_id,
 )
 from .deps import require_csrf, require_owner
+from .page_contrib import EndpointSpec, PageContribution
 from .monitor_presentation import image_type, image_url, markdown_html, safe_url
-from launch.paths import static_url
+from .pages import PageSpec
+from .shell import JSON_HEADERS
 
-from .pages import registry
-from .shell import JSON_HEADERS, PAGE_HEADERS, render_page
-
-router = APIRouter()
 
 
 async def _dispatch(actor: str, command: str) -> object:
@@ -106,9 +104,10 @@ def _record_json(record: MonitorRecord) -> dict[str, Any]:
     }
 
 
-def _page(session: PlatformSession) -> str:
+def _page(_session: PlatformSession) -> str:
+    monitor.start()
     actor = _first_owner()
-    body = f"""<div class="pc">
+    return f"""<div class="pc">
 <header class="xn-head"><p class="xn-eyebrow">后台 · 平台</p><h1 class="xn-title">平台聊天台</h1></header>
 <section class="xn-bar">
 <label class="xn-field"><span>消息来源</span><select class="xn-select" id="filter"><option value="">全部</option><option value="qq">QQ</option><option value="local">本地</option></select></label>
@@ -121,27 +120,23 @@ def _page(session: PlatformSession) -> str:
 <label class="xn-field" id="contact-field" hidden><span>QQ 会话</span><select class="xn-select" id="contact"></select></label>
 </div>
 <label class="xn-field is-block"><span class="xn-field-label">消息</span><textarea class="xn-textarea" id="content" rows="2" maxlength="4000" required></textarea></label>
-<div class="xn-row"><button class="xn-btn is-primary" type="submit">发送</button><output class="xn-note" id="result" aria-live="polite"></output></div>
+<div class="xn-row"><button class="xn-btn is-primary" type="submit">核对操作</button><output class="xn-note" id="result" aria-live="polite"></output></div>
+<section class="xn-callout pc-review" id="review" aria-label="操作确认" hidden>
+<p id="review-target"></p><p id="review-content"></p>
+<div class="xn-row"><button class="xn-btn" id="review-cancel" type="button">返回编辑</button><button class="xn-btn is-primary" id="review-submit" type="button">确认提交</button></div>
+</section>
 </form>
 </div>"""
-    spec = registry.get("console")
-    return render_page(
-        spec,
-        body=body,
-        session=session,
-        layout="wide",
-        stylesheets=(static_url("platform", "console.css"),),
-        scripts=(static_url("platform", "console.js"),),
+
+
+def console_page() -> PageContribution:
+    return PageContribution(
+        PageSpec("console", "平台聊天台", "/admin/console", access="owner", audience="主人",
+                 menu_group="后台", surface="admin", parent="admin"),
+        _page, "wide", ("console.css",), "console.js",
     )
 
 
-@router.get("/admin/console", response_class=HTMLResponse, include_in_schema=False)
-def console_page(session: PlatformSession = Depends(require_owner)) -> HTMLResponse:
-    monitor.start()
-    return HTMLResponse(_page(session), headers=dict(PAGE_HEADERS))
-
-
-@router.get("/admin/console/api/recent")
 def console_recent(
     adapter: Literal["", "local", "qq"] = "",
     session: PlatformSession = Depends(require_owner),
@@ -161,7 +156,6 @@ def console_recent(
     )
 
 
-@router.get("/admin/console/media/{flow_id}")
 def console_media(flow_id: int, _: PlatformSession = Depends(require_owner)) -> Response:
     headers = dict(JSON_HEADERS)
     record = next((item for item in monitor.recent(limit=DEFAULT_LIMIT) if item.flow_id == flow_id), None)
@@ -170,7 +164,6 @@ def console_media(flow_id: int, _: PlatformSession = Depends(require_owner)) -> 
     return JSONResponse({"detail": "消息图片已过期或不可用"}, status_code=404, headers=headers)
 
 
-@router.post("/admin/console/execute")
 async def console_execute(
     request: Request,
     session: PlatformSession = Depends(require_csrf),
@@ -201,7 +194,6 @@ async def console_execute(
     )
 
 
-@router.post("/admin/console/send")
 async def console_send(
     payload: dict[str, Any],
     session: PlatformSession = Depends(require_csrf),
@@ -224,4 +216,14 @@ async def console_send(
     return JSONResponse({"queued": True, "request_id": request_id}, status_code=202, headers=headers)
 
 
-__all__ = ["monitor", "router"]
+def console_endpoints() -> tuple[EndpointSpec, ...]:
+    base = "/admin/console"
+    return (
+        EndpointSpec("console-recent", "GET", f"{base}/api/recent", "owner_read", console_recent),
+        EndpointSpec("console-media", "GET", f"{base}/media/{{flow_id}}", "owner_read", console_media),
+        EndpointSpec("console-execute", "POST", f"{base}/execute", "owner_write", console_execute),
+        EndpointSpec("console-send", "POST", f"{base}/send", "owner_write", console_send),
+    )
+
+
+__all__ = ["monitor", "console_page", "console_endpoints"]

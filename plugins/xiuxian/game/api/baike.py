@@ -8,19 +8,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
 from fastapi.encoders import jsonable_encoder
 from plugins.xiuxian.game.app import current_game_services
 
-from ..pages import page_path
 from .responses import ok
 from fastapi.responses import JSONResponse
 
 
-router = APIRouter(prefix=page_path("baike"))
-
-
-@router.get("/data", response_class=JSONResponse)
 async def baike_data(prefix: str = "", q: str = "", id: str = "", subject: str = "") -> JSONResponse:  # noqa: A002 - URL 查询参数名，对外约定    """`id` 给详情；`q` 按编号或名称检索；`prefix` 给前缀条目；`subject` 给主体条目；都不带给前缀总表。"""
 
     feature = current_game_services().features.chakan_wupin
@@ -112,4 +106,4 @@ def _group_rows(table: list[dict[str, object]]) -> list[dict[str, object]]:
     ]
 
 
-__all__ = ["router"]
+__all__ = ["baike_data"]

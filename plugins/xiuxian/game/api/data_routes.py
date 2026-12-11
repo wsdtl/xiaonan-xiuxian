@@ -1,33 +1,40 @@
-"""修仙页面数据接口的单一清单；页面本身由 game.pages 声明。"""
+"""修仙公开接口声明，处理函数保留在各页面数据模块。"""
 
-from __future__ import annotations
+from api import EndpointSpec
 
-from fastapi import APIRouter
+from ..pages import page_path
+from .assembly import assembly_content, assembly_data, assembly_scheme
+from .astral import astral_data
+from .baike import baike_data
+from .battle import battle_report_data
+from .butian import butian_data
+from .jiaoyi import jiaoyi_data
+from .lianzhen import lianzhen_data, lianzhen_preview
+from .lingbao import lingbao_data
+from .tongquetai import tongquetai_data
+from .wanzhen import wanzhen_data
+from .world_map import world_map_data
 
-from .assembly import router as assembly_router
-from .astral import router as astral_router
-from .baike import router as baike_router
-from .battle import router as battle_router
-from .butian import router as butian_router
-from .jiaoyi import router as jiaoyi_router
-from .lianzhen import router as lianzhen_router
-from .lingbao import router as lingbao_router
-from .tongquetai import router as tongquetai_router
-from .wanzhen import router as wanzhen_router
-from .world_map import router as world_map_router
 
-DATA_ROUTERS: tuple[APIRouter, ...] = (
-    assembly_router,
-    astral_router,
-    baike_router,
-    battle_router,
-    butian_router,
-    jiaoyi_router,
-    lianzhen_router,
-    lingbao_router,
-    tongquetai_router,
-    wanzhen_router,
-    world_map_router,
+def _read(page, suffix, handler):
+    return EndpointSpec(handler.__name__, "GET", f"{page_path(page)}/{suffix}", "public_read", handler)
+
+
+DATA_ENDPOINTS = (
+    _read("assembly", "data", assembly_data),
+    _read("assembly", "content", assembly_content),
+    EndpointSpec("assembly_scheme", "POST", f"{page_path('assembly')}/scheme", "public_compute", assembly_scheme),
+    _read("astral", "data", astral_data),
+    _read("baike", "data", baike_data),
+    _read("battle", "{report_id}/data", battle_report_data),
+    _read("butian", "data", butian_data),
+    _read("jiaoyi", "data", jiaoyi_data),
+    _read("lianzhen", "data", lianzhen_data),
+    _read("lianzhen", "preview", lianzhen_preview),
+    _read("lingbao", "data", lingbao_data),
+    _read("tongquetai", "data", tongquetai_data),
+    _read("wanzhen", "data", wanzhen_data),
+    _read("world_map", "data", world_map_data),
 )
 
-__all__ = ["DATA_ROUTERS"]
+__all__ = ["DATA_ENDPOINTS"]

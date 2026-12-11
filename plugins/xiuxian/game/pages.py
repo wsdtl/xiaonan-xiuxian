@@ -20,19 +20,19 @@ def _body(folder: str, *, name: str = "page") -> str:
 
 
 @PluginWeb.page(body=_body("baike"), layout="wide",
-                stylesheets=("baike/style.css"), module="baike/app.js")
+                stylesheets=("baike/style.css",), module="baike/app.js")
 def _baike() -> PageSpec:
     return PageSpec("baike", "百科", "/baike", plugin="xiuxian", menu_group="资料")
 
 
 @PluginWeb.page(body=_body("astral"), layout="full",
-                stylesheets=("astral/style.css"), module="astral/app.js")
+                stylesheets=("astral/style.css",), module="astral/app.js")
 def _astral() -> PageSpec:
     return PageSpec("astral", "观星", "/astral", plugin="xiuxian", menu_group="资料")
 
 
 @PluginWeb.page(body=_body("world-map"), layout="full",
-                stylesheets=("world-map/style.css"), module="world-map/app.js")
+                stylesheets=("world-map/style.css",), module="world-map/app.js")
 def _world_map() -> PageSpec:
     return PageSpec(
         "world_map", "世界地图", "/world-map", plugin="xiuxian", menu_group="资料")
@@ -44,13 +44,13 @@ def _battle() -> PageSpec:
 
 
 @PluginWeb.page(body=_body("info"), layout="full",
-                stylesheets=("info/style.css"), module="info/app.js")
+                stylesheets=("info/style.css",), module="info/app.js")
 def _info() -> PageSpec:
     return PageSpec("info", "玩法说明", "/info", plugin="xiuxian", menu_group="资料")
 
 
 @PluginWeb.page(body=_body("assembly"), layout="wide",
-                stylesheets=("assembly/style.css"), module="assembly/app.js")
+                stylesheets=("assembly/style.css",), module="assembly/app.js")
 def _assembly() -> PageSpec:
     return PageSpec("assembly", "装配台", "/assembly", plugin="xiuxian", menu_group="修行")
 
@@ -89,7 +89,12 @@ def _jiaoyi() -> PageSpec:
 _PAGES = (
     _baike, _astral, _world_map, _battle, _info, _assembly,
     _lingbao, _wanzhen, _lianzhen, _butian, _tongquetai, _jiaoyi)
-_PAGES_BY_KEY = {builder().key: builder() for builder in _PAGES}
+_PAGES_BY_KEY = {page.spec.key: page.spec for page in _PAGES}
+
+
+def web_pages():
+    """每次装配读取同一份不可变页面声明。"""
+    return _PAGES
 
 
 def page_spec(key: str) -> PageSpec:

@@ -17,7 +17,22 @@ from .auth import (
     PlatformSession,
     service,
 )
-from .pages import registry
+PAGE_MEDIA_TYPE = "application/vnd.xiaonan.page+json"
+
+
+def wants_page_content(request: Request) -> bool:
+    for value in request.headers.get("accept", "").split(","):
+        media, *params = value.lower().split(";")
+        if media.strip() == PAGE_MEDIA_TYPE:
+            for param in params:
+                name, _, quality = param.strip().partition("=")
+                if name == "q":
+                    try:
+                        return 0 < float(quality) <= 1
+                    except ValueError:
+                        return False
+            return True
+    return False
 
 
 def current_session(request: Request) -> PlatformSession | None:
@@ -28,22 +43,24 @@ def current_session(request: Request) -> PlatformSession | None:
 
 
 def require_owner(request: Request, response: Response) -> PlatformSession:
-    """主人页面/接口的唯一入口依赖。
+    """主人 API 缺少有效会话时返回 401。"""
+    return _require_owner(request, response, owner_page=False)
 
-    主人 HTML 入口未登录时 303 到登录页；其他路径返回 401，
-    防止 API 调用方把重定向当成成功。
-    """
 
+def require_owner_page(request: Request, response: Response) -> PlatformSession:
+    """声明式主人页面明确走 HTML 鉴权，包含不进菜单的动态详情页。"""
+    return _require_owner(request, response, owner_page=True)
+
+
+def _require_owner(
+    request: Request, response: Response, *, owner_page: bool,
+) -> PlatformSession:
     session = current_session(request)
     if session is not None:
         response.headers["Cache-Control"] = "no-store"
         return session
 
-    path = request.url.path.rstrip("/") or "/"
-    if request.method == "GET" and (
-        path in {"/admin", "/assist-router"}
-        or any(page.path == path for page in registry.by_access("owner"))
-    ):
+    if owner_page:
         target = request.url.path
         if request.url.query:
             target = f"{target}?{request.url.query}"

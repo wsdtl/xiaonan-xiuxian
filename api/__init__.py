@@ -9,16 +9,19 @@ from __future__ import annotations
 from .auth import PlatformSession
 from .decorators import PluginWeb
 from .deps import require_csrf, require_owner
-from .page_contrib import PageView
-from .pages import PageSpec, registry
-from .router import router
+from .page_contrib import EndpointSpec, PageContribution, PageView, WebContribution
+from .pages import PageSpec
+from .router import router, web_contribution
 
 __all__ = [
+    "EndpointSpec",
+    "PageContribution",
     "PageSpec",
+    "WebContribution",
     "PageView",
     "PlatformSession",
     "PluginWeb",
-    "registry",
+    "web_contribution",
     "require_csrf",
     "require_owner",
     "router",

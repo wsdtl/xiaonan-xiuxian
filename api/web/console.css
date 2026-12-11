@@ -49,5 +49,8 @@
 [data-page="console"] .pc-composer { display: grid; gap: 10px; }
 [data-page="console"] .pc-composer + .pc-composer, [data-page="console"] .pc .xn-panel { margin-top: 0; }
 [data-page="console"] .pc-composer .xn-textarea { max-height: 7rem; }
+[data-page="console"] .pc-review[hidden] { display: none; }
+[data-page="console"] .pc-review p { margin: 0 0 8px; }
+[data-page="console"] #review-content { max-height: 6rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 [data-page="console"] output { min-height: 1.25em; overflow-wrap: anywhere; }
 @media (max-width: 560px) { [data-page="console"] .pc { height: auto; } [data-page="console"] .pc-records { max-height: 60dvh; } }

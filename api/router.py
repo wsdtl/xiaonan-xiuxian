@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -29,17 +30,18 @@ from .auth import (
     session_payload,
 )
 from .deps import current_session, require_csrf, require_owner
-from .monitor import router as monitor_router
+from .page_contrib import EndpointSpec, PageContribution, WebContribution
+from .pages import PageRegistry, PageSpec
+from .monitor import console_endpoints, console_page
 from .shell import (
     JSON_HEADERS,
     PAGE_HEADERS,
-    render_admin_page,
+    admin_body,
     render_login_page,
     render_public_portal,
 )
 
 router = APIRouter()
-router.include_router(monitor_router)
 
 
 def _html(response: str, status_code: int = 200) -> HTMLResponse:
@@ -139,7 +141,8 @@ async def _credentials(request: Request) -> tuple[str, str, str, bool]:
 def public_portal(request: Request) -> HTMLResponse:
     """公开门户壳；匿名可访问，公开菜单里不出现 owner 入口。"""
 
-    return _html(render_public_portal(current_session(request)))
+    pages = getattr(request.app.state, "page_registry", PageRegistry())
+    return _html(render_public_portal(current_session(request), pages))
 
 
 @router.get("/login", response_class=HTMLResponse, include_in_schema=False)
@@ -158,7 +161,6 @@ def login_page(request: Request) -> HTMLResponse:
     )
 
 
-@router.post("/login", response_model=None)
 async def login(request: Request) -> Response:
     """校验主人列表项 + 共享密码，签发 12h 统一 session。"""
 
@@ -196,7 +198,6 @@ async def login(request: Request) -> Response:
     return response
 
 
-@router.post("/logout")
 async def logout(
     request: Request,
     session: PlatformSession = Depends(require_csrf),
@@ -209,7 +210,6 @@ async def logout(
     return response
 
 
-@router.get("/api/session")
 def session_info(
     session: PlatformSession = Depends(require_owner),
 ) -> Response:
@@ -218,13 +218,19 @@ def session_info(
     return _json(session_payload(session))
 
 
-@router.get("/admin", response_class=HTMLResponse, include_in_schema=False)
-def admin_page(
-    session: PlatformSession = Depends(require_owner),
-) -> HTMLResponse:
-    """主人后台壳；未登录由 require_owner 303 到登录页。"""
-
-    return _html(render_admin_page(session))
+def web_contribution() -> WebContribution:
+    return WebContribution(
+        "platform",
+        pages=(PageContribution(PageSpec("admin", "后台", "/admin", access="owner", audience="主人",
+                                         menu_group="后台", surface="admin"), admin_body, "wide"), console_page()),
+        endpoints=(
+            EndpointSpec("login", "POST", "/login", "login", login),
+            EndpointSpec("logout", "POST", "/logout", "owner_write", logout),
+            EndpointSpec("session", "GET", "/api/session", "owner_read", session_info),
+            *console_endpoints(),
+        ),
+        web_root=Path(__file__).resolve().parent / "web",
+    )
 
 
 __all__ = ["router"]

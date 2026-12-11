@@ -1,20 +1,16 @@
-"""xiuxian 组件的 HTTP 接口入口：页面声明与数据接口。
+"""修仙组件的页面、资源与数据接口贡献。"""
 
-页面清单在 `game.pages`，正文与资源在插件根目录的 `web/<页面>/`
-（前端）与 `static/`（图片）。本模块补战报详情页，并对外暴露数据接口 router。
-都不接触 app，也不依赖插件生命周期。
-"""
-
-from __future__ import annotations
-
+from dataclasses import replace
 from pathlib import Path
 
-from api import PageSpec, PluginWeb
+from api import EndpointSpec, PageSpec, PluginWeb, WebContribution
 
-from ..pages import page_spec
-from .router import router
+from ..pages import page_spec, web_pages
+from .data_routes import DATA_ENDPOINTS
+from .router import public_scopes
 
-_WEB_ROOT = Path(__file__).resolve().parents[2] / "web"
+_PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+_WEB_ROOT = _PLUGIN_ROOT / "web"
 
 
 @PluginWeb.view(
@@ -26,7 +22,17 @@ _WEB_ROOT = Path(__file__).resolve().parents[2] / "web"
 )
 def _battle_detail() -> PageSpec:
     spec = page_spec("battle")
-    return spec.derive(path=f"{spec.path}/{{report_id}}")
+    return spec.derive(key="battle-detail", path=f"{spec.path}/{{report_id}}")
 
 
-__all__ = ["router"]
+def web_contribution() -> WebContribution:
+    return WebContribution(
+        "xiuxian",
+        pages=(*web_pages(), replace(_battle_detail, style_scope="battle")),
+        endpoints=(*DATA_ENDPOINTS, EndpointSpec("public_scopes", "GET", "/public-scopes", "public_read", public_scopes)),
+        web_root=_WEB_ROOT,
+        static_root=_PLUGIN_ROOT / "static",
+    )
+
+
+__all__ = ["web_contribution"]

@@ -1,10 +1,10 @@
 """页面注册表。
 
 页面只描述“入口”，不实现业务页面：key 稳定、title 展示、path 是站内地址，
-access 决定它进公开菜单还是主人后台。公开页与后台页都由同一张注册表生成，
-调用方不需要碰菜单模板。
+surface 决定公开或后台外壳，access 必须与之匹配。两个域从同一应用注册表
+分别生成菜单，调用方只声明页面。
 
-边界：本模块只依赖标准库；注册表是进程内单例，启动时由 api 包导入一次。
+边界：本模块只依赖标准库。每个应用在装配时创建并封存自己的注册表。
 """
 
 from __future__ import annotations
@@ -33,6 +33,14 @@ class PageSpec:
     menu_label: str = ""
     #: 页面归属：platform 或游戏组件 key；平台不因注册而托管组件页面。
     plugin: str = "platform"
+    show_on_home: bool = True
+    show_in_nav: bool = True
+    order: int = 0
+    summary: str = ""
+    surface: Literal["public", "admin"] = "public"
+    parent: str = ""
+    active_menu: str = ""
+    show_in_menu: bool = True
 
     def __post_init__(self) -> None:
         key = str(self.key or "").strip()
@@ -93,10 +101,23 @@ class PageRegistry:
     def __init__(self) -> None:
         self._pages: OrderedDict[str, PageSpec] = OrderedDict()
         self._paths: dict[str, str] = {}
+        self._sealed = False
+
+    def seal(self) -> None:
+        self._sealed = True
+
+    def _check_open(self) -> None:
+        if self._sealed:
+            raise RuntimeError("页面注册表已封存")
 
     def register(self, spec: PageSpec) -> PageSpec:
+        self._check_open()
         if not isinstance(spec, PageSpec):
             raise TypeError("register_page 只接受 PageSpec")
+        if (spec.surface, spec.access) not in {("public", "public"), ("admin", "owner")}:
+            raise ValueError(f"{spec.plugin}:{spec.key} 页面域与权限不匹配：{spec.path}")
+        if spec.surface == "public" and (spec.parent or spec.active_menu):
+            raise ValueError(f"{spec.plugin}:{spec.key} 公开页不能声明后台父级或高亮：{spec.path}")
         if spec.key in self._pages:
             raise ValueError(f"页面 key 已注册：{spec.key}")
         if spec.path in self._paths:
@@ -125,20 +146,46 @@ class PageRegistry:
         )
 
     def grouped(
-        self, access: Access, plugin: str | None = None
+        self, access: Access, plugin: str | None = None, *, home: bool = False,
     ) -> tuple[tuple[str, tuple[PageSpec, ...]], ...]:
         """按注册顺序把同一 access 的页面分组；组内顺序也保持注册顺序。"""
 
         groups: OrderedDict[str, list[PageSpec]] = OrderedDict()
-        for page in self.by_access(access):
+        for page in sorted(self.by_access(access), key=lambda item: item.order):
+            if not (page.show_on_home if home else page.show_in_nav):
+                continue
             if plugin is not None and page.plugin != plugin:
                 continue
             groups.setdefault(page.menu_group, []).append(page)
         return tuple((name, tuple(items)) for name, items in groups.items())
 
+    def admin_children(self, parent: str = "") -> tuple[PageSpec, ...]:
+        return tuple(sorted(
+            (page for page in self.all() if page.surface == "admin" and page.show_in_menu and page.parent == parent),
+            key=lambda page: page.order,
+        ))
+
+    def validate_admin_tree(self) -> None:
+        for page in self.all():
+            if page.surface != "admin":
+                continue
+            seen = {page.key}
+            parent = page.parent
+            while parent:
+                target = self.get(parent)
+                if target is None or target.surface != "admin" or not target.show_in_menu or parent in seen:
+                    raise ValueError(f"{page.plugin}:{page.key} 后台父级无效或循环：{page.path} → {parent}")
+                seen.add(parent)
+                parent = target.parent
+            if page.active_menu:
+                target = self.get(page.active_menu)
+                if target is None or target.surface != "admin" or not target.show_in_menu:
+                    raise ValueError(f"{page.plugin}:{page.key} 后台高亮引用无效：{page.path} → {page.active_menu}")
+
     def remove_component(self, plugin: str) -> None:
         """移除某组件注册的页面；组件启动失败时回滚用。"""
 
+        self._check_open()
         value = str(plugin or "").strip().lower()
         for key, page in tuple(self._pages.items()):
             if page.plugin != value:
@@ -149,27 +196,15 @@ class PageRegistry:
     def clear(self) -> None:
         """仅测试或重新装配时使用；正式进程只在启动时注册一次。"""
 
+        self._check_open()
         self._pages.clear()
         self._paths.clear()
 
 
-registry = PageRegistry()
-
-
-#: 平台自己的页面入口；游戏页面由组件注册，不在这里。
+#: 平台自己的页面入口；游戏页面由组件注册，不在这里.
 BUILTIN_PAGES: tuple[PageSpec, ...] = (
     PageSpec("home", "首页", "/", access="public", audience="所有访客", menu_group="门户", menu_label="首页"),
-    PageSpec("console", "平台聊天台", "/admin/console", access="owner", audience="主人", menu_group="后台", menu_label="平台聊天台"),
-    PageSpec("identity", "身份管理", "/assist-router", access="owner", audience="主人", menu_group="后台", menu_label="身份管理"),
 )
-
-
-def _install_builtin_pages() -> None:
-    for page in BUILTIN_PAGES:
-        registry.register(page)
-
-
-_install_builtin_pages()
 
 
 __all__ = [
@@ -177,5 +212,4 @@ __all__ = [
     "BUILTIN_PAGES",
     "PageRegistry",
     "PageSpec",
-    "registry",
 ]

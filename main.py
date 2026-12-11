@@ -15,22 +15,22 @@ from launch import (
     config,
     lifespan,
 )
-from launch.mount import NoCacheStaticFiles, PageAssetFiles
 from launch.static_alias import StaticAliasMiddleware
 
 
-def install_platform_pages():
-    """把 import 阶段登记的页面装进平台 router，交给 launch 一并挂载。
+def install_web(app, providers, included):
+    """将平台与已启用的路由组件交给 Web 功能包装配。"""
+    from api import router as platform_router, web_contribution
+    from api.page_contrib import install
+    from api.pages import BUILTIN_PAGES
 
-    平台页面的声明权在 api；装配时机在 launch。这里只做一次转交，
-    让 launch 不必认识 api。
-    """
-
-    from api.page_contrib import install as install_pages
-    from api.router import router as platform_router
-
-    install_pages(platform_router)
-    return platform_router
+    if id(platform_router) not in included:
+        app.include_router(platform_router, tags=["platform"])
+    contributions = (web_contribution(), *(provider() for provider in providers if provider is not web_contribution))
+    paths = {route.path for route in app.routes}
+    install(app, contributions, builtins=(page for page in BUILTIN_PAGES if page.path in paths))
+    if any(item.component == "xiuxian" and item.static_root for item in contributions):
+        app.add_middleware(StaticAliasMiddleware)
 
 
 def ensure_certs_dir() -> Path:
@@ -82,27 +82,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     FastAPIAllowed(app)
-    # 图片公开地址 static/images/... 改写到组件静态目录。
-    app.add_middleware(StaticAliasMiddleware)
-    FastAPIIncludeRouter(app, install_pages=install_platform_pages)
-    # 页面资源：/g/xiuxian/web/（正文 html 由页面路由提供，不在此暴露）；
-    # 公共静态资源（图片等）：/g/xiuxian/static/；
-    # 平台资源固定 /static/platform/（物理文件在 api/web/）。
-    app.mount(
-        "/g/xiuxian/web",
-        PageAssetFiles(directory=str(config.base_dir / "plugins" / "xiuxian" / "web")),
-        name="xiuxian-web",
-    )
-    app.mount(
-        "/g/xiuxian/static",
-        NoCacheStaticFiles(directory=str(config.base_dir / "plugins" / "xiuxian" / "static")),
-        name="xiuxian-static",
-    )
-    app.mount(
-        "/static/platform",
-        NoCacheStaticFiles(directory=str(config.base_dir / "api" / "web")),
-        name="platform-static",
-    )
+    FastAPIIncludeRouter(app, install_web=install_web)
     return app
 
 

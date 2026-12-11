@@ -5,11 +5,7 @@
 
 from __future__ import annotations
 
-from launch.paths import static_url
-
-from api import PlatformSession, registry
-from api.pages import PageSpec
-from api.shell import render_page
+from api import PageContribution, PageSpec
 
 _BODY = """<header class="xn-head">
   <p class="xn-eyebrow">后台 · 平台</p>
@@ -35,19 +31,22 @@ _BODY = """<header class="xn-head">
 </section>
 <section class="xn-panel" id="conflicts" data-panel hidden>
   <div class="xn-table-wrap"><table class="xn-table"><thead><tr><th>时间</th><th>类型</th><th>openid</th><th>group_openid</th><th>现有 / 来源</th><th>说明</th></tr></thead><tbody></tbody></table></div>
-</section>"""
+</section>
+<dialog class="xn-sheet" id="binding-dialog" aria-labelledby="binding-title">
+  <form id="binding-form" class="xn-form">
+    <h2 class="xn-sheet-title" id="binding-title">核对身份变更</h2>
+    <p id="binding-current"></p>
+    <label class="xn-field is-block" id="binding-field"><span class="xn-field-label" id="binding-label"></span><input class="xn-input" id="binding-value" inputmode="numeric" pattern="[0-9]+"></label>
+    <p class="xn-note is-danger" id="binding-error" role="alert"></p>
+    <div class="xn-row"><button class="xn-btn" type="button" id="binding-cancel">取消</button><button class="xn-btn is-primary" type="submit">确认变更</button></div>
+  </form>
+</dialog>"""
 
 
-def page_html(session: PlatformSession) -> str:
-    spec = registry.get("identity") or PageSpec("identity", "身份管理", "/assist-router", access="owner")
-    return render_page(
-        spec,
-        body=_BODY,
-        session=session,
-        layout="wide",
-        stylesheets=(static_url("platform", "identity.css"),),
-        scripts=(static_url("platform", "identity.js"),),
+def identity_page() -> PageContribution:
+    return PageContribution(
+        PageSpec("identity", "身份管理", "/assist-router", access="owner", audience="主人",
+                 menu_group="后台", plugin="assist-router", surface="admin", parent="admin"),
+        _BODY, "wide", ("identity.css",), "identity.js", use_platform_assets=True,
+        aliases=("/assist-router/",),
     )
-
-
-__all__ = ["page_html"]
