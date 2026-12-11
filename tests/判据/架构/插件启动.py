@@ -66,6 +66,18 @@ async def check():
         services = current_game_services()
         assert services.core.database.path == temporary / "game.db"
         assert (temporary / "runtime_log.db").is_file()
+        assembly = services.features.zhuangpei
+        catalog = await assembly.page("all")
+        build = {}
+        for section, prefix in (("功法", "SK"), ("真意", "IN"), ("武器", "WP")):
+            entry = next(row for row in catalog["entries"] if row["section"] == section and row["id"].startswith(prefix))
+            item = {"编号": entry["id"]}
+            if section != "武器":
+                item["品级"] = entry["grade"]
+            build[section] = [item]
+        scheme = assembly.scheme(build)
+        assert assembly.open_code(scheme["code"]) == scheme
+        assert all(scheme["build"][section][0] == rows[0] for section, rows in build.items())
         assert render_qq_message(await reply("status"))["kind"] == "text"
         message = await reply("帮助")
         local = render_local_message(message)
