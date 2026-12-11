@@ -12,9 +12,9 @@
 
 | 层 | 位置 |
 | --- | --- |
-| 正文 | `web/battle/index.html` / `web/battle/detail.html` |
+| 正文 | `web/battle/page.html` / `web/battle/detail.html` |
 | 数据 | `/battle/<id>/data` |
-| 模块 | `web/battle/index-form.js` / `web/battle/app.js` |
+| 模块 | `web/battle/page.js` / `web/battle/app.js` |
 | 样式 | `web/battle/style.css`（详情） |
 
 ## 状态

@@ -18,8 +18,8 @@ QQ 文字修仙游戏：Python 3.12 及以上版本，FastAPI + SQLite。规则�
 | 启动与组合根 | [文档/架构/启动与组合根.md](文档/架构/启动与组合根.md)、[plugins/xiuxian/game/startup/说明.md](plugins/xiuxian/game/startup/说明.md)、[系统架构.md](文档/架构/系统架构.md) |
 | 插件装配、启停与交付验收 | [平台与游戏组件边界](文档/架构/平台与游戏组件边界.md) |
 | 通信适配 | [launch/adapter/说明.md](launch/adapter/说明.md) |
-| 展示页 | [plugins/xiuxian/static/说明.md](plugins/xiuxian/static/说明.md) |
-| 战报页与动画接口 | [战报动画接口.md](文档/接口/战报动画接口.md)、[plugins/xiuxian/static/说明.md](plugins/xiuxian/static/说明.md) |
+| 展示页 | [plugins/xiuxian/web/说明.md](plugins/xiuxian/web/说明.md) |
+| 战报页与动画接口 | [战报动画接口.md](文档/接口/战报动画接口.md)、[plugins/xiuxian/web/说明.md](plugins/xiuxian/web/说明.md) |
 | 判据与工具 | [tests/说明.md](tests/说明.md)、[tools/说明.md](tools/说明.md) |
 
 完整文档入口见 [文档索引](文档/说明.md)。装载数量、命令与服务状态以启动输出为准。
