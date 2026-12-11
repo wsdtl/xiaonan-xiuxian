@@ -14,7 +14,11 @@
 [data-page="assembly"] .zp-scheme { position: sticky; top: calc(var(--header-h) + 12px); max-height: calc(100dvh - var(--header-h) - 24px); overflow: auto; }
 [data-page="assembly"] .zp-search { flex: 1 1 220px; }
 [data-page="assembly"] .zp-search .xn-input { flex: 1; }
-[data-page="assembly"] .zp-hint { margin: 14px 0 10px; }
+[data-page="assembly"] .zp-target { margin: 14px 0 10px; padding: 10px; border-radius: var(--radius); background: var(--surface-3); }
+[data-page="assembly"] .zp-target .xn-field { flex: 1 1 220px; min-width: 0; }
+[data-page="assembly"] .zp-target .xn-select { flex: 1; width: 0; }
+[data-page="assembly"] #candidate-status { margin-bottom: 10px; }
+[data-page="assembly"] #slots + .xn-btn { margin-top: 12px; }
 [data-page="assembly"] .zp-candidates { display: grid; gap: 8px; }
 [data-page="assembly"] .zp-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
 [data-page="assembly"] .zp-card.is-placed { border-color: var(--accent-line); background: var(--accent-soft); }
@@ -40,11 +44,26 @@
 [data-page="assembly"] .zp-foot { margin-top: 16px; text-align: center; }
 [data-page="assembly"] .xn-status.is-error { color: var(--danger); }
 
+[data-page="assembly"] .zp-workspace-nav { margin-top: 16px; }
+[data-page="assembly"] .zp-workspace-nav .xn-btn { min-height: 44px; }
+[data-page="assembly"] :is(#scheme-title, #catalog-title, #scheme-output) { scroll-margin-top: calc(var(--header-h) + 16px); }
+[data-page="assembly"] .zp-output-title { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 16px; }
+[data-page="assembly"] .zp-generate { min-height: 44px; margin-top: 8px; }
+
 @media (max-width: 900px) {
-  [data-page="assembly"] .zp-workspace { grid-template-columns: 1fr; }
+  [data-page="assembly"] .zp-workspace { grid-template-columns: minmax(0, 1fr); }
   [data-page="assembly"] .zp-scheme { position: static; max-height: none; }
 }
 @media (max-width: 560px) {
-  [data-page="assembly"] .zp-card { grid-template-columns: 1fr; }
+  [data-page="assembly"] .xn-btn {
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+  [data-page="assembly"] .xn-field { min-width: 0; max-width: 100%; }
+  [data-page="assembly"] .xn-field > :is(.xn-input, .xn-select) { min-height: 44px; }
+  [data-page="assembly"] .zp-card { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
   [data-page="assembly"] .zp-card > .xn-btn { grid-column: 1; grid-row: auto; justify-self: start; }
+  [data-page="assembly"] .zp-slot { min-height: 44px; }
 }

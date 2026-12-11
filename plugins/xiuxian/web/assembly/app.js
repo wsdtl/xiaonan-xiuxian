@@ -23,10 +23,11 @@ export function mount(root, ctx) {
   let dictionary = new Map();
   const pageSize = 30;
   const key = (section, entry) => [section, entry.编号, entry.品级].join(':');
-  const status = (message, error = false) => {
-    $('status').textContent = message;
-    $('status').className = 'xn-status' + (error ? ' is-error' : '');
+  const status = (message, error = false, region = 'status') => {
+    $(region).textContent = message;
+    $(region).classList.toggle('is-error', error);
   };
+  const outputStatus = (message, error = false) => status(message, error, 'output-status');
   let revokedScope = null;
 
   function setScopeAlert(message) {
@@ -153,7 +154,13 @@ export function mount(root, ctx) {
     const container = $('candidates');
     const keepTop = container.scrollTop;
     fill(container);
-    $('target-hint').textContent = fillText(TEXT.zpFillHint, { section: target.section, index: target.index + 1 });
+    const slotPicker = $('target-slot');
+    fill(slotPicker, Array.from({ length: allLimits[section] }, (_, index) => {
+      const item = draft[section][index];
+      return option(index, `${section}第${index + 1}槽 · ${item ? label(section, item) : TEXT.zpEmptySlot}`);
+    }));
+    slotPicker.value = String(target.index);
+    slotPicker.disabled = false;
     const taken = new Map();
     for (const section of sections) draft[section].forEach((item, index) => {
       if (!item) return;
@@ -202,7 +209,8 @@ export function mount(root, ctx) {
         invalidate();
         renderSlots();
         renderCandidates();
-        status(fillText(TEXT.zpFilled, { label: entryLabel(entry) }));
+        status(fillText(TEXT.zpFilled, { label: entryLabel(entry) }), false, 'candidate-status');
+        $('target-slot').focus({ preventScroll: true });
       });
       card.append(detail, put);
       container.append(card);
@@ -233,7 +241,8 @@ export function mount(root, ctx) {
     $('load-current').disabled = true;
     if (!preserve) {
       fill($('candidates'));
-      for (const id of ['scope-info', 'target-hint', 'count']) $(id).textContent = '';
+      for (const id of ['scope-info', 'candidate-status', 'count']) $(id).textContent = '';
+      $('target-slot').disabled = true;
       $('prev').disabled = $('next').disabled = true;
       enableFilters(false);
     } else {
@@ -310,7 +319,7 @@ export function mount(root, ctx) {
   async function calculate(body, replace) {
     const sequence = ++codeRequest;
     const before = revision;
-    status(replace ? TEXT.zpParsing : TEXT.zpGenerating);
+    outputStatus(replace ? TEXT.zpParsing : TEXT.zpGenerating);
     try {
       const value = await request(ctx.path + '/scheme', body);
       if (sequence !== codeRequest || before !== revision) return;
@@ -329,9 +338,9 @@ export function mount(root, ctx) {
       }
       $('code-output').value = value.code;
       $('copy-code').disabled = $('copy-command').disabled = false;
-      status(replace ? TEXT.zpLoaded : TEXT.zpGenerated);
+      outputStatus(replace ? TEXT.zpLoaded : TEXT.zpGenerated);
     } catch (error) {
-      if (sequence === codeRequest && before === revision) status(error.message, true);
+      if (sequence === codeRequest && before === revision) outputStatus(error.message, true);
     }
   }
 
@@ -341,12 +350,12 @@ export function mount(root, ctx) {
     const value = (command ? TEXT.zpImportPrefix : '') + code;
     try {
       await navigator.clipboard.writeText(value);
-      status(fillText(TEXT.zpCopied, { what: command ? TEXT.zpImportCommand : TEXT.zpImportCode }));
+      outputStatus(fillText(TEXT.zpCopied, { what: command ? TEXT.zpImportCommand : TEXT.zpImportCode }));
     } catch {
       $('code-output').value = value;
       $('code-output').focus();
       $('code-output').select();
-      status(TEXT.zpManualCopy);
+      outputStatus(TEXT.zpManualCopy);
     }
   }
 
@@ -368,6 +377,11 @@ export function mount(root, ctx) {
   $('section').addEventListener('change', () => {
     target = { section: $('section').value, index: 0 };
     offset = 0;
+    renderSlots();
+    renderCandidates();
+  });
+  $('target-slot').addEventListener('change', () => {
+    target = { section: $('section').value, index: Number($('target-slot').value) };
     renderSlots();
     renderCandidates();
   });

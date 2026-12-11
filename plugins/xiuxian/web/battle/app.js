@@ -187,7 +187,9 @@ export function mount(root, ctx) {
     const title = make("div", "report-title");
     const headline = make("h1", "", state.payload.battle.title || TEXT.battleDefaultTitle);
     headline.title = headline.textContent;
-    title.appendChild(headline);
+    const back = make("a", "report-back", "返回战报入口");
+    back.href = "/battle";
+    title.append(back, headline);
     header.appendChild(title);
     const modes = make("div", "mode-switch");
     [[ "text", TEXT.battleText ], [ "animation", TEXT.battleAnimation ]].forEach(function (row) {

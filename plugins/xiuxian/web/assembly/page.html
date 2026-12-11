@@ -15,6 +15,11 @@
     <p class="xn-note is-gold zp-wide" id="public-help"></p>
   </details>
 </section>
+<nav class="zp-workspace-nav xn-row" aria-label="装配步骤">
+  <a class="xn-btn" href="#scheme-title">选择槽位</a>
+  <a class="xn-btn" href="#catalog-title">挑选候选</a>
+  <a class="xn-btn" href="#scheme-output">生成与复制</a>
+</nav>
 <div class="zp-workspace">
   <section class="xn-panel zp-catalog" aria-labelledby="catalog-title">
     <h2 class="xn-panel-title" id="catalog-title">候选内容</h2>
@@ -23,14 +28,22 @@
       <label class="xn-field"><span>品级</span><select class="xn-select" id="grade"><option value="">全部品级</option></select></label>
       <label class="xn-field zp-search"><span>查找</span><input class="xn-input" id="search" type="search" placeholder="名称、编号或说明"></label>
     </div>
-    <p class="xn-callout zp-hint" id="target-hint"></p>
+    <div class="zp-target xn-row">
+      <label class="xn-field"><span>填入槽位</span><select class="xn-select" id="target-slot" disabled></select></label>
+      <a class="xn-btn" href="#scheme-title">查看方案</a>
+      <a class="xn-btn is-soft" href="#scheme-output">生成装配码</a>
+    </div>
+    <p class="xn-status" id="candidate-status" role="status"></p>
     <div class="zp-candidates" id="candidates"></div>
     <nav class="xn-pager" aria-label="翻页"><button class="xn-btn" id="prev" type="button">上一页</button><span class="xn-pager-text" id="count"></span><button class="xn-btn" id="next" type="button">下一页</button></nav>
   </section>
   <section class="xn-panel zp-scheme" aria-labelledby="scheme-title">
     <div class="xn-row"><h2 class="xn-panel-title" id="scheme-title">整套方案</h2><span class="xn-spacer"></span><button class="xn-btn is-small is-danger" id="reset" type="button">清空方案</button></div>
-    <p class="xn-note">先点选槽位，再从左侧填入。空槽在导入时会清除原装配。</p>
+    <p class="xn-note">先选择槽位，再从候选内容填入。空槽在导入时会清除原装配。</p>
     <div id="slots"></div>
+    <a class="xn-btn is-soft" href="#catalog-title">返回候选内容</a>
+    <h3 id="scheme-output" class="zp-output-title" tabindex="-1">生成与复制</h3>
+    <p class="xn-status" id="output-status" role="status"></p>
     <button class="xn-btn is-primary zp-generate" id="generate" type="button" disabled>生成装配码</button>
     <label class="xn-field is-block zp-code"><span class="xn-field-label">装配码</span><textarea class="xn-textarea" id="code-output" rows="3" readonly placeholder="生成后在这里显示"></textarea></label>
     <div class="xn-row"><button class="xn-btn" id="copy-code" type="button" disabled>复制装配码</button><button class="xn-btn is-soft" id="copy-command" type="button" disabled>复制聊天导入命令</button></div>

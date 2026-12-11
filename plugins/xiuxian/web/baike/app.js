@@ -582,8 +582,8 @@ export function mount(root, ctx) {
     }
   }
 
-  nodes.query.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter') return;
+  root.querySelector('#search-form').addEventListener('submit', (event) => {
+    event.preventDefault();
     const word = nodes.query.value.trim();
     if (word) search(word);
   });

@@ -103,7 +103,9 @@
   padding: 0 2px 4px;
   border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
 }
-[data-page="battle"] .report-title { flex: 1; min-width: 0; }
+[data-page="battle"] .report-title { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: center; }
+[data-page="battle"] .report-back { flex: none; color: var(--text-2); font-size: 13px; white-space: nowrap; }
+[data-page="battle"] .report-back:hover { color: var(--accent); }
 [data-page="battle"] .report-title h1 {
   margin: 0;
   font-family: var(--font-wuxia);

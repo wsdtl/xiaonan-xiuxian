@@ -1,7 +1,9 @@
 /* 百科：前缀侧栏 + 条目列表 + 详情弹层。颜色只用平台主题变量。 */
 [data-page="baike"] .bk-top { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
-[data-page="baike"] .bk-search { display: grid; gap: 6px; flex: 1 1 320px; max-width: 440px; }
+[data-page="baike"] .bk-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; flex: 1 1 320px; min-width: 0; max-width: 440px; }
+[data-page="baike"] .bk-search label { grid-column: 1 / -1; }
 [data-page="baike"] .bk-search .xn-input { width: 100%; padding: 10px 16px; }
+[data-page="baike"] .bk-search .xn-btn { min-height: 44px; }
 [data-page="baike"] .bk-body { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 20px; align-items: start; }
 [data-page="baike"] .bk-side {
   position: sticky;

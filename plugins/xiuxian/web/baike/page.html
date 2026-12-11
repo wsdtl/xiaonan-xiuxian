@@ -1,10 +1,14 @@
 <div class="bk">
   <header class="bk-top">
     <div>
-      <p class="xn-eyebrow">晓楠修仙 / 万物名录</p>
       <h1 class="xn-title">百科</h1>
+      <p class="xn-lede" id="baike-search-help">按编号前缀浏览，或按编号、完整名称查找条目。</p>
     </div>
-    <label class="bk-search"><span class="xn-field-label">检索</span><input class="xn-input" id="query" type="search" placeholder="输入编号或完整名称，回车检索"></label>
+    <form class="bk-search" id="search-form" role="search">
+      <label class="xn-field-label" for="query">检索</label>
+      <input class="xn-input" id="query" type="search" aria-describedby="baike-search-help" placeholder="输入编号或完整名称" required>
+      <button class="xn-btn is-primary" type="submit">搜索</button>
+    </form>
   </header>
   <div class="bk-body">
     <nav class="bk-side" aria-label="编号前缀">
